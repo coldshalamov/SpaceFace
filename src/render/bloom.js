@@ -2246,7 +2246,8 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
     if (pendingSubjects && pendingSubjects.size > 0) {
       for (const subject of pendingSubjects) {
         if (subject && subject.visible === true
-            && !(subject.userData && subject.userData.sfAdmittedOnce === true)) {
+            && !(subject.userData && (subject.userData.sfAdmittedOnce === true
+              || subject.userData.sfFamilyAdmitted === true))) {
           // Prune a cold lightless branch as a unit. A branch with presentation evidence
           // keeps each prior color draw reachable while its cold leaves wait for admission.
           if (subject.hasLightsOrLod?.() === false && subject.__sfPresentedOnce !== true

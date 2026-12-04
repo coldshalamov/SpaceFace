@@ -553,6 +553,7 @@ import { tickLampBus } from './lampBus.js';
 import { SHIPS } from '../data/ships.js';
 import { WEAPONS } from '../data/weapons.js';
 import { SWARM_RULESET, swarmEligibleEnemyIds } from '../data/swarmMode.js';
+import { bodyAdmissionFamilyKey, bodyFamilyApplies, createBodyFamilyLedger } from './bodyAdmissionFamilies.js';
 import { isSpaceLevelArena } from '../data/swarmSpaceLevels.js';
 import { doorSwarmPreviewRun, doorSwarmRoundForecast } from '../data/swarmDoorRound.js';
 import { bootMark } from '../core/bootTimeline.js';
@@ -21918,7 +21919,10 @@ export const render = {
       if (this.rockSurfaceLibraryReady && options.required !== true) {
         await Promise.race([
           this.rockSurfaceLibraryReady,
-          new Promise((resolve) => setTimeout(() => { rockTimedOut = true; resolve(); }, 4000)),
+          // The rock maps must be decoded before flight: a decode landing later re-skins every live
+          // rock mid-fight (upgradeBareRockMaterials -> recompile + pool rebind). The decode
+          // is the only thing this waits on, so the cap is a hang guard, not the expected cost.
+          new Promise((resolve) => setTimeout(() => { rockTimedOut = true; resolve(); }, 12000)),
         ]);
       }
       recordOpeningCookStep(state.render, 'opening.rockSurfaceLibrary', rockWaitStarted,
@@ -25506,6 +25510,7 @@ export const render = {
               kick.then((result) => {
                 entry.result = result;
                 unmarkOnRetriableOutcome(result, enemyId);
+                this._noteBodyFamilyWarmed(spec, result);
                 // A retriable settle landing after finish()'s collect census still earns
                 // the same bounded strike — otherwise the released row stays unwarmed
                 // until the next dwell. The park latch (userData.warmBuilding) is the
@@ -27513,6 +27518,26 @@ export const render = {
     }
   },
 
+  /** Programs die with the context and with a new admission run; the family ledger follows both. */
+  _bodyFamilyEpoch() {
+    const render = this.state && this.state.render;
+    return `${render ? render.admissionRunGeneration : ''}|${this.state ? this.state.contextRestoreSeq : ''}`;
+  },
+
+  /**
+   * An exemplar of this archetype finished its production admission behind the shell or in the
+   * between-round reserve: its program family is linked, so live bodies of it need not hide.
+   */
+  _noteBodyFamilyWarmed(spec, result) {
+    if (!spec || !bodyFamilyApplies(spec) || this._contextLost === true) return;
+    const status = result && typeof result === 'object' ? result.status : result;
+    if (!swarmWarmOutcomeClaims(status)) return;
+    const key = bodyAdmissionFamilyKey(spec);
+    if (key == null) return;
+    const ledger = this._bodyFamilies || (this._bodyFamilies = createBodyFamilyLedger());
+    ledger.noteAdmitted(key, this._bodyFamilyEpoch());
+  },
+
   _foundryShipStockBuilding() {
     return (this._foundryStockHolds?.size ?? 0) > 0;
   },
@@ -28263,6 +28288,7 @@ export const render = {
               counts.staged++;
               report.staged++;
               report.missing--;
+              this._noteBodyFamilyWarmed(spec, request);
               if (counts.isShip && counts.staged <= counts.target) {
                 report.shipStaged++;
                 report.shipMissing = Math.max(0, report.shipTarget - report.shipStaged);
@@ -32285,6 +32311,16 @@ export const render = {
             && this.state.render.markSubjectPipelinesPending;
           // On-glass: do not latch pipelinesPending. That latch hides the root until
           // compile returns, and the reveal is an in-view pop. The compile still runs.
+          // A hull/drop whose program family already linked this run keeps drawing while its own
+          // admission runs (bloom's per-material guard skips anything still unlinked), and a body
+          // that is first of its family releases every same-family sibling the moment it lands.
+          const familyKey = bodyFamilyApplies(e) ? bodyAdmissionFamilyKey(e) : null;
+          const familyEpoch = this._bodyFamilyEpoch();
+          const familyLedger = this._bodyFamilies || (this._bodyFamilies = createBodyFamilyLedger());
+          if (familyKey != null) {
+            if (familyLedger.isAdmitted(familyKey, familyEpoch)) familyLedger.release(subject);
+            else familyLedger.wait(familyKey, familyEpoch, subject);
+          }
           if (!linkOnGlass) {
             if (typeof markPending === 'function') {
               markPending(subject, true, 'mesh-build-compile');
@@ -32317,6 +32353,12 @@ export const render = {
                 || entityInsideContactHorizon(e, capturedState, subject), isActive,
             });
           }).finally(() => {
+            if (familyKey != null) {
+              familyLedger.forget(familyKey, familyEpoch, subject);
+              if (subject.userData && subject.userData.sfAdmittedOnce === true) {
+                familyLedger.noteAdmitted(familyKey, familyEpoch);
+              }
+            }
             // On-glass builds never took the hold above. Releasing anyway would
             // decrement another lane's counted hold (bloom-unready, residency) and
             // reveal that root before its own admission finished.
@@ -33511,7 +33553,7 @@ export const render = {
         if (concealed) _submitVisibilityOptions.hidden = true;
         _submitVisibilityOptions.snapshotMissing = !posed;
         _submitVisibilityOptions.pipelinesPending = !!(mesh.userData && mesh.userData.pipelinesPending);
-        _submitVisibilityOptions.sfAdmittedOnce = !!(mesh.userData && mesh.userData.sfAdmittedOnce);
+        _submitVisibilityOptions.sfAdmittedOnce = !!(mesh.userData && (mesh.userData.sfAdmittedOnce || mesh.userData.sfFamilyAdmitted));
         _submitVisibilityOptions.authoredPending = isAuthoredPendingStatus(mesh.userData && mesh.userData.authoredAssetState)
           && !authoredPendingBoundarySubmitsStandIn(mesh);
         _submitVisibilityOptions.resolvingMarker = !!(mesh.userData && mesh.userData.authoredResolvingMarker);
@@ -33883,7 +33925,7 @@ export const render = {
         _submitVisibilityOptions.allowShadowCast = false;
         _submitVisibilityOptions.snapshotMissing = !posed;
         _submitVisibilityOptions.pipelinesPending = !!(mesh.userData && mesh.userData.pipelinesPending);
-        _submitVisibilityOptions.sfAdmittedOnce = !!(mesh.userData && mesh.userData.sfAdmittedOnce);
+        _submitVisibilityOptions.sfAdmittedOnce = !!(mesh.userData && (mesh.userData.sfAdmittedOnce || mesh.userData.sfFamilyAdmitted));
         _submitVisibilityOptions.authoredPending = isAuthoredPendingStatus(mesh.userData && mesh.userData.authoredAssetState)
           && !authoredPendingBoundarySubmitsStandIn(mesh);
         _submitVisibilityOptions.resolvingMarker = !!(mesh.userData && mesh.userData.authoredResolvingMarker);
