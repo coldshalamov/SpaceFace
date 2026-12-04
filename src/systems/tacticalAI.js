@@ -52,7 +52,7 @@ import {
 import { ensureActivityClassified, entityNeedsAiThink } from '../world/activityRuntime.js';
 import { getSimStepProfiler, nowNs } from '../core/simStepProfiler.js';
 import { simCoreFlag } from '../core/simCoreFlags.js';
-import { indexedShipLikeScan, indexedShipLikeOrEntitiesScan, entityIndexVersion } from '../world/livingWorldViews.js';
+import { indexedShipLikeScan, indexedShipLikeOrEntitiesScan, entityIndexVersion, entityIndexLaneVersion } from '../world/livingWorldViews.js';
 import { applySpecialistCounterplay } from '../ai/specialistCounterplay.js';
 import { specialistPlanForEntity, BODY_LAUNCH, bodyLaunchStep, bodyLauncherWeaponId,
   isBodyLauncherEnemy } from '../ai/specialistPlans.js';
@@ -476,6 +476,11 @@ export function createTacticalAISystem({
   let ctxRef = null;
   let lastDecisionTick = -Infinity;
   let lastOwnershipRefreshTick = -Infinity;
+  // Roster-pass gate: the cohort mark, doctrine stamp and auto-squad assignment re-scan the ship
+  // list only when ship membership changed (a spawn or death on the shipLike lane), for a short
+  // settle window after (spawners stamp data right after registering), and on a slow safety beat.
+  let rosterPassVersion = null;
+  let rosterPassChangeTick = -Infinity;
   let lastManeuverRequests = [];
   const lastDecisionEntityRefs = new Map();
   // Presentation-only: a sent lane cue needs one cancellation if its doctrine disappears
@@ -909,15 +914,27 @@ export function createTacticalAISystem({
         pack.releaseAll();
       }
       if (phOn) { ph.record('tacticalAI.pack', nowNs() - phT); phT = nowNs(); }
-      markCheapCohortMembers(state, shipLikeList);
-      stampManeuverIdentities(state, shipLikeList);
+      const rosterVersion = entityIndexLaneVersion(state, SHIP_LIKE_LANE);
+      const rosterTick = Number.isInteger(state && state.tick) ? state.tick : 0;
+      if (rosterVersion === -1 || rosterVersion !== rosterPassVersion) {
+        rosterPassVersion = rosterVersion;
+        rosterPassChangeTick = rosterTick;
+      }
+      const rosterPassDue = rosterVersion === -1 || rosterTick - rosterPassChangeTick <= ROSTER_SETTLE_TICKS
+        || rosterTick % ROSTER_SAFETY_TICKS === 0;
+      if (rosterPassDue) {
+        markCheapCohortMembers(state, shipLikeList);
+        stampManeuverIdentities(state, shipLikeList);
+      }
       restoreShovePanics(state, shipLikeList);
       stepVentPressRestores(state, shipLikeList);
       const liveStack = ensureStack(state);
       bindHullResolver(liveStack);
       const tick = Number.isInteger(state && state.tick) ? state.tick : liveStack.lastTick + 1;
       const dt = Number.isFinite(_dt) && _dt > 0 ? _dt : 1 / 60;
-      assignAutoSquadRecipes(state, shipLikeList, liveStack.seed);
+      // Eligibility follows live activity and target (not just membership), so the assignment also
+      // runs on the think interval; it never needs the every-tick scan.
+      if (rosterPassDue || tick % decisionIntervalTicks === 0) assignAutoSquadRecipes(state, shipLikeList, liveStack.seed);
       stepSquadFrames(liveStack, state, tick, dt, shipLikeList);
       stepFodderCohorts(liveStack, state, tick, dt, shipLikeList);
       if (phOn) { ph.record('tacticalAI.squads', nowNs() - phT); phT = nowNs(); }
@@ -1465,6 +1482,10 @@ function stepSquadFrames(liveStack, state, tick, dt, shipLikeList = indexedShipL
     entities && typeof entities.get === 'function' ? entities.get(id) : null
   ), (entity) => isTumbling(state, entity));
 }
+
+const SHIP_LIKE_LANE = ['shipLike'];
+const ROSTER_SETTLE_TICKS = 3;
+const ROSTER_SAFETY_TICKS = 30;
 
 export function markCheapCohortMembers(state, shipLikeList = indexedShipLikeScan(state)) {
   const list = shipLikeList;
