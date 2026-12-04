@@ -66,27 +66,33 @@ function preparedInputDivergence(before, after) {
 function materialTextureDivergence(beforeInput, afterInput, material) {
   const beforeMaterial = String(beforeInput || '').split(';')[6] || '';
   const afterMaterial = String(afterInput || '').split(';')[6] || '';
-  const beforeParts = beforeMaterial.split(',');
-  const afterParts = afterMaterial.split(',');
-  for (let i = 0; i < Math.max(beforeParts.length, afterParts.length); i++) {
-    const before = beforeParts[i] || '';
-    const after = afterParts[i] || '';
-    if (before === after) continue;
-    const uuid = (after.match(/^([^:]+):/) || before.match(/^([^:]+):/) || [])[1] || null;
+  const rows = (text) => Array.from(text.matchAll(/([0-9a-f-]{36}):(\d+)(?=,|\||$)/gi))
+    .map((match) => ({ uuid: match[1], version: Number(match[2]) }));
+  const beforeRows = rows(beforeMaterial);
+  const afterRows = rows(afterMaterial);
+  for (let i = 0; i < Math.max(beforeRows.length, afterRows.length); i++) {
+    const before = beforeRows[i] || null;
+    const after = afterRows[i] || null;
+    if (before?.uuid === after?.uuid && before?.version === after?.version) continue;
+    const uuid = after?.uuid || before?.uuid || null;
     let slot = null;
     let texture = null;
-    for (const [key, value] of Object.entries(material || {})) {
-      if (value?.isTexture && value.uuid === uuid) {
-        slot = key;
-        texture = value;
-        break;
+    const materials = (Array.isArray(material) ? material : [material]).filter(Boolean);
+    for (const item of materials) {
+      for (const [key, value] of Object.entries(item)) {
+        if (value?.isTexture && value.uuid === uuid) {
+          slot = key;
+          texture = value;
+          break;
+        }
       }
+      if (texture) break;
     }
     return {
       slot,
       uuid,
-      before,
-      after,
+      beforeVersion: before?.version ?? null,
+      afterVersion: after?.version ?? null,
       textureName: texture?.name || null,
       compressed: texture?.isCompressedTexture === true,
       detached: texture ? isPackageTextureDetached(texture) : null,
