@@ -139,6 +139,6 @@ test('identity erasure seals the standing figure', () => {
   installDoc();
   const sealed = endingMeterModel(fakeState({ flags: { identity_erased: true } }));
   const standing = sealed.rows.find((r) => r.gate === 'standing');
-  assert.equal(standing.figure, 'sealed by request', 'the number stands down under Choice B');
+  assert.equal(standing.figure, 'Sealed by request', 'the number stands down under Choice B (values read in sentence case, like every other ledger figure)');
   assert.equal(standing.value, null, 'no bar carries the sealed number');
 });

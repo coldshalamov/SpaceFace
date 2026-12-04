@@ -2739,8 +2739,10 @@ function lockedEl(text) {
   return d;
 }
 
+// A card's name reads as a name: "Mk1", "Hauler L", "Helios Prime" (the pills un-cap, so raw ids
+// printed "mk1" beside a sentence that says "Buy a Mk1", and the outpost's sector as "helios prime").
 function prettyId(id) {
-  return escapeHtml(prettyLabel(id));
+  return escapeHtml(prettyLabel(id).replace(/\b\w/g, (char) => char.toUpperCase()));
 }
 
 // Display-only outpost kind names: the underlying ids never change.

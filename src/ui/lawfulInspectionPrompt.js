@@ -28,8 +28,8 @@ export function createLawfulInspectionPrompt(ctx = {}) {
     return deck.offerDecision({
       id: CASE_ID,
       kind: 'warn',
-      sender: 'CONCORD TRAFFIC CONTROL',
-      headline: 'LAWFUL CARGO INSPECTION',
+      sender: 'Concord Traffic Control',
+      headline: 'Lawful cargo inspection',
       detail: offerDetail(payload.deadlineAt, payload.hasIllicit === true),
       deadlineAt: finiteOrNull(payload.deadlineAt),
       choices: offerChoices(payload),
@@ -51,7 +51,7 @@ export function createLawfulInspectionPrompt(ctx = {}) {
     caseId = payload.id;
     return deck.updateDecision(CASE_ID, {
       statusFlag: 'SCAN AUTHORIZED — HOLD POSITION',
-      headline: 'CARGO SCAN IN PROGRESS',
+      headline: 'Cargo scan in progress',
       detail: 'Hold position while Concord reads the manifest.',
       deadlineAt: finiteOrNull(payload.deadlineAt),
       // The owner scan is synchronous once compliance is transmitted; never advertise an escape
@@ -105,7 +105,7 @@ function finiteOrNull(value) {
 function offerChoices(payload) {
   const choices = [{
     id: 'comply',
-    label: 'COMPLY — HOLD FOR SCAN',
+    label: 'Comply — hold for scan',
     title: 'Comply. Hold for cargo scan.',
   }];
   if (payload && payload.hasIllicit === true) {
@@ -113,17 +113,17 @@ function offerChoices(payload) {
     const pct = Math.round((Number(payload.spoofChance) || 0.35) * 100);
     choices.push({
       id: 'bribe',
-      label: `BRIBE (${bribe} cr)`,
+      label: `Bribe (${bribe} cr)`,
       title: 'Pay off the patrol officer to wave your hold through.',
     });
     choices.push({
       id: 'spoof',
-      label: `SPOOF MANIFEST (${pct}%)`,
+      label: `Spoof manifest (${pct}%)`,
       title: 'Transmit forged manifest papers. Fails into a full scan if caught.',
     });
     choices.push({
       id: 'dump',
-      label: 'DUMP CONTRABAND',
+      label: 'Dump contraband',
       title: 'Jettison illicit cargo before the scan starts. Draws suspicion but avoids seizure fines.',
     });
   }

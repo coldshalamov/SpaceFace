@@ -352,7 +352,7 @@ export const sectorPostcard = {
     if (card.hazards && card.hazards.length) {
       line(card.hazards.map((h) => `${h.glyph} ${h.label}`).join('   '), 'sf-postcard__dim');
     }
-    line(card.primaryCommodity && `trades: ${card.primaryCommodity}`, 'sf-postcard__dim');
+    line(card.primaryCommodity && `Trades: ${card.primaryCommodity}`, 'sf-postcard__dim');
     const placeIdentity = [
       card.ecology && card.ecology.familyLabel,
       card.dominantZone && card.dominantZone.name,

@@ -336,7 +336,7 @@ test('the inspection adapter offers exactly one COMPLY decision and resolves int
   const spec = deck.offers[0].spec;
   assert.equal(spec.id, 'lawfulInspection');
   assert.equal(spec.kind, 'warn');
-  assert.match(spec.headline, /INSPECTION/);
+  assert.match(spec.headline, /inspection/i);
   assert.equal(spec.choices.length, 1, 'the offer is a single COMPLY verb');
   assert.equal(spec.choices[0].id, 'comply');
   assert.doesNotMatch(spec.choices.map((c) => c.label).join(' '), /flee/i,

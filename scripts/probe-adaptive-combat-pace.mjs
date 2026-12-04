@@ -91,6 +91,12 @@ const renderSwitch = compiledWorldComparison ? 'compiledWorldDrawCommands'
   : exactProgramComparison ? 'exactPresentedProgramSelection'
     : coveredReplyComparison ? 'deferCoveredReplyPlayback'
       : silicateOverflowComparison ? 'foundrySilicateOverflowPool' : null;
+// SF_RENDER_PATH for the page (src/runtime/renderPath.js): exact values only.
+const renderPathArg = args.find(arg => arg.startsWith('--render-path='))?.slice('--render-path='.length);
+if (renderPathArg !== undefined && !['legacy', 'lean'].includes(renderPathArg)) {
+  throw new Error('--render-path must be legacy or lean');
+}
+const renderPath = renderPathArg ?? null;
 const arrivalPlace = args.find(arg => arg.startsWith('--arrival-place='))?.slice('--arrival-place='.length) || null;
 if (arrivalWitness && (!hardware || !args.includes('--full-buffer') || liveProfile || renderReplay)) {
   throw new Error('--arrival-witness requires --hardware --full-buffer and a live tape without profiling or render replay');
@@ -116,7 +122,7 @@ const report = { tape: tapePath, tapeSha256,
   seed: tape.seed, wave: tape.wave, viewport, deviceScaleFactor,
   requestedBackend: hardware ? 'D3D11' : 'SwiftShader',
   transport: transfer ? 'transfer' : 'shared', liveProfile, timelineProfile, deliveryTrace, rigidNormalWitness,
-  baselineSource, candidateSource, renderSwitch,
+  baselineSource, candidateSource, renderSwitch, ...(renderPath ? { renderPath } : {}),
   status: 'running', arms: [] };
 if (arrivalWitness) report.arrivalWitness = { timingScored: false, source: 'accepted-combat-actors' };
 const { chromium } = await loadPlaywright({ disposableScratch: true });
@@ -963,12 +969,13 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
     const profile = { video: settings.video, gameplay: {
       adaptiveCombatPace: adaptive, gameSpeed: 1, stuntMoments: 'flow', pauseOnFocusLoss: false,
     }, accessibility: { firstLightOffered: true } };
-    await page.addInitScript(({ tape, profile, renderSwitch, renderSwitchEnabled }) => {
+    await page.addInitScript(({ tape, profile, renderSwitch, renderSwitchEnabled, renderPath }) => {
       localStorage.setItem('sf.settings.profile.v1', JSON.stringify({ version: 1, settings: profile }));
       sessionStorage.setItem('sf.cinematicSeen', '1');
       if (renderSwitch) {
         window.__sfRfx = { ...window.__sfRfx, [renderSwitch]: renderSwitchEnabled };
       }
+      if (renderPath) window.__sfRfx = { ...window.__sfRfx, renderPath };
       const post = Worker.prototype.postMessage;
       Worker.prototype.postMessage = function (message, ...options) {
         if (message?.kind === 'init' && message.profile === 'production' && message.clockMode === 'worker-local') {
@@ -981,7 +988,7 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
       };
     }, { tape, profile,
       renderSwitch: renderReplay === 'compiledWorld' ? 'compiledWorldDrawCommands' : renderSwitch,
-      renderSwitchEnabled: renderReplay === 'compiledWorld' || arm.renderSwitchEnabled });
+      renderSwitchEnabled: renderReplay === 'compiledWorld' || arm.renderSwitchEnabled, renderPath });
 
     await bootToMenu(page, launchUrl.href, (name, ok) => console.log(label, name, ok));
     await sampleBrowserProcessRoles(browser, arm, 'menu');
