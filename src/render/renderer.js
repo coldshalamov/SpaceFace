@@ -27740,6 +27740,20 @@ export const render = {
         if (holder.children.length > 0) {
           root.add(holder);
           instantiated += 1;
+          // Menu dwell is otherwise strictly decode/census first and compile second. Issue each
+          // finished holder's canonical programs as soon as it lands; the compile lane dedupes
+          // shared families, and the launch's exact admission then finds them already linked.
+          if (warm.profile === 'opening' && state?.mode === 'menu'
+              && typeof state.render?.compileObjectPipelines === 'function') {
+            const compileActive = () => warm.building === true && state.mode === 'menu';
+            const compilePromise = state.render.compileObjectPipelines(holder, {
+              explicit: true,
+              joinOutstanding: true,
+              isActive: compileActive,
+              debugBy: 'opening-menu-census',
+            });
+            if (typeof warm.track === 'function') warm.track(compilePromise, 'opening-menu-census-compile');
+          }
         }
       } catch (error) {
         stormWarn('crucible-warm-instantiate-failed', '[render] crucible warm instantiate failed', cacheKey, error);
