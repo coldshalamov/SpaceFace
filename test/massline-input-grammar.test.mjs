@@ -7,6 +7,7 @@ import { sampleLaneCameraFrame } from '../src/core/simLaneMain.js';
 import { applyLaneCameraFrame } from '../src/core/simLaneCommands.js';
 import { advanceFixedTimestep } from '../src/core/simulationRunner.js';
 import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
+import { createFlightActionLedger } from '../src/runtime/flightActionLedger.js';
 import {
   PROFILE_SETTINGS_KEY,
   bootstrapProfileSettingsBeforeRegistry,
@@ -367,6 +368,119 @@ test('R17: right mouse arms the throw in Arm mode exactly like F', (t) => {
   assert.equal(state.input.actions.throwArm, true, 'R17: RMB is the same Line button in Arm mode');
   lineMouse(host, false, 1120);
 });
+
+function workerPadLine(host, state) {
+  const pad = { id: 'line-throw', index: 0, mapping: 'standard', connected: true, axes: [0, 0, 0, 0] };
+  return (held, time, { captureMode = false, connected = true } = {}) => {
+    const buttons = Array.from({ length: 17 }, (_, index) => {
+      const pressed = held && index === 6;
+      return { pressed, value: Number(pressed) };
+    });
+    host.ingestLaneDomEvent({ type: 'gamepadFrame', tetherAttachment: captureDisplayedLineIdentity(state),
+      frame: { pads: connected ? [{ ...pad, buttons }] : [], sampledAtMs: performance.timeOrigin + time, captureMode } });
+  };
+}
+
+for (const mode of ['snap', 'off', 'arm']) {
+  test(`sampled LT follows the Line throw grammar in ${mode} mode`, (t) => {
+    const saved = { ...MASSLINE2_FLAGS };
+    t.after(() => Object.assign(MASSLINE2_FLAGS, saved));
+    Object.assign(MASSLINE2_FLAGS, { enabled: true, throw: true });
+    const state = makeState();
+    const host = makeInput(createGamepad({ state }));
+    host.state = state;
+    host._flightActions = createFlightActionLedger();
+    state.settings.gameplay.masslineReleaseAssist = mode;
+    const rock = state.entities.get('rock');
+    rock.data = { isChunk: true };
+    rock.occupantGeneration = 4;
+    const line = state.player.tether;
+    Object.assign(line, { active: true, targetId: 'rock', attachmentId: 8 });
+    const actions = state.input.actions;
+    const sample = workerPadLine(host, state);
+    const isArm = mode === 'arm';
+    sample(false, 900); step(host, state);
+
+    sample(true, 1000); step(host, state);
+    assert.equal(actions.throwArm, isArm, 'Arm requires a physically held LT on the current attachment');
+    assert.equal(actions.throwTap, undefined);
+    sample(false, 1080); step(host, state);
+    assert.equal(actions.throwTap, isArm ? undefined : true, 'Snap and Off throw on the release');
+    assert.equal(actions.throwArm, false);
+    assert.equal(actions.tetherCut, false);
+    step(host, state);
+    assert.equal(actions.throwTap, undefined, 'a held neutral sample cannot repeat a release');
+
+    sample(true, 1200);
+    sample(false, 1280);
+    sample(true, 1290);
+    step(host, state);
+    assert.equal(actions.throwArm, false, 'a later physical hold does not arm the queued tap');
+    step(host, state);
+    assert.equal(actions.throwTap, isArm ? undefined : true);
+    assert.equal(actions.tetherCut, false);
+    const receipt = host.currentLineActionReceipt();
+    if (isArm) assert.equal(receipt, null);
+    else {
+      assert.equal(receipt?.phase, 'throw');
+      assert.equal(receipt.tick, state.tick);
+      assert.ok(receipt.sequence > 0);
+    }
+    step(host, state);
+    assert.equal(host.currentLineActionReceipt(), null, 'the queued release has one receipt');
+    assert.equal(actions.throwArm, isArm, 'the later press has its own physical hold');
+    sample(false, 1340); step(host, state);
+
+    sample(true, 1400); step(host, state, 12);
+    assert.equal(actions.massline.reelIn, 1, 'holding LT still reels');
+    sample(false, 1600); step(host, state);
+    assert.equal(actions.throwTap, undefined, 'a reel hold does not throw on release');
+    assert.equal(actions.tetherCut, false);
+
+    sample(true, 1700); step(host, state);
+    rock.occupantGeneration++;
+    step(host, state);
+    assert.equal(actions.throwArm, false, 'a replacement does not inherit an armed hold');
+    sample(false, 1780); step(host, state);
+    assert.equal(actions.throwTap, undefined, 'a replacement does not inherit a tap');
+    assert.equal(actions.tetherCut, false);
+
+    sample(true, 1900); step(host, state);
+    sample(true, 1940, { captureMode: true }); step(host, state);
+    assert.equal(actions.throwTap, undefined);
+    assert.equal(actions.throwArm, false);
+    assert.equal(actions.tetherCut, false);
+    sample(false, 2000); step(host, state);
+    sample(true, 2100); step(host, state);
+    sample(false, 2140, { connected: false }); step(host, state);
+    assert.equal(actions.throwTap, undefined);
+    assert.equal(actions.throwArm, false);
+    assert.equal(actions.tetherCut, false);
+
+    rock.data.isChunk = false;
+    sample(false, 2200); step(host, state);
+    sample(true, 2300); step(host, state);
+    sample(false, 2380); step(host, state);
+    assert.equal(actions.throwTap, undefined);
+    assert.equal(actions.tetherCut, true, 'LT still cuts an unthrowable attachment');
+
+    rock.data.isChunk = true;
+    state.settings.accessibility.holdToToggle = { massline: true };
+    sample(true, 2500); step(host, state);
+    sample(false, 2580); step(host, state, 12);
+    assert.equal(actions.massline.lineControl, true, 'the toggle still reels after physical release');
+    assert.equal(actions.throwArm, false, 'the toggle alone cannot arm');
+    assert.equal(actions.throwTap, undefined);
+    sample(true, 2800); step(host, state);
+    assert.equal(actions.massline.lineControl, true, 'the off press is still physically held');
+    assert.equal(actions.throwArm, false, 'switching off the latch does not arm');
+    sample(false, 2880); step(host, state);
+    assert.equal(actions.massline.lineControl, false);
+    assert.equal(actions.throwArm, false);
+    assert.equal(actions.throwTap, undefined);
+    assert.equal(actions.tetherCut, false);
+  });
+}
 
 test('R17: holding the Line reels in, and holding it with S pays out instead of reversing', () => {
   const host = makeInput();

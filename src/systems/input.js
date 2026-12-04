@@ -2768,6 +2768,7 @@ export const input = {
     const gamepadLineAllowed = this._gamepadLifecycleActionAllowed('massline');
     const gpMasslineHeld = !!(gamepadLineAllowed && gpMassline
       && (gp.getLaneMasslineHeld?.() ?? gpMassline.held));
+    const padMasslinePhysicallyHeld = gpMassline?.held && !gp.hasPendingLaneMasslineRelease?.();
     if (gpMasslineHeld && this._padLineAtPress === undefined) {
       const attachment = sampledPadLine ? sampledPadLine.tetherAttachment : this._padLineSample;
       this._padLineAtPress = attachment === undefined ? captureDisplayedLineIdentity(state) : attachment;
@@ -2815,8 +2816,9 @@ export const input = {
     // press again to come off. The grammar still sees honest held/release edges on the merged
     // value, so tap-to-cut physics never changes for players who leave the toggle off.
     const masslineWasHeld = !!(holdEdges.massline || holdLatches.massline);
+    const masslineToggle = toggleLive('massline');
     const masslineHeld = applyHoldToggle(holdLatches, holdEdges, 'massline',
-      tetherHeld || gpMasslineHeld, toggleLive('massline'));
+      tetherHeld || gpMasslineHeld, masslineToggle);
     const reelInHeld = applyHoldToggle(holdLatches, holdEdges, 'reelIn',
       this._held(state, 'reelIn'), toggleLive('reelIn')) || wheelOn('reelIn');
     const reelOutHeld = applyHoldToggle(holdLatches, holdEdges, 'reelOut',
@@ -2830,12 +2832,12 @@ export const input = {
     const masslineSource = tetherHeld ? (tetherEdge?.source || (this._m2 === true ? 'mouse' : 'keyboard'))
       : (gpMasslineHeld ? 'gamepad' : (masslineHeld ? 'latch' : null));
     const holdSource = (masslineWasHeld && masslineGrammar.command.source) || masslineSource;
+    const wasToggledPadReel = masslineToggle && holdSource === 'gamepad' && masslineGrammar.command.lineControl;
     let holdElapsedS;
     if (holdSource === 'gamepad' && Number.isFinite(this._padLinePressSimTime)) {
       // Unchanged pad samples are coalesced. Age a live press on sim time so a
       // replay matches; never age a tap whose release is already in the queue.
-      const physicallyHeld = gpMassline?.held && !gp.hasPendingLaneMasslineRelease?.();
-      holdElapsedS = physicallyHeld
+      holdElapsedS = padMasslinePhysicallyHeld
         ? Math.max(0, (state.simTime || 0) - this._padLinePressSimTime) : 0;
     } else if ((holdSource === 'keyboard' || holdSource === 'mouse') && Number.isFinite(this._linePressSimTime)) {
       holdElapsedS = (this._held(state, 'tether') || this._m2 === true)
@@ -2868,8 +2870,13 @@ export const input = {
       }
       this._throwTapGuard = false;
     }
-    if (masslineCommand.cut && releasedPadLine !== undefined
-        && !isCurrentAttachment(releasedPadLine, activeLine, state)) masslineCommand.cut = false;
+    if (masslineCommand.cut && releasedPadLine !== undefined) {
+      const currentLine = isCurrentAttachment(releasedPadLine, activeLine, state);
+      const throwable = currentLine && activeLine === tether && canAimAttachedThrow(state);
+      // The quick press that switches off a latched reel ends that existing hold.
+      if (throwable && !wasToggledPadReel && throwMode !== 'arm') acts.throwTap = true;
+      if (!currentLine || throwable) masslineCommand.cut = false;
+    }
     if (masslineCommand.latch && (this._keyThrowLineAtPress || this._padLineAtPress)) masslineCommand.latch = false;
     if (masslineCommand.latch && this._keyThrowLineAtPress === null) this._keyLatchIssued = true;
     if (masslineCommand.latch && this._padLineAtPress === null) this._padLatchIssued = true;
@@ -2960,14 +2967,16 @@ export const input = {
     // S5: Q fires a stocked call-in — the Swarm-only verb; inert everywhere else.
     acts.callIn = edge('callIn') || this._padEdge(gp, 'callIn');
     // Massline Wave M2 verbs. bulletTime is a LEVEL (hold-to-dilate; the system owns the meter and
-    // may refuse when empty); cloakToggle is an edge; throwArm was resolved above where the mining
-    // beam routing is decided. FB-003: RB+D-pad-down is the
+    // may refuse when empty); cloakToggle is an edge. The pad arms from its physical hold.
+    // A queued tap cannot arm. FB-003: RB+D-pad-down is the
     // pad cloak edge; FB-113: bulletTime joins the hold-to-toggle verbs.
     acts.bulletTime = applyHoldToggle(holdLatches, holdEdges, 'bulletTime',
       this._held(state, 'bulletTime') || this._padHeld(gp, 'bulletTime'), toggleLive('bulletTime'))
       || wheelOn('bulletTime');
     acts.cloakToggle = edge('cloak') || this._padEdge(gp, 'cloak');
-    acts.throwArm = throwArmHeld;
+    acts.throwArm = throwArmHeld || (throwMode === 'arm' && gpMasslineHeld && padMasslinePhysicallyHeld
+      && (!masslineToggle || holdLatches.massline === true)
+      && isCurrentAttachment(this._padLineAtPress, tether, state) && canAimAttachedThrow(state));
     if (touchThrow && tether?.active && touchThrow.targetId === tether.targetId
       && (touchThrow.tetherAttachment === undefined || isCurrentAttachment(touchThrow.tetherAttachment, tether, state))
       && touchThrow.attachmentId === tether.attachmentId
