@@ -5,6 +5,7 @@ import { projectBridgeEvent } from '../scripts/lib/simEventBridge.mjs';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
+import { crusherPhase } from '../src/data/arenaModuleLibrary.js';
 import { planFoundryHall } from '../src/data/foundryHall.js';
 import { planArenaFurnitureFrame, planFoundryToys } from '../src/data/foundryArenaPlan.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
@@ -117,6 +118,18 @@ function captureFoundryInstall(wave) {
   assert.ok(structuredClone(projectBridgeEvent('survivalArena:hallReleased', hallReleased).flat)?.solids > 0);
   return { state, payload, install };
 }
+
+test('the Round 4 press warns before the measured approach and keeps its seven-second cycle', () => {
+  const { payload, install } = captureFoundryInstall(4);
+  const authority = payload.toySpecs.find(row => row.id === 'foundry_start_press_ram');
+  const picture = install.toySpecs.find(row => row.id === authority.id);
+  const motion = {};
+  for (const [elapsed, phase] of [[16.49, 'calm'], [16.5, 'warning'], [17.99, 'warning'],
+    [18, 'surge'], [18.65, 'surge'], [19, 'calm'], [23.5, 'warning']]) {
+    assert.equal(crusherPhase(authority, elapsed).phase, phase, `authority at ${elapsed}s`);
+    assert.equal(sampleFoundryStartPressMotion(picture, elapsed, null, motion).phase, phase, `lamps at ${elapsed}s`);
+  }
+});
 
 test('the ordinary Foundry round-one install drives the ram and warning lamps across the event bridge', async () => {
   const { state, payload, install } = captureFoundryInstall(1);

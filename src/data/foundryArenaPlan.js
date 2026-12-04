@@ -68,6 +68,9 @@ const FOUNDRY_CRUSHER_MOUTH_WU = 330;
 export const FOUNDRY_CRUSHER_ANVIL_WU = 366;
 const { warmup: START_PRESS_WARMUP, tell: pressTell, active: pressActive, period: pressPeriod } = FOUNDRY_PRESS_TIMING;
 const START_PRESS_CYCLE = Object.freeze({ warningS: pressTell, surgeS: pressActive, calmS: pressPeriod - pressTell - pressActive });
+// Round 4 sends packs to the mouth. Its second stroke falls at 18-19 s, when the
+// measured approach reaches the throat, with the full warning before the shove.
+const ROUND_FOUR_PRESS_WARMUP_S = 9.5;
 // The level-one Wasp survives 44 WU/s; 45 is the first whole speed that kills it in one stamp.
 const START_PRESS_RAM_SPEED_WU_S = 45;
 
@@ -206,7 +209,8 @@ export function planFoundryToys({ phase, at, lane, across, spin, wave, seed, hal
       pos: alongBearing(anvil, dir, -46), anvil, dir,
       radius: 60, strength: 240, anvilRadius: 22, falloff: 1.08,
       halfAngleRad: Math.PI / 9, edgeSoftRad: 0.1,
-      cycle: { ...START_PRESS_CYCLE }, firstWarningDelayS: START_PRESS_WARMUP,
+      cycle: { ...START_PRESS_CYCLE },
+      firstWarningDelayS: wave === 4 ? ROUND_FOUR_PRESS_WARMUP_S : START_PRESS_WARMUP,
       ramSpeedWuS: START_PRESS_RAM_SPEED_WU_S,
     });
   }
