@@ -115,6 +115,18 @@ test('illustration preserves authored inputs and chains the live physical shader
   assert.ok(shader.fragmentShader.indexOf('float sfPaintLuma') < shader.fragmentShader.indexOf('#include <aomap_fragment>'));
 });
 
+test('illustration skips unused local light slots without gating the directional contribution', () => {
+  const material = new THREE.MeshPhysicalMaterial();
+  installIllustratedSurface(material);
+  const shader = { fragmentShader: THREE.ShaderLib.physical.fragmentShader };
+  material.onBeforeCompile(shader, {});
+  const fragment = shader.fragmentShader;
+  assert.match(fragment, /if \( pointLight.color != vec3\(0.0\) \) \{\s*getPointLightInfo/);
+  assert.match(fragment, /if \( spotLight.color != vec3\(0.0\) \) \{\s*getSpotLightInfo/);
+  assert.equal((fragment.match(/if \( directLight.visible \) \{\s*RE_Direct\(/g) || []).length, 2);
+  assert.match(fragment, /sfShadowedDirectional\[ i \] = directLight.color;\s*RE_Direct\(/);
+});
+
 test('reapplying authored profiles does not recursively wrap the shader', () => {
   const material = new THREE.MeshStandardMaterial();
   for (let i = 0; i < 3; i++) applyAuthoredMaterialProfile(material, 'hull', { allowTextures: false });

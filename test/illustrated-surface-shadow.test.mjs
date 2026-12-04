@@ -96,6 +96,19 @@ renderer.shadowMap.enabled = false;
 result.shadowsDisabled = sample(true, 10);
 scene.remove(redSun);
 result.noDirectional = sample(false, 10);
+
+const point = new THREE.PointLight(0xff0000, 0, 100);
+const spot = new THREE.SpotLight(0x0000ff, 0, 100, Math.PI / 4, 0.5);
+point.position.set(0, 3, 0);
+spot.position.set(0, 3, 0);
+scene.add(point, spot, spot.target);
+result.parkedLocal = sample(false, 10);
+point.intensity = 60;
+spot.intensity = 100;
+result.activeLocal = sample(false, 10);
+point.distance = 1;
+spot.distance = 1;
+result.outsideLocal = sample(false, 10);
 window.shadowCoatResult = result;
 </script>`;
 
@@ -135,6 +148,9 @@ test('each directional coat lobe follows its own shadow and retains unshadowed l
       assert.deepEqual(p.mixedNoBlueShadow, p.mixedCoat, 'a non-shadow-casting source remains lit');
       assert.deepEqual(p.shadowsDisabled, p.litCoat, 'disabling shadow maps keeps the original light');
       assert.deepEqual(p.noDirectional, [0, 0, 0, 255], 'the no-directional shader variant compiles');
+      assert.deepEqual(p.parkedLocal, p.noDirectional, 'parked slots contribute nothing');
+      assert.ok(p.activeLocal[0] > 10 && p.activeLocal[2] > 10, 'active point and spot lights reach the surface');
+      assert.deepEqual(p.outsideLocal, p.noDirectional, 'lit slots contribute nothing outside their range');
     } finally {
       await browser?.close();
       await new Promise(resolve => server.close(resolve));

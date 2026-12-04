@@ -7,8 +7,9 @@
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { MeshStandardMaterial, ShaderLib } from 'three';
 import { HULL_LAYOUT_GLSL } from '../src/render/illustratedHullLayout.js';
-import { ILLUSTRATED_SURFACE_GLSL } from '../src/render/illustratedSurface.js';
+import { installIllustratedSurface } from '../src/render/illustratedSurface.js';
 
 const SURFACE_SOURCE_URL = new URL('../src/render/illustratedSurface.js', import.meta.url);
 
@@ -67,9 +68,13 @@ export function undeclaredSfIdentifiers(corpus) {
   return [...usedSfIdentifiers(corpus)].filter((name) => !declared.has(name));
 }
 
-test('illustrated surface chunks use no undeclared sf identifiers', async () => {
-  const surfaceSource = await readFile(SURFACE_SOURCE_URL, 'utf8');
-  const corpus = `${surfaceSource}\n${HULL_LAYOUT_GLSL}`;
+test('the assembled illustrated shader uses no undeclared sf identifiers', () => {
+  const material = new MeshStandardMaterial();
+  installIllustratedSurface(material);
+  const { vertexShader, fragmentShader } = ShaderLib.standard;
+  const shader = { vertexShader, fragmentShader, uniforms: {} };
+  material.onBeforeCompile(shader, {});
+  const corpus = `${shader.vertexShader}\n${shader.fragmentShader}`;
   const missing = undeclaredSfIdentifiers(corpus);
   assert.deepEqual(missing, [],
     `sf identifiers used without a declaration: ${missing.join(', ')}`);

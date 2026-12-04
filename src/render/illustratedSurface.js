@@ -13,7 +13,7 @@ import { installNocturneProbeShader } from './nocturne/probes.js';
 import { SHADE_REGION_GAIN_GLSL, installShadeRegionShader } from './nocturne/shadeRegions.js';
 import { isKnownGeometryPreservingShaderHook, registerGeometryPreservingShaderHook } from './shaderPoseProvenance.js';
 import { PLOW_RIM_COLOR_UNIFORM, PLOW_RIM_GAIN, PLOW_RIM_POWER } from './forceLanguage/plowRim.js';
-export const ILLUSTRATED_SURFACE_KEY = 'spaceface-illustrated-surface-v20-nocturne';
+export const ILLUSTRATED_SURFACE_KEY = 'spaceface-illustrated-surface-v21-nocturne';
 const TAG = 'spacefaceIllustratedSurfaceHook';
 const LIGHT_NEEDLE = '#include <lights_fragment_end>';
 const OUTPUT_NEEDLE = 'vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;';
@@ -33,15 +33,30 @@ function nocturnePhysicalLightChunk() {
   const end = '#if ( NUM_RECT_AREA_LIGHTS > 0 ) && defined( RE_Direct_RectArea )';
   const call = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
   const startIndex = chunk.indexOf(directional), endIndex = chunk.indexOf(end);
+  const local = chunk.slice(0, startIndex);
   if (startIndex < 0 || endIndex < startIndex || !chunk.slice(startIndex, endIndex).includes(call)) {
     throw new Error('[render] NOCTURNE physical light shader contract changed');
   }
+  // Fixed light slots stay linked through combat. Empty slots skip all local work.
+  // For lit slots, Three's own attenuation and shadow/map code remain authoritative.
+  const gateLocalLight = (source, light) => {
+    const assign = `${light} = ${light}s[ i ];`;
+    const start = source.indexOf(assign);
+    const shade = source.indexOf(call, start + assign.length);
+    if (start < 0 || shade < 0 || source.slice(start, shade).includes('#pragma unroll_loop_end')) {
+      throw new Error(`[render] NOCTURNE ${light} shader contract changed`);
+    }
+    const evalLight = source.slice(start + assign.length, shade);
+    return source.slice(0, start) + `${assign}\n\t\tif ( ${light}.color != vec3(0.0) ) {${evalLight}`
+      + `if ( directLight.visible ) { ${call} }\n\t\t}` + source.slice(shade + call.length);
+  };
+  const localLights = gateLocalLight(gateLocalLight(local, 'pointLight'), 'spotLight');
   const sun = chunk.slice(startIndex, endIndex).replace(call, `
     sfShadowedDirectional[ i ] = directLight.color;
     ${call}
     sfDirectionalGeometricDiffuse += directLight.color
       * saturate(dot(nonPerturbedNormal, directLight.direction)) * BRDF_Lambert(material.diffuseColor);`);
-  return chunk.slice(0, startIndex) + `
+  return localLights + `
     vec3 sfLocalPhysicalDiffuse = reflectedLight.directDiffuse;
     vec3 sfLocalPhysicalSpecular = reflectedLight.directSpecular;
     #ifdef USE_SHEEN
