@@ -233,6 +233,7 @@ async function boot() {
       () => { bootMark('sim-worker-ready', ctx.simLane); return { ok: true }; },
       (error) => {
         bootMark('sim-worker-ready', 'failed');
+        showBootError(error);
         return { ok: false, error };
       },
     ) : Promise.resolve({ ok: true });
@@ -479,16 +480,15 @@ async function boot() {
           );
         });
       };
+      let simLaneStartWaiting = false;
       const startWhenSimLaneReady = (preparedOpeningRoom = null) => {
         if (!simLaneRuntime) { startNewGameTransition(preparedOpeningRoom); return; }
+        if (simLaneStartWaiting) return;
+        simLaneStartWaiting = true;
         bus.emit('game:loadingProgress', { id: 'sim-worker-ready', progress: .08, ceiling: .12,
           label: 'Waking the flight simulation', detail: 'The opening room follows the worker' });
         simLaneReadyPromise.then((ready) => {
-          if (ready?.ok !== true) throw ready?.error || new Error('sim worker init failed');
-          startNewGameTransition(preparedOpeningRoom);
-        }).catch((error) => {
-          console.error('[SpaceFace] sim worker startup failed', error);
-          showBootError(error);
+          if (ready?.ok === true) startNewGameTransition(preparedOpeningRoom);
         });
       };
       const saveSystem = registry.get('save');
