@@ -7,7 +7,7 @@ html body #screens > :is(#sf-techtree, #sf-pilottree).con-research > .k-title { 
 html body #screens > :is(#sf-techtree, #sf-pilottree).con-research > .k-title::before { content:""; position:absolute; z-index:-1; inset:-18% -12% -28% -8%; pointer-events:none;
   background:radial-gradient(closest-side, rgb(4 6 9 / .82), rgb(4 6 9 / .6) 58%, rgb(4 6 9 / 0)); }
 html body #screens > :is(#sf-techtree, #sf-pilottree).con-research > .k-title .con-title { width:fit-content; margin:0; font-family:var(--dp-face-display, "Archivo"), "Archivo", system-ui, sans-serif; font-stretch:125%; font-weight:800; font-variation-settings:"wght" 800, "wdth" 125;
-  text-transform:uppercase; font-size:clamp(32px, min(3.1vw, 5.6vh), 84px) !important; line-height:.92 !important; letter-spacing:.02em !important;
+  text-transform:uppercase; font-size:clamp(32px, min(2.8vw, 5vh), 52px) !important; line-height:.92 !important; letter-spacing:.02em !important;
   color:rgb(248 244 234) !important; background:none !important; -webkit-text-fill-color:currentColor; text-shadow:0 0 2px rgb(4 6 9), 0 0 6px rgb(4 6 9 / .9), 0 0 14px rgb(4 6 9 / .7); }
 html body #screens > :is(#sf-techtree, #sf-pilottree).con-research > .k-title .con-sub { width:fit-content; margin:clamp(6px, 1vh, 12px) 0 0 !important; font-family:var(--dp-face-read, "Instrument Sans"), "Instrument Sans", system-ui, sans-serif; font-stretch:100%; font-variation-settings:normal; text-transform:none; font-size:clamp(14px, min(.9vw, 1.7vh), 19px) !important; line-height:1.35; color:rgb(236 230 216 / .88) !important; text-shadow:0 0 2px rgb(4 6 9), 0 0 6px rgb(4 6 9 / .9), 0 0 14px rgb(4 6 9 / .7); max-width:48ch; }
 /* hour-verb curve: one clipped line under the sub so it never prints over rim sector names */
@@ -378,7 +378,7 @@ html body #screens > .k-screen.con-achievements { box-sizing:border-box; display
 html body #screens > .k-screen.con-achievements::before { background:radial-gradient(120% 90% at 32% 50%, rgb(7 7 8 / .76), rgb(7 7 8 / .88) 70%) !important; }
 html body #screens > .k-screen.con-achievements > .k-title { grid-area:title; max-width:none; padding-right:0 !important; display:block; }
 html body #screens > .k-screen.con-achievements > .k-title .con-title { width:fit-content; margin:0; font-family:var(--dp-face-display, "Archivo"), "Archivo", system-ui, sans-serif; font-stretch:125%; font-weight:800; font-variation-settings:"wght" 800, "wdth" 125;
-  text-transform:uppercase; font-size:clamp(32px, min(3.1vw, 5.6vh), 84px) !important; line-height:.92 !important;
+  text-transform:uppercase; font-size:clamp(32px, min(2.8vw, 5vh), 52px) !important; line-height:.92 !important;
   letter-spacing:.02em !important; color:rgb(248 244 234) !important; white-space:nowrap; text-shadow:0 0 2px rgb(4 6 9), 0 0 6px rgb(4 6 9 / .9), 0 0 14px rgb(4 6 9 / .7); }
 html body #screens > .k-screen.con-achievements > .k-title .con-sub { margin:clamp(6px, 1vh, 12px) 0 0 !important; font-family:var(--dp-face-read, "Instrument Sans"), "Instrument Sans", system-ui, sans-serif; font-stretch:100%; font-variation-settings:normal; text-transform:none; font-size:clamp(14px, min(.9vw, 1.7vh), 19px) !important; line-height:1.35; color:rgb(236 230 216 / .88) !important; text-shadow:0 0 2px rgb(4 6 9), 0 0 6px rgb(4 6 9 / .9), 0 0 14px rgb(4 6 9 / .7); }
 /* the categories: words standing on a ruler, a bone bead under the one in view */

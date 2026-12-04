@@ -378,8 +378,11 @@ html body #screens .k-screen .sf-back.k-word { margin:0; gap:0; min-width:0; }
 html body #screens .k-screen .sf-back.k-word::after {
   content:"ESC" / ""; ${HINT} position:static; transform:none; left:auto; bottom:auto; width:auto; opacity:1; margin-left:12px;
 }
+/* one title scale for every menu screen that does not set its own: at the old 76px cap Settings, Missions,
+   Credits, Achievements and Records read half again as loud as Pause (48), Load and Codex (30-40) beside
+   them. 52px keeps the display face's weight and stays inside STATION_STANDARD's title band. */
 ${SHELL_SCREENS} > .k-title .k-t-title {
-  font-size:clamp(40px, min(3.9vw, 7vh), 76px); line-height:.95; letter-spacing:.04em; text-transform:uppercase;
+  font-size:clamp(34px, min(2.8vw, 5vh), 52px); line-height:.95; letter-spacing:.04em; text-transform:uppercase;
   font-family:var(--dp-face-display); font-variation-settings:"wght" 900, "wdth" 125; ${TITLE_INK}
 }
 html body #screens .k-screen .sf-codex-entry .k-t-title,
