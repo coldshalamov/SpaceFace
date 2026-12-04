@@ -20,7 +20,7 @@ Target dormant metallic rock `411` entered the approach at distance 262 with:
 
 - first native sample: probe frame 45, `drawn=false`, reason `noMesh`, pool unregistered/unsubmitted, no geometry or pipeline pending
 - first accepted native GL draw: probe frame 53, `drawn=true`, pool registered/submitted at index 0, adopted into variant -1
-- elapsed route time between those samples: about 1.005 s wall, 8 accepted frames on this low-cadence run
+- elapsed route time between those samples: about 1.005 s wall and 8 accepted frames across the approach. The first sampled sphere-edge episode lasted 173 ms and ended when the rock left the frustum undrawn. The rock's center was outside the native frame in that first sample. [Raw target receipt](t4-adventure-id411-receipt.json)
 - first native draw path: instanced/bucket draw (`drawVia=bucket`)
 - repeated later entries: drawn on time at distances 223 down through the approach and again during the later pass
 
