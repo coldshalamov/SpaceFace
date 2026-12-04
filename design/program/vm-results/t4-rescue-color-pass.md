@@ -2,7 +2,7 @@
 
 ## Verdict
 
-Inside the real texture color pass before the repeated rescue-rock draw loss, the authored boundary and both visible `LOD1` leaves were camera-eligible: root mask `1`, camera mask `1`, leaf masks `1`, and every root/leaf layer test was true. This rules out a persistent root/leaf layer mismatch or camera-layer exclusion as the cause.
+Inside the real texture color pass before the repeated rescue-rock draw loss, the authored boundary and both visible `LOD1` leaves were camera-eligible: root mask `1`, camera mask `1`, leaf masks `1`, and every root/leaf layer test was true. This establishes layer eligibility on the last sampled pass before the gap. The first missed frame still lacks a matching color-pass sample.
 
 The same bounded ordinary Adventure route still reproduced the same-life loss: entity `317` generation `70` drew at probe frame 25 and then missed at frame 26, with 223 recorded undrawn blink frames and one late episode of 6.022 s. The first miss still had `sfAdmittedOnce=true`, no geometry/pipeline pendings, authored state, and visible `LOD1_Stone`/`LOD1_Stone_strata` meshes.
 
