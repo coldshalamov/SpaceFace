@@ -21,6 +21,9 @@ import { buildVaelSniper } from './ships/vaelSniper.js';
 import { loadAuthoredPart } from './assetLoader.js';
 import { freezeStaticChildMatricesSteps, freezeStaticTransformRootMarked, updateMatrixWorldSteps } from './staticChildMatrices.js';
 import { build47aScenarioProp } from './scenarioProps47a.js';
+import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
+import { SWARM_RULESET } from '../data/swarmMode.js';
+import { hasFoundryTapPreparation, proveFoundryTapReuse, rememberFoundryTapPreparation } from './foundryTapPreparation.js';
 import {
   batchPackagedPropOpaqueMeshesSteps,
   batchScenarioPropOpaqueMeshes,
@@ -1697,10 +1700,23 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
       }
       root.userData.authoredAssetState = 'compiling-pipelines';
       notePad?.('detached-built', { children: packaged.children.length });
-      try {
+      const state = pad?.kind === 'tap' ? mintedAdmissionOptions.getAuthoredRuntimeState?.() : null;
+      const tapOwner = state?.run?.ruleset === SWARM_RULESET && state.run.arenaId === FOUNDRY_ARENA_ID
+        && spec.file === 'places/place_slurry_tank.glb' ? { renderer, scene, state, record } : null;
+      const reuseTap = tapOwner && state.mode === 'loading' && state.world?.currentSectorId != null
+        && state.render?.sessionLiveSectorCookedId === state.world.currentSectorId
+        && state.render.isRequiredOpeningEntity?.(liveEntity) === true
+        && typeof mintedAdmissionOptions.touchAuthoredExactTarget === 'function'
+        && mintedAdmissionOptions.deferBoundaryPublication !== true && options.deferBoundaryPublication !== true
+        && hasFoundryTapPreparation(packaged, tapOwner);
+      const preparePackaged = async () => {
         const preparation = await prepareAuthoredVisualPipelines(packaged, mintedAdmissionOptions);
         notePad?.('detached-prepared', { policiesMs: preparation?.policiesMs ?? null,
           rendererChainMs: preparation?.compileMs ?? null, followupResidencyMs: preparation?.residencyMs ?? null });
+      };
+      try {
+        if (reuseTap) notePad?.('reused-native-preparation');
+        else await preparePackaged();
       } catch (error) {
         notePad?.('detached-prepare-error', { code: error?.code ?? null });
         releaseBoundaryResidency(renderer, root, 'packaged-prop-pipeline-failed', mintedAdmissionOptions.admissionEpoch);
@@ -1770,19 +1786,25 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
       // (owner chain, final visibility). One exact-target re-touch here pays any residual link
       // inside this continuation instead of the first presented bloom pass.
       const touch = mintedAdmissionOptions.touchAuthoredExactTarget;
-      if (typeof touch === 'function') {
+      const observeDraw = (receipt) => {
+        notePad?.('attached-draw-result', {
+          ok: !!receipt && receipt.ok !== false && receipt.skipped !== true
+            && receipt.incomplete !== true && receipt.contextLost !== true,
+          reason: receipt?.reason ?? null, nativeDrawObserved: receipt?.nativeDrawObserved ?? null,
+          drawnLeaves: receipt?.drawnLeafIds?.length ?? null,
+        });
+        if (tapOwner && root.parent && packaged.parent === root
+            && !staleAuthoredRunVerdict(root, mintedAdmissionOptions)
+            && !admissionOwnerInactive(mintedAdmissionOptions, liveEntity)) {
+          rememberFoundryTapPreparation(packaged, tapOwner, receipt);
+        }
+      };
+      if (!reuseTap && typeof touch === 'function') {
         try {
           notePad?.('attached-draw-request');
           const drawn = touch(packaged);
-          if (notePad) Promise.resolve(drawn).then(
-            receipt => notePad('attached-draw-result', {
-              ok: !!receipt && receipt.ok !== false && receipt.skipped !== true
-                && receipt.incomplete !== true && receipt.contextLost !== true,
-              reason: receipt?.reason ?? null, nativeDrawObserved: receipt?.nativeDrawObserved ?? null,
-              drawnLeaves: receipt?.drawnLeafIds?.length ?? null,
-            }),
-            error => notePad('attached-draw-error', { code: error?.code ?? null }),
-          );
+          if (notePad || tapOwner) Promise.resolve(drawn).then(observeDraw)
+            .catch(error => notePad?.('attached-draw-error', { code: error?.code ?? null }));
         } catch (error) { reportVisualWarning(options, '[visualOverrides] packaged publish touch failed', error); }
       }
       // Same commit seam as the exact-target touch: the added subtree's meshes carry
@@ -1791,6 +1813,42 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
       const packagedShadowSync = mintedAdmissionOptions.syncPackagedBodyShadowPolicy;
       if (typeof packagedShadowSync === 'function') {
         try { packagedShadowSync(root, liveEntity || entity, packaged); } catch (_) { /* best effort */ }
+      }
+      const surfacing = { authoredRoot: packaged, entity, boundary: root };
+      if (reuseTap) {
+        settleIndustrialSurfacing(surfacing, options);
+        const active = () => !!root.parent && packaged.parent === root && state.mode === 'loading'
+          && !staleAuthoredRunVerdict(root, mintedAdmissionOptions)
+          && !admissionOwnerInactive(mintedAdmissionOptions, liveEntity);
+        const draw = () => {
+          notePad?.('attached-draw-request');
+          return Promise.resolve().then(() => touch(packaged, { isActive: active })).catch(error => {
+            notePad?.('attached-draw-error', { code: error?.code ?? null });
+            return null;
+          });
+        };
+        try {
+          notePacedFrameSpend(legNow() - legStarted);
+          const admitted = await proveFoundryTapReuse(packaged, {
+            isActive: active, touch: draw, prepare: preparePackaged, observe: observeDraw,
+          });
+          legStarted = legNow();
+          if (!admitted) {
+            if (!active()) throw new Error('Foundry Tap owner became inactive before its attached draw');
+            throw new Error('Foundry Tap opening draw was not admitted');
+          }
+          // This boundary's new graph earned its own native attached draw.
+          packaged.userData.sfAdmittedOnce = true;
+          carryAdmittedOnceStamp(packaged, root);
+        } catch (error) {
+          scene.userData?.shadowMeshNotes?.removed?.(packaged);
+          packaged.removeFromParent();
+          // The reusable Tap graph contains only package-owned leaves. Drop this
+          // graph and its lease, leaving shared resources alive for the other pad.
+          detachedCommitGroup = null;
+          releaseBoundaryResidency(renderer, root, 'foundry-tap-draw-unavailable', mintedAdmissionOptions.admissionEpoch);
+          throw error;
+        }
       }
       root.userData.hull = packaged;
       if (mintedAdmissionOptions?.deferBoundaryPublication === true || options?.deferBoundaryPublication === true) {
@@ -1824,11 +1882,7 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
       if (spec.file === GENERIC_TOW_PACKAGED_PROP.file) {
         root.userData.authoredPayloadAssetId = 'pod_cargo_container';
       }
-      settleIndustrialSurfacing({
-        authoredRoot: packaged,
-        entity,
-        boundary: root,
-      }, options);
+      if (!reuseTap) settleIndustrialSurfacing(surfacing, options);
       notePad?.('published', { status: root.userData.authoredAssetState });
       notePacedFrameSpend(legNow() - legStarted);
       return true;

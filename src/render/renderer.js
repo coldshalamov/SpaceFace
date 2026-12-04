@@ -353,6 +353,7 @@ import {
 } from './asteroidInstancePool.js';
 import { createCreditChipBatch } from './creditChipBatch.js';
 import { createScrapClearFlight } from './scrapClearFlight.js';
+import { clearFoundryTapPreparation } from './foundryTapPreparation.js';
 import { createBombPresentationPrecompileMesh } from './bombPresentation.js';
 import {
   beginRenderEntityFrame,
@@ -9362,7 +9363,7 @@ const RENDER_STATE_REFERENCE_KEYS = Object.freeze([
   'nocturne', 'headlights',
   'gpuTimers', 'diagnostics', 'resetPostTelemetrySample', 'warmPostProcess',
   'compileObjectPipelines', 'prepareAuthoredGpuResidency', 'pendingAuthoredGpuResidency',
-  'touchSubjectExactTarget',
+  'touchSubjectExactTarget', 'openingResourceContext',
   'beginOpeningLoadingAdmission', 'isRequiredOpeningEntity', 'trackOpeningLoadingWork', 'resolveAuthoredReadinessRoot',
   'openingLiveSectorReady', 'openingFirstPicturePhase',
   'openingFirstPictureOwner', 'releaseOpeningPresentationHold', 'cancelOpeningPresentationHold',
@@ -9614,6 +9615,7 @@ function arenaStageFrameOptions(owner) {
 export function disposeRendererOwnedResources(owner, options = {}) {
   if (!owner || owner._rendererResourcesDisposed === true) return false;
   owner._rendererResourcesDisposed = true;
+  clearFoundryTapPreparation(owner.renderer);
   owner._unbindAuthoredPartsRuntime?.();
   owner._unbindAuthoredPartsRuntime = null;
   owner._foundrySet?.dispose();
@@ -11190,6 +11192,7 @@ export const render = {
         // one of them, including pooled/off-scene geometry the restore pass never walks; the
         // driver and real draws stamp the live generation on their next upload.
         invalidateResidencyContextGeneration();
+        clearFoundryTapPreparation(renderer);
         dropGeometryGpuResidencyLedger(renderer);
         retireScenePipelineReadinessPrograms(renderer);
         invalidateMachineryPresentation(state);
@@ -13002,8 +13005,11 @@ export const render = {
         return result;
       });
     };
-    const openingStampContext = () => `${state.render.admissionRunGeneration}:${state.contextRestoreSeq || 0}`
+    const openingResourceContext = () => `${state.contextRestoreSeq || 0}`
       + `:${this._envMap?.uuid || ''}:${this._shadowDepthEnabled()}:${this._selectPostRoute()}`;
+    const openingStampContext = () => `${state.render.admissionRunGeneration}:${openingResourceContext()}`;
+    state.render.openingResourceContext = () => rendererGenerationIsActive() && !this._contextLost
+      && this._contextRecovery?.pending !== true ? openingResourceContext() : null;
     const rememberOpeningPreparedLeaves = (root, drawnIds) => {
       if (state.mode !== 'loading' || !root || !drawnIds.size) return;
       const stamps = this._openingPreparedLeaves || (this._openingPreparedLeaves = new WeakMap());
@@ -22431,7 +22437,7 @@ export const render = {
       // New Game destroys the entity graph and reuses numeric ids. A Swarm Again still
       // owns the same arena and its occupants carry generation tokens, so keep the cooked
       // sector receipt for the keep-GPU recook; ordinary route changes invalidate it.
-      updateSessionSectorCookForGameNew(this, opts);
+      if (!updateSessionSectorCookForGameNew(this, opts)) clearFoundryTapPreparation(renderer);
       // Claim-defense warm rosters are per-run bookkeeping. run:ended fires only for
       // non-adventure runs, so the campaign's title → New Game cycle clears them here.
       if (this._claimDefenseRosters) this._claimDefenseRosters.clear();
