@@ -35391,7 +35391,7 @@ export const render = {
     const ownerRendererGeneration = this._rendererGeneration;
     const ownerNativeRenderer = this.renderer || (ownerRenderState && ownerRenderState.renderer) || null;
     const ownerContextRecoveryGeneration = this._contextRecovery && this._contextRecovery.generation;
-    const ownerIsCurrent = () => (
+    const ownerEntryIsCurrent = () => (
       this.state === ownerState
       && this.state && this.state.render === ownerRenderState
       && this.state.world === ownerWorld
@@ -35403,8 +35403,9 @@ export const render = {
       && (this._contextRecovery && this._contextRecovery.generation) === ownerContextRecoveryGeneration
       && this._rendererResourcesDisposed !== true
       && this._contextLost !== true
-      && (typeof options.isActive !== 'function' || options.isActive() === true)
     );
+    const ownerIsCurrent = () => ownerEntryIsCurrent()
+      && (typeof options.isActive !== 'function' || options.isActive() === true);
     const assertOwnerCurrent = () => {
       if (!ownerIsCurrent()) throw new Error('opening first-picture owner became inactive');
     };
@@ -35454,7 +35455,7 @@ export const render = {
           await yieldToBrowser();
         },
         'exact',
-        () => ownerIsCurrent(),
+        () => ownerEntryIsCurrent(),
         () => adventureOpeningDeferredStockReady(ownerState, performance.now(), 2000, openingEntry),
       );
       assertOwnerCurrent();
