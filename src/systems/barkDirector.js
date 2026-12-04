@@ -3801,6 +3801,8 @@ function namedPodIdentity(entity) {
 
 function resolveNamedCargoIncident(state, payload, eventName) {
   const playerId = state.playerId;
+  if (eventName === 'entity:killed'
+    && (playerId == null || payload.killerId == null || String(payload.killerId) !== String(playerId))) return null;
   const cause = cargoSpillCauseOf(eventName, payload);
   let identity = cargoIdentityOf(payload)
     || identityFromManifest(payload.manifest || payload, {
