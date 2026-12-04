@@ -419,7 +419,12 @@ function bankShotEligible(projectile) {
 export function crusherPhase(crusher, elapsedS) {
   const cycle = cycleOf(crusher);
   const period = cycle.warningS + cycle.surgeS + cycle.calmS;
-  const t = ((finite(elapsedS) % period) + period) % period;
+  const warmupS = crusher?.ram === true ? Math.max(0, finite(crusher.firstWarningDelayS, 0)) : 0;
+  const rawElapsed = finite(elapsedS);
+  if (warmupS > 0 && rawElapsed < warmupS) {
+    return { phase: 'calm', strength: 0, remainingS: warmupS - rawElapsed };
+  }
+  const t = (((rawElapsed - warmupS) % period) + period) % period;
   if (t < cycle.warningS) return { phase: 'warning', strength: 0, remainingS: cycle.warningS - t };
   if (t < cycle.warningS + cycle.surgeS) {
     return {
@@ -463,11 +468,17 @@ export function stepCrusher(crusher, body, elapsedS, dt = ARENA_TOY_DT) {
   const vz = vel.z + az * step;
   const next = { x: pos.x + vx * step, z: pos.z + vz * step };
   const anvil = vec(crusher && crusher.anvil);
-  const dist = Math.hypot(next.x - anvil.x, next.z - anvil.z);
+  const currentDist = Math.hypot(pos.x - anvil.x, pos.z - anvil.z);
+  const dist = crusher?.ram === true ? currentDist : Math.hypot(next.x - anvil.x, next.z - anvil.z);
   // The radial throat consumes a hull already moving at crumple speed inside
   // its radius. Its queued pull cannot stand in for a native velocity sample.
-  const speed = radial ? hypotOf(vel) : Math.hypot(vx, vz);
-  const reach = Math.max(4, finite(crusher && crusher.anvilRadius, 22)) + Math.max(1, finite(body && body.radius, ARENA_TOY_LIGHT_RADIUS));
+  // A ram is a moving machine body instead: the surge's authored ram speed is the
+  // damage input, while the field shove above remains only the attempted movement.
+  const speed = radial ? hypotOf(vel)
+    : crusher?.ram === true && clock.phase === 'surge' ? Math.max(0, finite(crusher.ramSpeedWuS, 0))
+    : Math.hypot(vx, vz);
+  const reach = Math.max(4, finite(crusher && crusher.anvilRadius, 22))
+    + (crusher?.ram === true ? 0 : Math.max(1, finite(body && body.radius, ARENA_TOY_LIGHT_RADIUS)));
   const crushed = clock.phase === 'surge' && admitted && (radial || dist <= reach)
     && speed >= TERRAIN_CRUMPLE_LAW.threshold;
   return { pos: next, vel: { x: vx, z: vz }, phase: clock.phase, speed, crushed, dist };

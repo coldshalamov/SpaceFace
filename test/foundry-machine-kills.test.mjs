@@ -152,6 +152,33 @@ test('the start press pays the room bounty for a cannon-assisted Wasp kill', (t)
     [Math.round(target.data.stuntThreat.credits * rewards._creditScale(state.run) * 2.5)]);
 });
 
+test('the start press bite uses current center and fixed ram speed for edge and parallel motion', () => {
+  function strike(offsetX, velocityZ, id) {
+    const { state, bus, room, ram, rewards } = boot();
+    const victim = wasp(state, id, { x: ram.anvil.x + offsetX, z: ram.anvil.z });
+    victim.vel = { x: 0, z: velocityZ };
+    const bites = [];
+    bus.on('combat:crushed', receipt => bites.push(receipt));
+    enterSurge(state, ram);
+    room._tickToys(DT, state);
+    rewards.destroy();
+    return { victim, bite: bites.find(row => row.entityId === victim.id) ?? null, ram };
+  }
+
+  const edge = strike(22, 0, 20);
+  assert.ok(edge.bite, 'a current body center exactly on the 22 WU edge is bitten');
+  const outside = strike(22.01, 0, 21);
+  assert.equal(outside.bite, null, 'a current center outside 22 WU is not bitten');
+  const parallel = strike(0, 30, 22);
+  const opposite = strike(0, -30, 23);
+  assert.ok(parallel.bite && opposite.bite, 'both motion directions are bitten');
+  assert.equal(parallel.bite.speed, edge.bite.speed);
+  assert.equal(opposite.bite.speed, edge.bite.speed);
+  assert.equal(parallel.bite.damage, edge.bite.damage);
+  assert.equal(opposite.bite.damage, edge.bite.damage);
+  assert.equal(edge.bite.speed, edge.ram.ramSpeedWuS);
+});
+
 test('the hearth keeps its drawn cycle but deals no thermal damage in Swarm', () => {
   const { hall, state, room } = boot();
   const hearth = hall.machines.find(row => row.kind === 'hearth');
