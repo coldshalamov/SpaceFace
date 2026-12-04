@@ -8,6 +8,9 @@ export const SKILL_BANDS = Object.freeze({
   expert: Object.freeze({ reactionMs: 180, aimErrorDeg: 2, discipline: 0.91 }),
 });
 
+// CX-113's boss benchmark uses the same player controls with no artificial aim error.
+const PERFECT_BENCHMARK_SKILL = Object.freeze({ reactionMs: 0, aimErrorDeg: 0, discipline: 1 });
+
 export const PERSONAS = Object.freeze({
   gunner: Object.freeze({
     id: 'gunner', label: 'Gunner',
@@ -94,9 +97,10 @@ export function skillIds() {
 export function resolvePersona(spec = 'gunner:ordinary') {
   const [personaIdRaw, skillIdRaw] = String(spec).split(':');
   const personaId = PERSONAS[personaIdRaw] ? personaIdRaw : 'gunner';
-  const skillId = SKILL_BANDS[skillIdRaw] ? skillIdRaw : 'ordinary';
+  const perfectBenchmark = skillIdRaw === 'perfect';
+  const skillId = perfectBenchmark || SKILL_BANDS[skillIdRaw] ? skillIdRaw : 'ordinary';
   const persona = PERSONAS[personaId];
-  const skill = SKILL_BANDS[skillId];
+  const skill = perfectBenchmark ? PERFECT_BENCHMARK_SKILL : SKILL_BANDS[skillId];
   return {
     id: `${personaId}:${skillId}`,
     personaId,

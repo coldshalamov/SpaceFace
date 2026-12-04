@@ -15,6 +15,7 @@ function parseArgs(argv) {
   }
   out.seed = Number.parseInt(out.seed, 10) || 73311;
   out.runs = Math.max(1, Number.parseInt(out.runs, 10) || 1);
+  out.difficulty = String(out.difficulty || 'standard');
   out.maxTicks = Number.isFinite(Number.parseInt(out['max-ticks'], 10)) ? Number.parseInt(out['max-ticks'], 10) : null;
   if (typeof out.rounds === 'string') {
     const [a, b] = out.rounds.split('-').map((v) => Number.parseInt(v, 10));
@@ -38,6 +39,7 @@ for (let i = 0; i < args.runs; i += 1) {
     persona: args.persona,
     seed: runSeed,
     rounds: args.rounds,
+    difficulty: args.difficulty,
     maxTicks: args.maxTicks,
   });
   const id = safeRunId(args, i);
@@ -53,5 +55,18 @@ if (args.runs > 1) {
   const clears = results.filter(({ result }) => result.endReason.startsWith('cleared')).length;
   const deaths = results.filter(({ result }) => result.endReason === 'player-death').length;
   const summary = { runs: results.length, clears, deaths, ids: results.map(({ id }) => id) };
+  if (args.mode === 'swarm' && args.rounds[0] <= 5 && args.rounds[1] >= 5) {
+    summary.ironMaw = results.map(({ id, result }) => ({
+      id,
+      seed: result.seed,
+      arrived: result.ironMaw?.start != null,
+      swallowed: result.ironMaw?.swallowed.length ?? 0,
+      defeated: result.ironMaw?.defeated != null,
+      secondsFromArrival: result.ironMaw?.defeated?.secondsFromArrival ?? null,
+      roundCleared: result.roundsCleared.includes(5),
+      playerDied: result.deaths.some(death => death.wave === 5),
+      endReason: result.endReason,
+    }));
+  }
   console.log(JSON.stringify(summary));
 }

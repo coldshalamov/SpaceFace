@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PilotBot, createBotWorldSnapshot } from '../src/testing/bots/pilotBot.js';
+import { resolvePersona, skillIds } from '../src/testing/bots/personas.js';
 
 function entity(id, type, x, z, extra = {}) {
   return {
@@ -24,6 +25,18 @@ function stateFor(entities) {
     run: { kind: 'survival', ruleset: 'swarm', phase: 'active', wave: 1 },
   };
 }
+
+test('the optional perfect benchmark removes artificial aim error and decision delay', () => {
+  const perfect = resolvePersona('rigger:perfect');
+  const ordinary = resolvePersona('rigger:ordinary');
+  assert.equal(perfect.id, 'rigger:perfect');
+  assert.equal(perfect.persona, ordinary.persona);
+  assert.equal(perfect.reactionTicks, 1);
+  assert.equal(perfect.aimErrorRad, 0);
+  assert.equal(perfect.skill.discipline, 1);
+  assert.equal(ordinary.reactionTicks, 18);
+  assert.deepEqual(skillIds(), ['novice', 'ordinary', 'expert']);
+});
 
 test('snapshot exposes only player-facing body facts and HUD/run state', () => {
   const player = entity(1, 'ship', 0, 0, { team: 0 });
