@@ -909,7 +909,14 @@ test('ordinary Helios live geology and actual fractured pieces draw with the sam
   core.init({ state, bus, helpers, registry: null });
   t.after(() => core.destroy());
   const sector = SECTORS.find(({ id }) => id === 'sector_helios_prime');
-  assert.equal(sector.fields.reduce((count, field) => count + field.count, 0), 70);
+  // The authored catalog is the source of truth: 42 starter rocks, 28 in the outer belt and
+  // 18 in the gate-shadow belt added for the first-haul ambush. `_spawnFieldsChunks` spawns
+  // exactly `count` rocks per field, so the live geology must match this total, not the old
+  // 70-rock starter-plus-outer budget.
+  assert.deepEqual(
+    Object.fromEntries(sector.fields.map((field) => [field.id, field.count])),
+    { f_helios_starter: 42, f_helios_outer: 28, f_helios_gate_shadow: 18 },
+  );
   const geology = Object.assign(Object.create(world), { state, bus, helpers });
   const sources = [];
   const rng = helpers.mulberry32(19);
