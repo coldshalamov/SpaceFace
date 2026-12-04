@@ -144,6 +144,14 @@ async function installAsteroidAppearProbe() {
   probe.rescuePassTransition = null;
 
   const rescuePassSnapshot = (sceneArg, camera) => {
+    if (!probe.rescueTargetRoot && render._meshes && typeof render._meshes.values === 'function') {
+      for (const candidate of render._meshes.values()) {
+        if (candidate && candidate.userData && candidate.userData.geologyTypeId === 'ast_rescue_rock') {
+          probe.rescueTargetRoot = candidate;
+          break;
+        }
+      }
+    }
     const root = probe.rescueTargetRoot;
     if (!root || sceneArg !== scene || !camera) return;
     if (!((renderer.__sfUnreadyDrawGuardDepth | 0) > 0)) return;
