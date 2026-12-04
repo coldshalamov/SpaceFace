@@ -82,7 +82,11 @@ objects outside the core.
 - Wave 1 (render only): instance layer ✅ 36a619e332b (unwired; 54 draw keys vs 2,660 draws) · world-stills render lock · one presentation clock (presentationSimClock → worldFrame).
 - Wave 2 (lock ✅ 17 replays): ColumnVec3 wired into `makeEntity`
   behind a flag, all replays exact, flag removed · bullets into the core + patch S1, projectile Rapier branch deleted.
-- Wave 3: pickups/debris → rocks + owned sleep (patch S2, save migration) → ships/AI motor · HOT story systems switch
+- Measured sim cost, swarm12 laptop (lead, 2026-12-04, `bench-sim-fight --scene=swarm12 --profile`): step ~36 ms
+  = tacticalAI 13.0 (think 8.3: sensorBatch 4.0, decisions 2.8; classify 1.8) · physics 9.8 (authority 8.0, Rapier
+  worldStep 5.6, sync 1.7) · fields 2.7 · flight 1.5 · weapons 1.5 · sweepProjectiles 1.1 · the other ~50 systems
+  4.5 together. Order follows cost: AI → physics (owned sleep, S2) → fields; story-system scans are not worth it yet.
+- Wave 3: AI perception/think cost (running) · pickups/debris → rocks + owned sleep (patch S2, save migration) → ships/AI motor · HOT story systems switch
   from full scans to core queries (one Haiku job per system, each checked by the replays).
 - Wave 4: one render table (publication group deleted) · instance layer wired, batching group deleted · readiness
   collapsed to manifest + residencyManager · render thread (OffscreenCanvas) · WebGPU/WebGL2.
