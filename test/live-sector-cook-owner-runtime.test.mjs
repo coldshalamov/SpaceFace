@@ -13,6 +13,7 @@ import { ArcadeStructuralFx } from '../src/render/combat/arcadeStructuralFx.js';
 import { collectFirstFlightEffectRoots } from '../src/render/latePipelineAdmission.js';
 import { clearStaleFlightStockReserve, isAdventureEntryGate, isFirstFlightCookEntity, isInitialAuthoredCompositionEntity, resumeAuthoredUpgradeQueueForLoadingHulls } from '../src/render/partsLibrary.js';
 import { createFoundrySet, isFoundrySetEntry } from '../src/render/arenaSets/foundrySet.js';
+import { arenaStageRunForEntry } from '../src/render/arenaSets/arenaStageSet.js';
 import { adventureTrafficVisualReserveRows, FIRST_ADVENTURE_TRAFFIC_KEY } from '../src/runtime/adventureTrafficRecipes.js';
 import { representativeCombatActorRecipe, representativeCombatRecipeForEntity } from '../src/runtime/representativeCombatActors.js';
 import * as lifecycleHelpers from '../src/core/sectorEnterDefer.js';
@@ -196,6 +197,7 @@ test('actual best-effort admission neither touches nor stamps a timed-out compil
   const values = {
     state: { mode: 'loading', render: {} }, cam: { obj: {} }, renderer: {},
     isRetiredRigidOpaqueBatch: () => false,
+    openingStillBlocking: () => false,
     laneWarn: (...args) => { throw args[3] || new Error('unexpected admission warning'); },
     inFlightSubjectAdmissions: new Map(), pipelineAdmissions: {}, gpuResidencyAdmissions: {},
     compilePipelineSubject: () => Promise.resolve(ready ? { skipped: false } : { incomplete: true, readinessTimedOut: true }),
@@ -1142,11 +1144,17 @@ test('current pause early-out drains live FIFO rather than stranding it', async 
 function enterFixture() {
   const f = fixture();
   f.owner._sessionRecookKeepGpu = true;
+  f.owner._syncFoundrySet = () => false;
   f.owner._publishAssetResidencyDiagnostics = () => f.marks.push('diagnostics');
   f.owner._publishAssetResidencyDiagnosticsDeferred = () => f.marks.push('diagnostics');
+  f.values.arenaStageRunForEntry = arenaStageRunForEntry;
+  f.values.clearStaleFlightStockReserve = clearStaleFlightStockReserve;
   f.values.clearRendererMeshLatches = () => f.marks.push('clear');
   f.values.cam = { snapToPlayer() {} };
   f.values.reattachResidentGpuMeshes = () => f.marks.push('reattach');
+  if (onSectorEnteredNode) {
+    f.values.onSectorEntered = evaluate(source.slice(onSectorEnteredNode.start, onSectorEnteredNode.end), f.owner, f.values);
+  }
   return { ...f, enter: evaluate(enterCode, f.owner, f.values) };
 }
 test('stale queued sector listener does not touch a newer same-sector run', () => {
@@ -1772,8 +1780,8 @@ test('keep-GPU drain cancellation skips replacement ledger and route work', asyn
   assert.deepEqual(steps, ['live.sessionRecook']);
 });
 
-test('keep-GPU rehearsal uses one resource census and rescans only after texture refill', async () => {
-  for (const refillTexture of [false, true]) {
+test('keep-GPU rehearsal skips a resident census and rescans geometry only after texture refill', async () => {
+  for (const pending of [null, 'geometry', 'texture']) {
     const calls = [];
     const f = fixture();
     const scene = new THREE.Scene();
@@ -1788,12 +1796,16 @@ test('keep-GPU rehearsal uses one resource census and rescans only after texture
     f.values.POST_PROCESS_ROUTE = { BLOOM: 'bloom', GRAPH: 'graph' };
     f.values.admissionPaceYield = async () => {};
     f.values.console.warn = (_message, error) => assert.fail(error);
+    f.values.presentedDetachDrawsArmed = renderer => {
+      assert.equal(renderer, f.values.renderer);
+      return pending !== null;
+    };
     f.values.collectStartupAdmissionResourcesSteps = root => {
       calls.push('census');
       return collectStartupAdmissionResourcesSteps(root);
     };
-    f.values.detachedTextureUploadPending = candidate => refillTexture && candidate === texture;
-    f.values.detachedGeometryUploadPending = geometry => geometry === mesh.geometry;
+    f.values.detachedTextureUploadPending = candidate => pending === 'texture' && candidate === texture;
+    f.values.detachedGeometryUploadPending = geometry => pending === 'geometry' && geometry === mesh.geometry;
     f.values.rehydrateDetachedTextures = async textures => {
       assert.deepEqual(textures, [texture]);
       const previous = mesh.geometry;
@@ -1815,8 +1827,9 @@ test('keep-GPU rehearsal uses one resource census and rescans only after texture
     try {
       const receipt = await evaluate(preflightCode, f.owner, f.values)();
       assert.equal(receipt.reason, 'session-recook-keep-gpu');
-      assert.deepEqual(calls, ['census', ...(refillTexture ? ['texture-refill', 'geometry-rescan']
-        : ['geometry-refill']), 'rehearsal', 'finish']);
+      const payloadWork = pending === 'texture' ? ['census', 'texture-refill', 'geometry-rescan']
+        : pending === 'geometry' ? ['census', 'geometry-refill'] : [];
+      assert.deepEqual(calls, [...payloadWork, 'rehearsal', 'finish']);
     } finally {
       texture.dispose();
       mesh.geometry.dispose();
@@ -1827,10 +1840,16 @@ test('keep-GPU rehearsal uses one resource census and rescans only after texture
 
 test('preflight pending-admission completion cannot invoke replacement providers or stamp its composition', async () => {
   const f = preflightFixture(), pending = deferred(), calls = [];
-  f.state.render.drainPendingPipelineAdmissions = () => pending.promise;
+  let draining = false;
+  f.state.render.drainPendingPipelineAdmissions = () => {
+    draining = true;
+    return pending.promise;
+  };
   const run = f.preflight();
-  f.opening.resolve({ settled: true });
+  // An unsettled composition keeps the pipeline drain on the preflight path.
+  f.opening.resolve({ settled: false, reason: 'timeout' });
   await nextTurn();
+  assert.equal(draining, true);
   const replacement = { sentinel: true };
   f.state.world.enterSerial = 8;
   f.state.render.openingCompositionSettle = replacement;
