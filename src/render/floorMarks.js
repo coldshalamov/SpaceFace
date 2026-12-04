@@ -124,8 +124,7 @@ const SHADOW_BAKE_KEEP_IDLE_MS = 1;
 // ...but never for longer than this. A kind that finds no quiet frame is baked anyway, once.
 const SHADOW_BAKE_MAX_WAIT_MS = 300;
 
-const clockNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
-  ? performance.now() : 0);
+const clockNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : 0); // one-clock: bake-budget and cost timers, not motion
 
 const ATLAS_TILE_PX = 64;
 
@@ -2912,7 +2911,7 @@ export function createFloorMarksSystem(scene, options = {}) {
   }
 
   function update(dt, context = {}) {
-    const started = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : 0;
+    const started = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : 0; // one-clock: update-cost telemetry
 
     const nextActive = context.active === undefined ? active : context.active === true;
     if (nextActive !== active) setActive(nextActive);
@@ -2971,7 +2970,7 @@ export function createFloorMarksSystem(scene, options = {}) {
     syncShadows(context.entityFrame, context.asteroidPool);
 
     if (started > 0) {
-      const elapsed = performance.now() - started;
+      const elapsed = performance.now() - started; // one-clock: update-cost telemetry
       stats.lastUpdateMs = elapsed;
       if (elapsed > stats.maxUpdateMs) stats.maxUpdateMs = elapsed;
     }

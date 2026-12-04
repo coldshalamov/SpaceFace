@@ -14,7 +14,10 @@ const THROTTLE = 'retry or admission throttle, not animation';
 
 export const ALLOW = {
   // --- camera, screen-space feel, UI: wall time by design ---
-  'camera.js': { sim: 'camera smoothing and cinematic gates; the camera runs on wall time by design' },
+  'camera.js': {
+    sim: 'camera smoothing and cinematic gates; the camera runs on wall time by design',
+    wall: { max: 1, reason: 'the Foundry opening camera blend is camera work on wall time by design' },
+  },
   'cameraDirector.js': { scale: 'camera direction reads the time-effects scale to frame slow motion' },
   'cameraWitness.js': { sim: 'camera diagnostics witness' },
   'feel.js': { sim: 'screen-space feel (shake, vignette, FOV punch, speed lines) is camera/UI', scale: 'screen-space feel owns the hit-stop scale' },
@@ -24,7 +27,7 @@ export const ALLOW = {
   // --- the two large mixed files: wall reads are budgets/telemetry; other clocks are count-pinned ---
   'renderer.js': {
     wall: 'load, compile, residency and retry budgets plus telemetry; world motion in this file takes the WorldFrame',
-    sim: { max: 32, reason: 'decode-runway, retry, first-flight release and shake-admission GATES, the pack stamp, and the WorldFrame fallback; none integrates motion' },
+    sim: { max: 33, reason: 'decode-runway, retry, first-flight release and shake-admission GATES, the glass-discovery drift-age pad (sim-stamped age vs sim time), the pack stamp, and the WorldFrame fallback; none integrates motion' },
     scale: { max: 1, reason: 'the single place the time-effects scale enters: the wall step fed to the fence' },
     rawdt: { max: 8, reason: 'the frame-entry bookkeeping that feeds the fence its wall step' },
   },

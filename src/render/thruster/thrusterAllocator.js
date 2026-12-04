@@ -397,7 +397,7 @@ export function detectExternalPull(state, entity, activeStakes = null, out = nul
 
   // 3. Pin stakes (massSeedStakes) — #1138's universal straining-engine read
   const stakes = state.massSeedStakes && state.massSeedStakes.list;
-  const now = finite(state.simTime, 0);
+  const now = finite(state.simTime, 0); // one-clock: expiry gate against the sim-stamped stake endAt, integrates no motion
   if (Array.isArray(stakes)) {
     for (let i = 0; i < stakes.length; i++) {
       const stake = stakes[i];

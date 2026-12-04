@@ -249,7 +249,7 @@ function populateRuckusVisual(root, entity, part) {
     if (p.workerClock) {
       const frame = getWorldFrame();
       if (frame.frame > 0) t = frame.t;
-      else if (Number.isFinite(state?.simTime)) t = state.simTime;
+      else if (Number.isFinite(state?.simTime)) t = state.simTime; // one-clock: fallback only before the WorldFrame's first frame
     }
     const reduced = !!a11y.reducedMotion, flash = !!a11y.reducedFlash;
     const dead = part === 'memorial', sleep = p.phase === 'sleep' || dead, excited = ['chase','carry','present'].includes(p.phase);
