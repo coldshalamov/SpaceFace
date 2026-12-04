@@ -1,0 +1,335 @@
+{
+ "schema": "spaceface.behaviourLock.manifest.v1",
+ "replays": [
+  {
+   "id": "swarm-r2",
+   "ticks": 600,
+   "interval": 100,
+   "boot": {
+    "kind": "swarm",
+    "seed": 73311,
+    "wave": 2
+   },
+   "driver": {
+    "kind": "bot",
+    "persona": "gunner:ordinary"
+   },
+   "covers": "Swarm Foundry round 2"
+  },
+  {
+   "id": "swarm-r3",
+   "ticks": 600,
+   "interval": 100,
+   "boot": {
+    "kind": "swarm",
+    "seed": 73311,
+    "wave": 3
+   },
+   "driver": {
+    "kind": "bot",
+    "persona": "gunner:ordinary"
+   },
+   "covers": "Swarm Foundry round 3"
+  },
+  {
+   "id": "swarm-r4",
+   "ticks": 600,
+   "interval": 100,
+   "boot": {
+    "kind": "swarm",
+    "seed": 73311,
+    "wave": 4
+   },
+   "driver": {
+    "kind": "bot",
+    "persona": "gunner:ordinary"
+   },
+   "covers": "Swarm Foundry round 4"
+  },
+  {
+   "id": "boss-iron_maw",
+   "ticks": 800,
+   "interval": 100,
+   "boot": {
+    "kind": "swarm",
+    "seed": 73311,
+    "wave": 5
+   },
+   "driver": {
+    "kind": "bot",
+    "persona": "bruiser:ordinary"
+   },
+   "covers": "Swarm boss iron_maw (round 5)"
+  },
+  {
+   "id": "boss-corsair_wing",
+   "ticks": 500,
+   "interval": 100,
+   "boot": {
+    "kind": "swarm",
+    "seed": 73311,
+    "wave": 10
+   },
+   "driver": {
+    "kind": "bot",
+    "persona": "bruiser:ordinary"
+   },
+   "covers": "Swarm boss corsair_wing (round 10)"
+  },
+  {
+   "id": "boss-mirrorjaw_foreman",
+   "ticks": 500,
+   "interval": 100,
+   "boot": {
+    "kind": "swarm",
+    "seed": 73311,
+    "wave": 15
+   },
+   "driver": {
+    "kind": "bot",
+    "persona": "bruiser:ordinary"
+   },
+   "covers": "Swarm boss mirrorjaw_foreman (round 15)"
+  },
+  {
+   "id": "boss-yardmaster",
+   "ticks": 500,
+   "interval": 100,
+   "boot": {
+    "kind": "swarm",
+    "seed": 73311,
+    "wave": 20
+   },
+   "driver": {
+    "kind": "bot",
+    "persona": "bruiser:ordinary"
+   },
+   "covers": "Swarm boss yardmaster (round 20)"
+  },
+  {
+   "id": "boss-the_anvil",
+   "ticks": 500,
+   "interval": 100,
+   "boot": {
+    "kind": "swarm",
+    "seed": 73311,
+    "wave": 25
+   },
+   "driver": {
+    "kind": "bot",
+    "persona": "bruiser:ordinary"
+   },
+   "covers": "Swarm boss the_anvil (round 25)"
+  },
+  {
+   "id": "boss-forge_regent",
+   "ticks": 500,
+   "interval": 100,
+   "boot": {
+    "kind": "swarm",
+    "seed": 73311,
+    "wave": 30
+   },
+   "driver": {
+    "kind": "bot",
+    "persona": "bruiser:ordinary"
+   },
+   "covers": "Swarm boss forge_regent (round 30)"
+  },
+  {
+   "id": "swarm-chain",
+   "ticks": 1200,
+   "interval": 100,
+   "boot": {
+    "kind": "swarm",
+    "seed": 73311,
+    "wave": 1
+   },
+   "driver": {
+    "kind": "bot",
+    "persona": "gunner:ordinary"
+   },
+   "covers": "round-to-round transitions (hostiles cleared through the combat owner)",
+   "script": [
+    {
+     "tick": 200,
+     "op": "clearHostiles"
+    },
+    {
+     "tick": 500,
+     "op": "clearHostiles"
+    },
+    {
+     "tick": 800,
+     "op": "clearHostiles"
+    }
+   ],
+   "require": {
+    "run:waveCleared": 1
+   }
+  },
+  {
+   "id": "swarm-restart",
+   "ticks": 900,
+   "interval": 100,
+   "boot": {
+    "kind": "swarm",
+    "seed": 73311,
+    "wave": 1
+   },
+   "driver": {
+    "kind": "bot",
+    "persona": "gunner:ordinary"
+   },
+   "covers": "Swarm Again: death, run over, New Game route back into round 1",
+   "script": [
+    {
+     "tick": 300,
+     "op": "killPlayer"
+    },
+    {
+     "tick": 400,
+     "op": "restartRun"
+    }
+   ]
+  },
+  {
+   "id": "swarm-tether-throw",
+   "ticks": 900,
+   "interval": 100,
+   "boot": {
+    "kind": "swarm",
+    "seed": 73311,
+    "wave": 1
+   },
+   "driver": {
+    "kind": "bot",
+    "persona": "rigger:ordinary"
+   },
+   "covers": "tether attach/tow/throw + save/load mid-fight",
+   "reloadAt": 450,
+   "require": {
+    "tether:latched": 1
+   }
+  },
+  {
+   "id": "adv-sector-traffic",
+   "ticks": 900,
+   "interval": 100,
+   "boot": {
+    "kind": "adventure",
+    "seed": 73311
+   },
+   "driver": {
+    "kind": "route",
+    "persona": "ghost:ordinary"
+   },
+   "covers": "Adventure sector traffic + flight (first-hour route bot) + save/load mid-flight",
+   "reloadAt": 450
+  },
+  {
+   "id": "swarm-r1",
+   "ticks": 900,
+   "interval": 100,
+   "boot": {
+    "kind": "swarm",
+    "seed": 73311,
+    "wave": 1
+   },
+   "driver": {
+    "kind": "bot",
+    "persona": "gunner:ordinary"
+   },
+   "covers": "Swarm Foundry round 1",
+   "require": {
+    "combat:damage": 1
+   }
+  },
+  {
+   "id": "swarm-r12-tape",
+   "ticks": 700,
+   "interval": 100,
+   "boot": {
+    "kind": "swarm",
+    "seed": 73311,
+    "wave": 12
+   },
+   "driver": {
+    "kind": "tape",
+    "tape": "design/program/vm-fixtures/reference-round12-seed73311-600.json"
+   },
+   "covers": "Swarm late crowded round 12 (recorded tape)"
+  },
+  {
+   "id": "adv-47a",
+   "kind": "sf-sim-47a",
+   "ticks": 720,
+   "seed": 47,
+   "inputs": "test/47a.inputs.json",
+   "golden": "test/47a.telemetry.save-v27.expected.json",
+   "reloadAt": 600,
+   "covers": "Adventure opening 47-A golden + save/reload@600"
+  },
+  {
+   "id": "adv-econ-mining",
+   "ticks": 700,
+   "interval": 100,
+   "boot": {
+    "kind": "adventure",
+    "seed": 73311
+   },
+   "driver": {
+    "kind": "idle"
+   },
+   "covers": "mining + cargo + market buy/sale + station dock/undock",
+   "reloadAt": 350,
+   "script": [
+    {
+     "tick": 5,
+     "op": "dock",
+     "stationId": "station_helios"
+    },
+    {
+     "tick": 8,
+     "op": "trade",
+     "side": "buy",
+     "commodityId": "cmdty_food",
+     "qty": 5
+    },
+    {
+     "tick": 12,
+     "op": "trade",
+     "side": "sell",
+     "commodityId": "cmdty_food",
+     "qty": 2
+    },
+    {
+     "tick": 20,
+     "op": "undock"
+    },
+    {
+     "tick": 30,
+     "op": "mineNearest"
+    },
+    {
+     "tick": 330,
+     "op": "stopMining"
+    },
+    {
+     "tick": 450,
+     "op": "dock",
+     "stationId": "station_helios"
+    },
+    {
+     "tick": 460,
+     "op": "sellAll"
+    }
+   ],
+   "require": {
+    "dock:docked": 2,
+    "economy:tradeCompleted": 2,
+    "mining:start": 1
+   }
+  }
+ ]
+}
