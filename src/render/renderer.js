@@ -16973,7 +16973,10 @@ export const render = {
         const swarmFirstPictureIncludesEntity = (entity) => {
           if (entity.isPlayer === true || entity.id === state.playerId) return true;
           if (entity.type === 'asteroid') {
-            return entity.data?.swarmArenaDebris === true;
+            // collectFirstFlightCookEntities already distance-filtered and key-capped the
+            // asteroid rows before this survival filter. Filtering them out again kept the
+            // opening throwable rocks mounted but unsubmitted 600 ms after reveal.
+            return true;
           }
           if (!entity.pos) return true;
           if (!firstPictureScan || !firstPictureScan.player) return true;
@@ -17487,7 +17490,7 @@ export const render = {
           // exactly the work the loading gate exists to overlap. Keep the ordered entity
           // census but admit a small cohort together.
           await Promise.all(Array.from(
-            { length: Math.min(4, firstFlightEntities.length) },
+            { length: Math.min(6, firstFlightEntities.length) },
             admitFirstFlightEntities,
           ));
           if (cookStale()) return cookSuperseded;
@@ -17622,7 +17625,7 @@ export const render = {
             }
           };
           await Promise.all(Array.from(
-            { length: Math.min(4, picturePoolSubjects.length) },
+            { length: Math.min(6, picturePoolSubjects.length) },
             admitOnePoolSubject,
           ));
           if (cookStale()) return cookSuperseded;
@@ -26314,7 +26317,7 @@ export const render = {
     if (titleSwarmWarmEnabled() && this._titleStockWarmOffered && this._menuWarmDeferredForStock !== true
         && !this._titleStockLeadReady() && state.mode === 'menu') {
       this._menuWarmDeferredForStock = true;
-      void this._waitTitleStockLead(12000).then(() => {
+      void this._waitTitleStockLead(2500).then(() => {
         this._menuWarmDeferredForStock = false;
         if (this.state !== state || state.mode !== 'menu' || this._earlyCrucibleWarm) return;
         this._beginMenuCrucibleRosterWarm();
@@ -26568,7 +26571,7 @@ export const render = {
       // LOAD-2: the title's own arena warm waits its turn behind the round-1 stock. Four
       // concurrent GPU warms made the stock's first body queue 24 s; the rock/scene cohort is
       // the least urgent (the hall and stock cover the veil's own subjects) so it yields.
-      if (warm.titleForecast === true) await this._waitTitleStockLead(12000);
+      if (warm.titleForecast === true) await this._waitTitleStockLead(2500);
       // Rock program families: the leaf/detail warm group, then the pool's variant and
       // keyed instanced chunks — the same admissions cook.rockPools performs behind the
       // veil. The buckets are pool-owned and persist past this root; minting them early
@@ -27751,7 +27754,7 @@ export const render = {
     await Promise.resolve(set.ready).catch(() => null);
     // LOAD-2: the stock reserve outranks the hall. Starting the hall's GPU-link burst beside
     // the stock's first body put that body 24 s deep in the queue (title stock warm: 39 s).
-    await this._waitTitleStockLead(12000);
+    await this._waitTitleStockLead(2500);
     if (state.mode !== 'menu' || this._contextLost === true || !titleSwarmWarmEnabled()) return null;
     if (typeof compileScenePipelinesForRenderTarget !== 'function' || !this.cam?.obj) return null;
     const started = performance.now();
@@ -27979,6 +27982,9 @@ export const render = {
       stockScope: 'foundry',
       reportKey: 'titleFlightReserve',
       sliceYield: nextPresentedFrame,
+      finishActive: () => !warm.cancelled && this.state === state
+        && this._contextLost !== true && state.mode === 'loading'
+        && state.run?.ruleset === SWARM_RULESET && state.run?.arenaId === door.arenaId,
     }).then((result) => {
       warm.result = result;
       const prior = state.render?.titleSwarmWarm || null;
@@ -28106,6 +28112,18 @@ export const render = {
     const prefetchMissingGeology = waitForOpening && run.arenaId === FOUNDRY_ARENA_ID;
     const runPass = async () => {
       let done = false;
+      // Do not throw away the small title-warm cohort merely because launch clicked while its
+      // last admissions were in flight. No new title bodies start after the menu boundary;
+      // giving the existing cohort a bounded finish window turns the two walks into one
+      // ordered pipeline, after which reconcile adopts the completed witnesses.
+      const titleWarm = this._titleSwarmWarm;
+      if (titleWarm?.pending && titleWarm.door?.arenaId === run.arenaId) {
+        await Promise.race([
+          Promise.resolve(titleWarm.promise).catch(() => null),
+          new Promise((resolve) => setTimeout(resolve, 1500)),
+        ]);
+      }
+      if (!active()) return { done: false, result: null };
       const reserve = this._prepareFlightStockReserve(rows, active, wave, null, null, null, { prefetchMissingGeology })
         .finally(() => { done = true; });
       while (!done && active()) {
@@ -28278,6 +28296,11 @@ export const render = {
       // same order, then run a small ordered pipeline of bodies. Admission order remains the
       // plan order; decode/compile overlap while publication still stages one body per worker.
       const fillPasses = foundry ? ['opening', 'first-scheduled', 'scheduled', 'warm'] : ['warm'];
+      // A title/menu warm may finish bodies it already admitted after the player presses
+      // launch; new bodies still stop at the menu boundary. The launch's reserve reconciles
+      // those finished witnesses instead of paying a duplicate decode and compile.
+      const finishOpen = typeof options.finishActive === 'function'
+        ? () => windowOpen() || options.finishActive() : windowOpen;
       const planned = [];
       const plannedCursors = work.map(({ counts }) => counts.staged);
       for (const pass of fillPasses) {
@@ -28288,7 +28311,7 @@ export const render = {
             : pass === 'scheduled' ? Math.min(counts.target, row.scheduled ?? 0)
             : counts.target;
           const mayFinish = foundry && canFinishRetained && retainedGeology(row, counts)
-            ? () => windowOpen() || canFinishRetained() : windowOpen;
+            ? () => windowOpen() || canFinishRetained() : finishOpen;
           while (plannedCursors[workIndex] < depth) {
             const index = plannedCursors[workIndex];
             plannedCursors[workIndex] += 1;
@@ -28297,7 +28320,7 @@ export const render = {
         }
       }
       const parallelLanes = Math.max(1, Math.min(
-        foundry ? (state.mode === 'loading' ? 4 : state.mode === 'menu' ? 3 : 1) : 2,
+        foundry ? ((state.mode === 'loading' || state.mode === 'menu') ? 6 : 1) : 2,
         planned.length,
       ));
       let nextPlanned = 0;

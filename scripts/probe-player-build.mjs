@@ -1228,6 +1228,23 @@ try {
   const beforeSwarmLaunch = await observeBeforeLaunch();
   const captureSwarmReveal = async (foundryProjection) => {
     if (!swarmArena && !smallViewport) await recordFoundryFirstScreen(foundryProjection);
+    if (coldLaunch && Number.isFinite(swarmLaunchEvidence?.reveal?.atMs)) {
+      // The input witness has already stamped its own clock; the reveal capture can therefore
+      // double as the required 600 ms body census without costing the launch measurement.
+      await page.waitForFunction(
+        (atMs) => window.performance.now() >= atMs + 600,
+        swarmLaunchEvidence.reveal.atMs,
+        { timeout: T(5000) },
+      ).catch(() => null);
+      swarmLaunchEvidence.undrawnSolidAt600Ms = await page.evaluate(() => {
+        const census = window.SF?.state?.render?.streamingCensus;
+        return census ? {
+          atMs: window.performance.now(),
+          count: census.solidUndrawn600 ?? 0,
+          sample: Array.isArray(census.solidUndrawn) ? census.solidUndrawn.slice(0, 8) : [],
+        } : null;
+      }).catch(() => null);
+    }
     const state = await page.evaluate(readFlightState);
     if (swarmArena) await recordSwarmArenaFlight(state);
     const file = '02-swarm-reveal.png';
