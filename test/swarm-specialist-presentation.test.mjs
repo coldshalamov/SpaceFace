@@ -37,6 +37,29 @@ test('specialist tell resources follow the authored boundary teardown', () => {
   assert.equal(materialDisposed, 1);
 });
 
+test('Anchor field keeps four corner guides readable through floor cover', () => {
+  const actor = { pos: { x: 0, z: 0 }, data: { lootTableId: 'field_anchor_controller',
+    swarmSpecialist: { kind: 'anchor', phase: 'active', anchorActive: true, anchorRadius: 220 } } };
+  const root = new THREE.Group();
+  assert.equal(attachSwarmSpecialistVisual(root, actor), true);
+  root.userData.swarmSpecialistVisual.update(actor, 1);
+  const cue = root.getObjectByName('SF_SWARM_ANCHOR_FIELD_EDGE');
+  assert.equal(cue.visible, true);
+  assert.equal(cue.geometry.attributes.position.count, 16, 'one two-triangle tick per field corner');
+  assert.equal(cue.geometry.index.count, 24);
+  assert.equal(cue.material.depthTest, false, 'the boundary guide reads through Foundry bay cover');
+  assert.ok(cue.renderOrder > 0, 'the guide draws in the overlay pass');
+  const position = cue.geometry.attributes.position;
+  let outer = 0;
+  for (let i = 0; i < position.count; i++) {
+    const radius = Math.hypot(position.getX(i), position.getZ(i));
+    assert.ok(radius >= .839 && radius <= 1.001, `tick stays on the authored field edge (${radius})`);
+    if (radius > .999) outer++;
+  }
+  assert.equal(outer, 8, 'every corner reaches the real field radius');
+  disposeDetachedObject(root);
+});
+
 test('jackal wake reaches salvo points through transformed parents', () => {
   const parent = new THREE.Group(), root = new THREE.Group(), emitter = new THREE.Object3D();
   parent.position.set(13, 7, -4); parent.rotation.set(.2, .6, -.1); parent.scale.set(1.4, .8, 2);

@@ -133,9 +133,15 @@ function buildAnchorTicksGeometry() {
 }
 function buildRing(root) {
   const geometry = buildAnchorTicksGeometry();
+  // The four boundary spokes are a combat guide, not scenery: a Foundry bay rack stands
+  // fifty world units above the play plane, so a depth-tested floor mark behind it disappears
+  // at the widest zoom. Draw the thin ticks as a guide overlay (the same depth-test-off
+  // treatment the Orchard work guides use) so every corner reads through cover without
+  // growing the field's footprint into a fence.
   const ring = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: 0x71bea8,
-    side: THREE.DoubleSide, transparent: true, opacity: .35, depthWrite: false }));
+    side: THREE.DoubleSide, transparent: true, opacity: .35, depthTest: false, depthWrite: false }));
   ring.name = 'SF_SWARM_ANCHOR_FIELD_EDGE'; ring.position.y = .28; ring.visible = false;
+  ring.renderOrder = 9;
   ring.frustumCulled = false; root.add(ring); return ring;
 }
 
