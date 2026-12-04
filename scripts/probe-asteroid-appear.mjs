@@ -34,6 +34,7 @@ const OPENING_RAM = process.argv.includes('--opening-ram');
 const RAM_ONLY = process.argv.includes('--ram-only') || OPENING_RAM;
 const ORDINARY_TITLE = process.argv.includes('--ordinary-title');
 const GPU_RECOVERY = process.argv.includes('--gpu-recovery');
+const SYSTEM_PROFILE = process.argv.includes('--system-profile');
 const browserPath = process.env.SF_PROBE_BROWSER
   || [
     'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -338,6 +339,8 @@ async function installAsteroidAppearProbe() {
     episodes: [],
     counts: { onTime: 0, late: 0, leftUndrawn: 0, removedUndrawn: 0 },
     lanes: [],
+    frameSamples: [],
+    workerWindows: [],
     lastUndrawn: { frame: -1, t: -1, count: 0, items: [] },
     peakUndrawn: { count: 0, frame: -1 },
     populations: { liveMax: 0, dormantMax: 0 },
@@ -732,6 +735,9 @@ async function installAsteroidAppearProbe() {
     const px = player && player.pos ? player.pos.x : NaN;
     const pz = player && player.pos ? player.pos.z : NaN;
     const simTime = Number.isFinite(state.simTime) ? state.simTime : (state.tick | 0) / 60;
+    if (rec.frameSamples.length < 6000) {
+      rec.frameSamples.push({ t: Math.round(now * 10) / 10, simTime, worldFrame: pass.worldFrame });
+    }
     const af = r.activityFrame || null;
     const field = state.world && state.world.asteroidField;
     const rocks = field && Array.isArray(field.rocks) ? field.rocks : [];
@@ -1021,6 +1027,53 @@ async function installAsteroidAppearProbe() {
           queuePos[u.id] = idx >= 0 ? idx - head : -1;
         }
       }
+      let clockDiag = null;
+      try {
+        clockDiag = SF.simLaneDiag?.()?.workerClockLastDiagnostics || null;
+      } catch (_) { /* diagnostics optional */ }
+      const perfWindow = clockDiag?.perfWindow || null;
+      if (perfWindow && Number.isSafeInteger(perfWindow.index)
+          && rec.workerWindows.at(-1)?.index !== perfWindow.index && rec.workerWindows.length < 300) {
+        rec.workerWindows.push({
+          index: perfWindow.index,
+          wallMs: perfWindow.wallMs ?? null,
+          timerFires: perfWindow.timerFires ?? null,
+          directives: perfWindow.directives ?? null,
+          steps: perfWindow.steps ?? null,
+          owedTicks: perfWindow.owedTicks ?? null,
+          shedSteps: perfWindow.shedSteps ?? null,
+          budgetDeferredSteps: perfWindow.budgetDeferredSteps ?? null,
+          samples: perfWindow.samples ?? null,
+          workMsP50: perfWindow.workMsP50 ?? null,
+          workMsP95: perfWindow.workMsP95 ?? null,
+          stepMsP50: perfWindow.stepMsP50 ?? null,
+          stepMsP95: perfWindow.stepMsP95 ?? null,
+          projectionSamples: perfWindow.projectionSamples ?? null,
+          projectionMsP95: perfWindow.projectionMsP95 ?? null,
+          wakeGapMsP50: perfWindow.wakeGapMsP50 ?? null,
+          wakeGapMsP95: perfWindow.wakeGapMsP95 ?? null,
+          backpressureMs: perfWindow.backpressureMs ?? null,
+          unpublishedSteps: perfWindow.unpublishedSteps ?? null,
+          keepaliveSamples: perfWindow.keepaliveSamples ?? null,
+          completeStepSamples: perfWindow.completeStepSamples ?? null,
+          completeStepMsP50: perfWindow.completeStepMsP50 ?? null,
+          completeStepMsP95: perfWindow.completeStepMsP95 ?? null,
+          completeStepMsP99: perfWindow.completeStepMsP99 ?? null,
+          completeStepMsMax: perfWindow.completeStepMsMax ?? null,
+          completeStepOverBudget: perfWindow.completeStepOverBudget ?? null,
+          timingWindowTruncated: perfWindow.timingWindowTruncated ?? null,
+          clock: clockDiag ? {
+            active: clockDiag.active === true,
+            scale: clockDiag.scale ?? null,
+            accumulator: clockDiag.accumulator ?? null,
+            timerPending: clockDiag.timerPending === true,
+            heartbeatAgeMs: clockDiag.heartbeatAgeMs ?? null,
+            heartbeatProductionGapMs: clockDiag.heartbeatProductionGapMs ?? null,
+            heartbeatProcessingLagMs: clockDiag.heartbeatProcessingLagMs ?? null,
+          } : null,
+          flightStep: clockDiag?.flightStep ? { ...clockDiag.flightStep } : null,
+        });
+      }
       rec.lanes.push({
         t: Math.round(now - probe.installedAt),
         meshBuildQueue: Array.isArray(queue) ? queue.length - head : null,
@@ -1184,7 +1237,10 @@ try {
     document.addEventListener('webglcontextlost', () => { window.__SF_CONTEXT_LOSSES__++; }, true);
     try { localStorage.removeItem('sf.simLane'); } catch (_) { /* storage gated */ }
   });
-  await page.goto(SIM_LANE ? `${baseUrl}?simLane=${SIM_LANE}` : baseUrl,
+  const bootParams = new URLSearchParams();
+  if (SIM_LANE) bootParams.set('simLane', SIM_LANE);
+  if (SYSTEM_PROFILE) bootParams.set('simProfile', '1');
+  await page.goto(bootParams.size ? `${baseUrl}?${bootParams}` : baseUrl,
     { waitUntil: 'domcontentloaded', timeout: 120_000 });
   await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus, null, { timeout: 300_000 });
 
@@ -1230,6 +1286,20 @@ try {
   const runSeed = routeIdentity.seed ?? (ORDINARY_TITLE ? null : SEED);
   console.log(`route=adventure seed=${runSeed} simLane=${SIM_LANE} ${JSON.stringify(routeIdentity)}`);
 
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  mkdirSync(OUT_DIR, { recursive: true });
+  const captureSeries = async (label, count = 3, gapMs = 500) => {
+    const files = [];
+    for (let i = 0; i < count; i++) {
+      if (i) await page.waitForTimeout(gapMs);
+      const file = `${stamp}-${label}-${i}.png`;
+      try {
+        await page.screenshot({ path: `${OUT_DIR}/${file}`, timeout: 8000 });
+        files.push(file);
+      } catch (_) { /* screenshot evidence is best-effort */ }
+    }
+    return files;
+  };
   const install = await page.evaluate(installAsteroidAppearProbe);
   console.log(`  probe install: ${JSON.stringify(install)}`);
   if (!install || install.installed !== true) {
@@ -1246,6 +1316,9 @@ try {
   if (!groundTruthOk) {
     console.warn('  WARNING: draw stamp never fired — the "drawn" ground truth is suspect.');
   }
+
+  await page.waitForTimeout(1000);
+  const firstFlightShots = await captureSeries('first-flight', 3, 500);
 
   const gpuRenderer = await page.evaluate(() => {
     try {
@@ -1377,6 +1450,9 @@ try {
     await page.waitForTimeout(1200);
   }
   }
+
+  await page.waitForTimeout(5000);
+  const ceresStartShots = await captureSeries('ceres-start', 3, 500);
 
   // --- Heading calibration --------------------------------------------------
   // rot-vs-velocity offset: thrust briefly, then compare vel bearing to rot.
@@ -1515,8 +1591,6 @@ try {
 
   const shots = [];
   let lastShotAt = 0;
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  mkdirSync(OUT_DIR, { recursive: true });
   const maybeScreenshot = async (snap) => {
     if (!(snap.undrawnCount > 0)) return;
     if (shots.length >= MAX_SHOTS) return;
@@ -2081,13 +2155,68 @@ try {
     .slice(0, 15)
     .map(({ severity, ...ep }) => ep);
 
+  let systemProfile = null;
+  try {
+    systemProfile = await page.evaluate(() => window.SF?.simLaneDiag?.()?.workerSystemProfile || null);
+  } catch (_) { /* optional profile evidence */ }
+  const frameSamples = probeOut?.rec?.frameSamples || [];
+  const frameStats = (() => {
+    if (frameSamples.length < 2) return null;
+    const last = frameSamples.at(-1);
+    const windowed = frameSamples.filter((row) => row.t >= last.t - 60_000);
+    const first = windowed[0];
+    const gaps = [];
+    for (let i = 1; i < windowed.length; i++) gaps.push(windowed[i].t - windowed[i - 1].t);
+    const pctn = (p) => {
+      const sorted = gaps.filter(Number.isFinite).sort((a, b) => a - b);
+      return sorted.length ? +(sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * p) - 1)]).toFixed(1) : null;
+    };
+    const wallS = (last.t - first.t) / 1000;
+    const simS = last.simTime - first.simTime;
+    return {
+      windowWallS: +wallS.toFixed(3),
+      windowSimS: +simS.toFixed(3),
+      samples: windowed.length,
+      worldPace: wallS > 0 ? +(simS / wallS).toFixed(3) : null,
+      frameGapMsP50: pctn(0.50),
+      frameGapMsP95: pctn(0.95),
+      frameGapMsP99: pctn(0.99),
+      frameGapMsMax: gaps.length ? +Math.max(...gaps).toFixed(1) : null,
+      first: { t: first.t, simTime: first.simTime, worldFrame: first.worldFrame },
+      last: { t: last.t, simTime: last.simTime, worldFrame: last.worldFrame },
+    };
+  })();
+  const workerWindows = probeOut?.rec?.workerWindows || [];
+  const workerStats = (() => {
+    const rows = workerWindows.filter((row) => row.completeStepSamples > 0 && row.timingWindowTruncated !== 1);
+    const val = (key) => rows.map((row) => row[key]).filter(Number.isFinite).sort((a, b) => a - b);
+    const med = (key) => {
+      const a = val(key);
+      return a.length ? +a[Math.floor((a.length - 1) / 2)].toFixed(2) : null;
+    };
+    const max = (key) => {
+      const a = val(key);
+      return a.length ? +a.at(-1).toFixed(2) : null;
+    };
+    return rows.length ? {
+      windows: rows.length,
+      completeStepSamples: rows.reduce((n, row) => n + (row.completeStepSamples || 0), 0),
+      completeStepMsP50MedianWindow: med('completeStepMsP50'),
+      completeStepMsP95MedianWindow: med('completeStepMsP95'),
+      completeStepMsP95WorstWindow: max('completeStepMsP95'),
+      completeStepMsP99WorstWindow: max('completeStepMsP99'),
+      completeStepMsMax: max('completeStepMsMax'),
+      completeStepOverBudget: rows.reduce((n, row) => n + (row.completeStepOverBudget || 0), 0),
+    } : null;
+  })();
+
   let head = null;
   try { head = execSync('git rev-parse --short HEAD', { cwd: ROOT }).toString().trim(); } catch (_) { /* no git */ }
   const report = {
     at: new Date().toISOString(),
     head,
     headless: HEADLESS,
-    route: 'adventure', launch: ORDINARY_TITLE ? 'ordinary title New Game -> Launch' : 'developer game:new event', openingRam: OPENING_RAM, seed: runSeed, simLane: SIM_LANE, routeIdentity,
+    route: 'adventure', launch: ORDINARY_TITLE ? 'ordinary title New Game -> Launch' : 'developer game:new event', openingRam: OPENING_RAM, seed: runSeed, simLane: SIM_LANE, systemProfile: SYSTEM_PROFILE, routeIdentity,
     staging,
     groundTruth: { ok: groundTruthOk, validation },
     contactDraw: probeOut ? {
@@ -2108,6 +2237,12 @@ try {
       gpuRenderer,
     },
     frames: probeOut ? probeOut.rec.frames : null,
+    frameStats,
+    workerStats,
+    systemProfile,
+    workerWindows,
+    firstFlightShots,
+    ceresStartShots,
     counts: probeOut ? probeOut.rec.counts : null,
     blinkCounts: probeOut ? probeOut.rec.blinkCounts : null,
     blinks: probeOut ? probeOut.rec.blinks.slice(0, 60) : [],
