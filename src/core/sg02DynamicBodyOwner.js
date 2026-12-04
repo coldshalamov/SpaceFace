@@ -3973,6 +3973,7 @@ export class Sg02DynamicBodyOwner {
   }
 
   _playerNativeRebuildBackedOff(entity) {
+    if (this._pendingNativeRebuilds.size === 0) return false;
     const pending = this._pendingNativeRebuilds.get(entity.id);
     return !!(pending && pending.entity === entity && pending.life === entity.occupantGeneration
       && entity.isPlayer === true && this._syncSerial < (pending.nextRetrySerial ?? 0));

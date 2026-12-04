@@ -183,6 +183,25 @@ test('production SG-02 steps defer collider and CCD counts until diagnostics are
   }
 });
 
+test('layered SG-02 sync skips per-body recovery lookups while there are no pending rebuilds', async (t) => {
+  const owner = await createSg02DynamicBodyOwner({ fixedDt: DT, publishTelemetry: false });
+  const player = ship(1, true);
+  const wing = ship(2);
+  try {
+    owner.syncFromEntityLayers([], [player, wing], 1);
+    const handles = [player, wing].map(entity => owner.records.get(entity.id).body.handle);
+    const pending = t.mock.method(owner._pendingNativeRebuilds, 'get');
+
+    owner.syncFromEntityLayers([], [player, wing], 1);
+    assert.equal(pending.mock.callCount(), 0, 'bound dynamics have no backoff receipt to look up');
+    assert.deepEqual([player, wing].map(entity => owner.records.get(entity.id).body.handle), handles);
+    owner.step(DT, 1);
+    assert.ok(player.pos.x > 80 && wing.pos.x > 160, 'both retained native bodies still advance');
+  } finally {
+    owner.dispose();
+  }
+});
+
 test('lightweight SG-02 reports use the last completed publication without rescanning bodies', async (t) => {
   setSimCoreFlags({ nativeActiveReadback: true });
   t.after(() => setSimCoreFlags(null));
