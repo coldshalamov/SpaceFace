@@ -186,8 +186,10 @@ try {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const baseUrl = `http://127.0.0.1:${port}/`;
   await waitForServer(baseUrl);
+  const executablePath = process.env.SF_CHROMIUM || process.env.CHROME_PATH || undefined;
   browser = await chromium.launch({
     headless: HEADLESS,
+    ...(executablePath ? { executablePath } : {}),
     args: [
       '--disable-renderer-backgrounding',
       '--disable-background-timer-throttling',
