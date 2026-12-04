@@ -1,6 +1,6 @@
 # CX-085: The Play SpaceFace shell. It launches like a real game: one click, full screen, the right icon, never a dev window
 
-Chunk: M/I · Wave 3 · Owners: `electron/**`, `scripts/launch-player.mjs` (`--web-root=<dir>` serves a frozen build),
+Chunk: M/I · Wave 3 · Owners: `electron/**`, `scripts/launch.mjs` (`--web-root=<dir>` serves a frozen build),
 PLAYER-BUILD-1's receipt (2026-12-01: Electron chosen as the smoothest on the owner's laptop), and the desktop shortcut
 
 ## Build
