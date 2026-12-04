@@ -55,6 +55,57 @@ test('a batch a live mesh still draws keeps its key under cache pressure', () =>
   clearStaticBatchGeometryCacheForTests();
 });
 
+test('retiring a cohort restores the idle bound without another geometry admission', () => {
+  clearStaticBatchGeometryCacheForTests();
+  const material = new MeshBasicMaterial();
+  let disposed = 0;
+  const meshes = Array.from({ length: 96 }, (_, index) => {
+    const geometry = new BoxGeometry();
+    geometry.addEventListener('dispose', () => disposed++);
+    rememberStaticBatchGeometry(`cohort-${index}`, geometry);
+    const mesh = new Mesh(geometry, material);
+    retainStaticBatchGeometryForObject(mesh);
+    return mesh;
+  });
+  try {
+    assert.equal(staticBatchGeometryCacheSize(), 96);
+    for (const mesh of meshes.slice(1)) releaseStaticBatchGeometryForObject(mesh);
+    assert.equal(staticBatchGeometryCacheSize(), 49, 'one live key and 48 idle keys remain');
+    assert.equal(disposed, 47);
+    assert.equal(takeCachedStaticBatchGeometry('cohort-0'), meshes[0].geometry);
+
+    releaseStaticBatchGeometryForObject(meshes[0]);
+    assert.equal(staticBatchGeometryCacheSize(), 48);
+    assert.equal(disposed, 48);
+  } finally {
+    for (const mesh of meshes) releaseStaticBatchGeometryForObject(mesh);
+    clearStaticBatchGeometryCacheForTests();
+    material.dispose();
+  }
+});
+
+test('retiring an idle alias keeps the geometry owned by its other key', () => {
+  clearStaticBatchGeometryCacheForTests();
+  const geometry = new BoxGeometry(), material = new MeshBasicMaterial();
+  const mesh = new Mesh(geometry, material);
+  let disposed = 0;
+  geometry.addEventListener('dispose', () => disposed++);
+  try {
+    rememberStaticBatchGeometry('first', geometry, 1);
+    retainStaticBatchGeometryForObject(mesh);
+    rememberStaticBatchGeometry('second', geometry, 1);
+    releaseStaticBatchGeometryForObject(mesh);
+    assert.equal(takeCachedStaticBatchGeometry('first'), null);
+    assert.equal(takeCachedStaticBatchGeometry('second'), geometry);
+    assert.equal(disposed, 0);
+  } finally {
+    releaseStaticBatchGeometryForObject(mesh);
+    clearStaticBatchGeometryCacheForTests();
+    material.dispose();
+  }
+  assert.equal(disposed, 1);
+});
+
 test('shared batch bounds are recomputed once, including when source bounds exist', () => {
   clearStaticBatchGeometryCacheForTests();
   const geometry = new BoxGeometry(2, 3, 4);

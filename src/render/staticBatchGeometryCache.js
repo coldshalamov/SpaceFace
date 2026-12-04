@@ -1,6 +1,8 @@
 // Shared immutable static batches have a cache owner and explicit object/temporary borrowers.
 const DEFAULT_LIMIT = 48;
 const cache = new Map();
+const idleKeys = new Set();
+let idleLimit = DEFAULT_LIMIT;
 const records = new WeakMap();
 const objectLeases = new WeakMap();
 const stats = { admissions: 0, hits: 0, misses: 0, concurrentLosers: 0, evictions: 0 };
@@ -17,13 +19,14 @@ export function staticBatchGeometryCacheKey(bucket) {
   return `${urls}|${tags.lod || 'always'}|${tags.damageRole || ''}|${parts}`;
 }
 function finish(record) {
-  if (!record || record.residentCount !== 0 || record.refs !== 0 || record.disposed) return;
+  if (record.keys.size !== 0 || record.refs !== 0 || record.disposed) return;
   record.disposed = true;
   try { record.geometry.dispose?.(); } catch { /* continue releasing other borrowers */ }
 }
-function retire(record) {
-  if (!record) return;
-  record.residentCount--;
+function retire(key, record) {
+  cache.delete(key);
+  idleKeys.delete(key);
+  record.keys.delete(key);
   finish(record);
 }
 export function takeCachedStaticBatchGeometry(key) {
@@ -52,18 +55,13 @@ export function ensureStaticBatchGeometryBounds(geometry) {
  * Evicting only unreferenced records frees exactly the memory the cache owns while a live
  * composition keeps its keys, so a recompose is a hit instead of another merge.
  */
-function trimUnreferenced(limit) {
-  if (cache.size <= limit) return;
-  let unreferenced = 0;
-  for (const record of cache.values()) if (record.refs === 0) unreferenced++;
-  if (unreferenced <= limit) return;
-  let excess = unreferenced - limit;
-  for (const [key, record] of cache) {
-    if (record.refs !== 0) continue;
-    cache.delete(key);
+function trimUnreferenced() {
+  if (idleKeys.size <= idleLimit) return;
+  // Idle insertion order follows the last borrower, so a returning wave can reuse recent work.
+  for (const key of idleKeys) {
     stats.evictions++;
-    retire(record);
-    if (--excess <= 0) return;
+    retire(key, cache.get(key));
+    if (idleKeys.size <= idleLimit) break;
   }
 }
 
@@ -82,26 +80,33 @@ export function rememberStaticBatchGeometry(key, geometry, limit = DEFAULT_LIMIT
   let record = records.get(geometry);
   if (record?.disposed) throw new Error('Cannot cache a disposed static batch geometry');
   if (!record) {
-    record = { geometry, refs: 0, residentCount: 0, disposed: false };
+    record = { geometry, refs: 0, keys: new Set(), disposed: false };
     records.set(geometry, record);
   }
   // Claim the new cache key before trimming an older key that may alias this same geometry.
-  record.residentCount++;
+  record.keys.add(key);
   (geometry.userData || (geometry.userData = {})).spacefaceSharedAsset = true;
   cache.set(key, record);
-  trimUnreferenced(Math.max(1, limit));
+  if (record.refs === 0) idleKeys.add(key);
+  idleLimit = Math.max(1, limit);
+  trimUnreferenced();
   return geometry;
 }
 export function retainStaticBatchGeometry(geometry) {
   const record = geometry && records.get(geometry);
   if (!record || record.disposed) return null;
+  if (record.refs === 0) for (const key of record.keys) idleKeys.delete(key);
   record.refs++;
   let released = false;
   return () => {
     if (released) return false;
     released = true;
     record.refs--;
-    finish(record);
+    if (record.refs === 0) {
+      for (const key of record.keys) idleKeys.add(key);
+      trimUnreferenced();
+      finish(record);
+    }
     return true;
   };
 }
@@ -129,8 +134,8 @@ export function releaseStaticBatchGeometryTree(root) {
   root?.traverse?.(releaseStaticBatchGeometryForObject);
 }
 export function clearStaticBatchGeometryCacheForTests() {
-  for (const record of cache.values()) retire(record);
-  cache.clear();
+  for (const [key, record] of cache) retire(key, record);
+  idleLimit = DEFAULT_LIMIT;
 }
 export function staticBatchGeometryCacheSize() {
   return cache.size;
