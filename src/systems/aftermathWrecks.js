@@ -705,19 +705,31 @@ function nearestStructure(state, pos) {
   return best;
 }
 
-function makeMarker(state, payload, entity) {
+function killMarkerAddress(state, payload, entity) {
   // The fold does not leave shiplike scrap. The splinter is the only drop.
   if (entity && entity.data && entity.data.foldAberrant) return null;
-  const sectorId = sectorIdFrom(state, payload);
-  if (!sectorId) return null;
-  const pos = posFrom(payload, entity);
-  if (!pos) return null;
-  const local = globalToSectorLocalForSector(pos, sectorId);
-  const zone = zoneAt(sectorId, local.x, local.z);
   const type = entity && entity.type || payload && payload.type;
   if (!SHIPLIKE_TYPES.has(type)) return null;
   const victimId = entity && entity.id != null ? entity.id : payload && payload.id;
   if (victimId == null || victimId === state.playerId) return null;
+  const sectorId = sectorIdFrom(state, payload);
+  if (!sectorId) return null;
+  const pos = posFrom(payload, entity);
+  if (!pos) return null;
+  const data = entity?.data;
+  const causality = data?.encounterCausality;
+  const encounterFingerprint = data?.encounterFingerprint
+    || (causality && typeof causality === 'object' ? causality.fingerprint : null) || null;
+  const markerId = markerIdFor(state, sectorId, { id: victimId, killerId: payload?.killerId, encounterFingerprint });
+  return { markerId, sectorId, pos, victimId, encounterFingerprint };
+}
+
+function makeMarker(state, payload, entity) {
+  const address = killMarkerAddress(state, payload, entity);
+  if (!address) return null;
+  const { markerId, sectorId, pos, victimId, encounterFingerprint } = address;
+  const local = globalToSectorLocalForSector(pos, sectorId);
+  const zone = zoneAt(sectorId, local.x, local.z);
 
   const victimClass = victimClassFor(entity, payload);
   const data = entity && entity.data || {};
@@ -727,14 +739,11 @@ function makeMarker(state, payload, entity) {
   }) || normalizeVictimMission(cinderVictimMission(state, entity));
   const encounterCausality = data.encounterCausality && typeof data.encounterCausality === 'object'
     ? clonePlain(data.encounterCausality) : null;
-  const encounterFingerprint = data.encounterFingerprint
-    || encounterCausality && encounterCausality.fingerprint
-    || null;
   const wreckClass = classForVictim(victimClass);
   const cls = wreckClassById(wreckClass) || wreckClassById('battlefield');
   const marker = {
     schemaVersion: STATE_VERSION,
-    markerId: markerIdFor(state, sectorId, { ...payload, id: victimId, encounterFingerprint }),
+    markerId,
     sectorId,
     // Zone-less kills keep the same durable contract as zone kills (the player-wreck path has
     // always worked this way): the marker is position-anchored, named "open space", and groups
@@ -2266,10 +2275,10 @@ export const aftermathWrecks = {
   // ordinary anonymous wreck.
   immediateWreckPlan(payload) {
     const entity = entityFor(this.state, payload && payload.id);
-    const candidate = makeMarker(this.state, payload || {}, entity);
-    if (!candidate) return null;
-    const marker = aftermathForSector(this.state, candidate.sectorId)
-      .find((item) => item && item.markerId === candidate.markerId);
+    const address = killMarkerAddress(this.state, payload || {}, entity);
+    if (!address) return null;
+    const records = ensureAftermathState(this.state)?.bySector[address.sectorId];
+    const marker = Array.isArray(records) ? records.find(item => item?.markerId === address.markerId) : null;
     if (!marker) return null;
     const existing = this._resolveBoundWreck(marker.markerId);
     // Mining must respect the durable owner's capacity refusal rather than create an

@@ -164,6 +164,28 @@ test('production-order kill creates one immediate marker-backed wreck with durab
   aftermathWrecks.destroy();
 });
 
+test('mining can resolve the recorded kill without rebuilding the victim manifest', () => {
+  const h = integratedHarness();
+  try {
+    const victim = addVictim(h.state, namedZonePos(), 40, {
+      encounterCausality: { fingerprint: 'patrol-cutter' },
+    });
+    const receipt = killPayload(victim);
+    h.bus.emit('entity:killed', receipt);
+    const wreck = wrecks(h.state)[0];
+    let manifestReads = 0;
+    Object.defineProperty(victim.data, 'cargoManifest', {
+      get() { manifestReads++; return null; },
+    });
+    const plan = aftermathWrecks.immediateWreckPlan(receipt);
+    assert.equal(plan.markerId, wreck.data.markerId);
+    assert.equal(plan.entityId, wreck.id);
+    assert.equal(manifestReads, 0);
+  } finally {
+    aftermathWrecks.destroy();
+  }
+});
+
 test('repeat sector entry and duplicate kill delivery retain the same live wreck and single news receipt', () => {
   const h = integratedHarness();
   const victim = addVictim(h.state);
