@@ -68,9 +68,12 @@ export const MOBILE_SCREEN_CSS = `
     ${P}.orr-pause--phone > .dp-frame__body > .dp-frame__col { display:grid !important;
       grid-template-columns:minmax(220px,.82fr) minmax(0,1.18fr) !important; column-gap:22px !important;
       height:100% !important; min-height:0 !important; overflow:visible !important; }
-    ${P}.orr-pause--phone .sf-pause-brief { grid-column:1; margin:0 !important; padding:0 !important; }
+    /* the brief wears the console's lit card (fill + rule), so it keeps an inset: at padding 0 its
+       words sat on the card's left edge and FLIGHT BRIEF on its top rule */
+    ${P}.orr-pause--phone .sf-pause-brief { grid-column:1; margin:0 !important; padding:10px 12px !important; }
     ${P}.orr-pause--phone .sf-pause-brief .sf-slot-name { font-size:16px !important; line-height:1.1 !important; }
-    ${P}.orr-pause--phone .sf-pause-brief .dp-copy { font-size:12px !important; line-height:1.2 !important; margin-top:2px !important; }
+    /* the phone floor is 14px: at 12 the Next line was the smallest sentence on the screen */
+    ${P}.orr-pause--phone .sf-pause-brief .dp-copy { font-size:14px !important; line-height:1.3 !important; margin-top:4px !important; }
     ${P}.orr-pause--phone .sf-pause-brief .dp-copy--fine { display:none !important; }
     ${P}.orr-pause--phone .dp-frame__col > :not(.sf-pause-brief) { grid-column:2; min-width:0 !important; }
     ${P}.orr-pause--phone :is(.k-words__group, .dp-lit__group) { margin:3px 0 1px !important; line-height:11px !important; }
@@ -530,7 +533,8 @@ export const MOBILE_SCREEN_CSS = `
   /* Market on a phone: the commodity, then the trade (dial, total, Buy/Sell), then the adventure decision, then
      the trace and its words, then the register. One column in normal flow: nothing is drawn over anything. */
   ${M} { display:flex !important; flex-direction:column !important; gap:18px !important; height:auto !important; min-height:0 !important;
-    overflow:visible !important; padding:6px 0 18px !important; grid-template-columns:none !important; }
+    overflow:visible !important; padding:6px 16px 18px !important; grid-template-columns:none !important; }
+  /* (the panel is a lit card: its words keep a 16px inset instead of sitting on the card's edge) */
   ${M} > * { flex:0 0 auto !important; position:relative !important; inset:auto !important; width:100% !important; max-width:100% !important;
     min-width:0 !important; height:auto !important; max-height:none !important; overflow:visible !important; margin:0 !important;
     -webkit-mask-image:none !important; mask-image:none !important; grid-area:auto !important; }
@@ -551,6 +555,15 @@ export const MOBILE_SCREEN_CSS = `
   ${M} .sx-mkt__quote > .sx-mkt__hero { grid-column:2 !important; grid-row:1 / span 2 !important; align-self:end !important; position:relative !important;
     inset:auto !important; transform:none !important; margin:0 !important; padding:0 !important; text-align:right; }
   ${M} .sx-mkt__hero .k-hero__n { font-size:34px !important; line-height:1 !important; }
+  /* The commodity's picture stands beside its name, as on the desktop sheet. Unplaced, it fell below the
+     facts as a 74px rock alone in a full-width empty card. */
+  ${M} .sx-mkt__stage:has(.sx-mkt__specimen) { grid-template-columns:56px minmax(0,1fr) auto !important; }
+  ${M} .sx-mkt__stage:has(.sx-mkt__specimen) > *, ${M} .sx-mkt__stage:has(.sx-mkt__specimen) :is(.sx-mkt__analysis, .sx-mkt__quote) > * { grid-column:1 / -1 !important; }
+  ${M} .sx-mkt__stage:has(.sx-mkt__specimen) .sx-mkt__quote > .sx-mkt__specimen { grid-column:1 !important; grid-row:1 / span 2 !important; align-self:center !important;
+    width:56px !important; height:56px !important; padding:0 !important; margin:0 !important; background:none !important; border:0 !important; box-shadow:none !important; }
+  ${M} .sx-mkt__stage:has(.sx-mkt__specimen) .sx-mkt__specimen .sf-thumb { width:56px !important; height:56px !important; }
+  ${M} .sx-mkt__stage:has(.sx-mkt__specimen) .sx-mkt__quote > :is(.sx-mkt-cat-inline, .sx-mkt-title) { grid-column:2 !important; }
+  ${M} .sx-mkt__stage:has(.sx-mkt__specimen) .sx-mkt__quote > .sx-mkt__hero { grid-column:3 !important; }
   /* the trade's total says what one unit costs; the hero keeps the numeral */
   ${M} .sx-mkt__hero .k-hero__w { display:none !important; }
   ${M} .sx-mkt__quote > .sx-mkt-disposition { grid-row:3 !important; }
@@ -567,11 +580,12 @@ export const MOBILE_SCREEN_CSS = `
   ${M} .orr-qdial__end { font-size:16.1px; }
   /* The word sits under the number, where the ring is widest; above it, QUANTITY ran into the arc on both sides. */
   ${M} .sx-qty .sx-qty__k { left:8px !important; width:112px !important; top:56px !important; font-size:12px !important; letter-spacing:.03em !important; }
-  ${M} .sx-qty .sx-qty__in { left:24px !important; width:80px !important; top:26px !important; height:32px !important; min-height:32px !important;
+  /* the number's box sits inside the ring's ticks: at 80px wide it ran over them on both sides */
+  ${M} .sx-qty .sx-qty__in { left:36px !important; width:56px !important; top:24px !important; height:32px !important; min-height:32px !important;
     font-size:28px !important; line-height:32px !important; }
   ${M} .sx-qty .sx-qty__words { top:104px !important; left:0 !important; right:0 !important; justify-content:space-between !important; }
   ${M} .sx-qty :is(.sx-qty__b, .sx-qty__max) { font-size:12px !important; letter-spacing:.08em !important; min-height:44px !important; padding:0 !important; min-width:40px !important;
-    justify-content:center !important; }
+    display:inline-flex !important; align-items:center !important; justify-content:center !important; text-align:center !important; }
   /* Fewer / More read as − / + keys (their words stay the accessible name) */
   ${M} .sx-qty .sx-qty__b { font-size:0 !important; letter-spacing:0 !important; }
   ${M} .sx-qty .sx-qty__b[data-q="-1"]::before, ${M} .sx-qty .sx-qty__b[data-q="1"]::after { font-size:18px !important; line-height:1 !important; }
@@ -587,7 +601,8 @@ export const MOBILE_SCREEN_CSS = `
   ${M} .sx-trade__words { grid-area:verb; display:flex !important; flex-wrap:nowrap !important; align-items:center !important;
     justify-content:flex-start !important; gap:16px !important; margin:2px 0 0 !important; width:auto !important; }
   ${M} .sx-trade__go.orr-lampkey { min-height:44px !important; font-size:14px !important; padding:0 20px 0 14px !important; white-space:nowrap !important; }
-  ${M} .sx-trade__go:not([data-go]) { min-height:44px !important; font-size:12px !important; letter-spacing:.16em !important; padding:0 2px !important; }
+  /* the other verb is a key too: at 12px with a 2px pad "Sell ›" sat on its own frame */
+  ${M} .sx-trade__go:not([data-go]) { min-height:44px !important; font-size:14px !important; letter-spacing:.04em !important; padding:0 12px !important; }
   ${M} .so-trade-breakdown { grid-area:breakdown; display:block !important; justify-self:stretch !important; text-align:left !important; }
   ${M} .so-trade-breakdown > summary { min-height:32px; display:flex; align-items:center; font-size:12px !important; letter-spacing:.14em !important; white-space:nowrap; }
   ${M} .so-trade-breakdown .sx-trade__rows { margin:4px 0 0 !important; font-size:12px !important; }
@@ -614,7 +629,10 @@ export const MOBILE_SCREEN_CSS = `
   ${M} .sx-mkt-browser { display:block !important; position:relative !important; padding:0 !important; height:auto !important; max-height:none !important;
     overflow:visible !important; border-top:1px solid rgb(236 230 216 / .16) !important; padding-top:12px !important; }
   ${M} .sx-mkt-browser__mode { padding:0 !important; margin:0 0 6px !important; min-height:0 !important; font-size:12px !important; letter-spacing:.18em !important; }
-  ${M} .sx-mkt-browser__filters { display:flex !important; flex-wrap:nowrap !important; gap:0 14px !important; margin:0 !important; padding:0 !important;
+  /* the short-screen Market sheet stands the families as a max-content ladder; on a phone they are one row
+     the width of the card, or the six families stacked down a whole screen of empty ladder */
+  ${M} .sx-mkt-browser__filters { display:flex !important; flex-direction:row !important; align-items:center !important; flex-wrap:nowrap !important;
+    width:auto !important; min-width:0 !important; max-width:100% !important; gap:0 8px !important; margin:0 !important; padding:0 !important;
     overflow-x:auto !important; overflow-y:hidden !important; scrollbar-width:none; background:none !important; }
   ${M} .sx-mkt-browser__filters::-webkit-scrollbar { display:none; }
   ${M} .sx-mkt-browser__filters { -webkit-mask-image:linear-gradient(90deg, #000 calc(100% - 28px), transparent) !important;
@@ -628,7 +646,8 @@ export const MOBILE_SCREEN_CSS = `
     animation:sx-mkt-fam-edges linear both; animation-timeline:scroll(self inline); }
   }
   ${M} .sx-mkt-browser__filters li { flex:none !important; margin:0 !important; padding:0 !important; }
-  ${M} .sx-mkt-filter { min-height:40px !important; padding:0 !important; font-size:12px !important; letter-spacing:.12em !important; white-space:nowrap !important; }
+  /* each family is a framed key: its word keeps a 10px pad off the frame (at 0, "Raw & rare" sat on both edges) */
+  ${M} .sx-mkt-filter { min-height:40px !important; padding:0 10px !important; font-size:12px !important; letter-spacing:.12em !important; white-space:nowrap !important; }
   ${M} .orr-mkt-find { position:relative !important; inset:auto !important; width:100% !important; margin:4px 0 6px !important; padding:0 !important; }
   ${M} .sx-mkt-browser__rail { position:relative !important; inset:auto !important; height:auto !important; max-height:none !important; overflow:visible !important; }
   ${M} .sx-mkt-table { width:100% !important; table-layout:fixed !important; font-size:12px; }

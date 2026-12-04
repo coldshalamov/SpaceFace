@@ -165,7 +165,8 @@ test('a quiet desk stays exactly as quiet as before — two bands, no news claus
   assert.equal(greeting.newsBand, undefined, 'no news band is invented');
   assert.equal(greeting.warLine, undefined);
   assert.equal(greeting.titleSeenId, undefined);
-  const clauses = greeting.text.split(/\.\s*/).filter(Boolean);
+  // the pilot's name is its own address ("Pilot. The counter is open. ..."), not a clause of the desk
+  const clauses = greeting.text.replace(/^[^.]*\.\s*/, '').split(/\.\s*/).filter(Boolean);
   assert.ok(clauses.length <= 3, `keeper + recognition only: ${greeting.text}`);
 });
 

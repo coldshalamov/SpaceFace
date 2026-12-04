@@ -677,7 +677,8 @@ function renderFlightBrief(ctx) {
       const frac = pct ? Math.max(0, Math.min(1, Number(pct[1]) / 100)) : null;
       const ring = frac == null ? '' : `<svg class="orr-brief__ring" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" class="orr-brief__track"/><circle cx="12" cy="12" r="9" class="orr-brief__fill" pathLength="1" stroke-dasharray="${frac.toFixed(3)} 1" transform="rotate(-90 12 12)"/></svg>`;
       els.briefObjective.innerHTML = `<span class="orr-brief__kind">${escapeHtml(kind)}</span>`
-        + `<span class="orr-brief__name">${entitySpanHtml(mention.ref, escapeHtml(mention.label))}</span>`
+        // a hyphenated code ("47-A") stays whole on its line: the title broke as "Recover the 47-" / "A sample"
+        + `<span class="orr-brief__name">${entitySpanHtml(mention.ref, escapeHtml(mention.label).replace(/[^\s<>]+-[^\s<>]+/g, (word) => `<span class="orr-brief__word" style="white-space:nowrap">${word}</span>`))}</span>`
         + `<span class="orr-brief__read">${ring}${pct ? `<b>${pct[1]}%</b>` : ''}${rest ? `<span>${escapeHtml(rest)}</span>` : ''}</span>`;
     } else {
       els.briefObjective.textContent = lines.objective;
