@@ -1360,6 +1360,9 @@ async function finishShot(shot) {
         const want = String(shot.focus).toUpperCase();
         const button = [...screensEl.querySelectorAll('button')].find((el) => (el.textContent || '').toUpperCase().includes(want));
         button?.click();
+        // A scripted click does not move focus the way a player's click or key press does, so the
+        // old tab kept its focus ring in the photograph. Put focus where the player's would be.
+        try { button?.focus({ preventScroll: true }); } catch { /* still only */ }
       }
       if (shot.row) {
         // A specific settings row: scroll it into the middle of the pane so the photograph is of the
