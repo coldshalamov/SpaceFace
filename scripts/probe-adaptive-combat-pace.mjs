@@ -75,12 +75,14 @@ if (rigidNormalWitness && (!baselineSource || !candidateSource || arrivalWitness
 const exactProgramComparison = args.includes('--exact-program-comparison');
 const compiledWorldComparison = args.includes('--compiled-world-comparison');
 const coveredReplyComparison = args.includes('--covered-reply-comparison');
-if ([exactProgramComparison, compiledWorldComparison, coveredReplyComparison].filter(Boolean).length > 1) {
+const silicateOverflowComparison = args.includes('--silicate-overflow-comparison');
+if ([exactProgramComparison, compiledWorldComparison, coveredReplyComparison, silicateOverflowComparison].filter(Boolean).length > 1) {
   throw new Error('Compare one runtime change per pair');
 }
 const renderSwitch = compiledWorldComparison ? 'compiledWorldDrawCommands'
   : exactProgramComparison ? 'exactPresentedProgramSelection'
-    : coveredReplyComparison ? 'deferCoveredReplyPlayback' : null;
+    : coveredReplyComparison ? 'deferCoveredReplyPlayback'
+      : silicateOverflowComparison ? 'foundrySilicateOverflowPool' : null;
 const arrivalPlace = args.find(arg => arg.startsWith('--arrival-place='))?.slice('--arrival-place='.length) || null;
 if (arrivalWitness && (!hardware || !args.includes('--full-buffer') || liveProfile || renderReplay)) {
   throw new Error('--arrival-witness requires --hardware --full-buffer and a live tape without profiling or render replay');

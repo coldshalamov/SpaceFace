@@ -86,10 +86,10 @@ export function markPlowRim(root, strength = PLOW_RIM_STRENGTH, pendingHandbacks
   let handbacks = pendingHandbacks;
   try {
     root.traverse(node => {
-      if (!node.isMesh) return;
+      const handback = strength > 0 && retainedDrawHandbacks.get(node);
+      if (!node.isMesh && !handback) return;
       // Body materials read this per draw. Wreck lamps can share a material with the scenery.
       node.userData.powerPlowRim = strength;
-      const handback = strength > 0 && retainedDrawHandbacks.get(node);
       if (!handback) return;
       handbacks ??= new Map();
       let sources = handbacks.get(handback);

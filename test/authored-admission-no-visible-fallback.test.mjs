@@ -16,6 +16,7 @@ import {
   collectFirstFlightCookEntities,
   collectFirstFlightCookEntitiesSteps,
   collectFlightRootTemplateContextLossRoots,
+  collectAuthoredInstancePoolRoots,
   clearFoundryFlightBoundaries,
   createFoundryFlightPreparationEntity,
   disposeRejectedFoundryFlightBoundary,
@@ -24,11 +25,14 @@ import {
   isInitialAuthoredCompositionEntity,
   isOpeningFlightGateEntity,
   parkFoundryFlightBoundary,
+  poolStaticPropLeaves,
   registerOwnerRelease,
   resolvePlaceFileForEntity,
   stageFoundryFlightBoundary,
   takeFoundryFlightBoundary,
+  unpoolStaticPropLeaves,
   upgradeAuthoredPlaceBoundaryForProbe,
+  visitAuthoredInstancePoolOwnerSlots,
   wrapShipWithAuthoredParts,
 } from '../src/render/partsLibrary.js';
 import { getAssetResidency } from '../src/render/assetResidency.js';
@@ -36,6 +40,7 @@ import { releaseStaticBatchGeometryTree } from '../src/render/staticBatchGeometr
 import { registerEmbeddedKtx2Textures } from '../src/render/embeddedKtx2Textures.js';
 import { assembleRenderPackageRecord, loadAuthoredPart, prepareRenderPackageBlueprint } from '../src/render/assetLoader.js';
 import { ILLUSTRATED_SURFACE_KEY } from '../src/render/illustratedSurface.js';
+import { markPlowRim } from '../src/render/forceLanguage/plowRim.js';
 import { disposeObjectNode, render } from '../src/render/renderer.js';
 import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
 import { renderPackagePilotForAssetId } from '../src/render/renderPackageManifest.js';
@@ -431,6 +436,7 @@ test('Foundry stock draws simultaneous authored field lives after earlier arena 
     },
   };
   const previousWindow = globalThis.window;
+  const previousSwitches = globalThis.__sfRfx;
   globalThis.window = { ...(previousWindow || {}), SF: { state } };
   const boundaries = [];
   try {
@@ -532,6 +538,7 @@ test('Foundry stock draws simultaneous authored field lives after earlier arena 
       scene.add(root);
       root.userData.presentationOccupantGeneration = actor.occupantGeneration;
     }
+    globalThis.__sfRfx = { ...previousSwitches, foundrySilicateOverflowPool: true };
     const overflow = takeFoundryFlightBoundary(rock(stockRecipe, 120, 120, 32), renderer, scene, state);
     assert.ok(overflow?.userData.flightStockTemplateCopy, 'a new life gets the admitted silhouette after stock is exhausted');
     assert.equal(overflow.userData.foundryPreparedRecipeKey, stockRecipe.key);
@@ -548,6 +555,41 @@ test('Foundry stock draws simultaneous authored field lives after earlier arena 
       assert.ok(mesh.material === source.material, `${mesh.name} shares the prepared material`);
     }
     scene.add(overflow);
+    const currentLeaves = [];
+    overflow.traverseVisible(mesh => { if (mesh.isMesh) currentLeaves.push(mesh); });
+    assert.equal(currentLeaves.length, 3);
+    assert.equal(poolStaticPropLeaves(scene, overflow), 0, 'an overflow cannot create a pool');
+    assert.ok(currentLeaves.every(mesh => mesh.isMesh));
+
+    state.render.lastPresentDtMs = 10;
+    const siblings = boundaries.slice(earlierCount, earlierCount + 2);
+    for (const sibling of siblings) assert.ok(poolStaticPropLeaves(scene, sibling) > 0);
+    assert.equal(poolStaticPropLeaves(scene, overflow), 0, 'pending shared slots leave the overflow direct');
+    for (let turn = 0; turn < 20 && collectAuthoredInstancePoolRoots(scene).length < 3; turn++) {
+      await new Promise(resolve => setImmediate(resolve));
+    }
+    const chunks = collectAuthoredInstancePoolRoots(scene);
+    assert.equal(chunks.length, 3, 'the ordinary siblings publish the three visible shared meshes');
+    const counts = chunks.map(chunk => chunk.count);
+
+    // Preserve the direct leaf when its layer cannot use the shared caster/color route.
+    currentLeaves[0].layers.enable(1);
+    assert.equal(poolStaticPropLeaves(scene, overflow), 2);
+    assert.equal(currentLeaves[0].isMesh, true);
+    assert.ok(currentLeaves.slice(1).every(mesh => !mesh.isMesh));
+    assert.equal(visitAuthoredInstancePoolOwnerSlots(scene, overflow,
+      (chunk, _proxy, _slot, submitted) => {
+        assert.ok(chunks.includes(chunk));
+        assert.equal(submitted, true);
+      }), 2);
+    assert.equal(collectAuthoredInstancePoolRoots(scene).length, 3, 'joining publishes no new draws');
+    markPlowRim(overflow, 0.3);
+    assert.ok(currentLeaves.every(mesh => mesh.isMesh && mesh.userData.powerPlowRim === 0.3));
+    assert.equal(visitAuthoredInstancePoolOwnerSlots(scene, overflow, () => assert.fail('rim slot remained pooled')), 0);
+    assert.deepEqual(chunks.map(chunk => chunk.count), counts);
+    assert.ok(siblings.every(sibling => !sibling.userData.powerPlowRim));
+    assert.equal(unpoolStaticPropLeaves(scene, siblings[0]), true);
+    assert.deepEqual(collectAuthoredInstancePoolRoots(scene), [], 'the last sibling returns to a direct draw');
     assert.equal(parkFoundryFlightBoundary(overflow, renderer, scene, state, 1), false);
     assert.equal(getAssetResidency(renderer).isOwnerReleased(overflow), false);
     overflow.removeFromParent();
@@ -593,6 +635,8 @@ test('Foundry stock draws simultaneous authored field lives after earlier arena 
   } finally {
     for (const boundary of boundaries) boundary.removeFromParent();
     packageLoader.dispose();
+    if (previousSwitches === undefined) delete globalThis.__sfRfx;
+    else globalThis.__sfRfx = previousSwitches;
     if (previousWindow === undefined) delete globalThis.window;
     else globalThis.window = previousWindow;
   }
