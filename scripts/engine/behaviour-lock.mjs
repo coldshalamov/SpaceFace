@@ -43,7 +43,10 @@ const command = process.argv[2];
 
 const sha = (text) => createHash('sha256').update(text).digest('hex').slice(0, 16);
 const readJson = (p) => JSON.parse(readFileSync(p, 'utf8'));
-const expectedPath = (id, variant = 'main') => join(REPLAY_DIR, `${id}.expected.json`);
+// --dir=<path> records/checks against another folder (e.g. a builder proving a keyed behaviour change is
+// deterministic run to run without touching the shared goldens): record --dir=X with the key on, then check --dir=X.
+const EXPECTED_DIR = typeof argv.dir === 'string' ? resolve(ROOT, argv.dir) : REPLAY_DIR;
+const expectedPath = (id, variant = 'main') => join(EXPECTED_DIR, `${id}.expected.json`);
 
 // ------------------------------------------------------------------------------------------------
 // Child: run one replay variant and write its result JSON.
@@ -495,6 +498,7 @@ async function runAll(mode) {
       const doc = { schema: 'spaceface.behaviourLock.expected.v1', id: s.id, spec: s,
         ...stripVolatile(actual), reload,
         reloadRun: r ? stripVolatile(r.result) : undefined };
+      mkdirSync(EXPECTED_DIR, { recursive: true });
       writeFileSync(expectedPath(s.id), JSON.stringify(doc) + '\n');
       const rl = reload ? ` reload@${s.reloadAt}=${reload.identical ? 'identical' : `DIVERGES@${reload.firstDivergenceTick}`}` : '';
       lines.push(`${missing.length ? 'GAP ' : 'REC '} ${s.id}  ${actual.checkpoints.length} checkpoints, ${actual.checkpoints.at(-1).ev.n} events, ${actual.checkpoints.at(-1).pop.n} bodies${rl}  ${secs}s${missing.length ? '  missing coverage: ' + missing.join(',') : ''}`);
