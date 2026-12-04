@@ -14,8 +14,8 @@ function fixture() {
   const state = { mode: 'flight', tick: 20, simTime: 130, timeScale: 1,
     world: {}, render: { admissionRunGeneration: 1, worldSubmittedFrames: 0 } };
   const window = { SF: { state } };
-  const { waitForRunningFlight } = new Function('window', `${source.slice(start, end)}
-    return { waitForRunningFlight };`)(window);
+  const { waitForRunningFlight } = new Function('window', 'T', `${source.slice(start, end)}
+    return { waitForRunningFlight };`)(window, ms => ms); // T = the script's BUDGET_SCALE timeout scaler (unscaled here)
   const effects = createTimeEffects(state);
   let timer;
   holdOpeningPresentationUntilPaint(state, effects, assert.fail, {
