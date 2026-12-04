@@ -15,3 +15,15 @@ Command: `node scripts/fleet/game-lock.mjs run -- node .devshots/measure-cx019-c
 ## Artifacts
 
 Raw report and frames: `design/program/vm-results/artifacts/t4-cx019-camera-strip-current-a/`.
+
+## Follow-up line-swing strip
+
+A second capture (`t4-cx019-camera-strip-current-b`) waited for an on-screen hostile and completed 28 frames across opening, line-swing, and wall-run phases. The probe selected entity 328 at screen `(833,205)` and distance 123 WU. The line-swing strip then produced real combat, including a wrecked-by-thrown-mass receipt.
+
+Concrete visual misses:
+
+- `line-swing-00.png` begins with the player hull partly hidden behind the large wall/structure while the line/aim beam is visible.
+- `line-swing-07.png` shows the long line running off the upper-right edge and the blue mass only partly visible at the edge while the player is low in the frame behind the instrument-panel side. This does not satisfy CX-019's amplified requirement that the camera include both ends of the Line during the swing.
+- Camera zoom stayed at 1 through the opening, line swing, and wall-run samples; the large position changes were camera translation only.
+
+Raw report and all 28 frames: `design/program/vm-results/artifacts/t4-cx019-camera-strip-current-b/`.
