@@ -221,6 +221,11 @@ test('the live-sector cook flushes the admission lane while it waits', async () 
   assert.ok(keepGpu.indexOf('const recookFlightReserve') < keepGpu.indexOf('this._drainPendingMeshBuilds();')
     && keepGpu.indexOf('await recookFlightReserve;') > keepGpu.indexOf('live.sessionRecookRehearsal'),
     'the same-sector recook overlaps stock with mesh rebuilds and the rehearsal, then waits for it');
+  const payloadCensus = keepGpu.slice(keepGpu.indexOf('const censusStarted = recookNow();'),
+    keepGpu.indexOf("recordOpeningCookStep(state.render, 'live.sessionRecookPayloadCensus'"));
+  assert.doesNotMatch(payloadCensus, /await admissionPaceYield/,
+    'the hidden restart census finishes synchronously instead of turning each cooperative yield into a frame of gate time');
+  assert.match(payloadCensus, /if \(recookStale\(\)\) return \{ skipped: true, reason: 'sector-superseded' \}/);
   // Both waits share the openingLoadPolicy ceiling (COMPOSITION_SETTLE_MS=12000 — PR #444's
   // A/B kept the 12 s settle), still bounded by the cook's own remaining window.
   const settleWaits = cook.match(/timeoutMs: Math\.min\(loadPolicy\.compositionSettleMs, remainingMs\(\)\),\s*yieldToMain: yieldAndFlushLiveSectorGpu/g);
