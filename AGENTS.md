@@ -98,6 +98,25 @@ Several agents edit this one folder at the same time.
 | Ships, stations, props (Blender, GLB) | [`docs/visual-assets/README.md`](docs/visual-assets/README.md) |
 | A named task or symptom | [`docs/TASK_ROUTER.md`](docs/TASK_ROUTER.md) |
 
+## Spend effort on changes, not proof
+
+(Owner, 2026-12-04: two full Codex weekly limits and two cloud VMs ran for two days and produced
+mostly measurement reports while the worst player-facing bugs stayed open.)
+
+- **A job exists to change the game.** Measure once to set a baseline and once to judge your
+  change. A report with no change attached is not progress; do not produce one unless the lead's
+  brief asks for exactly that baseline.
+- **Biggest player-felt problem first.** A 45-second hang outranks a 0.3-second shave. Before
+  starting, ask what the player would notice most, and work on that.
+- **Every job names the number it must move and a budget** (time or run count). If the number has
+  not moved when the budget is spent, stop, write two lines on why, and take a different approach.
+  More captures of a dead end are never the answer.
+- **Differences inside run-to-run noise are not wins.** Know the noise of your measurement (run the
+  baseline at least twice) before claiming anything.
+- **Speed is judged on one scoreboard:** `scripts/perf-crowd.mjs` (crowded-fight fps, split into
+  simulation, render preparation and draw submission). A speed change lands when that number
+  improves beyond noise, and is reverted when it does not.
+
 ## Checking your work
 
 - Run the smallest check that answers the claim: a focused test for a rule, the ordinary player
