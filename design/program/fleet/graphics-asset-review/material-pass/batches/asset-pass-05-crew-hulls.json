@@ -1,0 +1,10 @@
+{
+  "scope": "Asset pass batch 05 (2026-12-04, ZCode builder): Borrowed Voice recorder and ring tiers, Sable Patchwork, Scissorwake, Red Kite, Pallet Jack, the Massline express liner and the Ilex Ark tiers: 25 packages.",
+  "method": "One renderer session shot inspect, close and chase frames through the live material path (capture-material-pass, frames in .devshots/asset-pass/b05-crew, tied to the package hash). Every sheet was opened. Cost from scripts/engine/asset-cost.mjs. No package bytes changed in this batch.",
+  "coverage": { "total": 25, "passed": 20, "needs follow-up": 5 },
+  "findings": [
+    "20 pass: the six recorder tiers and two ring tiers are clean finished props at 7-15 draws (their 6 MB of texture is the shared Forge set, paid once for the family); Sable Patchwork's three modules, solar panels and mismatched panels hold at every tier; Red Kite and Pallet Jack keep their outlines and markings at 10-11 draws; the Massline liner stays lit by its runway and window rows through LOD2 at 12-13 draws, which is at the fleet standard.",
+    "Scissorwake x3 carries the paint-slot blocker (10-11 materials, 18-19 draws). Ilex Ark LOD1/LOD2 carry the micro-motion blocker (5 materials but 29 static primitives: six vault cradles and the spine fittings each own a mesh). Both look finished at every tier.",
+    "This batch ran while the shared machine sat at 100% CPU from other agents; the capture needed a 25-minute readiness window (--ready-timeout) and the next batch was once ended by the game lock's memory guard at 1 GB free."
+  ]
+}

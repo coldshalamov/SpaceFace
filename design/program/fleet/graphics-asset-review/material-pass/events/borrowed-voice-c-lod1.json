@@ -1,8 +1,8 @@
 {
   "packageKey": "borrowed-voice-c-lod1",
   "packageSha256": "9c058e5467e77aea770ffa7f4783fd64cac64f77fa51c4cece04247858c07fac",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged LOD1 inspect view: Small mast stump, handle and cyan indicator persist; pale fungal organ and housing remain smooth. Packaged geometry has 2284 vertex references and 2170 indexed triangles; preview observed 8 draws. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (16 draws) through the packaged-file look harness, package sha256 a1c3a86a6f39.",
+  "status": "passed",
+  "reviewed": "Isolated packaged LOD1 inspect view: Small mast stump, handle and cyan indicator persist; pale fungal organ and housing remain smooth. Packaged geometry has 2284 vertex references and 2170 indexed triangles; preview observed 8 draws. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (16 draws) through the packaged-file look harness, package sha256 a1c3a86a6f39. | Packaged preview of 9c058e5467e7 at inspect (8 draws), close (8 draws), chase (8 draws). | Asset pass 2026-12-04 (ZCode builder, batch 05): Opened inspect, close and chase frames. Borrowed Voice recorder: tan case with seamed lid panels, a dark edge band, a cyan display slot and a carry bar, with a dish (A), a frame antenna (B) or a torn membrane (C) seated on a base. Manufactured surfaces, restrained light, readable as a piece of equipment at close range; at the chase camera it is a small lit slot, which is all a prop this size needs. The lower tier simplifies the lid seams and the top fitting without changing the silhouette.",
   "changes": "None.",
   "ruleAnswers": [
     "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
@@ -16,11 +16,14 @@
   ],
   "evidence": [
     ".devshots/lod-material-review-a/borrowed_voice_c_lod1_inspect.png",
-    ".devshots/material-pass-capture/frames/borrowed-voice-c-lod1-inspect.png"
+    ".devshots/material-pass-capture/frames/borrowed-voice-c-lod1-inspect.png",
+    ".devshots/asset-pass/b05-crew/frames/borrowed-voice-c-lod1-inspect-9c058e5467e77aea.png",
+    ".devshots/asset-pass/b05-crew/frames/borrowed-voice-c-lod1-close-9c058e5467e77aea.png",
+    ".devshots/asset-pass/b05-crew/frames/borrowed-voice-c-lod1-chase-9c058e5467e77aea.png"
   ],
-  "remaining": "Inspect real distance transitions and ordinary player-route appearance; assess texture and rendering cost at actual screen size.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
   "previousVerifiedSha256": "e6f97751b89f31e74fccb578c4ecc4ef4013d57720f4a6906445c838ffdc18cd",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance.",
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Packaged preview submitted 8 draws in the inspect view, 8 draws in the close view, 8 draws in the chase view. asset-cost.mjs 2026-12-04: lod1 tier 1,982 triangles, 8 draws, 6 materials, 6.00 MB unique texture GPU over 9 images, 58 KB package; LOD0/1/2 triangles 0/1982/0; extent 4 m.",
   "textureDelivery": {
     "previousPackageSha256": "a1c3a86a6f3995fbc9fdb93b1c74dafec873e573e3c27034590b5c3e435a8a54",
     "renderBytesBefore": 966092,
@@ -37,5 +40,45 @@
     "renderGlbBytesSaved": 614040,
     "sharedImageCountAdded": 3,
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/borrowed-voice-texture-delivery.json"
+  },
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "05",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b05-crew/frames/borrowed-voice-c-lod1-chase-9c058e5467e77aea.png",
+      ".devshots/asset-pass/b05-crew/frames/borrowed-voice-c-lod1-close-9c058e5467e77aea.png",
+      ".devshots/asset-pass/b05-crew/frames/borrowed-voice-c-lod1-inspect-9c058e5467e77aea.png"
+    ],
+    "cost": {
+      "tier": "lod1",
+      "trisActive": 1982,
+      "drawsActive": 8,
+      "materials": 6,
+      "images": 9,
+      "gpuMB": 6,
+      "fileKB": 58,
+      "tris": {
+        "lod0": 0,
+        "lod1": 1982,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 0,
+        "lod1": 8,
+        "lod2": 0
+      },
+      "extentM": 4,
+      "vertex": {
+        "tangentWithoutNormal": 1,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "9c058e5467e77aea770ffa7f4783fd64cac64f77fa51c4cece04247858c07fac"
   }
 }

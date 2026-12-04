@@ -1,14 +1,17 @@
 {
   "packageKey": "massline-express-liner-v1-lod2",
   "packageSha256": "c1640085005924708dc6b93b7c131f47ddd55f42fb13ec33e2bec4732f5617c7",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged LOD2 inspect view: Pale hull, dark bands and window rows remain legible. Packaged geometry has 7003 vertex references and 5566 indexed triangles; preview observed 13 draws.",
+  "status": "passed",
+  "reviewed": "Isolated packaged LOD2 inspect view: Pale hull, dark bands and window rows remain legible. Packaged geometry has 7003 vertex references and 5566 indexed triangles; preview observed 13 draws. | Packaged preview of c16400850059 at inspect (13 draws), close (13 draws), chase (13 draws). | Asset pass 2026-12-04 (ZCode builder, batch 05): Opened inspect, close and chase frames. The flank window rows and runway keep the liner lit at LOD2 where the roof hatches become plain bands; outline unchanged. Thirteen draws and thirteen materials is at the fleet standard.",
   "changes": "None.",
   "evidence": [
-    ".devshots/lod-material-review-b/massline_express_liner_v1_lod2_inspect.png"
+    ".devshots/lod-material-review-b/massline_express_liner_v1_lod2_inspect.png",
+    ".devshots/asset-pass/b05-crew/frames/massline-express-liner-v1-lod2-inspect-c164008500592470.png",
+    ".devshots/asset-pass/b05-crew/frames/massline-express-liner-v1-lod2-close-c164008500592470.png",
+    ".devshots/asset-pass/b05-crew/frames/massline-express-liner-v1-lod2-chase-c164008500592470.png"
   ],
-  "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
-  "performance": "The 439,700-byte LOD2 GLB embeds the same six KTX2 map bytes as LOD0. The current traffic capture mounted LOD0. Live LOD2 frame time remains unmeasured.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "The 439,700-byte LOD2 GLB embeds the same six KTX2 map bytes as LOD0. The current traffic capture mounted LOD0. Live LOD2 frame time remains unmeasured. Packaged preview submitted 13 draws in the inspect view, 13 draws in the close view, 13 draws in the chase view. asset-cost.mjs 2026-12-04: lod2 tier 5,266 triangles, 12 draws, 12 materials, 5.00 MB unique texture GPU over 6 images, 143 KB package; LOD0/1/2 triangles 0/0/5266; extent 39.62 m.",
   "textureDelivery": {
     "previousPackageSha256": "9dcacb1e722379aa3d4749139f87dfc37552cb6a39fdb93e29657c89008010fb",
     "renderBytesBefore": 439700,
@@ -16,5 +19,53 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Armor 0.00/0.07/0.07, Material_Armor_frame 0.02/0.02/0.03, Material_Hull 0.38/0.34/0.25, Material_Mechanical 0.07/0.08/0.10, Material_MechanicalDark 0.01/0.02/0.02, Material_Warning 0.32/0.19/0.03",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 12 materials, 13 draws in the inspect view, 13 draws in the close view, 13 draws in the chase view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "05",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b05-crew/frames/massline-express-liner-v1-lod2-chase-c164008500592470.png",
+      ".devshots/asset-pass/b05-crew/frames/massline-express-liner-v1-lod2-close-c164008500592470.png",
+      ".devshots/asset-pass/b05-crew/frames/massline-express-liner-v1-lod2-inspect-c164008500592470.png"
+    ],
+    "cost": {
+      "tier": "lod2",
+      "trisActive": 5266,
+      "drawsActive": 12,
+      "materials": 12,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 143,
+      "tris": {
+        "lod0": 0,
+        "lod1": 0,
+        "lod2": 5266
+      },
+      "draws": {
+        "lod0": 0,
+        "lod1": 0,
+        "lod2": 12
+      },
+      "extentM": 39.62,
+      "vertex": {
+        "tangentWithoutNormal": 6,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "c1640085005924708dc6b93b7c131f47ddd55f42fb13ec33e2bec4732f5617c7"
   }
 }

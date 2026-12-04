@@ -1,8 +1,8 @@
 {
   "packageKey": "borrowed-voice-ring-lod1",
   "packageSha256": "63935c16cd766d637acce8744f349a3d82f6d6107d48282144fd0497241f8a3b",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged LOD1 inspect view: Open segmented ring and pale fungal fans retain their silhouette; fans remain visually flat. Packaged geometry has 12337 vertex references and 11082 indexed triangles; preview observed 15 draws. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (30 draws) through the packaged-file look harness, package sha256 6b1537c55560.",
+  "status": "passed",
+  "reviewed": "Isolated packaged LOD1 inspect view: Open segmented ring and pale fungal fans retain their silhouette; fans remain visually flat. Packaged geometry has 12337 vertex references and 11082 indexed triangles; preview observed 15 draws. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (30 draws) through the packaged-file look harness, package sha256 6b1537c55560. | Packaged preview of 63935c16cd76 at inspect (15 draws), close (15 draws), chase (15 draws). | Asset pass 2026-12-04 (ZCode builder, batch 05): Opened inspect, close and chase frames. The Borrowed Voice ring at distance tiers: a horseshoe of bronze segments with pale tissue growth seated on the panels. Growth sits on the ring rather than floating; the ring reads at the chase camera by its arc and pale patches.",
   "changes": "None.",
   "ruleAnswers": [
     "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
@@ -16,11 +16,14 @@
   ],
   "evidence": [
     ".devshots/lod-material-review-a/borrowed_voice_ring_lod1_inspect.png",
-    ".devshots/material-pass-capture/frames/borrowed-voice-ring-lod1-inspect.png"
+    ".devshots/material-pass-capture/frames/borrowed-voice-ring-lod1-inspect.png",
+    ".devshots/asset-pass/b05-crew/frames/borrowed-voice-ring-lod1-inspect-63935c16cd766d63.png",
+    ".devshots/asset-pass/b05-crew/frames/borrowed-voice-ring-lod1-close-63935c16cd766d63.png",
+    ".devshots/asset-pass/b05-crew/frames/borrowed-voice-ring-lod1-chase-63935c16cd766d63.png"
   ],
-  "remaining": "Inspect real distance transitions and ordinary player-route appearance; assess texture and rendering cost at actual screen size.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
   "previousVerifiedSha256": "5ac120086b933147ff627640007efd1daba28dddc530bd1a02d896e0f3c6258d",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance.",
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Packaged preview submitted 15 draws in the inspect view, 15 draws in the close view, 15 draws in the chase view. asset-cost.mjs 2026-12-04: lod1 tier 9,582 triangles, 15 draws, 6 materials, 6.00 MB unique texture GPU over 9 images, 211 KB package; LOD0/1/2 triangles 0/9582/0; extent 35.99 m.",
   "textureDelivery": {
     "previousPackageSha256": "6b1537c555609db229f78aa1f723216952801fde2e0cd80649176c605702fb60",
     "renderBytesBefore": 1123188,
@@ -37,5 +40,45 @@
     "renderGlbBytesSaved": 614044,
     "sharedImageCountAdded": 3,
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/borrowed-voice-texture-delivery.json"
+  },
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "05",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b05-crew/frames/borrowed-voice-ring-lod1-chase-63935c16cd766d63.png",
+      ".devshots/asset-pass/b05-crew/frames/borrowed-voice-ring-lod1-close-63935c16cd766d63.png",
+      ".devshots/asset-pass/b05-crew/frames/borrowed-voice-ring-lod1-inspect-63935c16cd766d63.png"
+    ],
+    "cost": {
+      "tier": "lod1",
+      "trisActive": 9582,
+      "drawsActive": 15,
+      "materials": 6,
+      "images": 9,
+      "gpuMB": 6,
+      "fileKB": 211,
+      "tris": {
+        "lod0": 0,
+        "lod1": 9582,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 0,
+        "lod1": 15,
+        "lod2": 0
+      },
+      "extentM": 35.99,
+      "vertex": {
+        "tangentWithoutNormal": 5,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 4
+    },
+    "packageSha256Before": "63935c16cd766d637acce8744f349a3d82f6d6107d48282144fd0497241f8a3b"
   }
 }

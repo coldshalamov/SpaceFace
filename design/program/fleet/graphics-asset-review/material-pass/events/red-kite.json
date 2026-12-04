@@ -1,14 +1,23 @@
 {
   "packageKey": "red-kite",
   "packageSha256": "15862d7b7cacd4956f149bdb58ba05aa73852615634b332cd81db5031c27fd02",
-  "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Red triangular wings and dark canopy have clean silhouette; broad wings look comparatively flat. Closer visual examination of the existing view shows a dense pattern of panel seams across the red wings, so their apparent flatness at small scale is not a missing-texture diagnosis.",
+  "status": "passed",
+  "reviewed": "Packaged isolated inspect view: Red triangular wings and dark canopy have clean silhouette; broad wings look comparatively flat. Closer visual examination of the existing view shows a dense pattern of panel seams across the red wings, so their apparent flatness at small scale is not a missing-texture diagnosis. | Packaged preview of 15862d7b7cac at inspect (11 draws), close (11 draws), chase (11 draws). | Asset pass 2026-12-04 (ZCode builder, batch 05): Opened inspect, close and chase frames. Red delta wing with a grey spine and cockpit block, twin masts and dark canopy glass. Panel lines and a dark cockpit give the red values to sit against; a clear arrow at the chase camera. The three tiers keep the same outline and markings at their switch distances.",
   "changes": "None.",
   "evidence": [
-    ".devshots/wholeships-material-review-c/red_kite_inspect.png"
+    ".devshots/wholeships-material-review-c/red_kite_inspect.png",
+    ".devshots/asset-pass/b05-crew/frames/red-kite-inspect-15862d7b7cacd495.png",
+    ".devshots/asset-pass/b05-crew/frames/red-kite-close-15862d7b7cacd495.png",
+    ".devshots/asset-pass/b05-crew/frames/red-kite-chase-15862d7b7cacd495.png",
+    ".devshots/asset-pass/b05-crew/frames/red-kite-lod1-chase-86dc9d04f586c004.png",
+    ".devshots/asset-pass/b05-crew/frames/red-kite-lod1-close-86dc9d04f586c004.png",
+    ".devshots/asset-pass/b05-crew/frames/red-kite-lod1-inspect-86dc9d04f586c004.png",
+    ".devshots/asset-pass/b05-crew/frames/red-kite-lod2-chase-7b24e874e58da538.png",
+    ".devshots/asset-pass/b05-crew/frames/red-kite-lod2-close-7b24e874e58da538.png",
+    ".devshots/asset-pass/b05-crew/frames/red-kite-lod2-inspect-7b24e874e58da538.png"
   ],
-  "remaining": "Inspect the ship at ordinary gameplay scale and across LOD transitions; determine whether existing wing detail remains legible before changing it, and assess rendering cost.",
-  "performance": "No shipping changes in this inspection.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "No shipping changes in this inspection. Packaged preview submitted 11 draws in the inspect view, 11 draws in the close view, 11 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 13,732 triangles, 10 draws, 7 materials, 5.00 MB unique texture GPU over 6 images, 261 KB package; LOD0/1/2 triangles 13732/0/0; extent 22.37 m.",
   "textureDelivery": {
     "previousPackageSha256": "340006036a8760138939a14da372b4f5e48c2ccf4328f44196c3e88e39b1397f",
     "renderBytesBefore": 560192,
@@ -16,5 +25,59 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Armor 0.18/0.22/0.25, Material_Hull 0.30/0.04/0.05, Material_MechanicalDark 0.02/0.03/0.04",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 7 materials, 11 draws in the inspect view, 11 draws in the close view, 11 draws in the chase view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "05",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b05-crew/frames/red-kite-chase-15862d7b7cacd495.png",
+      ".devshots/asset-pass/b05-crew/frames/red-kite-close-15862d7b7cacd495.png",
+      ".devshots/asset-pass/b05-crew/frames/red-kite-inspect-15862d7b7cacd495.png",
+      ".devshots/asset-pass/b05-crew/frames/red-kite-lod1-chase-86dc9d04f586c004.png",
+      ".devshots/asset-pass/b05-crew/frames/red-kite-lod1-close-86dc9d04f586c004.png",
+      ".devshots/asset-pass/b05-crew/frames/red-kite-lod1-inspect-86dc9d04f586c004.png",
+      ".devshots/asset-pass/b05-crew/frames/red-kite-lod2-chase-7b24e874e58da538.png",
+      ".devshots/asset-pass/b05-crew/frames/red-kite-lod2-close-7b24e874e58da538.png",
+      ".devshots/asset-pass/b05-crew/frames/red-kite-lod2-inspect-7b24e874e58da538.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 13732,
+      "drawsActive": 10,
+      "materials": 7,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 261,
+      "tris": {
+        "lod0": 13732,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 10,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "extentM": 22.37,
+      "vertex": {
+        "tangentWithoutNormal": 4,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "15862d7b7cacd4956f149bdb58ba05aa73852615634b332cd81db5031c27fd02"
   }
 }

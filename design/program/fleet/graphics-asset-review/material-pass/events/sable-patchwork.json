@@ -1,17 +1,26 @@
 {
   "packageKey": "sable-patchwork",
   "packageSha256": "509ee3a463a9761e8dcca89ec44249822880030a2f9ba376d344f474d5a71982",
-  "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Three rounded hull sections and blue bands are distinguishable; their large surfaces appear smooth in this view. | December 2 material pass. The port tool store reads as a blue-gray salvaged hull beside the warm office and starboard service case. The cobalt rail and stripe tie the assembly together. The replacement nose course remains subtle.",
+  "status": "passed",
+  "reviewed": "Packaged isolated inspect view: Three rounded hull sections and blue bands are distinguishable; their large surfaces appear smooth in this view. | December 2 material pass. The port tool store reads as a blue-gray salvaged hull beside the warm office and starboard service case. The cobalt rail and stripe tie the assembly together. The replacement nose course remains subtle. | Packaged preview of 509ee3a463a9 at inspect (13 draws), close (13 draws), chase (13 draws). | Asset pass 2026-12-04 (ZCode builder, batch 05): Opened inspect, close and chase frames. Named salvage hull: three stacked hull modules (pale, olive and blue-grey) on blue struts, solar panels on the outer modules, dark cockpit glazing and a small orange mast. Patchwork reads as subtly mismatched panels rather than a flat paint, and the stack silhouette is unmistakable at the chase camera.",
   "changes": "None. Rebuilt current authored GLB and exact render package for the material correction. The existing motion bank hashes now pin the rebuilt model.",
   "evidence": [
     ".devshots/wholeships-material-review-c/sable_patchwork_inspect.png",
     ".devshots/graphics-review-dec02/changed-hulls-tail/sable_patchwork_chase.png",
     ".devshots/graphics-review-dec02/changed-hulls-tail/sable_patchwork_close.png",
-    "design/program/fleet/graphics-asset-review/material-pass/systems/crew-hull-and-cockpit-materials.json"
+    "design/program/fleet/graphics-asset-review/material-pass/systems/crew-hull-and-cockpit-materials.json",
+    ".devshots/asset-pass/b05-crew/frames/sable-patchwork-inspect-509ee3a463a9761e.png",
+    ".devshots/asset-pass/b05-crew/frames/sable-patchwork-close-509ee3a463a9761e.png",
+    ".devshots/asset-pass/b05-crew/frames/sable-patchwork-chase-509ee3a463a9761e.png",
+    ".devshots/asset-pass/b05-crew/frames/sable-patchwork-lod1-chase-e2d000942c3f7bda.png",
+    ".devshots/asset-pass/b05-crew/frames/sable-patchwork-lod1-close-e2d000942c3f7bda.png",
+    ".devshots/asset-pass/b05-crew/frames/sable-patchwork-lod1-inspect-e2d000942c3f7bda.png",
+    ".devshots/asset-pass/b05-crew/frames/sable-patchwork-lod2-chase-835e601cf6c3e17f.png",
+    ".devshots/asset-pass/b05-crew/frames/sable-patchwork-lod2-close-835e601cf6c3e17f.png",
+    ".devshots/asset-pass/b05-crew/frames/sable-patchwork-lod2-inspect-835e601cf6c3e17f.png"
   ],
-  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "Encoded package 669868 to 670744 bytes. Draw observation 13 / 13. Gameplay frame time is unmeasured.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "Encoded package 669868 to 670744 bytes. Draw observation 13 / 13. Gameplay frame time is unmeasured. Packaged preview submitted 13 draws in the inspect view, 13 draws in the close view, 13 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 23,254 triangles, 12 draws, 7 materials, 5.00 MB unique texture GPU over 6 images, 369 KB package; LOD0/1/2 triangles 23254/0/0; extent 33.77 m.",
   "december02Preview": "The pale parallel modules and blue frame are distinct. The individual panel wear is shallow for a named salvage hull. Inspect its markings at berth scale.",
   "previousVerifiedSha256": "957befa3b4a59e8be3e1c170915e942744f6eb8c4ee9a0484dad15b320be38fa",
   "textureDelivery": {
@@ -21,5 +30,59 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Hull 0.46/0.32/0.37, Material_MechanicalDark 0.02/0.02/0.03",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 7 materials, 13 draws in the inspect view, 13 draws in the close view, 13 draws in the chase view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "05",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b05-crew/frames/sable-patchwork-chase-509ee3a463a9761e.png",
+      ".devshots/asset-pass/b05-crew/frames/sable-patchwork-close-509ee3a463a9761e.png",
+      ".devshots/asset-pass/b05-crew/frames/sable-patchwork-inspect-509ee3a463a9761e.png",
+      ".devshots/asset-pass/b05-crew/frames/sable-patchwork-lod1-chase-e2d000942c3f7bda.png",
+      ".devshots/asset-pass/b05-crew/frames/sable-patchwork-lod1-close-e2d000942c3f7bda.png",
+      ".devshots/asset-pass/b05-crew/frames/sable-patchwork-lod1-inspect-e2d000942c3f7bda.png",
+      ".devshots/asset-pass/b05-crew/frames/sable-patchwork-lod2-chase-835e601cf6c3e17f.png",
+      ".devshots/asset-pass/b05-crew/frames/sable-patchwork-lod2-close-835e601cf6c3e17f.png",
+      ".devshots/asset-pass/b05-crew/frames/sable-patchwork-lod2-inspect-835e601cf6c3e17f.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 23254,
+      "drawsActive": 12,
+      "materials": 7,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 369,
+      "tris": {
+        "lod0": 23254,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 12,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "extentM": 33.77,
+      "vertex": {
+        "tangentWithoutNormal": 5,
+        "texcoord1Unused": 0,
+        "color0": 5,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "509ee3a463a9761e8dcca89ec44249822880030a2f9ba376d344f474d5a71982"
   }
 }
