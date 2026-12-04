@@ -31,11 +31,13 @@ The seam is visible, but the 0.8 s death timing is wrong. `capitalBoss:mawDeath`
 
 That same fight clock remained `1197` in every projection sample from SIM 21.783 through SIM 71.333. Because the overlay ages the seam with the fight clock, the clock never reaches `until`; `deathSeamLive()` remains true and the seam does not fade. The overlay canvas also remained unhidden (`canvasHidden: false`) for the whole post-death route.
 
-So the correct narrow conclusion is not “the death seam is missing.” It is:
+So the correct narrow conclusion is not “the seam fire is missing.” It is:
 
-1. the seam does draw and can be projection-matched in ordinary framing;
+1. the seam fire does draw and can be projection-matched in ordinary framing;
 2. terminal victory freezes the fight clock;
 3. the authored 48-tick death seam never expires, instead of fading after 0.8 s.
+
+Scope note: the fatal `mawSwallowed` flare and the death seam draw the same bow-to-stern keel line at nearly the same time, so the pixels cannot isolate which layer contributes. Because both cues were armed and both aged by the same frozen fight clock, both remained live; this is seam-fire evidence plus an exact expiry defect, not a visual separation of the two overlapping layers.
 
 ## Capture facts
 
