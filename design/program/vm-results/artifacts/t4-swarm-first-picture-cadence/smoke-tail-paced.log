@@ -1,0 +1,24 @@
+2026-12-04T11:44:36.247Z 
+=== probe-player-build 2026-12-04T11:44:36.246Z ===
+2026-12-04T11:44:36.691Z player server -> http://127.0.0.1:8377/ (root .)
+2026-12-04T11:44:36.831Z Chromium native D3D11 WebGL requested
+2026-12-04T11:44:54.166Z ok   TITLE — main menu visible
+2026-12-04T11:45:00.613Z ok   CHROMIUM_HARDWARE — ANGLE (NVIDIA, NVIDIA Tesla T4 (0x00001EB8) Direct3D11 vs_5_0 ps_5_0, D3D11)
+2026-12-04T11:45:00.634Z ok   SOURCE_OBSERVER — window.SF=object
+2026-12-04T11:45:02.054Z Swarm setup submitted
+2026-12-04T11:45:26.269Z SWARM flight veil lifted after 24211 ms
+2026-12-04T11:45:50.381Z ok   SWARM_FLIGHT — 43/34 textured tiles, 74.7% canvas change
+2026-12-04T11:45:50.382Z ok   SWARM_WORLD — player=true, bodies=15
+2026-12-04T11:45:50.384Z ok   SWARM_SIM — advanced 18.38 sim seconds in 20.13 wall seconds (0.913×)
+2026-12-04T11:45:50.385Z ok   SWARM_THRUST — moved 141.52, speed 0.3 → 136.0
+2026-12-04T11:45:50.621Z ok   SWARM_CONTROL — Esc pause opened in flight
+2026-12-04T11:45:51.699Z ok   SWARM_RUN_OVER — retiring the run reaches the Run over plate with Again
+2026-12-04T11:45:54.967Z Adventure setup submitted
+2026-12-04T11:46:20.415Z ADVENTURE flight veil lifted after 25425 ms
+2026-12-04T11:46:49.208Z ok   ADVENTURE_FLIGHT — 41/42 textured tiles, 12.2% canvas change
+2026-12-04T11:46:49.210Z ok   ADVENTURE_WORLD — player=true, bodies=65
+2026-12-04T11:46:49.211Z ok   ADVENTURE_SIM — advanced 24.93 sim seconds in 25.02 wall seconds (0.997×)
+2026-12-04T11:46:49.212Z ok   ADVENTURE_THRUST — moved 133.48, speed 0.0 → 192.2
+2026-12-04T11:46:49.540Z ok   ADVENTURE_CONTROL — Esc pause opened in flight
+2026-12-04T11:46:51.255Z ok   NO_CONSOLE_ERRORS — console=0 page=0 requests=0
+2026-12-04T11:46:51.263Z all player-bundle checks passed

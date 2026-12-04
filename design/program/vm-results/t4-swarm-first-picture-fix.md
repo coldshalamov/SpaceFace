@@ -71,6 +71,29 @@ Cadence evidence files:
 - [force-off raw report](artifacts/t4-swarm-first-picture-cadence/report-force-off.json)
 - [force-off smoke trace](artifacts/t4-swarm-first-picture-cadence/smoke-force-off.log)
 
+## Present-paced tail experiment: rejected
+
+One narrow follow-up candidate (`5d3cd16afbe51894ed3f8225cf5e13bc340c21ea`) passed the deferred tail the same present-aware `yieldAndFlushLiveSectorGpu` pacing helper used by the loading cook. The matched native Swarm window got materially worse, so the candidate was reverted by `34d578c06145a369a47ff2db75194210aa1c0b46` and is not part of the shipping recommendation:
+
+| Swarm 20 s window | unpaced tail | present-paced tail experiment |
+|---|---:|---:|
+| accepted world submissions | 1041 | 896 |
+| mean accepted submission rate | 52.05/s | 44.80/s |
+| interval p50 | 16.95 ms | 18.48 ms |
+| interval p95 | 30.33 ms | 40.15 ms |
+| interval p99 | 70.21 ms | 121.80 ms |
+| interval max | 149.4 ms | 163.2 ms |
+| sim advanced | 19.57 s in 21.39 wall s (0.915x) | 18.38 s in 20.13 wall s (0.913x) |
+
+The likely mechanism is starvation rather than reduced work: waiting for whole presents makes the broad tail drain later, so more of it is still active inside the measured first-flight window. The evidence does not justify shipping that pacing change.
+
+![Present-paced tail experiment early flight](artifacts/t4-swarm-first-picture-cadence/02-swarm-flight-tail-paced.png)
+
+Experiment evidence files:
+
+- [present-paced raw report](artifacts/t4-swarm-first-picture-cadence/report-tail-paced.json)
+- [present-paced smoke trace](artifacts/t4-swarm-first-picture-cadence/smoke-tail-paced.log)
+
 ## Still unverified
 
 The Tap Again pair was not re-measured. The mobile/software-GL consequence of the deferred tail is not covered by these native T4 desktop-route runs.
