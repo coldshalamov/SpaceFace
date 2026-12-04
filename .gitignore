@@ -83,3 +83,4 @@ tools/cinematic/.boot-video-check.png
 
 .vercel
 .env*
+engine/crowd-core/target/
