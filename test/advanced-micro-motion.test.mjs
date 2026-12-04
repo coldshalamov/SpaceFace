@@ -185,6 +185,66 @@ test('projectile motion: guided missile attitude oscillation and torpedo warhead
   assert.ok(Number.isFinite(cork.z), 'corkscrew smoke offset calculated');
 });
 
+test('torpedo arming heartbeat belongs to the shot, not to the session clock', () => {
+  // Ordinary renderer callsite: the sim entity never carries spawnTime, so the tracker stamps
+  // its birth on the first presented frame exactly as the renderer presents it. The arming
+  // heartbeat is 2 Hz off the tube, accelerating to 9 Hz by 7/3 s of flight. That cadence must
+  // be the shot's own: a torpedo fired early in a session and an identical one fired later
+  // must beat at the same rate at the same flight age.
+  const arm = (presentedAt) => {
+    const tracker = createProjectileMotionTracker();
+    const warhead = {
+      name: 'ProjectileMissileWarhead',
+      material: { emissive: { set() {} }, emissiveIntensity: 0 },
+    };
+    const mesh = {
+      rotation: { x: 0, y: 0, z: 0 },
+      userData: { warhead },
+      getObjectByName: () => warhead,
+    };
+    const entity = {
+      id: 88, type: 'projectile', ttl: 4,
+      data: { kind: 'missile', weaponId: 'wpn_torpedo_l' },
+    };
+    const at = (age) => {
+      tracker.updateProjectileMotion(entity, mesh, presentedAt + age, 1 / 240, {});
+      return warhead.material.emissiveIntensity;
+    };
+    return { at };
+  };
+
+  const countBeats = (shot, from, to) => {
+    let beats = 0;
+    let previous = shot.at(from);
+    let current = shot.at(from + 1 / 240);
+    for (let age = from + 2 / 240; age <= to + 1e-9; age += 1 / 240) {
+      const next = shot.at(age);
+      if (current > previous && current >= next && current > 2) beats++;
+      previous = current; current = next;
+    }
+    return beats;
+  };
+
+  const beatsBySession = [];
+  for (const presentedAt of [0.5, 5.2, 47.9]) {
+    const shot = arm(presentedAt);
+    // The first arming beat lands about 90 ms into flight. Nothing may flash before it: the
+    // launch is the dim end of the ramp, not an arbitrary point of a running session phase.
+    for (let i = 0; i < 20; i++) {
+      assert.ok(shot.at(i / 240) < 2,
+        `t=${presentedAt}: frame ${i} of the shot is already bright (${shot.at(i / 240)})`);
+    }
+    // Past the ramp the arming field beats at its full 9 Hz: nine pulses in one second.
+    beatsBySession.push(countBeats(shot, 2, 3));
+  }
+  for (const beats of beatsBySession) {
+    assert.ok(beats >= 8 && beats <= 10,
+      `settled arming heartbeat makes ${beats} beats in one flight second: ${beatsBySession}`);
+  }
+  assert.equal(new Set(beatsBySession).size, 1,
+    `every shot arms at the same cadence regardless of session time: ${beatsBySession}`);
+});
+
 test('missile wobble stays bounded across repeated snapshot poses and respects a new base', () => {
   const tracker = createProjectileMotionTracker();
   const fence = createSnapshotFence({ capacity: 2 });

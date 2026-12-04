@@ -75,16 +75,25 @@ export function createProjectileMotionTracker() {
       const warhead = (mesh.userData && mesh.userData.warhead)
         || mesh.getObjectByName('ProjectileMissileWarhead');
       if (warhead && warhead.material && warhead.material.emissive) {
-        // Frequency accelerates as the torpedo flies
+        // Frequency accelerates as the torpedo flies: 2 Hz off the tube to 9 Hz by 7/3 s, then
+        // holds. The phase must be the integral of that rate over THIS shot's flight. Multiplying
+        // the absolute world clock by an instantaneous rate (the old form) let the session clock
+        // set the cadence: a torpedo fired after the first minute already pulsed far above its
+        // arming rate, and the launch frame landed at an arbitrary point of the cycle. A phase
+        // built from flight time alone also stays continuous across a rebase or replay, where
+        // simTime leaps but the shot's own age does not.
         const flightTime = age;
-        const pulseHz = 2.0 + Math.min(7.0, flightTime * 3.0);
+        const rampSeconds = 7.0 / 3.0;
+        const ramp = Math.min(flightTime, rampSeconds);
+        const pulseCycles = 2.0 * ramp + 1.5 * ramp * ramp
+          + 9.0 * Math.max(0, flightTime - rampSeconds);
         // Reduced flash must not be handed a 2-9 Hz strobe. The arming state stays LEGIBLE - the
         // warhead still runs hot and still brightens as it arms - it simply stops blinking, which
         // is the whole point of the profile. Reduced motion keeps the beat: it is a state tell,
         // not decorative movement.
         const pulse = reducedFlash
           ? 0.35 + 0.25 * Math.min(1, flightTime * 0.5)
-          : Math.pow(Math.max(0, Math.sin(simTime * pulseHz * Math.PI * 2)), 5.0);
+          : Math.pow(Math.max(0, Math.sin(pulseCycles * Math.PI * 2)), 5.0);
 
         if (!reducedFlash && pulse > 0.6) {
           warhead.material.emissive.set('#fff2a0');
