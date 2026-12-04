@@ -547,13 +547,14 @@ const _dormantRockLocal = { x: 0, y: 0, z: 0 };
 let scanSerial = 0;
 let dormantRockFrustumSerial = null;
 
-function dormantRockOnLiveCamera(entity, state, scan, position, radius) {
+export function dormantRockOnLiveCamera(entity, state, scan, position, radius) {
   if (entity.type !== 'asteroid' || entity.fieldResident !== true || entity.liveEntityId != null
     || entity.alive === false || entity._noMesh
     || state.mode !== 'flight' || state.run?.kind !== 'adventure'
     || !Number.isFinite(state.render?.firstPlayableFrameAt)) return false;
   const camera = state.render.camera;
-  if (!camera?.isCamera || !Number.isFinite(position.x) || !Number.isFinite(position.z)) return false;
+  position ??= ledgerAwarePos(entity, state);
+  if (!camera?.isCamera || !Number.isFinite(position?.x) || !Number.isFinite(position?.z)) return false;
   // Camera follow can widen the displayed view after the scalar envelope used by the
   // scan was stamped. A dormant rock has no root for the later admission lane to rescue.
   if (scan.serial == null || dormantRockFrustumSerial !== scan.serial) {
@@ -565,7 +566,7 @@ function dormantRockOnLiveCamera(entity, state, scan, position, radius) {
   const origin = state.world?.frameOrigin;
   _dormantRockLocal.x = position.x - (origin?.x || 0);
   _dormantRockLocal.z = position.z - (origin?.z || 0);
-  return isOnLiveCameraView(_dormantRockFrustum, _dormantRockLocal, radius);
+  return isOnLiveCameraView(_dormantRockFrustum, _dormantRockLocal, radius ?? entityVisualCullRadius(entity, null));
 }
 
 /**

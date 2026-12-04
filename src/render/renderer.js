@@ -124,6 +124,7 @@ import {
   _landmarkKeepOptsForScan,
   entityHasOwnSectorPrewarmPlan,
   entityIsOnReadableGlassScan,
+  dormantRockOnLiveCamera,
 } from './runtime/residencyAdmissionQueries.js';
 export {
   entityHasOwnSectorPrewarmPlan,
@@ -1714,7 +1715,7 @@ function isAdventureEntryTraffic(entity, state) {
 const GLASS_DISCOVERY_SLICE_ROWS = 256;
 const glassFieldDiscovery = new WeakMap();
 
-function runGlassSweptFieldDiscovery(owner, scan) {
+function runGlassSweptFieldDiscovery(owner, scan, strictCamera = false) {
   const state = owner.state;
   const field = state.world?.asteroidField;
   if (!scan.player || !field?.grid?.size) return 0;
@@ -1754,10 +1755,17 @@ function runGlassSweptFieldDiscovery(owner, scan) {
     const rock = nearby.rows[i % len];
     if (rock.alive === false || rock.liveEntityId != null
         || owner._meshes.has(rock.id) || owner._meshBuildQueuedIds.has(rock.id)) continue;
-    if (entityIsOnReadableGlassScan(rock, state, scan)
+    const visible = strictCamera
+      ? dormantRockOnLiveCamera(rock, state, scan)
+      : entityIsOnReadableGlassScan(rock, state, scan);
+    if (visible
         && resolveWorldPresentationEntity(state, rock.id) === rock
         && enqueueMeshBuildCandidate(rock, owner._meshes, owner._meshBuildQueuedIds, owner._meshBuildQueue)) {
       enqueued++;
+      if (strictCamera) {
+        nearby.cursor = (i + 1) % len;
+        return enqueued;
+      }
     }
   }
   nearby.cursor = end % len;
@@ -2857,11 +2865,11 @@ function drainDisposeQueueLane(owner, queueField, headField, iterField, ledgerFi
 // post-restore rebuild window.
 
 
-function driveProtectedFirstFlightDrain(owner) {
+function driveProtectedFirstFlightDrain(owner, skipSweptDiscovery = false) {
   if (!owner) return 0;
   if (typeof owner._drainProtectedFirstFlightBuildsSteps !== 'function') {
     return typeof owner._drainProtectedFirstFlightBuilds === 'function'
-      ? owner._drainProtectedFirstFlightBuilds() : 0;
+      ? owner._drainProtectedFirstFlightBuilds(skipSweptDiscovery) : 0;
   }
   const drainEpoch = serviceFaultEpoch(owner.state);
   const drainClockNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
@@ -2889,7 +2897,7 @@ function driveProtectedFirstFlightDrain(owner) {
       noteLaneFault(owner.state, 'protectedFirstFlightDrain', true);
       const twinStart = drainClockNow();
       const twinOut = runCookSyncTwin('protected first-flight drain',
-        () => owner._drainProtectedFirstFlightBuilds(), 0);
+        () => owner._drainProtectedFirstFlightBuilds(skipSweptDiscovery), 0);
       const twinElapsed = drainClockNow() - twinStart;
       if (twinElapsed > 0) noteForcedFrameSpend(twinElapsed);
       return twinOut;
@@ -2897,7 +2905,7 @@ function driveProtectedFirstFlightDrain(owner) {
     return 0;
   }
   if (!owner._protectedFirstFlightDrainIter) {
-    owner._protectedFirstFlightDrainIter = owner._drainProtectedFirstFlightBuildsSteps();
+    owner._protectedFirstFlightDrainIter = owner._drainProtectedFirstFlightBuildsSteps(skipSweptDiscovery);
   }
   if (!owner._protectedFirstFlightDrainIter) return 0;
   const started = drainClockNow();
@@ -3821,7 +3829,22 @@ export function serviceRenderMeshResidency(owner, frameDt) {
       // Lane C's decode kick rides inside the sliced collect's completing beat —
       // it consumes the committed presentation set the partition just enqueued.
     }
-    driveProtectedFirstFlightDrain(owner);
+    const camera = owner.state.render?.camera;
+    let immediateFieldBuild = false;
+    if (owner.state.run?.kind === 'adventure' && camera?.isCamera
+        && Number.isFinite(owner.state.render.firstPlayableFrameAt)
+        && owner.state.world?.asteroidField?.grid?.size
+        && !owner._protectedFirstFlightDrainIter
+        && owner._meshBuildQueueHead >= owner._meshBuildQueue.length
+        && pacedFrameSpend() < PACED_FRAME_BUDGET_MS) {
+      // The hold's paced collect may still be suspended or between beats. Spend
+      // one otherwise idle drain seat on a body the camera can already see.
+      const discoveryStart = now();
+      immediateFieldBuild = runGlassSweptFieldDiscovery(owner, makeHoldExemptScanContext(owner.state), true) > 0;
+      if (immediateFieldBuild) owner._holdExemptRemaining = 1;
+      notePacedFrameSpend(now() - discoveryStart);
+    }
+    driveProtectedFirstFlightDrain(owner, immediateFieldBuild);
     return 'held-first-flight';
   }
   owner._holdExemptCollectS = 0;
@@ -31641,8 +31664,8 @@ export const render = {
    * runtime mesh budget, so a large exempt cohort cannot dump in one frame and nothing
    * non-exempt slips through the hold.
    */
-  _drainProtectedFirstFlightBuilds() {
-    const iterator = this._drainProtectedFirstFlightBuildsSteps();
+  _drainProtectedFirstFlightBuilds(skipSweptDiscovery = false) {
+    const iterator = this._drainProtectedFirstFlightBuildsSteps(skipSweptDiscovery);
     let step = iterator.next();
     while (!step.done) step = iterator.next();
     return step.value;
@@ -31651,7 +31674,7 @@ export const render = {
   // Stepped twin: the repartition eval yields per 256 tail rows and the budgeted
   // drain yield*s the same per-row stepped drain the poll drives — the residency
   // pump's persistent driver bounds each invocation at its slice clock.
-  *_drainProtectedFirstFlightBuildsSteps() {
+  *_drainProtectedFirstFlightBuildsSteps(skipSweptDiscovery = false) {
     const now = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
       ? performance.now()
       : Date.now());
@@ -31736,7 +31759,8 @@ export const render = {
     // rest without letting non-exempt work slip through.
     const headBefore = this._meshBuildQueueHead;
     const built = typeof this._drainMeshBuildQueueSteps === 'function'
-      ? yield* this._drainMeshBuildQueueSteps(Math.min(hoistedLeft, RUNTIME_MESH_BUILD_BUDGET), { protectedOnly: true })
+      ? yield* this._drainMeshBuildQueueSteps(
+        Math.min(hoistedLeft, RUNTIME_MESH_BUILD_BUDGET), { protectedOnly: true, skipSweptDiscovery })
       : this._drainMeshBuildQueue(Math.min(hoistedLeft, RUNTIME_MESH_BUILD_BUDGET));
     this._holdExemptRemaining = Math.max(
       0,
@@ -31775,7 +31799,7 @@ export const render = {
   // split into its own segments too, since the census is O(entityList) every
   // drain while the latches arm. Identical row order, budgets, hoists, and
   // verdicts to the sync drain.
-  *_drainMeshBuildQueueSteps(buildBudget, { protectedOnly = false } = {}) {
+  *_drainMeshBuildQueueSteps(buildBudget, { protectedOnly = false, skipSweptDiscovery = false } = {}) {
     let built = 0;
     // Rows dequeued this call (builds + skips): the skip verdict is the work the
     // slice bounds, so the continue-check must see it — a prefix of all skips
@@ -31948,7 +31972,7 @@ export const render = {
     // Guarded: the call site landed ahead of the helper — an undefined call inside
     // this drain generator silently kills the build queue and wedges the
     // authored-visuals gate. No-op until the definition lands.
-    if (typeof runGlassSweptMeshDiscovery === 'function'
+    if (!skipSweptDiscovery && typeof runGlassSweptMeshDiscovery === 'function'
         && runGlassSweptMeshDiscovery(this, drainScan) > 0) yield* driveHoist(this);
     while (this._meshBuildQueueHead < this._meshBuildQueue.length) {
       notePacedFrameSpend(now() - segStartedAtMs);

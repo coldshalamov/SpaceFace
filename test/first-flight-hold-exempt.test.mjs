@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as THREE from 'three';
 
-import { serviceRenderMeshResidency } from '../src/render/renderer.js';
+import { createSimulation } from '../src/core/sim.js';
+import { notePacedFrameSpend, PACED_FRAME_BUDGET_MS } from '../src/render/decodeTaskBudget.js';
+import { render, serviceRenderMeshResidency } from '../src/render/renderer.js';
+import { insertAsteroidFieldRock } from '../src/world/asteroidField.js';
 
 test('first-flight hold enqueues the rescue set and on-glass rows instead of starving them', () => {
   // Live-confirmed: the rescue rock spawned at flight start sat meshless until the hold
@@ -67,6 +71,68 @@ test('first-flight hold enqueues the rescue set and on-glass rows instead of sta
   assert.ok(owner._meshBuildQueuedIds.has(2), 'rescue rock queued under the hold');
   assert.ok(owner._meshBuildQueuedIds.has(3), 'on-glass ship queued under the hold');
   assert.equal(owner._meshBuildQueuedIds.has(4), false, 'distant ship keeps the hold');
+});
+
+function heldFieldFixture(hasVisibleRock) {
+  const sim = createSimulation({ systems: [] });
+  const { state } = sim;
+  state.mode = 'flight'; state.simTime = 12; state.run = { kind: 'adventure' };
+  Object.assign(state.camera, { liveZoom: 144, fov: 50, tilt: 60, focus: { x: 0, z: 0 } });
+  const camera = new THREE.PerspectiveCamera(50, 16 / 9, .1, 14000);
+  camera.position.set(0, 72 * Math.sqrt(3), -72);
+  camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
+  state.render = { firstPlayableFrameAt: 1, firstFlightResidencyHoldUntil: 20, camera };
+  state.playerId = sim.spawn({ type: 'ship', isPlayer: true, radius: 8, pos: { x: 0, z: 0 } }).id;
+  const rockAt = (x, z) => insertAsteroidFieldRock(state, {
+    pos: { x, z }, radius: 18, data: { typeId: 'ast_metallic' },
+  });
+  const visible = hasVisibleRock ? rockAt(60, 25) : null;
+  const outside = rockAt(-110, -100);
+  const frustum = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4()
+    .multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  assert(frustum.containsPoint(new THREE.Vector3(60, 0, 25)));
+  assert(!frustum.intersectsSphere(new THREE.Sphere(new THREE.Vector3(-110, 0, -100), 18)));
+  const owner = {
+    state, scene: new THREE.Scene(), _initialMeshReconcileComplete: true,
+    _meshBuildQueue: [], _meshBuildQueueHead: 0, _meshBuildQueuedIds: new Set(),
+    _meshes: new Map([[state.playerId, new THREE.Group()]]), _meshesVersion: 0,
+    _holdExemptCollectS: .09, _streamCensusS: 1,
+    _drainProtectedFirstFlightBuildsSteps: render._drainProtectedFirstFlightBuildsSteps,
+    _drainMeshBuildQueueSteps: render._drainMeshBuildQueueSteps,
+    _bindPresentationMesh: render._bindPresentationMesh,
+    _frameMembrane: { toLocal: (pos, out) => Object.assign(out, pos) },
+    vf: { build: () => new THREE.Group() },
+  };
+  return { sim, owner, visible, outside };
+}
+
+test('first-flight hold services only visible dormant rocks between beats when the paced budget has room', (t) => {
+  let now = performance.now();
+  t.mock.method(performance, 'now', () => now);
+  try {
+    for (const hasVisibleRock of [true, false]) {
+      const { sim, owner, visible, outside } = heldFieldFixture(hasVisibleRock);
+      try {
+        for (const budgetExhausted of [true, false]) {
+          now += 16;
+          notePacedFrameSpend(budgetExhausted ? PACED_FRAME_BUDGET_MS : 0);
+          assert.equal(serviceRenderMeshResidency(owner, 1 / 60), 'held-first-flight');
+          assert(owner._holdExemptCollectS > 0, 'the full collection has not reached its beat');
+          const expectedBuilt = hasVisibleRock && !budgetExhausted;
+          assert.equal(owner._meshes.size, 1 + Number(expectedBuilt));
+          assert.equal(owner._meshBuildQueuedIds.size, 0, 'the early seat queues no other work');
+          if (visible) {
+            assert.equal(owner._meshes.has(visible.id), expectedBuilt);
+            assert(!owner.state.entities.has(visible.id), 'the rock remains a dormant authority row');
+          }
+          assert(!owner._meshes.has(outside.id), 'off-camera rocks await the normal collection');
+        }
+      } finally { sim.dispose(); }
+    }
+  } finally {
+    now += 16;
+    notePacedFrameSpend(0);
+  }
 });
 
 test('protected first-flight drain caps to the ordinary runtime mesh budget', async () => {
