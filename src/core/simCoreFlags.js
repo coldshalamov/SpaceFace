@@ -214,29 +214,52 @@ const DEFAULTS = Object.freeze({
    * this switch cannot change them.
    */
   floorGravity: false,
+  /**
+   * LEAN-SIM (2026-12-04): the simulation's gameplay-changing performance steps. DEFAULT OFF, so
+   * the shipped path stays byte-identical; `SF_SIM_LEAN=1` in the environment turns it on unless
+   * the active override source names `simLean` itself. Under it the tactical stack decides at
+   * 10 Hz per hull (slot id % 6) with steering every step, hulls beyond 1200 WU of the pilot
+   * decide at 5 Hz, and the call-paced thinkers (encounter director, squad commander, enemy mind)
+   * keep their 20 Hz pace so the fight's tempo is unchanged. The lead flips it and re-records the
+   * replays.
+   */
+  simLean: false,
 });
 
 let overrides = null;
 
 function readOverrides() {
   if (overrides) return overrides;
+  overrides = withLeanEnv(readOverrideSource());
+  return overrides;
+}
+
+// SF_SIM_LEAN=1 switches simLean on for a headless run (behaviour-lock, the sim CLI) without
+// writing an override set. An override source that names simLean (the bench --ab arms, an
+// SF_SIM_CORE JSON) wins. The merge is a copy: the source object is never written.
+function withLeanEnv(source) {
+  const proc = typeof process !== 'undefined' ? process : null;
+  const lean = proc && proc.env ? proc.env.SF_SIM_LEAN : null;
+  if (lean !== '1' || typeof source.simLean === 'boolean') return source;
+  const merged = Object.assign(Object.create(null), source);
+  merged.simLean = true;
+  return merged;
+}
+
+function readOverrideSource() {
   const raw = typeof globalThis !== 'undefined' ? globalThis.__SF_SIM_CORE_FLAGS__ : null;
-  if (raw && typeof raw === 'object') {
-    overrides = raw;
-    return overrides;
-  }
+  if (raw && typeof raw === 'object') return raw;
   // Headless harnesses (probes, sim CLI, lab) switch a flag through the environment so one build
   // can run the legacy shape for a matched comparison: SF_SIM_CORE='{"economySlicing":false}'.
   const proc = typeof process !== 'undefined' ? process : null;
   const envRaw = proc && proc.env ? proc.env.SF_SIM_CORE : null;
   if (typeof envRaw === 'string' && envRaw.trim().startsWith('{')) {
     try {
-      overrides = JSON.parse(envRaw);
-      return overrides;
+      const parsed = JSON.parse(envRaw);
+      if (parsed && typeof parsed === 'object') return parsed;
     } catch (_) { /* fall through to defaults */ }
   }
-  overrides = Object.create(null);
-  return overrides;
+  return Object.create(null);
 }
 
 /** Reset the memoised override read (a probe swaps the global between boots). */
@@ -249,6 +272,11 @@ export function simCoreFlag(name) {
   const v = o[name];
   if (typeof v === 'boolean') return v;
   return DEFAULTS[name] !== false;
+}
+
+/** LEAN-SIM switch (default off): see DEFAULTS.simLean. */
+export function simLean() {
+  return simCoreFlag('simLean');
 }
 
 export function simCoreFlagDefaults() {
