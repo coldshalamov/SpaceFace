@@ -15349,6 +15349,7 @@ export const render = {
         const payloadsStarted = recookNow();
         let payloadsOutcome = 'resolved';
         try {
+          const censusStarted = recookNow();
           const payloads = collectStartupAdmissionResourcesSteps(this.scene);
           let resources;
           try {
@@ -15359,18 +15360,44 @@ export const render = {
               if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
             }
           } finally { payloads.return(); }
+          recordOpeningCookStep(state.render, 'live.sessionRecookPayloadCensus', censusStarted, 'resolved', {
+            textures: resources.textures.length,
+            geometries: resources.geometries.length,
+          });
           const textures = resources.textures.filter(texture => detachedTextureUploadPending(texture, renderer.properties));
           if (textures.length > 0) {
-            await rehydrateDetachedTextures(textures, { yieldToMain: admissionPaceYield });
+            const textureStarted = recookNow();
+            const textureReceipt = await rehydrateDetachedTextures(textures, { yieldToMain: admissionPaceYield });
+            recordOpeningCookStep(state.render, 'live.sessionRecookTextureRehydrate', textureStarted, 'resolved', {
+              pending: textures.length,
+              packages: textureReceipt?.packages ?? 0,
+              restoredTextures: textureReceipt?.textures ?? 0,
+              restoredGeometries: textureReceipt?.geometries ?? 0,
+              bytes: textureReceipt?.bytes ?? 0,
+              errors: textureReceipt?.errors?.length ?? 0,
+            });
             if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
             // Texture decoding can replace drawables while it yields. Recheck geometry only on
             // this refill path. A resident repeat uses both resource sets from the same traversal.
-            await reattachDetachedSubjectGeometries(this.scene);
+            const geometryStarted = recookNow();
+            const geometryReceipt = await reattachDetachedSubjectGeometries(this.scene);
+            recordOpeningCookStep(state.render, 'live.sessionRecookGeometryReattach', geometryStarted, 'resolved', {
+              restoredGeometries: geometryReceipt?.restoredGeometries ?? 0,
+            });
           } else {
             const geometries = resources.geometries.filter(geometry => detachedGeometryUploadPending(geometry, renderer));
             if (geometries.length > 0) {
+              const geometryStarted = recookNow();
               const receipt = await rehydrateDetachedGeometries(geometries, { yieldToMain: admissionPaceYield });
               assertPackageGeometryRefillReady(geometries, receipt);
+              recordOpeningCookStep(state.render, 'live.sessionRecookGeometryRehydrate', geometryStarted, 'resolved', {
+                pending: geometries.length,
+                packages: receipt?.packages ?? 0,
+                restoredTextures: receipt?.textures ?? 0,
+                restoredGeometries: receipt?.geometries ?? 0,
+                bytes: receipt?.bytes ?? 0,
+                errors: receipt?.errors?.length ?? 0,
+              });
             }
           }
         } catch (error) {
