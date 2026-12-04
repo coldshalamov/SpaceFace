@@ -535,6 +535,64 @@ test('color handback keeps a safe material visible during a cold texture refill'
   }
 });
 
+test('a timed-out texture keeps drawing until it recovers or gets a new upload', () => {
+  const { renderer, compile } = rendererHarness();
+  let now = 100;
+  renderer.__sfDrawGuardNow = () => now;
+  renderer.__sfResidencyManager = { admitGeometry: () => true, noteDrawn() {} };
+  const map = new THREE.Texture();
+  map.needsUpdate = true;
+  const rock = new THREE.MeshStandardMaterial({ map });
+  const trim = new THREE.MeshStandardMaterial();
+  compile(rock);
+  compile(trim);
+  const scene = new THREE.Scene();
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(), [rock, trim]);
+  const readProps = renderer.properties.get;
+  let uploaded = false;
+  renderer.properties.get = (object) => object === map && uploaded
+    ? { __webglTexture: {}, __version: map.version }
+    : readProps(object);
+  let submittedMaterial = null;
+  renderer.renderBufferDirect = (_camera, _scene, _geometry, material) => {
+    submittedMaterial = material;
+    return 'drawn';
+  };
+  const guard = createUnreadyDrawableGuard(renderer);
+  renderer.__sfPresentedPass = true;
+  const bodyGroup = { materialIndex: 0 };
+  const trimGroup = { materialIndex: 1 };
+  const draw = (material, group = bodyGroup) => renderer.renderBufferDirect(null, scene, mesh.geometry, material, mesh, group);
+  try {
+    assert.equal(draw(rock), undefined, 'the first draw waits for the map');
+    now = 701;
+    assert.equal(draw(rock), 'drawn', 'a failed map eventually releases the body');
+    now = 717;
+    assert.equal(draw(rock), 'drawn', 'the same failed map must not hide the body again');
+    assert.equal(draw(trim, trimGroup), 'drawn');
+    assert.equal(draw(rock), 'drawn', 'a healthy sibling cannot reset this material');
+
+    map.needsUpdate = true;
+    assert.equal(draw(rock), undefined, 'a new upload gets its own readiness period');
+    uploaded = true;
+    assert.equal(draw(rock), 'drawn');
+    uploaded = false;
+    assert.equal(draw(trim, trimGroup), 'drawn');
+    now = 1320;
+    assert.equal(draw(rock), undefined, 'a recovered map starts a fresh period on loss');
+    assert.equal(draw(trim), 'drawn');
+    now = 1921;
+    assert.equal(draw(rock), 'drawn');
+    assert.equal(submittedMaterial, trim, 'a safe prior material still draws after the deadline');
+  } finally {
+    guard.restore();
+    mesh.geometry.dispose();
+    rock.dispose();
+    trim.dispose();
+    map.dispose();
+  }
+});
+
 test('a skinned draw checks its own pending Three program rather than a ready mesh sibling', () => {
   const { renderer, draws, admissions } = rendererHarness();
   renderer.outputColorSpace = THREE.SRGBColorSpace;

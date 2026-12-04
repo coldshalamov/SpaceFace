@@ -1849,38 +1849,31 @@ function installUnreadyDrawGuard(renderer) {
       const enforceTextureAdmission = renderer.__sfTextureAdmission !== 'report';
       const textureProps = renderer.properties;
       let textureFault = materialTextureFault(material, renderer);
+      let textureDeadlineExpired = false;
       if (textureFault) {
         if (!enforceTextureAdmission) {
           // Report mode: the draw proceeds exactly as before the fix — this is the census.
           residency.noteTextureFault?.(object, material, textureFault, { drawn: true, request: false });
           textureFault = null;
         } else {
-          const now = guardNow();
-          let expired = false;
           if (object) {
-            if (!(Number(object.__sfTextureRefusedAt) > 0) || object.__sfTextureRefusedMaterial !== material) {
-              object.__sfTextureRefusedAt = now;
-              object.__sfTextureRefusedMaterial = material;
-            } else if (now - Number(object.__sfTextureRefusedAt) >= TEXTURE_REFUSAL_DEADLINE_MS) {
-              // The pixels never arrived (a failed decode or a texture the asset never
-              // shipped). An invisible body is worse than a flat one: draw it, count the
-              // defect, and let the upload lane keep retrying.
-              expired = true;
-              object.__sfTextureRefusedAt = 0;
-              object.__sfTextureRefusedMaterial = null;
+            const now = guardNow();
+            const { texture } = textureFault;
+            const version = texture.version;
+            const context = currentResidencyContextGeneration();
+            const refusals = (object.__sfTextureRefusals ??= new WeakMap());
+            const refusal = refusals.get(material);
+            if (!refusal || refusal.texture !== texture || refusal.version !== version || refusal.context !== context) {
+              refusals.set(material, { texture, version, context, startedAt: now });
+            } else {
+              // Keep drawing after the deadline while this same upload keeps retrying.
+              // A sibling material can recover independently on a grouped mesh.
+              textureDeadlineExpired = now - refusal.startedAt >= TEXTURE_REFUSAL_DEADLINE_MS;
             }
           }
-          if (expired) {
-            residency.noteTextureFailOpen?.();
-            residency.noteTextureFault?.(object, material, textureFault, { drawn: true, request: true });
-            textureFault = null;
-          } else {
-            residency.noteTextureFault?.(object, material, textureFault, { drawn: false, request: true });
-          }
         }
-      } else if (object) {
-        object.__sfTextureRefusedAt = 0;
-        object.__sfTextureRefusedMaterial = null;
+      } else {
+        object?.__sfTextureRefusals?.delete(material);
       }
       if (textureFault) {
         const fallback = presentedFallbackMaterial(object, geometry, group, material, textureProps);
@@ -1891,13 +1884,19 @@ function installUnreadyDrawGuard(renderer) {
           const fallbackResult = inner.call(this, camera, scene, geometry, fallback, object, group,
             exactSelection ? admitFallbackProgram : undefined);
           if (fallbackResult !== false) {
+            residency.noteTextureFault?.(object, material, textureFault, { drawn: false, request: true });
             renderer.__sfCompileFallbacks = (renderer.__sfCompileFallbacks | 0) + 1;
             if (gated) residency.noteDrawn(object, geometry, fallback);
             return fallbackResult;
           }
         }
-        renderer.__sfMarkCaptureDrawUnready?.();
-        return undefined;
+        if (!textureDeadlineExpired || uploadBlocked) {
+          residency.noteTextureFault?.(object, material, textureFault, { drawn: false, request: true });
+          renderer.__sfMarkCaptureDrawUnready?.();
+          return undefined;
+        }
+        residency.noteTextureFailOpen?.();
+        residency.noteTextureFault?.(object, material, textureFault, { drawn: true, request: true });
       }
     }
     let result;
