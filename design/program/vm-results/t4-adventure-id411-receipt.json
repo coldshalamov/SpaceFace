@@ -1,0 +1,203 @@
+{
+  "sourceArtifact": ".devshots/asteroid-appear/2026-12-04T05-16-08-169Z.json",
+  "sourceSha": "e5b3f1a5356cef41a086ab6df39492adc4ddcfdf",
+  "target": {
+    "id": 411,
+    "kind": "rock:ast_metallic",
+    "note": "dormant metallic target; frames 45-53"
+  },
+  "firstEpisode": {
+    "id": 411,
+    "kind": "rock:ast_metallic",
+    "dormantAtEntry": true,
+    "dormantAtDraw": null,
+    "enteredAt": 79479.26000000164,
+    "distAtEntry": 262,
+    "distAtDraw": null,
+    "undrawnFrames": 1,
+    "drawnFrames": 0,
+    "reasons": {
+      "noMesh": 1
+    },
+    "firstReason": "noMesh",
+    "firstFlags": {
+      "geometryPending": false,
+      "pipelinesPending": false,
+      "residencyHeld": false,
+      "sfAdmittedOnce": false,
+      "authoredAssetState": null,
+      "authoredGeologySkin": false,
+      "inGlass": false,
+      "inRunway": false,
+      "presentationTier": null,
+      "simTier": null
+    },
+    "firstDetail": {
+      "bodyLeafPresent": false,
+      "leaf": null,
+      "meshScan": {
+        "meshes": 0,
+        "visibleMeshes": 0,
+        "hiddenMeshes": 0,
+        "samples": []
+      }
+    },
+    "firstDebug": {
+      "entityId": 411,
+      "mesh": false
+    },
+    "promotedDuringEpisode": false,
+    "promoteReason": null,
+    "closedAt": 79651.99500000104,
+    "closeKind": "leftUndrawn",
+    "closeDetail": "leftFrustum",
+    "msLate": null,
+    "msUndrawn": 173,
+    "firstProjection": {
+      "centerOnScreen": false,
+      "x": -11648.218021538698,
+      "z": 7094.82939778163,
+      "radius": 41,
+      "originX": 0,
+      "originZ": 0,
+      "camera": [
+        -11426.370512280586,
+        124.70765814495915,
+        6852.471450182822
+      ],
+      "projectionView": [
+        -1.2062851427866268,
+        0,
+        0,
+        0,
+        0,
+        1.0722534602547789,
+        -0.8661491305368905,
+        -0.8660254037844388,
+        0,
+        1.857197471752814,
+        0.5000714336738337,
+        0.4999999999999998,
+        -13783.46098493929,
+        -12860.110870504077,
+        -3320.7099354957377,
+        -3318.2357250914097
+      ],
+      "noMeshFlag": false,
+      "admission": {
+        "firstPlayableFrameAt": 63905.86500000022,
+        "sectorShell": false,
+        "liveSectorGpu": false,
+        "activityComplete": true
+      }
+    },
+    "firstUrgency": {
+      "entityId": 411,
+      "root": false
+    },
+    "firstRoot": "no-root",
+    "firstLane": {
+      "queued": 0,
+      "urgentQueued": 0,
+      "drainingAmbient": false,
+      "drainingUrgent": false,
+      "stage": "idle"
+    }
+  },
+  "ramTimelineFrames45To53": [
+    {
+      "t": 13156,
+      "frame": 45,
+      "drawn": false,
+      "reason": "noMesh",
+      "dormant": true,
+      "dist": 262,
+      "geometryPending": false,
+      "pipelinesPending": false,
+      "admittedOnce": false,
+      "pool": {
+        "registered": false,
+        "submitted": false,
+        "submittedIndex": -1,
+        "variant": null,
+        "adopted": false
+      }
+    },
+    {
+      "t": 14161,
+      "frame": 53,
+      "drawn": true,
+      "reason": null,
+      "dormant": true,
+      "dist": 223,
+      "geometryPending": false,
+      "pipelinesPending": false,
+      "admittedOnce": false,
+      "pool": {
+        "registered": true,
+        "submitted": true,
+        "submittedIndex": 0,
+        "variant": -1,
+        "adopted": true
+      }
+    }
+  ],
+  "laneSamplesAroundFirstDraw": [
+    {
+      "t": 12927,
+      "meshBuildQueue": 18,
+      "pipelineSubjects": 3,
+      "onScreen": 1,
+      "undrawn": 0,
+      "queuePos": {}
+    },
+    {
+      "t": 13329,
+      "meshBuildQueue": 40,
+      "pipelineSubjects": 2,
+      "onScreen": 0,
+      "undrawn": 0,
+      "queuePos": {}
+    },
+    {
+      "t": 13600,
+      "meshBuildQueue": 52,
+      "pipelineSubjects": 2,
+      "onScreen": 1,
+      "undrawn": 0,
+      "queuePos": {}
+    },
+    {
+      "t": 13889,
+      "meshBuildQueue": 41,
+      "pipelineSubjects": 1,
+      "onScreen": 0,
+      "undrawn": 0,
+      "queuePos": {}
+    },
+    {
+      "t": 14161,
+      "meshBuildQueue": 52,
+      "pipelineSubjects": 1,
+      "onScreen": 1,
+      "undrawn": 0,
+      "queuePos": {}
+    },
+    {
+      "t": 14431,
+      "meshBuildQueue": 52,
+      "pipelineSubjects": 1,
+      "onScreen": 1,
+      "undrawn": 0,
+      "queuePos": {}
+    },
+    {
+      "t": 14727,
+      "meshBuildQueue": 72,
+      "pipelineSubjects": 0,
+      "onScreen": 2,
+      "undrawn": 0,
+      "queuePos": {}
+    }
+  ]
+}
