@@ -537,7 +537,6 @@ import {
 } from './weapons/shieldBubblePresentation.js';
 import { SECTOR_PALETTE_CLASSES, SECTORS } from '../data/sectors.js';
 import { syncMarrowCone, disposeMarrowCone } from './marrowCone.js';
-import { HeadlightPool } from './headlights.js';
 import { HeroRig } from './heroRig.js';
 import { NocturneRuntime } from './nocturne/runtime.js';
 import { prepareNocturneShadowCamera } from './nocturne/shadows.js';
@@ -552,7 +551,8 @@ import { arenaStageRunForEntry, createArenaStageSet, isArenaStageEntry } from '.
 import { tickLampBus } from './lampBus.js';
 import { SHIPS } from '../data/ships.js';
 import { WEAPONS } from '../data/weapons.js';
-import { SWARM_RULESET, swarmEligibleEnemyIds } from '../data/swarmMode.js';
+import { SWARM_RULESET } from '../data/swarmMode.js';
+import { noteUnmanifestedFamily, swarmRunEnemyIds } from './contentManifest.js';
 import { bodyAdmissionFamilyKey, bodyFamilyApplies, createBodyFamilyLedger } from './bodyAdmissionFamilies.js';
 import { isSpaceLevelArena } from '../data/swarmSpaceLevels.js';
 import { doorSwarmPreviewRun, doorSwarmRoundForecast } from '../data/swarmDoorRound.js';
@@ -9779,10 +9779,6 @@ export function disposeRendererOwnedResources(owner, options = {}) {
     owner._nocturne.dispose({ disposeGpu });
     owner._nocturne = null;
   }
-  if (owner._headlights) {
-    owner._headlights.dispose({ disposeGpu });
-    owner._headlights = null;
-  }
   if (owner._heroRig) {
     owner._heroRig.dispose({ disposeGpu });
     owner._heroRig = null;
@@ -10956,14 +10952,15 @@ export const render = {
     // Thin fog for gentle depth cueing only — the old 0.00085 erased the entire backdrop, leaving a
     // black void. This keeps the nebula + far stars visible while still fading the deep distance.
     scene.fog = new THREE.FogExp2(corePalette.fog, corePalette.fogDensity);
-    const ambient = new THREE.AmbientLight(corePalette.ambient, SECTOR_LIGHT_INTENSITIES.ambient); scene.add(ambient);
+    // The whole scene's static light set: one key directional and one hemisphere. The authored
+    // ambient/rim/fill channels stay as colour records on the palette rig and are folded into the
+    // hemisphere (foldSectorRigHemisphere). Every local light is the dynamic pool's constant 4
+    // points, mounted below with NocturneRuntime. Total: 6 lights, never changing.
+    const ambient = { color: new THREE.Color(corePalette.ambient), intensity: SECTOR_LIGHT_INTENSITIES.ambient };
     const key = new THREE.DirectionalLight(corePalette.key, SECTOR_LIGHT_INTENSITIES.key); key.position.set(60, 140, 40); scene.add(key);
-    const rim = new THREE.DirectionalLight(corePalette.rim, SECTOR_LIGHT_INTENSITIES.rim); rim.position.set(-70, 50, -60); scene.add(rim);
-    const fill = new THREE.DirectionalLight(corePalette.fill, SECTOR_LIGHT_INTENSITIES.fill); fill.position.set(20, 30, 120); scene.add(fill);
-    // Ship headlights: a fixed pool of real SpotLights mounted with the rig, so the shader warm-up
-    // below compiles every program against the final light count (src/render/headlights.js).
-    this._headlights = new HeadlightPool(scene);
-    state.render.headlights = this._headlights; // probes and look tuning read the live pool
+    const rim = { color: new THREE.Color(corePalette.rim), intensity: SECTOR_LIGHT_INTENSITIES.rim, position: new THREE.Vector3(-70, 50, -60) };
+    const fill = { color: new THREE.Color(corePalette.fill), intensity: SECTOR_LIGHT_INTENSITIES.fill, position: new THREE.Vector3(20, 30, 120) };
+    const hemisphere = new THREE.HemisphereLight(0xffffff, 0xffffff, 1); hemisphere.name = 'SF_SectorHemisphere'; scene.add(hemisphere);
     // DUST P3b — hero rim rake for the player hull (src/render/heroRig.js). Mounted with the
     // rig, before the shader warm-up, desktop contexts only (the phone census stays as
     // authored); contribution is switched by intensity, never by visibility.
@@ -10994,11 +10991,9 @@ export const render = {
     // Mount the complete fixed local-light census before material and shadow admission.
     // Phones stay on the legacy light owners: NOCTURNE's per-source budget was authored for
     // desktop GPUs; the integrated-tier video defaults already read nocturne:false the same way.
-    if (!isMobileRenderContext()) {
-      this._nocturne = new NocturneRuntime({ scene, renderer, state,
-        headlights: this._headlights, gpu, bus });
-      state.render.nocturne = this._nocturne;
-    }
+    // Every context mounts the same pool, so desktop and phone share one light census.
+    this._nocturne = new NocturneRuntime({ scene, renderer, state, gpu, bus });
+    state.render.nocturne = this._nocturne;
     // Shadows stay opt-in on every tier (owner report 2026-09-21: sun shadow maps read as crawling
     // clumps). The texel-snapped 2048 pass (assessment packet B3) improves the opt-in look; the
     // measured on-screen gain at the chase camera was too small to override that ruling by default.
@@ -11954,7 +11949,7 @@ export const render = {
       this.rockFamilyLibraryReady.then(() => this._runRockFamilyDecodeRewarm(liveScene))
         .catch(() => {});
     }
-    this._sectorPaletteRig = createSectorPaletteRig(scene, ambient, key, rim, fill);
+    this._sectorPaletteRig = createSectorPaletteRig(scene, ambient, key, rim, fill, hemisphere);
     this._sectorPaletteTarget = corePalette;
     this._sectorLightingTarget = null; // no authored rig applied yet; see _beginSectorPaletteTransition
     this._sectorPost = null;           // authored per-sector grade; see setSectorPostProfile
@@ -25003,7 +24998,7 @@ export const render = {
       // warm's marginal coverage is the lod1/lod2 demotion files. Roster palettes across
       // the whole catalog was ~16k candidates and starved the cook.
       const { palettes: fallbackPalettes } = poolWitnessPalettesForState(state);
-      const rosterFilePalettes = rosterPoolWitnessFilePalettes(rosterSpecs);
+      const rosterFilePalettes = rosterPoolWitnessFilePalettes(state && state.entityList);
       const signatureOf = (palette) => [
         palette.hull, palette.accent, palette.thruster, palette.dark,
         palette.finish, palette.wear,
@@ -25263,10 +25258,10 @@ export const render = {
     // skips this block: the scripted intro spawns no roster ships, and sixteen whole-ship
     // compose jobs queued behind the live entities' upgrades could not settle inside the
     // 20 s shell — their late drain would link inside measured frames instead.
-    // Launch warms only what the current wave can field (swarmEligibleEnemyIds). The whole-roster
-    // cohort — eleven archetypes plus every boss package, ~3000 palette subjects — was the
-    // dominant cook cost, and a wave cannot spawn a hull before its eligibility wave, so each
-    // newcomer rides the reserve-path armory dwell ahead of it instead.
+    // Launch warms every archetype the run can ever field (contentManifest.swarmRunEnemyIds:
+    // roster, authored casts, every boss row and escort, capital-score members). A hull that
+    // first compiles inside a round pays a link stall in the middle of a fight; smooth play
+    // beats a shorter load, so the whole run's families link behind the shell.
     // waveBase is the live run's wave, not a literal 1: a mid-run save load re-cooks and must
     // cover every archetype already unlocked, while a fresh launch pays only wave 1.
     // Non-swarm survival cooks share this profile but have no eligibility ladder — a
@@ -25279,7 +25274,7 @@ export const render = {
     // warm minted for another wave (door-staged at wave 1, adopted by a wave-N
     // restore) apart from one minted for this launch.
     warm.waveBase = waveBase;
-    const launchEligibility = swarmScoped ? swarmEligibleEnemyIds(waveBase) : null;
+    const launchEligibility = swarmScoped ? new Set(swarmRunEnemyIds()) : null;
     const shipSpecs = profile === 'crucible'
       ? swarmRosterShipExemplarSpecs(`${specPrefix}ship:`, { enemyIds: launchEligibility })
       : [];
@@ -27144,15 +27139,9 @@ export const render = {
       warm.building = false;
     }
     const { palettes: fallbackPalettes } = poolWitnessPalettesForState(state);
-    // Live entities always contribute their real palettes; the static roster half is scoped
-    // to current-wave eligibility like the ship cohort above — later archetypes' (file, palette)
-    // pairs mint their subjects inside the deferred dwell batch, not the launch cook.
-    const rosterFilePalettes = rosterPoolWitnessFilePalettes(state && state.entityList, {
-      rosterEnemyIds: warm.profile === 'crucible' && warm.swarmScoped === true
-        ? swarmEligibleEnemyIds(Math.max(1,
-            (state && state.run && Number.isInteger(state.run.wave) ? state.run.wave : 1)))
-        : null,
-    });
+    // Live entities always contribute their real palettes; the static roster half is the whole
+    // run's manifest (every archetype's file and palette pair), matching the ship cohort above.
+    const rosterFilePalettes = rosterPoolWitnessFilePalettes(state && state.entityList);
     // The decode list's wave scoping (begin()) bounds what WE fetched, but other decode paths —
     // the sector preload, a boundary that just resolved — can still mint catalog hull records.
     // A catalog hull no wave-1 spawn or live entity resolves is wave-2+ work: its package
@@ -32319,7 +32308,12 @@ export const render = {
           const familyLedger = this._bodyFamilies || (this._bodyFamilies = createBodyFamilyLedger());
           if (familyKey != null) {
             if (familyLedger.isAdmitted(familyKey, familyEpoch)) familyLedger.release(subject);
-            else familyLedger.wait(familyKey, familyEpoch, subject);
+            else {
+              // Every family the manifest names is linked behind the loading shell, so landing
+              // here for a manifest body means its warm failed; for any other body it is a gap.
+              noteUnmanifestedFamily(familyKey, e);
+              familyLedger.wait(familyKey, familyEpoch, subject);
+            }
           }
           if (!linkOnGlass) {
             if (typeof markPending === 'function') {
@@ -40042,10 +40036,34 @@ function finiteInRange(value, min, max, fallback) {
   return Math.max(min, Math.min(max, n));
 }
 
-function createSectorPaletteRig(scene, ambientLight, keyLight, rimLight, fillLight) {
+// Rim and fill no longer exist as GPU lights. Their energy joins the ambient in the one hemisphere:
+// the sky side (faces turned up, toward the top-down camera) takes the ambient plus the share of
+// rim and fill that arrives from above the horizon; the ground side takes the ambient plus a
+// smaller bounce. Energy = colour x intensity, so a sector's authored tints still tint the shade.
+const HEMI_RIM_SKY = 0.4;
+const HEMI_FILL_SKY = 0.45;
+const HEMI_RIM_GROUND = 0.12;
+const HEMI_FILL_GROUND = 0.2;
+function foldSectorRigHemisphere(rig) {
+  const { ambient, rim, fill, hemisphere } = rig.lights;
+  if (!hemisphere) return;
+  const a = ambient.intensity, r = rim.intensity, f = fill.intensity;
+  hemisphere.color.setRGB(
+    ambient.color.r * a + rim.color.r * r * HEMI_RIM_SKY + fill.color.r * f * HEMI_FILL_SKY,
+    ambient.color.g * a + rim.color.g * r * HEMI_RIM_SKY + fill.color.g * f * HEMI_FILL_SKY,
+    ambient.color.b * a + rim.color.b * r * HEMI_RIM_SKY + fill.color.b * f * HEMI_FILL_SKY);
+  hemisphere.groundColor.setRGB(
+    ambient.color.r * a + rim.color.r * r * HEMI_RIM_GROUND + fill.color.r * f * HEMI_FILL_GROUND,
+    ambient.color.g * a + rim.color.g * r * HEMI_RIM_GROUND + fill.color.g * f * HEMI_FILL_GROUND,
+    ambient.color.b * a + rim.color.b * r * HEMI_RIM_GROUND + fill.color.b * f * HEMI_FILL_GROUND);
+  hemisphere.intensity = 1;
+}
+
+function createSectorPaletteRig(scene, ambientLight, keyLight, rimLight, fillLight, hemisphere = null) {
   const rig = {
     scene,
-    lights: { ambient: ambientLight, key: keyLight, rim: rimLight, fill: fillLight },
+    lights: { ambient: ambientLight, key: keyLight, rim: rimLight, fill: fillLight, hemisphere },
+    fold() { foldSectorRigHemisphere(rig); },
     start: createSectorPaletteFrame(),
     target: createSectorPaletteFrame(),
     elapsed: 0,
@@ -40053,6 +40071,7 @@ function createSectorPaletteRig(scene, ambientLight, keyLight, rimLight, fillLig
   };
   writeRigToSectorPaletteFrame(rig.start, rig);
   writeRigToSectorPaletteFrame(rig.target, rig);
+  foldSectorRigHemisphere(rig);
   return rig;
 }
 
@@ -40125,6 +40144,7 @@ function applySectorPaletteFrame(rig, frame) {
   rig.lights.rim.intensity = frame.intensities.rim;
   rig.lights.fill.intensity = frame.intensities.fill;
   rig.scene.fog.density = frame.fogDensity;
+  foldSectorRigHemisphere(rig);
 }
 
 function lerpSectorPaletteFrame(rig, start, target, t) {
@@ -40138,6 +40158,7 @@ function lerpSectorPaletteFrame(rig, start, target, t) {
   rig.lights.rim.intensity = lerp(start.intensities.rim, target.intensities.rim, t);
   rig.lights.fill.intensity = lerp(start.intensities.fill, target.intensities.fill, t);
   rig.scene.fog.density = lerp(start.fogDensity, target.fogDensity, t);
+  foldSectorRigHemisphere(rig);
 }
 
 function lerp(a, b, t) {

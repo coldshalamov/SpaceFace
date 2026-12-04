@@ -79,7 +79,8 @@ import { modelTruthMountFractions, modelTruthRow, modelTruthRowForEntity } from 
 import { factionBerthById } from '../data/factionBerths.js';
 import { placeDrawScaleFromRow } from '../data/modelTruthMounts.js';
 import { ENEMY_TYPES } from '../data/enemies.js';
-import { SWARM_ROSTER, SWARM_BOSS_ROTATION, SWARM_RULESET, bossPackagesFor } from '../data/swarmMode.js';
+import { SWARM_RULESET } from '../data/swarmMode.js';
+import { swarmRunEnemyIds } from './contentManifest.js';
 import { makeSwarmStockVisualSpec } from '../runtime/representativeCombatActors.js';
 import { ARENA_ROOM_OWNER, planFoundryFurniture } from '../data/foundryArenaPlan.js';
 import { currentResidencyContextGeneration } from './residencyManager.js';
@@ -17562,15 +17563,11 @@ export function rosterPoolWitnessFilePalettes(entities, options = {}) {
     }
   };
   for (const entity of entities || []) addFor(entity);
-  // Static swarm roster: the wave planner draws future waves from SWARM_ROSTER +
-  // SWARM_BOSS_ROTATION packages, so a wave-2+ ship's (file, faction-palette) pair is
-  // enumerable from data alone â€” no live entity needed. Without this a choir zealot
-  // (same ashline_dart.glb file as the wave-1 wasp, different faction palette) promotes
-  // its chunk inside the fight. `rosterEnemyIds` scopes that static half to one wave's
-  // eligibility (swarmEligibleEnemyIds): the launch warm covers wave 1 only, and the
-  // between-round warm takes each wave's newcomers during its armory dwell.
-  const scope = options && options.rosterEnemyIds != null ? options.rosterEnemyIds : null;
-  for (const pseudo of swarmRosterShipExemplarSpecs('pool-witness:ship:', { enemyIds: scope })) {
+  // Static swarm roster: every (file, faction-palette) pair the run can field is enumerable from
+  // data alone (contentManifest), no live entity needed. Without this a choir zealot (same
+  // ashline_dart.glb file as the wave-1 wasp, different faction palette) promotes its chunk
+  // inside the fight. The whole run's archetypes are covered at launch, never scoped by wave.
+  for (const pseudo of swarmRosterShipExemplarSpecs('pool-witness:ship:')) {
     addFor(pseudo);
   }
   return byFile;
@@ -17608,20 +17605,13 @@ export function swarmRosterShipExemplarSpecs(idPrefix = 'crucible-warm:ship:', o
 let _swarmRosterEnemyDefsCache = null;
 function swarmRosterEnemyDefs() {
   if (_swarmRosterEnemyDefsCache) return _swarmRosterEnemyDefsCache;
-  const ids = new Set();
-  for (const entry of SWARM_ROSTER || []) {
-    if (entry && entry.enemyId) ids.add(entry.enemyId);
-  }
-  for (const boss of SWARM_BOSS_ROTATION || []) {
-    for (const pkg of bossPackagesFor(boss)) {
-      if (pkg && pkg.enemyId) ids.add(pkg.enemyId);
-    }
-  }
+  // The content manifest is the one list of every enemy a run can field: roster, authored
+  // casts, boss rows and escorts, capital-score members.
   const byId = new Map();
   for (const def of ENEMY_TYPES || []) {
     if (def && def.id) byId.set(def.id, def);
   }
-  _swarmRosterEnemyDefsCache = [...ids].map((id) => byId.get(id)).filter(Boolean);
+  _swarmRosterEnemyDefsCache = swarmRunEnemyIds().map((id) => byId.get(id)).filter(Boolean);
   return _swarmRosterEnemyDefsCache;
 }
 
