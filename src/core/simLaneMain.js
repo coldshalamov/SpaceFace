@@ -2126,6 +2126,16 @@ export function createSimLaneRuntime({
       if (openFreeze?.motionSampleId === msg.motionSampleId) {
         const { kind, ...sample } = msg;
         openFreeze.workerLive = { ...sample, receivedAtMs: nowMs() };
+        // The direct heartbeat sample is deliberately outside the delayed pose/reply stream. A
+        // matching lifecycle fence plus the worker's cumulative applied-command watermark is
+        // enough to release that command's watchdog even when its clock reply is still stale;
+        // never trust a sample from another lifecycle to clear a live command flight.
+        if (msg.lifecycleGeneration === lifecycleGeneration
+            && Number.isSafeInteger(msg.appliedCommandSequence)) {
+          workerClockLastAppliedCommandSequence = Math.max(workerClockLastAppliedCommandSequence,
+            msg.appliedCommandSequence);
+          releaseWorkerClockCommand(msg.appliedCommandSequence);
+        }
       }
       return;
     }

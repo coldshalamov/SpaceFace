@@ -113,10 +113,12 @@ test('a new post-click save rejection fails promptly with the existing hidden fe
 });
 
 test('requested iPhone touch profile is reported against effective runtime capabilities', () => {
-  const profile = devices['iPhone 14'];
+  const [, name] = source.match(/const mobileDeviceName = '([^']+)'/) || [];
+  const profile = devices[name];
+  assert.ok(profile, 'the smoke uses a built-in Playwright device');
   assert.equal(profile.isMobile, true);
   assert.equal(profile.hasTouch, true);
-  assert.match(source, /const mobileDeviceName = 'iPhone 14'/);
+  assert.ok(profile.viewport.width > profile.viewport.height, 'the touch smoke starts in the playable orientation');
   assert.match(source, /browser\.newContext\(\{ \.\.\.mobileDeviceProfile/);
   assert.doesNotMatch(source, /navigator\.maxTouchPoints\s*=|Object\.defineProperty\([^\n]*maxTouchPoints/,
     'the probe observes capabilities without manufacturing browser identity');
@@ -126,7 +128,8 @@ test('requested iPhone touch profile is reported against effective runtime capab
     acceptance: { mobileCapabilities: 'pending' } };
   runInNewContext(`${helper}\nrecordMobileCapabilities`, { report })({
     touchPoints: 0, touchEvents: true, coarse: true, anyCoarse: true, mobileUserAgent: true,
-    userAgent: 'iPhone UA', platform: 'iPhone', width: 390, height: 664, dpr: 3,
+    userAgent: 'iPhone UA', platform: 'iPhone', width: profile.viewport.width,
+    height: profile.viewport.height, dpr: profile.deviceScaleFactor,
   });
   assert.equal(report.acceptance.mobileCapabilities, 'mismatch');
   assert.deepEqual([...report.mobileProfile.mismatches],

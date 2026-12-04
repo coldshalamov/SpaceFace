@@ -1900,6 +1900,39 @@ test('a silent worker-local command closes after five seconds of responsive disp
   assert.throws(() => f.lane.runner.stepOnce(), /clock command stalled >5000ms/);
 });
 
+test('a live heartbeat watermark prevents a stale pose/ack from closing an applied command', async (t) => {
+  const f = makeWatchdogFixture(t);
+  f.state.mode = 'flight';
+  f.state.timeScale = 1;
+  f.lane.runner.setClockActive(true);
+  f.receive({ kind: 'clockTick', seq: 'heartbeat-watermark-baseline', clockSequence: 1,
+    commandSequence: 0, stateTick: 1, simTime: 1 / 60, clockAccumulator: 0,
+    journalStart: 0, journalEnd: 0, pack: emptyPack(),
+    clockDiagnostics: { active: true, steps: 1, timerPending: true } });
+  laneDomEvent({ type: 'resize' });
+  const command = f.posts.at(-1);
+  f.dispatch(700);
+  f.lane.runner.heartbeat();
+  const heartbeat = f.posts.findLast((message) => message.kind === 'laneHeartbeat' && message.motionSampleId != null);
+  assert.ok(heartbeat, 'the freeze heartbeat requests a direct worker progress sample');
+
+  f.receive({ kind: 'laneHeartbeatSample', motionSampleId: heartbeat.motionSampleId,
+    lifecycleGeneration: 1, steps: 11, appliedCommandSequence: command.commandSequence });
+  assert.equal(f.lane.getDiagnostics().workerClockLastAppliedCommandSequence, 0,
+    'a sample from an old lifecycle cannot release the current command fence');
+  assert.equal(f.lane.getDiagnostics().workerClockCommandInFlight, true);
+
+  f.receive({ kind: 'laneHeartbeatSample', motionSampleId: heartbeat.motionSampleId,
+    lifecycleGeneration: 0, steps: 12, appliedCommandSequence: command.commandSequence });
+  assert.equal(f.lane.getDiagnostics().workerClockLive.steps, 12);
+  assert.equal(f.lane.getDiagnostics().workerClockLastAppliedCommandSequence, command.commandSequence);
+  assert.equal(f.lane.getDiagnostics().workerClockCommandInFlight, false);
+
+  f.dispatch(6000);
+  assert.equal(f.lane.runner.isClosed(), false,
+    'the worker advanced and applied the command even though its pose/clock reply stayed stale');
+});
+
 test('local command watchdog excludes a blocked main-thread interval', async (t) => {
   const f = makeWatchdogFixture(t);
   f.lane.runner.setClockActive(true);
