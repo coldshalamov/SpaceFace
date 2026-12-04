@@ -4998,7 +4998,6 @@ export function entityInsideNearSolidDeadlineBand(entity, state, root = null) {
     STREAM_CENSUS_CONTACT_WU,
     Math.max(0, closingSpeed) * RESIDENCY_LOOKAHEAD_S + radius,
   );
-  if (globalThis.__SF_DEBUG_NEAR_BAND__) console.log(near-band,{distance,radius,relVx,relVz,closingSpeed,reach,type:entity.type,collides:entity.collides,has:STREAM_CENSUS_SOLID_TYPES.has(entity.type),player:!!player});
   return distance <= reach;
 }
 
