@@ -1193,7 +1193,12 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
         await page.waitForFunction(() => window.SF?.ctx?.screenManager?.top() === 'crucibleResults', null, { timeout: 30_000 });
         await page.locator('[data-action="hangar"], button.sf-runover__hangar').first().click({ timeout: 15_000 });
         await page.waitForFunction(() => window.SF?.ctx?.screenManager?.top() === 'crucible', null, { timeout: 30_000 });
-        await page.locator('[data-screen="crucible"]').getByRole('button', { name: 'Back', exact: true }).click({ timeout: 15_000 });
+        const crucibleBack = page.locator('[data-screen="crucible"] .sf-back').first();
+        await crucibleBack.click({ timeout: 15_000 });
+        await page.waitForTimeout(300);
+        if (await page.evaluate(() => window.SF?.ctx?.screenManager?.top() === 'crucible').catch(() => false)) {
+          await crucibleBack.click({ timeout: 8_000 }).catch(() => {});
+        }
         await page.waitForFunction(() => window.SF?.ctx?.screenManager?.top() === 'mainMenu'
           && window.SF?.state?.mode === 'menu' && window.SF?.state?.run?.phase === 'inactive', null, { timeout: 30_000 });
         await page.waitForTimeout(1500);
