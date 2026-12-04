@@ -32,6 +32,7 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const HEADLESS = process.argv.includes('--headless');
 const OPENING_RAM = process.argv.includes('--opening-ram');
 const RAM_ONLY = process.argv.includes('--ram-only') || OPENING_RAM;
+const ORDINARY_TITLE = process.argv.includes('--ordinary-title');
 const browserPath = process.env.SF_PROBE_BROWSER
   || [
     'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -1148,8 +1149,27 @@ try {
     { waitUntil: 'domcontentloaded', timeout: 120_000 });
   await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus, null, { timeout: 300_000 });
 
-  // Developer launch (not the title/New Game interaction); the opening-ram leg itself uses WASD.
-  await page.evaluate((seed) => window.SF.bus.emit('game:new', { name: 'Asteroid Appear', seed }), SEED);
+  if (ORDINARY_TITLE) {
+    // Public title route: New Game, any returning-profile confirmation, then Launch.
+    await page.getByRole('button', { name: 'New Game', exact: true }).click({ timeout: 90_000 });
+    const branch = await page.waitForFunction(() => {
+      const confirm = document.querySelector('.sf-confirm');
+      if (confirm && confirm.offsetParent !== null) return 'confirm';
+      const next = document.querySelector('[data-screen="newGame"]');
+      return (next && next.offsetParent !== null) ? 'newGame' : null;
+    }, null, { timeout: 90_000 }).then((handle) => handle.jsonValue());
+    if (branch === 'confirm') {
+      await page.locator('.sf-confirm__ok').first().click({ timeout: 30_000 });
+      await page.waitForFunction(() => {
+        const next = document.querySelector('[data-screen="newGame"]');
+        return !!(next && next.offsetParent !== null);
+      }, null, { timeout: 90_000 });
+    }
+    await page.getByRole('button', { name: 'Launch', exact: true }).click({ timeout: 90_000 });
+  } else {
+    // Developer launch (not the title/New Game interaction); the opening-ram leg itself uses WASD.
+    await page.evaluate((seed) => window.SF.bus.emit('game:new', { name: 'Asteroid Appear', seed }), SEED);
+  }
   await page.waitForFunction(() => {
     const state = window.SF && window.SF.state;
     return state && state.mode === 'flight'
@@ -1820,7 +1840,7 @@ try {
     at: new Date().toISOString(),
     head,
     headless: HEADLESS,
-    route: 'adventure', launch: 'developer game:new event', openingRam: OPENING_RAM, seed: SEED, simLane: SIM_LANE, routeIdentity,
+    route: 'adventure', launch: ORDINARY_TITLE ? 'ordinary title New Game -> Launch' : 'developer game:new event', openingRam: OPENING_RAM, seed: SEED, simLane: SIM_LANE, routeIdentity,
     staging,
     groundTruth: { ok: groundTruthOk, validation },
     contactDraw: probeOut ? {
