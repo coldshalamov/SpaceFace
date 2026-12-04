@@ -1,4 +1,4 @@
-<!-- LIFETIME: LIVE — the only active speed plan. -->
+<!-- LIFETIME: SUPERSEDED by design/program/ENGINE_PLAN.md (2026-12-04). Reference only. -->
 # Speed checklist (lead, 2026-12-04)
 
 The only active performance plan. Every earlier performance plan (10_ENGINE, 14_PERF_PLAN, 21/22/23/27, CX-001/2/3,
