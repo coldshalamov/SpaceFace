@@ -10072,6 +10072,13 @@ function openingWarmShipSpecsForState(state) {
   if (playerSpec) specs.push(playerSpec);
   specs.push(
     {
+      id: 'opening-warm:ship:kestrel',
+      type: 'ship',
+      alive: true,
+      factionId: 'faction_free',
+      data: { defId: 'ship_kestrel' },
+    },
+    {
       id: 'opening-warm:ship:wasp',
       type: 'ship',
       alive: true,
@@ -10084,6 +10091,13 @@ function openingWarmShipSpecsForState(state) {
       alive: true,
       factionId: 'faction_free',
       data: { defId: 'ship_mule' },
+    },
+    {
+      id: 'opening-warm:ship:hawser',
+      type: 'ship',
+      alive: true,
+      factionId: 'faction_free',
+      data: { defId: 'ship_hawser' },
     },
   );
   for (const row of scriptedOnboardingRosterRows()) {
@@ -20290,10 +20304,22 @@ export const render = {
         const crucibleWarmStarted = cookNow();
         if (crucibleWarm && !cookOverBudget()) {
           try {
-            await this._finishCrucibleBoundedRosterWarm(crucibleWarm, {
-              yieldToMain: typeof options.yieldToMain === 'function' ? options.yieldToMain : yieldToBrowser,
-              budgetRemainingMs: () => cookDeadlineMs - (cookNow() - cookStarted),
-            });
+            if (crucibleWarm.menuCensusPromise) {
+              // A title-started Adventure warm is already inside this same census. The launch
+              // joins it through the veil's remaining budget; a timeout never re-runs the census,
+              // because the menu owner keeps appending holders that the compile snapshot below
+              // can still use.
+              const joinMs = Math.max(0, cookDeadlineMs - (cookNow() - cookStarted) - 4000);
+              await Promise.race([
+                crucibleWarm.menuCensusPromise,
+                new Promise((resolve) => setTimeout(resolve, joinMs)),
+              ]);
+            } else {
+              await this._finishCrucibleBoundedRosterWarm(crucibleWarm, {
+                yieldToMain: typeof options.yieldToMain === 'function' ? options.yieldToMain : yieldToBrowser,
+                budgetRemainingMs: () => cookDeadlineMs - (cookNow() - cookStarted),
+              });
+            }
           } catch (error) {
             stormWarn('crucible-bounded-roster-warm-finish-failed', '[render] crucible bounded roster warm finish failed', error);
           }
@@ -22645,6 +22671,13 @@ export const render = {
             // offers it: a door/setup mount happens while a launch is being configured, and a
             // second reserve reconcile racing the launch's own was a startup hazard.
             if (id === 'mainMenu') this._scheduleTitleSwarmWarm();
+            // After the stock lead, Adventure's small opening cohort enters the shared lanes
+            // before the Swarm roster catalog: both doors stay warm, but the catalog cannot
+            // flood the lane ahead of the harbour picture.
+            if (id === 'mainMenu') {
+              try { this._beginMenuAdventureOpeningWarm(); }
+              catch (error) { stormWarn('menu-adventure-opening-warm-failed', '[render] menu Adventure opening warm failed', error); }
+            }
             try { this._beginMenuCrucibleRosterWarm(); }
             catch (error) { stormWarn('menu-crucible-roster-warm-failed', '[render] menu crucible roster warm failed', error); }
             this._scheduleTitleFoundryLightingWarm();
@@ -25891,6 +25924,12 @@ export const render = {
       // records into the warm root in the same cook.
       { file: 'places/place_47a_rescue_capsule.glb', slot: 'place' },
       { file: 'places/place_lane_beacon.glb', slot: 'place' },
+      // The Adventure opening's harbour landmark and taught latch rock. At the title these
+      // decode during dwell; at the cook they are already cache witnesses instead of new work.
+      ...(profile === 'opening' ? [
+        { file: 'places/place_station_trade_hub.glb', slot: 'place' },
+        { file: 'places/place_rock_metallic_ore_boulder.glb', slot: 'place' },
+      ] : []),
       ...cruciblePlaceFiles.slice(0, 14).map((file) => ({ file, slot: 'place' })),
       // Swarm's arena gates are room toys; the world transit ring belongs to campaign scenes.
       ...(profile === 'crucible' && swarmScoped ? [] : [{ file: PQ_193_05_GATE_PACKAGED_FILE, slot: 'place' }]),
@@ -26306,10 +26345,17 @@ export const render = {
       // not the Crucible leaves it orphaned: discard it now so its hidden root never reaches
       // the ordinary cook's censuses.
       if (!survivalRunHoldsArena(state)) {
-        // A door-staged crucible warm belongs to no launch the player took —
-        // discard it; ordinary Adventure admits its required picture without a roster warm.
+        // A door-staged crucible warm belongs to no launch the player took. Adventure instead
+        // claims its own title-staged opening warm; the cook finishes it through the same
+        // bounded census as a warm begun inside the loading window.
         discardTitleAttractFoundrySet();
         this._discardEarlyCrucibleWarm();
+        const openingWarm = this._menuAdventureOpeningWarm;
+        this._menuAdventureOpeningWarm = null;
+        if (openingWarm && openingWarm.root) {
+          this._earlyCrucibleWarm = openingWarm;
+          this._earlyCrucibleWarmMenu = false;
+        }
       } else if (state.run.ruleset !== SWARM_RULESET) {
         // The door staged this warm before a run existed, so it scoped to the default ruleset
         // (swarm, wave-1 eligibility). A scored/boss_circuit launch can field the whole roster —
@@ -26332,7 +26378,14 @@ export const render = {
         return;
       }
     }
+    if (!survivalRunHoldsArena(state) && !this._earlyCrucibleWarm && this._menuAdventureOpeningWarm?.root) {
+      const openingWarm = this._menuAdventureOpeningWarm;
+      this._menuAdventureOpeningWarm = null;
+      this._earlyCrucibleWarm = openingWarm;
+      this._earlyCrucibleWarmMenu = false;
+    }
     if (state.mode !== 'loading') return;
+    if (survivalRunHoldsArena(state)) this._discardMenuAdventureOpeningWarm();
     // The same-sector recook uses the resident scene, exact opening actors and flight stock.
     // A new hidden roster here competes with that work and has no consumer in the recook.
     if (state.run?.ruleset === SWARM_RULESET && this._sessionLiveSectorCookedId != null
@@ -26367,6 +26420,128 @@ export const render = {
    * the door already knows. Nothing sim-side is touched — exemplars and kicks go through the
    * same visualFactory/requestAuthoredUpgrade path the cook uses.
    */
+  /**
+   * Adventure's opening uses the same bounded species warm as its cook, but the title starts
+   * the decodes during menu dwell. The Swarm stock keeps its lead; once that lead is staged,
+   * both doors' remaining work rides the same shared decode/admission lanes rather than posting
+   * duplicate launch-time work.
+   */
+  _beginMenuAdventureOpeningWarm() {
+    const { scene, state } = this;
+    if (!scene || !state || state.mode !== 'menu' || this._menuAdventureOpeningWarm) return;
+    if (titleSwarmWarmEnabled() && this._titleStockWarmOffered && this._menuAdventureWarmDeferredForStock !== true
+        && !this._titleStockLeadReady()) {
+      this._menuAdventureWarmDeferredForStock = true;
+      void this._waitTitleStockLead(2500).then(() => {
+        this._menuAdventureWarmDeferredForStock = false;
+        if (this.state !== state || state.mode !== 'menu' || this._menuAdventureOpeningWarm) return;
+        this._beginMenuAdventureOpeningWarm();
+      }).catch(() => { this._menuAdventureWarmDeferredForStock = false; });
+      return;
+    }
+    const warm = this._beginCrucibleBoundedRosterWarm({
+      yieldToMain: yieldToBrowser,
+      profile: 'opening',
+    });
+    if (!warm || !warm.root) return;
+    if (warm.root.parent !== scene) {
+      scene.add(warm.root);
+      this._noteShadowMeshAdded?.(warm.root);
+    }
+    this._rosterPrewarmRoots.push(warm.root);
+    this._menuAdventureOpeningWarm = warm;
+    warm.menuCensusPromise = (async () => {
+      try {
+        await this._finishCrucibleBoundedRosterWarm(warm, {
+          yieldToMain: yieldToBrowser,
+          // Menu dwell owns this budget; the launch joins the same promise instead of
+          // starting a second instantiation pass.
+          budgetRemainingMs: () => 60000,
+        });
+        if (this.state === state && state.mode === 'menu' && warm.root.parent === scene) {
+          await this._compileMenuAdventureOpeningWarm(warm);
+        }
+      } catch (error) {
+        stormWarn('menu-adventure-opening-census-failed', '[render] menu Adventure opening census failed', error);
+      }
+    })();
+  },
+
+  async _compileMenuAdventureOpeningWarm(warm) {
+    const { renderer, scene, state } = this;
+    if (!warm || !warm.root || !renderer || !scene || !state || !this.cam?.obj) return null;
+    const active = () => this.state === state && state.mode === 'menu'
+      && warm.root.parent === scene && this._contextLost !== true;
+    const units = (warm.root.children || []).slice();
+    let compiledUnits = 0;
+    let scratch = null;
+    const started = performance.now();
+    try {
+      scratch = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, stencilBuffer: false });
+      for (const unit of units) {
+        if (!active()) break;
+        try {
+          await state.render.compileObjectPipelines(unit, {
+            explicit: true,
+            joinOutstanding: true,
+            isActive: active,
+            debugBy: 'adventure-opening-menu-warm',
+          });
+        } catch (_) { /* program warm is best-effort */ }
+        if (!active()) break;
+        try {
+          await compileScenePipelinesForRenderTarget(renderer, scratch, unit, this.cam.obj, scene);
+        } catch (_) { /* linear-target warm is best-effort */ }
+        compiledUnits += 1;
+        // One holder per presented frame keeps the title interactive while the opening fleet links.
+        await nextPresentedFrame();
+      }
+      return { units: units.length, compiledUnits };
+    } finally {
+      try { scratch?.dispose?.(); } catch (_) { /* scratch target is best-effort */ }
+      if (state.render) {
+        state.render.adventureOpeningMenuWarm = {
+          units: units.length,
+          compiledUnits,
+          ms: Math.round(performance.now() - started),
+        };
+      }
+    }
+  },
+
+  _discardMenuAdventureOpeningWarm() {
+    const warm = this._menuAdventureOpeningWarm;
+    this._menuAdventureOpeningWarm = null;
+    if (!warm || !warm.root) return;
+    warm.building = false;
+    const root = warm.root;
+    const list = Array.isArray(this._rosterPrewarmRoots) ? this._rosterPrewarmRoots : [];
+    const index = list.indexOf(root);
+    if (index >= 0) list.splice(index, 1);
+    const disposeRoot = () => {
+      try {
+        const wasMounted = !!root.parent;
+        if (root.parent) root.parent.remove(root);
+        if (!disposePreparedAuthoredBoundary(root)) {
+          if (!this._warmDisposeQueue) { this._warmDisposeQueue = []; this._warmDisposeHead = 0; }
+          if (!wasMounted && root.userData) root.userData.sfDespawnNoted = true;
+          this._warmDisposeQueue.push(root);
+        } else if (wasMounted) {
+          this._noteShadowMeshRemoved?.(root);
+        }
+      } catch (_) { /* teardown is best-effort */ }
+    };
+    try { if (root.parent) root.parent.remove(root); } catch (_) { /* detach is best-effort */ }
+    // A census already in flight owns the residency hook it installs part-way through. Disposing
+    // before that hook exists would orphan its decoded package leases; detach immediately, then
+    // dispose when the same bounded census settles.
+    if (warm.censusActive === true && warm.menuCensusPromise) {
+      void warm.menuCensusPromise.finally(disposeRoot);
+      return;
+    }
+    disposeRoot();
+  },
+
   _beginMenuCrucibleRosterWarm() {
     const { scene, state } = this;
     if (!scene || !state || this._earlyCrucibleWarm) return;
@@ -28383,7 +28558,8 @@ export const render = {
         }
       }
       const parallelLanes = Math.max(1, Math.min(
-        foundry ? ((state.mode === 'loading' || state.mode === 'menu') ? 6 : 1) : 2,
+        foundry ? ((state.mode === 'loading' || state.mode === 'menu') ? 6 : 1)
+          : ((state.mode === 'loading' || state.mode === 'menu') ? 6 : 2),
         planned.length,
       ));
       let nextPlanned = 0;
