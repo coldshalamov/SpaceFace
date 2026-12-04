@@ -130,6 +130,8 @@ test('determinism smoke: zero ambient-time/DOM tokens in any plants module sourc
         if (close === -1) { inBlock = true; line = line.slice(0, open); }
         else line = line.slice(0, open) + line.slice(close + 2);
       }
+      // Prose inside string literals (toast copy like "...Rib Street window.") is not a DOM call.
+      line = line.replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`/g, "''");
       for (const [token, re] of AMBIENT_TOKENS) {
         if (re.test(line)) hits.push(`${rel}:${i + 1} → ${token} in ${JSON.stringify(line.trim().slice(0, 140))}`);
       }
@@ -142,7 +144,7 @@ test('plantsRuntime registers every standalone plant module (116)', () => {
   const files = [
     ...readdirSync(PLANTS_DIR).filter((f) => f.endsWith('.js')).map((f) => f),
     ...readdirSync(join(PLANTS_DIR, 'mercies')).filter((f) => f.endsWith('.js')).map((f) => 'mercies/' + f),
-  ].filter((f) => f !== 'plantsRuntime.js' && f !== 'towWatch.js' && f !== 'radioObserverMercy.js');
+  ].filter((f) => f !== 'plantsRuntime.js' && f !== 'towWatch.js' && f !== 'radioObserverMercy.js' && f !== 'playerImpulse.js');   // playerImpulse.js: shared helper (7d8e4ea1b10), not a plant
   const expected = files.length - OPS_MODULES.length; // towWatch/radioObserverMercy already filtered out above
   assert.equal(PLANT_COUNT, expected, `plantsRuntime lists all ${expected} standalone plants`);
   assert.equal(typeof plantsRuntime.init, 'function');
