@@ -12,6 +12,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
 import { CREDIT_CHIP_KIND } from '../src/data/killRewards.js';
+import { runSession } from '../src/systems/runSession.js';
 import { survivalRewards } from '../src/systems/survivalRewards.js';
 import {
   SCRAP_ARRIVAL_CUE_ID,
@@ -53,6 +54,7 @@ function openCleanupTransition() {
       raw.emit(event, payload);
     },
   };
+  runSession.init({ state, bus, helpers: {} });
   survivalRewards.init({ state, bus, helpers: {} });
 
   const rewards = state.stunts.rewards;
@@ -100,6 +102,7 @@ test('a cleanup-paid chip lands on the hull at the draft transition instead of f
   const award = h.emitted.find((entry) => entry.event === 'run:awardRequested'
     && entry.payload.reason === 'sweep:cleanup');
   assert.equal(award?.payload.credits, 38, 'the simulation payout is unchanged');
+  assert.equal(h.state.run.credits, 38, 'runSession still writes the paid purse');
   assert.equal(h.chip.alive, false, 'the paid body is cleared by the same transition');
   assert.equal(flight.activeCount(), 1, 'the renderer starts one flying ghost');
 
@@ -108,8 +111,13 @@ test('a cleanup-paid chip lands on the hull at the draft transition instead of f
   assert.equal(cues.length, 0);
   assert.ok(flight.ghosts()[0].progress > 0 && flight.ghosts()[0].progress < 1);
 
-  // The draft opens: the presented frame advances 0 s. The ghost must land *here*.
-  const drawnOnTransitionFrame = flight.step(0, PLAYER, h.bus, false);
+  const movingProgress = flight.ghosts()[0].progress;
+  flight.step(0, PLAYER, h.bus, false, 'cleanup');
+  assert.equal(flight.ghosts()[0].progress, movingProgress, 'a held picture alone cannot settle a cleanup chip');
+  assert.equal(cues.length, 0);
+
+  // The draft opens and the presented frame advances 0 s.
+  const drawnOnTransitionFrame = flight.step(0, PLAYER, h.bus, false, 'draft');
   assert.equal(drawnOnTransitionFrame, 1, 'the arrival is drawn on the held frame');
   const [landed] = flight.ghosts();
   assert.equal(landed.progress, 1, 'the paid chip reaches the hull instead of freezing mid-flight');
@@ -122,7 +130,7 @@ test('a cleanup-paid chip lands on the hull at the draft transition instead of f
   assert.equal(flight.isClaimed(90), false, 'the settled ghost releases its entity claim');
 
   // The next held frame retires the drawn arrival and leaves nothing frozen for the next wave.
-  flight.step(0, PLAYER, h.bus, false);
+  flight.step(0, PLAYER, h.bus, false, 'draft');
   assert.equal(flight.activeCount(), 0, 'no frozen ghost survives the draft');
   assert.equal(cues.length, 1, 'the receipt is one cue, not one per held frame');
 });
@@ -143,6 +151,9 @@ test('pause still freezes an ordinary round-clear flight and slow motion still s
   assert.equal(flight.activeCount(), 1, 'an ordinary sweep stays frozen under pause / Photo');
   assert.equal(flight.ghosts()[0].progress, afterOneFrame, 'a held world does not advance it');
   assert.equal(cues.length, 0);
+  flight.step(0, PLAYER, bus, false, 'draft');
+  assert.equal(flight.ghosts()[0].progress, afterOneFrame, 'the draft never settles ordinary sweep ghosts');
+  assert.equal(cues.length, 0);
 
   flight.step(1 / 240, PLAYER, bus, false);
   const afterSlowFrame = flight.ghosts()[0].progress;
@@ -161,9 +172,9 @@ test('the transition settles no more than the current 40-chip and 12-cue caps', 
   }));
   assert.equal(flight.beginWaveClearSweep(4, chips, PLAYER, { paidReason: 'cleanup' }),
     SCRAP_FLIGHT_CAP, 'still caps the visual fleet at 40');
-  flight.step(0, PLAYER, bus, false);
+  flight.step(0, PLAYER, bus, false, 'draft');
   assert.equal(cues.length, SCRAP_FLIGHT_SOUND_CAP, 'still caps the arrival cue ladder at 12');
-  flight.step(0, PLAYER, bus, false);
+  flight.step(0, PLAYER, bus, false, 'draft');
   assert.equal(flight.activeCount(), 0, 'every admitted ghost is retired after its arrival frame');
 });
 
