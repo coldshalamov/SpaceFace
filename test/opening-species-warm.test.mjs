@@ -183,6 +183,37 @@ test('survival scenePrepared retains its bounded whole-roster warm', () => {
   assert.deepEqual(owner._rosterPrewarmRoots, [warm.root]);
 });
 
+test('survival warm does not duplicate a live player mesh boundary', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => { throw new Error('fixture does not decode GLBs'); });
+  const beginWithPlayer = async (mesh) => {
+    const builds = [];
+    const player = {
+      id: 1, type: 'ship', alive: true, mesh,
+      data: { defId: 'ship_kestrel', fittings: [] },
+    };
+    const owner = Object.assign(Object.create(renderSystem), {
+      scene: new THREE.Scene(), renderer: { extensions: { has: () => false } },
+      vf: { build(spec) { builds.push(spec); return null; } },
+      state: {
+        mode: 'loading', render: {}, world: {}, playerId: 1,
+        entities: new Map([[1, player]]),
+        player: { ownedShips: [{ defId: 'ship_kestrel', fittings: [] }], activeShipIndex: 0 },
+        run: { kind: 'survival', ruleset: 'swarm', phase: 'draft', wave: 0 },
+      },
+      _rosterPrewarmRoots: [], _rosterPrewarmPending: new Set(), _rosterPrewarmPendingLabels: new WeakMap(),
+    });
+    const warm = owner._beginCrucibleBoundedRosterWarm({ profile: 'crucible', yieldToMain: async () => {} });
+    assert.ok(warm);
+    await warm.buildsReady;
+    return builds;
+  };
+
+  assert.equal((await beginWithPlayer(new THREE.Group())).some(spec => spec.id === 'crucible-warm:ship:player'), false,
+    'a live player mesh already owns its authored boundary');
+  assert.equal((await beginWithPlayer(null)).some(spec => spec.id === 'crucible-warm:ship:player'), true,
+    'a player whose mesh has not mounted yet still gets the warm exemplar');
+});
+
 test('explicit optional opening warms retain their deferred fleet decode lifetime', () => {
   // Measured on the witness run: starting the whole-ship GLB decodes at scenePrepared made
   // the launch SLOWER, not faster — ~100 MB of meshopt decode shares the single main-thread

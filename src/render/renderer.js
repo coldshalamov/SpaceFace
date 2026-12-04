@@ -9037,11 +9037,13 @@ function swarmRosterWarmWave(run) {
  * boundary exists for any cook-time settle to admit. The authored selection is still fully
  * determined by state.player.ownedShips[activeShipIndex] — the same source bootstrapScene
  * reads — so an exemplar built from that record composes the identical whole-ship file and
- * program family behind the shell. A live entity wins when it already exists.
+ * program family behind the shell. Once the live mesh exists, its own boundary already owns
+ * that compose; warming a second exemplar duplicates the same whole-ship pipeline admission.
  */
 function cruciblePlayerShipExemplarSpec(state) {
   const live = playerEntityForRenderState(state);
   if (live && live.type === 'ship' && live.data && live.data.defId) {
+    if (live.mesh) return null;
     return {
       ...live,
       id: 'crucible-warm:ship:player',
