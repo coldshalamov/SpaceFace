@@ -74,16 +74,21 @@ function rewardCausePhrase(payload, victim, tick) {
   if (!receipt) return null;
   const physical = physicalCauseWord(receipt);
   if (physical) return physical;
+  // A machine emits a terrain death without a native contact surface.
+  // The prior weapon push establishes credit, while the machine sets the bounty.
+  const presentation = payload?.presentation;
+  if (presentation?.cause === 'terrain_collision' && presentation.surface === null) {
+    return PHYSICAL_CAUSE_WORDS.terrain_collision;
+  }
   const weaponId = typeof receipt.weaponId === 'string' ? receipt.weaponId
     : (typeof payload?.weaponId === 'string' ? payload.weaponId : '');
   const name = WEAPON_NAME_BY_ID.get(weaponId);
   if (name) return name;
   const directTag = typeof payload?.tag === 'string' ? payload.tag : '';
   const directCause = typeof payload?.cause === 'string' ? payload.cause : '';
-  const impactTag = typeof payload?.presentation?.impactLink?.tag === 'string'
-    ? payload.presentation.impactLink.tag : '';
-  const presentationCause = typeof payload?.presentation?.cause === 'string'
-    ? payload.presentation.cause : '';
+  const impactTag = typeof presentation?.impactLink?.tag === 'string'
+    ? presentation.impactLink.tag : '';
+  const presentationCause = typeof presentation?.cause === 'string' ? presentation.cause : '';
   const fallbackPhysical = PHYSICAL_CAUSE_WORDS[directTag]
     || PHYSICAL_CAUSE_WORDS[directCause]
     || PHYSICAL_CAUSE_WORDS[impactTag]

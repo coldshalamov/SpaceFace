@@ -13,6 +13,7 @@ import { getCombatKernel } from '../src/combat/kernel.js';
 import { planFoundryHall } from '../src/data/foundryHall.js';
 import { foundryMachinePhase } from '../src/data/foundryMachineCycle.js';
 import { planFoundryToys } from '../src/data/foundryArenaPlan.js';
+import { WEAPONS } from '../src/data/weapons.js';
 import { buildKillPresentationReceipt } from '../src/systems/combat.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
 import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
@@ -127,6 +128,28 @@ test('the ram bites by anvilRadius, not by the press machine rectangle', () => {
   stepIntoSurge({ state, room, ram });
   assert.equal(justOutside.alive, true,
     'a body the press’s rectangle covers but the anvil does not must survive');
+});
+
+test('the start press pays the room bounty for a cannon-assisted Wasp kill', (t) => {
+  const { state, pilot, room, ram, awards, chips, kills, rewards } = boot();
+  t.after(() => rewards.destroy());
+  const target = wasp(state, 5, ram.anvil);
+  const cannon = WEAPONS.find(weapon => weapon.id === 'wpn_concussion_cannon_s');
+  enterSurge(state, ram);
+  // The authored cannon hit is the pilot's most recent push. The press delivers the lethal hit.
+  recordImpulseProvenance(target, { actorId: pilot.id, weaponId: cannon.id,
+    tag: cannon.impulseProvenance, appliedTick: state.tick - 1, magnitude: cannon.impulsePerHit });
+
+  room._tickToys(DT, state);
+
+  assert.equal(target.alive, false);
+  assert.equal(kills[0]?.killerId, pilot.id);
+  assert.equal(kills[0]?.presentation.cause, 'terrain_collision');
+  assert.equal(kills[0]?.presentation.surface, null);
+  assert.equal(awards[0]?.causePhrase, 'The arena');
+  assert.deepEqual(awards.map(row => row.xp), [Math.round(killXpFor(1) * 2.5)]);
+  assert.deepEqual(chips.map(row => row.credits),
+    [Math.round(target.data.stuntThreat.credits * rewards._creditScale(state.run) * 2.5)]);
 });
 
 test('the hearth keeps its drawn cycle but deals no thermal damage in Swarm', () => {
