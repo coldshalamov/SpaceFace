@@ -35,12 +35,40 @@ function programStillOwned(renderer, material, { program, handle }) {
   return false;
 }
 
-function collectLeaves(root, { renderer, record }, programs = null) {
+function noteTapDiagnostic(diagnostic, reason, detail = {}) {
+  if (diagnostic && !diagnostic.reason) Object.assign(diagnostic, { reason }, detail);
+}
+
+const TAP_INPUT_FIELDS = ['context', 'program', 'geometry', 'index', 'attributes', 'morphs', 'material', 'instances'];
+function preparedInputDivergence(before, after) {
+  if (before === after) return null;
+  const beforeParts = String(before || '').split(';');
+  const afterParts = String(after || '').split(';');
+  for (let i = 0; i < Math.max(beforeParts.length, afterParts.length); i++) {
+    const previous = beforeParts[i] ?? '';
+    const current = afterParts[i] ?? '';
+    if (previous === current) continue;
+    let at = 0;
+    while (at < Math.min(previous.length, current.length) && previous[at] === current[at]) at++;
+    return {
+      field: TAP_INPUT_FIELDS[i] || `field-${i}`,
+      character: at,
+      before: previous.slice(Math.max(0, at - 48), at + 144),
+      after: current.slice(Math.max(0, at - 48), at + 144),
+      beforeLength: previous.length,
+      afterLength: current.length,
+    };
+  }
+  return { field: 'length', beforeLength: String(before || '').length, afterLength: String(after || '').length };
+}
+
+function collectLeaves(root, { renderer, record }, programs = null, diagnostic = null) {
   const leaves = [];
   let valid = true;
   root.traverseVisible((leaf) => {
     if (!valid) return;
     if (leaf.isLine || leaf.isPoints || leaf.isSprite || leaf.isInstancedMesh || leaf.isSkinnedMesh || leaf.isBatchedMesh) {
+      noteTapDiagnostic(diagnostic, 'unsupported-leaf-type', { leaf: leaf.name || leaf.type });
       valid = false;
       return;
     }
@@ -50,20 +78,43 @@ function collectLeaves(root, { renderer, record }, programs = null) {
     if (!material || Array.isArray(material) || !geometryGpuResident(geometry)
         || detachedGeometryUploadPending(geometry, renderer) || materialTextureFault(material, renderer)
         || !record.primitives.some(primitive => primitive.geometry === geometry && primitive.material === material)) {
+      noteTapDiagnostic(diagnostic, 'package-leaf-invalid', {
+        leaf: leaf.name || leaf.type,
+        material: !material ? 'missing' : Array.isArray(material) ? 'array' : 'direct',
+        geometryGpuResident: geometryGpuResident(geometry),
+        detachedUploadPending: detachedGeometryUploadPending(geometry, renderer),
+        textureFault: materialTextureFault(material, renderer)?.reason ?? null,
+        packagePrimitive: record.primitives.some(primitive => primitive.geometry === geometry && primitive.material === material),
+      });
       valid = false;
       return;
     }
     const input = openingPreparedLeafKey(leaf);
-    if (!input) { valid = false; return; }
+    if (!input) {
+      noteTapDiagnostic(diagnostic, 'missing-prepared-input', { leaf: leaf.name || leaf.type });
+      valid = false;
+      return;
+    }
     const proof = programs?.leaves.get(leaf.uuid)?.get(null);
     if (programs && (proof?.geometry !== geometry || proof.material !== material
         || proof.input !== input || !programStillOwned(renderer, material, proof))) {
+      noteTapDiagnostic(diagnostic, 'remembered-leaf-mismatch', {
+        leaf: leaf.name || leaf.type,
+        geometrySame: proof?.geometry === geometry,
+        materialSame: proof?.material === material,
+        inputSame: proof?.input === input,
+        programOwned: !!proof && programStillOwned(renderer, material, proof),
+        inputDivergence: proof ? preparedInputDivergence(proof.input, input) : null,
+      });
       valid = false;
       return;
     }
     leaves.push({ leaf, uuid: leaf.uuid, geometry, material, input, program: proof?.program, handle: proof?.handle });
   });
-  if (!valid || leaves.length === 0) return null;
+  if (!valid || leaves.length === 0) {
+    if (valid && leaves.length === 0) noteTapDiagnostic(diagnostic, 'no-valid-leaves');
+    return null;
+  }
   if (!programs) return leaves;
   // Certify each draw before settling shared CPU mirrors. A geometry can belong to multiple leaves.
   for (const { geometry } of leaves) detachPackageGeometry(geometry, renderer);
@@ -129,17 +180,45 @@ export function rememberFoundryTapPreparation(root, owner, receipt) {
   return true;
 }
 
-export function foundryTapPreparationFor(root, owner) {
+export function foundryTapPreparationFor(root, owner, diagnostic = null) {
   const proof = proofsByRenderer.get(owner.renderer);
-  if (!proof || !sameScope(proof.scope, scopeFor(owner))) return null;
-  const leaves = collectLeaves(root, owner);
-  if (leaves?.length !== proof.leaves.length) return null;
+  if (!proof) {
+    noteTapDiagnostic(diagnostic, 'no-remembered-proof');
+    return null;
+  }
+  const scope = scopeFor(owner);
+  if (!sameScope(proof.scope, scope)) {
+    noteTapDiagnostic(diagnostic, 'scope-mismatch', {
+      targetSame: proof.scope.target === scope?.target,
+      glSame: proof.scope.gl === scope?.gl,
+      sceneSame: proof.scope.scene === scope?.scene,
+      recordSame: proof.scope.record === scope?.record,
+      settingsSame: proof.scope.settings === scope?.settings,
+    });
+    return null;
+  }
+  const leaves = collectLeaves(root, owner, null, diagnostic);
+  if (!leaves) return null;
+  if (leaves.length !== proof.leaves.length) {
+    noteTapDiagnostic(diagnostic, 'leaf-count-mismatch', { leaves: leaves.length, proofLeaves: proof.leaves.length });
+    return null;
+  }
   const programs = new Map();
   for (let i = 0; i < leaves.length; i++) {
     const leaf = leaves[i];
     const previous = proof.leaves[i];
     if (leaf.geometry !== previous.geometry || leaf.material !== previous.material || leaf.input !== previous.input
-        || !programStillOwned(owner.renderer, leaf.material, previous)) return null;
+        || !programStillOwned(owner.renderer, leaf.material, previous)) {
+      noteTapDiagnostic(diagnostic, 'proof-leaf-mismatch', {
+        leaf: leaf.leaf?.name || leaf.leaf?.type || leaf.uuid,
+        geometrySame: leaf.geometry === previous.geometry,
+        materialSame: leaf.material === previous.material,
+        inputSame: leaf.input === previous.input,
+        programOwned: programStillOwned(owner.renderer, leaf.material, previous),
+        inputDivergence: preparedInputDivergence(previous.input, leaf.input),
+      });
+      return null;
+    }
     programs.set(leaf.uuid, new Map([[null, previous]]));
   }
   return { target: proof.target, scene: proof.scope.scene, leaves: programs };
