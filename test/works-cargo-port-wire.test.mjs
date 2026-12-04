@@ -15,6 +15,7 @@ import {
 } from '../src/ui/asteroid/worksPartLoader.js';
 import {
   bindAuthoredCargoPort,
+  cargoPortLightProfile,
   settleAuthoredWorksArrival,
 } from '../src/ui/asteroid/asteroidRenderer3d.js';
 import { renderPackagePilotForAssetId } from '../src/render/renderPackageManifest.js';
@@ -184,4 +185,18 @@ test('Cargo port late arrival releases without mounting', async () => {
   assert.equal(settled, null, 'stale arrival must not install');
   assert.equal(installed, 0);
   assert.equal(released, 1, 'the stale group must be released, not leaked');
+});
+
+test('Cargo port berth light profile distinguishes active, standby, settling, and fault states', () => {
+  const staged = cargoPortLightProfile('staged', { hasCargo: true, hasPod: true });
+  const standby = cargoPortLightProfile('idle', { hasCargo: false, hasPod: false });
+  const noPower = cargoPortLightProfile('no-power', { hasCargo: true, hasPod: true });
+  const noNet = cargoPortLightProfile('no-network', { hasCargo: true, hasPod: true });
+  const settling = cargoPortLightProfile('idle', { settling: true });
+  assert.ok(staged.lightIntensity > standby.lightIntensity, 'active/staged berth is brighter than standby');
+  assert.ok(standby.lightIntensity > noPower.lightIntensity, 'standby berth is brighter than faulted');
+  assert.ok(noPower.lightIntensity > 0 && noNet.lightIntensity > 0, 'faulted berth remains legible in its pocket');
+  assert.notEqual(noNet.colorHex, staged.colorHex, 'disconnected port signals coral fault');
+  assert.ok(staged.floodLensIntensity > standby.floodLensIntensity && standby.floodLensIntensity > noPower.floodLensIntensity);
+  assert.ok(settling.lightIntensity >= staged.lightIntensity, 'placement settle flashes brightly');
 });

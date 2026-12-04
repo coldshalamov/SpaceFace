@@ -814,6 +814,29 @@ export function bindAuthoredCargoPort(group) {
   };
 }
 
+// Local berth work-light profile for the Works cargo port. Keeps the recessed one-cell launch bay
+// legible without raising global scene brightness, while preserving the Works fault/standby/active
+// light language.
+const CARGO_PORT_RUNNING_STATES = new Set(['running', 'limited', 'throttled', 'building', 'loading', 'unloading', 'staged']);
+const CARGO_PORT_CORAL_FAULTS = new Set(['no-geology', 'no-network']);
+const CARGO_PORT_FAULT_STATES = new Set(['no-power', 'starved', 'backlogged', 'no-network', 'no-geology', 'no-pods']);
+
+export function cargoPortLightProfile(state, { hasPod = false, hasCargo = false, settling = false } = {}) {
+  if (settling) {
+    return { colorHex: 0xa8e8c0, lightIntensity: 14.0, floodLensIntensity: 1.8 };
+  }
+  if (CARGO_PORT_CORAL_FAULTS.has(state)) {
+    return { colorHex: 0xff7052, lightIntensity: 3.2, floodLensIntensity: 0.2 };
+  }
+  if (CARGO_PORT_FAULT_STATES.has(state)) {
+    return { colorHex: 0xc28a52, lightIntensity: 2.6, floodLensIntensity: 0.14 };
+  }
+  if (CARGO_PORT_RUNNING_STATES.has(state) || hasCargo || hasPod) {
+    return { colorHex: 0xffd49e, lightIntensity: 13.5, floodLensIntensity: 1.55 };
+  }
+  return { colorHex: 0xffc380, lightIntensity: 8.5, floodLensIntensity: 0.85 };
+}
+
 // A stopped wheel keeps its last physical pose. Advance only from the frame delta while the tap
 // is actually producing, so resuming after an idle interval cannot jump the wheel to global time.
 export function advanceGasTapWheelPhase(phase, running, motionReduce, dt) {
@@ -4025,6 +4048,13 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     scene.add(l);
     machineLights.push(l);
   }
+  // Dedicated local berth floodlight for the site's Cargo Port (fixed in scene so shader light
+  // count never changes). Casts warm industrial work light down into the port's recessed one-cell
+  // pocket (below ROCK_FACE so surrounding rock pads stay untouched) without touching global gain.
+  const cargoPortLight = new THREE.PointLight(0xffd49e, 0, S * 3.4, 2);
+  cargoPortLight.castShadow = false;
+  cargoPortLight.position.set(0, 0, -900);
+  scene.add(cargoPortLight);
 
   // surface derrick (the umbilical winch) — built per session over the entry shaft
   let derrickBuilt = null;
@@ -5420,13 +5450,84 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     return rec;
   }
 
+  // Physically grounded berth hardware mounted beside the authored Cargo Port (sibling of
+  // rec.authoredGroup so the exact packaged GLB hierarchy stays untouched): one hooded status lamp
+  // on the upper-left flange shoulder (matching Works machine lamp language and Site-zoom legibility)
+  // plus two compact hooded berth floodlight sconces framing the loading throat to motivate the
+  // local berth PointLight.
+  function buildCargoPortBerthFixtures() {
+    const fixtures = new THREE.Group();
+    fixtures.name = 'worksCargoPortBerthFixtures';
+    const hoodMat = metalMat(0x1a1712, envMap);
+    hoodMat.roughness = 0.56;
+    hoodMat._own = true;
+
+    // Corner hooded status lamp on the upper-left apron shoulder (clear of cradle, pod, and crates).
+    const statusHood = new THREE.Mesh(new THREE.CylinderGeometry(S * 0.068, S * 0.082, S * 0.07, 8), hoodMat);
+    statusHood.rotation.x = Math.PI / 2;
+    statusHood.position.set(-0.76, 0.56, 0.48);
+    statusHood.castShadow = true;
+    statusHood.receiveShadow = true;
+    fixtures.add(statusHood);
+
+    const statusLampMat = new THREE.MeshStandardMaterial({
+      color: 0x2a2b2e,
+      emissive: 0x7cd9a2,
+      emissiveIntensity: 0.9,
+      roughness: 0.35,
+      metalness: 0.1,
+    });
+    statusLampMat._own = true;
+    const statusLamp = new THREE.Mesh(new THREE.SphereGeometry(S * 0.048, 10, 8), statusLampMat);
+    statusLamp.position.set(-0.76, 0.56, 0.53);
+    fixtures.add(statusLamp);
+
+    // Pair of compact hooded berth floodlight sconces flanking the cradle-to-apron throat.
+    const floodLensMat = new THREE.MeshStandardMaterial({
+      color: 0x5c4324,
+      emissive: 0xffd08c,
+      emissiveIntensity: 1.55,
+      roughness: 0.28,
+      metalness: 0.05,
+    });
+    floodLensMat._own = true;
+    for (const [fx, fy] of [[0.22, 0.56], [0.22, -0.62]]) {
+      const housing = new THREE.Mesh(new THREE.BoxGeometry(S * 0.09, S * 0.06, S * 0.06), hoodMat);
+      housing.position.set(fx, fy, 0.50);
+      housing.castShadow = true;
+      housing.receiveShadow = true;
+      fixtures.add(housing);
+      const lens = new THREE.Mesh(new THREE.BoxGeometry(S * 0.065, S * 0.032, S * 0.032), floodLensMat);
+      lens.position.set(fx, fy, 0.535);
+      fixtures.add(lens);
+    }
+
+    return { fixtures, statusLampMat, statusLamp, floodLensMat };
+  }
+
   function installAuthoredCargoPort(rec, group) {
     const authored = bindAuthoredCargoPort(group);
     authored.group.rotation.z = 0; // authored +X loading face
     authored.group.position.set(0, 0, 0);
     rec.group.add(authored.group);
+    const berth = buildCargoPortBerthFixtures();
+    rec.group.add(berth.fixtures);
     rec.authoredGroup = authored.group;
-    rec.dyn = authored.dyn;
+    rec.dyn = {
+      ...authored.dyn,
+      lamp: berth.statusLampMat,
+      lampAnchor: berth.statusLamp,
+      ownLight: true,
+      setLamp(hex, intensity) {
+        berth.statusLampMat.color.setHex(hex);
+        berth.statusLampMat.emissive.setHex(hex);
+        berth.statusLampMat.emissiveIntensity = intensity;
+      },
+      setFloodLenses(colorHex, intensity) {
+        berth.floodLensMat.emissive.setHex(colorHex);
+        berth.floodLensMat.emissiveIntensity = intensity;
+      },
+    };
     rec.pulses = authored.pulses;
     rec.crateStage = 0;
     rec.pending = false;
@@ -5668,6 +5769,11 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
         const running = RUNNING_STATES.has(state);
         rec.lightRunning = running;
         rec.lightState = state;
+        rec.lightSettling = settling;
+        if (rec.defId === 'sm_cargo_port') {
+          rec.portHasPod = !!(site.fleet && site.fleet.podsReady > 0);
+          rec.portHasCargo = storeTotal(site.exportBuffer) > 0;
+        }
         const spinAngle = motionReduce ? 0.8 : timeS * 1.1;
         if (rec.dyn.setSpin) rec.dyn.setSpin(spinAngle);
         else if (rec.dyn.orbit) rec.dyn.orbit.rotation.z = spinAngle;
@@ -5729,6 +5835,40 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
       if (!seenMachineIds.has(id)) removeMachine(id);
     }
     syncMachineLights(timeS);
+    syncCargoPortLight();
+  }
+
+  function syncCargoPortLight() {
+    let portRec = null;
+    for (const rec of machines.values()) {
+      if (rec.defId === 'sm_cargo_port' && rec.authoredGroup) {
+        portRec = rec;
+        break;
+      }
+    }
+    if (!portRec) {
+      cargoPortLight.intensity = 0;
+      cargoPortLight.position.set(0, 0, -900);
+      return;
+    }
+    const profile = cargoPortLightProfile(portRec.lightState || 'idle', {
+      hasPod: portRec.portHasPod === true,
+      hasCargo: portRec.portHasCargo === true,
+      settling: portRec.lightSettling === true,
+    });
+    // Seat the local floodlight well inside the carved pocket (below ROCK_FACE = S * 1.5) so it
+    // illuminates the cradle, berthed courier, crates, and inner pocket walls without spilling
+    // onto the surrounding rock face.
+    cargoPortLight.position.set(
+      worldX(portRec.col) + S * 0.08,
+      worldY(portRec.row) + S * 0.04,
+      S * 0.80,
+    );
+    cargoPortLight.color.setHex(profile.colorHex);
+    cargoPortLight.intensity = profile.lightIntensity;
+    if (portRec.dyn?.setFloodLenses) {
+      portRec.dyn.setFloodLenses(profile.colorHex, profile.floodLensIntensity);
+    }
   }
 
   // Claim the fixed light pool for the machines that most deserve a real lamp: a running furnace
@@ -5740,6 +5880,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     // Three lamps can never consume the fourth candidate of any rank. Keep insertion order
     // within each rank so machines of equal importance keep the original tie-break.
     for (const rec of machines.values()) {
+      if (rec.dyn.ownLight) continue;
       if (!(rec.dyn.furnaceAnchor || rec.dyn.lampAnchor)) continue;
       const st = rec.lightState || 'idle';
       let rank = 0;
@@ -9480,6 +9621,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     disposeGroup(rover);
     for (const l of machineLights) scene.remove(l);
     machineLights.length = 0;
+    scene.remove(cargoPortLight);
     disposed = true;
     for (const b of ROCK_BUCKETS) rockMats[b].dispose();
     key.shadow.map && key.shadow.map.dispose();

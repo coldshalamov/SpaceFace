@@ -46,6 +46,138 @@ def finish_reflector(obj, center, radius):
             tint.data[index].color = (reflectance, reflectance, reflectance, 1)
 
 
+def build_lod2_reflectors(ship, radius, depth=0.62, segments=30, rim_sides=4):
+    """Build controlled-topology LOD2 copper bowls + rolled rims inside the existing triangle budget.
+
+    Collapse decimation breaks the circular symmetry of the shallow paraboloids and creates angular
+    reflection bands on the brushed copper material. Matching Forge's solidified dish shell
+    (underside at cz + depth*t^2, front concave surface displaced by shell=radius*0.06 along the
+    analytical upward normal, bridged by the outer lip into the rolled rim torus at cz + depth)
+    keeps both bowls smooth and clear of the wing cradles in 1,080 triangles (under the 1,114-tri
+    decimated budget) while leaving the wing, canopy, iris, hatches, and release rig untouched.
+    """
+    from mathutils import Vector
+
+    verts = []
+    faces = []
+    loop_normals = []
+    face_centers = []
+    rings_t = (0.48, 0.68, 0.82, 1.0)
+    shell = radius * 0.06
+    tube = radius * 0.05
+
+    def add_tri(i0, i1, i2, n0, n1, n2, center):
+        faces.append((i0, i1, i2))
+        loop_normals.extend((n0, n1, n2))
+        face_centers.append(center)
+
+    for side in (-1, 1):
+        cx, cy, cz = -2.0, side * 7.0, 1.18
+        center = (cx, cy, cz)
+        # Front concave paraboloid matching Forge's solidified top surface (z_apex = cz + shell = 1.45).
+        apex = len(verts)
+        verts.append((cx, cy, cz + shell))
+        apex_n = (0.0, 0.0, 1.0)
+        ring_idx = []
+        ring_n = []
+        for t in rings_t:
+            rr = radius * t
+            zb = cz + depth * t * t
+            ids = []
+            ns = []
+            for k in range(segments):
+                a = 2.0 * math.pi * k / segments
+                ca, sa = math.cos(a), math.sin(a)
+                dx, dy = rr * ca, rr * sa
+                n = Vector((-2.0 * depth * dx / (radius * radius), -2.0 * depth * dy / (radius * radius), 1.0)).normalized()
+                ids.append(len(verts))
+                verts.append((cx + dx + shell * n.x, cy + dy + shell * n.y, zb + shell * n.z))
+                ns.append((n.x, n.y, n.z))
+            ring_idx.append(ids)
+            ring_n.append(ns)
+        for k in range(segments):
+            k2 = (k + 1) % segments
+            add_tri(apex, ring_idx[0][k], ring_idx[0][k2], apex_n, ring_n[0][k], ring_n[0][k2], center)
+        for r in range(len(rings_t) - 1):
+            for k in range(segments):
+                k2 = (k + 1) % segments
+                a, b, c, d = ring_idx[r][k], ring_idx[r + 1][k], ring_idx[r + 1][k2], ring_idx[r][k2]
+                na, nb, nc, nd = ring_n[r][k], ring_n[r + 1][k], ring_n[r + 1][k2], ring_n[r][k2]
+                add_tri(a, b, c, na, nb, nc, center)
+                add_tri(a, c, d, na, nc, nd, center)
+        # Solid underside cone + outer solidify lip bridging front rim to back rim inside the torus.
+        back_apex = len(verts)
+        verts.append((cx, cy, cz))
+        back_ring = []
+        lip_n = []
+        for k in range(segments):
+            a = 2.0 * math.pi * k / segments
+            ca, sa = math.cos(a), math.sin(a)
+            back_ring.append(len(verts))
+            verts.append((cx + radius * ca, cy + radius * sa, cz + depth))
+            ln = Vector((ca, sa, 2.0 * depth / radius)).normalized()
+            lip_n.append((ln.x, ln.y, ln.z))
+        back_n = (0.0, 0.0, -1.0)
+        outer_front = ring_idx[-1]
+        for k in range(segments):
+            k2 = (k + 1) % segments
+            add_tri(back_apex, back_ring[k2], back_ring[k], back_n, back_n, back_n, center)
+            add_tri(outer_front[k], back_ring[k], back_ring[k2], lip_n[k], lip_n[k], lip_n[k2], center)
+            add_tri(outer_front[k], back_ring[k2], outer_front[k2], lip_n[k], lip_n[k2], lip_n[k2], center)
+        # Rolled copper rim torus at z = cz + depth matching F.ring(..., radius, radius * 0.05).
+        rim_idx = []
+        rim_n = []
+        for i in range(segments):
+            a = 2.0 * math.pi * i / segments
+            ca, sa = math.cos(a), math.sin(a)
+            pts = []
+            ns = []
+            for j in range(rim_sides):
+                b = 2.0 * math.pi * j / rim_sides
+                cb, sb = math.cos(b), math.sin(b)
+                rr = radius + tube * cb
+                pts.append(len(verts))
+                verts.append((cx + rr * ca, cy + rr * sa, cz + depth + tube * sb))
+                ns.append((cb * ca, cb * sa, sb))
+            rim_idx.append(pts)
+            rim_n.append(ns)
+        for i in range(segments):
+            i2 = (i + 1) % segments
+            for j in range(rim_sides):
+                j2 = (j + 1) % rim_sides
+                p00, p10, p11, p01 = rim_idx[i][j], rim_idx[i2][j], rim_idx[i2][j2], rim_idx[i][j2]
+                n00, n10, n11, n01 = rim_n[i][j], rim_n[i2][j], rim_n[i2][j2], rim_n[i][j2]
+                add_tri(p00, p10, p11, n00, n10, n11, center)
+                add_tri(p00, p11, p01, n00, n11, n01, center)
+
+    mesh = F.bpy.data.meshes.new('LOD2_BrushedMetal_Source')
+    mesh.from_pydata(verts, [], faces)
+    mesh.materials.append(ship.mat('bare'))
+    mesh.polygons.foreach_set('use_smooth', [True] * len(mesh.polygons))
+    mesh.uv_layers.new(name='UVMap')
+    tint = mesh.color_attributes.new(name='TurnedCopper', type='FLOAT_COLOR', domain='CORNER')
+    u0, v0 = 256 / 1024, 1 - 72 / 1024
+    swatch_radius = 20 / 1024
+    uvs = mesh.uv_layers.active.data
+    for poly, center in zip(mesh.polygons, face_centers):
+        flip = 1 if poly.normal.z >= 0 else -1
+        for index in poly.loop_indices:
+            point = mesh.vertices[mesh.loops[index].vertex_index].co
+            x = (point.x - center[0]) / radius
+            y = (point.y - center[1]) / radius
+            uvs[index].uv = (u0 + swatch_radius * x, v0 + swatch_radius * y * flip)
+            radial = math.hypot(x, y)
+            turn = max(0.0, 1.0 - abs(radial - 0.68) / 0.14)
+            reflectance = 0.96 - 0.15 * turn
+            tint.data[index].color = (reflectance, reflectance, reflectance, 1.0)
+    mesh.normals_split_custom_set(loop_normals)
+    mesh.update()
+    obj = F.bpy.data.objects.new('LOD2_BrushedMetal_Source', mesh)
+    F.bpy.context.scene.collection.objects.link(obj)
+    obj.hide_set(True)
+    return obj
+
+
 def use_reflector_tint(material):
     tree = material.node_tree
     principled = next(node for node in tree.nodes if node.type == 'BSDF_PRINCIPLED')
@@ -176,6 +308,7 @@ def build_tender():
     for reflector, center in reflectors:
         finish_reflector(reflector, center, reflector_radius)
     use_reflector_tint(s.mat('bare'))
+    s.set_lod_mesh_override(2, 'LOD2_BrushedMetal', build_lod2_reflectors(s, reflector_radius))
     return s,{'core':[hull]},pivots,groups,['Four actual release mouths outside retained hull skin']
 
 

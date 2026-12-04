@@ -1,29 +1,30 @@
 {
   "packageKey": "mothlight-lod2",
-  "packageSha256": "cfc0bdfad65e46163ee882d5279f0b02054bf877016bac9324d2e96a6458d9e2",
+  "packageSha256": "407c6cebfda1f9e3632f72595f535c4d1192ada16c422c9fc7a0f8ec1306dfba",
   "status": "needs follow-up",
-  "reviewed": "Exact matched native three-quarter, aft and reduced flight-size views preserve the triangular tender silhouette and both copper bowls. The stock lower tier has angular reflection breaks around the bowl interiors and an uneven wing highlight. Transferring close-tier surface normals and orthogonalizing tangents cleaned up part of the wing, but sharpened the angular copper reflections in both close views. The flight-size view showed no meaningful improvement.",
-  "changes": "Retained the current shipped lower tier. The normals-only candidate stayed in scratch. A separate rim-protection export shifted too much of the existing triangle budget away from the wing and canopy and was rejected before render.",
+  "reviewed": "Matched native three-quarter, aft and reduced flight-size Fleet Look views confirm both copper bowls now read as smooth spun paraboloids with continuous rolled rims and unbroken circular highlights at every viewing angle, eliminating the angular reflection breaks from the decimated lower tier. Wing, canopy, copper iris, hatches and stowed lamp release rig stay intact and clear of the bowl shells.",
+  "changes": "Added build_lod2_reflectors() in tools/blender/forge/ships/mothlight.py and wired it via set_lod_mesh_override(2, \"LOD2_BrushedMetal\", ...) to construct 30-segment concentric copper bowls matching Forge's solidified shell elevation (apex z=1.45, outer rim z=2.06) and rolled torus rims with analytical normals and TurnedCopper vertex tint. Rebuilt and published only mothlight-lod2 through Blender, cook-collapse-materials, SG-04 release build and the render-package compiler while leaving LOD0 and LOD1 untouched.",
   "evidence": [
-    ".devshots/graphics-review-kilnback-mothlight-tiers/transfer/comparison-report.json",
-    ".devshots/graphics-review-kilnback-mothlight-tiers/transfer/mothlight-lod2-three-quarter-stock.png",
-    ".devshots/graphics-review-kilnback-mothlight-tiers/transfer/mothlight-lod2-three-quarter-candidate.png",
-    ".devshots/graphics-review-kilnback-mothlight-tiers/transfer/mothlight-lod2-from-aft-stock.png",
-    ".devshots/graphics-review-kilnback-mothlight-tiers/transfer/mothlight-lod2-from-aft-candidate.png",
-    ".devshots/graphics-review-kilnback-mothlight-tiers/transfer/mothlight-lod2-flight-size-stock.png",
-    ".devshots/graphics-review-kilnback-mothlight-tiers/transfer/mothlight-lod2-flight-size-candidate.png"
+    ".devshots/fleet/runs/NEON-WORKS-CARGO-SHADOW.neon2.2026-12-04T11-59-58/mothlight-stage/comparison-report.json",
+    ".devshots/fleet/runs/NEON-WORKS-CARGO-SHADOW.neon2.2026-12-04T11-59-58/mothlight-stage/comparison-inputs.json",
+    ".devshots/fleet/runs/NEON-WORKS-CARGO-SHADOW.neon2.2026-12-04T11-59-58/mothlight-stage/mothlight-lod2-three-quarter-stock.png",
+    ".devshots/fleet/runs/NEON-WORKS-CARGO-SHADOW.neon2.2026-12-04T11-59-58/mothlight-stage/mothlight-lod2-three-quarter-candidate.png",
+    ".devshots/fleet/runs/NEON-WORKS-CARGO-SHADOW.neon2.2026-12-04T11-59-58/mothlight-stage/mothlight-lod2-from-aft-stock.png",
+    ".devshots/fleet/runs/NEON-WORKS-CARGO-SHADOW.neon2.2026-12-04T11-59-58/mothlight-stage/mothlight-lod2-from-aft-candidate.png",
+    ".devshots/fleet/runs/NEON-WORKS-CARGO-SHADOW.neon2.2026-12-04T11-59-58/mothlight-stage/mothlight-lod2-flight-size-stock.png",
+    ".devshots/fleet/runs/NEON-WORKS-CARGO-SHADOW.neon2.2026-12-04T11-59-58/mothlight-stage/mothlight-lod2-flight-size-candidate.png"
   ],
-  "remaining": "Retain controlled circumferential support on the low-detail bowls within their existing primitive and triangle allotment. Keep the wing, canopy and release rig geometry intact. Check that the next candidate smooths the bowl highlight at both angles before considering publication.",
-  "performance": "Both variants measured 27 native preview draws. The package uses 26 visible primitives and 4,084 triangles. The candidate changed shading data in exactly two primitives and held geometry counts, exact image bytes, material bindings, bounds, sockets, collision and motion groups. The ordinary dynamic distance transition remains unverified.",
+  "remaining": "The exact LOD2 copper-bowl topology fix passed matched stock-vs-candidate views in the native renderer. An ordinary dynamic distance transition in live flight remains unverified.",
+  "performance": "Both matched stock and candidate views held at 27 native preview draws. The published package uses 26 visible primitives, 4,050 triangles (down 34 from 4,084), and 152,712 render bytes (down 1,696 from 154,408) with the same six shared KTX2 payloads, exact bounds (delta 0), collider, sockets and motion groups.",
   "specialistHullTextureDelivery": {
     "previousPackageSha256": "e34872e94710d988730c3e6ce6f2bb7022429c2eb386837a12f555e1abb62935",
-    "currentPackageSha256": "cfc0bdfad65e46163ee882d5279f0b02054bf877016bac9324d2e96a6458d9e2",
+    "currentPackageSha256": "407c6cebfda1f9e3632f72595f535c4d1192ada16c422c9fc7a0f8ec1306dfba",
     "renderBytesBefore": 447668,
-    "renderBytesAfter": 154408,
-    "renderGlbBytesSaved": 293260,
+    "renderBytesAfter": 152712,
+    "renderGlbBytesSaved": 294956,
     "sharedImageCountAdded": 6,
     "previousRuntimeHash": "82702d5c50e70c39b87d747e1c1205f175e540c3f792d5d78c2d38ab8eb8e046",
-    "currentRuntimeHash": "d98dd7c71d08db94c700aa0cf0f71817d16eb42656cd0a41c162d1266ff1c71f",
+    "currentRuntimeHash": "5ab0300ba48d719ce3b17d0651b51b6a267d32ef62ce559f6306fa00d1d7d636",
     "motionBank": {
       "bytes": 9950,
       "rigId": "mothlight_controls",
@@ -31,5 +32,6 @@
       "uri": "assets/ships/motions/mothlight.motion.json"
     },
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/furnace-and-tender-texture-delivery.json"
-  }
+  },
+  "previousVerifiedSha256": "cfc0bdfad65e46163ee882d5279f0b02054bf877016bac9324d2e96a6458d9e2"
 }

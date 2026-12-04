@@ -46,8 +46,8 @@
     "metadataUrl": "assets/ships/release/render-packages/mothlight-lod2/render-package.json",
     "outputDir": "assets/ships/release/render-packages/mothlight-lod2",
     "releaseAssetId": "wholeship_mothlight_lod2",
-    "releaseBytes": 438280,
-    "releaseSha256": "039c1a45ff319d06ab4597d0cd80ca66cddf02cea80ada2d5f159aca6f6e2164",
+    "releaseBytes": 436528,
+    "releaseSha256": "8f71657a038569552910cfece4f28afaf057688666f64c5c2958655a4a6b6584",
     "runtimeAssetId": "SF_SHIP_MOTHLIGHT_TENDER",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -68,11 +68,11 @@
     "ktx2Textures": 6,
     "meshoptBufferViews": 114,
     "release": "assets/ships/release/parts/wholeships/mothlight_lod2.glb",
-    "releaseBytes": 438280,
-    "releaseSha256": "039c1a45ff319d06ab4597d0cd80ca66cddf02cea80ada2d5f159aca6f6e2164",
+    "releaseBytes": 436528,
+    "releaseSha256": "8f71657a038569552910cfece4f28afaf057688666f64c5c2958655a4a6b6584",
     "source": "assets/ships/parts/wholeships/mothlight_lod2.glb",
-    "sourceBytes": 556116,
-    "sourceSha256": "7e18c4537a203022e61be98451b61528730586c11e67d261dcf85415e97066ab",
+    "sourceBytes": 554528,
+    "sourceSha256": "b9afb962fae07c5951e4ca4a4219e65ca7f36b8526ec89b80013746d264489d8",
     "textures": 6
   },
   "runtime": {
@@ -911,8 +911,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 438280,
-    "sha256": "039c1a45ff319d06ab4597d0cd80ca66cddf02cea80ada2d5f159aca6f6e2164",
+    "bytes": 436528,
+    "sha256": "8f71657a038569552910cfece4f28afaf057688666f64c5c2958655a4a6b6584",
     "uri": "assets/ships/release/parts/wholeships/mothlight_lod2.glb"
   }
 }

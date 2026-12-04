@@ -131,9 +131,11 @@ Charon encounter selects the base packages.
 Kilnback's red furnace collar now carries across both reduced detail tiers. The
 matched close and overhead views held at 42 draws per tier, with the same triangles
 and six texture payloads. Its Forge recipe retains the stripe through simplification
-inside the existing geometry budgets. Mothlight's normals-only trial made its reduced
-copper bowls look more angular, so the current finish stays while the bowl topology
-remains open. The equipment batch also identifies the large Gatling and Wedge textures.
+inside the existing geometry budgets. Mothlight LOD2 now builds controlled 30-segment concentric
+copper bowls and rolled rims through a LOD2 mesh override inside its existing primitive and
+triangle budget (4,050 tris, down 34; 152,712 bytes, down 1,696; 27 draws), smoothing the bowl
+highlights at three-quarter, aft and flight-size views while leaving wing, canopy and release rig
+intact. The equipment batch also identifies the large Gatling and Wedge textures.
 [Kilnback LOD1](events/kilnback-lod1.json) · [Kilnback LOD2](events/kilnback-lod2.json) ·
 [Mothlight LOD2](events/mothlight-lod2.json).
 
@@ -825,7 +827,9 @@ with two lamps following the exact Core and moving Extractor.
   material remains in the same atlas and the matched Work and Site views stay at nine draws.
   The render package is 1,304 bytes smaller. Broad bands from the crown UV layout remain.
   At producing Sour Ferry, the cradle now faces the cutaway camera with its berth and load
-  still in view at both registers. The installed port remains dark in the one-cell pocket.
+  still in view at both registers. A dedicated local berth light (recessed below the rock-face
+  plane) and hooded berth fixtures now light the one-cell pocket cleanly (Work port-cell mean
+  luminance 68.57 to 102.02) without brightening surrounding rock or taking a machine-light slot.
 - The [Rig Workshop kit](systems/rig-workshop-kit.json) uses six individually reviewed reused
   models. The welding drone case now has beveled edges and a steel eye surround. Its model uses
   332 triangles, down from 352, with the same two texture payloads and seven isolated draws.

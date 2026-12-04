@@ -2168,12 +2168,12 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.mothlight-lod2",
-    "expectedContentHash": "e98a74f5e7488377a08c236ff215a5e2580fbf61d3bc3795349c63e5f8243224",
+    "expectedContentHash": "9572112ddbe5460118ebf2ec97a7492eec374f90d535dc47096b3caf64af607b",
     "key": "mothlight-lod2",
     "metadataUrl": "assets/ships/release/render-packages/mothlight-lod2/render-package.json",
     "runtimeAssetId": "SF_SHIP_MOTHLIGHT_TENDER",
     "slot": "hull",
-    "sourceSha256": "039c1a45ff319d06ab4597d0cd80ca66cddf02cea80ada2d5f159aca6f6e2164",
+    "sourceSha256": "8f71657a038569552910cfece4f28afaf057688666f64c5c2958655a4a6b6584",
     "sourceUrl": "assets/ships/release/parts/wholeships/mothlight_lod2.glb"
   },
   {
