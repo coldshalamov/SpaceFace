@@ -305,7 +305,7 @@ const snapshotBase = page => boundedBrowserRead(() => page.evaluate(() => {
     simLaneEvents: Array.isArray(window.__SF_LANE_APPLIED)
       ? window.__SF_LANE_APPLIED.slice(-96).filter(type => typeof type === 'string').map(type => type.slice(0, 200)) : null,
     drawErrors: globalThis.__SF_MOBILE_DRAW_ERRORS__?.snapshot?.() || null,
-    runtime: render || frame ? {
+    runtime: render || frame || graphics ? {
       gpu: render?.gpu,
       parallelCompile: render ? !!render.renderer?.extensions?.get('KHR_parallel_shader_compile') : undefined,
       debugStateAvailable: !!render,

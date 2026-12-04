@@ -98,6 +98,30 @@ test('advancing Continue still requires flight UI, cleared loading, and playable
   assert.equal(newGame.now, 300000);
 });
 
+test('production diagnostics post reaches the flight wait without a development witness', async () => {
+  const start = source.indexOf('const snapshotBase = ');
+  const end = source.indexOf('\nconst snapshot = ', start);
+  const helper = source.slice(start, end);
+  const scope = {
+    boundedBrowserRead: read => read(),
+    window: { SF: null, __SF_WITNESS__: null,
+      __THREE_GAME_DIAGNOSTICS__: { getReport: () => ({ post: { firstPlayableFrameAt: 456 } }) },
+      __SF_STARTUP__: null, __SF_MOBILE_STARTUP_OBSERVER__: null, __SF_MOBILE_DRAW_ERRORS__: null },
+    document: { documentElement: { dataset: {} }, querySelector: () => null,
+      querySelectorAll: () => [], getElementById: () => null },
+    matchMedia: () => ({ matches: false }),
+    navigator: { maxTouchPoints: 1, userAgentData: { mobile: true }, userAgent: 'iPhone',
+      platform: 'iPhone', hardwareConcurrency: 4 },
+    innerWidth: 750, innerHeight: 340, devicePixelRatio: 3,
+    page: { evaluate: async callback => callback() },
+  };
+  const run = runInNewContext(`${helper}\nsnapshotBase`, scope);
+  const result = await run(scope.page);
+  assert.equal(result.runtime.frame, undefined);
+  assert.equal(result.runtime.post.firstPlayableFrameAt, 456);
+  assert.equal(result.runtime.debugStateAvailable, false);
+});
+
 test('a new post-click save rejection fails promptly with the existing hidden feedback', async () => {
   const baseline = ['save:store-synced'];
   const click = { action: 'continue', isTrusted: true, disabled: false, ariaDisabled: null,
