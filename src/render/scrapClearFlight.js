@@ -5,6 +5,13 @@
 // over 0.45 s, staggered across 0.25 s. Each arrival plays the shipped pickup chime pitched up
 // one step per arrival, capped at 12 sounds per sweep.
 //
+// The between-round cleanup payment is different: survivalRewards sweeps those chips on the
+// cleanup->draft transition itself, when the draft screen holds the world clock at 0. That sweep
+// can never fly. The first held step lands every paid ghost on the hull, draws that arrival for
+// the frame it lands on, plays the ordinary arrival ladder, and retires it - a receipt at the
+// actual transition, not a ghost frozen on the floor and not an effect running behind the held
+// fight. Ordinary sweeps keep the world-clock flight and still freeze under pause / Photo mode.
+//
 // Pure & clock-parameterized (`step(dt, ...)` takes the WorldFrame delta from renderer.js).
 // Never mutates simulation state, entities, or wallets.
 
@@ -23,6 +30,9 @@ export const SCRAP_ARRIVAL_RATES = Object.freeze([
 const RECENT_DETACH_WINDOW_S = 0.20;
 const RECENT_COLLECT_WINDOW_S = 0.60;
 const LATE_SWEEP_WINDOW_S = 0.15;
+// The normal flight ends compressed into the scoop (1 - 0.72). A transition arrival lands on the
+// same pose so the held-frame receipt reads as the chip being swallowed, not a pop-in.
+const SCRAP_SCOOP_SCALE = 0.28;
 
 export function scrapArrivalRateForStep(index) {
   const i = Number.isFinite(index) ? Math.max(0, Math.trunc(index)) : 0;
@@ -52,6 +62,43 @@ export function createScrapClearFlight() {
   let lastSweepKey = null;
   let sweepAgeS = Infinity;
   let soundsPlayed = 0;
+  let settleAtHold = false; // this sweep was paid by the cleanup->draft transition
+  let holdSettled = false;  // its arrival already landed on a held (draft / refit / victory) frame
+
+  function dropSettledGhosts() {
+    let write = 0;
+    for (let i = 0; i < ghosts.length; i++) {
+      if (ghosts[i].settled) continue;
+      ghosts[write++] = ghosts[i];
+    }
+    ghosts.length = write;
+  }
+
+  function emitArrivalCue(bus, px, pz) {
+    if (soundsPlayed >= SCRAP_FLIGHT_SOUND_CAP || !bus || typeof bus.emit !== 'function') return;
+    bus.emit('audio:cue', {
+      id: SCRAP_ARRIVAL_CUE_ID,
+      position: { x: px, z: pz },
+      gain: 0.45,
+      rate: scrapArrivalRateForStep(soundsPlayed),
+    });
+    soundsPlayed += 1;
+  }
+
+  function settleGhostsAtHull(px, py, pz, bus) {
+    for (let i = 0; i < ghosts.length; i++) {
+      const g = ghosts[i];
+      g.elapsedS = g.delayS + g.durationS;
+      g.progress = 1;
+      g.x = px;
+      g.y = py;
+      g.z = pz;
+      g.scale = g.baseScale * SCRAP_SCOOP_SCALE;
+      g.settled = true;
+      if (g.entityId != null) claimedIds.delete(chipLifeKey(g.entityId, g.occupantGeneration));
+      emitArrivalCue(bus, px, pz);
+    }
+  }
 
   function pruneTimers(dt) {
     if (!(dt > 0)) return;
@@ -90,6 +137,7 @@ export function createScrapClearFlight() {
       durationS: SCRAP_FLIGHT_DURATION_S,
       elapsedS: 0,
       progress: 0,
+      settled: false,
     };
   }
 
@@ -148,6 +196,9 @@ export function createScrapClearFlight() {
       lastSweepKey = sweepKey;
       sweepAgeS = 0;
       soundsPlayed = 0;
+      settleAtHold = paidReason === 'cleanup';
+      holdSettled = false;
+      dropSettledGhosts();
 
       const byId = new Map();
       if (Array.isArray(liveChips)) {
@@ -202,11 +253,34 @@ export function createScrapClearFlight() {
     step(dt, playerWorldPos, bus = null, reducedMotion = false) {
       const stepDt = Number.isFinite(dt) && dt > 0 ? dt : 0;
       pruneTimers(stepDt);
-      if (ghosts.length === 0) return 0;
+      // A transition arrival is drawn for exactly the frame it lands on, then retired.
+      dropSettledGhosts();
+      if (ghosts.length === 0) {
+        if (settleAtHold && stepDt > 0
+            && (holdSettled || sweepAgeS > SCRAP_FLIGHT_DURATION_S + SCRAP_FLIGHT_STAGGER_S)) {
+          settleAtHold = false;
+          holdSettled = false;
+        }
+        return 0;
+      }
 
       const px = finiteOr(playerWorldPos && playerWorldPos.x, 0);
       const py = finiteOr(playerWorldPos && playerWorldPos.y, 0);
       const pz = finiteOr(playerWorldPos && playerWorldPos.z, 0);
+
+      // The cleanup sweep is paid by the cleanup->draft transition itself, so the draft's hold
+      // is its first moment. Land it on the hull now: one drawn arrival, the ordinary cue, then
+      // no world effect runs while the fight is held.
+      if (settleAtHold && stepDt === 0) {
+        settleGhostsAtHull(px, py, pz, bus);
+        holdSettled = true;
+        return ghosts.length;
+      }
+      if (settleAtHold && holdSettled && stepDt > 0) {
+        // The held phase released; a late ghost is no longer part of that transition.
+        settleAtHold = false;
+        holdSettled = false;
+      }
 
       let write = 0;
       for (let i = 0; i < ghosts.length; i++) {
@@ -227,15 +301,7 @@ export function createScrapClearFlight() {
         g.progress = u;
         if (u >= 1) {
           if (g.entityId != null) claimedIds.delete(chipLifeKey(g.entityId, g.occupantGeneration));
-          if (soundsPlayed < SCRAP_FLIGHT_SOUND_CAP && bus && typeof bus.emit === 'function') {
-            bus.emit('audio:cue', {
-              id: SCRAP_ARRIVAL_CUE_ID,
-              position: { x: px, z: pz },
-              gain: 0.45,
-              rate: scrapArrivalRateForStep(soundsPlayed),
-            });
-            soundsPlayed += 1;
-          }
+          emitArrivalCue(bus, px, pz);
           continue;
         }
 
@@ -276,6 +342,8 @@ export function createScrapClearFlight() {
       lastSweepKey = null;
       sweepAgeS = Infinity;
       soundsPlayed = 0;
+      settleAtHold = false;
+      holdSettled = false;
     },
   };
 }
