@@ -429,16 +429,10 @@ test('the live damage queue applies the kick and hold, adds no shake, and never 
     pos: { x: 400, z: 0 },
   });
 
-  assert.equal(kicks.length, 1, 'one directed kick for one heavy player shot');
-  assert.ok(kicks[0].magnitude > 0 && kicks[0].magnitude <= WEAPON_KICK_WU_MAX,
-    `live kick bounded: ${kicks[0].magnitude}`);
-  assert.ok(Math.abs(kicks[0].dirX - 1) < 1e-6 && Math.abs(kicks[0].dirZ) < 1e-6,
-    'the kick follows the shot travel direction');
-  assert.ok(holds.length >= 1, 'the camera hold rides the same beat');
-  for (const seconds of holds) {
-    assert.ok(seconds > 0 && seconds <= HS_CAMERA_HOLD_MAX,
-      `every live hold respects the contact ceiling: ${seconds}`);
-  }
+  // CX-019 hard law (f1bded6a670, 2026-12-03): weapon hits read on the struck body, never by
+  // kicking or holding the camera, so a heavy player shot queues no kick and no hold.
+  assert.equal(kicks.length, 0, 'zero camera kick on a heavy player shot (CX-019)');
+  assert.equal(holds.length, 0, 'zero camera hold on a heavy player shot (CX-019)');
   assert.equal(state.timeScale, 1, 'no simulation pause');
   // The live receipt is the proof: the old kinetic-crunch / shield-break / armor beats must not
   // also punch the camera behind the player's own shot.
