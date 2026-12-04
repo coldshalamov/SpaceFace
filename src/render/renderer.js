@@ -750,6 +750,7 @@ import {
   measureLivePackageCpuPayloads,
   noteOrientationDetachedHold,
   packageGeometryUploadDiagnostics,
+  presentedDetachDrawsArmed,
   queuePresentedDetachRehydrate,
   rehydrateDetachedGeometries,
   rehydrateDetachedTextures,
@@ -15343,6 +15344,11 @@ export const render = {
         const payloadsStarted = recookNow();
         let payloadsOutcome = 'resolved';
         try {
+          if (!presentedDetachDrawsArmed(renderer)) {
+            recordOpeningCookStep(state.render, 'live.sessionRecookPayloadCensus', payloadsStarted, 'skipped', {
+              reason: 'no-detached-uploads',
+            });
+          } else {
           const censusStarted = recookNow();
           const payloads = collectStartupAdmissionResourcesSteps(this.scene);
           let resources;
@@ -15393,6 +15399,7 @@ export const render = {
                 errors: receipt?.errors?.length ?? 0,
               });
             }
+          }
           }
         } catch (error) {
           payloadsOutcome = 'error';
