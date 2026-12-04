@@ -329,6 +329,7 @@ export const swarmSupply = {
       // (DEMO-SWARM-UX-2: 'Repair cell — hull 100%' read as a no-op).
       text: `Repair cell — +${Math.max(1, Math.round(healed - before))} hull`,
       kind: 'good',
+      channel: 'combat',
       ttl: 2.2,
     });
   },

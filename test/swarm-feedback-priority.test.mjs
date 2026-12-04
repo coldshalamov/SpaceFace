@@ -90,8 +90,12 @@ test('Swarm presenters separate the combat chain from world receipts and danger 
     await page.addStyleTag({ url: `${server.baseUrl}/styles/hud-flight.generated.css` });
     const outcome = await page.evaluate(async () => {
       const { bus, state } = window.sfRecoveryFixture;
-      Object.assign(state, { simTime: 100, playerId: 1, run: { kind: 'survival', phase: 'active', ruleset: 'swarm' } });
+      const { createRunState } = await import('/src/core/runState.js');
+      Object.assign(state, { simTime: 100, tick: 670, playerId: 1,
+        run: { ...createRunState({ kind: 'survival', ruleset: 'swarm', seed: 4242 }), phase: 'active', wave: 1 } });
       state.ui.screenStack = [];
+      document.body.dataset.gameMode = state.mode;
+      document.body.dataset.sfHudJob = 'fight';
       document.body.classList.add('sf-swarm-flight');
       const root = document.getElementById('ui-root');
       root.insertAdjacentHTML('beforeend', '<div id="hud"><div id="toasts"></div></div><div id="alerts"></div>');
@@ -112,18 +116,28 @@ test('Swarm presenters separate the combat chain from world receipts and danger 
         { position: 'fixed', left: '50%', top: '55px', width: '320px', transform: 'none' });
       bus.emit('swarm:chain', { chain: 25, best: 25, at: 100 });
       bus.emit('swarm:announce', { kind: 'collateral', text: 'COLLATERAL' });
-      bus.emit('comms:log', { from: 'Starboard Stabilizer Break', kind: 'cargo', text: 'Starboard Stabilizer Break — bounty after the spill.' });
+      bus.emit('toast', { text: 'You rammed the Wasp', kind: 'kill', channel: 'combat', ttl: 4 });
+      bus.emit('comms:log', { from: 'Local traffic', kind: 'cargo', custodyId: 'raid-1', text: 'Rook took 2 ore. Last seen headed west.' });
       bus.emit('toast', { text: 'Yardmaster, Belt Outpost: Cold chain broken — Provisions spoiling.',
         kind: 'warn', channel: 'chatter', ttl: 6 });
-      bus.emit('toast', { text: 'Repair cell collected', kind: 'info', ttl: 6 });
-      bus.emit('voice:say', { channel: 'bark', kind: 'cargoSpill', text: 'Salvage Wreck posted a bounty. That cargo had a name.', ttl: 6, id: 'bounty' });
+      const { swarmSupply, SWARM_REPAIR_KIND } = await import('/src/systems/swarmSupply.js');
+      const pilot = { id: state.playerId, hull: 50, hullMax: 100 };
+      const cell = { id: 2, type: 'pickup', data: { kind: SWARM_REPAIR_KIND } };
+      state.entities = new Map([[pilot.id, pilot], [cell.id, cell]]);
+      const supply = Object.create(swarmSupply);
+      supply.init({ state, bus, helpers });
+      bus.emit('entity:spawned', { entity: cell });
+      bus.emit('pickup:collected', { pickupId: cell.id, collectorId: pilot.id });
+      supply.destroy();
+      bus.emit('voice:say', { channel: 'alert', kind: 'info', text: 'REPAIR AVAILABLE', ttl: 6, id: 'repair' });
       voiceArbiter.update(0, state);
       swarmJuiceHud.update(0, state);
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const rect = selector => { const r = document.querySelector(selector).getBoundingClientRect();
         return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
       const before = { hero: rect('.sf-sj__hero'), calls: rect('.sf-sj__calls'),
-        toasts: rect('#toasts'), alert: rect('.sf-alert--floor'), text: document.getElementById('toasts').innerText };
+        toasts: rect('#toasts'), alert: rect('.sf-alert--floor'), text: document.getElementById('toasts').innerText,
+        voice: document.querySelector('.sf-alert--floor').innerText };
       bus.emit('voice:say', { channel: 'alert', kind: 'danger', priority: 110, text: 'TAKING FIRE', ttl: 3, id: 'danger' });
       voiceArbiter.update(0, state);
       const danger = document.querySelector('.sf-alert--floor').innerText;
@@ -133,26 +147,30 @@ test('Swarm presenters separate the combat chain from world receipts and danger 
       toasts.tick();
       await new Promise(resolve => requestAnimationFrame(resolve));
       const next = document.querySelector(activeToast);
-      const nextToast = next.innerText;
-      const nextToastRect = rect(activeToast);
-      next.click();
-      return { before, danger, dangerRect, nextToast, nextToastRect };
+      const nextToast = next?.innerText;
+      const nextToastRect = next ? rect(activeToast) : null;
+      next?.click();
+      return { before, danger, dangerRect, nextToast, nextToastRect, restored: pilot.hull - 50 };
     });
     if (process.env.SWARM_FEEDBACK_SCREENSHOT) await page.screenshot({ path: process.env.SWARM_FEEDBACK_SCREENSHOT });
     const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-    assert.match(outcome.before.text, /Starboard Stabilizer Break/);
-    assert.doesNotMatch(outcome.before.text, /Cold chain broken|Repair cell collected/, 'only one receipt is visible');
-    assert.match(outcome.nextToast, /Repair cell collected/, 'the repair receipt follows the dismissed card');
-    assert.doesNotMatch(outcome.nextToast, /Cold chain broken/, 'the arena does not show Adventure chatter');
+    assert.match(outcome.before.text, /You rammed the Wasp/);
+    assert.doesNotMatch(outcome.before.text, /Cold chain broken|Rook took|Repair cell/, 'only the kill receipt is visible');
+    assert.ok(outcome.restored > 0, 'a real supply pickup healed the pilot');
+    assert.match(outcome.nextToast ?? '', new RegExp('Repair cell.*\\+' + outcome.restored + ' hull'),
+      'the repair receipt follows the dismissed kill while the HUD is still in combat');
+    assert.doesNotMatch(outcome.nextToast, /Cold chain broken|Rook took/, 'Adventure chatter stays off the flight glass');
     assert.equal(overlaps(outcome.before.hero, outcome.before.toasts), false, 'world receipts clear the chain');
     assert.equal(overlaps(outcome.before.calls, outcome.before.toasts), false, 'world receipts clear the announcer');
     assert.equal(overlaps(outcome.before.calls, outcome.nextToastRect), false, 'the promoted receipt clears the announcer');
+    assert.match(outcome.before.voice, /REPAIR AVAILABLE/);
     assert.equal(overlaps(outcome.before.hero, outcome.before.alert), false, 'voice clears the chain');
     assert.equal(overlaps(outcome.before.toasts, outcome.before.alert), false, 'voice clears the receipts');
     assert.match(outcome.danger, /TAKING FIRE/);
     assert.equal(overlaps(outcome.before.hero, outcome.dangerRect), false, 'danger remains readable beside the chain');
     const relevant = await page.evaluate(() => {
       const { bus } = window.sfRecoveryFixture;
+      document.body.dataset.sfHudJob = 'cruise';
       bus.emit('toast', { text: 'Recovery available', kind: 'info', action: { id: 'recover', label: 'Open' } });
       bus.emit('toast', { text: 'Yardmaster, Belt Outpost: Cold chain broken — Provisions spoiling.', kind: 'warn' });
       bus.emit('toast', { text: 'Your freighter was lost', kind: 'error' });
