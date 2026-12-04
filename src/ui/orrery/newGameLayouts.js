@@ -596,6 +596,11 @@ ${NG_PHONE} .orr-turntable > .orr-turntable__row > li { flex:1 1 auto !important
 ${NG_PHONE} .orr-turntable > .orr-turntable__row > li .k-word {
   font-size:clamp(14px, 4.2vw, 17px) !important; letter-spacing:.08em !important; white-space:nowrap !important; }
 ${NG_PHONE} .orr-turntable > .orr-turntable__row > li .k-word-sub { letter-spacing:.14em !important; }
+@media (orientation:landscape) and (max-height:520px) {
+  ${NG_PHONE} .orr-turntable.orr-yard { grid-column:3 !important; }
+  ${NG_PHONE} .orr-turntable > .orr-turntable__row > li { flex:0 0 auto !important; min-width:0 !important; width:100% !important; }
+  ${NG_PHONE} .orr-turntable > .orr-turntable__row > li .k-word { font-size:14px !important; letter-spacing:.08em !important; }
+}
 /* short phone (≤380 × ≤600, e.g. 320×568): FIRST FLIGHT (Teach me / I've flown) sat on the
    sticky BACK/LAUNCH band. Add body foot-pad so the last verbs clear the foot, and tighten the
    foot pad so more of the form stays on first paint. */

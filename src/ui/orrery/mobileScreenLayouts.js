@@ -59,6 +59,35 @@ export const MOBILE_SCREEN_CSS = `
   ${P}.orr-pause--phone .dp-frame__body { max-height:none !important; }
   ${P}.orr-pause--phone .k-words--row { gap:8px 18px !important; }
 
+  /* Short landscape phone: use the width. The pause brief reads beside the verb banks, and the
+     bank rows stay compact enough that Resume plus the whole menu is inside the first 390px. */
+  @media (orientation:landscape) and (max-height:520px) {
+    ${P}.orr-pause--phone { gap:6px !important; overflow-y:auto !important; padding-top:10px !important; padding-bottom:8px !important; }
+    ${P}.orr-pause--phone .dp-title__name { font-size:34px !important; line-height:.95 !important; margin-bottom:0 !important; }
+    ${P}.orr-pause--phone > .dp-frame__body { flex:1 1 auto !important; min-height:0 !important; overflow:visible !important; }
+    ${P}.orr-pause--phone > .dp-frame__body > .dp-frame__col { display:grid !important;
+      grid-template-columns:minmax(220px,.82fr) minmax(0,1.18fr) !important; column-gap:22px !important;
+      height:100% !important; min-height:0 !important; overflow:visible !important; }
+    ${P}.orr-pause--phone .sf-pause-brief { grid-column:1; margin:0 !important; padding:0 !important; }
+    ${P}.orr-pause--phone .sf-pause-brief .sf-slot-name { font-size:16px !important; line-height:1.1 !important; }
+    ${P}.orr-pause--phone .sf-pause-brief .dp-copy { font-size:12px !important; line-height:1.2 !important; margin-top:2px !important; }
+    ${P}.orr-pause--phone .sf-pause-brief .dp-copy--fine { display:none !important; }
+    ${P}.orr-pause--phone .dp-frame__col > :not(.sf-pause-brief) { grid-column:2; min-width:0 !important; }
+    ${P}.orr-pause--phone :is(.k-words__group, .dp-lit__group) { margin:3px 0 1px !important; line-height:11px !important; }
+    ${P}.orr-pause--phone .sf-pause-words :is(.k-word, .dp-lit__item) {
+      min-height:32px !important; font-size:15px !important; line-height:1.1 !important;
+      padding-top:1px !important; padding-bottom:1px !important; }
+    ${P}.orr-pause--phone .sf-pause-words :is(.k-word.k-word--primary, .dp-lit__item.dp-lit__item--primary),
+    ${P}.orr-pause--phone .sf-pause-words :is(.k-word, .dp-lit__item)[data-action="pause-0"] {
+      min-height:40px !important; font-size:22px !important; line-height:1.05 !important; }
+    ${P}.orr-pause--phone .k-words--row, ${P}.orr-pause--phone .sf-pause-words.dp-lit, ${P}.orr-pause--phone .sf-pause-words .dp-lit {
+      gap:1px 14px !important; row-gap:1px !important; }
+    ${P}.orr-pause--phone > .sf-pause-foot { min-height:0 !important; padding:0 !important; gap:4px !important; }
+    ${P}.orr-pause--phone > .sf-pause-foot .sf-pause-foot__keys { padding:1px 0 2px !important; }
+    ${P}.orr-pause--phone > .sf-pause-foot .sf-pause-key-verb { font-size:12px !important; margin-right:8px !important; }
+    ${P}.orr-pause--phone > .sf-pause-foot [data-role="version"] { margin:0 !important; font-size:12px !important; }
+  }
+
   /* New Game: retain the selected hull, its loadout and its measured dials below the form. */
   ${N} { display:flex !important; flex-direction:column; gap:14px !important; overflow-y:hidden !important; }
   ${N} > * { position:relative !important; inset:auto !important; grid-area:auto !important; flex:none;
@@ -109,6 +138,44 @@ export const MOBILE_SCREEN_CSS = `
   ${N} .sf-ng-scroll > .k-fine { order:5; }
   ${N} > .sf-ng-launch-error { order:4; margin:0 !important; width:100%; }
   ${N} .orr-stopscale .k-word { min-height:44px !important; }
+
+  /* Short landscape phone: the 390px height cannot hold the portrait stack. Lay the same form out
+     across the width, keep the hull row on the first paint, and keep Launch outside the scroll. */
+  @media (orientation:landscape) and (max-height:520px) {
+    ${N} { gap:6px !important; overflow-y:auto !important; padding-top:8px !important; padding-bottom:8px !important; }
+    ${N} .sf-ng-header { display:block !important; grid-column:3; grid-row:1; margin:0 !important; align-self:start !important; }
+    ${N} .sf-ng-header .k-t-title { font-size:clamp(26px,4.2vw,34px) !important; line-height:.95 !important; margin:0 !important; }
+    ${N} .sf-ng-header .sf-ng-pitch { display:none !important; }
+    ${N} > .sf-ng-scroll { display:grid !important; grid-template-columns:minmax(200px,.9fr) minmax(280px,1.15fr) minmax(190px,.85fr) !important;
+      grid-auto-rows:min-content !important; column-gap:18px !important; row-gap:5px !important; overflow-y:auto !important; }
+    ${N} .sf-ng-scroll > * { width:auto !important; }
+    ${N} .sf-ng-body { display:contents !important; }
+    ${N} .sf-ng-body > .orr-ng-gap { display:none !important; }
+    ${N} .sf-ng-body > :has(input#sf-ng-pilot-name) { grid-column:1; grid-row:1; }
+    ${N} .sf-ng-body > :has(select#sf-ng-difficulty) { grid-column:2; grid-row:1 / span 2; }
+    ${N} .sf-ng-body > :has([aria-label="First flight"]) { grid-column:1; grid-row:2; }
+    ${N} .sf-ng-body > .orr-ng-seed-field { grid-column:1; grid-row:3; }
+    ${N} .sf-ng-scroll > .orr-yard { grid-column:3; grid-row:2 / span 2; margin:0 !important; align-self:start !important; width:100% !important; position:relative !important; inset:auto !important; height:auto !important; overflow:visible !important; }
+    ${N} .sf-ng-scroll > .k-stage, ${N} .sf-ng-scroll > .orr-ng-pick, ${N} .sf-ng-scroll > .k-fine { display:none !important; }
+    ${N} .fh-legend, ${N} .orr-ng-label { font-size:12px !important; line-height:1.15 !important; margin-bottom:1px !important; }
+    ${N} .k-input { min-height:44px !important; font-size:16px !important; padding-top:4px !important; padding-bottom:4px !important; }
+    ${N} .k-sentence, ${N} .k-t-fine { font-size:12px !important; line-height:1.2 !important; margin:2px 0 !important; }
+    ${N} .sf-ng-difficulty-choices { gap:3px 8px !important; padding:1px 0 !important; }
+    ${N} .sf-ng-difficulty-choices .k-word { min-height:44px !important; font-size:12px !important; padding:2px 0 !important; }
+    ${N} [aria-label="First flight"] .k-word, ${N} .orr-ng-seed-row .k-word { min-height:44px !important; font-size:12px !important; }
+    ${N} .orr-ng-seed-row { display:flex !important; gap:6px !important; }
+    ${N} .orr-ng-seed-row .k-input { flex:1 1 auto !important; min-width:0 !important; }
+    ${N} .orr-turntable::before { font-size:12px !important; margin-bottom:2px !important; }
+    ${N} .orr-turntable > .orr-turntable__row { display:flex !important; flex-direction:column !important; gap:4px !important; width:100% !important; }
+    ${N} .orr-turntable > .orr-turntable__row > li { position:static !important; transform:none !important; left:auto !important; top:auto !important; flex:0 0 auto !important; width:100% !important; opacity:1 !important; pointer-events:auto !important; }
+    ${N} .orr-turntable .k-word { min-height:44px !important; width:100% !important; font-size:14px !important; line-height:1.1 !important; padding:2px 4px !important; }
+    ${N} .orr-turntable .k-word-sub { display:none !important; }
+    ${N} > .sf-ng-footer { padding:4px 0 !important; margin-top:0 !important; }
+    ${N} > .sf-ng-footer .k-word { min-height:44px !important; }
+  }
+  @media (orientation:landscape) and (max-height:360px) {
+    ${N} #sf-ng-difficulty-desc, ${N} .sf-ng-body > :has([aria-label="First flight"]) .k-sentence { display:none !important; }
+  }
 
   /* Settings: the five categories wrap onto a second row so CONTROLS is never scrolled out of sight; give explanatory labels their whole line. */
   ${S} { display:flex !important; flex-direction:column; gap:14px !important; overflow-y:auto !important; }

@@ -1410,7 +1410,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         const publishedLeadWU = vl && vl.drive && Number.isFinite(vl.drive.cameraLeadWU)
           ? vl.drive.cameraLeadWU
           : 0;
-        if (publishedLeadWU > 0 && playerSpeed > 1) {
+        if (!framingOut.lineActive && publishedLeadWU > 0 && playerSpeed > 1) {
           const lead = publishedLeadWU * combatLookaheadScale;
           const leadX = (vx / playerSpeed) * lead;
           const leadZ = (vz / playerSpeed) * lead;
@@ -1421,7 +1421,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         }
         // The cursor leads the frame (CX-019 proof 2). The old camera applied this before the
         // director; the new solver must keep it or a mouse player loses the thing they are aiming at.
-        if (p) {
+        if (p && !framingOut.lineActive) {
           const aimLead = resolveAimLead(state.input, p, _aimLeadScratch);
           framingOut.focusX += aimLead.x;
           framingOut.focusZ += aimLead.z;
@@ -1712,25 +1712,17 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       // Compose the displayed speed/boost factor separately so a provenance clear eases through
       // the same chase damping as a speed change, not as a one-frame snap. Fight-extent zoom is
       // already critically damped inside the framing solver.
-      const zoomBandValue = Number.isFinite(_framingView.options && _framingView.options.zoomBand)
-        ? _framingView.options.zoomBand
-        : CAMERA_FRAMING_CONFIG.defaultOptions.zoomBand;
-      const bandCeiling = 1 + zoomBandValue;
-      const bandFloor = 1 - zoomBandValue;
       // The fight-extent zoom stays inside its authored band. Speed and boost are a separate,
       // owner-approved opening (1.4x at 2x cruise, 1.8x at 3x; cap 2.5) and must not be flattened
       // into the fight band, or the nimble hull loses the frame it was tuned for.
       const targetSpeedBoost = _speedZoomFactor
         * (directorOwnsComposition ? 1 : _boostZoomFactor);
       _speedZoomDisplayed = damp(_speedZoomDisplayed, targetSpeedBoost, ZOOM_LERP, frameDt);
-      const framedTarget = Math.min(
-        baseZoom * bandCeiling,
-        Math.max(baseZoom * bandFloor, _framing.output.targetZoom),
-      );
-      const framedLive = Math.min(
-        baseZoom * bandCeiling,
-        Math.max(baseZoom * bandFloor, _framing.output.zoom),
-      );
+      // stepCameraFraming already owns the floor, ordinary band, Line exception and critically
+      // damped live value. Clamping again here would snap the displayed zoom when the Line
+      // exception ends, exactly the release-edge jump CX-019 forbids.
+      const framedTarget = _framing.output.targetZoom;
+      const framedLive = _framing.output.zoom;
       let targetZoom = (p && p.pos) ? framedTarget * targetSpeedBoost : baseZoom;
       let nextFollowZoom = (p && p.pos) ? framedLive * _speedZoomDisplayed : baseZoom;
       // Scripted non-hit push-zoom (dock fly-in / establishing transitions / death cam).
@@ -1853,7 +1845,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         // CX-019 caps the combined ordinary Swarm frame (solver + velocity + aim lead) after
         // every focus contribution has landed. Measure the player's exact tilted projection at
         // the applied zoom; Adventure and authored/director compositions keep their own framing.
-        if (state.run?.kind === 'survival' && state.run.ruleset === 'swarm') {
+        if (state.run?.kind === 'survival' && state.run.ruleset === 'swarm' && !_framing.output.lineActive) {
           const cappedFocus = clampFocusOffsetToScreenFraction(
             c.focus.x,
             c.focus.z,
