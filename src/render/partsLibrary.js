@@ -12572,7 +12572,7 @@ function takeReadyFlightStockGeology(reserve, key, entity, renderer) {
     root.userData.updateLod('lod0');
     boundary.name = `${root.name}_AuthoredAssetBoundary`;
     const { placeId, assetId, renderContract } = root.userData;
-    const joinSilicatePool = globalThis.__sfRfx?.foundrySilicateOverflowPool === true
+    const joinSilicatePool = globalThis.__sfRfx?.foundrySilicateOverflowPool !== false
       && placeId === 'place_rock_silicate_monolith';
     if (joinSilicatePool) root.userData.staticPropPoolEligible = true;
     Object.assign(boundary.userData, {
@@ -12583,7 +12583,7 @@ function takeReadyFlightStockGeology(reserve, key, entity, renderer) {
       authoredSlots: template.authoredSlots, updateLod: root.userData.updateLod,
       releaseAuthoredAssetResidency: reason => releaseBoundaryResidency(renderer, boundary, reason),
       foundryPreparedRecipeKey: key, flightStockTemplateCopy: true, __socketCache: new Map(),
-      // The blueprint proves the direct draw. Only the trial may join an already admitted chunk.
+      // The blueprint proves the direct draw. Matching leaves can join an already admitted chunk.
       foundrySilicateOverflowPool: joinSilicatePool,
       staticPropPoolChecked: !joinSilicatePool,
     });

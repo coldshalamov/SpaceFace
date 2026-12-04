@@ -538,7 +538,8 @@ test('Foundry stock draws simultaneous authored field lives after earlier arena 
       scene.add(root);
       root.userData.presentationOccupantGeneration = actor.occupantGeneration;
     }
-    globalThis.__sfRfx = { ...previousSwitches, foundrySilicateOverflowPool: true };
+    globalThis.__sfRfx = { ...previousSwitches };
+    delete globalThis.__sfRfx.foundrySilicateOverflowPool;
     const overflow = takeFoundryFlightBoundary(rock(stockRecipe, 120, 120, 32), renderer, scene, state);
     assert.ok(overflow?.userData.flightStockTemplateCopy, 'a new life gets the admitted silhouette after stock is exhausted');
     assert.equal(overflow.userData.foundryPreparedRecipeKey, stockRecipe.key);
