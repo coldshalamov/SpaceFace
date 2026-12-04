@@ -275,7 +275,14 @@ async function runChild(spec, variant, outPath) {
   const checkpoints = [];
   const pulses = [];
   let pulseChain = 0x811c9dc5;
-  const stateHash = () => sha(H.snap.canonicalStringify(H.snap.snapshotSimState(state)));
+  // physicsIslandId is the Rapier body handle: allocation detail, not gameplay (lead ruling), so it is
+  // left out of the state digest. Entities still carry it.
+  const dropHandles = (v) => {
+    if (Array.isArray(v)) { for (const x of v) dropHandles(x); return v; }
+    if (v && typeof v === 'object') { delete v.physicsIslandId; for (const k of Object.keys(v)) dropHandles(v[k]); }
+    return v;
+  };
+  const stateHash = () => sha(H.snap.canonicalStringify(dropHandles(H.snap.snapshotSimState(state))));
   const reloadTick = variant === 'reload' ? spec.reloadAt : null;
   let reloaded = null;
 
