@@ -14160,6 +14160,11 @@ export const render = {
         }
       }
       if (!openingCohort.frozen) openingCohort.extendBlocked(openingSubjectIdentity(subject));
+      // A keep-GPU restart retains the previous release, but still owns a new opening picture.
+      // Give its required roots the same priority and reusable residency receipt as a cold launch.
+      if (state.mode === 'loading' && admissionOptions.openingRequired === true) {
+        return admitSubjectPipelines(subject, { ...admissionOptions, urgent: true, strict: true });
+      }
       return admitSubjectPipelines(subject, admissionOptions);
     };
     state.render.touchSubjectExactTarget = (subject, admissionOptions = {}) => {

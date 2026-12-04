@@ -38,6 +38,7 @@ const { parse } = require(require.resolve('@babel/parser', { paths: [process.env
 const source = readFileSync(process.env.ENTRY_SOURCE_RENDERER || new URL('../src/render/renderer.js', import.meta.url), 'utf8');
 const ast = parse(source, { sourceType: 'module' });
 let onSectorEnteredNode;
+let subjectCompileFacadeNode;
 let cookNode, pipelineNode, enterNode, guardNode, preflightNode, gpuNode, compileNode, openingCaptureNode, loadingNode, pictureNode, ownerInactiveTouchNode, ownerInactiveTouchCheckNode, ownerActiveAdmissionNode, touchSubmitNode, touchFacadeNode, groupTouchNode, settleTouchManyNode, admitSubjectNode, unreadyPipelineNode;
 const rendererMethodNodes = new Map();
 const cookStretchNodes = new Map();
@@ -81,6 +82,7 @@ function walk(node) {
   if (node.type === 'AssignmentExpression' && node.left?.property?.name === 'captureOpeningSubmissionPlanSteps') openingCaptureNode = node.right;
   if (node.type === 'AssignmentExpression' && node.left?.property?.name === 'beginOpeningLoadingAdmission') loadingNode = node.right;
   if (node.type === 'AssignmentExpression' && node.left?.property?.name === 'prepareOpeningFirstPicture') pictureNode = node.right;
+  if (node.type === 'AssignmentExpression' && node.left?.property?.name === 'compileObjectPipelines') subjectCompileFacadeNode = node.right;
   if (node.type === 'VariableDeclarator' && node.id?.name === 'submitExactSubjectTouch') touchSubmitNode = node.init;
   if (node.type === 'VariableDeclarator' && node.id?.name === 'ownerInactiveTouchError') ownerInactiveTouchNode = node.init;
   if (node.type === 'VariableDeclarator' && node.id?.name === 'isOwnerInactiveTouchError') ownerInactiveTouchCheckNode = node.init;
@@ -226,6 +228,20 @@ test('actual best-effort admission neither touches nor stamps a timed-out compil
   await admit(subject, options);
   assert.equal(subject.userData.sfAdmittedOnce, true);
   assert.deepEqual(calls, ['residency', 'touch', 'stamp']);
+});
+
+test('a keep-GPU restart gives required opening roots the strict deadline lane after release', () => {
+  const owner = { _postOpeningPipelineAdmissionReleased: true };
+  const compile = evaluate(source.slice(subjectCompileFacadeNode.start, subjectCompileFacadeNode.end), owner, {
+    state: { mode: 'loading' },
+    openingCohort: { frozen: false, extendBlocked() {} },
+    openingSubjectIdentity: (subject) => subject.id,
+    admitSubjectPipelines: (_subject, options) => options,
+  });
+  const required = { openingRequired: true, isActive: () => true };
+  const stock = { foundryFlightReserve: true };
+  assert.deepEqual(compile({ id: 'player' }, required), { ...required, urgent: true, strict: true });
+  assert.strictEqual(compile({ id: 'reserve' }, stock), stock);
 });
 
 function queuedTouchFixture({ detached = false, failTouch = false, serialPacer = true } = {}) {
