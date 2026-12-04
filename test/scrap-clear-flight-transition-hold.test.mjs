@@ -145,7 +145,7 @@ test('the shipped 4-arg step still lands the cleanup receipt on the held frame',
   flight.step(DT, PLAYER, bus, false);
   assert.equal(cues.length, 0);
 
-  // The current renderer has not passed a phase yet: the held frame is still the receipt.
+  // The older 4-arg path does not pass a phase: the held frame is still the receipt.
   flight.step(0, PLAYER, bus, false);
   const [landed] = flight.ghosts();
   assert.equal(landed.progress, 1);
