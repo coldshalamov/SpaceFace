@@ -321,6 +321,8 @@ function rowToSample(row) {
     phase: row.run?.phase ?? null, wave: row.run?.wave ?? null,
     docked: row.docked, playerAlive: row.playerAlive,
     heapMB: heap != null ? Math.round(heap / 1048576 * 100) / 100 : null,
+    heapSource: row.heapBytes != null ? 'performance.memory.usedJSHeapSize'
+      : row.cdp?.heapBytes != null ? 'CDP JSHeapUsedSize' : null,
     heapTotalMB: row.heapTotalBytes != null ? Math.round(row.heapTotalBytes / 1048576) : null,
     cdpHeapBytes: row.cdp?.heapBytes ?? null,
     cdpHeapMB: row.cdp?.heapBytes != null ? Math.round(row.cdp.heapBytes / 1048576 * 100) / 100 : null,

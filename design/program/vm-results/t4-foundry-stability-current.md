@@ -8,16 +8,16 @@ Raw evidence kept on VM disk: `.devshots/vm-lanes/foundry-stability-current/soak
 
 ## Verdict
 
-The 60-minute route completed without a fatal stall, worker-lane closure, WebGL context loss, console error, or restart, but the stability verdict is **FAIL** because the renderer process heap grew without meeting the ceiling:
+The 60-minute route completed without a fatal stall, worker-lane closure, WebGL context loss, console error, or restart. The stability verdict is **FAIL** because the broader Chromium JavaScript heap series exceeded the growth ceiling.
 
-- Process heap: 494.56 -> 649.21 -> 834.05 MB, slope **+4.605 MB/min** over 120 samples (cap +3.00/min).
+- Chromium `performance.memory.usedJSHeapSize`: 494.56 -> 649.21 -> 834.05 MB, slope **+4.605 MB/min** over 120 samples (cap +3.00/min).
 - CDP JS heap: 223.92 -> 314.21 -> 350.10 MB, slope +1.251 MB/min, watch only.
 - Geometries: 1834.33 -> 2420 -> 3371, slope +24.950/min, watch only.
 - Textures: 206.17 -> 302 -> 316, slope +1.926/min, watch only.
 - Entities: 52.33 -> 143 -> 332, slope +3.892/min, watch only.
 - DOM nodes and JS event listeners did not grow.
 
-This run does not isolate whether the heap growth is retained renderer objects outside the JS heap, GPU/resource wrapper growth, or ordinary population-dependent retention; the divergence between process heap (+339.49 MB total) and CDP JS heap (+126.18 MB total) is the concrete next evidence seam.
+Both heap counters measure JavaScript usage. Chromium's page memory estimate and CDP's target counter can have different scopes. The run leaves OS resident memory and GPU memory unmeasured. Compare the two series and resource counts at matched population, then measure what remains after leaving the fight.
 
 ## Frame, pose, and worker-terminal evidence
 
