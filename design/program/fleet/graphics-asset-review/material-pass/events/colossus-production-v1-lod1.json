@@ -2,13 +2,16 @@
   "packageKey": "colossus-production-v1-lod1",
   "packageSha256": "9f54332469df14bc573e91d7300b96bf38f593363c474cc661a1c882e491dcc1",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged LOD1 inspect view: Long capital silhouette, red spine and rows of windows remain legible. Packaged geometry has 29820 vertex references and 23698 indexed triangles; preview observed 19 draws.",
+  "reviewed": "Isolated packaged LOD1 inspect view: Long capital silhouette, red spine and rows of windows remain legible. Packaged geometry has 29820 vertex references and 23698 indexed triangles; preview observed 19 draws. | Packaged preview of 9f54332469df at inspect (19 draws), chase (19 draws), close (19 draws). | Asset pass 2026-12-04 (ZCode builder, batch 01): Opened inspect, close and chase frames. The long hull, window rows and red strips match LOD0; only small vents simplify. No pop at the switch distance.",
   "changes": "None.",
   "evidence": [
-    ".devshots/lod-material-review-a/colossus_production_v1_lod1_inspect.png"
+    ".devshots/lod-material-review-a/colossus_production_v1_lod1_inspect.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/colossus-production-v1-lod1-inspect-9f54332469df14bc.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/colossus-production-v1-lod1-chase-9f54332469df14bc.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/colossus-production-v1-lod1-close-9f54332469df14bc.png"
   ],
-  "remaining": "Inspect real distance transitions and ordinary player-route appearance; assess texture and rendering cost at actual screen size.",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance.",
+  "remaining": "11 materials / 19 draws on one shared panel texture set (Forge standard is about 10 draws). Folding the paint materials into one vertex-tinted material (the material-collapse cook shipped for Drifter, Bastion, Atlas and Ranger) would remove the extra draws, but it also merges the player paint job's separate hull, armour and accent slots into shades of one colour. Needs a role-preserving fold or a lead call on paint slots.",
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Packaged preview submitted 19 draws in the inspect view, 19 draws in the chase view, 19 draws in the close view. asset-cost.mjs 2026-12-04: lod1 tier 23,398 triangles, 19 draws, 11 materials, 5.00 MB unique texture GPU over 6 images, 462 KB package; LOD0/1/2 triangles 0/23398/0; extent 53.5 m.",
   "textureDelivery": {
     "previousPackageSha256": "bc337c28f31af01119c44832f3f3abce80d9267d7d851f51e823ae5836238699",
     "renderBytesBefore": 766196,
@@ -16,5 +19,53 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Armor 0.01/0.01/0.01, Material_Accent 0.07/0.00/0.01, Material_Mechanical 0.07/0.08/0.10, Material_MechanicalDark 0.01/0.01/0.01, Material_Hull 0.01/0.02/0.02",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 11 materials, 19 draws in the inspect view, 19 draws in the chase view, 19 draws in the close view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "01",
+    "decision": "needs follow-up",
+    "blocker": "11 materials / 19 draws on one shared panel texture set (Forge standard is about 10 draws). Folding the paint materials into one vertex-tinted material (the material-collapse cook shipped for Drifter, Bastion, Atlas and Ranger) would remove the extra draws, but it also merges the player paint job's separate hull, armour and accent slots into shades of one colour. Needs a role-preserving fold or a lead call on paint slots.",
+    "views": [
+      ".devshots/asset-pass/b01-swarm-hulls/frames/colossus-production-v1-lod1-chase-9f54332469df14bc.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/colossus-production-v1-lod1-close-9f54332469df14bc.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/colossus-production-v1-lod1-inspect-9f54332469df14bc.png"
+    ],
+    "cost": {
+      "tier": "lod1",
+      "trisActive": 23398,
+      "drawsActive": 19,
+      "materials": 11,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 462,
+      "tris": {
+        "lod0": 0,
+        "lod1": 23398,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 0,
+        "lod1": 19,
+        "lod2": 0
+      },
+      "extentM": 53.5,
+      "vertex": {
+        "tangentWithoutNormal": 7,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "9f54332469df14bc573e91d7300b96bf38f593363c474cc661a1c882e491dcc1"
   }
 }

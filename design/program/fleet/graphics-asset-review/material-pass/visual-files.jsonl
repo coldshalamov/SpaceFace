@@ -2705,7 +2705,7 @@
 {"path":"assets/ships/parts/places/place_asteroid_seamed.glb","scope":"source-or-runtime-unresolved","bytes":1933552,"status":"unreviewed-file"}
 {"path":"assets/ships/parts/places/place_breakaway_fork.glb","scope":"source-or-runtime-unresolved","bytes":1636244,"status":"unreviewed-file"}
 {"path":"assets/ships/parts/places/place_breakaway_sp07.glb","scope":"source-or-runtime-unresolved","bytes":870296,"status":"unreviewed-file"}
-{"path":"assets/ships/parts/places/place_cargo_pod_standard.glb","scope":"source-or-runtime-unresolved","bytes":1410204,"status":"unreviewed-file"}
+{"path":"assets/ships/parts/places/place_cargo_pod_standard.glb","scope":"source-or-runtime-unresolved","bytes":1344740,"status":"unreviewed-file"}
 {"path":"assets/ships/parts/places/place_ceres_bait_wreck.glb","scope":"source-or-runtime-unresolved","bytes":1254144,"status":"unreviewed-file"}
 {"path":"assets/ships/parts/places/place_ceres_breaker_cutter_head.glb","scope":"source-or-runtime-unresolved","bytes":973872,"status":"unreviewed-file"}
 {"path":"assets/ships/parts/places/place_ceres_grave_shard.glb","scope":"source-or-runtime-unresolved","bytes":994640,"status":"unreviewed-file"}
@@ -2724,9 +2724,9 @@
 {"path":"assets/ships/parts/places/place_claim_outpost_relay.glb","scope":"source-or-runtime-unresolved","bytes":3183248,"status":"unreviewed-file"}
 {"path":"assets/ships/parts/places/place_cold_locker.glb","scope":"source-or-runtime-unresolved","bytes":814688,"status":"unreviewed-file"}
 {"path":"assets/ships/parts/places/place_comms_array.glb","scope":"source-or-runtime-unresolved","bytes":28468,"status":"unreviewed-file"}
-{"path":"assets/ships/parts/places/place_container_rack.glb","scope":"source-or-runtime-unresolved","bytes":2347040,"status":"unreviewed-file"}
+{"path":"assets/ships/parts/places/place_container_rack.glb","scope":"source-or-runtime-unresolved","bytes":2303012,"status":"unreviewed-file"}
 {"path":"assets/ships/parts/places/place_conveyor_barge.glb","scope":"source-or-runtime-unresolved","bytes":1695692,"status":"unreviewed-file"}
-{"path":"assets/ships/parts/places/place_conveyor_truss.glb","scope":"source-or-runtime-unresolved","bytes":758016,"status":"unreviewed-file"}
+{"path":"assets/ships/parts/places/place_conveyor_truss.glb","scope":"source-or-runtime-unresolved","bytes":746148,"status":"unreviewed-file"}
 {"path":"assets/ships/parts/places/place_customs_pylon.glb","scope":"source-or-runtime-unresolved","bytes":15596,"status":"unreviewed-file"}
 {"path":"assets/ships/parts/places/place_dead_hulk.glb","scope":"source-or-runtime-unresolved","bytes":1349176,"status":"unreviewed-file"}
 {"path":"assets/ships/parts/places/place_debris_chunk.glb","scope":"source-or-runtime-unresolved","bytes":692300,"status":"unreviewed-file"}
@@ -2752,7 +2752,7 @@
 {"path":"assets/ships/parts/places/place_lane_pin.glb","scope":"source-or-runtime-unresolved","bytes":825772,"status":"unreviewed-file"}
 {"path":"assets/ships/parts/places/place_last_shift_fairlead.glb","scope":"source-or-runtime-unresolved","bytes":796196,"status":"unreviewed-file"}
 {"path":"assets/ships/parts/places/place_latch_nine.glb","scope":"source-or-runtime-unresolved","bytes":2376756,"status":"unreviewed-file"}
-{"path":"assets/ships/parts/places/place_maintenance_gantry.glb","scope":"source-or-runtime-unresolved","bytes":1012492,"status":"unreviewed-file"}
+{"path":"assets/ships/parts/places/place_maintenance_gantry.glb","scope":"source-or-runtime-unresolved","bytes":990388,"status":"unreviewed-file"}
 {"path":"assets/ships/parts/places/place_memorial_array.glb","scope":"source-or-runtime-unresolved","bytes":1672472,"status":"unreviewed-file"}
 {"path":"assets/ships/parts/places/place_mining_drone.glb","scope":"source-or-runtime-unresolved","bytes":1500116,"status":"unreviewed-file"}
 {"path":"assets/ships/parts/places/place_nav_buoy.glb","scope":"source-or-runtime-unresolved","bytes":1632552,"status":"unreviewed-file"}
@@ -3254,8 +3254,8 @@
 {"path":"assets/ships/parts/wholeships/ashline_rig_production_v1_lod2.glb","scope":"source-or-runtime-unresolved","bytes":293868,"status":"unreviewed-file"}
 {"path":"assets/ships/parts/wholeships/ashline_rig_quiet.glb","scope":"source-or-runtime-unresolved","bytes":2792436,"status":"unreviewed-file"}
 {"path":"assets/ships/parts/wholeships/atlas_production_v1.glb","scope":"source-or-runtime-unresolved","bytes":2837264,"status":"unreviewed-file"}
-{"path":"assets/ships/parts/wholeships/atlas_production_v1_lod1.glb","scope":"source-or-runtime-unresolved","bytes":1384728,"status":"unreviewed-file"}
-{"path":"assets/ships/parts/wholeships/atlas_production_v1_lod2.glb","scope":"source-or-runtime-unresolved","bytes":820568,"status":"unreviewed-file"}
+{"path":"assets/ships/parts/wholeships/atlas_production_v1_lod1.glb","scope":"source-or-runtime-unresolved","bytes":1388684,"status":"unreviewed-file"}
+{"path":"assets/ships/parts/wholeships/atlas_production_v1_lod2.glb","scope":"source-or-runtime-unresolved","bytes":825648,"status":"unreviewed-file"}
 {"path":"assets/ships/parts/wholeships/bastion_production_v1.glb","scope":"source-or-runtime-unresolved","bytes":2531052,"status":"unreviewed-file"}
 {"path":"assets/ships/parts/wholeships/bastion_production_v1_lod1.glb","scope":"source-or-runtime-unresolved","bytes":1166640,"status":"unreviewed-file"}
 {"path":"assets/ships/parts/wholeships/bastion_production_v1_lod2.glb","scope":"source-or-runtime-unresolved","bytes":688676,"status":"unreviewed-file"}
@@ -3335,7 +3335,7 @@
 {"path":"assets/ships/parts/wholeships/mothlight_lamp_lod1.glb","scope":"source-or-runtime-unresolved","bytes":292092,"status":"unreviewed-file"}
 {"path":"assets/ships/parts/wholeships/mothlight_lamp_lod2.glb","scope":"source-or-runtime-unresolved","bytes":274284,"status":"unreviewed-file"}
 {"path":"assets/ships/parts/wholeships/mothlight_lod1.glb","scope":"source-or-runtime-unresolved","bytes":796576,"status":"unreviewed-file"}
-{"path":"assets/ships/parts/wholeships/mothlight_lod2.glb","scope":"source-or-runtime-unresolved","bytes":556116,"status":"unreviewed-file"}
+{"path":"assets/ships/parts/wholeships/mothlight_lod2.glb","scope":"source-or-runtime-unresolved","bytes":554528,"status":"unreviewed-file"}
 {"path":"assets/ships/parts/wholeships/mule_fulfillment_hauler.glb","scope":"source-or-runtime-unresolved","bytes":3781400,"status":"unreviewed-file"}
 {"path":"assets/ships/parts/wholeships/mule_pitborn_junk.glb","scope":"source-or-runtime-unresolved","bytes":2830292,"status":"unreviewed-file"}
 {"path":"assets/ships/parts/wholeships/mule_production_v1.glb","scope":"source-or-runtime-unresolved","bytes":1721560,"status":"unreviewed-file"}
@@ -3559,7 +3559,7 @@
 {"path":"assets/ships/release/parts/places/place_breakaway_fork.glb","scope":"render-package-input","bytes":441304,"status":"package-input","renderPackage":"assets/ships/release/render-packages/breakaway-fork/render.glb"}
 {"path":"assets/ships/release/parts/places/place_breakaway_sp07.glb","scope":"render-package-input","bytes":373664,"status":"package-input","renderPackage":"assets/ships/release/render-packages/breakaway-sp07/render.glb"}
 {"path":"assets/ships/release/parts/places/place_cargo_pod_hazmat.glb","scope":"render-package-input","bytes":381240,"status":"package-input","renderPackage":"assets/ships/release/render-packages/cargo-pod-hazmat/render.glb"}
-{"path":"assets/ships/release/parts/places/place_cargo_pod_standard.glb","scope":"render-package-input","bytes":453608,"status":"package-input","renderPackage":"assets/ships/release/render-packages/cargo-pod-standard/render.glb"}
+{"path":"assets/ships/release/parts/places/place_cargo_pod_standard.glb","scope":"render-package-input","bytes":433624,"status":"package-input","renderPackage":"assets/ships/release/render-packages/cargo-pod-standard/render.glb"}
 {"path":"assets/ships/release/parts/places/place_cargo_pod_standard_breached.glb","scope":"render-package-input","bytes":386476,"status":"package-input","renderPackage":"assets/ships/release/render-packages/cargo-pod-standard-breached/render.glb"}
 {"path":"assets/ships/release/parts/places/place_ceres_bait_wreck.glb","scope":"render-package-input","bytes":662980,"status":"package-input","renderPackage":"assets/ships/release/render-packages/ceres-bait-wreck/render.glb"}
 {"path":"assets/ships/release/parts/places/place_ceres_breaker_cutter_head.glb","scope":"render-package-input","bytes":395804,"status":"package-input","renderPackage":"assets/ships/release/render-packages/ceres-breaker-cutter-head/render.glb"}
@@ -3580,10 +3580,10 @@
 {"path":"assets/ships/release/parts/places/place_cold_locker.glb","scope":"render-package-input","bytes":278000,"status":"package-input","renderPackage":"assets/ships/release/render-packages/cold-locker/render.glb"}
 {"path":"assets/ships/release/parts/places/place_comms_array.glb","scope":"render-package-input","bytes":403080,"status":"package-input","renderPackage":"assets/ships/release/render-packages/comms-array/render.glb"}
 {"path":"assets/ships/release/parts/places/place_construction_frame.glb","scope":"render-package-input","bytes":459412,"status":"package-input","renderPackage":"assets/ships/release/render-packages/construction-frame/render.glb"}
-{"path":"assets/ships/release/parts/places/place_container_rack.glb","scope":"render-package-input","bytes":693740,"status":"package-input","renderPackage":"assets/ships/release/render-packages/container-rack/render.glb"}
+{"path":"assets/ships/release/parts/places/place_container_rack.glb","scope":"render-package-input","bytes":680580,"status":"package-input","renderPackage":"assets/ships/release/render-packages/container-rack/render.glb"}
 {"path":"assets/ships/release/parts/places/place_container_rack_abandoned.glb","scope":"render-package-input","bytes":400824,"status":"package-input","renderPackage":"assets/ships/release/render-packages/container-rack-abandoned/render.glb"}
 {"path":"assets/ships/release/parts/places/place_conveyor_barge.glb","scope":"render-package-input","bytes":727100,"status":"package-input","renderPackage":"assets/ships/release/render-packages/conveyor-barge/render.glb"}
-{"path":"assets/ships/release/parts/places/place_conveyor_truss.glb","scope":"render-package-input","bytes":304836,"status":"package-input","renderPackage":"assets/ships/release/render-packages/conveyor-truss/render.glb"}
+{"path":"assets/ships/release/parts/places/place_conveyor_truss.glb","scope":"render-package-input","bytes":300984,"status":"package-input","renderPackage":"assets/ships/release/render-packages/conveyor-truss/render.glb"}
 {"path":"assets/ships/release/parts/places/place_crusher_module.glb","scope":"render-package-input","bytes":657696,"status":"package-input","renderPackage":"assets/ships/release/render-packages/crusher-module/render.glb"}
 {"path":"assets/ships/release/parts/places/place_customs_pylon.glb","scope":"render-package-input","bytes":407360,"status":"package-input","renderPackage":"assets/ships/release/render-packages/customs-pylon/render.glb"}
 {"path":"assets/ships/release/parts/places/place_dead_hulk.glb","scope":"render-package-input","bytes":569932,"status":"package-input","renderPackage":"assets/ships/release/render-packages/dead-hulk/render.glb"}
@@ -3615,7 +3615,7 @@
 {"path":"assets/ships/release/parts/places/place_lane_pin.glb","scope":"render-package-input","bytes":293516,"status":"package-input","renderPackage":"assets/ships/release/render-packages/lane-pin/render.glb"}
 {"path":"assets/ships/release/parts/places/place_last_shift_fairlead.glb","scope":"render-package-input","bytes":332868,"status":"package-input","renderPackage":"assets/ships/release/render-packages/last-shift-fairlead/render.glb"}
 {"path":"assets/ships/release/parts/places/place_latch_nine.glb","scope":"render-package-input","bytes":870884,"status":"package-input","renderPackage":"assets/ships/release/render-packages/latch-nine/render.glb"}
-{"path":"assets/ships/release/parts/places/place_maintenance_gantry.glb","scope":"render-package-input","bytes":377632,"status":"package-input","renderPackage":"assets/ships/release/render-packages/maintenance-gantry/render.glb"}
+{"path":"assets/ships/release/parts/places/place_maintenance_gantry.glb","scope":"render-package-input","bytes":370948,"status":"package-input","renderPackage":"assets/ships/release/render-packages/maintenance-gantry/render.glb"}
 {"path":"assets/ships/release/parts/places/place_memorial_array.glb","scope":"render-package-input","bytes":513520,"status":"package-input","renderPackage":"assets/ships/release/render-packages/memorial-array/render.glb"}
 {"path":"assets/ships/release/parts/places/place_mining_drone.glb","scope":"render-package-input","bytes":465964,"status":"package-input","renderPackage":"assets/ships/release/render-packages/mining-drone/render.glb"}
 {"path":"assets/ships/release/parts/places/place_nav_buoy.glb","scope":"render-package-input","bytes":496292,"status":"package-input","renderPackage":"assets/ships/release/render-packages/nav-buoy/render.glb"}
@@ -3731,8 +3731,8 @@
 {"path":"assets/ships/release/parts/wholeships/ashline_rig_lod2.glb","scope":"render-package-input","bytes":404252,"status":"package-input","renderPackage":"assets/ships/release/render-packages/ashline-rig-lod2/render.glb"}
 {"path":"assets/ships/release/parts/wholeships/ashline_rig_quiet.glb","scope":"render-package-input","bytes":909276,"status":"package-input","renderPackage":"assets/ships/release/render-packages/ashline-rig-quiet/render.glb"}
 {"path":"assets/ships/release/parts/wholeships/atlas_production_v1.glb","scope":"render-package-input","bytes":873132,"status":"package-input","renderPackage":"assets/ships/release/render-packages/atlas-production-v1/render.glb"}
-{"path":"assets/ships/release/parts/wholeships/atlas_production_v1_lod1.glb","scope":"render-package-input","bytes":595220,"status":"package-input","renderPackage":"assets/ships/release/render-packages/atlas-production-v1-lod1/render.glb"}
-{"path":"assets/ships/release/parts/wholeships/atlas_production_v1_lod2.glb","scope":"render-package-input","bytes":463612,"status":"package-input","renderPackage":"assets/ships/release/render-packages/atlas-production-v1-lod2/render.glb"}
+{"path":"assets/ships/release/parts/wholeships/atlas_production_v1_lod1.glb","scope":"render-package-input","bytes":595596,"status":"package-input","renderPackage":"assets/ships/release/render-packages/atlas-production-v1-lod1/render.glb"}
+{"path":"assets/ships/release/parts/wholeships/atlas_production_v1_lod2.glb","scope":"render-package-input","bytes":462888,"status":"package-input","renderPackage":"assets/ships/release/render-packages/atlas-production-v1-lod2/render.glb"}
 {"path":"assets/ships/release/parts/wholeships/bastion_production_v1.glb","scope":"render-package-input","bytes":793948,"status":"package-input","renderPackage":"assets/ships/release/render-packages/bastion-production-v1/render.glb"}
 {"path":"assets/ships/release/parts/wholeships/bastion_production_v1_lod1.glb","scope":"render-package-input","bytes":537396,"status":"package-input","renderPackage":"assets/ships/release/render-packages/bastion-production-v1-lod1/render.glb"}
 {"path":"assets/ships/release/parts/wholeships/bastion_production_v1_lod2.glb","scope":"render-package-input","bytes":429992,"status":"package-input","renderPackage":"assets/ships/release/render-packages/bastion-production-v1-lod2/render.glb"}
@@ -3803,7 +3803,7 @@
 {"path":"assets/ships/release/parts/wholeships/mothlight_lamp_lod1.glb","scope":"render-package-input","bytes":326816,"status":"package-input","renderPackage":"assets/ships/release/render-packages/mothlight-lamp-lod1/render.glb"}
 {"path":"assets/ships/release/parts/wholeships/mothlight_lamp_lod2.glb","scope":"render-package-input","bytes":321944,"status":"package-input","renderPackage":"assets/ships/release/render-packages/mothlight-lamp-lod2/render.glb"}
 {"path":"assets/ships/release/parts/wholeships/mothlight_lod1.glb","scope":"render-package-input","bytes":494900,"status":"package-input","renderPackage":"assets/ships/release/render-packages/mothlight-lod1/render.glb"}
-{"path":"assets/ships/release/parts/wholeships/mothlight_lod2.glb","scope":"render-package-input","bytes":438280,"status":"package-input","renderPackage":"assets/ships/release/render-packages/mothlight-lod2/render.glb"}
+{"path":"assets/ships/release/parts/wholeships/mothlight_lod2.glb","scope":"render-package-input","bytes":436528,"status":"package-input","renderPackage":"assets/ships/release/render-packages/mothlight-lod2/render.glb"}
 {"path":"assets/ships/release/parts/wholeships/mule_fulfillment_hauler.glb","scope":"render-package-input","bytes":1343468,"status":"package-input","renderPackage":"assets/ships/release/render-packages/mule-fulfillment-hauler/render.glb"}
 {"path":"assets/ships/release/parts/wholeships/mule_pitborn_junk.glb","scope":"render-package-input","bytes":1097460,"status":"package-input","renderPackage":"assets/ships/release/render-packages/mule-pitborn-junk/render.glb"}
 {"path":"assets/ships/release/parts/wholeships/mule_production_v1.glb","scope":"render-package-input","bytes":712592,"status":"package-input","renderPackage":"assets/ships/release/render-packages/mule-production-v1/render.glb"}
@@ -4018,12 +4018,12 @@
 {"path":"assets/ships/release/render-packages/ashline-rig-lod2/render.glb","scope":"release","bytes":115968,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/ashline-rig-lod2.json"}
 {"path":"assets/ships/release/render-packages/ashline-rig-quiet/render.glb","scope":"release","bytes":622772,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/ashline-rig-quiet.json"}
 {"path":"assets/ships/release/render-packages/ashline-rig/render.glb","scope":"release","bytes":622312,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/ashline-rig.json"}
-{"path":"assets/ships/release/render-packages/atlas-production-v1-lod1/render.glb","scope":"release","bytes":308876,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/atlas-production-v1-lod1.json"}
-{"path":"assets/ships/release/render-packages/atlas-production-v1-lod2/render.glb","scope":"release","bytes":176808,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/atlas-production-v1-lod2.json"}
-{"path":"assets/ships/release/render-packages/atlas-production-v1/render.glb","scope":"release","bytes":583992,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/atlas-production-v1.json"}
-{"path":"assets/ships/release/render-packages/bastion-production-v1-lod1/render.glb","scope":"release","bytes":249820,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/bastion-production-v1-lod1.json"}
-{"path":"assets/ships/release/render-packages/bastion-production-v1-lod2/render.glb","scope":"release","bytes":140244,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/bastion-production-v1-lod2.json"}
-{"path":"assets/ships/release/render-packages/bastion-production-v1/render.glb","scope":"release","bytes":506260,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/bastion-production-v1.json"}
+{"path":"assets/ships/release/render-packages/atlas-production-v1-lod1/render.glb","scope":"release","bytes":308916,"status":"passed","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/atlas-production-v1-lod1.json"}
+{"path":"assets/ships/release/render-packages/atlas-production-v1-lod2/render.glb","scope":"release","bytes":175820,"status":"passed","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/atlas-production-v1-lod2.json"}
+{"path":"assets/ships/release/render-packages/atlas-production-v1/render.glb","scope":"release","bytes":583992,"status":"passed","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/atlas-production-v1.json"}
+{"path":"assets/ships/release/render-packages/bastion-production-v1-lod1/render.glb","scope":"release","bytes":249820,"status":"passed","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/bastion-production-v1-lod1.json"}
+{"path":"assets/ships/release/render-packages/bastion-production-v1-lod2/render.glb","scope":"release","bytes":140244,"status":"passed","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/bastion-production-v1-lod2.json"}
+{"path":"assets/ships/release/render-packages/bastion-production-v1/render.glb","scope":"release","bytes":506260,"status":"passed","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/bastion-production-v1.json"}
 {"path":"assets/ships/release/render-packages/blackmarket/render.glb","scope":"release","bytes":1869540,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/blackmarket.json"}
 {"path":"assets/ships/release/render-packages/borrowed-voice-a-lod1/render.glb","scope":"release","bytes":66916,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/borrowed-voice-a-lod1.json"}
 {"path":"assets/ships/release/render-packages/borrowed-voice-a-lod2/render.glb","scope":"release","bytes":51060,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/borrowed-voice-a-lod2.json"}
@@ -4042,7 +4042,7 @@
 {"path":"assets/ships/release/render-packages/candle-fleet/render.glb","scope":"release","bytes":2475500,"status":"passed","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/candle-fleet.json"}
 {"path":"assets/ships/release/render-packages/cargo-pod-hazmat/render.glb","scope":"release","bytes":27696,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/cargo-pod-hazmat.json"}
 {"path":"assets/ships/release/render-packages/cargo-pod-standard-breached/render.glb","scope":"release","bytes":24432,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/cargo-pod-standard-breached.json"}
-{"path":"assets/ships/release/render-packages/cargo-pod-standard/render.glb","scope":"release","bytes":429076,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/cargo-pod-standard.json"}
+{"path":"assets/ships/release/render-packages/cargo-pod-standard/render.glb","scope":"release","bytes":409112,"status":"stale","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/cargo-pod-standard.json"}
 {"path":"assets/ships/release/render-packages/ceres-bait-wreck/render.glb","scope":"release","bytes":270144,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/ceres-bait-wreck.json"}
 {"path":"assets/ships/release/render-packages/ceres-breaker-cutter-head/render.glb","scope":"release","bytes":289376,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/ceres-breaker-cutter-head.json"}
 {"path":"assets/ships/release/render-packages/ceres-breaker/render.glb","scope":"release","bytes":1379424,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/ceres-breaker.json"}
@@ -4067,9 +4067,9 @@
 {"path":"assets/ships/release/render-packages/comms-array/render.glb","scope":"release","bytes":42436,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/comms-array.json"}
 {"path":"assets/ships/release/render-packages/construction-frame/render.glb","scope":"release","bytes":65720,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/construction-frame.json"}
 {"path":"assets/ships/release/render-packages/container-rack-abandoned/render.glb","scope":"release","bytes":131544,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/container-rack-abandoned.json"}
-{"path":"assets/ships/release/render-packages/container-rack/render.glb","scope":"release","bytes":627320,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/container-rack.json"}
+{"path":"assets/ships/release/render-packages/container-rack/render.glb","scope":"release","bytes":614176,"status":"stale","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/container-rack.json"}
 {"path":"assets/ships/release/render-packages/conveyor-barge/render.glb","scope":"release","bytes":275232,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/conveyor-barge.json"}
-{"path":"assets/ships/release/render-packages/conveyor-truss/render.glb","scope":"release","bytes":189636,"status":"passed","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/conveyor-truss.json"}
+{"path":"assets/ships/release/render-packages/conveyor-truss/render.glb","scope":"release","bytes":185788,"status":"stale","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/conveyor-truss.json"}
 {"path":"assets/ships/release/render-packages/crusher-module/render.glb","scope":"release","bytes":42908,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/crusher-module.json"}
 {"path":"assets/ships/release/render-packages/customs-pylon/render.glb","scope":"release","bytes":20008,"status":"passed","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/customs-pylon.json"}
 {"path":"assets/ships/release/render-packages/dead-hulk/render.glb","scope":"release","bytes":388164,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/dead-hulk.json"}
@@ -4122,9 +4122,9 @@
 {"path":"assets/ships/release/render-packages/helios-span-reach/render.glb","scope":"release","bytes":902676,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/helios-span-reach.json"}
 {"path":"assets/ships/release/render-packages/helios-span/render.glb","scope":"release","bytes":902116,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/helios-span.json"}
 {"path":"assets/ships/release/render-packages/helios-trade-hub/render.glb","scope":"release","bytes":2774128,"status":"passed","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/helios-trade-hub.json"}
-{"path":"assets/ships/release/render-packages/hornet-production-v1-lod1/render.glb","scope":"release","bytes":126448,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/hornet-production-v1-lod1.json"}
-{"path":"assets/ships/release/render-packages/hornet-production-v1-lod2/render.glb","scope":"release","bytes":71736,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/hornet-production-v1-lod2.json"}
-{"path":"assets/ships/release/render-packages/hornet-production-v1/render.glb","scope":"release","bytes":274380,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/hornet-production-v1.json"}
+{"path":"assets/ships/release/render-packages/hornet-production-v1-lod1/render.glb","scope":"release","bytes":126448,"status":"passed","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/hornet-production-v1-lod1.json"}
+{"path":"assets/ships/release/render-packages/hornet-production-v1-lod2/render.glb","scope":"release","bytes":71736,"status":"passed","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/hornet-production-v1-lod2.json"}
+{"path":"assets/ships/release/render-packages/hornet-production-v1/render.glb","scope":"release","bytes":274380,"status":"passed","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/hornet-production-v1.json"}
 {"path":"assets/ships/release/render-packages/hornet-scn-customs-cutter/render.glb","scope":"release","bytes":447664,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/hornet-scn-customs-cutter.json"}
 {"path":"assets/ships/release/render-packages/hornet-scn-interdictor/render.glb","scope":"release","bytes":429876,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/hornet-scn-interdictor.json"}
 {"path":"assets/ships/release/render-packages/hull-capital/render.glb","scope":"release","bytes":3107364,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/hull-capital.json"}
@@ -4175,7 +4175,7 @@
 {"path":"assets/ships/release/render-packages/leviathan-production-v1-lod1/render.glb","scope":"release","bytes":490872,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/leviathan-production-v1-lod1.json"}
 {"path":"assets/ships/release/render-packages/leviathan-production-v1-lod2/render.glb","scope":"release","bytes":281540,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/leviathan-production-v1-lod2.json"}
 {"path":"assets/ships/release/render-packages/leviathan-production-v1/render.glb","scope":"release","bytes":748736,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/leviathan-production-v1.json"}
-{"path":"assets/ships/release/render-packages/maintenance-gantry/render.glb","scope":"release","bytes":262916,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/maintenance-gantry.json"}
+{"path":"assets/ships/release/render-packages/maintenance-gantry/render.glb","scope":"release","bytes":256240,"status":"stale","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/maintenance-gantry.json"}
 {"path":"assets/ships/release/render-packages/mark/render.glb","scope":"release","bytes":220996,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/mark.json"}
 {"path":"assets/ships/release/render-packages/massline-express-liner-v1-lod1/render.glb","scope":"release","bytes":264608,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/massline-express-liner-v1-lod1.json"}
 {"path":"assets/ships/release/render-packages/massline-express-liner-v1-lod2/render.glb","scope":"release","bytes":146528,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/massline-express-liner-v1-lod2.json"}
@@ -4188,7 +4188,7 @@
 {"path":"assets/ships/release/render-packages/mothlight-lamp-lod2/render.glb","scope":"release","bytes":28660,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/mothlight-lamp-lod2.json"}
 {"path":"assets/ships/release/render-packages/mothlight-lamp/render.glb","scope":"release","bytes":48220,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/mothlight-lamp.json"}
 {"path":"assets/ships/release/render-packages/mothlight-lod1/render.glb","scope":"release","bytes":212488,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/mothlight-lod1.json"}
-{"path":"assets/ships/release/render-packages/mothlight-lod2/render.glb","scope":"release","bytes":154408,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/mothlight-lod2.json"}
+{"path":"assets/ships/release/render-packages/mothlight-lod2/render.glb","scope":"release","bytes":152712,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/mothlight-lod2.json"}
 {"path":"assets/ships/release/render-packages/mothlight/render.glb","scope":"release","bytes":353936,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/mothlight.json"}
 {"path":"assets/ships/release/render-packages/mule-fulfillment-hauler/render.glb","scope":"release","bytes":1067472,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/mule-fulfillment-hauler.json"}
 {"path":"assets/ships/release/render-packages/mule-pitborn-junk/render.glb","scope":"release","bytes":823228,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/mule-pitborn-junk.json"}
@@ -4342,11 +4342,11 @@
 {"path":"assets/ships/release/render-packages/wasp-frag-bow/render.glb","scope":"release","bytes":327852,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/wasp-frag-bow.json"}
 {"path":"assets/ships/release/render-packages/wasp-free-militia/render.glb","scope":"release","bytes":844912,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/wasp-free-militia.json"}
 {"path":"assets/ships/release/render-packages/wasp-mts-escort/render.glb","scope":"release","bytes":844868,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/wasp-mts-escort.json"}
-{"path":"assets/ships/release/render-packages/wasp-production-v1-lod1/render.glb","scope":"release","bytes":207364,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/wasp-production-v1-lod1.json"}
-{"path":"assets/ships/release/render-packages/wasp-production-v1-lod2/render.glb","scope":"release","bytes":114672,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/wasp-production-v1-lod2.json"}
+{"path":"assets/ships/release/render-packages/wasp-production-v1-lod1/render.glb","scope":"release","bytes":207364,"status":"passed","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/wasp-production-v1-lod1.json"}
+{"path":"assets/ships/release/render-packages/wasp-production-v1-lod2/render.glb","scope":"release","bytes":114672,"status":"passed","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/wasp-production-v1-lod2.json"}
 {"path":"assets/ships/release/render-packages/wasp-quiet-ghost/render.glb","scope":"release","bytes":844800,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/wasp-quiet-ghost.json"}
 {"path":"assets/ships/release/render-packages/wasp-scn-patrol/render.glb","scope":"release","bytes":844796,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/wasp-scn-patrol.json"}
-{"path":"assets/ships/release/render-packages/wasp/render.glb","scope":"release","bytes":389604,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/wasp.json"}
+{"path":"assets/ships/release/render-packages/wasp/render.glb","scope":"release","bytes":389604,"status":"passed","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/wasp.json"}
 {"path":"assets/ships/release/render-packages/weapon-gatling/render.glb","scope":"release","bytes":3118800,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/weapon-gatling.json"}
 {"path":"assets/ships/release/render-packages/weapon-heavy-cannon/render.glb","scope":"release","bytes":74304,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/weapon-heavy-cannon.json"}
 {"path":"assets/ships/release/render-packages/weapon-lance/render.glb","scope":"release","bytes":50920,"status":"needs follow-up","reviewEvent":"design/program/fleet/graphics-asset-review/material-pass/events/weapon-lance.json"}

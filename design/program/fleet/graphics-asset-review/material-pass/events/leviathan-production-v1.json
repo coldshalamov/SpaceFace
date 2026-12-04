@@ -2,7 +2,7 @@
   "packageKey": "leviathan-production-v1",
   "packageSha256": "2a8cd754b75700f25a93d231236991b5d818a98ca0595d64bbfa6166140f871a",
   "status": "needs follow-up",
-  "reviewed": "Matched close and shallow views show the same dark armor divisions, long cyan strip and small amber windows. The named Swarm fittings use the same hull and have separate live records.",
+  "reviewed": "Matched close and shallow views show the same dark armor divisions, long cyan strip and small amber windows. The named Swarm fittings use the same hull and have separate live records. | Packaged preview of 2a8cd754b757 at inspect (23 draws), chase (23 draws), close (23 draws). | Asset pass 2026-12-04 (ZCode builder, batch 01): Opened inspect, close and chase frames. Long flagship with twin cyan strip rows, amber window rows, bronze fittings and a flared stern. Plating shows seams at close zoom; emissive restrained. Reads as a lit capital at the chase camera.",
   "changes": "Removed exact zero-area triangles from the compiled close-tier GLB. The face winding and attributes of every surviving triangle, primitive bounds, material maps, sockets, motion and collision helpers all match.",
   "evidence": [
     ".devshots/wholeships-material-review-b/leviathan_production_v1_inspect.png",
@@ -10,10 +10,19 @@
     ".devshots/graphics-review-dec02/heavy-hull-zero-area/views/report.json",
     ".devshots/graphics-review-dec02/heavy-hull-zero-area/views/inspection-match.jpg",
     ".devshots/graphics-review-dec02/heavy-hull-zero-area/views/leviathan-production-v1-after-close.png",
-    ".devshots/graphics-review-dec02/heavy-hull-zero-area/views/leviathan-production-v1-after-inspect.png"
+    ".devshots/graphics-review-dec02/heavy-hull-zero-area/views/leviathan-production-v1-after-inspect.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/leviathan-production-v1-inspect-2a8cd754b75700f2.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/leviathan-production-v1-chase-2a8cd754b75700f2.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/leviathan-production-v1-close-2a8cd754b75700f2.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/leviathan-production-v1-lod1-chase-dd5b82ef4585dca8.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/leviathan-production-v1-lod1-close-dd5b82ef4585dca8.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/leviathan-production-v1-lod1-inspect-dd5b82ef4585dca8.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/leviathan-production-v1-lod2-chase-cf9fa7a7fb17f4b5.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/leviathan-production-v1-lod2-close-cf9fa7a7fb17f4b5.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/leviathan-production-v1-lod2-inspect-cf9fa7a7fb17f4b5.png"
   ],
-  "remaining": "The current geometry was shown at the close and inspect cameras. The stock Tidal Engine and Manifold Warden fight captures preceded this exact surface-preserving rebuild.",
-  "performance": "Both matched views submitted 23 draws. Render triangles fell from 53,040 to 44,237 and the package from 1,125,784 to 1,041,896 bytes.",
+  "remaining": "13 materials / 22 draws on one shared panel texture set (Forge standard is about 10 draws). Folding the paint materials into one vertex-tinted material (the material-collapse cook shipped for Drifter, Bastion, Atlas and Ranger) would remove the extra draws, but it also merges the player paint job's separate hull, armour and accent slots into shades of one colour. Needs a role-preserving fold or a lead call on paint slots.",
+  "performance": "Both matched views submitted 23 draws. Render triangles fell from 53,040 to 44,237 and the package from 1,125,784 to 1,041,896 bytes. Packaged preview submitted 23 draws in the inspect view, 23 draws in the chase view, 23 draws in the close view. asset-cost.mjs 2026-12-04: lod0 tier 44,237 triangles, 22 draws, 13 materials, 5.00 MB unique texture GPU over 6 images, 731 KB package; LOD0/1/2 triangles 44237/0/0; extent 61.1 m.",
   "previousVerifiedSha256": "27ea80cdb331ce814a49d95cb5f4920a23f6a832e591a2b636c028324c68c1b7",
   "textureDelivery": {
     "previousPackageSha256": "f23ddaf6164133b3ae1aa026ea66bd8c233aa35d7a12e3320e21a010d5585c87",
@@ -22,5 +31,59 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Armor 0.14/0.13/0.10, Material_Hull 0.01/0.01/0.01, Material_Accent 0.21/0.12/0.02, Material_Mechanical 0.07/0.08/0.10, Material_MechanicalDark 0.01/0.01/0.01",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 13 materials, 23 draws in the inspect view, 23 draws in the chase view, 23 draws in the close view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "01",
+    "decision": "needs follow-up",
+    "blocker": "13 materials / 22 draws on one shared panel texture set (Forge standard is about 10 draws). Folding the paint materials into one vertex-tinted material (the material-collapse cook shipped for Drifter, Bastion, Atlas and Ranger) would remove the extra draws, but it also merges the player paint job's separate hull, armour and accent slots into shades of one colour. Needs a role-preserving fold or a lead call on paint slots.",
+    "views": [
+      ".devshots/asset-pass/b01-swarm-hulls/frames/leviathan-production-v1-chase-2a8cd754b75700f2.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/leviathan-production-v1-close-2a8cd754b75700f2.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/leviathan-production-v1-inspect-2a8cd754b75700f2.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/leviathan-production-v1-lod1-chase-dd5b82ef4585dca8.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/leviathan-production-v1-lod1-close-dd5b82ef4585dca8.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/leviathan-production-v1-lod1-inspect-dd5b82ef4585dca8.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/leviathan-production-v1-lod2-chase-cf9fa7a7fb17f4b5.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/leviathan-production-v1-lod2-close-cf9fa7a7fb17f4b5.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/leviathan-production-v1-lod2-inspect-cf9fa7a7fb17f4b5.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 44237,
+      "drawsActive": 22,
+      "materials": 13,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 731,
+      "tris": {
+        "lod0": 44237,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 22,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "extentM": 61.1,
+      "vertex": {
+        "tangentWithoutNormal": 10,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "2a8cd754b75700f25a93d231236991b5d818a98ca0595d64bbfa6166140f871a"
   }
 }

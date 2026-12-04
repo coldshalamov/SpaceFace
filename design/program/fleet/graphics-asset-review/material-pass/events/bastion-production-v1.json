@@ -1,17 +1,26 @@
 {
   "packageKey": "bastion-production-v1",
   "packageSha256": "d2b9d863e7495448f8db40a26c15a9c121b1d214f5088c5c7f4f069dceb97ed7",
-  "status": "needs follow-up",
-  "reviewed": "Isolated inspect view and available comparison in .devshots/ship-material-review-core. Dark hull and red stripe appear coherent across this angle and LOD comparison.",
+  "status": "passed",
+  "reviewed": "Isolated inspect view and available comparison in .devshots/ship-material-review-core. Dark hull and red stripe appear coherent across this angle and LOD comparison. | Packaged preview of d2b9d863e749 at inspect (10 draws), chase (10 draws), close (10 draws). | Asset pass 2026-12-04 (ZCode builder, batch 01): Opened inspect, close and chase frames. Dark armoured arrowhead with a red perimeter stripe, a blue deck with gridded panels, amber window rows and mast lamps. Panels and seams read at close zoom; emissive is restrained. At the chase camera the red outline and amber windows identify it against dark sky.",
   "changes": "None.",
   "evidence": [
     ".devshots/ship-material-review-core/bastion_production_v1_inspect.png",
     ".devshots/ship-material-review-core/_sheet_inspect.png",
     ".devshots/graphics-review-dec02/changed-hulls/bastion_production_v1_chase.png",
-    ".devshots/graphics-review-dec02/changed-hulls/bastion_production_v1_close.png"
+    ".devshots/graphics-review-dec02/changed-hulls/bastion_production_v1_close.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/bastion-production-v1-inspect-d2b9d863e7495448.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/bastion-production-v1-chase-d2b9d863e7495448.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/bastion-production-v1-close-d2b9d863e7495448.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/bastion-production-v1-lod1-chase-410862847747c705.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/bastion-production-v1-lod1-close-410862847747c705.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/bastion-production-v1-lod1-inspect-410862847747c705.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/bastion-production-v1-lod2-chase-5cb81f5fed001aff.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/bastion-production-v1-lod2-close-5cb81f5fed001aff.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/bastion-production-v1-lod2-inspect-5cb81f5fed001aff.png"
   ],
-  "remaining": "Inspect other sides and ordinary player-route presentation; assess practical rendering cost. Investigate visible LOD changes where noted.",
-  "performance": "chase 10 draws, close 10 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "chase 10 draws, close 10 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 10 draws in the inspect view, 10 draws in the chase view, 10 draws in the close view. asset-cost.mjs 2026-12-04: lod0 tier 34,483 triangles, 10 draws, 7 materials, 5.00 MB unique texture GPU over 7 images, 494 KB package; LOD0/1/2 triangles 34483/0/0; extent 21.1 m.",
   "december02Preview": "A dark armored deck and red perimeter stripe read as heavy patrol. Check the bow against a dark combat backdrop.",
   "previousVerifiedSha256": "25724aad570a34ccbba7b5a0cf2e53f6828893ede5cef03cd8271022d899e98d",
   "textureDelivery": {
@@ -21,5 +30,59 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Hull 0.19/0.06/0.08, Material_Mechanical 0.07/0.08/0.10",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 7 materials, 10 draws in the inspect view, 10 draws in the chase view, 10 draws in the close view",
+    "R22 1 uncompressed buffer views",
+    "R5/R6 map sizes in use: 32x8"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "01",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b01-swarm-hulls/frames/bastion-production-v1-chase-d2b9d863e7495448.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/bastion-production-v1-close-d2b9d863e7495448.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/bastion-production-v1-inspect-d2b9d863e7495448.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/bastion-production-v1-lod1-chase-410862847747c705.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/bastion-production-v1-lod1-close-410862847747c705.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/bastion-production-v1-lod1-inspect-410862847747c705.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/bastion-production-v1-lod2-chase-5cb81f5fed001aff.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/bastion-production-v1-lod2-close-5cb81f5fed001aff.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/bastion-production-v1-lod2-inspect-5cb81f5fed001aff.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 34483,
+      "drawsActive": 10,
+      "materials": 7,
+      "images": 7,
+      "gpuMB": 5,
+      "fileKB": 494,
+      "tris": {
+        "lod0": 34483,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 10,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "extentM": 21.1,
+      "vertex": {
+        "tangentWithoutNormal": 5,
+        "texcoord1Unused": 0,
+        "color0": 6,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "d2b9d863e7495448f8db40a26c15a9c121b1d214f5088c5c7f4f069dceb97ed7"
   }
 }

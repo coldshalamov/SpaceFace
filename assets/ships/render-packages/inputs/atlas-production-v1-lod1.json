@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/atlas-production-v1-lod1/render-package.json",
     "outputDir": "assets/ships/release/render-packages/atlas-production-v1-lod1",
     "releaseAssetId": "wholeship_atlas_production_v1_lod1",
-    "releaseBytes": 595220,
-    "releaseSha256": "ca0971f69a73293455431202aa4fc69557e45b7712069cafca808e7f7f8d066d",
+    "releaseBytes": 595596,
+    "releaseSha256": "3ba56f6d5d8d2f8a8b36f80ce90fa04998144c41a1e6b380419d033a837d2b0b",
     "runtimeAssetId": "SF_ATLAS_PRODUCTION_V1",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -59,13 +59,13 @@
     "id": "wholeship_atlas_production_v1_lod1",
     "kind": "part:wholeships",
     "ktx2Textures": 7,
-    "meshoptBufferViews": 55,
+    "meshoptBufferViews": 54,
     "release": "assets/ships/release/parts/wholeships/atlas_production_v1_lod1.glb",
-    "releaseBytes": 595220,
-    "releaseSha256": "ca0971f69a73293455431202aa4fc69557e45b7712069cafca808e7f7f8d066d",
+    "releaseBytes": 595596,
+    "releaseSha256": "3ba56f6d5d8d2f8a8b36f80ce90fa04998144c41a1e6b380419d033a837d2b0b",
     "source": "assets/ships/parts/wholeships/atlas_production_v1_lod1.glb",
-    "sourceBytes": 1384728,
-    "sourceSha256": "7fad1f391f302e08a8a66acd02a3be03a301df36571e6434310b1ebf62675631",
+    "sourceBytes": 1388684,
+    "sourceSha256": "c8cbd51a1c28111ae5f18aaab5eb3377e888d733ea01234c63cd58935d236d25",
     "textures": 7
   },
   "runtime": {
@@ -545,8 +545,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 595220,
-    "sha256": "ca0971f69a73293455431202aa4fc69557e45b7712069cafca808e7f7f8d066d",
+    "bytes": 595596,
+    "sha256": "3ba56f6d5d8d2f8a8b36f80ce90fa04998144c41a1e6b380419d033a837d2b0b",
     "uri": "assets/ships/release/parts/wholeships/atlas_production_v1_lod1.glb"
   }
 }

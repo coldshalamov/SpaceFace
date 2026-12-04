@@ -1,17 +1,68 @@
 {
   "packageKey": "wasp-production-v1-lod2",
   "packageSha256": "643ed0939eba525f0d81c393ed6cdc5359a42b905721b117b5c7cacd9561eac0",
-  "status": "needs follow-up",
-  "reviewed": "Isolated inspect view and comparison with available LOD or faction variants. Cyan or faction-colored illuminated strips and hull treatment read consistently in this view.",
+  "status": "passed",
+  "reviewed": "Isolated inspect view and comparison with available LOD or faction variants. Cyan or faction-colored illuminated strips and hull treatment read consistently in this view. | Packaged preview of 643ed0939eba at inspect (9 draws), chase (9 draws), close (9 draws). | Asset pass 2026-12-04 (ZCode builder, batch 01): Opened inspect, close and chase frames. Swept nose, twin nacelles and the cyan seam pattern all carry through; small deck plates simplify to flat panels without changing the silhouette. Chase frame matches LOD0.",
   "changes": "None.",
   "evidence": [
     ".devshots/ship-material-review-fighters/wasp_production_v1_lod2_inspect.png",
     ".devshots/ship-material-review-fighters/_sheet_inspect.png",
     ".devshots/graphics-review-dec02/fleet-next-hardware/wasp_production_v1_lod2_chase.png",
-    ".devshots/graphics-review-dec02/fleet-next-hardware/wasp_production_v1_lod2_close.png"
+    ".devshots/graphics-review-dec02/fleet-next-hardware/wasp_production_v1_lod2_close.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/wasp-production-v1-lod2-inspect-643ed0939eba525f.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/wasp-production-v1-lod2-chase-643ed0939eba525f.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/wasp-production-v1-lod2-close-643ed0939eba525f.png"
   ],
-  "remaining": "Inspect other sides and ordinary player-route presentation and LOD transitions; assess practical rendering cost.",
-  "performance": "chase 9 draws, close 9 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "chase 9 draws, close 9 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 9 draws in the inspect view, 9 draws in the chase view, 9 draws in the close view. asset-cost.mjs 2026-12-04: lod2 tier 4,604 triangles, 8 draws, 8 materials, 5.00 MB unique texture GPU over 6 images, 112 KB package; LOD0/1/2 triangles 0/0/4604; extent 21.62 m.",
   "december02Preview": "The bright line pattern and three central slats remain visible. The preview drops to nine draws.",
-  "previousVerifiedSha256": "307643fe988972c3308683e080f47c5ce127d678a8519cfe99f7f35d8f73242f"
+  "previousVerifiedSha256": "307643fe988972c3308683e080f47c5ce127d678a8519cfe99f7f35d8f73242f",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Hull 0.25/0.30/0.36, Material_Mechanical 0.07/0.08/0.10",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 8 materials, 9 draws in the inspect view, 9 draws in the chase view, 9 draws in the close view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "01",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b01-swarm-hulls/frames/wasp-production-v1-lod2-chase-643ed0939eba525f.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/wasp-production-v1-lod2-close-643ed0939eba525f.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/wasp-production-v1-lod2-inspect-643ed0939eba525f.png"
+    ],
+    "cost": {
+      "tier": "lod2",
+      "trisActive": 4604,
+      "drawsActive": 8,
+      "materials": 8,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 112,
+      "tris": {
+        "lod0": 0,
+        "lod1": 0,
+        "lod2": 4604
+      },
+      "draws": {
+        "lod0": 0,
+        "lod1": 0,
+        "lod2": 8
+      },
+      "extentM": 21.62,
+      "vertex": {
+        "tangentWithoutNormal": 6,
+        "texcoord1Unused": 0,
+        "color0": 2,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "643ed0939eba525f0d81c393ed6cdc5359a42b905721b117b5c7cacd9561eac0"
+  }
 }

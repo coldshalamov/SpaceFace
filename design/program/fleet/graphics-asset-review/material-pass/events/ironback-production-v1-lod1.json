@@ -2,13 +2,16 @@
   "packageKey": "ironback-production-v1-lod1",
   "packageSha256": "2153bb057b755b56f357ad5165f9ae546f07c972596b04c30b3874fe8e21ad7e",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged LOD1 inspect view: Segmented hull, red spine and warm nose lights remain recognizable. Packaged geometry has 18371 vertex references and 18058 indexed triangles; preview observed 19 draws.",
+  "reviewed": "Isolated packaged LOD1 inspect view: Segmented hull, red spine and warm nose lights remain recognizable. Packaged geometry has 18371 vertex references and 18058 indexed triangles; preview observed 19 draws. | Packaged preview of 2153bb057b75 at inspect (19 draws), chase (19 draws), close (19 draws). | Asset pass 2026-12-04 (ZCode builder, batch 01): Opened inspect, close and chase frames. Segmented armour, red spine light and amber drive glow match LOD0 at this size; no pop at the switch distance.",
   "changes": "None.",
   "evidence": [
-    ".devshots/lod-material-review-b/ironback_production_v1_lod1_inspect.png"
+    ".devshots/lod-material-review-b/ironback_production_v1_lod1_inspect.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/ironback-production-v1-lod1-inspect-2153bb057b755b56.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/ironback-production-v1-lod1-chase-2153bb057b755b56.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/ironback-production-v1-lod1-close-2153bb057b755b56.png"
   ],
-  "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance.",
+  "remaining": "14 materials / 18 draws on one shared panel texture set (Forge standard is about 10 draws). Folding the paint materials into one vertex-tinted material (the material-collapse cook shipped for Drifter, Bastion, Atlas and Ranger) would remove the extra draws, but it also merges the player paint job's separate hull, armour and accent slots into shades of one colour. Needs a role-preserving fold or a lead call on paint slots.",
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Packaged preview submitted 19 draws in the inspect view, 19 draws in the chase view, 19 draws in the close view. asset-cost.mjs 2026-12-04: lod1 tier 17,758 triangles, 18 draws, 14 materials, 5.00 MB unique texture GPU over 6 images, 318 KB package; LOD0/1/2 triangles 0/17758/0; extent 19.92 m.",
   "textureDelivery": {
     "previousPackageSha256": "54bbae09288e1784d27ece9aba9cc2e27bbbf48752074e0d09184181282d98fd",
     "renderBytesBefore": 619220,
@@ -16,5 +19,53 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Armor 0.05/0.01/0.01, Material_BrushedMetal 0.32/0.36/0.40, Material_Mechanical 0.07/0.08/0.10, Material_MechanicalDark 0.01/0.01/0.01, Material_Hull 0.02/0.03/0.04, Material_Warning 0.33/0.15/0.01",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 14 materials, 19 draws in the inspect view, 19 draws in the chase view, 19 draws in the close view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "01",
+    "decision": "needs follow-up",
+    "blocker": "14 materials / 18 draws on one shared panel texture set (Forge standard is about 10 draws). Folding the paint materials into one vertex-tinted material (the material-collapse cook shipped for Drifter, Bastion, Atlas and Ranger) would remove the extra draws, but it also merges the player paint job's separate hull, armour and accent slots into shades of one colour. Needs a role-preserving fold or a lead call on paint slots.",
+    "views": [
+      ".devshots/asset-pass/b01-swarm-hulls/frames/ironback-production-v1-lod1-chase-2153bb057b755b56.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/ironback-production-v1-lod1-close-2153bb057b755b56.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/ironback-production-v1-lod1-inspect-2153bb057b755b56.png"
+    ],
+    "cost": {
+      "tier": "lod1",
+      "trisActive": 17758,
+      "drawsActive": 18,
+      "materials": 14,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 318,
+      "tris": {
+        "lod0": 0,
+        "lod1": 17758,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 0,
+        "lod1": 18,
+        "lod2": 0
+      },
+      "extentM": 19.92,
+      "vertex": {
+        "tangentWithoutNormal": 9,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "2153bb057b755b56f357ad5165f9ae546f07c972596b04c30b3874fe8e21ad7e"
   }
 }
