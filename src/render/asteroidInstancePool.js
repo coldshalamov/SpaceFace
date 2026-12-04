@@ -665,7 +665,10 @@ function settleRetiringBucketMesh(pool, bucket) {
   const next = bucket.mesh;
   const nextPending = !poolBatchDrawReady(next);
   retiring.frames += 1;
-  if (nextPending && retiring.frames < RETIRING_BATCH_MAX_SYNCS) return true;
+  // Hold the bridge only while an admission is actually in flight. A latch that cleared
+  // without the accepted-admission receipt has nothing left to wait for.
+  const nextLatched = next?.userData?.pipelinesPending === true;
+  if (nextPending && nextLatched && retiring.frames < RETIRING_BATCH_MAX_SYNCS) return true;
   // Cap hit with the replacement still latched: releasing blind lands the
   // family-wide blink exactly when the admission lane is wedged — the defect
   // this bridge exists to prevent. Re-kick the admission once (the lane
@@ -679,6 +682,13 @@ function settleRetiringBucketMesh(pool, bucket) {
   }
   bucket.retiring = null;
   disposeOwnedInstanceMesh(retiring.mesh, retiring.owner, pool.scene);
+  if (nextPending && next) {
+    // Same-sync handoff to the source leaves: the bridge is gone and the replacement cannot draw.
+    drawPendingBucketLeaves(bucket);
+    next.visible = false;
+    bucket.entityIds.length = 0;
+    bucket.submittedRecords.length = 0;
+  }
   return false;
 }
 
@@ -798,7 +808,8 @@ function syncPoolBucket(pool, bucket, variantStats, viewFrustumReady, shadowFrus
   const countChanged = bucket.mesh.count !== submitted;
   if (dynamicBufferOwner) commitDynamicBufferOwner(dynamicBufferOwner, submitted);
   else bucket.mesh.count = submitted;
-  bucket.mesh.visible = submitted > 0;
+  bucket.mesh.visible = submitted > 0
+    && (!replacementPending || bucket.mesh.userData?.pipelinesPending === true);
   const uploadDirty = matrixDirty || (!dynamicBufferOwner && countChanged);
   if (uploadDirty) {
     if (!dynamicBufferOwner) bucket.mesh.instanceMatrix.needsUpdate = true;
