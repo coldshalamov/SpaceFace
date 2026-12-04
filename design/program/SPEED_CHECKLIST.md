@@ -10,9 +10,30 @@ game boots or captures by helpers. Check with focused `node --test`, `node --che
 number: `node scripts/perf-crowd.mjs --sim-only` → `cpu=` (laptop), full `perf-crowd --hardware` on the T4 (judge).
 Any session after a reset continues from the next unchecked line; nobody writes a new plan.
 
-**Score.** Baseline 2026-12-04 (master f096ccbb557): sim `cpu=33.5 ms/step` (budget 16.7). T4 Round 5: 21.4 fps.
+**Score.** Baseline 2026-12-04 (master f096ccbb557): sim `cpu=33.5 ms/step` on the loaded laptop (to be re-taken
+once on unchanged code; earlier headless tape runs read ~15-17 ms p50). T4 Round 5: 21.4 fps. Laptop round 1: 22 fps.
 
-## Simulation (target: cpu ≤ 8 ms/step)
+## What actually sets the frame rate (read from the CX-001 ledger already on disk, no new captures)
+
+The frame floor is ~24 ms and flat from 6 to 21 ships, so it is a **fixed per-frame cost**, not per-ship cost. On
+the laptop, round 1 (only 148 draws): main-thread work 36 ms/picture = draw 16 + prepare 8 + interface 4.5 + rest;
+GPU world pass 19 ms. Clean ablations: masking 11 lights to 1 saved **7.35 ms**; hiding the static Foundry room
+(18 draws but **457k → 234k triangles**, 49% of the frame) saved **5.1 ms** and 5.85 ms of GPU. The post chain and
+shadows are not large. So the order is: lights, the room's triangles, per-frame JavaScript, then crowd scaling.
+The simulation lines below matter for crowded rounds and world pace, **not** for the round-1 frame rate.
+
+## Per-frame fixed cost (target: laptop round 1 ≥ 45 fps, then 60) — lead owns the design
+- [ ] P1 Lights: every material loops over all ~11 lights per pixel because light count is baked into every
+      program. Static room lights go into the Foundry light bake (stored light, already built); moving/transient
+      lights (muzzle, explosions, thrusters) share a pool of 4 nearest dynamic lights. Delete the per-scene light
+      list that feeds every program.
+- [ ] P2 Static room triangles: 457k triangles for an 18-draw room. Decimated LODs for the room's heavy props in
+      the forge pipeline (no visible loss at gameplay distance), plus the existing 4×2 sector culling.
+- [ ] P3 Per-frame JavaScript (prepare 8 ms + interface 4.5 ms + draw guard/program 5.5 ms): whole-graph matrix
+      walk, per-root shadow policy, per-row sweeps and the unready-draw guard become event-driven or cached;
+      interface redraws only on change. (Absorbs D6.)
+
+## Simulation (target: cpu ≤ 8 ms/step — crowded rounds and world pace)
 - [ ] S1 Projectiles out of the Rapier world (hits are already JS swept segments). Delete the projectile body branch.
 - [ ] S2 Simulation-owned deterministic sleep, saved with the state; delete the always-awake path (`s0BodySleep`).
 - [ ] S3 AI off-slot members apply cached steering only, zero allocation; roster passes run on membership change.
