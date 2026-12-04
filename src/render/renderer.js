@@ -9058,10 +9058,16 @@ function swarmRosterWarmWave(run) {
  * program family behind the shell. Once the live mesh exists, its own boundary already owns
  * that compose; warming a second exemplar duplicates the same whole-ship pipeline admission.
  */
+function crucibleLivePlayerShipHasMeshBoundary(state) {
+  const live = playerEntityForRenderState(state);
+  return !!(live && live.type === 'ship' && live.data && live.data.defId
+    && (live.mesh || state?.render?.meshes?.get?.(live.id)));
+}
+
 function cruciblePlayerShipExemplarSpec(state) {
   const live = playerEntityForRenderState(state);
   if (live && live.type === 'ship' && live.data && live.data.defId) {
-    if (live.mesh) return null;
+    if (crucibleLivePlayerShipHasMeshBoundary(state)) return null;
     return {
       ...live,
       id: 'crucible-warm:ship:player',
@@ -25487,6 +25493,11 @@ export const render = {
             // job distinct from both its siblings and the live entity's later request.
             if (typeof ship.userData?.requestAuthoredUpgrade === 'function') {
               const enemyId = spec.data?.lootTableId;
+              // The player exemplar's spec is minted before the live flight entity mounts.
+              // If that live boundary exists by the time the paced build reaches the player row,
+              // its own admission already owns the same whole-ship compose; re-check here rather
+              // than trusting the stale spec-time decision.
+              if (spec.isPlayer === true && crucibleLivePlayerShipHasMeshBoundary(this.state)) continue;
               // An exact reusable stock body has already passed the final attached draw.
               // Keep this exemplar's fallback and the separate hulk warm.
               if (canReuseOpeningStock && enemyId != null && !spec.isPlayer && warm.building
