@@ -157,6 +157,37 @@ export function requiredGlideScale(
   return s;
 }
 
+
+/**
+ * Total camera height that clears every solid roof currently intersecting the player sightline.
+ * Unlike the obstacle glide (which dollies along the same ray and therefore cannot change what
+ * that ray crosses), this is the vertical component of the shot: raising only Y steepens the
+ * view over a foreground wall. Pure math; the caller owns easing.
+ */
+export function requiredSightlineCameraHeight(
+  roofAt, camX, camY, camZ, targetX, targetZ, pad = 2, clearanceWu = 4,
+) {
+  if (typeof roofAt !== 'function' || !(camY > 1)) return camY;
+  const tx = Number.isFinite(targetX) ? targetX : 0;
+  const tz = Number.isFinite(targetZ) ? targetZ : 0;
+  const rx = camX - tx;
+  const rz = camZ - tz;
+  let required = camY;
+  // Samples are fractions from the player toward the camera. Skip the endpoints: the player owns
+  // y=0 and the camera column itself is already the predictive glide's hard guarantee.
+  for (const u of [0.22, 0.40, 0.58, 0.76, 0.92]) {
+    const floor = roofAt(tx + u * rx, tz + u * rz, pad);
+    if (!Number.isFinite(floor)) continue;
+    const lineY = u * camY;
+    if (floor + clearanceWu > lineY) {
+      required = Math.max(required, (floor + clearanceWu) / u);
+    }
+  }
+  // A roof hard against the hull cannot be cleared by any sane camera; bound the correction so
+  // the shot does not silently become a satellite view. Partial relief is still better than none.
+  return Math.min(required, camY * 2.4 + 90);
+}
+
 function smoothstep(p) {
   const t = p <= 0 ? 0 : p >= 1 ? 1 : p;
   return t * t * (3 - 2 * t);

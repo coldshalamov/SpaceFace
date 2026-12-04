@@ -11,7 +11,7 @@ import { globalToFrame } from '../core/coordinates.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { interpolateGlobalToFrame, readFrameOrigin } from './frameCoordinates.js';
 import { adoptFlybyHandoffDirector, CAMERA_DIRECTOR_COMBAT_MAX_ZOOM, CameraDirectorMode, createCameraDirector } from './cameraDirector.js';
-import { createCameraGlide, resetCameraGlide, stepCameraGlide } from './cameraGlide.js';
+import { createCameraGlide, requiredSightlineCameraHeight, resetCameraGlide, stepCameraGlide } from './cameraGlide.js';
 import { createFoundryOpeningCamera, FOUNDRY_OPENING_VIEW } from './foundryOpeningCamera.js';
 import {
   readOwnedExceptionalSpeed,
@@ -790,6 +790,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   let _snappedPlayerId = null;
   // Predictive obstacle glide (cameraGlide.js). Owns clearance via the column-addressable roof query.
   const _glide = createCameraGlide();
+  let _sightlineLift = 0;
   const _racingBlend = createRacingCameraBlend();
   const _racingRig = {};
   const _racingMotion = { vx: NaN, vz: NaN };
@@ -1712,13 +1713,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       // Compose the displayed speed/boost factor separately so a provenance clear eases through
       // the same chase damping as a speed change, not as a one-frame snap. Fight-extent zoom is
       // already critically damped inside the framing solver.
-      const zoomBandValue = Number.isFinite(_framingView.options && _framingView.options.zoomBand)
-        ? _framingView.options.zoomBand
-        : CAMERA_FRAMING_CONFIG.defaultOptions.zoomBand;
-      const bandCeiling = _framing.output.lineActive
-        ? Math.max(1 + zoomBandValue, CAMERA_FRAMING_CONFIG.lineFraming.maxZoomMultiplier)
-        : 1 + zoomBandValue;
-      const bandFloor = 1 - zoomBandValue;
       // The fight-extent zoom stays inside its authored band. Speed and boost are a separate,
       // owner-approved opening (1.4x at 2x cruise, 1.8x at 3x; cap 2.5) and must not be flattened
       // into the fight band, or the nimble hull loses the frame it was tuned for.
@@ -1926,7 +1920,27 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         const scale = stepCameraGlide(_glide, frameDt, pose.lookX, pose.lookZ,
           rx, camY, rz, clearanceAt.roofAt, ceiling);
         camX += rx * (scale - 1); camZ += rz * (scale - 1); camY *= scale;
+        if (p && p.pos) {
+          const requiredY = requiredSightlineCameraHeight(
+            clearanceAt.roofAt,
+            camX,
+            camY,
+            camZ,
+            _playerLocalScratch.x,
+            _playerLocalScratch.z,
+            2,
+            5,
+          );
+          const targetLift = Math.max(0, requiredY - camY);
+          // Dropping out of occlusion is urgent; returning to the authored shot is leisurely.
+          _sightlineLift = damp(_sightlineLift, targetLift, targetLift > _sightlineLift ? 10 : 2.2, frameDt);
+          if (_sightlineLift < 0.01) _sightlineLift = 0;
+          camY += _sightlineLift;
+        } else {
+          _sightlineLift = 0;
+        }
         c.clearanceScale = scale;
+        c.clearanceSightlineLift = _sightlineLift;
         c.clearanceDiag = _glide.diag;
       }
       cam.position.set(camX, camY, camZ);
