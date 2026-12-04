@@ -30,8 +30,8 @@ reader is unchanged — but its `pos` / `vel` / `prevPos` become a `ColumnVec3` 
 ## 2. The crowd core (`engine/crowd-core`, Rust → `src/core/crowdCore/crowd_core.wasm`)
 
 - Plain `cargo build --target wasm32-unknown-unknown`, `extern "C"` exports, committed `.wasm`.
-- f64 everywhere the JS used f64. Transcendentals only through the fdlibm port shared with `src/core/detMath.js`
-  (bit-equal to V8's `Math.*`), so JS and Rust agree to the bit. `sqrt` and + − × ÷ are exact in both.
+- f64 everywhere the JS used f64. Transcendentals only through a Rust port of the same fdlibm code as
+  `src/core/detMath.js` (bit-equal to V8's `Math.*`; JS keeps native `Math.*`), so JS and Rust agree to the bit. `sqrt` and + − × ÷ are exact in both.
 - One uniform spatial grid rebuilt once per step (counting sort). **It replaces every per-system entity scan**:
   `spatialQuery.js`, the swarm/tether/mining/pickup O(n²) loops, and the radius queries in the HOT story systems.
 - `state.rng` keeps one owner and today's draw order: the core never draws random numbers; JS draws and passes
@@ -122,7 +122,6 @@ entities every step to find their own. They stay JS and switch from scanning to 
 
 ## 5. Order of work (ENGINE_PLAN Phases 4–6)
 1. **Behaviour lock committed.**
-   - Then `detMath` codemod (expected: zero hash change).
    - Then the `ColumnVec3` transform table behind a flag, with all replays exact. Then the flag is removed.
 2. **Bullets.**
    - Core bullets + hit events; `S1` (projectiles out of Rapier).

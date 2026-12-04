@@ -48,8 +48,11 @@ Exact target structure (written by the lead in `design/program/engine/TARGET.md`
 - Physics boundary: start as a separate module exchanging column buffers with the prebuilt Rapier
   (`@dimforge/rapier3d-compat` 0.19.3). Sharing one memory with Rapier needs Rapier compiled from source; decided at
   the physics port by whether a source build reproduces `check:sim` exactly.
-- Deterministic math (own sin/cos/atan2/hypot/pow/exp/log; ~5,100 call sites in the simulation, swapped by codemod)
-  used by JS first — one lead re-record — then by Rust, so ports replay exactly. `sqrt` and + − × ÷ are exact already.
+- Deterministic math: `src/core/detMath.js` is a bit-exact port of V8's fdlibm (0 mismatches on 2M inputs per
+  function, 297c7fe8e32). V8's own `Math.*` already equals it, so the JS simulation keeps native `Math.*` (the port is
+  ~2× slower for sin/cos) and **no codemod runs**. The Rust core ports the same fdlibm code, so JS and Rust agree to
+  the bit. Exception: V8 13.6's `Math.pow` uses the platform libm; a `pow` call site moves to `detMath.pow` (with a
+  lead re-record) only when its code is ported to the core.
 - One feed: the simulation writes one shared render table.
 - Render on its own thread (OffscreenCanvas): thin instanced layer, one draw per mesh×material, WebGPU with a
   WebGL2 path of the same shape (phones), every program prepared at load from a content manifest, baked static
@@ -74,9 +77,9 @@ objects outside the core.
 ## Wave board (lead updates as waves land; a session after a reset resumes from the first open line)
 - Wave 0 (no sim edits): behaviour lock · crowd core crate ✅ dd4ea2e2f6c · transform table / ColumnVec3 ✅ 9386cf89c3a
   (1.5× accessor cost, accepted: hot loops move into the core) · detMath port · 4-light pool · Foundry room LODs ·
-  content manifest ✅ e0fa403dab6 · inventory ✅ 9e2706372c9 · dead-file deletion (DeepSeek) · legacy clock deletion (Neon).
-- Wave 1 (render only): instance layer (new files) · one presentation clock (presentationSimClock → worldFrame).
-- Wave 2 (after the lock commits): detMath codemod (expect zero hash change) · ColumnVec3 wired into `makeEntity`
+  content manifest ✅ e0fa403dab6 · behaviour lock ✅ 17 replays · detMath ✅ 297c7fe8e32 (no codemod) · 4-light pool ✅ (look pending) · inventory ✅ 9e2706372c9 · dead-file deletion (DeepSeek) · legacy clock deletion (Neon).
+- Wave 1 (render only): instance layer ✅ 36a619e332b (unwired; 54 draw keys vs 2,660 draws) · world-stills render lock · one presentation clock (presentationSimClock → worldFrame).
+- Wave 2 (lock ✅ 17 replays): ColumnVec3 wired into `makeEntity`
   behind a flag, all replays exact, flag removed · bullets into the core + patch S1, projectile Rapier branch deleted.
 - Wave 3: pickups/debris → rocks + owned sleep (patch S2, save migration) → ships/AI motor · HOT story systems switch
   from full scans to core queries (one Haiku job per system, each checked by the replays).
