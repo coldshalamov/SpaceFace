@@ -9,6 +9,7 @@ import { world } from '../src/systems/world.js';
 import { save } from '../src/save/saveSystem.js';
 import { ANVIL_WORK, anvilWorkerRecordId, anvilBuyerApproach, anvilBuyerIngress, anvilServicePoint, anvilReceiverWorkStatus, anvilTrafficYield } from '../src/systems/anvilWork.js';
 import { PLANET_SITE } from '../src/data/planets.js';
+import { shelfUnitsAt } from '../src/economy/marketModel.js';
 import { livingWorkStatusText, createContactHailResponse } from '../src/data/contactHail.js';
 
 const commodityId = PLANET_SITE.harvest.commodityShallow;
@@ -31,6 +32,8 @@ function load(t, qty = 7) {
   t.receiver.pos = anvilBuyerApproach(t.receiver, t.station); t.receiver.vel = { x: 0, z: 0 };
 }
 function stock(t) { return t.state.economy.markets[stationId][commodityId].stock; }
+// The derived `stock` field is rewritten by the price refresh; the dent book is the stored truth.
+function shelf(t) { return shelfUnitsAt(t.state.economy.markets[stationId][commodityId], commodityId, t.state.simTime || 0); }
 
 test('buyer receives exactly the finite hold before observers; no player reward or invented replacement cargo', () => {
   const t = boot(); try {
@@ -53,7 +56,7 @@ test('buyer receives exactly the finite hold before observers; no player reward 
   } finally { t.sim.dispose(); }
 });
 
-for (const cause of ['far', 'speed', 'foreign-job', 'dead', 'duplicate', 'missing-market', 'wrong-station', 'bad-hold', 'nan-position', 'infinite-velocity', 'nan-station-position', 'infinite-station-velocity'])
+for (const cause of ['far', 'speed', 'foreign-job', 'dead', 'duplicate', 'wrong-station', 'bad-hold', 'nan-position', 'infinite-velocity', 'nan-station-position', 'infinite-station-velocity'])
   test(`receiver refuses ${cause} without losing cargo or changing stock`, () => {
     const t = boot(); try {
       load(t); const before = stock(t);
@@ -66,12 +69,11 @@ for (const cause of ['far', 'speed', 'foreign-job', 'dead', 'duplicate', 'missin
       if (cause === 'foreign-job') t.receiver.data.jobId = 'job:foreign';
       if (cause === 'dead') t.receiver.alive = false;
       if (cause === 'duplicate') t.sim.spawn({ type: 'ship', hull: 100, data: { ...t.receiver.data } });
-      if (cause === 'missing-market') delete t.state.economy.markets[stationId][commodityId];
       if (cause === 'wrong-station') t.station.data.stationId = 'station_customs';
       if (cause === 'bad-hold') t.receiver.data.cargoManifest.lines[0].qty = 1;
       assert.equal(t.owner._deliverAnvilReceiver(t.receiver, t.station), false);
       assert.equal(t.receiver.data.cargoManifest.totalQty, 7);
-      if (cause !== 'missing-market') assert.equal(stock(t), before);
+      assert.equal(stock(t), before);
     } finally { t.sim.dispose(); }
   });
 
@@ -225,17 +227,28 @@ test('buyer orbit only starts after physical ingress settling and retains the fi
   } finally { t.sim.dispose(); }
 });
 
+// 6fddfd284f6 (stored-curve economy): a missing market row is rematerialized from the live book on
+// write, so a delivery into it is accepted exactly once instead of being refused.
+test('a missing market row is rematerialized and the delivery lands once', () => {
+  const t = boot(); try {
+    load(t); delete t.state.economy.markets[stationId][commodityId];
+    assert.equal(t.owner._deliverAnvilReceiver(t.receiver, t.station), true);
+    assert.equal(t.receiver.data.cargoManifest.totalQty, 0);
+    assert.equal(t.owner._deliverAnvilReceiver(t.receiver, t.station), false);
+  } finally { t.sim.dispose(); }
+});
+
 test('derived price refresh failure cannot resurrect accepted cargo or double stock on retry', () => {
   const t = boot(); try {
-    load(t); const before = stock(t);
+    load(t); const before = shelf(t);
     t.econ.recomputeLivePrices = () => { throw new Error('derived refresh unavailable'); };
     assert.equal(t.owner._deliverAnvilReceiver(t.receiver, t.station), true);
     assert.equal(t.receiver.data.cargoManifest.totalQty, 0);
-    assert.equal(stock(t), before + 7);
+    assert.equal(shelf(t), before + 7);
     const retry = t.econ.applyFreightDelivery({ receiptId: `anvil-delivery:${t.receiver.data.worldRecordId}:0`,
       stationId, commodityId, qty: 7, source: 'anvil_work',
       commitCustody: () => { throw new Error('must not debit twice'); } });
-    assert.equal(retry.duplicate, true); assert.equal(stock(t), before + 7);
+    assert.equal(retry.duplicate, true); assert.equal(shelf(t), before + 7);
   } finally { t.sim.dispose(); }
 });
 
