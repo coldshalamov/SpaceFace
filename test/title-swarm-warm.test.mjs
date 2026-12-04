@@ -260,7 +260,7 @@ test('cold Foundry stock overlaps one missing geology decode without waiting for
     assert.deepEqual(prefetched.map(({ url }) => url), wantsLookahead ? [urls[2]] : [], scenario);
     if (wantsLookahead) {
       const { options } = prefetched[0];
-      assert.equal(requests.length, 1, 'the first body is still preparing');
+      assert.equal(requests.length, 4, 'the first bounded cohort is preparing together');
       assert.equal(options.renderer, owner.renderer);
       assert.equal(options.slot, 'place');
       assert.equal(options.optional, true);
@@ -275,7 +275,7 @@ test('cold Foundry stock overlaps one missing geology decode without waiting for
       assert.deepEqual(staged, [], scenario);
     } else {
       assert.equal(result.staged, 5, scenario);
-      assert.deepEqual(staged, [rows[0], ...rows].map(({ exemplar }) => exemplar.data.placeId), scenario);
+      assert.deepEqual([...staged].sort(), [rows[0], ...rows].map(({ exemplar }) => exemplar.data.placeId).sort(), scenario);
     }
     assert.equal(prefetched.length, wantsLookahead ? 1 : 0, scenario);
     if (wantsLookahead) assert.equal(prefetched[0].options.isResidencyOwnerActive(), false, scenario);
