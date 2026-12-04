@@ -2161,9 +2161,13 @@ function presentationBindingStableKey(state, entity, data, packetActor) {
       ? data.sfStableEntityKey ?? null : null);
 }
 
-function fieldRootMatchesCurrentWorld(origin, state) {
+function fieldRootMatchesWorld(origin, state) {
   return origin.sector === state.world?.currentSectorId && origin.enterSerial === state.world?.enterSerial
-    && origin.admission === state.render?.admissionRunGeneration && origin.context === state.contextRestoreSeq;
+    && origin.admission === state.render?.admissionRunGeneration;
+}
+
+function fieldRootMatchesCurrentWorld(origin, state) {
+  return fieldRootMatchesWorld(origin, state) && origin.context === state.contextRestoreSeq;
 }
 
 function canKeepFieldPromotionBody(mesh, body, pool, id) {
@@ -7514,6 +7518,9 @@ export async function runWebGlContextRestoreRebuild(owner, recovery, rebuild) {
   const ownerState = owner.state;
   const ownerRenderState = ownerState?.render;
   const ownerRenderer = owner.renderer;
+  const ownerScene = owner.scene;
+  const ownerWorld = ownerState?.world;
+  const restoreContext = ownerState?.contextRestoreSeq;
   const losses = recovery.losses;
   recovery.activeRebuild = attempt;
   const current = () => recovery.activeRebuild === attempt && recovery.losses === losses
@@ -7522,10 +7529,18 @@ export async function runWebGlContextRestoreRebuild(owner, recovery, rebuild) {
     && owner._rendererResourcesDisposed !== true && owner._rendererLifecycle?.isActive?.() !== false;
   const machineryState=owner.state, machineryScene=owner.scene, machineryRenderer=owner.renderer;
   const machineryBindings=[];
+  const fieldBindings = [];
   for(const [id,mesh] of owner._meshes || []) {
     const entity=machineryState?.entities?.get(id);
     if(isPhysicalMachinery(entity) && entity.mesh===mesh)
       machineryBindings.push({entity,mesh,life:entity.occupantGeneration});
+    const origin = mesh?.userData?.fieldRockOrigin;
+    const originContext = origin?.context ?? 0;
+    if (origin && mesh.visible === true && mesh.parent === ownerScene
+        && Number.isFinite(originContext) && Number.isFinite(restoreContext) && originContext < restoreContext
+        && fieldRootMatchesWorld(origin, ownerState)) {
+      fieldBindings.push({ id, mesh, origin });
+    }
   }
   invalidateMachineryPresentation(machineryState);
   publishContextLostState(owner, true);
@@ -7575,6 +7590,24 @@ export async function runWebGlContextRestoreRebuild(owner, recovery, rebuild) {
   recovery.retryCount = 0;
   recovery.forcedNewContext = false;
   recovery.terminal = false;
+  // The restored scene has new GPU receipts. Retain provenance for its exact mounted field
+  // rock so reconciliation or an arriving promotion does not discard the rebuilt root.
+  if (owner.scene === ownerScene && ownerState?.world === ownerWorld && ownerState?.contextRestoreSeq === restoreContext) {
+    for (const { id, mesh, origin } of fieldBindings) {
+      const data = mesh.userData;
+      if (owner._meshes?.get(id) !== mesh || mesh.parent !== ownerScene
+          || data.fieldRockOrigin !== origin || data.presentationEntityId !== id
+          || !fieldRootMatchesWorld(origin, ownerState) || data.sfAdmittedOnce !== true
+          || !rebuildBridgeDrawable(mesh) || hasUnresidentGeometry(mesh)) continue;
+      const entity = resolveWorldPresentationEntity(ownerState, id);
+      const sameFieldLife = entity?.fieldResident === true
+        && fieldRockPresentationLife(entity) === origin.life
+        && (entity.occupantGeneration ?? null) === data.presentationOccupantGeneration;
+      const samePromotion = entity?.type === 'asteroid'
+        && entity.fieldRockSourceLife === origin.life && entity.worldEpoch === ownerRenderState?.combatActors?.epoch;
+      if (sameFieldLife || samePromotion) origin.context = restoreContext;
+    }
+  }
   publishContextLostState(owner, false);
   // Authored boundaries that published while pending was set queued their exact-target
   // touch instead of linking into the dead context. Drain them synchronously — before this

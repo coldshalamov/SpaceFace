@@ -12,7 +12,8 @@ import {
 } from '../src/render/asteroidInstancePool.js';
 import { makeEntity, stampOccupantGeneration } from '../src/core/entity.js';
 import { createPersistentSubmitLanes, SUBMIT_LANE } from '../src/render/persistentSubmitLanes.js';
-import { presentationMeshMatchesEntity, reattachResidentGpuMeshes, render } from '../src/render/renderer.js';
+import { stampGeometryGpuResident } from '../src/render/residencyManager.js';
+import { presentationMeshMatchesEntity, reattachResidentGpuMeshes, render, runWebGlContextRestoreRebuild } from '../src/render/renderer.js';
 
 function makeCommonRock(id, variant, geometry, material) {
   const root = new THREE.Group();
@@ -263,4 +264,83 @@ test('stable semantic restore and loading-only actor remap retain the intended a
   state.mode = 'flight';
   assert.equal(presentationMeshMatchesEntity(player, mesh, state), false,
     'a completed restore map cannot authorize a later ordinary birth');
+});
+
+test('replacement context rebuild retains the restaged field root for its dormant life and exact promotion', async () => {
+  const scene = new THREE.Scene();
+  const recovery = { generation: 0, losses: 1, simPaused: true };
+  const combatActors = { active: true, epoch: 17, entities: new Map(), owns: (id, life) => (
+    combatActors.entities.get(id)?.occupantGeneration === life
+  ) };
+  const state = {
+    mode: 'flight', contextRestoreSeq: 8,
+    world: { currentSectorId: 'ore', enterSerial: 4 },
+    render: { contextRecovery: recovery, admissionRunGeneration: 9, combatActors },
+    entities: new Map(),
+  };
+  const owner = Object.create(render);
+  Object.assign(owner, {
+    state, scene,
+    renderer: { getContext: () => ({ isContextLost: () => false }) },
+    _contextRecovery: recovery, _meshes: new Map(),
+    _presentationWorld: { handleForEntityId: () => null, allocateEntity: () => null },
+    _detachDestroyedEntityMesh(id, root) { this._meshes.delete(id); root.removeFromParent(); },
+  });
+  const mount = (id) => {
+    const entity = { id, type: 'asteroid', alive: true, fieldResident: true, fieldRockLife: id, occupantGeneration: 20 };
+    const root = new THREE.Group();
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+    root.add(leaf);
+    scene.add(root);
+    Object.assign(root.userData, {
+      fieldRockOrigin: { life: id, sector: 'ore', enterSerial: 4, admission: 9, context: 8 },
+      presentationEntityId: id, presentationEntityType: 'asteroid', presentationOccupantGeneration: 20,
+      authoredAssetState: 'authored', authoredGeologySkin: true, sfAdmittedOnce: true,
+      placeId: 'place_ore', placeTargetRadius: 32, geologyTypeId: 'ast_ore', geologyTint: null,
+    });
+    state.entities.set(id, entity);
+    owner._meshes.set(id, root);
+    return { entity, root, geometry: leaf.geometry };
+  };
+  const resident = mount(31);
+  const cold = mount(32);
+  const replacedLife = mount(33);
+  const promotedDuringRestore = mount(34);
+  const future = mount(35);
+  future.root.userData.fieldRockOrigin.context = 11;
+  const actor = {
+    id: 31, type: 'asteroid', alive: true, occupantGeneration: 21,
+    fieldRockSourceLife: 31, radius: 32, worldEpoch: 17,
+    data: { typeId: 'ast_ore', placeId: 'place_ore', authoredGeologySkin: true },
+  };
+  const arrivingActor = { ...actor, id: 34, fieldRockSourceLife: 34 };
+  assert.equal(presentationMeshMatchesEntity(resident.entity, resident.root, state), true);
+  assert.equal(owner._canKeepPromotedFieldMesh(actor, resident.root), true);
+  state.contextRestoreSeq++;
+  recovery.forceNewContext = () => { state.contextRestoreSeq++; };
+  const failed = await runWebGlContextRestoreRebuild(owner, recovery, async () => {
+    throw new Error('failed native restore');
+  });
+  assert.equal(failed.forcedNewContext, true);
+  assert.equal(state.contextRestoreSeq, 10);
+  assert.equal(resident.root.userData.fieldRockOrigin.context, 8);
+  const receipt = await runWebGlContextRestoreRebuild(owner, recovery, async () => {
+    stampGeometryGpuResident(resident.geometry);
+    stampGeometryGpuResident(replacedLife.geometry);
+    stampGeometryGpuResident(promotedDuringRestore.geometry);
+    stampGeometryGpuResident(future.geometry);
+    combatActors.entities.set(arrivingActor.id, arrivingActor);
+    state.entities.set(33, { ...replacedLife.entity, occupantGeneration: 22, fieldRockLife: 34 });
+    return { method: 'live-scene-restore' };
+  });
+  assert.deepEqual(receipt, { ok: true, generation: 1 });
+  assert.equal(recovery.awaitingWorldSubmit, 1);
+  assert.equal(presentationMeshMatchesEntity(resident.entity, resident.root, state), true);
+  assert.equal(cold.root.userData.fieldRockOrigin.context, 8, 'a missing upload cannot renew the root');
+  assert.equal(replacedLife.root.userData.fieldRockOrigin.context, 8, 'a recycled id cannot renew the previous life');
+  assert.equal(future.root.userData.fieldRockOrigin.context, 11, 'a future stamp cannot be renewed');
+  assert.equal(owner._canKeepPromotedFieldMesh(arrivingActor, promotedDuringRestore.root), true);
+  owner._ensureRepresentativeActor(actor);
+  assert.equal(owner._meshes.get(31), resident.root);
+  assert.equal(resident.root.parent, scene);
 });
