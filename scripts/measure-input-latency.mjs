@@ -47,7 +47,9 @@ export function installInputLatencyWitness({ rate, key = '__SF_INPUT_LATENCY_WIT
   let lastDrawAt = null;
   let neutralDraws = 0;
   let neutralGlow = 0;
-  let previousGlow = 0;
+  let previousGlow = null;
+  let lastAcceptedMoveZ = null;
+  let lastTrustedKeyupAtMs = null;
   let held = false;
   let current = null;
   let interruption = null;
@@ -84,6 +86,8 @@ export function installInputLatencyWitness({ rate, key = '__SF_INPUT_LATENCY_WIT
       if (lastDrawAt !== null) intervals.push(at - lastDrawAt);
       lastDrawAt = at;
       lastFrame = frame;
+      const moveZ = state.input?.moveZ;
+      lastAcceptedMoveZ = Number.isFinite(moveZ) ? moveZ : null;
       const mesh = renderer._meshes?.get(player.id) ?? player.mesh;
       const meshLife = mesh?.userData?.presentationOccupantGeneration;
       if (!mesh?.visible || !mesh.parent || (meshLife != null && meshLife !== life)) {
@@ -97,13 +101,17 @@ export function installInputLatencyWitness({ rate, key = '__SF_INPUT_LATENCY_WIT
       }
       const throat = stream._throat;
       const uniform = throat.material?.uniforms;
+      const drive = uniform?.uDrive?.value;
       const glow = stream._owner === player && stream.group.visible && throat.visible && throat.count > 0
-        && uniform?.uOpacity?.value > 0 && uniform?.uRadiance?.value > 0
-        ? (uniform?.uDrive?.value ?? 0) : 0;
-      const forward = Number(state.input?.moveZ) > 0.05;
-      if (!held && !forward && glow < 0.12) {
+        && uniform?.uOpacity?.value > 0 && uniform?.uRadiance?.value > 0 && Number.isFinite(drive)
+        ? drive : 0;
+      const forward = lastAcceptedMoveZ > 0.05;
+      const neutral = lastAcceptedMoveZ != null && Math.abs(lastAcceptedMoveZ) <= 0.05;
+      // The chamber can retain heat after release. Establish neutrality from the applied
+      // axis on two accepted frames and compare the next press against their actual glow.
+      if (!held && neutral) {
+        neutralGlow = neutralDraws === 0 ? glow : Math.max(previousGlow, glow);
         neutralDraws++;
-        neutralGlow = Math.max(previousGlow, glow);
       } else {
         neutralDraws = 0;
       }
@@ -136,6 +144,7 @@ export function installInputLatencyWitness({ rate, key = '__SF_INPUT_LATENCY_WIT
   function keyup(event) {
     if (!event.isTrusted || event.code !== 'KeyW') return;
     held = false;
+    lastTrustedKeyupAtMs = event.timeStamp;
     neutralDraws = 0;
   }
 
@@ -161,7 +170,15 @@ export function installInputLatencyWitness({ rate, key = '__SF_INPUT_LATENCY_WIT
       current = null;
       return result;
     },
-    finish() { inspect(); close(); return { settings, intervals, interruption }; },
+    finish() {
+      inspect();
+      const releaseBaseline = {
+        keyHeld: held, lastTrustedKeyupAtMs, lastAcceptedMoveZ, neutralDraws,
+        lastValidGlow: previousGlow, lastAcceptedDrawAgoMs: lastDrawAt === null ? null : performance.now() - lastDrawAt,
+      };
+      close();
+      return { settings, intervals, interruption, releaseBaseline };
+    },
     close,
   };
   window[drawKey] = observe;
@@ -171,7 +188,8 @@ export function installInputLatencyWitness({ rate, key = '__SF_INPUT_LATENCY_WIT
   return 'armed';
 }
 
-export function summarizeInputLatency({ rate, requested, samples, intervals = [], interruption = null, settings = null }) {
+export function summarizeInputLatency({ rate, requested, samples, intervals = [], interruption = null, settings = null,
+  releaseBaseline = null }) {
   const submitted = samples.filter(row => row.status === 'submitted' && Number.isFinite(row.latencyMs) && row.latencyMs >= 0)
     .map(row => row.latencyMs).sort((a, b) => a - b);
   const gaps = intervals.filter(value => Number.isFinite(value) && value > 0).sort((a, b) => a - b);
@@ -188,7 +206,7 @@ export function summarizeInputLatency({ rate, requested, samples, intervals = []
     rate, requested, attempted: samples.length, submitted: submitted.length,
     timeouts: samples.filter(row => row.status === 'timeout').length,
     responseTimeoutMs: RESPONSE_TIMEOUT_MS,
-    unattempted: Math.max(0, requested - samples.length), interruption, settings,
+    unattempted: Math.max(0, requested - samples.length), interruption, settings, releaseBaseline,
     medianMs, p95Ms, medianTargetMs: periodMs + 8, p95TargetMs: periodMs * 2,
     drawIntervals: { count: gaps.length, medianMs: medianGapMs, p95Ms: percentile(gaps, 0.95), observedHz },
     cadenceQualified,

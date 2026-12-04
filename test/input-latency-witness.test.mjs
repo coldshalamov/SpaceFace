@@ -52,10 +52,36 @@ test('latency witness requires trusted new input and a brighter accepted same-li
   draw(0.16);
   assert.equal(witness.take().latencyMs, 51);
 
+  key('keyup', false);
+  state.input.moveZ = 0;
+  draw(0.21);
+  draw(0.21);
+  assert.equal(witness.ready(), false, 'synthetic release cannot rearm the witness');
+  key('keyup');
+  state.input.moveZ = 1;
+  draw(0.20);
+  draw(0.20);
+  assert.equal(witness.ready(), false, 'the accepted picture still applies forward input');
+  state.input.moveZ = 0;
+  draw(0.19);
+  assert.equal(witness.ready(), false, 'one neutral draw is insufficient');
+  draw(0.18);
+  assert.equal(witness.ready(), true, 'two accepted neutral-axis draws rearm even with a warm bell');
+
+  witness.arm();
+  key('keydown');
+  state.input.moveZ = 1;
+  draw(0.21);
+  assert.equal(witness.result(), null, 'a small gain over the warm baseline is insufficient');
+  draw(0.23);
+  const second = witness.take();
+  assert.equal(second.latencyMs, 34);
+  assert.equal(second.baselineGlow, 0.19, 'the response is measured against both released frames');
+
   key('keyup');
   state.input.moveZ = 0;
-  draw(0.02);
-  draw(0.02);
+  draw(0.22);
+  draw(0.20);
   witness.arm();
   key('keydown');
   state.input.moveZ = 1;
@@ -65,7 +91,12 @@ test('latency witness requires trusted new input and a brighter accepted same-li
   state.entities.set(5, { ...player, occupantGeneration: 5 });
   assert.equal(witness.result().status, 'interrupted');
   assert.equal(witness.result().reason, 'fight-changed');
-  assert.equal(witness.finish().interruption, 'fight-changed');
+  const finished = witness.finish();
+  assert.equal(finished.interruption, 'fight-changed');
+  assert.equal(finished.releaseBaseline.keyHeld, true);
+  assert.equal(finished.releaseBaseline.lastAcceptedMoveZ, 1);
+  assert.equal(finished.releaseBaseline.lastValidGlow, 0.2);
+  assert.equal(finished.releaseBaseline.neutralDraws, 0);
   assert.equal(window.__SF_WORLD_DRAW_WITNESS__, undefined);
   assert.equal(events.size, 0);
 });
@@ -74,13 +105,16 @@ test('latency report censors timeouts and flags a starved requested frame cap', 
   const settings = { effectiveFrameCap: 60 };
   const samples = Array.from({ length: 18 }, () => ({ status: 'submitted', latencyMs: 20 }));
   samples.push({ status: 'timeout' });
-  const interrupted = summarizeInputLatency({ rate: 60, requested: 20, samples, intervals: [33, 34, 33], settings });
+  const releaseBaseline = { keyHeld: false, lastAcceptedMoveZ: 1, neutralDraws: 0 };
+  const interrupted = summarizeInputLatency({ rate: 60, requested: 20, samples, intervals: [33, 34, 33], settings,
+    releaseBaseline });
   assert.equal(interrupted.medianMs, 20);
   assert.equal(interrupted.p95Ms, null);
   assert.equal(interrupted.timeouts, 1);
   assert.equal(interrupted.unattempted, 1);
   assert.equal(interrupted.cadenceQualified, false);
   assert.equal(interrupted.meetsTargets, false);
+  assert.equal(interrupted.releaseBaseline, releaseBaseline);
 
   const complete = summarizeInputLatency({ rate: 60, requested: 18, samples: samples.slice(0, 18),
     intervals: [16.6, 16.7, 16.8], settings });
