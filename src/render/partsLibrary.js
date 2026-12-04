@@ -8047,13 +8047,15 @@ export function residencyOptionsForBoundary(entity, boundary, renderer, scene = 
           const isActive = () => touch.isActive() && touchOptions.isActive?.() !== false;
           const work = Promise.resolve(touch.call(root, {
             isActive, strict: required, ...(isTitleReserve() ? { menuSliced: true } : {}),
+            captureExactPrograms: touchOptions.captureExactPrograms,
+            requiredExactPrograms: touchOptions.requiredExactPrograms,
           }))
             .then((result) => {
               const poolBackedSkip = result?.skipped === true
                 && result?.excluded === true
                 && result?.reason === 'no-selected-color-draw'
                 && exactTargetSkipBackedByInstancePool(root);
-              if (required && !poolBackedSkip
+              if (required && !touchOptions.requiredExactPrograms && !poolBackedSkip
                   && (result === false || result?.skipped === true || result?.ok === false)) {
                 throw new Error(`Required authored publish touch failed: ${result?.reason || 'not admitted'}`);
               }

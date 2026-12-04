@@ -23,7 +23,19 @@ function sameScope(a, b) {
     && a.record === b.record && a.settings === b.settings;
 }
 
-function collectLeaves(root, { renderer, record }, settleCpuMirrors = false) {
+function programStillOwned(renderer, material, { program, handle }) {
+  const props = renderer.properties?.get(material);
+  if (!handle || program?.program !== handle || props?.__version !== material.version
+      || !renderer.info?.programs?.includes(program) || renderer.__sfExactProgramInvalid?.(program)
+      || program.isReady?.() !== true) return false;
+  // Three can switch currentProgram between passes while still retaining this exact binding.
+  for (const key of program.cacheKeys || [program.cacheKey]) {
+    if (props.programs?.get(key) === program) return true;
+  }
+  return false;
+}
+
+function collectLeaves(root, { renderer, record }, programs = null) {
   const leaves = [];
   let valid = true;
   root.traverseVisible((leaf) => {
@@ -41,21 +53,21 @@ function collectLeaves(root, { renderer, record }, settleCpuMirrors = false) {
       valid = false;
       return;
     }
-    const props = renderer.properties?.get(material);
-    const program = props?.currentProgram;
-    if (props?.__version !== material.version || !program?.program
-        || !renderer.info?.programs?.includes(program) || program.isReady?.() === false) {
+    const input = openingPreparedLeafKey(leaf);
+    if (!input) { valid = false; return; }
+    const proof = programs?.leaves.get(leaf.uuid)?.get(null);
+    if (programs && (proof?.geometry !== geometry || proof.material !== material
+        || proof.input !== input || !programStillOwned(renderer, material, proof))) {
       valid = false;
       return;
     }
-    // A complete native draw proves this renderer's VBOs. Settle any eligible package
-    // CPU mirror release before snapshotting its strict backing-array identities.
-    if (settleCpuMirrors) detachPackageGeometry(geometry, renderer);
-    const input = openingPreparedLeafKey(leaf);
-    if (!input) { valid = false; return; }
-    leaves.push({ geometry, material, input, program });
+    leaves.push({ leaf, uuid: leaf.uuid, geometry, material, input, program: proof?.program, handle: proof?.handle });
   });
-  return valid && leaves.length ? leaves : null;
+  if (!valid || leaves.length === 0) return null;
+  if (!programs) return leaves;
+  // Certify each draw before settling shared CPU mirrors. A geometry can belong to multiple leaves.
+  for (const { geometry } of leaves) detachPackageGeometry(geometry, renderer);
+  return leaves.map(({ leaf, ...entry }) => ({ ...entry, input: openingPreparedLeafKey(leaf) }));
 }
 
 export function clearFoundryTapPreparation(renderer) {
@@ -80,14 +92,18 @@ export function foundryTapDrawComplete(root, receipt) {
   return count > 0 && complete;
 }
 
-export async function proveFoundryTapReuse(root, { isActive, touch, prepare, observe }) {
+export async function proveFoundryTapReuse(root, { isActive, touch, prepare, observe, requiredPrograms, onReused }) {
   if (!isActive()) return false;
-  const draw = async () => {
-    const receipt = await touch();
+  const draw = async (required) => {
+    const receipt = await touch(required);
     observe(receipt);
-    return isActive() && foundryTapDrawComplete(root, receipt);
+    return isActive() && foundryTapDrawComplete(root, receipt)
+      && (!required || receipt.reusedExactPrograms === true);
   };
-  if (await draw()) return true;
+  if (await draw(requiredPrograms)) {
+    onReused?.();
+    return true;
+  }
   if (!isActive()) return false;
   await prepare();
   return isActive() && await draw();
@@ -96,12 +112,14 @@ export async function proveFoundryTapReuse(root, { isActive, touch, prepare, obs
 export function rememberFoundryTapPreparation(root, owner, receipt) {
   if (!foundryTapDrawComplete(root, receipt)) return false;
   const scope = scopeFor(owner);
-  const leaves = scope && collectLeaves(root, owner, true);
+  const programs = receipt.exactPrograms;
+  if (!scope || programs?.scene !== scope.scene) return false;
+  const leaves = collectLeaves(root, owner, programs);
   if (!leaves) return false;
   const { renderer, record } = owner;
   clearFoundryTapPreparation(renderer);
   const resources = new Set(leaves.flatMap(({ geometry, material }) => [geometry, material]));
-  const proof = { scope, leaves, resources, retire: null, offStale: null };
+  const proof = { scope, target: programs.target, leaves, resources, retire: null, offStale: null };
   proof.retire = () => {
     if (proofsByRenderer.get(renderer) === proof) clearFoundryTapPreparation(renderer);
   };
@@ -111,13 +129,18 @@ export function rememberFoundryTapPreparation(root, owner, receipt) {
   return true;
 }
 
-export function hasFoundryTapPreparation(root, owner) {
+export function foundryTapPreparationFor(root, owner) {
   const proof = proofsByRenderer.get(owner.renderer);
-  if (!proof || !sameScope(proof.scope, scopeFor(owner))) return false;
+  if (!proof || !sameScope(proof.scope, scopeFor(owner))) return null;
   const leaves = collectLeaves(root, owner);
-  return leaves?.length === proof.leaves.length && leaves.every((leaf, i) => {
+  if (leaves?.length !== proof.leaves.length) return null;
+  const programs = new Map();
+  for (let i = 0; i < leaves.length; i++) {
+    const leaf = leaves[i];
     const previous = proof.leaves[i];
-    return leaf.geometry === previous.geometry && leaf.material === previous.material
-      && leaf.input === previous.input && leaf.program === previous.program;
-  });
+    if (leaf.geometry !== previous.geometry || leaf.material !== previous.material || leaf.input !== previous.input
+        || !programStillOwned(owner.renderer, leaf.material, previous)) return null;
+    programs.set(leaf.uuid, new Map([[null, previous]]));
+  }
+  return { target: proof.target, scene: proof.scope.scene, leaves: programs };
 }

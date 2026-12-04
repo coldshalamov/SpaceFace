@@ -10863,14 +10863,17 @@ export const render = {
       // method untouched.
       if (typeof renderer.renderBufferDirect === 'function' && !renderer.__sfDrawObjectWrapped) {
         const originalRenderBufferDirect = renderer.renderBufferDirect;
-        renderer.renderBufferDirect = function renderBufferDirect(camera, scene, geometry, material, object, group) {
+        renderer.renderBufferDirect = function renderBufferDirect(camera, scene, geometry, material, object, group, admitProgram) {
           perfCounters.drawObject = object || null;
           try {
-            return originalRenderBufferDirect.call(this, camera, scene, geometry, material, object, group);
+            return admitProgram
+              ? originalRenderBufferDirect.call(this, camera, scene, geometry, material, object, group, admitProgram)
+              : originalRenderBufferDirect.call(this, camera, scene, geometry, material, object, group);
           } finally {
             perfCounters.drawObject = null;
           }
         };
+        renderer.renderBufferDirect.spacefaceSelectsPresentedProgram = originalRenderBufferDirect.spacefaceSelectsPresentedProgram;
         renderer.__sfDrawObjectWrapped = true;
       }
       // Family H (DOM mutations / layout reads / longtasks): same install-on-enable contract —
@@ -12983,13 +12986,13 @@ export const render = {
       await stampSubjectEnvAsync(subject);
       return this._compilePostRoute(route, subject, cam.obj, scene, compileOptions);
     };
-    const touchExactTargetSubject = (subject) => {
+    const touchExactTargetSubject = (subject, programOptions) => {
       retireDisposedRigidOpaqueBatchBeforeSceneDraw(this._rigidOpaqueBatchController, state.render);
       stampSubjectEnv(subject);
       const drawableSession = resolveTouchDrawableSession(
         this._touchDrawableCensus, scene, this._liveSectorCookGeneration || 0,
       );
-      return this._touchPostRoute(this._selectPostRoute(), subject, cam.obj, scene, { drawableSession });
+      return this._touchPostRoute(this._selectPostRoute(), subject, cam.obj, scene, { drawableSession, ...programOptions });
     };
     const ownerInactiveTouchError = () => {
       const error = new Error('exact-target touch owner became inactive');
@@ -12998,7 +13001,7 @@ export const render = {
       return error;
     };
     const isOwnerInactiveTouchError = (error) => error && error.code === 'SF_EXACT_TARGET_OWNER_INACTIVE';
-    const submitExactSubjectTouch = (subject, isActive = null, urgent = false, menuSliced = false) => {
+    const submitExactSubjectTouch = (subject, isActive = null, urgent = false, menuSliced = false, programOptions) => {
       const pace = makeGpuQueuePacer(renderer, { scheduleTask: postTaskAtBackgroundPriorityBounded });
       const submit = () => {
         if (isRetiredRigidOpaqueBatch(subject)
@@ -13007,7 +13010,7 @@ export const render = {
         // reservation: overlapping root/descendant jobs must never capture each other's
         // temporary visibility/count/range and restore that warm state into live flight.
         const restore = revealSubjectWithAncestors(subject);
-        try { return touchExactTargetSubject(subject); }
+        try { return touchExactTargetSubject(subject, programOptions); }
         finally { restore(); }
       };
       const submitOffFrame = () => pace?.submit
@@ -14218,11 +14221,14 @@ export const render = {
         // would present with its bloom variant cold. Queue the subject into the recovery
         // completion instead: runWebGlContextRestoreRebuild drains it on the same tick that
         // clears pending, before any presented frame can interleave.
-        queueContextRecoveryExactTargetTouch(recovery, subject, admissionOptions);
+        if (!admissionOptions.requiredExactPrograms) queueContextRecoveryExactTargetTouch(recovery, subject, admissionOptions);
         return { skipped: true, reason: 'context-recovery-queued' };
       }
       const submitTouch = () => submitExactSubjectTouch(subject, admissionOptions.isActive,
-        false, admissionOptions.menuSliced === true);
+        false, admissionOptions.menuSliced === true, {
+          captureExactPrograms: admissionOptions.captureExactPrograms,
+          requiredExactPrograms: admissionOptions.requiredExactPrograms,
+        });
       // The seam runs inside a paced admission leg, so the pending scan rides the
       // Steps twin — the sync collect paid an atomic O(roots×nodes) texture
       // traverse inside this publish seam. A cpu-detached package texture this
@@ -14241,6 +14247,9 @@ export const render = {
             detachedPendingGeometry = await detachedSubjectGeometriesPendingAsync(subject);
           } catch (error) {
             laneWarn(this, 'admissionTouch', '[render] exact-target pending-geometry scan failed', error);
+          }
+          if (admissionOptions.requiredExactPrograms && (detachedPendingGeometry.length || detachedPendingUpload.length)) {
+            return { skipped: true, reason: 'exact-prepared-upload-mismatch' };
           }
           if (detachedPendingGeometry.length > 0) {
             try {

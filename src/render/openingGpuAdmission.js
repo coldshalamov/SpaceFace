@@ -37,6 +37,9 @@ import {
   captureOpeningResourceIdentitySets,
   captureOpeningSubmissionValidationState,
 } from './openingSubmissionPlan.js';
+import { openingPreparedLeafKey } from './runtime/openingAdmissionPlanning.js';
+import { geometryGpuResident } from './residencyManager.js';
+import { materialTextureFault } from './textureReadiness.js';
 
 /**
  * A touch can require fresh GPU uploads after its package's CPU mirrors were released.
@@ -994,6 +997,13 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
   // result separate from native proof. The game's WebGL renderer always requires proof.
   const compatibilityOnly = !observing && renderer.isWebGLRenderer !== true && typeof priorDraw !== 'function';
   const exactTarget = renderTarget || null;
+  const requiredPrograms = options.requiredExactPrograms;
+  if (requiredPrograms && (!observing || priorDraw.spacefaceSelectsPresentedProgram !== true
+      || requiredPrograms.target !== exactTarget || requiredPrograms.scene !== lightingScene)) {
+    return { skipped: true, incomplete: true, reason: 'exact-program-mismatch' };
+  }
+  const capturePrograms = options.captureExactPrograms === true || !!requiredPrograms;
+  const programLeaves = capturePrograms ? new Map() : null;
   const warmupScissor = options.scissorForWarmup === true && !options.normalOverrideMaterial
     && exactTarget?.isWebGLRenderTarget === true && exactTarget.samples === 0
     && exactTarget.scissor?.isVector4 === true
@@ -1018,6 +1028,7 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
   };
   let currentSelectedDraw = false;
   let selectedProgram;
+  let programMismatch = false;
   const observeDraw = function (drawCamera, drawScene, geometry, material, object, group, ...args) {
     const previousSelectedDraw = currentSelectedDraw;
     const previousProgram = selectedProgram;
@@ -1029,13 +1040,41 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
       && onExactTarget() && material != null && material === expectedMaterial(object, group);
     const before = exact ? renderer.info.render.calls : null;
     try {
+      if (requiredPrograms) {
+        // Only the exact color pass may consume this proof. Three consults the
+        // callback after selecting the real binding and before allocating a program.
+        if (!exact) return false;
+        const expected = requiredPrograms.leaves.get(object.uuid)?.get(group ?? null);
+        const upstream = args[0];
+        args[0] = (program, properties, abandoned) => {
+          if (abandoned || !program?.program || expected?.program !== program
+              || expected.handle !== program.program || expected.material !== material
+              || expected.geometry !== geometry || expected.input !== openingPreparedLeafKey(object)
+              || !geometryGpuResident(geometry) || materialTextureFault(material, renderer)
+              || !renderer.info.programs?.includes(program)
+              || renderer.__sfExactProgramInvalid?.(program) || program.isReady?.() !== true
+              || (upstream && !upstream(program, properties, abandoned))) {
+            programMismatch = true;
+            return false;
+          }
+          selectedProgram = program;
+          return true;
+        };
+      }
       const result = priorDraw.call(this, drawCamera, drawScene, geometry, material, object, group, ...args);
       if (exact && result !== false && renderer.info.render.calls > before && onExactTarget()
+          && (!requiredPrograms || selectedProgram)
           && (!options.requireBatching || (matchesPass(drawScene) && object.isBatchedMesh === true
             && hasLinkedBatchingUniforms(selectedProgram)))) {
         let groups = observed.get(object);
         if (!groups) observed.set(object, groups = new Map());
-        groups.set(group ?? null, { geometry, material });
+        const draw = { geometry, material };
+        if (capturePrograms && selectedProgram?.program) {
+          draw.program = selectedProgram;
+          draw.handle = selectedProgram.program;
+          draw.input = openingPreparedLeafKey(object);
+        }
+        groups.set(group ?? null, draw);
       }
       return result;
     } finally {
@@ -1162,7 +1201,7 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
         renderer.__sfUnreadyDrawGuardDepth = (previousDepth || 0) + 1;
         renderer.__sfDeferSelectedProgram = (program, object) => {
           const relevant = observing ? currentSelectedDraw : selectedLeaves.has(object);
-          if (relevant && options.requireBatching) selectedProgram = program;
+          if (relevant && (options.requireBatching || capturePrograms)) selectedProgram = program;
           let ready = !!program && (!Object.hasOwn(program, 'program') || !!program.program);
           if (ready && typeof renderer.__sfExactProgramInvalid === 'function'
               && renderer.__sfExactProgramInvalid(program)) {
@@ -1236,7 +1275,10 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
         const draw = observed.get(leaf)?.get(group);
         return draw?.geometry === leaf.geometry && draw.material === expectedMaterial(leaf, group);
       });
-      if (proved) drawnLeafIds.push(leaf.uuid);
+      if (proved) {
+        drawnLeafIds.push(leaf.uuid);
+        if (programLeaves) programLeaves.set(leaf.uuid, observed.get(leaf));
+      }
       leafResults.set(leaf, proved || (!contextLost && compatibilityOnly && !unsafe));
     }
     const drawn = [];
@@ -1249,10 +1291,11 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
       else undrawn.push(objectLabel(item));
     }
     const allExcluded = excluded.length === subjects.length;
-    const incomplete = contextLost || pendingPrograms.size > 0 || undrawn.length > 0 || missingRequiredGeometry;
+    const incomplete = contextLost || programMismatch || pendingPrograms.size > 0 || undrawn.length > 0 || missingRequiredGeometry;
     let reason;
     if (invalidProgram) reason = 'invalid-program';
     else if (contextLost) reason = 'context-lost';
+    else if (programMismatch) reason = 'exact-program-mismatch';
     else if (pendingPrograms.size > 0) reason = 'pending-exact-program';
     else if (missingRequiredGeometry) reason = 'null-geometry';
     else if (undrawn.length > 0) reason = override ? 'exact-normal-draw-missing' : 'exact-color-draw-missing';
@@ -1268,6 +1311,8 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
       drawn: drawn.length,
       drawnSubjects: drawn,
       drawnLeafIds,
+      ...(programLeaves ? { exactPrograms: { target: exactTarget, scene: lightingScene, leaves: programLeaves },
+        reusedExactPrograms: !!requiredPrograms && !incomplete && !allExcluded } : {}),
       excludedSubjects: excluded,
       undrawnSubjects: undrawn,
       skippedSubjects: geometryless.length,

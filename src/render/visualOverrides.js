@@ -23,7 +23,7 @@ import { freezeStaticChildMatricesSteps, freezeStaticTransformRootMarked, update
 import { build47aScenarioProp } from './scenarioProps47a.js';
 import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
-import { hasFoundryTapPreparation, proveFoundryTapReuse, rememberFoundryTapPreparation } from './foundryTapPreparation.js';
+import { foundryTapPreparationFor, proveFoundryTapReuse, rememberFoundryTapPreparation } from './foundryTapPreparation.js';
 import {
   batchPackagedPropOpaqueMeshesSteps,
   batchScenarioPropOpaqueMeshes,
@@ -1708,15 +1708,14 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
         && state.render.isRequiredOpeningEntity?.(liveEntity) === true
         && typeof mintedAdmissionOptions.touchAuthoredExactTarget === 'function'
         && mintedAdmissionOptions.deferBoundaryPublication !== true && options.deferBoundaryPublication !== true
-        && hasFoundryTapPreparation(packaged, tapOwner);
+        && foundryTapPreparationFor(packaged, tapOwner);
       const preparePackaged = async () => {
         const preparation = await prepareAuthoredVisualPipelines(packaged, mintedAdmissionOptions);
         notePad?.('detached-prepared', { policiesMs: preparation?.policiesMs ?? null,
           rendererChainMs: preparation?.compileMs ?? null, followupResidencyMs: preparation?.residencyMs ?? null });
       };
       try {
-        if (reuseTap) notePad?.('reused-native-preparation');
-        else await preparePackaged();
+        if (!reuseTap) await preparePackaged();
       } catch (error) {
         notePad?.('detached-prepare-error', { code: error?.code ?? null });
         releaseBoundaryResidency(renderer, root, 'packaged-prop-pipeline-failed', mintedAdmissionOptions.admissionEpoch);
@@ -1802,7 +1801,7 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
       if (!reuseTap && typeof touch === 'function') {
         try {
           notePad?.('attached-draw-request');
-          const drawn = touch(packaged);
+          const drawn = touch(packaged, tapOwner ? { captureExactPrograms: true } : undefined);
           if (notePad || tapOwner) Promise.resolve(drawn).then(observeDraw)
             .catch(error => notePad?.('attached-draw-error', { code: error?.code ?? null }));
         } catch (error) { reportVisualWarning(options, '[visualOverrides] packaged publish touch failed', error); }
@@ -1820,9 +1819,11 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
         const active = () => !!root.parent && packaged.parent === root && state.mode === 'loading'
           && !staleAuthoredRunVerdict(root, mintedAdmissionOptions)
           && !admissionOwnerInactive(mintedAdmissionOptions, liveEntity);
-        const draw = () => {
+        const draw = (requiredExactPrograms) => {
           notePad?.('attached-draw-request');
-          return Promise.resolve().then(() => touch(packaged, { isActive: active })).catch(error => {
+          return Promise.resolve().then(() => touch(packaged, {
+            isActive: active, captureExactPrograms: true, requiredExactPrograms,
+          })).catch(error => {
             notePad?.('attached-draw-error', { code: error?.code ?? null });
             return null;
           });
@@ -1831,6 +1832,7 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
           notePacedFrameSpend(legNow() - legStarted);
           const admitted = await proveFoundryTapReuse(packaged, {
             isActive: active, touch: draw, prepare: preparePackaged, observe: observeDraw,
+            requiredPrograms: reuseTap, onReused: () => notePad?.('reused-native-preparation'),
           });
           legStarted = legNow();
           if (!admitted) {

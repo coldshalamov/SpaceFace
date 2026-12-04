@@ -1780,7 +1780,7 @@ function installUnreadyDrawGuard(renderer) {
     }
     return false;
   }
-  function unreadyDrawGuard(camera, scene, geometry, material, object, group) {
+  function unreadyDrawGuard(camera, scene, geometry, material, object, group, admitExactTouchProgram) {
     // Three already ran object/material before-hooks. Its instance renderer skips
     // zero counts only after program/uniform/binding work; avoid that work here.
     // Match Three's dispatch precedence: BatchedMesh owns its draw list, and an
@@ -2028,7 +2028,11 @@ function installUnreadyDrawGuard(renderer) {
         if (exactSelection) result = inner.call(this, camera, scene, geometry, material, object, group);
       }
     }
-    if (!exactSelection) result = inner.call(this, camera, scene, geometry, material, object, group);
+    if (!exactSelection) {
+      result = admitExactTouchProgram
+        ? inner.call(this, camera, scene, geometry, material, object, group, admitExactTouchProgram)
+        : inner.call(this, camera, scene, geometry, material, object, group);
+    }
     // Keep the last successful color material for the same geometry and draw group.
     if (result !== false && presentedColor && object && material) {
       if (object.__sfPresentedMaterialGeometry !== geometry) {
@@ -2052,6 +2056,7 @@ function installUnreadyDrawGuard(renderer) {
   }
   renderer.__sfUnreadyDrawGuardInner = inner;
   renderer.__sfUnreadyDrawGuardFn = unreadyDrawGuard;
+  unreadyDrawGuard.spacefaceSelectsPresentedProgram = canSelectPresentedProgram;
   renderer.renderBufferDirect = unreadyDrawGuard;
   renderer.__sfUnreadyDrawGuardWrapped = true;
 }
