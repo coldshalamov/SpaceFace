@@ -1,3 +1,4 @@
+import { Frustum, Matrix4 } from 'three';
 import {
   admissionAnchorPos,
   approachDistanceWu,
@@ -27,6 +28,7 @@ import { authoredRunwayHorizonSeconds, declaredPlaceTargetRadius } from '../auth
 import { authoredPrewarmRequestsForEntities } from '../partsLibrary.js';
 import { entityVisualCullRadius } from '../visualCullRadius.js';
 import { isAuthoredPendingStatus } from '../entityMeshVisibility.js';
+import { isOnLiveCameraView } from '../cameraClearanceGuard.js';
 import { entityMatchesWaveHullRunway, isPresentationLedgerRow, ledgerAwarePos } from '../../world/presentationSources.js';
 import { itineraryPositionInto, itineraryVelocityInto } from '../../world/worldCatchup.js';
 import { PRESENTATION_TIER } from '../../world/activityClassification.js';
@@ -539,6 +541,32 @@ export function isHoldExemptMeshBuildCore(entity, state, glassIds, onReadableGla
 
 const _holdExemptLookOrigin = { x: 0, z: 0 };
 const _holdExemptEnv = { anchorX: 0, anchorZ: 0, pvx: 0, pvz: 0, glassR: 0 };
+const _dormantRockFrustum = new Frustum();
+const _dormantRockViewProjection = new Matrix4();
+const _dormantRockLocal = { x: 0, y: 0, z: 0 };
+let scanSerial = 0;
+let dormantRockFrustumSerial = null;
+
+function dormantRockOnLiveCamera(entity, state, scan, position, radius) {
+  if (entity.type !== 'asteroid' || entity.fieldResident !== true || entity.liveEntityId != null
+    || entity.alive === false || entity._noMesh
+    || state.mode !== 'flight' || state.run?.kind !== 'adventure'
+    || !Number.isFinite(state.render?.firstPlayableFrameAt)) return false;
+  const camera = state.render.camera;
+  if (!camera?.isCamera || !Number.isFinite(position.x) || !Number.isFinite(position.z)) return false;
+  // Camera follow can widen the displayed view after the scalar envelope used by the
+  // scan was stamped. A dormant rock has no root for the later admission lane to rescue.
+  if (scan.serial == null || dormantRockFrustumSerial !== scan.serial) {
+    camera.updateMatrixWorld();
+    _dormantRockViewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    _dormantRockFrustum.setFromProjectionMatrix(_dormantRockViewProjection, camera.coordinateSystem, camera.reversedDepth);
+    dormantRockFrustumSerial = scan.serial;
+  }
+  const origin = state.world?.frameOrigin;
+  _dormantRockLocal.x = position.x - (origin?.x || 0);
+  _dormantRockLocal.z = position.z - (origin?.z || 0);
+  return isOnLiveCameraView(_dormantRockFrustum, _dormantRockLocal, radius);
+}
 
 /**
  * One poll's worth of invariant terms for the hold-exempt scan. enqueueHoldExemptMeshBuilds
@@ -552,6 +580,7 @@ export function makeHoldExemptScanContext(state) {
   const cam = liveTableCamera(state);
   const travelSpeedWu = tableTravelSpeed(state);
   return {
+    serial: ++scanSerial,
     player,
     glass: glassHalfExtents(cam.zoom, cam.fov, cam.aspect, cam.tilt),
     lookOrigin: tableLookAtOrigin(state, player && player.pos, _holdExemptLookOrigin),
@@ -622,6 +651,7 @@ export function entityIsOnReadableGlassScan(entity, state, scan) {
   if (!player || !player.pos || !entity.pos) return false;
   const glass = scan.glass;
   const scanPos = ledgerAwarePos(entity, state);
+  const radius = entityVisualCullRadius(entity, entity.mesh);
   _residencyLookDelta.x = (Number.isFinite(scanPos.x) ? scanPos.x : 0) - scan.lookOrigin.x;
   _residencyLookDelta.z = (Number.isFinite(scanPos.z) ? scanPos.z : 0) - scan.lookOrigin.z;
   const band = classifyTableBand(_bandArgsFor(
@@ -630,9 +660,10 @@ export function entityIsOnReadableGlassScan(entity, state, scan) {
     glass.halfX,
     glass.halfZ,
     TABLE_FRAME_SKIRT_WU,
-    entityVisualCullRadius(entity, entity.mesh),
+    radius,
   ));
-  return band === TABLE_BAND.GLASS || band === TABLE_BAND.RUNWAY;
+  return band === TABLE_BAND.GLASS || band === TABLE_BAND.RUNWAY
+    || dormantRockOnLiveCamera(entity, state, scan, scanPos, radius);
 }
 
 /** entityIsOnDeadlineGlass with the per-poll terms already resolved — same math, same order. */

@@ -17,6 +17,8 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import { createSimulation } from '../src/core/sim.js';
+import { asteroidInstanceMembership, createAsteroidInstancePool, disposeAsteroidInstancePool,
+  syncAsteroidInstancePool } from '../src/render/asteroidInstancePool.js';
 import { createLiveGeometryAdmissionQueue } from '../src/render/liveGeometryAdmission.js';
 import { createPipelineAdmissionTracker } from '../src/render/pipelineReadiness.js';
 import {
@@ -28,6 +30,7 @@ import {
   promoteOnGlassPipelineLatch,
   render,
   serviceCounterweightGeometryPreparation,
+  serviceRenderMeshResidency,
 } from '../src/render/renderer.js';
 import * as partsLibrary from '../src/render/partsLibrary.js';
 import { PRESENTATION_TIER } from '../src/world/activityClassification.js';
@@ -563,6 +566,60 @@ test('an off-glass dormant rock earns residency before any contact in settled fl
     } finally {
       sim.dispose();
     }
+  }
+});
+
+test('dormant metallic rock reaches its bucket before the next poll when the live camera widens', () => {
+  const sim = createSimulation({ systems: [] });
+  const scene = new THREE.Scene();
+  const pool = createAsteroidInstancePool(scene);
+  const geometry = new THREE.IcosahedronGeometry(24);
+  const material = new THREE.MeshStandardMaterial();
+  try {
+    const { state } = sim;
+    state.mode = 'flight';
+    state.simTime = 30;
+    state.run = { kind: 'adventure' };
+    const origin = { x: 1000, z: -800 };
+    state.world.frameOrigin = origin;
+    Object.assign(state.camera, { liveZoom: 144, fov: 50, tilt: 60, focus: { x: 0, z: 0 } });
+    const camera = new THREE.PerspectiveCamera(50, 16 / 9, .1, 14000);
+    // A followed/gliding camera can be wider than the scalar envelope recorded before follow.
+    camera.position.set(0, 260 * Math.sqrt(3) / 2, -130);
+    camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
+    state.render = { firstPlayableFrameAt: 1, camera };
+    const player = sim.spawn({ type: 'ship', isPlayer: true, radius: 8, pos: origin });
+    state.playerId = player.id;
+    const rockAt = (x, z) => insertAsteroidFieldRock(state, {
+      pos: { x: origin.x + x, z: origin.z + z }, radius: 24, data: { typeId: 'ast_metallic' },
+    });
+    const onGlass = rockAt(259, 37), outside = rockAt(-259, -37);
+    const owner = {
+      state, scene, _asteroidInstancePool: pool, _initialMeshReconcileComplete: true,
+      _meshBuildQueue: [], _meshBuildQueueHead: 0, _meshBuildQueuedIds: new Set(),
+      _meshes: new Map([[player.id, new THREE.Group()]]), _meshesVersion: 0,
+      _renderResidencyPollS: 1, _streamCensusS: 1,
+      _drainPendingMeshBuilds: render._drainPendingMeshBuilds,
+      _drainMeshBuildQueue: render._drainMeshBuildQueue, _publishAssetResidencyDiagnostics() {},
+      _bindPresentationMesh: render._bindPresentationMesh,
+      _frameMembrane: { toLocal(pos, out) { out.x = pos.x - origin.x; out.z = pos.z - origin.z; return out; } },
+      vf: { build() {
+        const root = new THREE.Group(), leaf = new THREE.Mesh(geometry, material);
+        root.userData.asteroidInstanceBody = leaf;
+        root.add(leaf);
+        return root;
+      } },
+    };
+    assert.equal(asteroidInstanceMembership(pool, onGlass.id).registered, false);
+    serviceRenderMeshResidency(owner, 1 / 60);
+    assert(owner._meshes.has(onGlass.id), 'the visible dormant field row gets its first root');
+    assert(!owner._meshes.has(outside.id), 'the nearby row outside the camera stays dormant');
+    syncAsteroidInstancePool(pool, { camera });
+    assert.equal(asteroidInstanceMembership(pool, onGlass.id).submitted, true);
+    assert.equal(state.entities.has(onGlass.id), false, 'presentation never materializes authority bodies');
+  } finally {
+    disposeAsteroidInstancePool(pool);
+    geometry.dispose(); material.dispose(); sim.dispose();
   }
 });
 
