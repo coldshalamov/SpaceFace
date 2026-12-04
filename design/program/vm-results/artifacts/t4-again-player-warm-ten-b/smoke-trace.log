@@ -1,0 +1,32 @@
+2026-12-04T12:46:33.874Z 
+=== probe-player-build 2026-12-04T12:46:33.872Z ===
+2026-12-04T12:46:34.323Z player server -> http://127.0.0.1:8377/ (root .)
+2026-12-04T12:46:34.451Z Chromium native D3D11 WebGL requested
+2026-12-04T12:46:50.679Z ok   TITLE — main menu visible
+2026-12-04T12:46:56.458Z ok   CHROMIUM_HARDWARE — ANGLE (NVIDIA, NVIDIA Tesla T4 (0x00001EB8) Direct3D11 vs_5_0 ps_5_0, D3D11)
+2026-12-04T12:46:56.556Z ok   SOURCE_OBSERVER — window.SF=object
+2026-12-04T12:46:59.265Z Swarm setup submitted
+2026-12-04T12:47:33.166Z SWARM flight veil lifted after 33895 ms
+2026-12-04T12:47:34.583Z ok   SWARM_RUN_OVER — retiring the run reaches the Run over plate with Again
+2026-12-04T12:47:51.425Z FAIL SWARM_AGAIN_TO_CONTROL — cycle 1: 16709 ms to submitted thrust (target 3000 ms)
+2026-12-04T12:47:53.063Z ok   SWARM_RUN_OVER — retiring the run reaches the Run over plate with Again
+2026-12-04T12:47:58.606Z FAIL SWARM_AGAIN_TO_CONTROL — cycle 2: 5384 ms to submitted thrust (target 3000 ms)
+2026-12-04T12:48:00.523Z ok   SWARM_RUN_OVER — retiring the run reaches the Run over plate with Again
+2026-12-04T12:48:05.343Z FAIL SWARM_AGAIN_TO_CONTROL — cycle 3: 4623 ms to submitted thrust (target 3000 ms)
+2026-12-04T12:48:07.673Z ok   SWARM_RUN_OVER — retiring the run reaches the Run over plate with Again
+2026-12-04T12:48:12.388Z FAIL SWARM_AGAIN_TO_CONTROL — cycle 4: 4601 ms to submitted thrust (target 3000 ms)
+2026-12-04T12:48:14.517Z ok   SWARM_RUN_OVER — retiring the run reaches the Run over plate with Again
+2026-12-04T12:48:19.040Z FAIL SWARM_AGAIN_TO_CONTROL — cycle 5: 4396 ms to submitted thrust (target 3000 ms)
+2026-12-04T12:48:21.205Z ok   SWARM_RUN_OVER — retiring the run reaches the Run over plate with Again
+2026-12-04T12:48:26.159Z FAIL SWARM_AGAIN_TO_CONTROL — cycle 6: 4814 ms to submitted thrust (target 3000 ms)
+2026-12-04T12:48:28.161Z ok   SWARM_RUN_OVER — retiring the run reaches the Run over plate with Again
+2026-12-04T12:48:32.471Z FAIL SWARM_AGAIN_TO_CONTROL — cycle 7: 4089 ms to submitted thrust (target 3000 ms)
+2026-12-04T12:48:34.386Z ok   SWARM_RUN_OVER — retiring the run reaches the Run over plate with Again
+2026-12-04T12:48:39.225Z FAIL SWARM_AGAIN_TO_CONTROL — cycle 8: 4664 ms to submitted thrust (target 3000 ms)
+2026-12-04T12:48:41.251Z ok   SWARM_RUN_OVER — retiring the run reaches the Run over plate with Again
+2026-12-04T12:48:45.654Z FAIL SWARM_AGAIN_TO_CONTROL — cycle 9: 4219 ms to submitted thrust (target 3000 ms)
+2026-12-04T12:48:47.698Z ok   SWARM_RUN_OVER — retiring the run reaches the Run over plate with Again
+2026-12-04T12:48:51.933Z FAIL SWARM_AGAIN_TO_CONTROL — cycle 10: 4012 ms to submitted thrust (target 3000 ms)
+2026-12-04T12:48:54.204Z ok   NO_CONSOLE_ERRORS — console=0 page=0 requests=0
+2026-12-04T12:48:54.299Z 10 failure(s). Server log tail:
+
