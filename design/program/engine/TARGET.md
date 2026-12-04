@@ -87,6 +87,12 @@ entities every step to find their own. They stay JS and switch from scanning to 
      `openFaunaBatch2Geometry.js` and `rendererPoolProducer.js` merge into it, or into the instance layer where
      the thing is a solid body.
 - `presentation/combatChoreography.js` was a name-match false positive: keep it.
+- **Hull leaf merging happens at cook time only.**
+  - Today it is done twice. The build scripts (`scripts/lib/cockpitDomeStaticMerge.mjs`,
+    `rootPartDetailMerge.mjs`, via `build-render-package-pilots.mjs`) merge leaves into the package, and
+    `optimizeStaticBatches` in `src/render/visualFactory.js` merges them again at load.
+  - Every hull ships already merged in its render package. The load-time merge is deleted when the instance
+    layer lands.
 
 ### Readiness / admission (24 → 2): **`contentManifest.js` (what can be drawn) + `residencyManager.js` (one owner of load state)**
 - Everything a run can draw is in the manifest and is resident and compiled before flight. The following are
