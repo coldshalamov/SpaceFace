@@ -40,12 +40,16 @@ function finiteOr(v, fallback = 0) {
   return Number.isFinite(n) ? n : fallback;
 }
 
+function chipLifeKey(id, generation) {
+  return generation == null ? id : `${id}:${generation}`;
+}
+
 export function createScrapClearFlight() {
   const ghosts = [];          // active flying ghosts
   const claimedIds = new Set(); // entityIds owned by an active ghost (prevents 1-frame double draw)
   const recentlyCollected = new Map(); // entityId -> remaining TTL (s)
   const recentlyDetached = new Map();  // entityId -> { entityId, x, y, z, rx, ry, rz, scale, ttl }
-  let lastSweepWave = null;
+  let lastSweepKey = null;
   let sweepAgeS = Infinity;
   let soundsPlayed = 0;
 
@@ -70,6 +74,7 @@ export function createScrapClearFlight() {
   function makeGhost(chip, delayS) {
     return {
       entityId: chip.entityId ?? null,
+      occupantGeneration: chip.occupantGeneration ?? null,
       startX: finiteOr(chip.x, 0),
       startY: finiteOr(chip.y, 0),
       startZ: finiteOr(chip.z, 0),
@@ -137,9 +142,10 @@ export function createScrapClearFlight() {
      * Merges any recently detached uncollected chips, sorts nearest-first, caps at 40, and staggers
      * departures evenly across 0.25 s.
      */
-    beginWaveClearSweep(wave, liveChips, playerWorldPos) {
-      if (wave != null && wave === lastSweepWave && sweepAgeS < 1.0) return 0;
-      lastSweepWave = wave;
+    beginWaveClearSweep(wave, liveChips, playerWorldPos, { paidReason = null } = {}) {
+      const sweepKey = paidReason == null ? wave : `${wave}:${paidReason}`;
+      if (sweepKey != null && sweepKey === lastSweepKey && sweepAgeS < 1.0) return 0;
+      lastSweepKey = sweepKey;
       sweepAgeS = 0;
       soundsPlayed = 0;
 
@@ -149,12 +155,13 @@ export function createScrapClearFlight() {
           const c = liveChips[i];
           if (!c) continue;
           const id = c.entityId;
-          if (id != null && (recentlyCollected.has(id) || claimedIds.has(id))) continue;
-          byId.set(id != null ? id : `live_${i}`, c);
+          const life = chipLifeKey(id, c.occupantGeneration);
+          if (id != null && (claimedIds.has(life) || (paidReason == null && recentlyCollected.has(id)))) continue;
+          byId.set(id != null ? life : `live_${i}`, c);
         }
       }
       for (const [id, rec] of recentlyDetached) {
-        if (recentlyCollected.has(id) || claimedIds.has(id) || byId.has(id)) continue;
+        if (paidReason != null || recentlyCollected.has(id) || claimedIds.has(id) || byId.has(id)) continue;
         byId.set(id, rec);
       }
       recentlyDetached.clear();
@@ -176,15 +183,16 @@ export function createScrapClearFlight() {
       for (let i = 0; i < take; i++) {
         const delayS = take > 1 ? (i / (take - 1)) * SCRAP_FLIGHT_STAGGER_S : 0;
         const chip = sorted[i].chip;
-        if (chip.entityId != null) claimedIds.add(chip.entityId);
+        if (chip.entityId != null) claimedIds.add(chipLifeKey(chip.entityId, chip.occupantGeneration));
         ghosts.push(makeGhost(chip, delayS));
       }
       return take;
     },
 
     /** True if `entityId` is currently drawn as a flying ghost (real entity mesh should hide). */
-    isClaimed(entityId) {
-      return entityId != null && claimedIds.has(entityId);
+    isClaimed(entityId, occupantGeneration = null) {
+      return entityId != null && (claimedIds.has(entityId)
+        || (claimedIds.size > 0 && claimedIds.has(chipLifeKey(entityId, occupantGeneration))));
     },
 
     /**
@@ -218,7 +226,7 @@ export function createScrapClearFlight() {
         const u = Math.min(1, flightT / g.durationS);
         g.progress = u;
         if (u >= 1) {
-          if (g.entityId != null) claimedIds.delete(g.entityId);
+          if (g.entityId != null) claimedIds.delete(chipLifeKey(g.entityId, g.occupantGeneration));
           if (soundsPlayed < SCRAP_FLIGHT_SOUND_CAP && bus && typeof bus.emit === 'function') {
             bus.emit('audio:cue', {
               id: SCRAP_ARRIVAL_CUE_ID,
@@ -265,7 +273,7 @@ export function createScrapClearFlight() {
       claimedIds.clear();
       recentlyCollected.clear();
       recentlyDetached.clear();
-      lastSweepWave = null;
+      lastSweepKey = null;
       sweepAgeS = Infinity;
       soundsPlayed = 0;
     },

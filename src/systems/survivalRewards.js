@@ -22,6 +22,7 @@ export const killXpFor = level => KILL_XP_BASE + (Number.isInteger(level) && lev
 export const killScoreFor = (_level, threatClass = 'fodder') => threatReward(threatClass).baseScore;
 export const chipValueForPlan = () => 10; // cohort lives use the threat table, never an infinite per-spawn purse
 const SWARM_CLEAR_SCRAP_PER_ROUND = 50;
+const SWARM_SWEEP_CUE_LIMIT = 40;
 export function estimateBoardScore({ gunKills = 0, physicsKills = 0, stuntPoints = 0, playerPhysics = true, threatClass = 'fodder' } = {}) {
   return (Math.max(0, Math.trunc(gunKills)) + (playerPhysics ? Math.max(0, Math.trunc(physicsKills)) : 0)) * threatReward(threatClass).baseScore + Math.max(0, Math.floor(stuntPoints));
 }
@@ -355,13 +356,32 @@ export const survivalRewards = {
   },
   sweepChips(reason = 'round_clear') {
     const r = this._ensure();
+    const run = liveRun(this.state);
+    const paidForCue = isSwarmRuleset(run?.ruleset) ? new Set() : null;
     let paid = 0;
-    for (const id of Object.keys(r.entitlements)) paid += this._settleEntitlement(id, `sweep:${reason}`);
+    for (const id of Object.keys(r.entitlements)) {
+      const credits = this._settleEntitlement(id, `sweep:${reason}`);
+      paid += credits;
+      if (credits > 0) paidForCue?.add(id);
+    }
+    const chips = [];
     for (const entity of this.state?.entities?.values?.() || []) if (entity.type === 'pickup' && entity.data?.wallet === RUN_WALLET && entity.data?.entitlementId != null) {
       const row = r.entitlements[entity.data.entitlementId];
+      if (paidForCue?.has(String(entity.data.entitlementId)) && entity.alive !== false
+          && entity.data.kind === CREDIT_CHIP_KIND && Number.isFinite(entity.pos?.x) && Number.isFinite(entity.pos.z)) {
+        chips.push({ entityId: entity.id, occupantGeneration: entity.occupantGeneration ?? null,
+          x: entity.pos.x, z: entity.pos.z, radius: entity.radius ?? 2.2 });
+      }
       if (row?.settled) { entity.data.creditGranted = true; entity.alive = false; }
     }
     r.chips = {};
+    if (chips.length > SWARM_SWEEP_CUE_LIMIT) {
+      const { x = 0, z = 0 } = this._entity(this.state.playerId)?.pos || {};
+      const distanceSq = chip => (chip.x - x) ** 2 + (chip.z - z) ** 2;
+      chips.sort((a, b) => distanceSq(a) - distanceSq(b));
+      chips.length = SWARM_SWEEP_CUE_LIMIT;
+    }
+    if (chips.length) this._emit('swarm:scrapSwept', { wave: run.wave, runToken: run.retireToken, reason, chips });
     return paid;
   },
   _discardChips() {

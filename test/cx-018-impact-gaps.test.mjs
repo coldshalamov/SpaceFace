@@ -542,6 +542,24 @@ test('CX-018 Gap 4: round-clear scrap vacuum flies up to 40 nearest ghosts on 0.
   }
 });
 
+test('CX-018 Gap 4: an unmounted paid chip flies from its receipt and never claims a reused slot', () => {
+  const flight = createScrapClearFlight();
+  const pay = { paidReason: 'round_clear' };
+  const chip = { entityId: 3, occupantGeneration: 12, x: 70, z: 10, scale: 2.2 };
+  flight.noteCollected(chip.entityId);
+  assert.equal(flight.beginWaveClearSweep(1, [chip], { x: 0, z: 0 }, pay), 1);
+  assert.equal(flight.isClaimed(3, 12), true);
+  assert.equal(flight.isClaimed(3, 13), false);
+  assert.equal(flight.beginWaveClearSweep(1, [chip], { x: 0, z: 0 }, pay), 0);
+  flight.step(0.2, { x: 0, z: 0 }, null, true);
+  const [ghost] = flight.ghosts();
+  assert.ok(ghost.x < chip.x && ghost.x > 0);
+  assert.equal(ghost.y, 0, 'reduced motion suppresses the decorative arc');
+  flight.clear();
+  assert.equal(flight.activeCount(), 0);
+  assert.equal(flight.isClaimed(3, 12), false);
+});
+
 test('CX-018 Gap 5: hud.js keeps shield blowout flicker without raising a duplicate SHIELDS DOWN pill', () => {
   const hudSrc = readFileSync(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
   const alertsSrc = readFileSync(new URL('../src/ui/alerts.js', import.meta.url), 'utf8');

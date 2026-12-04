@@ -23277,7 +23277,7 @@ export const render = {
     };
     this._playerWorldPosForFlight = playerWorldPosForFlight;
     const triggerScrapClearFlight = (p) => {
-      if (!this._scrapClearFlight || state.mode !== 'flight') return;
+      if (!this._scrapClearFlight || state.mode !== 'flight' || state.run?.ruleset === SWARM_RULESET) return;
       const chips = [];
       if (this._meshes && typeof this._meshes.entries === 'function') {
         for (const [id, mesh] of this._meshes.entries()) {
@@ -23288,7 +23288,21 @@ export const render = {
       }
       this._scrapClearFlight.beginWaveClearSweep(p?.wave ?? state.run?.wave ?? null, chips, playerWorldPosForFlight());
     };
-    onBus('pickup:collected', (p) => this._scrapClearFlight?.noteCollected(p?.pickupId ?? p?.id));
+    onBus('swarm:scrapSwept', (p) => {
+      if (!this._scrapClearFlight || state.mode !== 'flight' || state.run?.ruleset !== SWARM_RULESET
+          || state.run.retireToken !== p?.runToken || !Array.isArray(p?.chips)) return;
+      const chips = p.chips.map((chip) => {
+        const mesh = this._meshes?.get(chip.entityId);
+        const matchingMesh = chip.occupantGeneration != null && mesh?.userData?.pickupVisual === 'credit_chip'
+          && mesh.userData.presentationOccupantGeneration === chip.occupantGeneration;
+        const drawn = matchingMesh ? snapshotCreditChip(chip.entityId, mesh) : null;
+        return { ...chip, ...drawn, scale: drawn?.scale ?? Math.max(1.4, chip.radius || 2.2) };
+      });
+      this._scrapClearFlight.beginWaveClearSweep(p.wave, chips, playerWorldPosForFlight(), { paidReason: p.reason });
+    });
+    onBus('pickup:collected', (p) => {
+      if (state.run?.ruleset !== SWARM_RULESET) this._scrapClearFlight?.noteCollected(p?.pickupId ?? p?.id);
+    });
     onBus('run:waveCleared', (p) => triggerScrapClearFlight(p));
     onBus('swarm:roundClear', (p) => {
       updateFoundryTally(p?.wave, 0);
@@ -29742,6 +29756,7 @@ export const render = {
 
   _detachDestroyedEntityMesh(id, mesh, receipt) {
     if (this._scrapClearFlight && mesh && mesh.userData?.pickupVisual === 'credit_chip'
+        && this.state.run?.ruleset !== SWARM_RULESET
         && this.state.mode === 'flight'
         && receipt?.reason !== 'save_restore' && receipt?.reason !== 'run_reset') {
       const snap = this._snapshotCreditChipForFlight ? this._snapshotCreditChipForFlight(id, mesh) : null;
@@ -33846,7 +33861,7 @@ export const render = {
         // their matrices, so nothing it draws is also drawn directly.
         if (wantsVisible === true && typeName === 'pickup' && userData.pickupVisual === 'credit_chip'
             && this._creditChipSubmittable) {
-          if (this._scrapClearFlight && this._scrapClearFlight.isClaimed(entityId)) {
+          if (this._scrapClearFlight && this._scrapClearFlight.isClaimed(entityId, userData.presentationOccupantGeneration)) {
             applyEntityMeshVisibility(mesh, false);
           } else {
             this._creditChipSubmittable.push(mesh);

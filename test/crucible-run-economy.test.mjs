@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 
+import { projectBridgeEvent } from '../scripts/lib/simEventBridge.mjs';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import {
@@ -227,6 +228,47 @@ test('clearing a wave pays the authored XP purse for exactly that wave', () => {
   harness.bus.emit('run:waveCleared', { wave: 2, requested: 8, admitted: 8, starved: false });
   assert.equal(harness.state.run.xp, plan.rewards.xp);
   assert.equal(harness.state.run.score, WAVE_CLEAR_SCORE * 1 + WAVE_CLEAR_SCORE * 2);
+});
+
+test('a Swarm clear sends the nearest paid live chip poses across the worker bridge', () => {
+  const h = boot();
+  const { state, bus } = h;
+  const run = beginSurvival(h, 'active', { ruleset: 'swarm', zeroScrapOpening: false });
+  const wave = run.wave;
+  const plan = planWave({ seed: SEED, arenaId: ARENA, ruleset: 'swarm', wave });
+  bus.emit('run:wavePlanned', { wave, plan });
+  const mintChip = (x) => {
+    const victim = spawnCohortEnemy(h, { wave });
+    victim.pos.x = x;
+    killIt(h, victim);
+    const { pos, items: [item] } = named(h.emitted, 'loot:drop').at(-1).payload;
+    const id = state.nextEntityId++;
+    const chip = { id, occupantGeneration: id + 100, alive: true, type: 'pickup', radius: 2.2,
+      pos, data: { ...item } };
+    state.entities.set(id, chip);
+    bus.emit('entity:spawned', { id, entity: chip });
+    return chip;
+  };
+  const waiting = Array.from({ length: 43 }, (_, i) => mintChip(200 - i));
+  const scooped = mintChip(5), stolen = mintChip(10), missing = mintChip(15);
+  bus.emit('pickup:collected', { pickupId: scooped.id, collectorId: state.playerId });
+  bus.emit('swarm:chipStolen', { pickupId: stolen.id });
+  state.entities.delete(missing.id);
+  bus.emit('entity:destroyed', { id: missing.id });
+  bus.emit('run:waveCleared', { wave, runWave: wave, completionKind: 'cohort', admitted: 43, killed: 43, starved: false });
+
+  const [event, duplicate] = named(h.emitted, 'swarm:scrapSwept');
+  assert.ok(event);
+  assert.equal(duplicate, undefined);
+  const receipt = projectBridgeEvent(event.event, event.payload);
+  assert.equal(receipt.dropped, false);
+  assert.deepEqual(receipt.flat, {
+    wave, runToken: run.retireToken, reason: 'round_clear',
+    chips: waiting.slice(3).reverse().map(chip => ({ entityId: chip.id, occupantGeneration: chip.occupantGeneration,
+      x: chip.pos.x, z: chip.pos.z, radius: chip.radius })),
+  });
+  const paid = named(h.emitted, 'run:awardRequested').filter(event => event.payload.reason === 'sweep:round_clear');
+  assert.equal(paid.length, waiting.length + 1, 'the missing body is still paid, and the visual cap never caps pay');
 });
 
 test('a new Easy Swarm that only shoots can afford the named wall gun two chips into round 4 on earned Scrap', () => {
