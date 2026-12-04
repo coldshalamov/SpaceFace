@@ -91,6 +91,8 @@ export async function loadCrowdCore(config = {}, bytes = null) {
         entityIds: view(9),
       };
     },
+    /** Projectile flight scratch columns (x, z, vx, vz) and the kernel: cc_fly_batch(count, steps, substeps, h). */
+    fly: { x: f64(7, 0, nb), z: f64(7, 1, nb), vx: f64(7, 2, nb), vz: f64(7, 3, nb), capacity: nb, run: x.cc_fly_batch },
     xfAlloc: x.cc_xf_alloc, xfFree: x.cc_xf_free,
     addShip: x.cc_ship_add, removeShip: x.cc_ship_remove,           // (xf, r, cat, mask) -> row
     addRock: x.cc_rock_add, removeRock: x.cc_rock_remove,

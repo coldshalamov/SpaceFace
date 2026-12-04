@@ -72,12 +72,12 @@ const OPS = {
   },
   async pooledReuse({ angVel }) {
     const owner = await createSg02DynamicBodyOwner();
-    const first = makeEntity('p1', { type: 'projectile', material: 'projectile', angVel: 0 });
+    const first = makeEntity('p1', { type: 'pickup', material: 'projectile', angVel: 0 });
     first.data = {};
     owner.syncFromEntities([first]);
     const firstBody = owner.records.get('p1').body;
     owner.syncFromEntities([]);
-    const second = makeEntity('p2', { type: 'projectile', material: 'projectile', angVel });
+    const second = makeEntity('p2', { type: 'pickup', material: 'projectile', angVel });
     second.data = {};
     owner.syncFromEntities([second]);
     const rec = owner.records.get('p2');

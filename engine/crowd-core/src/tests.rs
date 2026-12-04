@@ -165,3 +165,15 @@ fn grid_matches_brute_force() {
         assert_eq!(c.hits.t[i].to_bits(), w.2.to_bits());
     }
 }
+
+#[test]
+fn fly_batch_is_f32_substeps() {
+    let mut c = Core::new(&cfg());
+    let h = (((1.0f64 / 60.0) as f32) / 6.0f32) as f64;
+    c.fly[0][0] = -2319.52099609375; c.fly[1][0] = -2197.43798828125;
+    c.fly[2][0] = -321.4190979003906; c.fly[3][0] = -60.34737777709961;
+    c.fly_batch(1, 1, 6, h);
+    // the swarm-restart tick-357 bullet: Rapier's own result for this step
+    assert_eq!(c.fly[0][0], -2324.8779296875);
+    assert_eq!(c.fly[1][0], -2198.4443359375);
+}

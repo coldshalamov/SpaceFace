@@ -385,6 +385,8 @@ pub struct Core {
     pub pickups: Pickups,
     pub hits: Hits,
     pub deaths: Deaths,
+    /// Flight scratch columns (x, z, vx, vz as f32 values held in f64), `max_bullets` long.
+    pub fly: [Vec<f64>; 4],
     grid: Grid,
 }
 
@@ -531,6 +533,7 @@ impl Core {
                 family: vec![0; cfg.max_hits], t: vec![0.0; cfg.max_hits], x: vec![0.0; cfg.max_hits],
                 z: vec![0.0; cfg.max_hits], nx: vec![0.0; cfg.max_hits], nz: vec![0.0; cfg.max_hits] },
             deaths: Deaths { count: 0, xf: vec![0; mb + mp], family: vec![0; mb + mp], reason: vec![0; mb + mp] },
+            fly: [vec![0.0; mb], vec![0.0; mb], vec![0.0; mb], vec![0.0; mb]],
             grid: Grid {
                 ox: cfg.origin_x,
                 oz: cfg.origin_z,
@@ -560,6 +563,26 @@ impl Core {
         }
         self.hits.count = 0;
         self.deaths.count = 0;
+    }
+
+    /// Projectile flight (src/core/projectileFlight.js flyBatch): advance `count` bullets `steps`
+    /// native steps in Rapier's f32 substep arithmetic, p = f32(p + f32(v * h)), in place on `fly`.
+    pub fn fly_batch(&mut self, count: usize, steps: u32, substeps: u32, h: f64) {
+        assert!(count <= self.fly[0].len(), "crowd-core: fly batch exceeds capacity");
+        let h = h as f32;
+        let [x, z, vx, vz] = &mut self.fly;
+        for i in 0..count {
+            let (mut px, mut pz) = (x[i] as f32, z[i] as f32);
+            let (ax, az) = (vx[i] as f32, vz[i] as f32);
+            for _ in 0..steps {
+                for _ in 0..substeps {
+                    px = px + ax * h;
+                    pz = pz + az * h;
+                }
+            }
+            x[i] = px as f64;
+            z[i] = pz as f64;
+        }
     }
 
     pub fn xf_alloc(&mut self, entity_id: f64) -> usize {
@@ -970,6 +993,11 @@ pub extern "C" fn cc_reset() {
 }
 
 #[no_mangle]
+pub extern "C" fn cc_fly_batch(count: u32, steps: u32, substeps: u32, h: f64) {
+    core().fly_batch(count as usize, steps, substeps, h)
+}
+
+#[no_mangle]
 pub extern "C" fn cc_step(dt: f64) -> u32 {
     core().step(dt) as u32
 }
@@ -1085,6 +1113,7 @@ pub extern "C" fn cc_ptr(table: u32, col: u32) -> u32 {
                 _ => panic!("crowd-core: bad column"),
             }
         }
+        7 => c.fly[col as usize].as_ptr() as usize,
         _ => match col {
             0..=2 | 5 => {
                 let o = &c.xf.order;
