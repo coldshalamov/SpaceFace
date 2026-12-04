@@ -9656,7 +9656,7 @@ function arenaStageFrameOptions(owner) {
 export function disposeRendererOwnedResources(owner, options = {}) {
   if (!owner || owner._rendererResourcesDisposed === true) return false;
   owner._rendererResourcesDisposed = true;
-  clearFoundryTapPreparation(owner.renderer);
+  clearFoundryTapPreparation(owner.renderer, 'renderer-disposed');
   owner._unbindAuthoredPartsRuntime?.();
   owner._unbindAuthoredPartsRuntime = null;
   owner._foundrySet?.dispose();
@@ -11236,7 +11236,7 @@ export const render = {
         // one of them, including pooled/off-scene geometry the restore pass never walks; the
         // driver and real draws stamp the live generation on their next upload.
         invalidateResidencyContextGeneration();
-        clearFoundryTapPreparation(renderer);
+        clearFoundryTapPreparation(renderer, 'webgl-context-lost');
         dropGeometryGpuResidencyLedger(renderer);
         retireScenePipelineReadinessPrograms(renderer);
         invalidateMachineryPresentation(state);
@@ -22491,7 +22491,7 @@ export const render = {
       // New Game destroys the entity graph and reuses numeric ids. A Swarm Again still
       // owns the same arena and its occupants carry generation tokens, so keep the cooked
       // sector receipt for the keep-GPU recook; ordinary route changes invalidate it.
-      if (!updateSessionSectorCookForGameNew(this, opts)) clearFoundryTapPreparation(renderer);
+      if (!updateSessionSectorCookForGameNew(this, opts)) clearFoundryTapPreparation(renderer, 'game-new-sector-reset');
       // Claim-defense warm rosters are per-run bookkeeping. run:ended fires only for
       // non-adventure runs, so the campaign's title → New Game cycle clears them here.
       if (this._claimDefenseRosters) this._claimDefenseRosters.clear();

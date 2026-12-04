@@ -1707,12 +1707,25 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
       const state = pad?.kind === 'tap' ? mintedAdmissionOptions.getAuthoredRuntimeState?.() : null;
       const tapOwner = state?.run?.ruleset === SWARM_RULESET && state.run.arenaId === FOUNDRY_ARENA_ID
         && spec.file === 'places/place_slurry_tank.glb' ? { renderer, scene, state, record } : null;
-      const reuseTap = tapOwner && state.mode === 'loading' && state.world?.currentSectorId != null
-        && state.render?.sessionLiveSectorCookedId === state.world.currentSectorId
-        && state.render.isRequiredOpeningEntity?.(liveEntity) === true
-        && typeof mintedAdmissionOptions.touchAuthoredExactTarget === 'function'
-        && mintedAdmissionOptions.deferBoundaryPublication !== true && options.deferBoundaryPublication !== true
-        && foundryTapPreparationFor(packaged, tapOwner);
+      const tapReuseDiagnostic = {};
+      const tapReusePreparation = tapOwner ? foundryTapPreparationFor(packaged, tapOwner, tapReuseDiagnostic) : null;
+      const tapReuseGate = tapOwner ? {
+        mode: state.mode,
+        currentSectorId: state.world?.currentSectorId ?? null,
+        cookedSectorId: state.render?.sessionLiveSectorCookedId ?? null,
+        cookedSectorSame: state.world?.currentSectorId != null
+          && state.render?.sessionLiveSectorCookedId === state.world.currentSectorId,
+        requiredOpening: state.render?.isRequiredOpeningEntity?.(liveEntity) === true,
+        exactTouch: typeof mintedAdmissionOptions.touchAuthoredExactTarget === 'function',
+        deferredPublication: mintedAdmissionOptions.deferBoundaryPublication === true || options.deferBoundaryPublication === true,
+        preparation: !!tapReusePreparation,
+        preparationReason: tapReuseDiagnostic.reason ?? null,
+        preparationDetail: tapReuseDiagnostic,
+      } : null;
+      if (tapReuseGate) notePad?.('tap-reuse-gate', tapReuseGate);
+      const reuseTap = tapOwner && state.mode === 'loading' && tapReuseGate.cookedSectorSame
+        && tapReuseGate.requiredOpening && tapReuseGate.exactTouch && !tapReuseGate.deferredPublication
+        && tapReusePreparation;
       const preparePackaged = async () => {
         const preparation = await prepareAuthoredVisualPipelines(packaged, mintedAdmissionOptions);
         notePad?.('detached-prepared', { policiesMs: preparation?.policiesMs ?? null,
