@@ -5,6 +5,8 @@ import { createRequire } from 'node:module';
 import * as THREE from 'three';
 
 import { createAsteroidInstancePool, warmAsteroidInstanceKeys, warmAsteroidInstanceVariants } from '../src/render/asteroidInstancePool.js';
+import { render as renderSystem } from '../src/render/renderer.js';
+import { holdStaticBatchGeometry } from '../src/render/staticBatchGeometryCache.js';
 import {
   beginOpeningCookLedger,
   createPipelineAdmissionTracker,
@@ -23,12 +25,7 @@ const { parse: parseJs } = require(require.resolve('@babel/parser', {
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 test('field-stock specimens omit only the bare twins of exact mounted colored chunks', async () => {
-  const source = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  const ast = parseJs(source, { sourceType: 'module' });
-  const renderObject = ast.program.body.flatMap(node => node.declaration?.declarations ?? [])
-    .find(node => node.id.name === 'render').init;
-  const method = renderObject.properties.find(node => node.key?.name === '_runKeyedAsteroidSpecimenWarm');
-  const warm = new Function('THREE', `return ({${source.slice(method.start, method.end)}})._runKeyedAsteroidSpecimenWarm`)(THREE);
+  const warm = renderSystem._runKeyedAsteroidSpecimenWarm;
   const scene = new THREE.Scene();
   const pool = createAsteroidInstancePool(scene);
   const geometry = new THREE.BoxGeometry();
@@ -64,6 +61,27 @@ test('field-stock specimens omit only the bare twins of exact mounted colored ch
     geometry.dispose();
     materials.forEach(material => material.dispose());
   }
+});
+
+test('an opening specimen borrows merged geometry until its pending compile settles', async () => {
+  const geometry = new THREE.BoxGeometry();
+  const material = new THREE.MeshStandardMaterial();
+  const release = holdStaticBatchGeometry(geometry);
+  let disposed = 0;
+  geometry.addEventListener('dispose', () => { disposed++; });
+  let settle;
+  const pendingCompile = new Promise(resolve => { settle = resolve; });
+  const owner = {
+    scene: new THREE.Scene(), _meshes: new Map(),
+    state: { mode: 'loading', render: { compileObjectPipelines: () => pendingCompile } },
+  };
+  const warming = renderSystem._runKeyedAsteroidSpecimenWarm.call(owner, [{ geometry, material }]);
+  release();
+  assert.equal(disposed, 0);
+  settle();
+  await warming;
+  assert.equal(disposed, 1);
+  material.dispose();
 });
 
 test('a loading-deferred admission lane never flushes itself; only an explicit drain moves it', async () => {

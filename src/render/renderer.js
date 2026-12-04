@@ -4,7 +4,7 @@ import { assertCompleteAppearanceAdmission } from './appearanceAdmissionReceipt.
 import { rigidBatchDepthProvenOff, subscribeRigidBatchShadowWarm } from './rigidBatchShadowGate.js';
 import { renderPackagePilotForSourceUrl } from './renderPackageManifest.js';
 import { createSectorArchetypeBank } from './sectorArchetypeBank.js';
-import { releaseStaticBatchGeometryForObject, staticBatchGeometryCacheStats } from './staticBatchGeometryCache.js';
+import { releaseStaticBatchGeometryForObject, retainStaticBatchGeometryForObject, staticBatchGeometryCacheStats } from './staticBatchGeometryCache.js';
 import { isPhysicsBoundWholeHulk } from '../data/wholeShipVisualIdentity.js';
 import { createShadowDepthStageMethods } from './runtime/shadowDepthStage.js';
 import {
@@ -35025,6 +35025,7 @@ export const render = {
         && chunk.castShadow === castShadow && chunk.receiveShadow === receiveShadow;
       if (!covered) {
         const mesh = new THREE.InstancedMesh(res.geometry, res.material, 1);
+        retainStaticBatchGeometryForObject(mesh);
         mesh.count = 0;
         mesh.castShadow = castShadow;
         mesh.receiveShadow = receiveShadow;
@@ -35034,13 +35035,14 @@ export const render = {
       // A bucket still behind the admission latch draws its leaves directly — the
       // non-instanced twin covers the plain-mesh variant (the Asteroid_5 late link).
       const direct = new THREE.Mesh(res.geometry, res.material);
+      retainStaticBatchGeometryForObject(direct);
       direct.castShadow = castShadow;
       direct.receiveShadow = receiveShadow;
       warmRoot.add(direct);
       specimens.push(direct);
     }
-    if (specimens.length === 0 || !stillLive()) return;
     try {
+      if (specimens.length === 0 || !stillLive()) return;
       await Promise.resolve(compile.call(state.render, warmRoot, {
         explicit: true,
         joinOutstanding: true,
@@ -35052,6 +35054,7 @@ export const render = {
     finally {
       for (const mesh of specimens) {
         try { warmRoot.remove(mesh); mesh.dispose?.(); } catch (_) { /* best effort */ }
+        releaseStaticBatchGeometryForObject(mesh);
       }
     }
   },

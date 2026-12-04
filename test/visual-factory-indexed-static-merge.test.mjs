@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 
-import { mergeRigidOpaqueAcrossRoot, optimizeStaticBatchesForRoot } from '../src/render/visualFactory.js';
+import { disposeDetachedObject, poolStaticPropLeaves, syncAuthoredInstancePools, unpoolStaticPropLeaves } from '../src/render/partsLibrary.js';
+import { releaseStaticBatchGeometryTree } from '../src/render/staticBatchGeometryCache.js';
+import { mergeRigidOpaqueAcrossRoot, optimizeStaticBatchesForRoot, staticMergeGeometryCacheStats } from '../src/render/visualFactory.js';
 
 function expandedTriangles(root, material) {
   root.updateMatrixWorld(true);
@@ -50,6 +52,65 @@ function assertSameTriangles(actual, expected) {
     }
   }
 }
+
+test('evicted static merge buffers survive their final live root and authored chunk borrowers', (t) => {
+  const previousWindow = globalThis.window;
+  globalThis.window = { SF: { state: { render: { liveSectorGpuAdmission: true } } } };
+  t.after(() => {
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+  });
+  const scene = new THREE.Scene();
+  const source = new THREE.BoxGeometry();
+  source.userData.spacefaceSharedAsset = true;
+  const material = new THREE.MeshBasicMaterial();
+  material.userData.spacefaceSharedAsset = true;
+  t.after(() => { source.dispose(); material.dispose(); });
+  const rootAt = (offset) => {
+    const root = new THREE.Group();
+    const a = new THREE.Mesh(source, material);
+    const b = new THREE.Mesh(source, material);
+    b.position.x = offset;
+    root.add(a, b);
+    optimizeStaticBatchesForRoot(root);
+    return root;
+  };
+  const original = rootAt(1);
+  const a = rootAt(1);
+  const b = rootAt(1);
+  const geometry = original.children[0].geometry;
+  assert.equal(a.children[0].geometry, geometry);
+  assert.equal(b.children[0].geometry, geometry);
+  let disposals = 0;
+  geometry.addEventListener('dispose', () => { disposals++; });
+  disposeDetachedObject(original);
+
+  for (const root of [a, b]) {
+    root.userData.broodRemainKind = 'husk_shards';
+    scene.add(root);
+    assert.ok(poolStaticPropLeaves(scene, root) > 0);
+  }
+  syncAuthoredInstancePools(scene);
+  const chunk = scene.children.find(node => node.isInstancedMesh && node.geometry === geometry);
+  assert.ok(chunk, 'the normal authored pool borrows the merge geometry');
+
+  const before = staticMergeGeometryCacheStats().evictions;
+  for (let i = 0; i < 128; i++) disposeDetachedObject(rootAt(2 + i / 1024));
+  assert.ok(staticMergeGeometryCacheStats().evictions > before);
+  assert.equal(disposals, 0, 'cache pressure cannot retire mounted geometry');
+
+  // The normal renderer releases root mesh leases before draining nested pool owner slots.
+  releaseStaticBatchGeometryTree(a);
+  releaseStaticBatchGeometryTree(b);
+  assert.equal(disposals, 0, 'the native chunk still has a borrower after the root meshes release');
+  for (const root of [a, b]) {
+    unpoolStaticPropLeaves(scene, root);
+    root.removeFromParent();
+    disposeDetachedObject(root);
+  }
+  assert.equal(chunk.parent, null);
+  assert.equal(disposals, 1, 'the final chunk retirement disposes the evicted geometry once');
+});
 
 test('mixed indexed and unindexed station meshes keep their transformed triangle stream', () => {
   const root = new THREE.Group();

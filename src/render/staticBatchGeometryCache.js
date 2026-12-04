@@ -1,4 +1,6 @@
 // Shared immutable static batches have a cache owner and explicit object/temporary borrowers.
+import { detachStashedStaleWebGlDisposeListeners } from './contextResourceLifecycle.js';
+
 const DEFAULT_LIMIT = 48;
 const cache = new Map();
 const idleKeys = new Set();
@@ -21,7 +23,10 @@ export function staticBatchGeometryCacheKey(bucket) {
 function finish(record) {
   if (record.keys.size !== 0 || record.refs !== 0 || record.disposed) return;
   record.disposed = true;
-  try { record.geometry.dispose?.(); } catch { /* continue releasing other borrowers */ }
+  try {
+    detachStashedStaleWebGlDisposeListeners([record.geometry]);
+    record.geometry.dispose?.();
+  } catch { /* continue releasing other borrowers */ }
 }
 function retire(key, record) {
   cache.delete(key);
@@ -65,6 +70,23 @@ function trimUnreferenced() {
   }
 }
 
+function registerGeometry(geometry) {
+  let record = records.get(geometry);
+  if (record?.disposed) throw new Error('Cannot cache a disposed static batch geometry');
+  if (!record) {
+    record = { geometry, refs: 0, keys: new Set(), disposed: false };
+    records.set(geometry, record);
+  }
+  (geometry.userData || (geometry.userData = {})).spacefaceSharedAsset = true;
+  return record;
+}
+
+/** Keep geometry alive for a cache that already owns its lookup key. */
+export function holdStaticBatchGeometry(geometry) {
+  registerGeometry(geometry);
+  return retainStaticBatchGeometry(geometry);
+}
+
 export function rememberStaticBatchGeometry(key, geometry, limit = DEFAULT_LIMIT) {
   if (!key || !geometry) return geometry;
   const existing = cache.get(key);
@@ -77,15 +99,9 @@ export function rememberStaticBatchGeometry(key, geometry, limit = DEFAULT_LIMIT
     return existing.geometry;
   }
   stats.admissions++;
-  let record = records.get(geometry);
-  if (record?.disposed) throw new Error('Cannot cache a disposed static batch geometry');
-  if (!record) {
-    record = { geometry, refs: 0, keys: new Set(), disposed: false };
-    records.set(geometry, record);
-  }
+  const record = registerGeometry(geometry);
   // Claim the new cache key before trimming an older key that may alias this same geometry.
   record.keys.add(key);
-  (geometry.userData || (geometry.userData = {})).spacefaceSharedAsset = true;
   cache.set(key, record);
   if (record.refs === 0) idleKeys.add(key);
   idleLimit = Math.max(1, limit);

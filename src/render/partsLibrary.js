@@ -18341,6 +18341,7 @@ function createInstanceChunk(scene, pool, ordinal, options = {}) {
     const notes = scene.userData && scene.userData.shadowMeshNotes;
     if (notes && typeof notes.added === 'function') notes.added(mesh);
   }
+  retainStaticBatchGeometryForObject(mesh);
   return chunk;
 }
 
@@ -18464,6 +18465,7 @@ function finalizeRetiredInstanceChunk(state, pool, chunk, admission) {
       chunk.meshDisposed = true;
     });
   }
+  attempt(() => releaseStaticBatchGeometryForObject(chunk.mesh));
   // Registry removal is unconditional: a failed GPU-side cleanup must still retire the
   // chunk. Otherwise the half-finalized chunk stays pinned in retiringChunks/pool.chunks
   // forever â€” detached from the scene but holding its slots, mesh, and pool alive.

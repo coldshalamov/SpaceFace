@@ -63,6 +63,7 @@ import {
   surfaceResponse as geologySurfaceResponse,
 } from './objectSpaceGeology.js';
 import { configurePlanarAdditiveMaterial } from './planarAdditivePolicy.js';
+import { holdStaticBatchGeometry, releaseStaticBatchGeometryForObject, retainStaticBatchGeometryForObject } from './staticBatchGeometryCache.js';
 import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from './sharedMaterialRoles.js';
 import { canonicalizeObjectSurfaceProgramKeys, canonicalizeObjectSurfaceProgramKeysSteps, installIllustratedSurface } from './illustratedSurface.js';
 import { opticCellGeometry, opticCellBodyMaterial, opticCellKindOf, dressOpticCell, opticCellPoolResources, registerCommonRockPbrConfigure } from './opticCellPresentation.js';
@@ -506,6 +507,7 @@ export function mergeRigidOpaqueAcrossRoot(root) {
       const geometry = mergeMeshGeometries(rec);
       if (!geometry) continue;
       mergedMesh = new THREE.Mesh(geometry, rec.material);
+      retainStaticBatchGeometryForObject(mergedMesh);
       mergedMesh.name = rec.far === 'far' ? 'sf-static-merge-far' : 'sf-static-merge-body';
       mergedMesh.renderOrder = rec.renderOrder;
       mergedMesh.userData.staticMerge = true;
@@ -515,11 +517,13 @@ export function mergeRigidOpaqueAcrossRoot(root) {
       rec.parent.add(mergedMesh);
       for (const mesh of rec.meshes) {
         if (mesh.parent) mesh.parent.remove(mesh);
+        releaseStaticBatchGeometryForObject(mesh);
       }
       mergedMeshes += 1;
       sourceMeshes += rec.meshes.length;
     } catch (_) {
       if (mergedMesh && mergedMesh.parent) mergedMesh.parent.remove(mergedMesh);
+      releaseStaticBatchGeometryForObject(mergedMesh);
       if (mergedMesh && mergedMesh.geometry
         && !(mergedMesh.geometry.userData && mergedMesh.geometry.userData.spacefaceSharedAsset)) {
         mergedMesh.geometry.dispose();
@@ -574,6 +578,7 @@ function optimizeStaticBatches(root) {
       const geometry = mergeMeshGeometries(rec);
       if (!geometry) continue;
       mergedMesh = new THREE.Mesh(geometry, rec.material);
+      retainStaticBatchGeometryForObject(mergedMesh);
       mergedMesh.name = 'sf-static-merge';
       mergedMesh.renderOrder = rec.renderOrder;
       mergedMesh.userData.staticMerge = true;
@@ -586,9 +591,13 @@ function optimizeStaticBatches(root) {
       if (rec.meshes.some((m) => m.castShadow)) mergedMesh.castShadow = true;
       if (rec.meshes.some((m) => m.receiveShadow)) mergedMesh.receiveShadow = true;
       rec.parent.add(mergedMesh);
-      for (const mesh of rec.meshes) rec.parent.remove(mesh);
+      for (const mesh of rec.meshes) {
+        rec.parent.remove(mesh);
+        releaseStaticBatchGeometryForObject(mesh);
+      }
     } catch (_) {
       if (mergedMesh && mergedMesh.parent) mergedMesh.parent.remove(mergedMesh);
+      releaseStaticBatchGeometryForObject(mergedMesh);
       if (mergedMesh && mergedMesh.geometry
         && !(mergedMesh.geometry.userData && mergedMesh.geometry.userData.spacefaceSharedAsset)) {
         mergedMesh.geometry.dispose();
@@ -625,15 +634,17 @@ export function staticMergeGeometryCacheStats() {
 }
 
 function rememberStaticMergeGeometry(signature, geometry) {
-  const userData = geometry.userData || (geometry.userData = {});
-  userData.spacefaceSharedAsset = true;
   if (_staticMergeGeometryCache.has(signature)) return;
+  const release = holdStaticBatchGeometry(geometry);
   if (_staticMergeGeometryCache.size >= STATIC_MERGE_CACHE_LIMIT) {
-    _staticMergeGeometryCache.delete(_staticMergeGeometryCache.keys().next().value);
+    const oldestKey = _staticMergeGeometryCache.keys().next().value;
+    const oldest = _staticMergeGeometryCache.get(oldestKey);
+    _staticMergeGeometryCache.delete(oldestKey);
+    oldest.release();
     _staticMergeGeometryStats.evictions++;
   }
   _staticMergeGeometryStats.builds++;
-  _staticMergeGeometryCache.set(signature, geometry);
+  _staticMergeGeometryCache.set(signature, { geometry, release });
 }
 
 function mergeMeshGeometries(rec) {
@@ -659,7 +670,7 @@ function mergeMeshGeometries(rec) {
     _staticMergeGeometryStats.hits++;
     _staticMergeGeometryCache.delete(signature);
     _staticMergeGeometryCache.set(signature, cached);
-    return cached;
+    return cached.geometry;
   }
   _staticMergeGeometryStats.misses++;
 
@@ -7661,6 +7672,7 @@ function consolidateStaticGroupDrawCalls(g) {
       const geometry = mergeMeshGeometries(rec);
       if (!geometry) continue;
       mergedMesh = new THREE.Mesh(geometry, rec.material);
+      retainStaticBatchGeometryForObject(mergedMesh);
       mergedMesh.name = 'sf-static-merge';
       mergedMesh.renderOrder = rec.renderOrder;
       mergedMesh.userData.staticMerge = true;
@@ -7670,6 +7682,7 @@ function consolidateStaticGroupDrawCalls(g) {
       for (const mesh of rec.meshes) mesh.visible = false;
     } catch (_) {
       if (mergedMesh && mergedMesh.parent) mergedMesh.parent.remove(mergedMesh);
+      releaseStaticBatchGeometryForObject(mergedMesh);
       if (mergedMesh && mergedMesh.geometry
         && !(mergedMesh.geometry.userData && mergedMesh.geometry.userData.spacefaceSharedAsset)) {
         mergedMesh.geometry.dispose();

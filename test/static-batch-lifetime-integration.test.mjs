@@ -122,8 +122,10 @@ test('a leased batch keeps its key under pressure and its buffers free once idle
   disposeObjectNode(mesh);
   assert.equal(disposals, 0, 'the cache keeps a now-idle geometry for the next identical compose');
   assert.equal(releaseStaticBatchGeometryForObject(mesh), false);
-  rememberStaticBatchGeometry('pressure', new THREE.BoxGeometry());
-  assert.equal(takeCachedStaticBatchGeometry('first'), null, 'an idle record is evicted under key pressure');
+  rememberStaticBatchGeometry('pressure-0', new THREE.BoxGeometry());
+  assert.equal(takeCachedStaticBatchGeometry('first'), geometry, 'recently released geometry is the newest idle entry');
+  for (let i = 1; i < 48; i++) rememberStaticBatchGeometry(`pressure-${i}`, new THREE.BoxGeometry());
+  assert.equal(takeCachedStaticBatchGeometry('first'), null, 'continued pressure eventually evicts the idle geometry');
   assert.equal(disposals, 1, 'the eviction is what frees the last borrower');
   disposeObjectNode(mesh);
   assert.equal(disposals, 1, 'double teardown never disposes twice');
