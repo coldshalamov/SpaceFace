@@ -113,10 +113,10 @@ test('a new post-click save rejection fails promptly with the existing hidden fe
 });
 
 test('requested iPhone touch profile is reported against effective runtime capabilities', () => {
-  const profile = devices['iPhone 14'];
+  const profile = devices['iPhone 14 landscape'];
   assert.equal(profile.isMobile, true);
   assert.equal(profile.hasTouch, true);
-  assert.match(source, /const mobileDeviceName = 'iPhone 14'/);
+  assert.match(source, /const mobileDeviceName = 'iPhone 14 landscape'/);
   assert.match(source, /browser\.newContext\(\{ \.\.\.mobileDeviceProfile/);
   assert.doesNotMatch(source, /navigator\.maxTouchPoints\s*=|Object\.defineProperty\([^\n]*maxTouchPoints/,
     'the probe observes capabilities without manufacturing browser identity');
