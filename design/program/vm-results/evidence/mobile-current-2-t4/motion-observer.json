@@ -1,0 +1,543 @@
+{
+  "before": {
+    "mode": "flight",
+    "rot": 1.571,
+    "speed": 0,
+    "position": {
+      "x": 1280,
+      "z": -560
+    },
+    "tick": 1454,
+    "simTime": 24.23333333333324,
+    "timeScale": 1,
+    "input": {
+      "moveX": 0,
+      "moveZ": 0,
+      "turnIntent": 0,
+      "boost": false,
+      "brake": false,
+      "fireGroup": null,
+      "autoFire": false,
+      "deployCountermeasure": false,
+      "aimWorld": {
+        "x": 1346.6116271341853,
+        "z": -608.4539950886573
+      },
+      "aimAngle": -0.6288863725611008,
+      "mouseNdc": {
+        "x": -0.5379146919431279,
+        "y": -0.7333333333333334
+      },
+      "pointerScreen": {
+        "x": 195,
+        "y": 338,
+        "active": false
+      },
+      "autoTargetVector": {
+        "active": false,
+        "screenX": 0,
+        "screenY": 0,
+        "worldX": 0,
+        "worldZ": 0,
+        "magnitude": 0
+      },
+      "autoTargetPath": {
+        "active": false,
+        "drawing": false,
+        "cursorX": 0,
+        "cursorY": 0,
+        "pointIndex": 1,
+        "points": []
+      },
+      "gamepadHaptics": {
+        "enabled": true,
+        "haptics": "full",
+        "momentum": 0,
+        "line": 0,
+        "slam": 0,
+        "boost": 0,
+        "weak": 0,
+        "strong": 0,
+        "pulse": null
+      },
+      "aimIntentActive": false,
+      "actions": {
+        "brake": false,
+        "cruise": false,
+        "tetherFire": false,
+        "tetherCut": false,
+        "reelDelta": 0,
+        "autoTargetToggle": false,
+        "chargeThrow": false,
+        "chargeDetonate": false,
+        "scanPulse": false,
+        "autopursuit": false,
+        "deployBeacon": false,
+        "bulletTime": false,
+        "cloakToggle": false,
+        "throwArm": false,
+        "travelBurn": false,
+        "deployMassSeed": false,
+        "deployWell": false,
+        "deployRepulsor": false,
+        "toggleClearingCone": false,
+        "toggleSkimCollector": false,
+        "siteBeam": false,
+        "aimedMine": false,
+        "dropBomb": false,
+        "cycleBomb": false,
+        "jettisonLot": false,
+        "jettisonLotAll": false,
+        "gyreSnare": false,
+        "deployShieldPylon": false,
+        "pull": {
+          "held": false,
+          "pressed": false
+        },
+        "shove": {
+          "held": false,
+          "pressed": false
+        },
+        "pin": {
+          "held": false,
+          "pressed": false
+        },
+        "bomb": {
+          "held": false,
+          "pressed": false
+        },
+        "rig": {
+          "held": false,
+          "pressed": false
+        },
+        "deployWellHoldTicks": 0,
+        "deployRepulsorHoldTicks": 0,
+        "deployMassSeedHoldTicks": 0,
+        "chargeThrowHoldTicks": 0,
+        "swarmBombThrowHoldTicks": 0,
+        "dropBombHoldTicks": 0,
+        "tetherPreview": null,
+        "contextWheel": false,
+        "massline": {
+          "phase": "idle",
+          "latch": false,
+          "cut": false,
+          "lineControl": false,
+          "lineLength": 0,
+          "reelIn": 0,
+          "payOut": 0,
+          "orbitDirection": 0,
+          "pump": false,
+          "buffered": false,
+          "source": null
+        },
+        "swarmBombThrow": false,
+        "callIn": false
+      },
+      "tetherMode": null,
+      "turnIntentFromAim": false,
+      "wheelLatches": {},
+      "travelDrive": {
+        "state": "off",
+        "cap": 0,
+        "rampMult": 1,
+        "spoolT": 0,
+        "cooldownT": 0,
+        "engagedT": 0,
+        "breakReason": null,
+        "disrupted": false,
+        "ceiling": 438.75
+      }
+    },
+    "lane": {
+      "closed": false,
+      "ready": true,
+      "error": null,
+      "droppedEnvelopes": 0,
+      "postedSteps": 8
+    },
+    "axes": {
+      "lx": 0,
+      "ly": 0,
+      "rx": 0,
+      "ry": 0
+    },
+    "flight": {
+      "active": false,
+      "mag": 0,
+      "boost": false,
+      "brake": false,
+      "flick": false
+    },
+    "fire": false,
+    "stickShown": false,
+    "leaving": false,
+    "wheelOpen": false,
+    "gunHeld": "0",
+    "dockShown": false,
+    "screens": [],
+    "toast": null
+  },
+  "pressed": {
+    "mode": "flight",
+    "rot": -0.029,
+    "speed": 0,
+    "position": {
+      "x": 1280,
+      "z": -560
+    },
+    "tick": 1682,
+    "simTime": 28.033333333333022,
+    "timeScale": 1,
+    "input": {
+      "moveX": 0,
+      "moveZ": 0,
+      "turnIntent": 0,
+      "boost": false,
+      "brake": false,
+      "fireGroup": null,
+      "autoFire": false,
+      "deployCountermeasure": false,
+      "aimWorld": {
+        "x": 1324.9414552529443,
+        "z": -560.7890599595204
+      },
+      "aimAngle": -0.017555704191843904,
+      "mouseNdc": {
+        "x": -0.3038980926947571,
+        "y": -0.009999984349959856
+      },
+      "pointerScreen": {
+        "x": 293.7550048828125,
+        "y": 196.9499969482422,
+        "active": true
+      },
+      "autoTargetVector": {
+        "active": false,
+        "screenX": 0,
+        "screenY": 0,
+        "worldX": 0,
+        "worldZ": 0,
+        "magnitude": 0
+      },
+      "autoTargetPath": {
+        "active": false,
+        "drawing": false,
+        "cursorX": 0,
+        "cursorY": 0,
+        "pointIndex": 1,
+        "points": []
+      },
+      "gamepadHaptics": {
+        "enabled": true,
+        "haptics": "full",
+        "momentum": 0,
+        "line": 0,
+        "slam": 0,
+        "boost": 0,
+        "weak": 0,
+        "strong": 0,
+        "pulse": null
+      },
+      "aimIntentActive": true,
+      "actions": {
+        "brake": false,
+        "cruise": false,
+        "tetherFire": false,
+        "tetherCut": false,
+        "reelDelta": 0,
+        "autoTargetToggle": false,
+        "chargeThrow": false,
+        "chargeDetonate": false,
+        "scanPulse": false,
+        "autopursuit": false,
+        "deployBeacon": false,
+        "bulletTime": false,
+        "cloakToggle": false,
+        "throwArm": false,
+        "travelBurn": false,
+        "deployMassSeed": false,
+        "deployWell": false,
+        "deployRepulsor": false,
+        "toggleClearingCone": false,
+        "toggleSkimCollector": false,
+        "siteBeam": false,
+        "aimedMine": false,
+        "dropBomb": false,
+        "cycleBomb": false,
+        "jettisonLot": false,
+        "jettisonLotAll": false,
+        "gyreSnare": false,
+        "deployShieldPylon": false,
+        "pull": {
+          "held": false,
+          "pressed": false
+        },
+        "shove": {
+          "held": false,
+          "pressed": false
+        },
+        "pin": {
+          "held": false,
+          "pressed": false
+        },
+        "bomb": {
+          "held": false,
+          "pressed": false
+        },
+        "rig": {
+          "held": false,
+          "pressed": false
+        },
+        "deployWellHoldTicks": 0,
+        "deployRepulsorHoldTicks": 0,
+        "deployMassSeedHoldTicks": 0,
+        "chargeThrowHoldTicks": 0,
+        "swarmBombThrowHoldTicks": 0,
+        "dropBombHoldTicks": 0,
+        "tetherPreview": null,
+        "contextWheel": false,
+        "massline": {
+          "phase": "idle",
+          "latch": false,
+          "cut": false,
+          "lineControl": false,
+          "lineLength": 0,
+          "reelIn": 0,
+          "payOut": 0,
+          "orbitDirection": 0,
+          "pump": false,
+          "buffered": false,
+          "source": null
+        },
+        "swarmBombThrow": false,
+        "callIn": false
+      },
+      "tetherMode": null,
+      "turnIntentFromAim": true,
+      "wheelLatches": {},
+      "travelDrive": {
+        "state": "off",
+        "cap": 0,
+        "rampMult": 1,
+        "spoolT": 0,
+        "cooldownT": 0,
+        "engagedT": 0,
+        "breakReason": null,
+        "disrupted": false,
+        "ceiling": 438.75
+      },
+      "_activitySeq": 10
+    },
+    "lane": {
+      "closed": false,
+      "ready": true,
+      "error": null,
+      "droppedEnvelopes": 0,
+      "postedSteps": 8
+    },
+    "axes": {
+      "lx": 0,
+      "ly": 0,
+      "rx": 0.9998459025829959,
+      "ry": 0.017554802419689725
+    },
+    "flight": {
+      "active": true,
+      "mag": 0.63,
+      "boost": false,
+      "brake": false,
+      "flick": false
+    },
+    "fire": false,
+    "stickShown": true,
+    "boostFlag": "0",
+    "leaving": false,
+    "wheelOpen": false,
+    "gunHeld": "0",
+    "dockShown": false,
+    "screens": [],
+    "toast": null
+  },
+  "moving": {
+    "mode": "flight",
+    "rot": -0.023,
+    "speed": 24,
+    "position": {
+      "x": 1272.1715087890625,
+      "z": -552.1637573242188
+    },
+    "tick": 1868,
+    "simTime": 31.133333333332846,
+    "timeScale": 1,
+    "input": {
+      "moveX": 0,
+      "moveZ": 0,
+      "turnIntent": 0.03138627965762818,
+      "boost": false,
+      "brake": false,
+      "fireGroup": null,
+      "autoFire": false,
+      "deployCountermeasure": false,
+      "aimWorld": {
+        "x": 1316.7378758542548,
+        "z": -553.8318703603044
+      },
+      "aimAngle": -0.01230456712608238,
+      "mouseNdc": {
+        "x": -0.3038980926947571,
+        "y": -0.009999984349959856
+      },
+      "pointerScreen": {
+        "x": 293.7550048828125,
+        "y": 196.9499969482422,
+        "active": true
+      },
+      "autoTargetVector": {
+        "active": false,
+        "screenX": 0,
+        "screenY": 0,
+        "worldX": 0,
+        "worldZ": 0,
+        "magnitude": 0
+      },
+      "autoTargetPath": {
+        "active": false,
+        "drawing": false,
+        "cursorX": 0,
+        "cursorY": 0,
+        "pointIndex": 1,
+        "points": []
+      },
+      "gamepadHaptics": {
+        "enabled": true,
+        "haptics": "full",
+        "momentum": 0,
+        "line": 0,
+        "slam": 0,
+        "boost": 0,
+        "weak": 0,
+        "strong": 0,
+        "pulse": null
+      },
+      "aimIntentActive": true,
+      "actions": {
+        "brake": false,
+        "cruise": false,
+        "tetherFire": false,
+        "tetherCut": false,
+        "reelDelta": 0,
+        "autoTargetToggle": false,
+        "chargeThrow": false,
+        "chargeDetonate": false,
+        "scanPulse": false,
+        "autopursuit": false,
+        "deployBeacon": false,
+        "bulletTime": false,
+        "cloakToggle": false,
+        "throwArm": false,
+        "travelBurn": false,
+        "deployMassSeed": false,
+        "deployWell": false,
+        "deployRepulsor": false,
+        "toggleClearingCone": false,
+        "toggleSkimCollector": false,
+        "siteBeam": false,
+        "aimedMine": false,
+        "dropBomb": false,
+        "cycleBomb": false,
+        "jettisonLot": false,
+        "jettisonLotAll": false,
+        "gyreSnare": false,
+        "deployShieldPylon": false,
+        "pull": {
+          "held": false,
+          "pressed": false
+        },
+        "shove": {
+          "held": false,
+          "pressed": false
+        },
+        "pin": {
+          "held": false,
+          "pressed": false
+        },
+        "bomb": {
+          "held": false,
+          "pressed": false
+        },
+        "rig": {
+          "held": false,
+          "pressed": false
+        },
+        "deployWellHoldTicks": 0,
+        "deployRepulsorHoldTicks": 0,
+        "deployMassSeedHoldTicks": 0,
+        "chargeThrowHoldTicks": 0,
+        "swarmBombThrowHoldTicks": 0,
+        "dropBombHoldTicks": 0,
+        "tetherPreview": null,
+        "contextWheel": false,
+        "massline": {
+          "phase": "idle",
+          "latch": false,
+          "cut": false,
+          "lineControl": false,
+          "lineLength": 0,
+          "reelIn": 0,
+          "payOut": 0,
+          "orbitDirection": 0,
+          "pump": false,
+          "buffered": false,
+          "source": null
+        },
+        "swarmBombThrow": false,
+        "callIn": false
+      },
+      "tetherMode": null,
+      "turnIntentFromAim": true,
+      "wheelLatches": {},
+      "travelDrive": {
+        "state": "off",
+        "cap": 0,
+        "rampMult": 1,
+        "spoolT": 0,
+        "cooldownT": 0,
+        "engagedT": 0,
+        "breakReason": null,
+        "disrupted": false,
+        "ceiling": 438.75
+      },
+      "_activitySeq": 10
+    },
+    "lane": {
+      "closed": false,
+      "ready": true,
+      "error": null,
+      "droppedEnvelopes": 0,
+      "postedSteps": 8
+    },
+    "axes": {
+      "lx": 0.03138627965762818,
+      "ly": 0,
+      "rx": 0.9999242997690266,
+      "ry": 0.01230425663832427
+    },
+    "flight": {
+      "active": true,
+      "mag": 0.63,
+      "boost": false,
+      "brake": false,
+      "flick": false
+    },
+    "fire": false,
+    "stickShown": true,
+    "boostFlag": "0",
+    "leaving": false,
+    "wheelOpen": false,
+    "gunHeld": "0",
+    "dockShown": false,
+    "screens": [],
+    "toast": null
+  }
+}

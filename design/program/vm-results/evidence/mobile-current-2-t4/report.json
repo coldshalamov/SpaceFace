@@ -1,0 +1,149 @@
+{
+  "url": "http://127.0.0.1:52555/",
+  "size": [
+    844,
+    390
+  ],
+  "results": [
+    {
+      "name": "title verbs sit inside the screen (first three; the column scrolls)",
+      "ok": true,
+      "detail": "[\"Arcade runsSwa\",\"Open worldAdve\",\"Load\",\"Settings\",\"Help\"]"
+    },
+    {
+      "name": "title verbs are thumb-sized (>= 44px)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "New Game offers the three hulls as on-screen choices",
+      "ok": false,
+      "detail": "[\"Hitch\",\"Mule\",\"Wasp\",\"HitchBalanced\",\"MuleJuggernaut\",\"WaspLight\"]"
+    },
+    {
+      "name": "Launch is on screen",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "a plain New Game is the adventure, not the physics toy",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the deck is up in flight",
+      "ok": true,
+      "detail": "{\"flight\":true,\"flag\":\"1\",\"ghost\":true,\"sandboxPanel\":false}"
+    },
+    {
+      "name": "no physics-lab rack over the HUD",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "HUD text keeps off the deck controls (idle)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "stick appears under the thumb and drives thrust",
+      "ok": false,
+      "detail": "{\"active\":true,\"mag\":0.63,\"boost\":false,\"brake\":false,\"flick\":false} {\"lx\":0,\"ly\":0,\"rx\":0.9998459025829959,\"ry\":0.017554802419689725}"
+    },
+    {
+      "name": "the hull turns toward the stick",
+      "ok": true,
+      "detail": "rot 1.571 -> -0.029"
+    },
+    {
+      "name": "the hull accelerates (the speed numeral climbs)",
+      "ok": true,
+      "detail": "speed 0 -> 24"
+    },
+    {
+      "name": "past the dashed ring latches boost",
+      "ok": true,
+      "detail": "{\"active\":true,\"mag\":1,\"boost\":true,\"brake\":false,\"flick\":false}"
+    },
+    {
+      "name": "letting go fades the instrument (it does not blink out)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "release returns the axes to neutral",
+      "ok": true,
+      "detail": "{\"lx\":0,\"ly\":0,\"rx\":0.9160619471433091,\"ry\":-0.40103679257146607}"
+    },
+    {
+      "name": "a fast straight flick requests a boost tap",
+      "ok": true,
+      "detail": "flick frames: 1"
+    },
+    {
+      "name": "GUN held feeds the fire channel",
+      "ok": true,
+      "detail": "worker acknowledgement 1717ms"
+    },
+    {
+      "name": "fly and fire together; neither steals the other",
+      "ok": true,
+      "detail": "{\"active\":true,\"mag\":0.53,\"boost\":false,\"brake\":false,\"flick\":false}"
+    },
+    {
+      "name": "dragging the gun thumb aims on its own and shows the beam",
+      "ok": true,
+      "detail": "{\"aim\":\"1\",\"beam\":true}"
+    },
+    {
+      "name": "both thumbs up: nothing stuck",
+      "ok": true,
+      "detail": "{\"fire\":false,\"axes\":{\"lx\":0,\"ly\":0,\"rx\":-0.8468671829679902,\"ry\":0.5318044512900023}}"
+    },
+    {
+      "name": "holding TETHER shows the reel ladder",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "touching the powers handle opens the wheel",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "lifting on a power requests it and closes the wheel",
+      "ok": false,
+      "detail": "Powers -> null"
+    },
+    {
+      "name": "tapping the handle pins the wheel open",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "a tap in open space puts the pinned wheel away",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "every empty point on the screen can start the stick",
+      "ok": false,
+      "detail": "35,57 button.sf-mt-details-button | 35,73 button.sf-mt-details-button | 35,203 button.mf-boost | 35,219 button.mf-boost | 35,236 span. | 106,57 button.sf-mt-details-button"
+    },
+    {
+      "name": "the pause key opens the pause screen",
+      "ok": true,
+      "detail": "[\"pause\"]"
+    },
+    {
+      "name": "every pause verb is inside the screen width",
+      "ok": true,
+      "detail": "{\"n\":12,\"off\":[]}"
+    },
+    {
+      "name": "Resume returns to flight with the deck up",
+      "ok": false,
+      "detail": "[\"pause\"]"
+    }
+  ]
+}
