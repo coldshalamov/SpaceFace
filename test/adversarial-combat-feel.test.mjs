@@ -984,11 +984,13 @@ test('the applied kick adds no trauma, FOV or timeScale and honours motion-reduc
     approach: { x: 1, z: 0 },
   }, { mode: 'flight', playerId: PLAYER_ID, state });
   assert.ok(kick);
-  assert.equal(host._applyWeaponKick(kick), true);
-  assert.equal(kicks.length, 1);
-  assert.ok(kicks[0].magnitude > 0 && kicks[0].magnitude <= WEAPON_KICK_WU_MAX);
-  assert.equal(holds.length, 1);
-  assert.ok(holds[0] > 0 && holds[0] <= HS_CAMERA_HOLD_MAX);
+  // CX-019 hard law (f1bded6a670, 2026-12-03): weapon hits read on the struck body, never by
+  // kicking or holding the camera. The resolver still resolves a bounded kick, but the live apply
+  // seam refuses it (ledgered on the camera gate) and moves nothing.
+  assert.ok(kick.kickWu > 0 && kick.kickWu <= WEAPON_KICK_WU_MAX);
+  assert.equal(host._applyWeaponKick(kick), false, 'CX-019: zero impact offsets on hits');
+  assert.equal(kicks.length, 0, 'the camera is not kicked');
+  assert.equal(holds.length, 0, 'the camera is not held');
   assert.deepEqual(traumas, [], 'the weapon kick adds no screen shake');
   assert.deepEqual(triggers, [], 'the weapon kick adds no FOV/vignette punch');
   assert.equal(host._fovPunch, 0);
@@ -1002,7 +1004,7 @@ test('the applied kick adds no trauma, FOV or timeScale and honours motion-reduc
     hullHit: true, approach: { x: 1, z: 0 },
   }, { mode: 'flight', playerId: PLAYER_ID, motionReduce: true }), null);
   assert.equal(host._applyWeaponKick(kick), false);
-  assert.equal(kicks.length, 1);
+  assert.equal(kicks.length, 0);
 
   state.settings.video.motionReduce = false;
   state.render.photoMode.active = true;
@@ -1011,8 +1013,8 @@ test('the applied kick adds no trauma, FOV or timeScale and honours motion-reduc
     hullHit: true, approach: { x: 1, z: 0 },
   }, { mode: 'flight', playerId: PLAYER_ID, state }), null);
   assert.equal(host._applyWeaponKick(kick), false);
-  assert.equal(kicks.length, 1);
-  assert.equal(holds.length, 1);
+  assert.equal(kicks.length, 0);
+  assert.equal(holds.length, 0);
   assert.equal(state.timeScale, 1);
 });
 
