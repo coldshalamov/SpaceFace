@@ -116,6 +116,12 @@ export function installInputLatencyWitness({ rate, key = '__SF_INPUT_LATENCY_WIT
         neutralDraws = 0;
       }
       previousGlow = glow;
+      if (current?.atMs != null && !current.result) {
+        current.lastGlow = glow;
+        current.maxGlow = Math.max(current.maxGlow ?? glow, glow);
+        current.lastAcceptedFrame = frame;
+        current.acceptedMoveZ = lastAcceptedMoveZ;
+      }
       if (!held || !forward || current?.atMs == null || current.result || !current.baseline
           || frame <= current.baseline.frame || at < current.atMs || at - current.atMs > responseTimeoutMs) return;
       // A moving ship or a residual jet alone cannot qualify. The submitted bell must
@@ -162,11 +168,26 @@ export function installInputLatencyWitness({ rate, key = '__SF_INPUT_LATENCY_WIT
     arm() { current = { atMs: null, baseline: null, result: null }; },
     result: () => (inspect() ? { status: 'interrupted', reason: interruption } : current?.result),
     take() {
-      const result = current?.result ?? (inspect() ? { status: 'interrupted', reason: interruption } : {
-        status: 'timeout', keydownAtMs: current?.atMs ?? null,
-        reason: current?.atMs == null ? 'trusted-keydown-missing'
-          : !current.baseline ? 'released-baseline-lost' : 'no-brighter-nozzle-submission',
-      });
+      let result = current?.result ?? null;
+      if (!result && inspect()) result = { status: 'interrupted', reason: interruption };
+      if (!result) {
+        const missing = current?.atMs == null ? 'trusted-keydown-missing'
+          : !current.baseline ? 'released-baseline-lost' : null;
+        const saturated = !missing && current.baseline.glow >= 0.95
+          && (current.maxGlow ?? 0) - current.baseline.glow < 0.025;
+        result = {
+          status: 'timeout', keydownAtMs: current?.atMs ?? null,
+          reason: missing ?? (saturated ? 'saturated-nozzle-baseline' : 'no-brighter-nozzle-submission'),
+          ...(current?.baseline ? {
+            baselineFrame: current.baseline.frame,
+            baselineGlow: current.baseline.glow,
+            lastAcceptedFrame: current.lastAcceptedFrame ?? null,
+            lastGlow: current.lastGlow ?? null,
+            maxGlow: current.maxGlow ?? null,
+            acceptedMoveZ: current.acceptedMoveZ ?? null,
+          } : {}),
+        };
+      }
       current = null;
       return result;
     },

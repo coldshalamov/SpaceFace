@@ -88,6 +88,22 @@ test('latency witness requires trusted new input and a brighter accepted same-li
   draw(0.2, 401);
   assert.equal(witness.take().status, 'timeout', 'a late draw cannot turn the timeout into a response');
 
+  key('keyup');
+  state.input.moveZ = 0;
+  draw(0.98);
+  draw(0.98);
+  witness.arm();
+  key('keydown');
+  state.input.moveZ = 1;
+  draw(0.98);
+  const saturated = witness.take();
+  assert.equal(saturated.status, 'timeout');
+  assert.equal(saturated.reason, 'saturated-nozzle-baseline');
+  assert.equal(saturated.baselineGlow, 0.98);
+  assert.equal(saturated.maxGlow, 0.98);
+  assert.equal(saturated.acceptedMoveZ, 1);
+  assert.ok(saturated.lastAcceptedFrame > saturated.baselineFrame);
+
   state.entities.set(5, { ...player, occupantGeneration: 5 });
   assert.equal(witness.result().status, 'interrupted');
   assert.equal(witness.result().reason, 'fight-changed');
@@ -95,7 +111,7 @@ test('latency witness requires trusted new input and a brighter accepted same-li
   assert.equal(finished.interruption, 'fight-changed');
   assert.equal(finished.releaseBaseline.keyHeld, true);
   assert.equal(finished.releaseBaseline.lastAcceptedMoveZ, 1);
-  assert.equal(finished.releaseBaseline.lastValidGlow, 0.2);
+  assert.equal(finished.releaseBaseline.lastValidGlow, 0.98);
   assert.equal(finished.releaseBaseline.neutralDraws, 0);
   assert.equal(window.__SF_WORLD_DRAW_WITNESS__, undefined);
   assert.equal(events.size, 0);
