@@ -1002,6 +1002,14 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     snapToPlayer() {
       return snapToEntity(readPlayerEntity(state));
     },
+    snapToRestoredPlayer() {
+      // The opening frame holds game time. Clear the departing world's pan before
+      // following the restored hull, so the same-life Field Build ease cannot carry over.
+      _fieldBuildBlend = 0;
+      _fieldBuildPanX = 0;
+      _fieldBuildPanZ = 0;
+      return this.snapToPlayer();
+    },
     setFieldBuildMode(active) {
       _fieldBuildActive = !!active;
       if (!_fieldBuildActive && _fieldBuildBlend <= 0.001) {

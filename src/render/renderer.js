@@ -22336,7 +22336,7 @@ export const render = {
     });
     onBus('camera:zoom', payload => cam.applyZoomCommand(payload));
     onBus('game:started', () => { if (cam.endDeathCam) cam.endDeathCam(); if (cam.snapToPlayer) cam.snapToPlayer(); });
-    onBus('save:loaded', () => { if (cam.endDeathCam) cam.endDeathCam(); if (cam.snapToPlayer) cam.snapToPlayer(); });
+    onBus('save:loaded', () => { cam.endDeathCam(); cam.snapToRestoredPlayer(); });
     onBus('player:respawn', () => {
       if (cam.endDeathCam) cam.endDeathCam();
       if (cam.snapToPlayer) cam.snapToPlayer();
