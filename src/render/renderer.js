@@ -318,6 +318,7 @@ import {
   REGULAR_HULL_FILES,
   queuePacedDetachedTeardown,
   bindAuthoredPartsRuntime,
+  exactTargetSkipBackedByInstancePool,
 } from './partsLibrary.js';
 import { entityIsMissionCritical, entityRequiresAuthoredPresentation, hasExplicitAuthoredPayloadPresentation,
   PRESENTATION_ADMISSION, setPresentationAdmission } from '../core/presentationAdmission.js';
@@ -14028,7 +14029,9 @@ export const render = {
               if (touchReceipt?.skipped || touchReceipt?.incomplete || touchReceipt?.contextLost) {
                 exactTargetReady = false;
                 exactTouchFailure = touchReceipt;
-                if (admissionOptions.strict === true) assertCompleteAppearanceAdmission(touchReceipt);
+                if (admissionOptions.strict === true) {
+                  assertCompleteAppearanceAdmission(touchReceipt, () => exactTargetSkipBackedByInstancePool(subject));
+                }
               } else if (subjectPipelineReady && subjectResidencyReady && exactTargetReady && state.mode === 'loading') {
                 rememberOpeningPreparedLeaves(subject, new Set(touchReceipt?.drawnLeafIds));
               }
@@ -14089,8 +14092,9 @@ export const render = {
               if (subject && subject.userData) subject.userData.sfAdmittedOnce = true;
               markAuthoredGeologyFallbackAdmitted(subject);
             }
-            if (admissionOptions.strict === true && (!subjectPipelineReady || !subjectResidencyReady || !exactTargetReady)) {
-              throw new Error('Required authored appearance admission did not complete');
+            const exactTargetCovered = exactTargetReady || exactTargetSkipBackedByInstancePool(subject);
+            if (admissionOptions.strict === true && (!subjectPipelineReady || !subjectResidencyReady || !exactTargetCovered)) {
+              throw new Error(`Required authored appearance admission did not complete (pipeline=${subjectPipelineReady}, residency=${subjectResidencyReady}, exactTarget=${exactTargetReady}, touch=${exactTouchFailure?.reason || (exactTouchFailure?.skipped === true ? 'skipped' : exactTouchFailure?.incomplete === true ? 'incomplete' : 'none')})`);
             }
             return exactTouchFailure || result;
           });
@@ -17439,6 +17443,9 @@ export const render = {
               // expected cancellation, not a barrier failure. Stop starting new
               // admits; the exact-picture drain still covers whatever landed.
               if (isOwnerInactiveTouchError(error)) { barrierDeadlineOpen = false; break; }
+              if (error && typeof error.message === 'string' && !error.message.includes('while admitting ')) {
+                error.message += ` while admitting ${entity.type || 'entity'}:${entity.id}/${root?.name || root?.type || 'unnamed-root'}`;
+              }
               throw error;
             }
             barrierAdmitted += 1;
