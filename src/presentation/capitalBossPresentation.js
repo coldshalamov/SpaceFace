@@ -200,6 +200,7 @@ export function createCapitalBossOverlay({canvas,bus,worldToScreen,clockForFight
  // warning style — fed per frame from capitalBossReadouts, never allocating here.
  const anchors=[];
  const listen=(name,fn)=>{const remove=bus.on(name,fn);if(typeof remove==='function')off.push(remove);else if(bus.off)off.push(()=>bus.off(name,fn));};
+ const cueClock=(fightId)=>{const c=typeof presentationClock==='function'?Number(presentationClock()):NaN;return Number.isFinite(c)?c:clockForFight(fightId);};
  const remember=c=>{
   if(!warnings.has(c.castId)&&warnings.size>=3)throw new Error('Capital overlay exceeds three live fights');
   warnings.set(c.castId,c);
@@ -212,7 +213,7 @@ export function createCapitalBossOverlay({canvas,bus,worldToScreen,clockForFight
     x:p.pos.x,z:p.pos.z,
     bossX:p.bossPos.x,bossZ:p.bossPos.z,
     rot:Number(p.bossRot)||0,radius:Math.max(10,Number(p.bossRadius)||60),
-    until:clockForFight(p.fightId)+MAW_SEAM_FIRE_TICKS };
+    until:cueClock(p.fightId)+MAW_SEAM_FIRE_TICKS };
  });
  // CX-113 death: fire runs bow to stern along the keel seam for 0.8 s. Light on the body and
  // the floor under it, never a screen effect.
@@ -221,7 +222,7 @@ export function createCapitalBossOverlay({canvas,bus,worldToScreen,clockForFight
   mawDeathSeam={ fightId:p.fightId,
     x:p.pos.x,z:p.pos.z,
     rot:Number(p.bossRot)||0,radius:Math.max(10,Number(p.bossRadius)||60),
-    until:(typeof presentationClock==='function'&&Number.isFinite(presentationClock())?presentationClock():clockForFight(p.fightId))+MAW_DEATH_SEAM_TICKS };
+    until:cueClock(p.fightId)+MAW_DEATH_SEAM_TICKS };
  });
  const _platePt={x:0,z:0};
  let _holdText='',_holdT10=NaN,_holdH10=NaN;
@@ -241,9 +242,8 @@ export function createCapitalBossOverlay({canvas,bus,worldToScreen,clockForFight
   }
   ctx.stroke();
  };
- const flareLive=()=>!!mawFlare&&clockForFight(mawFlare.fightId)<mawFlare.until;
- const deathClock=()=>typeof presentationClock==='function'&&Number.isFinite(presentationClock())?presentationClock():clockForFight(mawDeathSeam?.fightId);
- const deathSeamLive=()=>!!mawDeathSeam&&deathClock()<mawDeathSeam.until;
+ const flareLive=()=>!!mawFlare&&cueClock(mawFlare.fightId)<mawFlare.until;
+ const deathSeamLive=()=>!!mawDeathSeam&&cueClock(mawDeathSeam.fightId)<mawDeathSeam.until;
  return {
   hasActiveCues(){return warnings.size>0||anchors.length>0||mouth!=null||flareLive()||deathSeamLive();},
   mouthAperture(aperture){mouth=aperture;},
@@ -257,7 +257,7 @@ export function createCapitalBossOverlay({canvas,bus,worldToScreen,clockForFight
   if(warnings.size===0&&anchors.length===0&&!mouth&&!flareLive()&&!deathSeamLive()){if(!blank){ctx.clearRect(0,0,canvas.width,canvas.height);blank=true;}return;}
   ctx.clearRect(0,0,canvas.width,canvas.height);blank=false;
   if(deathSeamLive()){
-   const clock=deathClock();
+   const clock=cueClock(mawDeathSeam.fightId);
    const age=clock-(mawDeathSeam.until-MAW_DEATH_SEAM_TICKS);
    const k=Math.max(0,Math.min(1,age/MAW_DEATH_SEAM_TICKS));
    const fx=Math.cos(mawDeathSeam.rot),fz=Math.sin(mawDeathSeam.rot);
@@ -283,7 +283,7 @@ export function createCapitalBossOverlay({canvas,bus,worldToScreen,clockForFight
    }
   }
   if(flareLive()){
-   const clock=clockForFight(mawFlare.fightId);
+   const clock=cueClock(mawFlare.fightId);
    const age=clock-(mawFlare.until-MAW_SEAM_FIRE_TICKS);
    const k=Math.max(0,Math.min(1,age/MAW_SEAM_FIRE_TICKS));
    const fade=1-k;
