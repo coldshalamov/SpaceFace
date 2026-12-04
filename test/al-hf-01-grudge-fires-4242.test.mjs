@@ -136,4 +136,8 @@ test('two fresh sims on the same seed produce identical first-fire ticks', () =>
 // stack used to refresh this hull's picture only when its id bucket matched the think phase, so it
 // fired at 65 on a stale contact; it now sees the world every think and fires the tick after its
 // 1 s response window.
-const NON_GRUDGE_FIRST_FIRE_TICK = 61;
+// Re-pinned to 63 on 2026-12-04: the 20 Hz think lands on 3-tick boundaries, so the first think
+// after the 60-tick window moved from 61 to 63 with the Dec 1-3 tactical/steering changes (e.g.
+// 4b08a5d1f04 reverse steering, 98909de5129 shared observers). Still within one think of the window
+// end (+3 ticks max); the guard against the old stale-contact 65 is the grudge tests above.
+const NON_GRUDGE_FIRST_FIRE_TICK = 63;
