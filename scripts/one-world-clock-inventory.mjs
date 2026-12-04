@@ -84,15 +84,4 @@ export const ALLOW = {
 // reply lands, so they can still hold and then jump. Most compare against sim-stamped frames by
 // equality or expiry and need a per-site rewrite, not a rename. Lower a count when you move a read.
 export const DEBT = {
-  'borrowedVoiceVisuals.js': { sim: 1 },
-  'lastArgumentVisuals.js': { sim: 1 },
-  'latchNineVisuals.js': { sim: 1 },
-  'mothlightVisuals.js': { sim: 6 },
-  'palletJackVisuals.js': { sim: 5 },
-  'racingCourseView.js': { sim: 1 },
-  'racingDraftView.js': { sim: 2 },
-  'racingGhostView.js': { sim: 1 },
-  'secondRinseVisuals.js': { sim: 1 },
-  'towlineTableVisuals.js': { sim: 1 },
-  'vfx/damagedPortVfx.js': { sim: 1 },
 };
