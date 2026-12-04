@@ -194,5 +194,8 @@ test('a press on a socket is passed to the flight canvas, once, unchanged', () =
     // labels and counts never take the cursor
     const css = findAll(t.doc.head, (n) => n.id === 'sf-orrery-cluster-style')[0]?.textContent || '';
     assert.match(css, /\.orr-cluster__keytag, \.orr-cluster__count \{ pointer-events:none; \}/);
+    const visorCss = findAll(t.doc.head, (n) => n.id === 'sf-visor-instruments')[0]?.textContent || '';
+    assert.match(visorCss, /\.orr-cluster\.orr-cluster--visor \.orr-cluster__key\.is-detonate \{ flex:1\.35 1 0; \}/,
+      'the armed Detonate tile keeps enough row share to print its whole verb');
   } finally { view?.mounted.dispose(); t.restore(); }
 });
