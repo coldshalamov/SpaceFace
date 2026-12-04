@@ -182,7 +182,9 @@ async function installAsteroidAppearProbe() {
       };
       row.leaves.push(leaf);
     });
-    const prior = probe.rescuePassSnapshots.get(probe.frame - 1) || null;
+    const prior = probe.previousRescuePassSnapshot || null;
+    probe.previousRescuePassSnapshot = row;
+    probe.latestRescuePassSnapshot = row;
     probe.rescuePassSnapshots.set(probe.frame, row);
     for (const key of [...probe.rescuePassSnapshots.keys()]) {
       if (key < probe.frame - 2) probe.rescuePassSnapshots.delete(key);
@@ -686,7 +688,7 @@ async function installAsteroidAppearProbe() {
           priorDraw,
           promotedMsAgo: t.promotedAt != null ? Math.round(now - t.promotedAt) : null,
           colorPass: item.kind === 'rock:ast_rescue_rock'
-            ? (probe.rescuePassSnapshots.get(frame) || probe.rescuePassTransition || null) : null,
+            ? (probe.latestRescuePassSnapshot || probe.rescuePassTransition || null) : null,
           detachedPassTransition: item.kind === 'rock:ast_rescue_rock' ? probe.rescuePassTransition : null,
           leafDecisions: item.kind === 'rock:ast_rescue_rock' ? null : leafDecisionTrace(verdict.root, camera, frustum, frame),
         };
