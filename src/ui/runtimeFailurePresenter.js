@@ -53,6 +53,20 @@ export function describeBootFailure(err) {
       message: firstLine,
     };
   }
+  // The simulation worker never became ready (its own error or the init window ran out). This is
+  // not a network or scenario problem, and a plain reload would meet the same worker: Retry
+  // starts the game with the simulation on the main thread instead (main.js reads retrySimLane).
+  if (/^sim worker\b/i.test(firstLine)) {
+    return {
+      code: 'BOOT_SIM_WORKER_UNAVAILABLE',
+      headline: 'The flight simulation could not start',
+      fills: 'SpaceFace could not start its simulation in a background worker in this browser.',
+      detail: 'Your saved games are unaffected. Retry starts SpaceFace with the simulation on the main thread.',
+      verbLabel: 'Retry',
+      message: firstLine,
+      retrySimLane: 'main',
+    };
+  }
   const name = (err && err.name) || '';
   const contractMissing = /scenario contract/i.test(raw);
   const fetchShaped = name === 'TimeoutError' || name === 'AbortError'
