@@ -47,6 +47,7 @@ const { values } = parseArgs({ args, options: {
   'swarm-again-only': { type: 'boolean' },
   'again-pad-trace': { type: 'boolean' },
   'again-cycles': { type: 'string' },
+  'again-fly-s': { type: 'string' },
   'swarm-arena': { type: 'string' },
   'flight-cadence': { type: 'string' },
   'input-latency-rate': { type: 'string' },
@@ -87,6 +88,7 @@ const swarmAgainOnly = values['swarm-again-only'] === true;
 const againPadTrace = values['again-pad-trace'] === true;
 if (againPadTrace && !swarmAgainOnly) throw new Error('--again-pad-trace requires --swarm-again-only');
 const againCycles = Number(values['again-cycles'] ?? 1);
+const againFlySeconds = Math.max(0, Number(values['again-fly-s'] ?? 0) || 0);
 const swarmArena = values['swarm-arena'];
 if (swarmArena !== undefined && !['lagrange_crucible', 'cryo_drift'].includes(swarmArena)) {
   throw new Error('Use --swarm-arena=lagrange_crucible or --swarm-arena=cryo_drift');
@@ -947,6 +949,13 @@ async function runSwarmAgainCycles() {
     const started = performance.now();
     try {
       stage = 'Swarm retire';
+      if (route === 'flight' && againFlySeconds > 0) {
+        // A restart after real flight (waves, spawned enemies, pooled meshes) is the route that
+        // failed on the VM; a retire straight from the opening never exercised it.
+        await page.keyboard.down('w');
+        await page.waitForTimeout(againFlySeconds * 1000);
+        await page.keyboard.up('w');
+      }
       if (route === 'flight') await page.keyboard.press('Escape');
       if (route !== 'run-over') await retireSwarm(route === 'confirmation');
       record('SWARM_RUN_OVER', true, 'retiring the run reaches the Run over plate with Again');
@@ -954,6 +963,14 @@ async function runSwarmAgainCycles() {
       await checkSwarmAgain(attempt, gpuWork, network);
     } catch (error) {
       attempt.error = `${stage}: ${String(error.message || error).split('\n')[0]}`;
+      attempt.startFailure = await page.evaluate(() => {
+        const r = window.SF?.state?.render;
+        const cut = (v) => (v == null ? null : JSON.parse(JSON.stringify(v, (k, x) => (typeof x === 'string' ? x.slice(0, 200) : x))));
+        return cut({ mode: window.SF?.state?.mode, planFailure: r?.openingFirstPicturePlanFailure,
+          captureFailure: r?.openingPlanCaptureFailure, sectorFailure: r?.openingCurrentSectorFailure,
+          phase: r?.openingFirstPicturePhase,
+          failurePane: document.querySelector('[data-startup-failure]')?.getAttribute('data-startup-diagnostic') ?? null });
+      }).catch(() => null);
       if (!swarmAgainSoak) throw error;
       attempt.evidence ??= { status: 'unavailable', reason: attempt.error };
       record('SWARM_AGAIN_CYCLE', false, `cycle ${cycle}: ${attempt.error}`);

@@ -552,7 +552,18 @@ export function waitForOpeningFirstPicture(state, timeoutMs = DEFAULT_OPENING_BU
         render.openingFirstPicturePlanFailure = render.openingPlanCaptureFailure || {
           reason: plan ? 'incomplete-plan-no-capture-detail' : 'null-plan-no-capture-detail',
         };
-        throw new Error('opening submission plan is incomplete');
+        // Name the capture's own verdict in the message: a failed restart used to read as a bare
+        // "incomplete" and the reason lived only on a render field nobody saved.
+        const failure = render.openingFirstPicturePlanFailure;
+        const why = [failure?.reason,
+          Number.isFinite(failure?.emptyBlockingRootCount) && failure.emptyBlockingRootCount > 0
+            && `emptyRoots=${failure.emptyBlockingRootCount}`,
+          failure?.uncoveredProgramLeaf?.reason && `uncovered=${failure.uncoveredProgramLeaf.reason}`,
+          failure?.firstPlayableReason && `firstPlayable=${failure.firstPlayableReason}`,
+        ].filter(Boolean).join(' ');
+        const incomplete = new Error(`opening submission plan is incomplete${why ? ` (${why})` : ''}`);
+        incomplete.code = OPENING_PLAN_INCOMPLETE;
+        throw incomplete;
       }
       startPhase('submission');
       const submission = Promise.resolve(render.drainOpeningSubmissionPlan(plan, { strict: true, isActive }));
@@ -671,6 +682,8 @@ async function waitForOpeningContextRebuild(loss, state, deadlineAt, options, is
   }
 }
 
+const OPENING_PLAN_INCOMPLETE = 'OPENING_PLAN_INCOMPLETE';
+
 /** Retry the opening gate once within its original transition and deadline. */
 export async function waitForOpeningFirstPictureWithSingleOwnerRetry(state, timeoutMs, options = {}) {
   const baseTimeoutMs = Math.max(1, Number(timeoutMs) || DEFAULT_OPENING_BUDGET_MS);
@@ -697,6 +710,15 @@ export async function waitForOpeningFirstPictureWithSingleOwnerRetry(state, time
       return await firstPicture;
     } catch (error) {
       if (attempt !== 0 || state?.mode !== 'loading' || !isTransitionCurrent() || openingClockNow(options) >= deadlineAt) throw error;
+      if (error?.code === OPENING_PLAN_INCOMPLETE) {
+        // The plan census is stepped across presents, so a restart in a populated room (an Again
+        // after real flight) can see a root change between its candidate and producer passes. The
+        // capture already retries inside itself; one more whole capture, inside the same
+        // transition and deadline, is the same remedy one level up. A plan that is genuinely
+        // incomplete fails the second capture too and still reports its own reason.
+        attempt += 1;
+        continue;
+      }
       const supersededOwner = error?.name === 'AbortError' && error?.code === 'GPU_RESIDENCY_OWNER_INACTIVE';
       const loss = openingSectorContextLosses.get(firstPicture);
       if (loss) {

@@ -1028,6 +1028,43 @@ test('strict picture failure retains its capture diagnostic for teardown', async
   assert.equal(state.render.openingFirstPicturePlanFailure, detail);
 });
 
+test('an Again whose plan census drifts once is recaptured inside the same transition; a truly incomplete plan still fails with its reason', async () => {
+  // A restart in a populated room (an Again after real flight) stepped its plan census across
+  // presents and saw a root change, so the first capture came back incomplete. The retry
+  // recaptures once; the second capture is clean and the run enters flight.
+  let captures = 0;
+  const drifted = fixture({ captureOpeningSubmissionPlan: () => {
+    captures += 1;
+    if (captures === 1) return { complete: false };
+    return { complete: true, firstPlayablePipelineSet: { complete: true } };
+  } });
+  const options = { isActive: () => true, isTransitionCurrent: () => true };
+  assert.equal(await waitForOpeningFirstPictureWithSingleOwnerRetry(drifted.state, 1000, options), true);
+  assert.equal(captures, 2);
+  assert.equal(drifted.state.render.openingFirstPictureReady, true);
+
+  // A plan that stays incomplete fails after the one retry and names the capture's own reason,
+  // so a restart failure is never a bare "incomplete" again.
+  let broken = 0;
+  const detail = { reason: 'incomplete-plan', emptyBlockingRootCount: 2, firstPlayableReason: 'missing-root' };
+  const stuck = fixture({ captureOpeningSubmissionPlan: () => {
+    broken += 1;
+    stuck.state.render.openingPlanCaptureFailure = detail;
+    return { complete: false };
+  } });
+  await assert.rejects(waitForOpeningFirstPictureWithSingleOwnerRetry(stuck.state, 1000, options),
+    /opening submission plan is incomplete \(incomplete-plan emptyRoots=2 firstPlayable=missing-root\)/);
+  assert.equal(broken, 2, 'one retry, not a loop');
+  assert.notEqual(stuck.state.render.openingFirstPictureReady, true);
+
+  // A stale transition never retries.
+  let stale = 0;
+  const gone = fixture({ captureOpeningSubmissionPlan: () => { stale += 1; return { complete: false }; } });
+  await assert.rejects(waitForOpeningFirstPictureWithSingleOwnerRetry(gone.state, 1000,
+    { isActive: () => true, isTransitionCurrent: () => false }), /incomplete/);
+  assert.equal(stale, 1);
+});
+
 test('a bounded readiness deadline stops late submission without authorizing flight', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const seal = deferred();

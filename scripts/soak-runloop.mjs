@@ -500,7 +500,15 @@ async function waitForControl(name, timeoutS = CONTROL_TIMEOUT_S) {
     await page.keyboard.up('w').catch(() => {});
   }
   const st = await status();
-  throw new Error(`${name}: control not reached in ${timeoutS}s; last=${JSON.stringify(st)}`);
+  // The start failure's own reason: without it a failed Again looks like a silent stall.
+  const why = await page.evaluate(() => {
+    const r = window.SF?.state?.render;
+    const cut = (v) => (v == null ? null : JSON.parse(JSON.stringify(v, (k, x) => (typeof x === 'string' ? x.slice(0, 200) : x))));
+    return cut({ planFailure: r?.openingFirstPicturePlanFailure, captureFailure: r?.openingPlanCaptureFailure,
+      currentSectorFailure: r?.openingCurrentSectorFailure, phase: r?.openingFirstPicturePhase,
+      admissionRunGeneration: r?.admissionRunGeneration });
+  }).catch(() => null);
+  throw new Error(`${name}: control not reached in ${timeoutS}s; last=${JSON.stringify(st)}; why=${JSON.stringify(why).slice(0, 6000)}`);
 }
 
 async function flyFor(seconds, label, startAt = Date.now()) {
