@@ -20047,7 +20047,10 @@ function sharedMaterialFor(base, tags, palette) {
   let material = sharedMaterialVariants.get(key);
   if (!material) {
     const clonedBase = cloneMaterialPreservingShaderHooks(base);
-    if (swarmPebbleHotSlag) installSwarmPebbleHotSlag(clonedBase);
+    const hotSlagGeology = swarmPebbleHotSlag && (
+      base?.userData?.spacefaceMaterialRole === 'geology' || /^material_stone/i.test(String(base?.name || ''))
+    );
+    if (hotSlagGeology) installSwarmPebbleHotSlag(clonedBase);
     material = applyAppearanceFinish(
       boundAuthoredEmission(
         applyAuthoredSurfaceTint(clonedBase, tint, role, explicitTint), base, role,
