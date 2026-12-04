@@ -10,13 +10,36 @@
 import { perfNow } from './perfRuntime.js';
 import { captureOrchardRapierBaseline, installOrchardMutationObservation, quiesceOrchardMutationObservation } from './anvilOrchardCollarQuery.js';
 
-// Preserve the public worker route, where document import maps are unavailable.
+// The vendored bundle loads first: it is the npm 0.19.3 bundle byte for byte (same wasm bytes, so
+// replays cannot move) plus one documented export of its wasm instance exports, which
+// src/core/rapierBatchIO.js needs for wrapper-free batch body I/O. A relative literal also works on
+// the worker route (no import maps) and lets bundlers inline exactly one Rapier copy. The package
+// specifier is computed so bundlers never inline a second copy; it is only a last-resort fallback.
+const RAPIER_PACKAGE_SPECIFIER = ['@dimforge', 'rapier3d-compat'].join('/');
 const DEFAULT_RAPIER_IMPORT = async () => {
-  try { return await import('@dimforge/rapier3d-compat'); }
-  catch (_) { return import(new URL('../../vendor/rapier3d-compat/rapier.mjs', import.meta.url).href); }
+  try { return await import('../../vendor/rapier3d-compat/rapier.mjs'); }
+  catch (_) { return import(/* @vite-ignore */ RAPIER_PACKAGE_SPECIFIER); }
 };
 const ORCHARD_BASELINES = new WeakMap();
 export function orchardRapierBaseline(runtime) { return ORCHARD_BASELINES.get(runtime) || null; }
+
+// Raw wasm exports per loaded runtime, keyed by both the RAPIER namespace and its World class
+// (rapierBatchIO resolves a world through world.constructor). Only the vendored bundle exposes
+// them; a package-loaded runtime has none and batch I/O reports itself unavailable.
+const RAW_WASM_EXPORTS = new WeakMap();
+function registerRawWasmExports(module, RAPIER) {
+  const getter = module && (module.__spacefaceRawWasmExports || RAPIER?.__spacefaceRawWasmExports);
+  if (typeof getter !== 'function') return;
+  const exports = getter();
+  if (!exports || !exports.memory) return;
+  if (RAPIER && typeof RAPIER === 'object') RAW_WASM_EXPORTS.set(RAPIER, exports);
+  if (typeof RAPIER?.World === 'function') RAW_WASM_EXPORTS.set(RAPIER.World, exports);
+}
+/** The wasm instance exports behind a loaded RAPIER runtime (or its World class), else null. */
+export function rapierRawWasmExports(runtimeOrWorldClass) {
+  if (!runtimeOrWorldClass || (typeof runtimeOrWorldClass !== 'object' && typeof runtimeOrWorldClass !== 'function')) return null;
+  return RAW_WASM_EXPORTS.get(runtimeOrWorldClass) || null;
+}
 
 const RAPIER_COMPAT_INIT_WARNING = 'using deprecated parameters for the initialization function';
 const RAPIER_GLOBAL_GETTER_SOURCE = 'return this';
@@ -135,6 +158,7 @@ async function initializeRapierCompatRuntime({ importModule, globalObject }) {
     const module = await importModule();
     const RAPIER = module?.default || module;
     await runRapierInitWithFilteredWarning(RAPIER);
+    registerRawWasmExports(module, RAPIER);
     if (importModule === DEFAULT_RAPIER_IMPORT) {
       try {
         if (installOrchardMutationObservation(RAPIER)) {
