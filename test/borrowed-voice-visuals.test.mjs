@@ -11,8 +11,10 @@ import { borrowedVoiceRingBody, borrowedVoiceRecorderBody, borrowedVoiceRingRadi
   borrowedVoiceRecorderRadius } from '../src/data/borrowedVoiceBody.js';
 import { borrowedVoice, borrowedVoicePresentation } from '../src/systems/borrowedVoice.js';
 import { validateMotionBank } from '../src/contracts/motionBank.js';
+import { createAuthoredClock } from '../src/render/authoredMotion.js';
 import { createBorrowedVoiceVisualDriver, BORROWED_VOICE_FAN_NODES,
   BORROWED_VOICE_RECEIVER_NODE } from '../src/render/borrowedVoiceVisuals.js';
+import { beginWorldFrame, resetWorldFrame, worldPhase, worldTime } from '../src/render/worldFrame.js';
 
 const near = (a, b) => assert(Math.abs(a - b) < 1e-8, `${a} != ${b}`);
 const bankFor = key => JSON.parse(readFileSync(new URL(`../assets/ships/motions/borrowed-voice-${key}.motion.json`, import.meta.url)));
@@ -65,7 +67,7 @@ function fixture(key = 'a') {
     scene.add(root); entity.mesh = root;
     let driver = createBorrowedVoiceVisualDriver(root, entity);
     const view = { entity, root, nodes, traces, original,
-      step(a11y = {}) { driver.update(entity, state.simTime, a11y, state); },
+      step(a11y = {}, now = state.simTime) { driver.update(entity, now, a11y, state); },
       reopen() { driver.dispose(); driver = createBorrowedVoiceVisualDriver(root, entity); },
       close() { driver.dispose(); for (const trace of traces) trace.geometry.dispose(); original.dispose(); } };
     views.push(view); return view;
@@ -77,6 +79,14 @@ function fixture(key = 'a') {
   }
   return { sim, state, native, owner, player, ring, a, scene, main, views, solved, sample, recover, addVisual,
     close() { for (const view of views) view.close(); sim.dispose(); } };
+}
+
+function flightDraw(h) {
+  const authoredClock = createAuthoredClock({ simNow: worldTime, wallNow: worldPhase });
+  return (presentedS = h.state.simTime, free = false) => {
+    beginWorldFrame({ presentedS, fallbackS: h.state.simTime, wallDt: .1, free });
+    h.main.step({}, authoredClock());
+  };
 }
 
 test('real native ring retains five convex segments and empty missing space; each source housing is an independent8-mass body', async () => {
@@ -138,19 +148,48 @@ test('real measured reception controls signal and attached tissue; cosmetic moti
   } finally { h.close(); }
 });
 
-test('one actual recovered fragment traverses the host wire once; locating, forged events and cold mounting never replay it', () => {
+test('late live reception holds the fan and signal with the displayed world, while loss still dims immediately', () => {
+  resetWorldFrame();
   const h = fixture('ring'); try {
-    h.main.step(); const base = h.main.traces[0].material.emissiveIntensity;
-    assert.equal(h.owner.inspect(h.ring.id).ok, true); h.main.step(); near(h.main.traces[0].material.emissiveIntensity, base);
-    h.sim.bus.emit('borrowedVoice:fragmentRecovered', { id: 'invented', revision: 100 }); h.main.step();
+    const draw = flightDraw(h), fan = h.main.nodes[BORROWED_VOICE_FAN_NODES[0]];
+    const signal = h.main.traces[0].material;
+    h.a.rot = 0; h.sample(); draw(2);
+    near(signal.emissiveIntensity, 0);
+    const atRest = fan.quaternion.clone();
+    h.a.rot = Math.PI;
+    h.sample(132); draw(2);
+    assert(borrowedVoicePresentation(h.state, h.ring).quality > .9);
+    h.sample(156); draw(2, true);
+    near(signal.emissiveIntensity, 0);
+    near(fan.quaternion.angleTo(atRest), 0);
+    h.sample(168); draw(2.24);
+    assert(signal.emissiveIntensity > 0);
+    assert(fan.quaternion.angleTo(atRest) > 0);
+    h.a.rot = 0; h.sample(180); draw(2.24);
+    near(signal.emissiveIntensity, 0);
+    near(fan.quaternion.angleTo(atRest), 0);
+  } finally { h.close(); resetWorldFrame(); }
+});
+
+test('one actual recovered fragment traverses the host wire once; locating, forged events and cold mounting never replay it', () => {
+  resetWorldFrame();
+  const h = fixture('ring'); try {
+    const draw = flightDraw(h);
+    draw(); const base = h.main.traces[0].material.emissiveIntensity;
+    assert.equal(h.owner.inspect(h.ring.id).ok, true); draw(); near(h.main.traces[0].material.emissiveIntensity, base);
+    h.sim.bus.emit('borrowedVoice:fragmentRecovered', { id: 'invented', revision: 100 }); draw();
     near(h.main.traces[0].material.emissiveIntensity, base);
-    h.recover(); h.main.step(); h.sample(210); h.main.step();
+    h.recover(); draw();
+    const pulseStart = worldTime(), initialStroke = h.main.traces[0].material.emissiveIntensity;
+    h.sample(210); draw(pulseStart);
+    near(h.main.traces[0].material.emissiveIntensity, initialStroke);
+    draw();
     assert(h.main.traces[0].material.emissiveIntensity > base + 2); near(h.main.traces[1].material.emissiveIntensity, base);
-    h.sample(246); h.main.step(); assert(h.main.traces[1].material.emissiveIntensity > base + 2);
-    h.main.reopen(); h.main.step(); near(h.main.traces[1].material.emissiveIntensity, base);
-    assert.equal(h.owner.inspect(h.a.id).recovered, true); h.sample(372); h.main.step();
+    h.sample(246); draw(); assert(h.main.traces[1].material.emissiveIntensity > base + 2);
+    h.main.reopen(); draw(); near(h.main.traces[1].material.emissiveIntensity, base);
+    assert.equal(h.owner.inspect(h.a.id).recovered, true); h.sample(372); draw();
     for (const trace of h.main.traces) near(trace.material.emissiveIntensity, base);
-  } finally { h.close(); }
+  } finally { h.close(); resetWorldFrame(); }
 });
 
 test('only accepted quarantine silences the artifact; the visible physical sources stay present and a reload remains silent', () => {

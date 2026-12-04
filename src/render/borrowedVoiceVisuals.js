@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { BORROWED_VOICE } from '../data/borrowedVoice.js';
 import { isBorrowedVoiceRing, isBorrowedVoiceRecorder } from '../data/borrowedVoiceBody.js';
 import { borrowedVoicePresentation } from '../systems/borrowedVoice.js';
+import { worldNowFor } from './worldFrame.js';
 
 export const BORROWED_VOICE_FAN_NODES = Object.freeze(Array.from({ length: 6 }, (_, i) => `MOTION_BORROWED_VOICE_FAN_${i + 1}`));
 export const BORROWED_VOICE_RECEIVER_NODE = 'MOTION_BORROWED_VOICE_RECEIVER';
@@ -50,7 +51,7 @@ export function createBorrowedVoiceVisualDriver(root, entity) {
     if (changed) { replacements.push({ node, original }); node.material = Array.isArray(original) ? cloned : cloned[0]; }
   });
   const id = entity.id, life = entity.occupantGeneration, turn = new THREE.Quaternion();
-  let retired = false, initialized = false, lastTime = null, lastTick = null;
+  let retired = false, initialized = false, lastTime = null, lastAuthorityTime = null, lastTick = null;
   let current = 0, from = 0, target = 0, qualityStart = 0, fragmentRevision = 0, memoryStart = null;
   const pose = quality => {
     for (let i = 0; i < nodes.length; i++) {
@@ -60,7 +61,7 @@ export function createBorrowedVoiceVisualDriver(root, entity) {
     }
   };
   const silence = () => { for (const signal of signals) signal.material.emissiveIntensity = 0; memoryStart = null; };
-  const park = () => { pose(0); silence(); initialized = false; lastTime = lastTick = null; };
+  const park = () => { pose(0); silence(); initialized = false; lastTime = lastAuthorityTime = lastTick = null; };
   return {
     update(live, now, a11y, state) {
       if (retired) return;
@@ -68,11 +69,14 @@ export function createBorrowedVoiceVisualDriver(root, entity) {
         && live.alive !== false && state?.entities?.get(id) === live && identity(live) === key
         && sourceMatches(root, key) && state.mode === 'flight' && state.world?.currentSectorId === BORROWED_VOICE.sectorId
         && inside(root, live.mesh) && !!state.render?.scene && inside(root, state.render.scene);
-      const frame = valid ? borrowedVoicePresentation(state, live) : null, time = frame?.simTime;
-      if (!frame || frame.ownerLife !== life || frame.tick !== state.tick || time !== state.simTime
-        || !Number.isFinite(time) || frame.nativeBodyReady !== true
+      const frame = valid ? borrowedVoicePresentation(state, live) : null, authorityTime = frame?.simTime;
+      if (!frame || frame.ownerLife !== life || frame.tick !== state.tick || authorityTime !== state.simTime
+        || !Number.isFinite(authorityTime) || frame.nativeBodyReady !== true
         || frame.kind !== (key === 'ring' ? 'ring' : 'recorder') || (key !== 'ring' && frame.recorderId !== key)) { park(); return; }
-      const first = !initialized || time < lastTime || state.tick < lastTick;
+      // The receipt must be current, while animation advances with the displayed world.
+      const time = worldNowFor(state);
+      const first = !initialized || time < lastTime || authorityTime < lastAuthorityTime || state.tick < lastTick;
+      lastTime = time; lastAuthorityTime = authorityTime; lastTick = state.tick;
       const quality = Math.max(0, Math.min(1, Number.isFinite(frame.quality) ? frame.quality : 0));
       const revision = Number.isSafeInteger(frame.fragmentRevision) ? frame.fragmentRevision : 0;
       if (first) {
@@ -82,7 +86,7 @@ export function createBorrowedVoiceVisualDriver(root, entity) {
       // Confirmed isolation freezes the currently visible tissue/instrument pose.
       // The hardware remains present and physically towable; no containment shell is invented.
       if (frame.disposition === 'quarantine') {
-        silence(); fragmentRevision = revision; lastTime = time; lastTick = state.tick; return;
+        silence(); fragmentRevision = revision; return;
       }
       current = from + (target - from) * smooth((time - qualityStart) / 1.2);
       // Signal loss, including a stale native source, dims immediately. Only a
@@ -103,7 +107,6 @@ export function createBorrowedVoiceVisualDriver(root, entity) {
         }
         signal.material.emissiveIntensity = signal.intensity * gain;
       }
-      lastTime = time; lastTick = state.tick;
     },
     dispose() {
       if (retired) return; retired = true; park();
