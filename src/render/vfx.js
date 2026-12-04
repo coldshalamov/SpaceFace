@@ -147,7 +147,7 @@ import { PROJECTILE_DRAW_PAD_WU } from '../combat/projectileFlight.js';
 import { applyFlashAccessibility, resolveVfxAccessibilityProfile, clampFlashToScreenCap } from './vfxAccessibility.js';
 import { EVENT_LIGHT_DECAY, EVENT_LIGHT_GAIN, presetFor, scalePreset } from './vfxColorLightDirector.js';
 import { AMBIENT_FIXTURE_KEYS, makeAmbientFixtureReads, selectAmbientFixtures } from './ambientFixtures.js';
-import { nocturneForScene, eventPriorityClass } from './nocturne/bridge.js';
+import { createSceneLight, nocturneForScene, eventPriorityClass } from './nocturne/bridge.js';
 import { NOCTURNE_PRIORITY } from './nocturne/registry.js';
 import {
   collectStatusAttachedVictims,
@@ -15648,17 +15648,11 @@ export const vfx = {
     // motion/flash reduction remains live without changing the visible PointLight count.
     this._activeLightCount = 0;
     this._lights = [];
-    const nocturne = nocturneForScene(this._scene);
-    const logicalCapacity = nocturne ? 32 : this._LIGHT_NPOOL;
+    // Logical lights only: the GPU lights are the shared dynamic pool's constant set
+    // (src/render/dynamicLightPool.js), so the count three bakes into programs never changes.
+    const logicalCapacity = nocturneForScene(this._scene) ? 32 : this._LIGHT_NPOOL;
     for (let i = 0; i < logicalCapacity; i++) {
-      const l = nocturne
-        ? nocturne.createLight(`vfx:${i}`, 'point', { decay: EVENT_LIGHT_DECAY })
-        : new THREE.PointLight(0xffffff, 0, 400, EVENT_LIGHT_DECAY); // color, intensity, distance, decay
-      // Pool lights stay VISIBLE forever and flash via intensity only. three bakes the visible
-      // light COUNT into every shader program, so toggling .visible forces a synchronous
-      // whole-scene shader recompile (measured multi-second stalls on Intel/ANGLE). The count
-      // must never change at runtime — precompile.js warms shaders against this same count.
-      if (!nocturne) this._scene.add(l);
+      const l = createSceneLight(this._scene, `vfx:${i}`, 'point', { decay: EVENT_LIGHT_DECAY });
       this._lights.push({
         slot: i,
         obj: l,

@@ -145,8 +145,8 @@ function assertPoolInvariant(system, scene) {
     'active count matches the slot table');
   assert.equal(system._freeLightCount, system._lights.filter((slot) => !slot.active).length,
     'free count matches the retired slots');
-  assert.equal(sceneLightCount(scene), EVENT_LIGHT_POOL_SIZE,
-    'the visible point-light census never moves');
+  assert.equal(sceneLightCount(scene), 0,
+    'event lights are logical; the scene mounts none (the shared pool owns the GPU set)');
   const seen = new Set();
   for (let i = 0; i < system._freeLightCount; i++) {
     const index = system._freeLights[i];
@@ -217,7 +217,7 @@ test('six transient lights saturate the pool; sustained claims never displace on
   const { system, scene } = makeVfxHarness();
   assert.equal(EVENT_LIGHT_POOL_SIZE, 6);
   assert.equal(EVENT_LIGHT_TRANSIENT_RESERVE, 2);
-  assert.equal(sceneLightCount(scene), EVENT_LIGHT_POOL_SIZE);
+  assert.equal(sceneLightCount(scene), 0);
 
   fillAmbientBand(system, EVENT_LIGHT_POOL_SIZE, 0.9);
   assert.equal(system._activeLightCount, EVENT_LIGHT_POOL_SIZE);
@@ -255,7 +255,7 @@ test('six transient lights saturate the pool; sustained claims never displace on
   // A stronger transient may evict the weakest transient, but it reuses a slot: there is no 7th.
   assert.equal(flash(system, 40, 0.95), true);
   assert.equal(system._activeLightCount, EVENT_LIGHT_POOL_SIZE);
-  assert.equal(sceneLightCount(scene), EVENT_LIGHT_POOL_SIZE);
+  assert.equal(sceneLightCount(scene), 0);
   assert.equal(system._lights.length, EVENT_LIGHT_POOL_SIZE);
 
   // Next frame: the transients decay, residents claim, and contacts still get their reserved slots.
@@ -309,7 +309,7 @@ test('sector change, save restore and destroy clear receipts without resurrectin
   bus.emit('sector:enter', { sectorId: 'next' });
   assert.equal(system._contactReceipts.size, 0, 'a sector change clears contact identity');
   assert.equal(system._activeLightCount, 0, 'the stale contact light is released, not left burning');
-  assert.equal(sceneLightCount(scene), EVENT_LIGHT_POOL_SIZE);
+  assert.equal(sceneLightCount(scene), 0);
   assertPoolInvariant(system, scene);
 
   // The same attacker/target/tick in the new sector is a NEW contact, not the old one.
@@ -336,7 +336,7 @@ test('sector change, save restore and destroy clear receipts without resurrectin
   system.init({ state, bus, helpers: { player: () => state.entities.get(PLAYER_ID) } });
   assert.equal(system._contactReceipts.size, 0);
   assert.equal(system._activeLightCount, 0);
-  assert.equal(sceneLightCount(scene), EVENT_LIGHT_POOL_SIZE);
+  assert.equal(sceneLightCount(scene), 0);
   bus.emit('projectile:hit', hit);
   assert.equal(system._contactReceipts.size, 1);
   assert.equal(system._activeLightCount, 1);

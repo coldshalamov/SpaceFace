@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
+import { bindNocturneScene } from '../src/render/nocturne/bridge.js';
+import { EVENT_LIGHT_GAIN } from '../src/render/vfxColorLightDirector.js';
 
 import { RICOCHET_COS_LIMIT, resolveRicochet, vfx } from '../src/render/vfx.js';
 import {
@@ -103,40 +105,51 @@ test('resolveRicochet skips only the acute grazing band', () => {
   assert.strictEqual(resolveRicochet(0.97, -0.24, 0, 1, scratch), scratch, 'hot path reuses scratch');
 });
 
-test('weapon light pool culls dim newcomers when full', () => {
-  assert.equal(WEAPON_LIGHT_POOL_SIZE, 2);
-  const pool = new WeaponLightPool(null);
+// Weapon flashes are requests to the shared dynamic pool; a fake runtime captures what is asked.
+function captureLightRequests(scene) {
+  const asked = [];
+  bindNocturneScene(scene, {
+    requestLight: (request) => { asked.push({ ...request }); return { registered: true, id: `dyn:${asked.length}` }; },
+    registry: { unregister() {} }, shiftLights() {},
+  });
+  return asked;
+}
+
+test('weapon flashes become pool requests, are tracked until their ttl, and clear', () => {
+  const scene = new THREE.Scene();
+  const asked = captureLightRequests(scene);
+  const pool = new WeaponLightPool(scene);
   assert.ok(pool.spawn({ x: 0, y: 0.4, z: 0, color: '#fff', intensity: 3, distance: 14, life: 1, priority: 0.9 }));
   assert.ok(pool.spawn({ x: 1, y: 0.4, z: 0, color: '#fff', intensity: 3, distance: 14, life: 1, priority: 0.8 }));
   assert.equal(pool.live, 2);
-  assert.equal(
-    pool.spawn({ x: 2, y: 0.4, z: 0, color: '#fff', intensity: 3, distance: 14, life: 1, priority: 0.4 }),
-    null,
-    'a dim skirmish beat must not steal a heavy flash mid-beat',
-  );
-  assert.ok(pool.spawn({ x: 3, y: 0.4, z: 0, color: '#fff', intensity: 5, distance: 20, life: 1, priority: 1 }));
-  assert.equal(pool.live, 2);
+  assert.equal(asked.length, 2);
+  assert.equal(asked[0].ttl, 1);
+  assert.equal(asked[0].priority, 0.9);
   pool.update(2.0);
+  assert.equal(pool.live, 0);
+  pool.spawn({ x: 3, y: 0.4, z: 0, color: '#fff', intensity: 5, distance: 20, life: 1, priority: 1 });
+  pool.clear();
   assert.equal(pool.live, 0);
   pool.dispose();
 });
 
 test('weapon muzzle light retains the resolved socket height', () => {
   let height = 0;
-  const presenter = new WeaponVfxPresenter({ scene: new THREE.Scene(),
+  const heightScene = new THREE.Scene();
+  const heightAsked = captureLightRequests(heightScene);
+  const presenter = new WeaponVfxPresenter({ scene: heightScene,
     helpers: { socketWorldPose: () => ({ x: 5, y: height, z: 6, forwardX: 1, forwardY: 0, forwardZ: 0 }) } });
   presenter.state = { playerId: 'pilot', entities: new Map(), settings: {}, render: { meshes: new Map() } };
   try {
     for (const y of [0, 2, -2, undefined, NaN]) {
       height = y;
       assert.equal(presenter.handleFire({ weaponId: 'wpn_autocannon_m', ownerId: 'pilot' }, { x: 5, z: 6 }, 0), true);
-      const slot = presenter.lights.slots.find(s => s.alive);
-      assert.equal(slot.light.position.y, Number.isFinite(y) ? y : 0.4);
+      assert.equal(heightAsked.at(-1).y, Number.isFinite(y) ? y : 0.4);
       presenter.lights.clear();
     }
     for (const y of [undefined, NaN]) {
-      const slot = presenter.lights.spawn({ y });
-      assert.equal(slot.light.position.y, 0.4);
+      presenter.lights.spawn({ y });
+      assert.equal(heightAsked.at(-1).y, 0.4);
       presenter.lights.clear();
     }
   } finally { presenter.dispose(); }
@@ -144,7 +157,9 @@ test('weapon muzzle light retains the resolved socket height', () => {
 
 test('presenter seats heavy hits with harder light and culls off-table skirmish light', () => {
   const fire = (weaponId, targetId, pos) => {
-    const presenter = new WeaponVfxPresenter({ scene: new THREE.Scene() });
+    const hitScene = new THREE.Scene();
+    const asked = captureLightRequests(hitScene);
+    const presenter = new WeaponVfxPresenter({ scene: hitScene });
     presenter.state = {
       playerId: 'pilot',
       entities: new Map([['pilot', { id: 'pilot', pos: { x: 0, z: 0 } }]]),
@@ -154,7 +169,7 @@ test('presenter seats heavy hits with harder light and culls off-table skirmish 
     presenter.handleHit({
       weaponId, targetId, pos, normal: { x: -1, z: 0 }, approach: { x: 1, z: 0 },
     }, false);
-    const peaks = presenter.lights.slots.filter((s) => s.alive).map((s) => s.peak);
+    const peaks = asked.map((r) => r.intensity / EVENT_LIGHT_GAIN);
     const scar = presenter.scorches.slots.find((s) => s.alive);
     const out = { peaks, scorchHeat: scar && scar.heat0 };
     presenter.dispose();

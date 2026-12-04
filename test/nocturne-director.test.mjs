@@ -4,7 +4,6 @@ import * as THREE from 'three';
 import { NocturneRegistry, NOCTURNE_PRIORITY } from '../src/render/nocturne/registry.js';
 import { NocturneDirector } from '../src/render/nocturne/director.js';
 import { NocturneShadowBudget } from '../src/render/nocturne/shadows.js';
-import { HeadlightPool } from '../src/render/headlights.js';
 
 function camera() {
   const cam = new THREE.PerspectiveCamera(60, 1.6, 1, 3000);
@@ -82,30 +81,30 @@ test('authored sockets inherit hierarchy transforms and detach or missing socket
   assert.equal(a.gain, 0);
 });
 
-test('500 logical emitters preserve the adopted point/spot census and bounded memory records', () => {
-  const points = Array.from({ length: 8 }, () => new THREE.PointLight());
-  const spots = Array.from({ length: 3 }, () => new THREE.SpotLight());
-  const h = rig({ pointLights: points, spotLights: spots, shadowCount: 1 });
+test('500 logical emitters preserve the adopted point census, spots pose as points, and records stay bounded', () => {
+  const points = Array.from({ length: 4 }, () => new THREE.PointLight());
+  const h = rig({ pointLights: points, spotLights: [], shadowCount: 0 });
   for (let i = 0; i < 500; i++) source(h.registry, `p${i}`, { position: { x: i % 30 - 15, y: 8, z: i % 19 - 9 } });
-  source(h.registry, 'player-searchlight', { type: 'spot', priority: 4, critical: true, shadow: true });
+  source(h.registry, 'player-searchlight', { type: 'spot', priority: 4, critical: true });
   const records = h.director.slots.slice(), lights = records.map(s => s.light);
   const diagnostics = h.director.getDiagnostics();
   advance(h, 90);
-  assert.equal(h.director.slots.length, 11);
+  assert.equal(h.director.slots.length, 4);
   assert.equal(h.director.getDiagnostics(), diagnostics);
   assert.equal(diagnostics.logical, 501);
-  assert.equal(diagnostics.active, 9);
-  assert.equal(diagnostics.points, 8);
-  assert.equal(diagnostics.spots, 3);
-  assert.equal(diagnostics.shadowMaps, 1);
+  assert.equal(diagnostics.active, 4);
+  assert.equal(diagnostics.points, 4);
+  assert.equal(diagnostics.spots, 0);
   for (let i = 0; i < records.length; i++) {
     assert.equal(h.director.slots[i], records[i]);
     assert.equal(h.director.slots[i].light, lights[i]);
     assert.equal(lights[i].visible, true);
   }
+  const searchlight = h.director.slots.find(s => s.source?.id === 'player-searchlight');
+  assert.ok(searchlight, 'the critical spot seats on a point light');
+  assert.ok(searchlight.light.isPointLight);
   h.director.update(1 / 60, h.camera, { enabled: false });
   assert.ok(lights.every(l => l.visible && l.intensity === 0));
-  assert.equal(spots[0].castShadow, true);
   h.director.dispose();
 });
 
@@ -202,40 +201,6 @@ test('handoff fades at the old location before moving the GPU light', () => {
   assert.equal(h.director.slots[0].light.position.x, 30);
 });
 
-test('only one real shadow resource is resident and occlusion-required lamps never leak through fallback', () => {
-  const h = rig({ pointCount: 0, spotCount: 2, shadowCount: 1 });
-  const player = source(h.registry, 'player', { type: 'spot', shadow: true, requiresOcclusion: true, priority: 4 });
-  const required = source(h.registry, 'bulkhead', { type: 'spot', shadow: true, requiresOcclusion: true, priority: 1 });
-  const wide = source(h.registry, 'panel', { type: 'area', shadow: false });
-  advance(h, 30);
-  assert.equal(h.director.slots[0].source, player);
-  assert.equal(h.director.slots[1].source, wide);
-  assert.ok(!h.director.slots.some(s => s.source === required));
-  assert.equal(h.director.slots[0].light.castShadow, true);
-  assert.equal(h.director.slots[1].light.castShadow, false);
-  assert.ok(h.director.slots[1].light.angle >= 0.8);
-  assert.equal(h.director.slots[1].light.penumbra, 1);
-  assert.equal(h.director.slots[0].light.shadow.intensity, 1);
-  advance(h, 30, { shadowEnabled: false });
-  // Shadows off (the default): the structural shadow spot is not wasted. It carries the best lamp
-  // that needs no occlusion, with its never-rendered map muted so it cannot darken the surface.
-  assert.equal(h.director.slots[0].light.castShadow, true);
-  assert.equal(h.director.slots[0].source, wide);
-  assert.ok(h.director.slots[0].light.intensity > 0);
-  assert.equal(h.director.slots[0].light.shadow.intensity, 0);
-  assert.ok(!h.director.slots.some(s => s.source === required || s.source === player));
-});
-
-test('with shadows off the one real spot still carries the player lamp that does not need occlusion', () => {
-  const h = rig({ pointCount: 0, spotCount: 3, shadowCount: 1 });
-  const bow = source(h.registry, 'bow', { type: 'spot', shadow: true, priority: 4, critical: true });
-  const npc = source(h.registry, 'npc', { type: 'spot', shadow: true, priority: 2 });
-  advance(h, 30, { shadowEnabled: false });
-  assert.ok(h.director.slots.some(s => s.source === bow && s.light.intensity > 0));
-  assert.ok(h.director.slots.some(s => s.source === npc && s.light.intensity > 0), 'a second lamp lands too');
-  assert.equal(h.director.slots[0].light.shadow.intensity, 0);
-});
-
 test('the action focus beats raw camera distance when slots are scarce', () => {
   const h = rig({ pointCount: 1, spotCount: 0 });
   const near = source(h.registry, 'near', { position: { x: 200, y: 8, z: 0 }, intensity: 3000, range: 120 });
@@ -247,37 +212,6 @@ test('the action focus beats raw camera distance when slots are scarce', () => {
   h.director.invalidate();
   advance(h, 60);
   assert.equal(h.director.slots[0].source, far);
-});
-
-test('stationary shadows cache until a changed caster, moving lamps update at bounded cadence', () => {
-  const h = rig({ pointCount: 0, spotCount: 1, shadowCount: 1 });
-  const lamp = source(h.registry, 'lamp', { type: 'spot', shadow: true, stationary: true });
-  advance(h, 60);
-  const n = h.director.shadowBudget.updates;
-  assert.equal(n, 1);
-  advance(h, 10, { casterEpoch: 1 });
-  assert.equal(h.director.shadowBudget.updates, n + 1);
-  lamp.stationary = false;
-  const before = h.director.shadowBudget.updates;
-  advance(h, 60, { casterEpoch: 1 });
-  const movingUpdates = h.director.shadowBudget.updates - before;
-  assert.ok(movingUpdates >= 14 && movingUpdates <= 16, `${movingUpdates} depth updates/s`);
-  assert.equal(h.director.slots[0].light.shadow.mapSize.x, 512);
-});
-
-test('a skipped draw preserves a requested map until the renderer consumes it', () => {
-  const h = rig({ pointCount: 0, spotCount: 1, shadowCount: 1 });
-  source(h.registry, 'lamp', { type: 'spot', shadow: true, stationary: true });
-  h.director.update(1 / 60, h.camera);
-  assert.equal(h.director.slots[0].light.shadow.needsUpdate, true);
-  h.renderer.shadowMap.needsUpdate = false;
-  h.director.update(1 / 60, h.camera);
-  assert.equal(h.director.slots[0].light.shadow.needsUpdate, true);
-  assert.equal(h.renderer.shadowMap.needsUpdate, true);
-  assert.equal(h.director.shadowBudget.updates, 1);
-  h.director.slots[0].light.shadow.needsUpdate = false;
-  h.director.update(1 / 60, h.camera);
-  assert.equal(h.director.slots[0].light.shadow.needsUpdate, false);
 });
 
 test('a pending shadow refresh reschedules after an unrendered dark interval', () => {
@@ -311,37 +245,6 @@ test('optional directional adoption changes no rig membership', () => {
   assert.equal(h.director.slots[0].source, direct);
   assert.equal(h.director.getDiagnostics().directionals, 1);
   assert.equal(sun.intensity, 2);
-});
-
-test('context-loss teardown detaches owned and adopted lights without GPU dispose events', () => {
-  const h = rig({ pointCount: 1, spotCount: 0, shadowCount: 0 });
-  const headlights = new HeadlightPool(h.scene);
-  const adopted = new NocturneDirector(h.scene, { registry: h.registry,
-    pointLights: [], spotLights: headlights.slots, shadowCount: 1 });
-  source(h.registry, 'lamp', { type: 'spot', shadow: true });
-  adopted.update(0.2, h.camera);
-  const light = headlights.slots[0].light;
-  let gpuDisposes = 0;
-  const map = new THREE.WebGLRenderTarget(8, 8), mapPass = new THREE.WebGLRenderTarget(8, 8);
-  map.addEventListener('dispose', () => gpuDisposes++);
-  mapPass.addEventListener('dispose', () => gpuDisposes++);
-  light.shadow.map = map; light.shadow.mapPass = mapPass;
-  for (const slot of [...h.director.slots, ...headlights.slots]) slot.light.dispose = () => gpuDisposes++;
-  h.director.dispose({ disposeGpu: false });
-  adopted.dispose({ disposeGpu: false });
-  headlights.dispose({ disposeGpu: false });
-  h.director.dispose(); adopted.dispose(); headlights.dispose();
-  assert.equal(gpuDisposes, 0);
-  assert.equal(light.intensity, 0);
-  assert.equal(light.shadow.map, null);
-  assert.equal(light.shadow.mapPass, null);
-  assert.equal(light.shadow.needsUpdate, false);
-  assert.equal(adopted.shadowBudget.renderer, null);
-  assert.equal(adopted.shadowBudget.records.length, 0);
-  assert.equal(adopted.slots.length, 0);
-  assert.equal(headlights.group.children.length, 0);
-  assert.equal(h.scene.children.length, 0);
-  assert.equal(h.registry.size, 1, 'director does not own the external logical registry');
 });
 
 test('normal teardown releases each owned map and light once', () => {

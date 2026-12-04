@@ -12,32 +12,18 @@
 
 import * as THREE from 'three';
 import { globalShipMicroMotion } from './shipMicroMotion.js';
-import { noteShadowCensusLightMutation } from './shadowDepthAdmission.js';
-import { nocturneForScene } from './nocturne/bridge.js';
+import { createSceneLight } from './nocturne/bridge.js';
 import { sampleBellThermal, writeSlipstreamState } from '../presentation/flightOverheadMath.js';
 
 export function createFlightOverheadPresentation(scene) {
   const bellSample = { r: 0, g: 0, b: 0, intensity: 0 };
-  const nocturne = nocturneForScene(scene);
-  const light = nocturne
-    ? nocturne.createLight('engine:cooldown', 'point', { color: 0xfff1e0, range: 26, priority: 1 })
-    : new THREE.PointLight(0xfff1e0, 0, 26, 2);
+  // A logical light on the shared pool (src/render/dynamicLightPool.js); it never mounts a GPU light.
+  const light = createSceneLight(scene, 'engine:cooldown', 'point', { color: 0xfff1e0, range: 26, priority: 1 });
   light.name = 'nozzle-cooldown-light';
-  light.castShadow = false;
-  // Pool-light contract (vfx.js _initEventLights): three bakes the visible point-light COUNT into
-  // every program key, so a light that toggles .visible relinks every lit material inside the next
-  // presented bloomScene pass (~10 s brick on Intel/ANGLE). This light stays visible forever and
-  // flashes via intensity only — it must also exist before the opening compile, so the renderer
-  // mounts this module eagerly rather than on first slipstream activity.
   light.visible = true;
-  if (!nocturne && scene && typeof scene.add === 'function') {
-    scene.add(light);
-    // Light-set mutation — the mount changes the rendered light census, so the
-    // shadow memo must not serve the pre-mount signature.
-    noteShadowCensusLightMutation();
-  }
 
   return {
+    light,
     sync(entity, mesh, _dt, state, a11y) {
       const flashReduce = !!(a11y && a11y.reducedFlash);
       const rec = entity && entity.id != null ? globalShipMicroMotion.peekRecord(entity.id) : null;
@@ -73,10 +59,7 @@ export function createFlightOverheadPresentation(scene) {
     },
 
     dispose() {
-      if (nocturne) { light.dispose(); return; }
-      // Light-set mutation — keep the shadow census memo honest on teardown.
-      noteShadowCensusLightMutation();
-      if (light.parent) light.parent.remove(light);
+      light.dispose();
     },
   };
 }

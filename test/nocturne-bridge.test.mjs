@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createBus } from '../src/core/eventBus.js';
 import { vfx } from '../src/render/vfx.js';
-import { HeadlightPool } from '../src/render/headlights.js';
+// The GPU headlight spots are gone: headlights are logical sources on the shared pool. This stub keeps the harness shape.
+class HeadlightPool { constructor() { this.slots = []; } dispose() {} }
 import { WeaponLightPool } from '../src/render/weapons/weaponLights.js';
 import { createFlightOverheadPresentation } from '../src/render/flightOverheadPresentation.js';
 import { NocturneRuntime } from '../src/render/nocturne/runtime.js';
@@ -38,9 +39,9 @@ function census(scene) {
   return counts;
 }
 
-test('real VFX, weapon and engine adapters share three GPU points and three spots (one shadow-capable)', () => {
+test('real VFX, weapon and engine adapters share the dynamic pool four GPU points and mount no spot', () => {
   const h = harness();
-  const expected = { points: 3, spots: 3, shadowSpots: 1 };
+  const expected = { points: 4, spots: 0, shadowSpots: 0 };
   assert.deepEqual(census(h.scene), expected);
   const weapons = new WeaponLightPool(h.scene);
   const overhead = createFlightOverheadPresentation(h.scene);
@@ -51,7 +52,7 @@ test('real VFX, weapon and engine adapters share three GPU points and three spot
   h.system._decayEventLights(1 / 60);
   const weapon = weapons.spawn({ x: -10, y: 7, z: 0, color: '#51baff', intensity: 4,
     distance: 160, life: 0.18, priority: 0.9 });
-  assert.ok(weapon?.light._nocturneSource);
+  assert.ok(weapon?.registered, 'a weapon flash is a logical request on the shared pool');
   h.runtime.flush(h.camera);
   assert.ok(h.runtime.pointLights.some(light => light.intensity > 0), 'same-frame effects light real surfaces');
   assert.deepEqual(census(h.scene), expected);
@@ -79,8 +80,7 @@ test('Nocturne shadow admission starts from settings and follows later toggle ch
   const state = { settings: { video: { nocturne: true, nocturneShadows: false } } };
   const headlights = new HeadlightPool(scene);
   const runtime = new NocturneRuntime({ scene, renderer, state, headlights });
-  assert.equal(runtime.shadowConfigured, true, 'the structural spot-light census remains mounted');
-  assert.equal(renderer.shadowMap.enabled, true, 'the structural shader key remains pinned');
+  assert.equal(runtime.shadowConfigured, false, 'no local spot exists; the sector key owns shadows');
   assert.equal(runtime.shadowsEnabled, false, 'default-off settings do not request a depth pass');
   assert.equal(runtime._directorOptions.shadowEnabled, false);
 
@@ -114,7 +114,7 @@ test('material contact stays secondary while a gyre payload uses the normalized 
   assert.equal(major.admissionPriority, 0.9);
   assert.equal(major.obj._nocturneSource.priority, 3);
   assert.equal(major.obj._nocturneSource.importance, 1.9);
-  assert.deepEqual(census(h.scene), { points: 3, spots: 3, shadowSpots: 1 });
+  assert.deepEqual(census(h.scene), { points: 4, spots: 0, shadowSpots: 0 });
   unregisterMaterialOwner(materialOwner); materialRoot.removeFromParent();
   h.system.destroy(); h.runtime.dispose(); h.headlights.dispose();
 });
@@ -170,7 +170,7 @@ test('manual lighting controls apply to an immediate flush and respect the saved
   h.runtime.setEnabled(false); h.runtime.setEnabled(true); h.runtime.flush(h.camera);
   assert.ok(h.runtime.pointLights.every(light => light.intensity === 0));
   assert.equal(effect.intensity, 8000, 'logical emitter remains authored while contribution is disabled');
-  assert.deepEqual(census(h.scene), { points: 3, spots: 3, shadowSpots: 1 });
+  assert.deepEqual(census(h.scene), { points: 4, spots: 0, shadowSpots: 0 });
   h.system.destroy(); h.runtime.dispose(); h.headlights.dispose();
 });
 
@@ -185,7 +185,7 @@ test('actual save, game and sector boundaries clear transient light without remo
     h.bus.emit(event, {});
     assert.equal(effect.intensity, 0, event);
     assert.ok(h.runtime.pointLights.every(light => light.intensity === 0));
-    assert.deepEqual(census(h.scene), { points: 3, spots: 3, shadowSpots: 1 });
+    assert.deepEqual(census(h.scene), { points: 4, spots: 0, shadowSpots: 0 });
   }
   h.system.destroy(); h.runtime.dispose(); h.headlights.dispose();
 });
@@ -213,7 +213,7 @@ test('exiting to menu retires VFX CPU envelopes before the next light update', (
   h.runtime.flush(h.camera);
   assert.equal(slot.obj.intensity, 0, 'the next menu update cannot resurrect the old flash');
   assert.ok(h.runtime.pointLights.every(light => light.intensity === 0));
-  assert.deepEqual(census(h.scene), { points: 3, spots: 3, shadowSpots: 1 });
+  assert.deepEqual(census(h.scene), { points: 4, spots: 0, shadowSpots: 0 });
   h.system.destroy(); h.runtime.dispose(); h.headlights.dispose();
 });
 
@@ -233,14 +233,10 @@ test('retained runtime handles release old world references and dispose only onc
 
     let pointDisposals = 0, mapDisposals = 0;
     for (const light of h.runtime.pointLights) light.dispose = () => pointDisposals++;
-    const shadow = h.runtime.shadowLight.shadow;
-    shadow.map = new THREE.WebGLRenderTarget(32, 32);
-    shadow.map.addEventListener('dispose', () => mapDisposals++);
     h.runtime.dispose({ disposeGpu });
     h.runtime.dispose({ disposeGpu: true });
-    assert.equal(pointDisposals, disposeGpu ? 3 : 0, 'a later dispose cannot enter a retired GPU generation');
-    assert.equal(mapDisposals, disposeGpu ? 1 : 0);
-    assert.equal(shadow.map, null);
+    assert.equal(pointDisposals, disposeGpu ? 4 : 0, 'a later dispose cannot enter a retired GPU generation');
+    assert.equal(mapDisposals, 0, 'no local shadow map exists');
     for (const key of ['scene', 'state', 'renderer', 'gpu', 'bloom', 'graph', 'shadowLight', 'atmosphere']) {
       assert.equal(h.runtime[key], null, `retired ${key} reference`);
     }

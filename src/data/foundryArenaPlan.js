@@ -59,6 +59,7 @@ const FOUNDRY_FURNACE_NOCTURNE = Object.freeze({
   // light into one flat red plate over a third of the screen. The light itself still lands on hulls and rocks.
   medium: Object.freeze({ radii: Object.freeze([2.0, 0.9, 2.0]), density: 0.0006, color: 0xff9a5a, anisotropy: 0.4, extinction: 1, noise: 0.45 }),
 });
+const FOUNDRY_FURNACE_HALL_NOCTURNE = Object.freeze({ ...FOUNDRY_FURNACE_NOCTURNE, lights: Object.freeze([]) });
 
 // 12_SWARM_THE_PIT: every tenth Foundry round is a room-changing round — "the crusher wakes
 // and the conveyor carries bodies toward it." The press parks just inside the freight lane's
@@ -159,7 +160,8 @@ export function planFoundryToys({ phase, at, lane, across, spin, wave, seed, hal
       hazardType: 'debris',
       solid: true,
       pos,
-      nocturne: FOUNDRY_PLATE_NOCTURNE,
+      // In the closed hall the stored light bake carries the overhead lamps; a plate lamp is only for the open yard.
+      ...(hall ? {} : { nocturne: FOUNDRY_PLATE_NOCTURNE }),
       normal: { x: (at.x - pos.x) / length, z: (at.z - pos.z) / length },
       halfWidth: 48,
       referenceRadius: 26,
@@ -194,7 +196,8 @@ export function planFoundryToys({ phase, at, lane, across, spin, wave, seed, hal
       radius: 34,
       // The furnace is the hottest thing in the room: its own light and a short pall of haze
       // (render-only; src/render/nocturne reads `data.nocturne`). Phones skip it.
-      nocturne: FOUNDRY_FURNACE_NOCTURNE,
+      // The bake's FIRE lamp at the hall centre is the furnace glow; in the hall only the pall of haze stays.
+      nocturne: hall ? FOUNDRY_FURNACE_HALL_NOCTURNE : FOUNDRY_FURNACE_NOCTURNE,
     });
   }
   const startPress = hall?.presses?.find(press => press.id === 'foundry_start_press');

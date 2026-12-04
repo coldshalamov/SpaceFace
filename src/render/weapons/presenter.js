@@ -1230,10 +1230,7 @@ export class WeaponVfxPresenter {
       slot.x += ox;
       slot.z += oz;
     }
-    for (const slot of this.lights.slots) {
-      slot.light.position.x += ox;
-      slot.light.position.z += oz;
-    }
+    this.lights.shiftOrigin(ox, oz);
     const ribbons = this.ribbons, hist = ribbons.hist, stride = ribbons.segments * 3;
     for (let slot = 0; slot < ribbons.capacity; slot++) {
       if (!ribbons.alive[slot]) continue;

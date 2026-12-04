@@ -1454,17 +1454,14 @@ export class SpaceBackground {
     applySpaceBackgroundRootContract(this.group, this.bgY);
     scene.add(this.group);
 
-    // DUST P3a — the resident hero planet is a light source, not just an image. One real
-    // DirectionalLight mounted before renderer warm-up. Open-sky transitions only change its
-    // intensity. An enclosed room excludes it at the room boundary. Direction aims from the
-    // planet's day side toward the play plane; update() eases the contribution in and out.
-    this.planetLight = new THREE.DirectionalLight(0xffffff, 0);
-    this.planetLight.name = 'SF_PlanetLight';
-    this.planetLight.castShadow = false;
-    this._planetLightTarget = new THREE.Object3D();
-    this._planetLightTarget.position.set(0, HERO_DEPTH, 0);
-    this.planetLight.target = this._planetLightTarget;
-    this.group.add(this.planetLight, this._planetLightTarget);
+    // DUST P3a — the resident hero planet's bounce is a CPU record (colour, intensity, level), not a
+    // light: the scene's light census is the key, one hemisphere and the dynamic pool's 4 points
+    // (src/render/dynamicLightPool.js). Consumers read `planetLight` to tint the world's fill.
+    this.planetLight = {
+      name: 'SF_PlanetLight', color: new THREE.Color(0xffffff), position: new THREE.Vector3(),
+      intensity: 0, visible: true, castShadow: false, dispose() {},
+    };
+    this._planetLightTarget = null;
     this._planetLightLevel = 0;
 
     this.layers = [];

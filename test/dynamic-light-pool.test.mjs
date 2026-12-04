@@ -1,0 +1,157 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import * as THREE from 'three';
+import { DynamicLightPool, DYNAMIC_LIGHT_POOL_SIZE } from '../src/render/dynamicLightPool.js';
+
+function makePool() {
+  const scene = new THREE.Scene();
+  const pool = new DynamicLightPool(scene);
+  pool.setFocus(0, 0, 0);
+  return { scene, pool };
+}
+function countLights(scene) {
+  let n = 0;
+  scene.traverse((o) => { if (o.isLight) n++; });
+  return n;
+}
+function step(pool, frames, dt = 1 / 60) {
+  for (let i = 0; i < frames; i++) pool.update(dt, null);
+}
+function lit(pool) {
+  return pool.lights.map((l, i) => ({ i, p: l.position.x, v: l.intensity })).filter((l) => l.v > 0);
+}
+const flash = (x, intensity, extra = {}) => ({ x, y: 2, z: 0, color: 0xffaa66, intensity, range: 120, ttl: 0.5, priority: 0.5, ...extra });
+
+test('the pool mounts exactly four point lights and the count never changes', () => {
+  const { scene, pool } = makePool();
+  assert.equal(DYNAMIC_LIGHT_POOL_SIZE, 4);
+  assert.equal(countLights(scene), 4);
+  for (let i = 0; i < 60; i++) pool.requestLight(flash(i * 7, 3000 + i, { id: i % 3 ? undefined : `s${i}` }));
+  step(pool, 30);
+  assert.equal(countLights(scene), 4);
+  assert.ok(pool.lights.every((l) => l.isPointLight && l.visible === true), 'lights are never hidden');
+  step(pool, 200);
+  assert.equal(countLights(scene), 4);
+  assert.ok(pool.lights.every((l) => l.visible === true));
+});
+
+test('overflow keeps only the four highest-priority requests and the rest fall back to their own glow', () => {
+  const { pool } = makePool();
+  // Six requests, increasing strength, all near the focus.
+  for (let i = 0; i < 6; i++) pool.requestLight(flash(i + 1, 2000 * (i + 1), { ttl: 2 }));
+  step(pool, 60);
+  const seated = lit(pool);
+  assert.equal(seated.length, 4);
+  const xs = seated.map((l) => Math.round(l.p)).sort((a, b) => a - b);
+  assert.deepEqual(xs, [3, 4, 5, 6], 'the two weakest requests lost their seat');
+  assert.equal(pool.getDiagnostics().active, 4);
+});
+
+test('closeness to the action point outranks a farther request of equal strength', () => {
+  const { pool } = makePool();
+  pool.requestLight(flash(900, 6000, { ttl: 2 }));
+  for (let i = 0; i < 4; i++) pool.requestLight(flash(i * 4, 6000, { ttl: 2 }));
+  step(pool, 60);
+  const xs = lit(pool).map((l) => Math.round(l.p));
+  assert.equal(xs.length, 4);
+  assert.ok(!xs.includes(900), 'the far flash does not take a seat from near ones');
+});
+
+test('seating is deterministic: the same requests give the same assignment', () => {
+  const run = () => {
+    const { pool } = makePool();
+    for (let i = 0; i < 9; i++) pool.requestLight(flash((i * 13) % 40, 3000 + (i % 3) * 500, { ttl: 2, priority: (i % 4) / 4 }));
+    step(pool, 90);
+    return pool.lights.map((l) => [l.position.x.toFixed(3), l.intensity.toFixed(3)].join(':')).join('|');
+  };
+  assert.equal(run(), run());
+});
+
+test('a request fades over its ttl and then frees its seat', () => {
+  const { pool } = makePool();
+  pool.requestLight(flash(2, 5000, { ttl: 0.5 }));
+  step(pool, 6);
+  const early = Math.max(...pool.lights.map((l) => l.intensity));
+  assert.ok(early > 0);
+  step(pool, 18); // 0.3 s: inside the tail
+  const mid = Math.max(...pool.lights.map((l) => l.intensity));
+  assert.ok(mid > 0 && mid < early, `tail is dimmer than the start (${mid} < ${early})`);
+  step(pool, 30); // past ttl
+  assert.equal(Math.max(...pool.lights.map((l) => l.intensity)), 0);
+  assert.equal(pool.registry.size, 0, 'the expired request left the registry');
+});
+
+test('a sustained id refreshes in place and fades after the owner stops asking', () => {
+  const { pool } = makePool();
+  for (let i = 0; i < 30; i++) {
+    pool.requestLight({ id: 'lamp', x: i * 0.1, y: 5, z: 0, intensity: 4000, range: 100, ttl: 0.2, priority: 0.5 });
+    pool.update(1 / 60, null);
+  }
+  assert.equal(pool.registry.size, 1, 'one record however often it is requested');
+  assert.ok(Math.max(...pool.lights.map((l) => l.intensity)) > 0);
+  step(pool, 30);
+  assert.equal(Math.max(...pool.lights.map((l) => l.intensity)), 0);
+});
+
+test('a spot-like request is posed as a point part-way along its beam', () => {
+  const { pool } = makePool();
+  pool.requestLight({ x: 0, y: 20, z: 0, tx: 100, ty: 0, tz: 0, intensity: 2500, range: 450, decay: 1.2, ttl: 2, priority: 0.5 });
+  step(pool, 60);
+  const seated = lit(pool);
+  assert.equal(seated.length, 1);
+  assert.ok(seated[0].p > 10 && seated[0].p < 100);
+  assert.ok(pool.lights[seated[0].i].isPointLight);
+});
+
+// ---------------------------------------------------------------------------------------------
+// No file constructs a THREE light at runtime outside scene setup.
+const ROOT = path.resolve(import.meta.dirname, '..');
+// Preview and menu stages own their own private scenes; scene setup owners mount the fixed set once.
+const ALLOWED = new Set([
+  'src/render/shipPreviewMount.js', 'src/ui/shipPreviewMount.js', 'src/render/uiStage.js',
+  'src/render/asteroidInteriorPreview.js', 'src/render/graphicsLab.js', 'src/render/statusLab.js',
+  'src/render/npuLiveScene.js', 'src/render/npuPlayground.js', 'src/render/partsLibrary.js',
+  'src/ui/asteroid/asteroidRenderer3d.js', 'src/ui/orrery/pipSpannerPreview.js',
+  // Scene setup: the sector key + hemisphere, and the pool's fixed four points.
+  'src/render/renderer.js', 'src/render/dynamicLightPool.js',
+  // Director fixtures that adopt no lights build their own only in unit harnesses.
+  'src/render/nocturne/director.js',
+  // The precompile stand-ins top the census up to the pool constant before any flight draw.
+  'src/render/precompile.js',
+]);
+const LIGHT = /new\s+(?:THREE\.)?(PointLight|SpotLight|DirectionalLight|HemisphereLight|AmbientLight|RectAreaLight)\s*\(/;
+
+function walk(dir, out = []) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) walk(full, out);
+    else if (entry.name.endsWith('.js')) out.push(full);
+  }
+  return out;
+}
+
+test('no runtime code under src/render or src/ui constructs a THREE light outside the allowlist', () => {
+  const offenders = [];
+  for (const base of ['src/render', 'src/ui']) {
+    for (const file of walk(path.join(ROOT, base))) {
+      const rel = path.relative(ROOT, file).split(path.sep).join('/');
+      if (ALLOWED.has(rel)) continue;
+      const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
+      lines.forEach((line, i) => {
+        if (/^\s*(\/\/|\*)/.test(line)) return;
+        if (LIGHT.test(line)) offenders.push(`${rel}:${i + 1}: ${line.trim()}`);
+      });
+    }
+  }
+  assert.deepEqual(offenders, [], 'flight-scene lights must be requests to the shared dynamic pool');
+});
+
+test('the flight scene mounts at most six lights: key, hemisphere and the pool', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'src/render/renderer.js'), 'utf8');
+  const setup = src.slice(src.indexOf('const corePalette = SECTOR_PALETTE_CLASSES.core;'), src.indexOf('// DUST P3b'));
+  const mounts = setup.match(/new THREE\.(Ambient|Directional|Hemisphere|Point|Spot)Light\(/g) || [];
+  assert.deepEqual(mounts, ['new THREE.DirectionalLight(', 'new THREE.HemisphereLight(']);
+  assert.equal(mounts.length + DYNAMIC_LIGHT_POOL_SIZE, 6);
+});
