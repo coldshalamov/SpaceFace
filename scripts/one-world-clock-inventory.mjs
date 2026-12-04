@@ -61,7 +61,6 @@ export const ALLOW = {
   'pipelineAutoFlushPolicy.js': { wall: THROTTLE },
   'precompile.js': { wall: TELEMETRY },
   'presentationPublisher.js': { wall: '4 ms frame-budget slice pacing during the apply pass' },
-  'presentPhaseTimers.js': { wall: TELEMETRY },
   'programBinaryCache.js': { wall: 'cache entry timestamp' },
   'runtime/hiddenSubtreeLifecycle.js': { wall: THROTTLE },
   'runtime/openingAdmissionPlanning.js': { wall: TELEMETRY },
@@ -94,7 +93,6 @@ export const DEBT = {
   'racingDraftView.js': { sim: 2 },
   'racingGhostView.js': { sim: 1 },
   'secondRinseVisuals.js': { sim: 1 },
-  'thimbleDoorVisuals.js': { sim: 6 },
   'towlineTableVisuals.js': { sim: 1 },
   'vfx/damagedPortVfx.js': { sim: 1 },
 };
