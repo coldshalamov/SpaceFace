@@ -270,14 +270,18 @@ export function forecastCadenceWindow(owner, payload, aim, opts = {}) {
   const dt = 1 / 60, ticks = clamp(Math.floor(finite(opts.horizon, 1.5) / dt), 1, 120);
   const p = { pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: radius(payload.radius) };
   const a = { pos: { x: 0, z: 0 }, vel: av, radius: radius(aim.radius) };
-  let enterS = null, exitS = null;
-  for (let tick = 0; tick <= ticks; tick++) {
+  const releaseOpts = { horizon: finite(opts.flightHorizon, 6) };
+  // The current cut uses the measured velocity, including allowed radial motion.
+  // The tangent-only coast approximation starts one tick in the future.
+  let enterS = solveCadenceRelease(payload, aim, releaseOpts).onSolution ? 0 : null;
+  let exitS = null;
+  for (let tick = 1; tick <= ticks; tick++) {
     const t = tick * dt, c = Math.cos(omega * t), s = Math.sin(omega * t);
     const qx = (rx * c - rz * s) * share, qz = (rx * s + rz * c) * share;
     p.pos.x = cx + cvx * t + qx; p.pos.z = cz + cvz * t + qz;
     p.vel.x = cvx - omega * qz; p.vel.z = cvz + omega * qx;
     a.pos.x = aim.pos.x + av.x * t; a.pos.z = aim.pos.z + av.z * t;
-    const shot = solveCadenceRelease(p, a, { horizon: finite(opts.flightHorizon, 6) });
+    const shot = solveCadenceRelease(p, a, releaseOpts);
     if (shot.onSolution && enterS == null) enterS = t;
     if (!shot.onSolution && enterS != null) { exitS = t; break; }
   }

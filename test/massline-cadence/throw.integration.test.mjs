@@ -241,6 +241,34 @@ test('snap queue deadline is the forecast entry plus one slack tick (<= 6), does
   assert.equal(receipt.mode, 'snap-manual'); // Bodies deliberately didn't move; the forecast isn't permission.
   assert.equal(receipt.prediction.onSolution, false);
 });
+test('a near-taut radial exit miss does not erase the next coast window', () => {
+  const f = setup();
+  f.player.vel.x = -10;
+  f.payload.vel.x = 10;
+  f.victim.pos.z = 150;
+  f.victim.radius = 5;
+  const forecast = forecastCadenceWindow(f.player, f.payload, f.victim, { restLength: 100 });
+  assert.equal(solveCadenceRelease(f.payload, f.victim).onSolution, false);
+  assert.equal(forecast.reliable, true);
+  assert.equal(forecast.enterS, 1 / 60, 'only future ticks use the tangent-only coast velocity');
+
+  f.state.input.actions.throwTap = true;
+  f.step();
+  assert.ok(f.host._pendingSnap, 'a genuine early tap waits for the live gate');
+  assert.equal(f.bus.count('massline:throw'), 0);
+
+  f.state.input.actions.throwTap = false;
+  const phase = 1 / 60;
+  f.payload.pos = { x: 50 * Math.cos(phase), z: 50 * Math.sin(phase) };
+  f.payload.vel = { x: -50 * Math.sin(phase), z: 50 * Math.cos(phase) };
+  f.player.pos = { x: -f.payload.pos.x, z: -f.payload.pos.z };
+  f.player.vel = { x: -f.payload.vel.x, z: -f.payload.vel.z };
+  tick(f);
+  f.step();
+  assert.equal(f.bus.count('massline:throw'), 1);
+  assert.equal(f.state.massline2.throw.lastThrow.mode, 'snap');
+  assert.equal(f.state.massline2.throw.lastThrow.prediction.onSolution, true);
+});
 test('a queued press whose window arrives one tick after the forecast still releases on solution', () => {
   // SF-2b (#5): the coast forecast runs up to one tick early under a thrusting spin. With the
   // deadline at exactly the forecast tick the accepted press was cut off solution (a near miss).
