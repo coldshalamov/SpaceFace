@@ -29,7 +29,7 @@ const SANDBOX_LAYOUTS_CSS = `
 }
 .screen.sf-sandbox.dp-frame--screen {
   display: grid !important; grid-template-rows: auto minmax(0, 1fr); grid-template-areas: none;
-  overflow: hidden; padding-bottom: var(--sf-sandbox-dock);
+  overflow: hidden; padding-bottom: var(--sf-sandbox-dock); row-gap: 12px;
   /* The plate's own fill melts into the hero art over its last 120px. Only the background fades —
      the type on it stays at full weight. */
   background: linear-gradient(90deg, var(--dp-metal-0) 0, var(--dp-metal-0) calc(100% - 120px), transparent 100%);
@@ -72,7 +72,9 @@ const SANDBOX_LAYOUTS_CSS = `
 .sf-sandbox .sf-sandbox-name {
   margin: 0;
   font-family: var(--dp-face-display); font-variation-settings: "wght" 780, "wdth" 100;
-  font-size: var(--dp-fs-title); line-height: .92; letter-spacing: -.005em; text-transform: none;
+  /* the menu screens' one title scale (deckplate screens.js, 52px cap): at the full 80px display size
+     Sandbox stood half again as loud as Settings, Credits or Pause beside it */
+  font-size: clamp(34px, min(2.8vw, 5vh), 52px); line-height: .92; letter-spacing: -.005em; text-transform: none;
   color: var(--dp-ink); text-shadow: var(--dp-text-legible);
 }
 .sf-sandbox .sf-sandbox-now {
@@ -141,7 +143,9 @@ const SANDBOX_LAYOUTS_CSS = `
    and the top of its panel stay on first paint as the cue that the lab sits below. 160px floor
    = two rows. */
 .sf-sandbox-tiles {
-  display: flex; flex-direction: column; position: relative; margin: calc(var(--dp-u) * 6) 0 0 -14px;
+  /* 8px under the crest, as on the phone: the crest pad, the frame gap, the stage pad and a 24px margin had
+     stacked ~88px of air between the reading line and QUICK SETUPS at 1080p */
+  display: flex; flex-direction: column; position: relative; margin: calc(var(--dp-u) * 2) 0 0 -14px;
   /* Keep the last scenario and its focus clear of the permanent 60px bottom fade.
      Border-box sizing preserves the existing height budget above Launch. */
   box-sizing: border-box; padding: 0 0 64px 42px;
@@ -454,7 +458,6 @@ const SANDBOX_LAYOUTS_CSS = `
 @media (max-width: 1366px) {
   .screen.sf-sandbox { max-width: 600px; }
   .sf-sandbox-dial { width: 96px; height: 96px; }
-  .sf-sandbox .sf-sandbox-name { font-size: calc(var(--dp-fs-title) * .82); }
 }
 @media (max-width: 560px) {
   .sf-sandbox-finetune { grid-template-columns: 1fr; }
@@ -502,7 +505,6 @@ html:root[data-sf-mobile="1"] .screen.sf-sandbox.dp-frame--screen {
   .sf-sandbox .sf-crest { padding-top: 8px; padding-bottom: 4px; }
   .sf-sandbox-tiles { margin-top: 8px; }
   .sf-sandbox-dial { width: 84px; height: 84px; }
-  .sf-sandbox .sf-sandbox-name { font-size: calc(var(--dp-fs-title) * .6); }
 }
 /* Leave the first Combat Lab row above the stage fade in short desktop windows — including
    standard short-desktop 461 (was min-height:501, which skipped 461–500). */

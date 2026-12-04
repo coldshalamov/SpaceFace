@@ -137,7 +137,7 @@ html.sf-reduce-motion .orr-crest, html.sf-reduce-motion .orr-crest > img, html.s
 .orr-svg .orr-standing__cursor { stroke:rgb(248 244 234); }
 .orr-svg .orr-standing__cursor-bloom { stroke:rgb(248 244 234); opacity:.25; }
 .orr-svg .orr-standing__rung-leader { stroke:rgb(${BONE} / .32); }
-.orr-standing text.orr-standing__rung { font-family:var(--dp-face-label, "Archivo"); font-stretch:112%; font-weight:650; font-size: 12px; letter-spacing:.12em; fill:rgb(248 244 234); }
+.orr-standing text.orr-standing__rung { font-family:var(--dp-face-label, "Archivo"); font-stretch:100%; font-weight:600; font-size: 13px; letter-spacing:.01em; fill:rgb(248 244 234); }
 .orr-standing text.orr-standing__rung.is-locked { fill:rgb(${BONE} / .62); }
 .orr-standing text.orr-standing__rung.is-locked.is-next { fill:rgb(${BONE} / .72); }
 .orr-standing text.orr-standing__rung.is-sealed { fill:rgb(${BONE} / .6); }
@@ -511,7 +511,11 @@ export function createCrestOrbit(host, { crestSize = 50, centreSize = 150 } = {}
             east: 'left:calc(100% + 12px); right:auto; bottom:auto; top:50%; transform:translateY(-50%); align-items:flex-start;',
             west: 'right:calc(100% + 12px); left:auto; bottom:auto; top:50%; transform:translateY(-50%); align-items:flex-end;',
           };
-          wordsEl.style.cssText = base + by[side];
+          // on the ring's upper flanks the next crest down stands close below, and its standing arc (drawn
+          // over its top) rose into this name's lower half when the ring tightened (MERIDIAN on Drift's arc,
+          // VERGE-LAYERS on Pitborn's, 1440x900): those names ride 7px above their crest's centre line
+          const upper = (side === 'east' && deg < 90) || (side === 'west' && deg > 270);
+          wordsEl.style.cssText = base + (upper ? by[side].replace('translateY(-50%)', 'translateY(calc(-50% - 7px))') : by[side]);
         }
         btn.classList.toggle('is-authority', item.id === data.authorityId);
         if (arriveNow) { btn.classList.add('orr-crestorbit__rise'); btn.style.setProperty('--orr-delay', `${160 + i * 30}ms`); }
@@ -577,8 +581,10 @@ export function standingScaleSvg({ rep = 0, tiers = [], aggro = -150, width = 52
   const w = Math.max(240, width);
   // brackets (distances measured on the rule) hang above the names; the rungs hang below in rows
   const top = brackets.length ? 22 : 0;
-  // a rung's word breaks at its space into two short lines, so a word's run rarely covers its neighbour
-  const pitch = compact ? 26 : 30;
+  // a rung's word breaks at its space into two short lines, so a word's run rarely covers its neighbour;
+  // the two lines stand a full 15px apart (at 11px the old tracked caps stacks touched: NEUTRAL on BOARD)
+  const rungLead = 15;
+  const pitch = compact ? 30 : 34;
   const rungTop = compact ? 50 : 56;
   let h = 74 + top;
   const x0 = 0; const x1 = w - 12;
@@ -645,11 +651,11 @@ export function standingScaleSvg({ rep = 0, tiers = [], aggro = -150, width = 52
   const y = brackets.length ? Math.max(40 + top + head, bracketOff + 16) : 40 + head;
   // the rungs' rows, assigned right to left: a rung stands one row deeper than the deepest rung that
   // stands inside its own word's run, so no leader ever drops through a neighbour's word
-  // 12px caps at font-stretch 112% and .12em tracking run ~10 user units a glyph (8.9 under-read it,
-  // so RECOVERY WORK ran into NEUTRAL BOARD's leader at 1920)
-  const glyph = compact ? 8.2 : 10;
+  // a rung word is the contract's own name as the ladder below prints it ("Recovery Work"), 13px label
+  // face at normal width: ~7.4 user units a glyph (the old 12px caps at 112% and .12em ran ~10)
+  const glyph = compact ? 6.8 : 7.4;
   const placed = rungs.slice().sort((a, b) => a.minRep - b.minRep).map((rung) => {
-    const name = String(rung.name).toUpperCase();
+    const name = String(rung.name);
     const words = name.split(' ');
     const lines = words.length > 1 ? [words[0], words.slice(1).join(' ')] : [name];
     return { rung, name, lines, x: xAt(posOf(rung.minRep)), w: Math.max(...lines.map((l) => l.length)) * glyph, row: 0 };
@@ -663,7 +669,7 @@ export function standingScaleSvg({ rep = 0, tiers = [], aggro = -150, width = 52
   // a scale too narrow to hang the rung words on two rows would staircase them down the column; it
   // draws the rungs as ticks instead (as a short screen does) and the caller's sentence names the next
   if (rungWords && rowsUsed > 2) rungWords = false;
-  if (rungs.length && rungWords) h = y + rungTop + (rowsUsed - 1) * pitch + 11 + 10 + (rungs.some((r) => Array.isArray(r.detail) && r.detail.length) ? 26 : 0);
+  if (rungs.length && rungWords) h = y + rungTop + (rowsUsed - 1) * pitch + rungLead + 10 +(rungs.some((r) => Array.isArray(r.detail) && r.detail.length) ? 26 : 0);
   else if (rungs.length) h = y + 34 + 10;
   else h = y + 34;
   let out = `<svg class="orr-svg${compact ? ' is-compact' : ''}" viewBox="0 0 ${w} ${h}" aria-hidden="true" focusable="false">`;
@@ -737,9 +743,9 @@ export function standingScaleSvg({ rep = 0, tiers = [], aggro = -150, width = 52
       const rowY = y + rungTop + row * pitch;
       // the leader: down from the rule, a 45-degree elbow of 12px, the word after it
       out += `<path class="orr-core orr-standing__rung-leader" d="M ${f(x)} ${y + 29} L ${f(x)} ${rowY - 15} L ${f(x + 12)} ${rowY - 3}" stroke-width="1.5"/>`;
-      out += `<text class="orr-standing__rung ${state}${Array.isArray(rung.detail) && rung.detail.length ? ' is-next' : ''}" x="${f(x + 15)}" y="${rowY}" text-anchor="start">${lines.map((l, li) => `<tspan x="${f(x + 15)}" dy="${li ? 11 : 0}">${l}</tspan>`).join('')}</text>`;
+      out += `<text class="orr-standing__rung ${state}${Array.isArray(rung.detail) && rung.detail.length ? ' is-next' : ''}" x="${f(x + 15)}" y="${rowY}" text-anchor="start">${lines.map((l, li) => `<tspan x="${f(x + 15)}" dy="${li ? rungLead : 0}">${l}</tspan>`).join('')}</text>`;
       if (Array.isArray(rung.detail) && rung.detail.length) {
-        out += `<text class="orr-standing__rung-detail" x="${f(x + 15)}" y="${rowY + lines.length * 11 + 4}" text-anchor="start">${rung.detail.map((l, li) => `<tspan x="${f(x + 15)}" dy="${li ? 11 : 0}">${String(l)}</tspan>`).join('')}</text>`;
+        out += `<text class="orr-standing__rung-detail" x="${f(x + 15)}" y="${rowY + lines.length * rungLead + 4}" text-anchor="start">${rung.detail.map((l, li) => `<tspan x="${f(x + 15)}" dy="${li ? 11 : 0}">${String(l)}</tspan>`).join('')}</text>`;
       }
     });
   } else {
