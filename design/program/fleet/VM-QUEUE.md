@@ -16,7 +16,11 @@ The two Devin cloud VMs (real GPU, they may boot the game) take work from this f
    so in its PR title; the lead re-records the replays in its own commit after merging. Never re-record yourself.
 5. When your list is empty: re-fetch, re-read. If still empty, take the highest open row marked `vm` in
    `design/program/codex/PRIORITIES.md` that touches no file the other lane's current row touches.
-6. Never write the word "demo" in any file, PR or commit. Never force-push master. Old plan text asking for
+6. **Never spin** (AGENTS.md "Iterate fast; never spin"). A row ends at its budget with a PR or a closed branch
+   and two lines on why. At most 3 boots per row unless the row says otherwise. Feel rows (the throw, a round, a
+   boss, the camera) build the design change the row states and show one short clip; never run success-rate
+   campaigns, bot scoring or tuning loops. Engine rows measure once before and once after.
+7. Never write the word "demo" in any file, PR or commit. Never force-push master. Old plan text asking for
    strips, three-run medians, ledgers or "FAIL until measured" is void: measure once before and once after.
 
 ## Lane 1 — loading, restart, the route's flow (`devin-8facb2b4…`)
