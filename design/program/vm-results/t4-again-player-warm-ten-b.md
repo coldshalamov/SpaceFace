@@ -15,3 +15,7 @@ Command: `node scripts/run-vm-lane.mjs --job=cx-024-again-soak --backend=d3d11 -
 ## Evidence
 
 Raw report, smoke trace, summary, and all first-controlled frames: `design/program/vm-results/artifacts/t4-again-player-warm-ten-b/`.
+
+## Follow-up pad trace
+
+A separate one-cycle pad trace (`t4-again-player-warm-pad-a`) reached submitted thrust in 12,583 ms with zero console/page/request errors. Both slurry-tank pads still decline strict reuse on `proof-leaf-mismatch` (`LOD0_Mechanical`, texture versions such as `...ff:1` becoming `...ff:3`), but their detached preparation, attached draw, and publication completed about 7.12–7.22 s after the pad requests. Render-pipelines still held 10.662 s, so after the player-warm fix the remaining blocker is no longer the pads alone; roughly 3.4–3.5 s of other render-pipeline work follows their publication. Raw evidence: `design/program/vm-results/artifacts/t4-again-player-warm-pad-a/`.
