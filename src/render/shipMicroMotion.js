@@ -358,6 +358,29 @@ export const TUMBLE_READ_ROLL = 0.085;       // rad — precession wobble on a l
 export const TUMBLE_READ_PITCH = 0.055;
 const SUB_TUMBLE_HEAVE_MAX = 0.05;
 
+// A knocked hull tumbling end over end reads as a bowling ball, not a spinning sticker: the body
+// lifts off the flight plane while the solver's tumble runs and settles back as it recovers.
+// Presentation only (hull child position.y) — the simulation stays flat and never reads this.
+export const TUMBLE_LOFT_MAX_WU = 9;          // ceiling for the hull-local lift
+export const TUMBLE_LOFT_RADII = 0.6;         // lift at full spin, in hull radii
+const TUMBLE_LOFT_RISE_RATE = 8;              // 1/s — lift follows the throw quickly
+const TUMBLE_LOFT_FALL_RATE = 7;              // 1/s — and lands without a bounce
+const TUMBLE_LOFT_RECOVER_SHARE = 0.35;       // the nozzle-recovery phase is already coming down
+
+/** Target hull-local lift (WU) for the entity's solver tumble state; 0 when it is not tumbling. */
+export function tumbleLoftTarget(entity) {
+  const tumble = entity && entity.presentation && entity.presentation.tumble;
+  if (!tumble) return 0;
+  const tumbling = tumble.mode === 'tumbling';
+  const recovering = tumble.recovering === true || tumble.mode === 'recover';
+  if (!tumbling && !recovering) return 0;
+  const spin = Math.max(Math.abs(Number(tumble.visualSpinRate) || 0), Math.abs(Number(entity.angVel) || 0));
+  const spinNorm = clamp01(spin / 4.5);
+  const radius = Math.max(2, Number(entity.radius) || 8);
+  const share = tumbling ? 1 : TUMBLE_LOFT_RECOVER_SHARE;
+  return Math.min(TUMBLE_LOFT_MAX_WU, radius * TUMBLE_LOFT_RADII * (0.5 + 0.5 * spinNorm) * share);
+}
+
 function numberOr(value, fallback) {
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;
@@ -2431,12 +2454,21 @@ export function createShipMicroMotionTracker() {
       ? Math.sin(shudderPhase) * totalShudder * 0.35
       : 0;
 
+    // Tumble loft: knocked hulls rise off the plane while the solver tumble runs (reduced motion
+    // keeps them flat), then settle back as it clears.
+    const loftTarget = reducedMotion ? 0 : tumbleLoftTarget(entity);
+    const loftCurrent = rec.tumbleLoft || 0;
+    const loftRate = loftTarget > loftCurrent ? TUMBLE_LOFT_RISE_RATE : TUMBLE_LOFT_FALL_RATE;
+    rec.tumbleLoft = reducedMotion ? 0
+      : Math.abs(loftTarget - loftCurrent) < 1e-4 ? loftTarget
+        : loftCurrent + (loftTarget - loftCurrent) * (1 - Math.exp(-loftRate * dt));
+
     // Apply composite displacements to hull.position (local space: +X forward, +Y up, +Z lateral)
     const surgeSquatX = rec.accelSurge * 0.8;
     if (!reducedMotion) {
       hull.position.x = rec.recoilX + rec.flinchX + boostJitterX + surgeSquatX + jumpShudderX + rcsKickFwd
         + yieldShiftX + haulShiftX;
-      hull.position.y = idleBreathHeave + boostJitterY + rec.subTumbleHeave;
+      hull.position.y = idleBreathHeave + boostJitterY + rec.subTumbleHeave + rec.tumbleLoft;
       hull.position.z = rec.flinchZ + shudderOffset + jumpShudderZ + rcsKickLat
         + yieldShiftZ + haulShiftZ;
     } else {
