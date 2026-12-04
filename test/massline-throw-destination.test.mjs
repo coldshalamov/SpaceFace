@@ -385,7 +385,7 @@ test('a touch flick aims the held body and releases through the attachment owner
   const runtime = stepThrowSystem(system, state, false);
   assert.deepEqual(runtime.releaseTarget.pos, { x: 240, z: 140 });
   assert.equal(runtime.releaseTarget.source, 'touch-flick');
-  assert.deepEqual(cuts, [['the-line', PLAYER_ID, 'tether_cut']]);
+  assert.deepEqual(cuts, [['the-line', PLAYER_ID, 'tether_cut', null]]);
   assert.deepEqual(runtime.lastThrow.impulses, [], 'release does not inject motion');
   assert.equal(receipts.filter(([event]) => event === 'massline:throw').length, 1);
   delete state.input.actions.touchThrow;

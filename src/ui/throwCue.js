@@ -13,9 +13,5 @@ export function releaseWindowOpen(state, targetId) {
   const throwState = state?.massline2?.throw;
   if (!throwState || (targetId !== undefined && throwState.aimTargetId !== targetId)) return false;
   const sol = throwState.solution;
-  // THROW-02: the held window mirror is authoritative while it lasts — masslineThrow keeps it lit
-  // for at least RELEASE_WINDOW_MIN_S after the solver's own tick so the cue is readable. Mirrors
-  // that predate the hold (no windowOpen field) fall back to the solver's on-solution tick.
-  return !!(sol && (sol.windowOpen === true
-    || (sol.valid && sol.onSolution && !sol.decisionStale && !sol.degraded)));
+  return !!(sol?.valid && sol.onSolution && !sol.decisionStale && !sol.degraded && sol.windowOpen !== false);
 }

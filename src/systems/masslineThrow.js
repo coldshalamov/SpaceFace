@@ -73,13 +73,10 @@ const FLICK_AIM_RANGE = 240;
 // corridor anywhere can bend the claimed contact, so the preview must not call it irrelevant.
 const THROW_FIELD_CORRIDOR_HORIZON_S = 6;
 
-// THROW-02 — a fast Swarm swing crosses the release band inside one tick: BOT-01 saw 22
-// `massline:releaseWindow` open events each die the same tick, so the lit RMB · THROW cue could
-// never be seen. Once the band opens, the reported window holds for at least this much sim time…
+// THROW-02 — after a fast crossing, this hold keeps the sound from retriggering
+// and lets a late tap cut immediately along the current tangent.
 const RELEASE_WINDOW_MIN_S = 0.20;
-// …and stays open until the swing has left the band by a clear margin — whichever is later. The
-// margin is measured in wu past contact (solution.missDistance), the readability hysteresis that
-// keeps a swing riding the band edge from flickering the cue.
+// Keep that hold while the swing rides the edge of the release band.
 const RELEASE_WINDOW_EXIT_MARGIN_WU = 12;
 
 const AIMABLE_TYPES = new Set(['ship', 'drone', 'asteroid', 'station', 'wreck', 'payload']);
@@ -369,28 +366,26 @@ export const masslineThrow = {
     solution.window = window;
     solution.timeToSolution = solution.onSolution ? 0 : window.enterS;
     const onNow = !!(solution.valid && solution.onSolution && !solution.decisionStale && !solution.degraded);
-    // THROW-02 — the reported window outlives a sub-tick band crossing. It opens on the solver's
-    // own on-solution tick, then holds: never shorter than RELEASE_WINDOW_MIN_S of sim time, and
-    // never closed before the swing has left the band by RELEASE_WINDOW_EXIT_MARGIN_WU. The tap
-    // path below reads this held window so a click inside the lit cue earns the window's grade;
-    // 'arm' and the buffered queue still answer the solver's own tick.
+    // Keep the late-tap cut and sound hold, but publish only the current intercept
+    // as ready. The hold cannot award an assisted release.
     const inBand = !!(solution.valid && !solution.decisionStale && !solution.degraded)
       && (!!solution.onSolution
         || finite(solution.missDistance, Infinity) <= RELEASE_WINDOW_EXIT_MARGIN_WU);
     const simNow = finite(state.simTime, state.tick / 60);
-    if (onNow && this._windowOpenedAtS == null) this._windowOpenedAtS = simNow;
-    const windowOpen = !slowRaidImpact && this._windowOpenedAtS != null
+    const startWindowHold = onNow && this._windowOpenedAtS == null;
+    if (startWindowHold) this._windowOpenedAtS = simNow;
+    const heldWindowOpen = !slowRaidImpact && this._windowOpenedAtS != null
       && (simNow - this._windowOpenedAtS < releaseWindowHoldMinS(state) || inBand);
-    if (!windowOpen) this._windowOpenedAtS = null;
-    solution.windowOpen = windowOpen;
+    if (!heldWindowOpen) this._windowOpenedAtS = null;
+    solution.windowOpen = onNow;
     runtime.solution = mirrorSolution(runtime.solution, solution);
-    if (windowOpen !== this._windowWasOpen) {
-      if (windowOpen) this.bus.emit('audio:cue', { id: 'massline.solutionLock' });
+    if (onNow !== this._windowWasOpen) {
+      if (startWindowHold) this.bus.emit('audio:cue', { id: 'massline.solutionLock' });
       this.bus.emit('massline:releaseWindow', { sourceId: player.id, payloadId: payload.id,
-        targetId: runtime.aimTargetId, open: windowOpen, tick: state.tick,
+        targetId: runtime.aimTargetId, open: onNow, tick: state.tick,
         clearance: solution.clearance, relativeSpeed: solution.relativeSpeed });
     }
-    this._windowWasOpen = windowOpen;
+    this._windowWasOpen = onNow;
     if (mode === 'arm') {
       if (armed && this._armAuthorized && onNow && solution.payloadSpeed >= THROW_MIN_PAYLOAD_SPEED) {
         this._executeThrow(state, player, payload, aim, solution, 'arm');
@@ -403,15 +398,15 @@ export const masslineThrow = {
     }
     if (this._pendingSnap) {
       if (onNow || state.tick >= this._pendingSnap.deadlineTick) {
-        this._executeThrow(state, player, payload, aim, solution, windowOpen ? 'snap' : 'snap-manual');
+        this._executeThrow(state, player, payload, aim, solution, onNow ? 'snap' : 'snap-manual');
       }
       return;
     }
     if (!pressed) return;
-    // A tap while the lit cue shows earns the window's 'snap' grade — including the held tail the
-    // solver itself has already left (THROW-02); the prediction receipt still reports that tick's
-    // honest geometry. Outside the window the throw fires as snap-manual exactly as before.
-    if (windowOpen) { this._executeThrow(state, player, payload, aim, solution, 'snap'); return; }
+    if (heldWindowOpen) {
+      this._executeThrow(state, player, payload, aim, solution, onNow ? 'snap' : 'snap-manual');
+      return;
+    }
     // THROW-01's 350 ms input buffer already outruns the 90 ms base window, so the difficulty pair
     // rides as a delta on top of the shipped buffer: Standard stays at 350 ms, Easy gets 400 ms.
     const bufferMs = SNAP_BUFFER_MS + Math.max(0, throwWindows.snapWindowMs - SNAP_WINDOW_MS);
@@ -914,9 +909,8 @@ export function releaseAssistMode(state) {
 }
 
 /**
- * OVH-01c2 rigger_sweet_spot — the lit release window's minimum hold (THROW-02's readability
- * floor). The pilot who holds the node keeps the window open twice as long, so the perfect
- * release is twice as easy to catch; the speed burst itself lands in _executeThrow.
+ * OVH-01c2 rigger_sweet_spot — hold the sound and immediate late-tap
+ * cut for longer. The speed burst itself requires a snap in _executeThrow.
  */
 export function releaseWindowHoldMinS(state) {
   return RELEASE_WINDOW_MIN_S * (pilotHas(state, 'rigger_sweet_spot') ? 2 : 1);

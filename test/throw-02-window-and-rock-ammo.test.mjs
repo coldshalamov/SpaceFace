@@ -1,8 +1,6 @@
 // THROW-02 — two proofs on the real masslineThrow + real input:
-// 1. A fast swing that crosses the release band inside one tick still reports a release window of
-//    at least 0.20 s of sim time — the lit F · THROW cue must be seeable (BOT-01: every
-//    open:true died the same tick in Swarm). A tap inside the held tail earns the window's 'snap'
-//    grade; a tap outside still throws as snap-manual (buffering unchanged).
+// 1. A fast swing lights the F · THROW cue only while its current tangent can hit.
+//    A late tap still throws along the tangent without receiving the snap grade.
 // 2. Every loose free-floating rock the Swarm arena spawns (swarmArenaDebris asteroids and the
 //    wreck-material ballast bodies) arms the throw; an Adventure field asteroid still cuts.
 //    The arena's own spawn stamps the flag — proven through run:wavePlanned, not a fixture.
@@ -14,6 +12,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { input, domPointerMoveEvent, flightKeyDownDescriptor, isThrowArmPayload } from '../src/systems/input.js';
 import { masslineThrow } from '../src/systems/masslineThrow.js';
+import { solveCadenceRelease } from '../src/combat/masslineReleaseGeometry.js';
 import { releaseWindowOpen } from '../src/ui/throwCue.js';
 import { entityOverLineClass } from '../src/data/lineProgression.js';
 import { runSession } from '../src/systems/runSession.js';
@@ -26,7 +25,6 @@ const DT = 1 / 60;
 const POINTER = { clientX: 40, clientY: 40 };
 const lineDown = (host) => host.ingestLaneDomEvent(flightKeyDownDescriptor(host.state, { code: 'KeyF' }));
 const lineUp = (host) => host.ingestLaneDomEvent({ type: 'keyup', code: 'KeyF', pressed: false });
-const WINDOW_MIN_S = 0.20;
 
 function world({ payloadType = 'hostile', payloadData = null, swingOmega = 3.0 } = {}) {
   const state = createGameState(47);
@@ -55,7 +53,7 @@ function world({ payloadType = 'hostile', payloadData = null, swingOmega = 3.0 }
   bus.on('massline:throw', (p) => events.throw.push(p));
   bus.on('massline:selfSling', (p) => events.selfSling.push(p));
   bus.on('tether:cut', (p) => events.cut.push(p));
-  bus.on('massline:releaseWindow', (p) => events.releaseWindow.push({ ...p, simTime: state.simTime }));
+  bus.on('massline:releaseWindow', (p) => events.releaseWindow.push(p));
   const attachments = {
     cut() { state.player.tether.active = false; state.player.tether.targetId = null; return { ok: true }; },
   };
@@ -140,67 +138,70 @@ test('the Raider lesson lights its throw cue only for impact speed that can comp
   }
 }));
 
-test('a one-tick band crossing still reports a release window of at least 0.20 s of sim time', () => withFlags(() => {
+test('a one-tick band crossing only lights the throw cue while the payload can hit', () => withFlags(() => {
   // omega 6 rad/s puts the contact band under ~1.5 ticks wide — the Swarm sub-frame case.
   const w = world({ swingOmega: 6.0 });
   w.latch();
-  const litTicks = [];
-  for (let i = 0; i < 260 && w.events.throw.length === 0; i++) {
+  let litTicks = 0;
+  for (let i = 0; i < 260; i++) {
     w.tick(1);
-    const sol = w.state.massline2 && w.state.massline2.throw && w.state.massline2.throw.solution;
-    if (releaseWindowOpen(w.state)) litTicks.push(!!(sol && sol.onSolution));
+    const sol = w.state.massline2.throw.solution;
+    const canHit = !!(sol?.valid && sol.onSolution && !sol.decisionStale && !sol.degraded);
+    assert.equal(releaseWindowOpen(w.state, 3), canHit, `cue at tick ${w.state.tick}`);
+    if (canHit) litTicks += 1;
   }
   const pairs = windowPairs(w.events);
   assert.ok(pairs.length >= 2, `expected several band crossings over ~4 s of swing, saw ${JSON.stringify(w.events.releaseWindow)}`);
-  for (const { open, close } of pairs) {
-    const heldS = close.simTime - open.simTime;
-    assert.ok(heldS >= WINDOW_MIN_S - 1e-9,
-      `window opened at sim ${open.simTime} closed at ${close.simTime} (${heldS.toFixed(3)} s < 0.20 s)`);
-    assert.ok(heldS <= 1.5, `a window held ${heldS.toFixed(2)} s — the hold must end, not stick`);
-  }
-  // The lit cue itself — the thing the player actually sees — reads open for the whole held span,
-  // including ticks after the solver's own on-solution tick has passed (that is the hold working).
-  assert.ok(litTicks.length > 0, 'the cue never lit over a full swing');
-  assert.ok(litTicks.some((onSolution) => onSolution === false),
-    'the cue stayed lit past the solver band — the hold never engaged');
+  assert.ok(pairs.some(({ open, close }) => close.tick - open.tick === 1), 'the fixture crosses the band in one tick');
+  assert.ok(litTicks >= pairs.length);
 }));
 
-test('a tap inside the held window tail earns snap; a tap outside still throws snap-manual', () => withFlags(() => {
-  // Held tail: windowOpen stays lit after onSolution goes false — tap there -> 'snap'.
+test('an Easy tap just after the intercept closes immediately cuts along the actual tangent', () => withFlags(() => {
   const w = world({ swingOmega: 6.0 });
+  w.state.settings.gameplay.difficulty = 'casual';
   w.latch();
-  let tappedInTail = false;
-  for (let i = 0; i < 400 && w.events.throw.length === 0; i++) {
+  let sawIntercept = false;
+  let tappedAfterIntercept = false;
+  for (let i = 0; i < 400 && !tappedAfterIntercept; i++) {
     w.tick(1);
-    const sol = w.state.massline2?.throw?.solution;
-    if (sol && sol.windowOpen === true && sol.onSolution === false) {
-      lineDown(w.host); w.tick(1); lineUp(w.host);
-      tappedInTail = true;
+    const sol = w.state.massline2.throw.solution;
+    if (sol?.onSolution) sawIntercept = true;
+    if (sawIntercept && sol?.onSolution === false) {
+      lineDown(w.host); w.tick(2); lineUp(w.host); w.tick(1);
+      tappedAfterIntercept = true;
     }
   }
-  assert.ok(tappedInTail, 'no held-but-off-band tick arrived to tap on');
+  assert.ok(tappedAfterIntercept, 'no crossing ended during the swing');
   assert.equal(w.events.throw.length, 1);
-  assert.equal(w.events.throw[0].mode, 'snap', 'a tap inside the lit window tail earns the window grade');
-  assert.equal(w.events.throw[0].payloadId, w.payload.id);
-  // The prediction receipt still reports the honest geometry at the release tick — the held grade
-  // does not launder a late tap into a fake on-solution claim.
-  assert.ok(w.events.throw[0].prediction, 'the throw keeps its prediction receipt');
+  const release = w.events.throw[0];
+  assert.equal(release.tick, w.state.tick, 'the cut still happens on key-up');
+  assert.equal(release.mode, 'snap-manual');
+  assert.equal(release.windowOpen, false);
+  assert.equal(release.prediction.onSolution, false);
+  assert.equal(release.payloadId, w.payload.id);
+  assert.equal(release.aimTargetId, 3);
+  assert.equal(release.exitAngle, Math.atan2(w.payload.vel.z, w.payload.vel.x));
+  const shot = solveCadenceRelease(w.payload, w.state.entities.get(3));
+  assert.equal(shot.hit, false);
+  assert.ok(shot.missDistance > 200, 'the held cue used to grant snap to this wide miss');
+}));
 
-  // Outside the window and outside the 350 ms buffer: the same tap is snap-manual, unchanged.
+test('a tap outside the release buffer still cuts immediately', () => withFlags(() => {
   const off = world({ swingOmega: 6.0 });
   off.latch();
   let tappedOutside = false;
-  for (let i = 0; i < 400 && off.events.throw.length === 0; i++) {
+  for (let i = 0; i < 400 && !tappedOutside; i++) {
     off.tick(1);
     const sol = off.state.massline2?.throw?.solution;
     const enterS = sol && sol.window && sol.window.enterS;
     if (sol && sol.windowOpen !== true && (enterS == null || enterS > 0.35)) {
-      lineDown(off.host); off.tick(1); lineUp(off.host);
+      lineDown(off.host); off.tick(1); lineUp(off.host); off.tick(1);
       tappedOutside = true;
     }
   }
   assert.ok(tappedOutside, 'no clearly out-of-window tick arrived to tap on');
   assert.equal(off.events.throw.length, 1);
+  assert.equal(off.events.throw[0].tick, off.state.tick, 'the cut happens on key-up');
   assert.equal(off.events.throw[0].mode, 'snap-manual', 'a tap outside the window still throws, unassisted');
 }));
 
