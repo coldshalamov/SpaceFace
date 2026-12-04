@@ -1911,6 +1911,9 @@ async function mountMobileDeck(shot) {
  *  still. Runs the real createHud + createAlerts, ticks one frame, and proves the alert/annunc
  *  lane by raising one persistent status and one warn floor through the same events the sim uses. */
 async function mountFlightHud(opts = {}) {
+  // A held GUNS BLOCKED from the previous shot must not leak into this one.
+  try { window.__benchDenialWatch?.disconnect(); } catch { /* none held */ }
+  window.__benchDenialWatch = null;
   const hudRoot = document.getElementById('hud');
   const [{ createHud }, { createAlerts }, { createMarketNews }] = await Promise.all([
     import('../src/ui/hud.js'),
@@ -2539,9 +2542,20 @@ async function mountFlightHud(opts = {}) {
     // intercept) needs native physics bodies a still does not have, so this writes the same two
     // attributes the HUD writes when gunLineDenial answers (tested in test/gun-line-denial.test.mjs).
     const pip = hudRoot.querySelector('.sf-leadpip');
-    if (pip) pip.setAttribute('data-denial', 'blocked');
     const tagText = hudRoot.querySelector('.sf-aimtag__text');
-    if (tagText) tagText.textContent = 'GUNS BLOCKED';
+    // The HUD keeps ticking and writes its own (unblocked) answer back every frame, which erased a
+    // one-time write before the photograph. Hold the denial: re-apply it whenever the HUD rewrites.
+    const hold = () => {
+      if (pip && pip.getAttribute('data-denial') !== 'blocked') pip.setAttribute('data-denial', 'blocked');
+      if (tagText && tagText.textContent !== 'GUNS BLOCKED') tagText.textContent = 'GUNS BLOCKED';
+    };
+    hold();
+    if (typeof MutationObserver === 'function') {
+      const watch = new MutationObserver(hold);
+      window.__benchDenialWatch = watch;
+      if (pip) watch.observe(pip, { attributes: true, attributeFilter: ['data-denial'] });
+      if (tagText) watch.observe(tagText, { childList: true, characterData: true, subtree: true });
+    }
   }
     // A single frame renders the "now"; the instruments' reactive writes (lamina fill, bar
     // segments, gauge fraction) settle on the driven frames the live route runs. A bench still
