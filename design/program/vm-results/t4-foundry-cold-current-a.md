@@ -76,7 +76,7 @@ The supplemental scene query confirms `Kiln's tally board` is visible with local
 
 ## Caveats
 
-- This was one matched cold sample, not a distribution.
+- The cold timing is one sample from the current build.
 - No baseline source overlay was used; the measurement is clean current master `dd80bea09248e4a811d2786e76fe6b0c470ea333`.
 - `live.pendingPipelines` still reports a timeout with 15 remaining pipelines, but it is explicitly overlapped and did not prevent the passed first picture or control receipt.
 - Depth preparation did not run because active settings disable shadow depth; no depth cost is claimed.

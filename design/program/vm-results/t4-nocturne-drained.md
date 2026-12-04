@@ -14,9 +14,9 @@ The integrated drained GPU witness is now valid: all four arms completed every i
 
 GPU result: inconclusive to slightly favorable, not a clean win. Candidate `graphScene` was worse in pair 1 (13.583 vs 11.591 ms average) and better in pair 2 (8.835 vs 11.524 ms average). Sample-weighted across both pairs the means are close (candidate about 11.209 ms, baseline about 11.557 ms), but arm-order/noise is larger than the shader effect. Do not claim a production color-pass win from this pair set.
 
-Cadence/age result: no candidate win. Pair order and long stalls dominate; candidate does not improve world pace, active submission gaps, or packet age.
+Cadence and packet age varied between pairs. Long stalls dominate, and the candidate showed no repeatable improvement.
 
-Deterministic/art parity is exact: both pairs matched, 294 common observed art revisions, zero only-baseline/only-candidate entries, zero changes, and same observed revisions.
+Both pairs matched all 294 observed art revisions. Neither arm added, dropped, or changed an observed revision.
 
 ## Zero-drop GPU timer validity
 
