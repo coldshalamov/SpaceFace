@@ -3,8 +3,7 @@
 
 import * as THREE from 'three';
 import { BOLUS_SECTOR_ID } from '../data/theBolus.js';
-import { noteShadowCensusLightMutation } from './shadowDepthAdmission.js';
-import { nocturneForScene } from './nocturne/bridge.js';
+import { createSceneLight } from './nocturne/bridge.js';
 
 const DIM = Object.freeze({ ambient: 0.35, key: 0.28, rim: 0.45, fill: 0.4 });
 const scratch = { x: 0, z: 0 };
@@ -21,6 +20,8 @@ export function syncMarrowCone(renderer) {
       rig.lights.key.intensity = base.key * DIM.key;
       rig.lights.rim.intensity = base.rim * DIM.rim;
       rig.lights.fill.intensity = base.fill * DIM.fill;
+      // Rim and fill are colour records folded into the one hemisphere light.
+      rig.fold?.();
     }
   }
   if (renderer.spaceBg && renderer.spaceBg.group) {
@@ -30,7 +31,7 @@ export function syncMarrowCone(renderer) {
   const spot = ensureSpot(renderer);
   // The spot stays mounted and visible; gating on intensity keeps the rendered-light census
   // constant across the sector boundary — a .visible flip relinks every material program.
-  spot.intensity = inside ? (spot._nocturneSource ? 14 * Math.pow(48, 0.8) : 14) : 0;
+  spot.intensity = inside ? 14 * Math.pow(48, 0.8) : 0;
   if (!inside) return;
   const player = renderer.state.playerId != null && renderer.state.entities
     ? renderer.state.entities.get(renderer.state.playerId)
@@ -49,37 +50,18 @@ export function syncMarrowCone(renderer) {
 }
 
 function ensureSpot(renderer) {
-  if (renderer._marrowSpot?._nocturneSource?.registered
-    || renderer._marrowSpot?.parent === renderer.scene) return renderer._marrowSpot;
+  if (renderer._marrowSpot?._nocturneSource?.registered) return renderer._marrowSpot;
   disposeMarrowCone(renderer);
-  const nocturne = nocturneForScene(renderer.scene);
-  const spot = nocturne
-    ? nocturne.createLight('bolus:marrow-searchlight', 'spot', { color: 0xffc2a8,
-      range: 340, angle: (18 * Math.PI) / 180, penumbra: 0.45, decay: 2,
-      priority: 4, critical: true, shadow: true })
-    : new THREE.SpotLight(0xffc2a8, 0, 340, (18 * Math.PI) / 180, 0.45, 1.2);
-  if (!nocturne) {
-    spot.castShadow = false;
-    renderer.scene.add(spot);
-    renderer.scene.add(spot.target);
-    noteShadowCensusLightMutation();
-  }
+  const spot = createSceneLight(renderer.scene, 'bolus:marrow-searchlight', 'spot', { color: 0xffc2a8,
+    range: 340, angle: (18 * Math.PI) / 180, penumbra: 0.45, decay: 2,
+    priority: 4, critical: true, shadow: true });
   renderer._marrowSpot = spot;
   return spot;
 }
 
-export function disposeMarrowCone(renderer, { disposeGpu = true } = {}) {
+export function disposeMarrowCone(renderer) {
   const spot = renderer?._marrowSpot;
   if (!spot) return;
-  if (spot._nocturneSource) {
-    spot.dispose();
-    renderer._marrowSpot = null;
-    return;
-  }
-  const wasMounted = spot.parent != null;
-  spot.removeFromParent();
-  spot.target.removeFromParent();
-  if (wasMounted) noteShadowCensusLightMutation();
-  if (disposeGpu) spot.dispose();
+  spot.dispose();
   renderer._marrowSpot = null;
 }

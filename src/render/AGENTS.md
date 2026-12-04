@@ -27,6 +27,19 @@ release manifest, and the appropriate `partsLibrary.js` map. Failure modes:
   ray ahead of solids (renderer `cameraRoofAt` answers any column). Never inside a solid is the
   invariant; tune `GLIDE_TUNING`, witness with `scripts/probe-camera-clearance.mjs`.
 - `bloom.js` — selective; tune from representative captures, not a universal cap.
+- `floorMarks.js` — the one owner of what lies on an arena deck: laid outline shadows (one instanced
+  draw per body kind, each kind's footprint baked between frames; a kind's shadows fade in over
+  0.15 s on the run clock once baked) and the 512-mark ring (one draw: scorch, scrape, dent, glow
+  trail, slag splash, press print, each from a sim event). `HullScorchPool` in
+  `weapons/contactMarks.js` is for scars attached to hulls. Deck light arrives through
+  `sampleLightDirectionField` (stored field, then the hall's fires and lamps, then the key light).
+  The deck is lit in linear light and tone-mapped after this pass: a mark colour is a linear-light
+  value from `FLOOR_MARK_COLORS`, named by what it should be on screen. A display value written
+  raw as a literal shows as rust, brighter than the deck. A body that dies while Burning leaves
+  slag; the sim's kill event for that says only `cause: 'wasted'`, and the hearth itself kills
+  nothing (CX-181). Proofs: `test/floor-marks.test.mjs`,
+  `test/foundry-stored-light-direction.test.mjs`, `test/floor-marks-room-kills.test.mjs` (boots
+  the real sim, so it is slow). The capture waits for the stored light field before it shoots.
 - `vfx.update` runs between `prepareFrame` and `drawPreparedFrame` (`renderUpdatePhase.js`). A header
   that says the pool runs after draw is wrong.
 - `snapshotEntity` hashes `entity.data`. A cosmetic latch on an entity is a sim write. Presentation

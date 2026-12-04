@@ -216,7 +216,7 @@ export function spawnPayloadEntity(state, spec = {}, helpers = null) {
   }
 
   const nextId = allocateEntityId(state);
-  const payloadEntity = makeEntity({ id: nextId, ...payloadSpec });
+  const payloadEntity = makeEntity({ id: nextId, ...payloadSpec }, state.transforms);
 
   if (state.entities && typeof state.entities.set === 'function') {
     state.entities.set(payloadEntity.id, payloadEntity);

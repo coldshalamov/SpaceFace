@@ -55,12 +55,17 @@ function inspect(state, target) {
   return html;
 }
 
-function acquisitionCaption(state, target) {
+function acquisitionCaption(state, target, selectedExtra = { occupantGeneration: target.occupantGeneration }) {
   const doc = fakeDom();
   const dom = Object.fromEntries(['previewEl', 'previewMark', 'previewSourceMark', 'previewSvg']
     .map(key => [key, doc._make('div')]));
   // Presentation-only receipt staging, not an assertion about acquisition range.
-  state.masslineAcquisition = { id: 'reader-fixture', selected: { targetId: target.id, status: 'ready' } };
+  // Rule (655c37f331a5): acquisition previews require matching occupantGeneration so a stale
+  // receipt never labels a recycled entity slot (matching tetherGameplay's real emitted shape).
+  state.masslineAcquisition = {
+    id: 'reader-fixture',
+    selected: { targetId: target.id, status: 'ready', ...selectedExtra },
+  };
   const player = state.entities.get(state.playerId);
   masslineHud._updateAcquisitionPreview(dom, state, player,
     () => ({ x: 500, y: 350, onScreen: true }));
@@ -120,6 +125,16 @@ test('default worker original working load reaches the real chart, target, Line 
     assert.match(inspect(state, contact), /tap RMB to latch.*tap RMB again to cut/);
     assert.doesNotMatch(inspect(state, contact), /Bind the Line control in Settings/);
     state.settings.controls.bindings.tether = ['KeyJ'];
+    assert.equal(
+      acquisitionCaption(state, load, {}),
+      '',
+      'a receipt without the target occupantGeneration cannot display an acquisition preview',
+    );
+    assert.equal(
+      acquisitionCaption(state, load, { occupantGeneration: load.occupantGeneration + 1 }),
+      '',
+      'a receipt for another occupantGeneration cannot display an acquisition preview',
+    );
     assert.match(acquisitionCaption(state, load), /^LOOSE ORE TUB · MASS 24 · /);
     const savedMass = load.mass, savedBody = load.physicsBody;
     delete load.mass; delete load.physicsBody;
@@ -129,7 +144,12 @@ test('default worker original working load reaches the real chart, target, Line 
     load.mass = savedMass; load.physicsBody = savedBody;
 
     const poi = buildSystemModel(state, SID).points.find(p => p.id === VX_FREE_DRIVE_POI.id);
-    assert.match(poi.chartNote, /outer entry buoy.*solid Mouth gantry.*load on the Line/);
+    // Copy updated in 9a472924a69c: the entry landmark is "the solid Mouth" (matching entry guidance).
+    assert.match(
+      poi.chartNote,
+      /outer entry buoy.*solid Mouth.*load on the Line/,
+      'chartNote names the outer entry buoy, the solid Mouth, and bringing a load on the Line',
+    );
     const entryAction = resolveGalaxyMapPrimaryAction(state, poi);
     entryAction.coursePayload.autopilot = false;
     assert.equal(emitGalaxyMapPrimaryAction(bus, entryAction), true);

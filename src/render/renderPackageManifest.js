@@ -794,12 +794,12 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.cargo-pod-standard",
-    "expectedContentHash": "eb9a418190c489debf049354f75012d740a6ff10644fa4468c6ccb77d4160721",
+    "expectedContentHash": "9eeab2d4f01f32bd7d8750ff7205b4b4a87b0cf34cf00842d063c9d49179a329",
     "key": "cargo-pod-standard",
     "metadataUrl": "assets/ships/release/render-packages/cargo-pod-standard/render-package.json",
     "runtimeAssetId": "place_cargo_pod_standard",
     "slot": "place",
-    "sourceSha256": "eec9672d4f859554665204e18beb4c9365b78aca4c9757ceadb2ea644bc296e7",
+    "sourceSha256": "ce19c4b5c028bcea659f8899e45ecad86a959a201ecad76022ded11a5732a896",
     "sourceUrl": "assets/ships/release/parts/places/place_cargo_pod_standard.glb"
   },
   {
@@ -1034,12 +1034,12 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.container-rack",
-    "expectedContentHash": "2921a94866658613a79013b7b4481fc9dd8fb76213d79f1abe13e4210cb5ab76",
+    "expectedContentHash": "8fbbfd445318811812be8907bfe9c0d594b31e050eadc105320295d24640d6fe",
     "key": "container-rack",
     "metadataUrl": "assets/ships/release/render-packages/container-rack/render-package.json",
     "runtimeAssetId": "place_container_rack",
     "slot": "place",
-    "sourceSha256": "2ac816b5194ae440342cde0067f3857fcfbe17d5dce7d0cce6c45b28034785df",
+    "sourceSha256": "34028a0c6e898dd8a8b81563984bfb1e993360fd5cc8a0c81ecf398766feb77b",
     "sourceUrl": "assets/ships/release/parts/places/place_container_rack.glb"
   },
   {
@@ -1064,12 +1064,12 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.conveyor-truss",
-    "expectedContentHash": "3ffb1b50471c3a9a49ed501158ff1e1c2984784d9c88832eb892a754037079e7",
+    "expectedContentHash": "edbeabb7fc08f678ed024d16b446e3c12bb7d6aa086f990e5e3835515113fa70",
     "key": "conveyor-truss",
     "metadataUrl": "assets/ships/release/render-packages/conveyor-truss/render-package.json",
     "runtimeAssetId": "place_conveyor_truss",
     "slot": "place",
-    "sourceSha256": "96bf86d98dc95c0effeb3f9b70d95f54647b0126b67b4b36abb4f9e7f7705a8c",
+    "sourceSha256": "9271facf57bd9ec4646feef0e01e6620136048b28f9e8f4bdb4732c891c91f07",
     "sourceUrl": "assets/ships/release/parts/places/place_conveyor_truss.glb"
   },
   {
@@ -2028,12 +2028,12 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.maintenance-gantry",
-    "expectedContentHash": "ca2d2cd8c5f6380023512aef2262eadb300e3425e227a59a47ac5c2b3d418772",
+    "expectedContentHash": "3646faaa3ecf7651438146e656bdd31323afaac67048232e45f69a9d8c377375",
     "key": "maintenance-gantry",
     "metadataUrl": "assets/ships/release/render-packages/maintenance-gantry/render-package.json",
     "runtimeAssetId": "place_maintenance_gantry",
     "slot": "place",
-    "sourceSha256": "dd1aa25b94a4f62ccd7d16c282aa490f45ea7213b557c2f3ff4e97235b09d68e",
+    "sourceSha256": "b3faa12587cd21cd7beb4eab8919a80df56f8dd7a638a2605f9f77b8a88836f8",
     "sourceUrl": "assets/ships/release/parts/places/place_maintenance_gantry.glb"
   },
   {

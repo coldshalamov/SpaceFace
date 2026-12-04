@@ -138,8 +138,25 @@ function freezeStaticMatrix(object) {
   return object;
 }
 
+/**
+ * Drop one face group of a BoxGeometry (0 +x, 1 -x, 2 +y, 3 -y, 4 +z, 5 -z). The Foundry's camera
+ * always looks down from above the deck, so the undersides of its non-shadow-casting blocks are never
+ * seen; shadow casters keep every face (the shadow pass draws back faces).
+ */
+function dropBoxFace(geometry, face) {
+  const index = geometry.getIndex();
+  const kept = [];
+  geometry.groups.forEach((group, i) => {
+    if (i === face) return;
+    for (let k = group.start; k < group.start + group.count; k++) kept.push(index.getX(k));
+  });
+  geometry.setIndex(kept);
+  geometry.clearGroups();
+  return geometry;
+}
+
 function buildSimpleBoxGeometry() {
-  const geometry = new THREE.BoxGeometry(1, 1, 1);
+  const geometry = dropBoxFace(new THREE.BoxGeometry(1, 1, 1), 3);
   if (geometry.getAttribute('uv')) geometry.deleteAttribute('uv');
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
@@ -167,6 +184,9 @@ function buildDeckPlateGeometry() {
     pushTri(a[0], h, a[1], d[0], h, d[1], b[0], h, b[1], 0, 1, 0);
   }
   for (let i = 0; i < ring.length; i++) {
+    // The four corner cuts are 4 WU wide and 1.2 WU tall, sub-pixel from above: the plate keeps its
+    // four straight sides (the visible grout seam) and its chamfered top outline.
+    if (i % 2 === 1) continue;
     const a = ring[i], b = ring[(i + 1) % ring.length];
     const ex = b[0] - a[0], ez = b[1] - a[1];
     const len = Math.hypot(ex, ez) || 1;
@@ -183,6 +203,27 @@ function buildDeckPlateGeometry() {
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
   geometry.name = 'sf-foundry-deck-plate';
+  return geometry;
+}
+
+/** Floor paint is 0.3 WU thick (0.75 px from the gameplay camera): one up-facing quad at the box's top. */
+function buildPaintMarkGeometry() {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(
+    [-0.5, 0.5, -0.5, -0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, -0.5], 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
+  geometry.setIndex([0, 1, 2, 0, 2, 3]);
+  geometry.computeBoundingBox();
+  geometry.boundingBox.min.y = -0.5; // keep the unit box's bounds: visibility cells union the full row box
+  geometry.computeBoundingSphere();
+  geometry.name = 'sf-foundry-paint-mark';
+  return geometry;
+}
+
+/** The machinery box: one extra ring of vertices at mid height (the stored light is per vertex), no underside. */
+function buildMachineBoxGeometry() {
+  const geometry = dropBoxFace(new THREE.BoxGeometry(1, 1, 1, 1, 2, 1), 3);
+  geometry.name = 'sf-foundry-machine-box';
   return geometry;
 }
 
@@ -207,11 +248,33 @@ function blocks(root, name, geometry, material, rows, receives = true, casts = f
   return batch;
 }
 
+function deckExtent() {
+  return {
+    minX: -(FOUNDRY_HALL_HALF_X + FLOOR_APRON_X),
+    maxX: FOUNDRY_HALL_HALF_X + FLOOR_APRON_X,
+    minZ: -(FOUNDRY_HALL_HALF_Z + FLOOR_APRON_NORTH),
+    maxZ: FOUNDRY_HALL_HALF_Z + FLOOR_APRON_SOUTH,
+  };
+}
+
+/** Calls `visit(row, col, x, z)` for every steel plate the deck lays, in build order. */
+function forEachDeckPlate(visit) {
+  const { minX, maxX, minZ, maxZ } = deckExtent();
+  const cols = Math.ceil((maxX - minX) / BAY);
+  const rowsN = Math.ceil((maxZ - minZ) / BAY);
+  for (let r = 0; r < rowsN; r++) {
+    const stagger = r % 2 === 0 ? 0 : BAY / 2;
+    for (let c = 0; c < cols; c++) {
+      const x = minX + BAY / 2 + c * BAY + stagger;
+      const z = minZ + BAY / 2 + r * BAY;
+      if (x > maxX + BAY / 2) continue;
+      visit(r, c, x, z);
+    }
+  }
+}
+
 function buildDeck(root, planeMaterial, steel, simpleBox, plateGeometry, storedSurface) {
-  const minX = -(FOUNDRY_HALL_HALF_X + FLOOR_APRON_X);
-  const maxX = FOUNDRY_HALL_HALF_X + FLOOR_APRON_X;
-  const minZ = -(FOUNDRY_HALL_HALF_Z + FLOOR_APRON_NORTH);
-  const maxZ = FOUNDRY_HALL_HALF_Z + FLOOR_APRON_SOUTH;
+  const { minX, maxX, minZ, maxZ } = deckExtent();
   const foundation = new THREE.Mesh(new THREE.PlaneGeometry(maxX - minX, maxZ - minZ), planeMaterial);
   foundation.name = 'Foundry deck foundation';
   foundation.rotation.x = -Math.PI / 2;
@@ -229,23 +292,15 @@ function buildDeck(root, planeMaterial, steel, simpleBox, plateGeometry, storedS
   const finishes = [0x454743, 0x494945, 0x464946, 0x484b48, 0x444644];
   const albedoFinishes = [0x38434c, 0x3d454d, 0x3a424a, 0x3b454f, 0x39434e];
   const tone = new THREE.Color();
-  const cols = Math.ceil((maxX - minX) / BAY);
-  const rowsN = Math.ceil((maxZ - minZ) / BAY);
-  for (let r = 0; r < rowsN; r++) {
-    const stagger = r % 2 === 0 ? 0 : BAY / 2;
-    for (let c = 0; c < cols; c++) {
-      const x = minX + BAY / 2 + c * BAY + stagger;
-      const z = minZ + BAY / 2 + r * BAY;
-      if (x > maxX + BAY / 2) continue;
-      const finish = (Math.abs(r * 19 + c * 13) + c * c) % finishes.length;
-      // The square plate silhouette is unchanged by quarter turns, while its worn
-      // surface no longer repeats in the same orientation on every bay.
-      const yaw = ((r * 17 + c * 29 + r * c * 7) % 4) * Math.PI / 2;
-      tone.setHex(finishes[finish]);
-      plate.push([x, FOUNDRY_DECK_Y - 0.6, z, BAY - 1, 1.2, BAY - 1, tone.getHex(), yaw]);
-      if (storedSurface) storedSurface.albedo.push(albedoFinishes[finish]);
-    }
-  }
+  forEachDeckPlate((r, c, x, z) => {
+    const finish = (Math.abs(r * 19 + c * 13) + c * c) % finishes.length;
+    // The square plate silhouette is unchanged by quarter turns, while its worn
+    // surface no longer repeats in the same orientation on every bay.
+    const yaw = ((r * 17 + c * 29 + r * c * 7) % 4) * Math.PI / 2;
+    tone.setHex(finishes[finish]);
+    plate.push([x, FOUNDRY_DECK_Y - 0.6, z, BAY - 1, 1.2, BAY - 1, tone.getHex(), yaw]);
+    if (storedSurface) storedSurface.albedo.push(albedoFinishes[finish]);
+  });
   const tiles = blocks(root, 'Foundry steel plating', plateGeometry, steel, plate, true, false);
   if (storedSurface) storedSurface.tiles = tiles;
   return foundation;
@@ -267,6 +322,45 @@ export async function createFoundryDeck(scene) {
     root.removeFromParent(); foundation.geometry.dispose(); box.dispose(); plates.dispose();
     floor.dispose(); grout.dispose(); texture.dispose();
   } };
+}
+
+/**
+ * Every static mesh the set builds out of code, as real geometry x instance count, for
+ * scripts/engine/triangle-budget.mjs (and test/foundry-triangle-budget.test.mjs). Mirrors the
+ * mounting below: a mesh added there without a row here is caught by that test's source guard.
+ */
+export function foundryProceduralMeshes() {
+  const plate = buildDeckPlateGeometry();
+  const simple = buildSimpleBoxGeometry();
+  const machine = buildMachineBoxGeometry();
+  const paintMark = buildPaintMarkGeometry();
+  const machined = machinedBoxGeometry();
+  let plates = 0;
+  forEachDeckPlate(() => { plates++; });
+  const { hot, lamps, roof, blocks: levelBlocks, openings, paint: paintRows } = LEVEL_ROWS;
+  const belts = CONVEYORS.length * 3;
+  const doorCount = FOUNDRY_LEVEL_PLAN.doors.length;
+  const rows = [
+    ['Foundry deck foundation', new THREE.PlaneGeometry(1, 1), 1],
+    ['Foundry steel plating', plate, plates],
+    ['Foundry machinery and trusses', machine, levelBlocks.length + openings.length + belts],
+    ['Foundry furnace cores', simple, hot.length],
+    ['Foundry work-lamp lenses', simple, lamps.filter(row => !LIVE_PRESS_LAMP_ROWS.includes(row)).length],
+    ['Foundry gatehouse roof', simple, roof.length],
+    ['Foundry floor paint', paintMark, paintRows.length],
+    ['Foundry bank foundations (capacity)', machined, BANK_CAPACITY * 9],
+    ['Foundry bank marker lenses (capacity)', simple, BANK_CAPACITY * 2],
+    ['Foundry blast door leaves', simple, doorCount * 4],
+    ['Foundry blast door lamps', simple, doorCount * 2],
+    ['Foundry press rams', simple, LIVE_PRESS_LAYOUT.length + 4],
+    ['Foundry press lamps', simple, LIVE_PRESS_LAMP_ROWS.length],
+    ['Foundry live hearth and mouths', simple, FOUNDRY_LEVEL_PLAN.machines
+      .filter(machine => machine.kind !== 'press').reduce((n, machine) => n + (machine.kind === 'hearth' ? 11 : 6), 0)],
+  ];
+  return rows.map(([name, geometry, instances]) => ({
+    name, instances,
+    trianglesEach: (geometry.index ? geometry.index.count : geometry.getAttribute('position').count) / 3,
+  }));
 }
 
 // Each mark belongs to one hall cell, whose bounds include the entire transformed mark.
@@ -381,14 +475,41 @@ function buildMachinery(root, steel, simpleBox, fixtures) {
 }
 
 // The arena camera never brings these set pieces close: a cargo pod is ~40-100 px on screen, a
-// rack or gantry a few hundred. The set mounts the packages' authored LOD1 bodies (~40 % of the
-// LOD0 triangles, same silhouette and materials), the way the whole-ship LOD picks LOD1 below 240 px.
+// rack or gantry a few hundred. The three big wing pieces (racks, gantries, trusses seen over the
+// far wall, a few hundred px) keep their authored LOD1 body; pods and the bays' machines are 40-150 px
+// and mount LOD2. scripts/engine/decimate-place-lods.mjs trims both levels for exactly this camera
+// (CX-001: the hall was half the frame's triangles), the way the whole-ship LOD picks LOD1 below 240 px.
 // Pieces that never move are merged into one mesh per material (mountStaticChunksMerged).
 const SET_PIECE_LOD = 'lod1';
-const STATIC_PROP_LOD = 'lod1';
+const STATIC_PROP_LOD = 'lod2';
 // The level's bay machines number in the dozens and are seen at 60-150 px: their LOD2 bodies keep
 // the silhouettes and materials at about a third of LOD1's triangles.
 const LEVEL_PROP_LOD = 'lod2';
+
+
+/**
+ * Every authored prop the set mounts: [glb stem, placements, mesh name, lod, instanced]. One table for
+ * the set and for scripts/engine/triangle-budget.mjs, so the budget counts what is really mounted.
+ */
+export function foundryPropJobs() {
+  return [
+    ['place_conveyor_truss', CONVEYORS, 'Foundry conveyor truss', SET_PIECE_LOD],
+    ['place_container_rack', RACKS, 'Foundry panel racks', SET_PIECE_LOD],
+    ['place_maintenance_gantry', GANTRIES, 'Foundry maintenance gantries', SET_PIECE_LOD],
+    // The bays' authored machines (racks, gantries, conveyor trusses), at the camera's LOD, drawn
+    // INSTANCED: one draw per prop primitive for all of them. (Merging them into the static chunk
+    // pool failed whenever the package had released its CPU arrays, which left every primitive of
+    // every placement a mesh of its own: +110 draw calls on the gate fight.)
+    ['place_container_rack', LEVEL_ROWS.props.racks, 'Foundry bay racks', LEVEL_PROP_LOD, true],
+    ['place_maintenance_gantry', LEVEL_ROWS.props.gantries, 'Foundry bay gantries', LEVEL_PROP_LOD, true],
+    ['place_conveyor_truss', LEVEL_ROWS.props.trusses, 'Foundry bay conveyors', LEVEL_PROP_LOD, true],
+    // The conveyor lines' cargo is the authored pod, not a flat painted box: the same body the
+    // wing belts carry, instanced on the same six material leaves for every pod on the floor.
+    ['place_cargo_pod_standard', LEVEL_ROWS.props.cargo, 'Foundry bay cargo', LEVEL_PROP_LOD, true],
+    ['place_cargo_pod_standard', CONVEYORS.flatMap(belt => Array.from({ length: CRATES_PER_BELT }, () =>
+      ({ x: belt.x, z: 0, y: FOUNDRY_DECK_Y + 1, yaw: belt.yaw, fit: 12 }))), 'Foundry cargo', STATIC_PROP_LOD],
+  ];
+}
 
 function primitiveLod(primitive) {
   const tag = primitive && primitive.tags && primitive.tags.lod;
@@ -879,7 +1000,8 @@ function* createFoundrySetSteps(scene, {
   };
   const box = machinedBoxGeometry();
   const simpleBox = own(buildSimpleBoxGeometry());
-  const machineBox = own(new THREE.BoxGeometry(1, 1, 1, 1, 2, 1));
+  const machineBox = own(buildMachineBoxGeometry());
+  const paintMark = own(buildPaintMarkGeometry());
   const plateGeometry = own(buildDeckPlateGeometry());
   const foundation = buildDeck(root, grout, floor, simpleBox, plateGeometry, storedSurface);
   own(foundation.geometry);
@@ -903,7 +1025,7 @@ function* createFoundrySetSteps(scene, {
   yield 'materials';
   const { machinery, gateRoof } = buildMachinery(root, steel, machineBox, fixtures);
   yield 'machinery';
-  const paintMesh = blocks(root, 'Foundry floor paint', machineBox, paint, LEVEL_ROWS.paint);
+  const paintMesh = blocks(root, 'Foundry floor paint', paintMark, paint, LEVEL_ROWS.paint);
   let publishFloorPaintVisibility = createFloorPaintVisibility(paintMesh, LEVEL_ROWS.paint);
   const tallyBoard = createFoundryTallyBoard(root, own);
   const heatRows = [];
@@ -1015,23 +1137,7 @@ function* createFoundrySetSteps(scene, {
   yield 'lights';
   const assetRoot = isReleaseAssetMode() ? RELEASE_PROP_ROOT : PROP_ROOT;
   let publishStaticSectorVisibility = null;
-  const jobs = [
-    ['place_conveyor_truss', CONVEYORS, 'Foundry conveyor truss', STATIC_PROP_LOD],
-    ['place_container_rack', RACKS, 'Foundry panel racks', STATIC_PROP_LOD],
-    ['place_maintenance_gantry', GANTRIES, 'Foundry maintenance gantries', STATIC_PROP_LOD],
-    // The bays' authored machines (racks, gantries, conveyor trusses), at the camera's LOD, drawn
-    // INSTANCED: one draw per prop primitive for all of them. (Merging them into the static chunk
-    // pool failed whenever the package had released its CPU arrays, which left every primitive of
-    // every placement a mesh of its own: +110 draw calls on the gate fight.)
-    ['place_container_rack', LEVEL_ROWS.props.racks, 'Foundry bay racks', LEVEL_PROP_LOD, true],
-    ['place_maintenance_gantry', LEVEL_ROWS.props.gantries, 'Foundry bay gantries', LEVEL_PROP_LOD, true],
-    ['place_conveyor_truss', LEVEL_ROWS.props.trusses, 'Foundry bay conveyors', LEVEL_PROP_LOD, true],
-    // The conveyor lines' cargo is the authored pod, not a flat painted box: the same body the
-    // wing belts carry, instanced on the same six material leaves for every pod on the floor.
-    ['place_cargo_pod_standard', LEVEL_ROWS.props.cargo, 'Foundry bay cargo', LEVEL_PROP_LOD, true],
-    ['place_cargo_pod_standard', CONVEYORS.flatMap(belt => Array.from({ length: CRATES_PER_BELT }, () =>
-      ({ x: belt.x, z: 0, y: FOUNDRY_DECK_Y + 1, yaw: belt.yaw, fit: 12 }))), 'Foundry cargo', STATIC_PROP_LOD],
-  ];
+  const jobs = foundryPropJobs();
   const propsReady = renderer ? Promise.all(jobs.map(async ([file, placements, name, preferredLod, instanced = false]) => {
     const record = await loadPart(`${assetRoot}${file}.glb`, {
       renderer, slot: 'place', optional: !requireAuthoredProps, signal,

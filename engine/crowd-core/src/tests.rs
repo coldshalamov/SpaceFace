@@ -1,0 +1,167 @@
+use super::*;
+
+struct Rng(u64);
+impl Rng {
+    fn next(&mut self) -> u64 {
+        let mut x = self.0;
+        x ^= x >> 12;
+        x ^= x << 25;
+        x ^= x >> 27;
+        self.0 = x;
+        x.wrapping_mul(0x2545F4914F6CDD1D)
+    }
+    fn f(&mut self, lo: f64, hi: f64) -> f64 {
+        lo + (self.next() >> 11) as f64 / (1u64 << 53) as f64 * (hi - lo)
+    }
+    fn u(&mut self, n: usize) -> usize {
+        (self.next() >> 33) as usize % n
+    }
+}
+
+fn cfg() -> Config {
+    Config { max_xf: 1200, max_ships: 64, max_rocks: 300, max_bullets: 600, max_pickups: 16, max_hits: 4096,
+        max_cell_entries: 40000, origin_x: -1000.0, origin_z: -1000.0, cell: 100.0, cols: 20, rows: 20 }
+}
+
+/// Reference model of the TransformTable slot rule: lowest free slot, spawn-order list.
+#[test]
+fn order_rule_matches_reference_model() {
+    let mut r = Rng(7);
+    let mut o = Order::new(64);
+    let mut live: Vec<usize> = Vec::new(); // spawn order
+    for _ in 0..20000 {
+        if live.len() < 64 && (live.is_empty() || r.u(100) < 52) {
+            let want = (0..64).find(|s| !live.contains(s)).unwrap();
+            let got = o.alloc();
+            assert_eq!(got, want);
+            live.push(got);
+        } else {
+            let i = r.u(live.len());
+            let s = live.remove(i);
+            assert!(o.free(s));
+            assert!(!o.free(s));
+        }
+        assert_eq!(o.slots(), live);
+        assert_eq!(o.count, live.len());
+    }
+}
+
+#[test]
+fn transform_columns_are_one_contiguous_block() {
+    let mut c = Core::new(&cfg());
+    let a = c.xf_alloc(11.0);
+    let b = c.xf_alloc(12.0);
+    c.xf.set(0, b, 5.0); // pos.x
+    c.xf.set(8, b, 6.0); // vel.z
+    assert_eq!(c.xf.cols[b], 5.0);
+    assert_eq!(c.xf.cols[8 * c.xf.cap + b], 6.0);
+    assert_eq!(c.xf.id(a), 11.0);
+    assert_eq!(c.xf.cols.len(), 10 * 1200);
+    c.xf_free(a);
+    assert_eq!(c.xf_alloc(13.0), a); // lowest-free reuse, zeroed
+    assert_eq!(c.xf.col(0, a), 0.0);
+}
+
+#[test]
+fn hypot_matches_kahan_reference_cases() {
+    assert_eq!(hypot2(3.0, 4.0), 5.0);
+    assert_eq!(hypot2(0.0, 0.0), 0.0);
+    assert!(hypot2(f64::NAN, 1.0).is_nan());
+    assert_eq!(hypot2(f64::INFINITY, f64::NAN), f64::INFINITY);
+}
+
+#[test]
+fn hit_nearest_ties_to_earlier_spawn_and_dies() {
+    let mut c = Core::new(&cfg());
+    let s0 = c.xf_alloc(1.0);
+    let s1 = c.xf_alloc(2.0);
+    let b = c.xf_alloc(3.0);
+    for &s in &[s0, s1] { c.xf.set(0, s, 100.0); c.xf.set(2, s, 0.0); }
+    c.ship_add(s1, 10.0, 1, 1); // added first to the family, but spawned later
+    c.ship_add(s0, 10.0, 1, 1);
+    c.xf.set(0, b, 0.0);
+    c.xf.set(6, b, 6000.0);
+    c.bullet_add(b, 99.0, 1.0, 5.0, 0, 1, 1, 0.0, 0.0, 0.0);
+    assert_eq!(c.step(1.0 / 60.0), 1);
+    assert_eq!(c.hits.target_xf[0] as usize, s0); // both at t = same? no: identical geometry -> lower seq wins
+    assert_eq!(c.bullets.f.order.count, 0);
+    assert_eq!(c.deaths.reason[0], DEATH_HIT);
+}
+
+#[test]
+fn owner_skipped_and_ttl_expiry() {
+    let mut c = Core::new(&cfg());
+    let s = c.xf_alloc(7.0);
+    c.ship_add(s, 10.0, 1, 1);
+    let b = c.xf_alloc(8.0);
+    c.bullet_add(b, 7.0, 1.0, 1.0 / 60.0, 0, 1, 1, 0.0, 0.0, 0.0);
+    assert_eq!(c.step(1.0 / 60.0), 0);
+    assert_eq!(c.deaths.reason[0], DEATH_TTL);
+    assert_eq!(c.bullets.f.order.count, 0);
+}
+
+#[test]
+#[should_panic(expected = "capacity")]
+fn overflow_asserts() {
+    let mut c = Core::new(&Config { max_xf: 2, ..cfg() });
+    for _ in 0..3 { c.xf_alloc(0.0); }
+}
+
+#[test]
+fn grid_matches_brute_force() {
+    let mut r = Rng(99);
+    let mut c = Core::new(&cfg());
+    let mut tg: Vec<(usize, f64)> = Vec::new();
+    for i in 0..60 {
+        let s = c.xf_alloc(100.0 + i as f64);
+        c.xf.set(0, s, r.f(-900.0, 900.0)); c.xf.set(2, s, r.f(-900.0, 900.0));
+        let rad = r.f(10.0, 30.0);
+        c.ship_add(s, rad, 1, 1);
+        tg.push((s, rad));
+    }
+    for i in 0..300 {
+        let s = c.xf_alloc(1000.0 + i as f64);
+        c.xf.set(0, s, r.f(-1100.0, 1100.0)); c.xf.set(2, s, r.f(-1100.0, 1100.0));
+        let rad = r.f(5.0, 60.0);
+        c.rock_add(s, rad, 1, 1);
+        tg.push((s, rad));
+    }
+    for i in 0..500 {
+        let b = c.xf_alloc(5000.0 + i as f64);
+        c.xf.set(0, b, r.f(-1000.0, 1000.0)); c.xf.set(2, b, r.f(-1000.0, 1000.0));
+        c.xf.set(6, b, r.f(-1500.0, 1500.0)); c.xf.set(8, b, r.f(-1500.0, 1500.0));
+        c.bullet_add(b, 0.0, r.f(0.5, 3.0), 5.0, 0, 1, 1, 0.0, 0.0, 0.0);
+    }
+    let dt = 1.0 / 60.0;
+    // brute force on pre-step state, mirroring step's order
+    let mut want = Vec::new();
+    let mut brow = c.bullets.f.order.head;
+    while brow >= 0 {
+        let bs = brow as usize;
+        let bxf = c.bullets.f.xf[bs] as usize;
+        let (px, pz) = (c.xf.px(bxf), c.xf.pz(bxf));
+        let (ex, ez) = (px + c.xf.col(6, bxf) * dt, pz + c.xf.col(8, bxf) * dt);
+        let br = c.bullets.f.r[bs];
+        let mut best: Option<(f64, usize, u64)> = None;
+        for &(s, rad) in &tg {
+            let (tx, tz) = {
+                let (x, z) = (c.xf.px(s), c.xf.pz(s));
+                (x + c.xf.col(6, s) * dt, z + c.xf.col(8, s) * dt)
+            };
+            if let Some(h) = segment_circle_hit(px, pz, ex, ez, tx, tz, br + rad) {
+                let seq = c.xf.seq[s];
+                if best.map_or(true, |(t, _, q)| h.t < t || (h.t == t && seq < q)) { best = Some((h.t, s, seq)); }
+            }
+        }
+        if let Some((t, s, _)) = best { want.push((bxf, s, t)); }
+        brow = c.bullets.f.order.next[bs];
+    }
+    let n = c.step(dt);
+    assert_eq!(n, want.len());
+    assert!(n > 20, "scenario too sparse: {n}");
+    for (i, w) in want.iter().enumerate() {
+        assert_eq!(c.hits.bullet_xf[i] as usize, w.0);
+        assert_eq!(c.hits.target_xf[i] as usize, w.1);
+        assert_eq!(c.hits.t[i].to_bits(), w.2.to_bits());
+    }
+}

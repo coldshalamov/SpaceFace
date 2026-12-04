@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/maintenance-gantry/render-package.json",
     "outputDir": "assets/ships/release/render-packages/maintenance-gantry",
     "releaseAssetId": "place_maintenance_gantry",
-    "releaseBytes": 377632,
-    "releaseSha256": "dd1aa25b94a4f62ccd7d16c282aa490f45ea7213b557c2f3ff4e97235b09d68e",
+    "releaseBytes": 370948,
+    "releaseSha256": "b3faa12587cd21cd7beb4eab8919a80df56f8dd7a638a2605f9f77b8a88836f8",
     "rootNode": "SF_PLACE_MAINTENANCE_GANTRY_ROOT",
     "runtimeAssetId": "place_maintenance_gantry",
     "sharedKtx2Hashes": [
@@ -61,11 +61,11 @@
     "ktx2Textures": 6,
     "meshoptBufferViews": 77,
     "release": "assets/ships/release/parts/places/place_maintenance_gantry.glb",
-    "releaseBytes": 377632,
-    "releaseSha256": "dd1aa25b94a4f62ccd7d16c282aa490f45ea7213b557c2f3ff4e97235b09d68e",
+    "releaseBytes": 370948,
+    "releaseSha256": "b3faa12587cd21cd7beb4eab8919a80df56f8dd7a638a2605f9f77b8a88836f8",
     "source": "assets/ships/parts/places/place_maintenance_gantry.glb",
-    "sourceBytes": 1012492,
-    "sourceSha256": "1f4363fd8c71f2d8f2a574ad408c147b484807f7e8d925cf64b70d2e026a5ab9",
+    "sourceBytes": 990388,
+    "sourceSha256": "a6c3a72f48b9ebb255576ef262f4aa020bf6a574d1afb481c303f9d8222fb4d1",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -405,8 +405,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 377632,
-    "sha256": "dd1aa25b94a4f62ccd7d16c282aa490f45ea7213b557c2f3ff4e97235b09d68e",
+    "bytes": 370948,
+    "sha256": "b3faa12587cd21cd7beb4eab8919a80df56f8dd7a638a2605f9f77b8a88836f8",
     "uri": "assets/ships/release/parts/places/place_maintenance_gantry.glb"
   }
 }

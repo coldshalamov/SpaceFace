@@ -1,8 +1,8 @@
 // One owner for source admission, fixed direct lights, local indirect fields, atmosphere and
 // constrained exposure. Game entities and their data are read-only inputs to this adapter.
-import { Color, PointLight, Vector2, Vector3 } from 'three';
+import { Color, Vector2, Vector3 } from 'three';
 import { NocturneRegistry } from './registry.js';
-import { NocturneDirector } from './director.js';
+import { DynamicLightPool } from '../dynamicLightPool.js';
 import { NocturneContent } from './content.js';
 import { NocturneHeadlightSources } from './headlightSources.js';
 import { createNocturneAtmosphere } from './atmosphere.js';
@@ -27,23 +27,19 @@ export function resolveNocturneQuality(video = EMPTY, gpu = EMPTY) {
 }
 
 export class NocturneRuntime {
-  constructor({ scene, renderer, state, headlights, gpu = EMPTY, bus = null }) {
+  constructor({ scene, renderer, state, gpu = EMPTY, bus = null }) {
     this.scene = scene; this.renderer = renderer; this.state = state; this.gpu = gpu;
     this.registry = new NocturneRegistry({ capacity: 512 });
     this.quality = resolveNocturneQuality(state?.settings?.video, gpu);
     const budget = NOCTURNE_QUALITY[this.quality];
-    this.pointLights = Array.from({ length: NOCTURNE_GPU_POINTS }, (_, i) => {
-      const light = new PointLight(0xffffff, 0, 400, 2);
-      light.name = `SF_Nocturne_Point_${i}`;
-      scene.add(light);
-      return light;
-    });
-    this.director = new NocturneDirector(scene, { registry: this.registry,
-      pointLights: this.pointLights, spotLights: headlights.slots,
-      renderer, shadowCount: 1, shadowResolution: budget.shadowResolution,
-      shadowUpdateHz: budget.shadowHz });
-    this.shadowLight = this.director.shadowBudget.records[0]?.slot.light || null;
-    this.shadowConfigured = !!this.shadowLight;
+    // The pool owns the only local GPU lights: a constant DYNAMIC_LIGHT_POOL_SIZE points, no spots.
+    this.lightPool = new DynamicLightPool(scene, { registry: this.registry, renderer,
+      shadowResolution: budget.shadowResolution, shadowUpdateHz: budget.shadowHz });
+    this.pointLights = this.lightPool.lights;
+    this.director = this.lightPool.director;
+    // No GPU spot exists, so there is no shadow-capable local light; the key owns shadows.
+    this.shadowLight = null;
+    this.shadowConfigured = false;
     // Pin the structural shadow sampler before any material warm-up. Settings disable work and
     // contribution, not the shader's shadow/light census.
     if (renderer?.shadowMap && this.shadowConfigured) renderer.shadowMap.enabled = true;
@@ -56,7 +52,7 @@ export class NocturneRuntime {
     this.exposureBase = 1;
     this._exposureOptions = { exposure: 1 };
     this._options = { meshes: null, camera: null, playerLamp: true, reducedFlash: false };
-    this._lightInputs = [this.shadowLight, ...headlights.slots.map(s => s.light).filter(l => l !== this.shadowLight), ...this.pointLights];
+    this._lightInputs = [...this.pointLights];
     this._subscriptions = [];
     this._proxies = new Map();
     this._lastOrigin = { x: NaN, z: NaN };
@@ -95,6 +91,10 @@ export class NocturneRuntime {
     this._proxies.set(id, proxy);
     return proxy;
   }
+
+  /** Request a transient or sustained local light from the shared pool (src/render/dynamicLightPool.js). */
+  requestLight(request) { return this.lightPool.requestLight(request); }
+  shiftLights(ox, oz) { this.lightPool.shiftOrigin(ox, oz); }
 
   attachPost(bloom) {
     if (!bloom?.attachAtmosphere) return false;
@@ -233,11 +233,8 @@ export class NocturneRuntime {
     this.graph?.attachAtmosphere(null);
     this.atmosphere?.dispose({ disposeGpu });
     this.atmosphere = null;
-    this.content.dispose({ disposeGpu }); this.headlights.dispose(); this.director.dispose({ disposeGpu });
-    for (const light of this.pointLights) {
-      light.removeFromParent();
-      if (disposeGpu) light.dispose?.();
-    }
+    this.content.dispose({ disposeGpu }); this.headlights.dispose();
+    this.lightPool.dispose({ disposeGpu });
     this.registry.clear(); this._proxies.clear();
     unbindNocturneScene(this.scene, this);
     // The diagnostics port can outlive a renderer generation. It must not retain that world's
@@ -245,7 +242,7 @@ export class NocturneRuntime {
     this._options.meshes = null; this._options.camera = null;
     this._directorOptions.renderer = null;
     this._directorOptions.enabled = false; this._directorOptions.shadowEnabled = false;
-    this._lightInputs.length = 0; this.pointLights.length = 0;
+    this._lightInputs.length = 0; this.pointLights = [];
     this.shadowLight = null; this.shadowConfigured = false;
     this.enabled = false; this.shadowsEnabled = false;
     this._diagnostics.enabled = false; this._diagnostics.atmosphere = null;

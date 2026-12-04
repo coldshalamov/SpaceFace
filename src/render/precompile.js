@@ -3,6 +3,7 @@ import { releaseStaticBatchGeometryForObject } from './staticBatchGeometryCache.
 import { SHIPS } from '../data/ships.js';
 import { WEAPONS } from '../data/weapons.js';
 import { ENEMY_TYPES } from '../data/enemies.js';
+import { adventureSectorManifest, manifestFamily, swarmRunEnemyIds } from './contentManifest.js';
 import { createVisualFactory } from './visualFactory.js';
 import { installVisualOverrides } from './visualOverrides.js';
 import {
@@ -45,18 +46,6 @@ import { createFireHazardPrewarmGroup } from './vfx/hazardFireVfx.js';
 const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
 const WEAPON_BY_ID = new Map(WEAPONS.map((weapon) => [weapon.id, weapon]));
 const ENEMY_BY_ID = new Map(ENEMY_TYPES.map((enemy) => [enemy.id, enemy]));
-const LAWFUL_ENEMIES = Object.freeze(['patrol_lawman', 'reaver_pirate']);
-const PIRATE_ENEMIES = Object.freeze(['reaver_pirate', 'wasp_swarmer', 'corsair_raider']);
-const FRONTIER_ENEMIES = Object.freeze(['corsair_raider', 'reaver_pirate', 'wasp_swarmer']);
-const TRAFFIC_ROLE_SHIPS = Object.freeze([
-  'ship_mule',
-  'ship_kestrel',
-  'ship_pelican',
-  'ship_wasp',
-  'ship_drifter',
-  'ship_hornet',
-  'ship_hawser',
-]);
 const COMPILE_GRID_SPACING = 92;
 export const POINT_LIGHT_BUDGET_STAGING_NAME = 'SF_Precompile_EventLight_Staging';
 const compiledShipKeysByRenderer = new WeakMap();
@@ -742,35 +731,26 @@ function yieldToBrowser() {
   });
 }
 
-function allShipSpecsForPrecompile() {
+export function allShipSpecsForPrecompile() {
   const specs = [];
   for (const entry of shipArchetypesForPrecompile()) addShipSpec(specs, entry.defId);
   for (const enemy of ENEMY_TYPES) addEnemySpec(specs, enemy.id);
+  // Every archetype the content manifest names is also in ENEMY_TYPES; listing them by id keeps
+  // a manifest hull from ever dropping out of the global pass if ENEMY_TYPES is filtered later.
+  for (const enemyId of swarmRunEnemyIds()) addEnemySpec(specs, enemyId);
   return uniqueSpecs(specs);
 }
 
-function shipSpecsForSector(sector) {
+export function shipSpecsForSector(sector) {
+  // The sector's hostile pool, traffic, law hulls, scripted opening cohort and boss anomaly all
+  // come from the content manifest — the same list the in-flight guard checks against.
+  const manifest = adventureSectorManifest(sector);
   const specs = [];
-  const trafficPerMin = sector && sector.trafficPerMin;
-  const trafficCount = typeof trafficPerMin === 'number' ? Math.min(6, Math.round(trafficPerMin / 4)) : 3;
-  if (trafficCount > 0) {
-    for (const defId of TRAFFIC_ROLE_SHIPS) addShipSpec(specs, defId, { team: defId === 'ship_hornet' ? 3 : 2 });
+  for (const entry of manifestFamily(manifest, 'traffic-hull')) {
+    addShipSpec(specs, entry.id, { team: entry.id === 'ship_hornet' ? 3 : 2 });
   }
-  const density = sector && Number(sector.enemyDensity) || 0;
-  if (density > 0) {
-    for (const enemyId of enemyPoolForSector(sector)) addEnemySpec(specs, enemyId);
-    if (Number(sector.security) < 0.6) addEnemySpec(specs, 'patrol_lawman');
-  }
-  if ((sector && sector.pois || []).some((poi) => poi && poi.type === 'anomaly' && poi.id === 'poi_boss')) {
-    addEnemySpec(specs, 'dreadnought_boss');
-  }
+  for (const enemyId of manifest.enemyIds) addEnemySpec(specs, enemyId);
   return uniqueSpecs(specs);
-}
-
-function enemyPoolForSector(sector) {
-  if (Number(sector && sector.security) >= 0.6) return LAWFUL_ENEMIES;
-  if (Number(sector && sector.tier) >= 3) return FRONTIER_ENEMIES;
-  return PIRATE_ENEMIES;
 }
 
 function addEnemySpec(specs, enemyId) {

@@ -1,5 +1,6 @@
 // Authored circuit presentation: real vertical apertures, route line and a visible pace beacon.
 // Presentation consumes the mission owner's truth; all course markers are non-colliding.
+import { worldNowFor } from './worldFrame.js';
 import * as THREE from 'three';
 import { activeAuthoredRace, racingPaceSpeed } from '../systems/racingSteer.js';
 import { circuitGateLitState, circuitPacePoint, circuitUpcomingGate, gateApproach } from '../systems/racingGeometry.js';
@@ -182,7 +183,7 @@ function createActiveRacingCourseView(scene, state) {
       const paceStart=p.adventureSpeedId?p.adventureSpeedStartSimS:p.raceStartSimS;
       const racing=Number.isFinite(paceStart)&&(!p.sectionMission||p.phase==='chase');
       pace.visible=racing&&p.racingKind==='draft';
-      if(pace.visible&&circuitPacePoint(globals,Math.max(0,(state.simTime||0)-paceStart)*racingPaceSpeed(p)+70,pacePoint)){
+      if(pace.visible&&circuitPacePoint(globals,Math.max(0,(worldNowFor(state)||0)-paceStart)*racingPaceSpeed(p)+70,pacePoint)){
         pace.position.set(pacePoint.x-sectorX,0,pacePoint.z-sectorZ);
         forward.set(Math.cos(pacePoint.heading),0,Math.sin(pacePoint.heading));
         pace.quaternion.setFromUnitVectors(up,forward);

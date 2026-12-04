@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { attachDamageStateDriver } from './kestrelDamage.js';
 import { attachLodState } from '../lod.js';
-import { presentationSimTime } from '../presentationSimClock.js';
+import { presentationSimTime } from '../worldFrame.js';
 import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from '../sharedMaterialRoles.js';
 import { installIllustratedSurface } from '../illustratedSurface.js';
 

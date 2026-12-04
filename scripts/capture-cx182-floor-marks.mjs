@@ -255,6 +255,11 @@ try {
   const context = await browser.newContext({ viewport: { width: WIDTH, height: HEIGHT }, deviceScaleFactor: 1 });
   const page = await context.newPage();
   page.on('pageerror', (e) => consoleErrors.push(`pageerror: ${e.message}`));
+  page.on('response', (response) => {
+    // An asset that never arrives leaves the hall in its placeholder look: name it.
+    if (response.status() >= 400) consoleErrors.push(`http ${response.status()}: ${response.url()}`);
+  });
+  page.on('requestfailed', (request) => consoleErrors.push(`request failed: ${request.url()}`));
   page.on('console', (m) => {
     if (m.type() === 'error') consoleErrors.push(`console.error: ${m.text()}`);
   });
@@ -295,7 +300,10 @@ try {
       lastLog = Date.now();
       log(`waiting: ${JSON.stringify({ mode: diag.mode, arenaId: diag.arenaId, foundry: diag.foundry, fm: diag.fm })}`);
     }
-    if (diag && diag.mode === 'flight' && diag.fm?.active === true && diag.fm.shadowBodies > 0) {
+    // The frames are of the deck under its stored light, so the deck is not ready until that
+    // field answers: on a busy machine flight can begin while the light bake is still cooking,
+    // and the floor then shows flat grey props under the lamp fallback.
+    if (diag && diag.mode === 'flight' && diag.fm?.active === true && diag.fm.shadowBodies > 0 && diag.field === true) {
       ready = true;
       break;
     }
@@ -304,6 +312,8 @@ try {
   if (!ready) throw new Error(`Timed out waiting for the Foundry floor; last ${JSON.stringify(diag)} errors=${JSON.stringify(consoleErrors.slice(-5))}`);
   report.gpu = diag.gpu;
   log(`Foundry floor live: gpu "${diag.gpu}", stored light field ${diag.field}, arena ${diag.arenaId}`);
+  // ...and until whatever is still streaming in has landed.
+  await page.waitForLoadState('networkidle', { timeout: 120_000 }).catch(() => log('network never went idle; shooting what is there'));
   await sleep(2200);
   await dismissOverlays(page, log);
 

@@ -9,6 +9,7 @@
 // stays on the main lane; only the sim-mutation sequence moves.
 
 import { clearEntityRuntime } from './entity.js';
+import { resetEntityTransforms } from './transformTable.js';
 import { createGameState } from './gameState.js';
 import { createTimeEffects } from './timeEffects.js';
 import { resetFreshRunSystems } from './runReset.js';
@@ -254,7 +255,7 @@ export async function runNewGameSimBoot({
       if (!isCurrent()) return { aborted: true };
     }
   }
-  state.entities.clear(); state.entityList.length = 0; state.freeIds.length = 0; state.nextEntityId = 1; state.playerId = 0;
+  state.entities.clear(); resetEntityTransforms(state); state.entityList.length = 0; state.freeIds.length = 0; state.nextEntityId = 1; state.playerId = 0;
 
   resetRunState(state, opts || {});
   state.physicsVenueSession = opts?.physicsVenueSession === true;

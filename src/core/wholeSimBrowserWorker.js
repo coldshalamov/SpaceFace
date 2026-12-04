@@ -789,12 +789,6 @@ const LOCAL_DETAIL_INTERVAL_MS = 100;
 // Pacing only: which steps run, and their order, is unchanged, so the replay golden is untouched.
 const LOCAL_MAX_DEBT_TICKS = 3;
 const LOCAL_MAX_DEBT_SECONDS = LOCAL_MAX_DEBT_TICKS / 60;
-// Old stop-and-wait measurements retain their original dilation policy.
-const LOCAL_DILATION_MIN = 0.5;
-const LOCAL_DILATION_DOWN_PER_S = 0.6;
-const LOCAL_DILATION_UP_PER_S = 0.4;
-const LOCAL_DEBT_HIGH_TICKS = 4;
-const LOCAL_DEBT_LOW_TICKS = 2;
 const LOCAL_DURABLE_LIMIT = 4096;
 // Presentation-trigger rows replay onto the main bus only when a reply is
 // actually published. Rows retained across a long ACK wait are stale by the
@@ -881,9 +875,6 @@ function localCommandsNeedDetail(commands) {
 // "main is behind": the worker keeps merging into one retained reply instead of flooding the
 // queue. Credits are freed only after a genuinely silent main (2 s), still without a rebuild.
 const LOCAL_STALE_ACK_MS = 2000;
-// Dev A/B only (init `legacyStopAndWait`, from localStorage sf.laneLegacy=1): the pre-2026-11-21
-// stop-and-wait rules, kept so the no-freeze gate can show the old freeze on the same build.
-const LEGACY_STALE_ACK_MS = 3000;
 // Outstanding (un-ACKed) publish budget. Stop-and-wait on a single reply means
 // every ACK round-trip beyond one tick merges into an ever-growing retained
 // blob — bigger applies feed back into slower ACKs until the lane collapses
@@ -963,8 +954,6 @@ const localClock = {
   timerFires: 0,
   stepCount: 0,
   shedStepCount: 0,
-  // Smoothed world-clock dilation in [LOCAL_DILATION_MIN, 1] (ENGINE slice 5).
-  dilation: 1,
   // Worker-silence attribution: a timer turn whose wall gap exceeds the previous turn's own work
   // by > LOCAL_LONG_GAP_MS was not step cost — the event loop was starved (GC, a long message
   // handler, timer clamping). Bounded ledger of the last few, shipped in clockDiagnostics.
@@ -1074,12 +1063,6 @@ export function nextLocalClockDeadline(deadlineMs, nowMs, intervalMs = LOCAL_TIM
   return next;
 }
 
-/**
- * Ease the world-clock dilation from the debt left after this turn. Debt above HIGH means the
- * worker is not keeping up: slow the world (rate-limited, so it reads as a smooth slowdown).
- * Debt below LOW: recover toward real time. Between them: hold. Wall-clock policy only — the
- * fixed 60 Hz step and everything it computes are untouched.
- */
 const LOCAL_LONG_GAP_MS = 120;
 function noteLocalLongGap(elapsedMs, now) {
   const idleMs = elapsedMs - (localClock.lastWorkMs || 0);
@@ -1095,17 +1078,6 @@ function noteLocalLongGap(elapsedMs, now) {
   });
 }
 
-function updateLocalDilation(elapsedMs) {
-  const wallS = Math.min(0.25, localElapsedSeconds(elapsedMs));
-  if (!(wallS > 0)) return;
-  const debtTicks = localClock.accumulator / LOCAL_FIXED_DT;
-  if (debtTicks > LOCAL_DEBT_HIGH_TICKS) {
-    localClock.dilation = Math.max(LOCAL_DILATION_MIN, localClock.dilation - LOCAL_DILATION_DOWN_PER_S * wallS);
-  } else if (debtTicks < LOCAL_DEBT_LOW_TICKS && localClock.dilation < 1) {
-    localClock.dilation = Math.min(1, localClock.dilation + LOCAL_DILATION_UP_PER_S * wallS);
-  }
-}
-
 function localElapsedSeconds(elapsedMs) {
   const seconds = Number.isFinite(elapsedMs) ? Math.max(0, elapsedMs / 1000) : 0;
   return seconds;
@@ -1113,7 +1085,7 @@ function localElapsedSeconds(elapsedMs) {
 
 function accrueLocalClockElapsed(elapsedMs) {
   const owedSeconds = localElapsedSeconds(elapsedMs) * localClock.scale;
-  localClock.accumulator += owedSeconds * (localClock.legacy ? localClock.dilation : 1);
+  localClock.accumulator += owedSeconds;
   localClock.owedTicks += owedSeconds / LOCAL_FIXED_DT;
 }
 
@@ -1127,7 +1099,6 @@ function resetLocalClockTiming() {
   localClock.consecutiveTaskWakes = 0;
   localClock.anchorMs = localNowMs();
   localClock.deadlineMs = 0;
-  localClock.dilation = 1;
   // A pause or epoch boundary preserves only the sub-tick phase. Whole-step debt from
   // the previous flight interval must not execute after a hidden or paused interval.
   localClock.accumulator %= LOCAL_FIXED_DT;
@@ -1599,25 +1570,22 @@ function localRefreshDurablePressure() {
 
 // An active ACK is already a presentation boundary. If the worker accumulated
 // a contiguous latest reply while the previous one was in flight, publish that
-// retained reply now instead of waiting for another timer wake. A journal gap,
-// rebuild marker, or durable-side-channel overflow must stay on the existing
-// authoritative rebuild/tick path; publishing one of those ranges directly
-// would make the main journal lose records. The returned action is kept pure so
-// the wire fixture can exercise the same safety decision without a wall-clock
-// dependency.
+// retained reply now instead of waiting for another timer wake. A journal gap
+// or rebuild marker must stay on the existing authoritative rebuild/tick path;
+// publishing one of those ranges directly would make the main journal lose
+// records. The returned action is kept pure so the wire fixture can exercise
+// the same safety decision without a wall-clock dependency.
 function localAckReplyAction(reply, {
   ackJournalEnd = 0,
   orderedPostedEnd = null,
   active = false,
   scale = 0,
-  durableCount = 0,
   needsRebuild = false,
-  legacy = false,
 } = {}) {
   if (!reply || !active || !(scale > 0)) return 'schedule';
   // A dense retained reply is still contiguous and ordered: publish it. Only a real gap or a
   // bounded-merge overflow needs the rebuild path.
-  if (needsRebuild || (legacy && durableCount >= LOCAL_DURABLE_LIMIT)) return 'schedule-rebuild';
+  if (needsRebuild) return 'schedule-rebuild';
   if (Number.isSafeInteger(reply.journalStart) && reply.journalStart > ackJournalEnd
     && reply.journalStart !== orderedPostedEnd) {
     // The retained window starts past the last applied-watermark ack: the
@@ -1653,9 +1621,7 @@ async function publishRetainedReplyAfterAck(ackJournalEnd) {
     orderedPostedEnd,
     active: localClock.active,
     scale: localClock.scale,
-    durableCount: localDurableCount(reply),
     needsRebuild: localClock.needsRebuildOnSend || localReplyNeedsRebuild.has(reply),
-    legacy: localClock.legacy === true,
   });
   if (action !== 'publish') {
     if (reply && action === 'schedule-rebuild') localClock.needsRebuildOnSend = true;
@@ -1716,7 +1682,6 @@ function localRecoverStaleAck(watchdog) {
   localClock.unackedSequences.length = 0;
   localClock.postedJournalRanges.clear();
   localClock.sentAwaitingAck = false;
-  if (localClock.legacy) localClock.needsRebuildOnSend = true;
   localClock.staleAckRecoveries++;
   localSetBackpressure(false);
   if (localClock.latestReply && (!localClock.active || localClock.scale <= 0 || continueAdmissionHeld())) {
@@ -1733,10 +1698,9 @@ function localRecoverStaleAck(watchdog) {
 
 function localArmStaleAckWatchdog(clockSequence) {
   localDisarmStaleAckWatchdog();
-  const staleMs = localClock.legacy ? LEGACY_STALE_ACK_MS : LOCAL_STALE_ACK_MS;
-  const watchdog = { clockSequence, deadlineMs: localNowMs() + staleMs, timer: null };
+  const watchdog = { clockSequence, deadlineMs: localNowMs() + LOCAL_STALE_ACK_MS, timer: null };
   localClock.ackWatchdog = watchdog;
-  watchdog.timer = setTimeout(() => localRecoverStaleAck(watchdog), staleMs);
+  watchdog.timer = setTimeout(() => localRecoverStaleAck(watchdog), LOCAL_STALE_ACK_MS);
 }
 
 function localJournalRebuildEnvelope() {
@@ -1957,9 +1921,8 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
   const hasExplicit = Number.isSafeInteger(explicitSteps) && explicitSteps > 0;
   const elapsedMs = localClock.anchorMs > 0 ? Math.max(0, now - localClock.anchorMs) : 0;
   // NO-FREEZE: the world's clock never waits for the screen. A dense retained reply or a late
-  // ACK no longer stops stepping; the retained reply keeps merging (bounded below) and poses
+  // ACK never stops stepping; the retained reply keeps merging (bounded below) and poses
   // reach the picture through the shared pose table.
-  if (localClock.legacy && localClock.backpressured && localClock.sentAwaitingAck && !force) return;
   localClock.anchorMs = now;
 
   let steps = 0;
@@ -1976,8 +1939,7 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
       ));
       localClock.accumulator -= shedSteps * LOCAL_FIXED_DT;
     }
-    const cap = localClock.legacy ? LOCAL_MAX_STEPS : 2;
-    while (localClock.accumulator + 1e-12 >= LOCAL_FIXED_DT && steps < cap) {
+    while (localClock.accumulator + 1e-12 >= LOCAL_FIXED_DT && steps < 2) {
       localClock.accumulator -= LOCAL_FIXED_DT;
       steps++;
     }
@@ -2033,23 +1995,17 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
     generation: localClock.lifecycleGeneration,
     admissionGeneration: requestedDrawAdmission,
   };
-  let reply;
-  if (localClock.legacy) {
-    reply = await tick(directive);
-    postFlightActionReceipts();
-  } else {
-    const traceTurn = localClock.directiveMarks && steps > 0;
-    const traceId = localClock.directiveTick;
-    if (traceTurn) markAuthorityPhase('sf.authority.open.begin', { turn: traceId, steps, detail: replyDetail });
-    const turn = await openSimulationTurn(directive);
-    if (traceTurn) markAuthorityPhase('sf.authority.step.begin', { turn: traceId });
-    await advanceSimulationTurn(turn);
-    if (traceTurn) markAuthorityPhase('sf.authority.project.begin', { turn: traceId, tick: host.state?.tick });
-    applyContinueAdmissionReady(continueAdmissionReady, 'clockCommand', true);
-    postFlightActionReceipts();
-    reply = projectSimulationTurn(turn);
-    if (traceTurn) markAuthorityPhase('sf.authority.project.end', { turn: traceId, executed: reply.stepsExecuted });
-  }
+  const traceTurn = localClock.directiveMarks && steps > 0;
+  const traceId = localClock.directiveTick;
+  if (traceTurn) markAuthorityPhase('sf.authority.open.begin', { turn: traceId, steps, detail: replyDetail });
+  const turn = await openSimulationTurn(directive);
+  if (traceTurn) markAuthorityPhase('sf.authority.step.begin', { turn: traceId });
+  await advanceSimulationTurn(turn);
+  if (traceTurn) markAuthorityPhase('sf.authority.project.begin', { turn: traceId, tick: host.state?.tick });
+  applyContinueAdmissionReady(continueAdmissionReady, 'clockCommand', true);
+  postFlightActionReceipts();
+  let reply = projectSimulationTurn(turn);
+  if (traceTurn) markAuthorityPhase('sf.authority.project.end', { turn: traceId, executed: reply.stepsExecuted });
   // Retained replies merge domain rows by path. Keep the input source
   // generation with each row even when the surrounding reply is older.
   let hasInputDomainUpdates = false;
@@ -2089,9 +2045,8 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
     }
   }
   if (continueAdmissionHeld()) resetLocalClockTiming();
-  if (!hasExplicitSteps && localClock.active && localClock.scale > 0 && !continueAdmissionHeld()) {
-    if (!force) noteLocalLongGap(elapsedMs, now);
-    if (localClock.legacy) updateLocalDilation(elapsedMs);
+  if (!hasExplicitSteps && !force && localClock.active && localClock.scale > 0 && !continueAdmissionHeld()) {
+    noteLocalLongGap(elapsedMs, now);
   }
   localClock.lastWorkMs = Number.isFinite(reply.workMs) ? reply.workMs : 0;
   refreshLocalClockScale();
@@ -2119,7 +2074,6 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
     directiveTicks: localClock.directiveTick,
     steps: localClock.stepCount,
     shedSteps: localClock.shedStepCount,
-    dilation: localPerfRound(localClock.dilation),
     longGaps: localClock.longGaps.slice(),
     budgetDeferredSteps: localClock.budgetDeferredStepCount,
     detailDirectives: localClock.detailDirectives,
@@ -2270,15 +2224,14 @@ function postLocalClockWake(wake) {
 
 function scheduleLocalClock() {
   if (!localClock.enabled || localClock.stopped || !localClock.active
-    || localClock.scale <= 0 || localClock.wake !== null || continueAdmissionHeld()
-    || (localClock.legacy && localClock.backpressured)) return;
+    || localClock.scale <= 0 || localClock.wake !== null || continueAdmissionHeld()) return;
   const now = localNowMs();
   // Include authoritative work since the last batch began. If that work itself left a whole
   // tick owed, yield to one new task promptly instead of waiting another fixed interval.
   const pendingDebt = localClock.accumulator
     + localElapsedSeconds(now - localClock.anchorMs) * localClock.scale;
   const hasWholeDebt = pendingDebt + 1e-12 >= LOCAL_FIXED_DT;
-  const slowPace = !localClock.legacy && localClock.scale < 1;
+  const slowPace = localClock.scale < 1;
   let delayMs = 0;
   if (!hasWholeDebt) {
     if (slowPace) {
@@ -2350,7 +2303,7 @@ function refreshLocalClockScale(fallback) {
     if (localClock.active && localClock.anchorMs > 0 && !continueAdmissionHeld()) {
       accrueLocalClockElapsed(now - localClock.anchorMs);
     }
-    if (!localClock.legacy && (next < 1 || localClock.scale < 1) && localClock.wake?.dueAtMs > now) {
+    if ((next < 1 || localClock.scale < 1) && localClock.wake?.dueAtMs > now) {
       cancelLocalClockWake();
     }
     localClock.anchorMs = now;
@@ -2656,9 +2609,9 @@ async function dispatchDirective(msg) {
       await loadModelTruthCensus(msg.modelTruthCensusUrl);
       // Boot rehearsal: before the real game exists, a throwaway Swarm fight runs a few seconds in
       // its own host so the combat paths are compiled and optimised before the player's first
-      // fight instead of inside it. Once per worker; never on the legacy stop-and-wait lane.
+      // fight instead of inside it. Once per worker.
       let bootRehearsal = null;
-      if (!rehearsed && msg.profile === 'production' && msg.bootRehearsal === true && msg.legacyStopAndWait !== true
+      if (!rehearsed && msg.profile === 'production' && msg.bootRehearsal === true
         // A real browser worker only (node fixtures drive this module through a stub self).
         && typeof WorkerGlobalScope !== 'undefined') {
         rehearsed = true;
@@ -2668,7 +2621,7 @@ async function dispatchDirective(msg) {
         try { resetCrucibleRuntime(); } catch (_) { /* nothing to reset */ }
       }
       combatDrawTransport = msg.profile === 'production' && msg.clockMode === 'worker-local'
-        && msg.legacyStopAndWait !== true && ['shared', 'transfer'].includes(msg.combatDrawTransport)
+        && ['shared', 'transfer'].includes(msg.combatDrawTransport)
         ? msg.combatDrawTransport : null;
       acceptDrawAdmission(msg);
       appendCombatActorRows = combatDrawTransport ? createRepresentativeCombatActorWriter() : null;
@@ -2677,9 +2630,8 @@ async function dispatchDirective(msg) {
       if (bootRehearsal) result.bootRehearsal = bootRehearsal;
       localClock.enabled = msg.clockMode === 'worker-local';
       localClock.extendedFlightTiming = msg.extendedFlightTiming === true;
-      localClock.legacy = msg.legacyStopAndWait === true;
       localClock.directiveMarks = msg.directiveMarks === true;
-      poseWriter = localClock.enabled && !localClock.legacy
+      poseWriter = localClock.enabled
         ? createPoseTableWriter(msg.poseTable || null) : null;
       poseTransferInFlight = 0;
       if (msg.posePort && (combatDrawTransport || (poseWriter && !poseWriter.shared))) {

@@ -133,7 +133,7 @@ function spawnLiveEntity(state, spec, helpers = null) {
     if (entitySpec.id == null) delete entitySpec.id;
     return helpers.spawnEntity(entitySpec);
   }
-  const entity = makeEntity(entitySpec);
+  const entity = makeEntity(entitySpec, state.transforms);
   state.entities.set(entity.id, entity);
   state.entityList.push(entity);
   return entity;

@@ -1,5 +1,6 @@
-// NOCTURNE's fixed-residency forward backend. It can adopt the existing 6 point / 3 spot census;
-// logical source count never changes the shader's light count. Tiled/clustered rendering is an
+// NOCTURNE's fixed-residency forward backend. It owns a point-only census (the dynamic pool's 4
+// lights, src/render/dynamicLightPool.js): spot and area sources are rendered as a point placed
+// where the beam lands. Logical source count never changes the shader's light count. Tiled/clustered rendering is an
 // optional future backend, not a reason to change the material pipeline without measurements.
 import * as THREE from 'three';
 import { NocturneRegistry } from './registry.js';
@@ -8,7 +9,11 @@ import { noteShadowCensusLightMutation } from '../shadowDepthAdmission.js';
 
 const finite = (n, fallback) => Number.isFinite(n) ? n : fallback;
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
-const kindFor = (source) => source.type === 'area' ? 'spot' : source.type;
+// One GPU kind carries every local source. Spots/areas become points (see _poseSlot).
+const kindFor = (source) => source.type === 'directional' ? 'directional' : 'point';
+// A beam's point stand-in sits this share of the way from the lamp to where the beam lands.
+const BEAM_POOL_SHARE = 0.5;
+const BEAM_POOL_MIN_HEIGHT = 14;
 const DEFAULT_FRAME_OPTIONS = Object.freeze({});
 function usable(source) {
   if (!source || !source.registered || !source.enabled || !(source.gain > 0)
@@ -21,7 +26,7 @@ function usable(source) {
 
 export class NocturneDirector {
   constructor(scene, { registry = new NocturneRegistry(), pointLights = null, spotLights = null,
-    directionalLights = [], pointCount = 6, spotCount = 3, shadowCount = 1,
+    directionalLights = [], pointCount = 4, spotCount = 0, shadowCount = 1,
     shadowResolution = 512, renderer = null, selectionHz = 8, hysteresis = 0.3,
     maxDistance = 1400, fadeSeconds = 0.18, profile = false, shadowUpdateHz = 15 } = {}) {
     this.registry = registry;
@@ -229,10 +234,12 @@ export class NocturneDirector {
       if (!enabled || !usable(source)) { light.intensity = 0; continue; }
       // An unrendered map must never darken the lit surface: mute its comparison, not the lamp.
       if (slot.shadow) light.shadow.intensity = shadowEnabled ? 1 : 0;
-      light.position.copy(source.position);
       light.color.copy(source.color);
       light.decay = Math.max(0, finite(source.decay, 2));
       light.distance = Math.max(1, finite(source.range, 1));
+      let beamScale = 1;
+      if (source.type === 'point' || source.type === 'directional') light.position.copy(source.position);
+      else beamScale = this._poseBeamPoint(light, source);
       if (light.target) {
         light.target.position.copy(source.target);
         light.target.updateMatrixWorld();
@@ -243,7 +250,7 @@ export class NocturneDirector {
         light.penumbra = source.type === 'area' ? 1 : clamp(source.penumbra, 0, 1);
       }
       const eased = slot.level * slot.level * (3 - 2 * slot.level);
-      light.intensity = Math.max(0, finite(source.intensity, 0)) * source.gain * eased;
+      light.intensity = Math.max(0, finite(source.intensity, 0)) * source.gain * eased * beamScale;
       if (light.intensity > 0) active++;
     }
     this._shadowOptions.enabled = enabled && shadowEnabled;
@@ -263,6 +270,25 @@ export class NocturneDirector {
     }
     this._diag.updateCpuMs = this.profile && typeof performance !== 'undefined' ? performance.now() - start : 0;
     return this._diag;
+  }
+
+  /**
+   * Spot and area sources have no GPU cone. Stand a point part-way along the beam (kept off the
+   * floor so a surface under it cannot blow out) and rescale it so the lit spot where the beam
+   * lands receives the irradiance the cone gave. Returns that intensity scale.
+   */
+  _poseBeamPoint(light, source) {
+    const p = source.position, t = source.target;
+    const dx = t.x - p.x, dy = t.y - p.y, dz = t.z - p.z;
+    const full = Math.hypot(dx, dy, dz);
+    if (!(full > 1e-3)) { light.position.copy(p); return 1; }
+    const share = BEAM_POOL_SHARE;
+    const y = Math.max(p.y + dy * share, Math.min(p.y, BEAM_POOL_MIN_HEIGHT));
+    light.position.set(p.x + dx * share, y, p.z + dz * share);
+    const rest = Math.hypot(t.x - light.position.x, t.y - light.position.y, t.z - light.position.z);
+    // Irradiance at the aim point is I / d^decay; keep it equal to the cone's I / D^decay.
+    const decay = Math.max(0, finite(source.decay, 2));
+    return clamp((Math.max(1, rest) / full) ** decay, 0.02, 1);
   }
 
   clear() {

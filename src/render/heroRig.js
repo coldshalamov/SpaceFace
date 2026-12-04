@@ -39,6 +39,7 @@
 
 import * as THREE from 'three';
 import { noteShadowCensusLightMutation } from './shadowDepthAdmission.js';
+import { requestSceneLight } from './nocturne/bridge.js';
 
 const HERO_RIM = Object.freeze({
   colorHex: 0x8fd8ff,   // electric-cyan edge hue — the opponent of the warm sun key
@@ -92,12 +93,10 @@ export class HeroRig {
     this.pilot = pilot;
     this.group = new THREE.Group();
     this.group.name = 'SF_HeroRig';
-    this.light = new THREE.SpotLight(look.colorHex, 0, look.distance, look.angle, look.penumbra, look.decay);
-    this.light.name = 'SF_HeroRim';
-    this.light.castShadow = false;
-    this.light.visible = true;
-    this.group.add(this.light);
-    this.group.add(this.light.target);
+    // The rim is a sustained request to the shared light pool (src/render/dynamicLightPool.js),
+    // not a light of its own: `_rim` is the reusable request record.
+    this._rim = { id: 'hero:rim', x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, color: look.colorHex,
+      intensity: 0, range: look.distance, decay: look.decay, ttl: 0.15, priority: 0.5 };
     // The at-rest engine ember. Not a light: census-invisible by construction.
     this._pilotTexture = makePilotLampTexture();
     this.pilotLamp = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -142,14 +141,14 @@ export class HeroRig {
     const rate = look.fadeSeconds > 0 ? step / look.fadeSeconds : 1;
     this._level = lit ? Math.min(1, this._level + rate) : Math.max(0, this._level - rate);
     if (this._level <= 0) {
-      this.light.intensity = 0;
+      this._rim.intensity = 0;
       this.pilotLamp.material.opacity = 0;
       return;
     }
     if (!player || !player.pos) {
       // Keep the last pose while fading out after the player entity is removed.
       const eased = this._level * this._level * (3 - 2 * this._level);
-      this.light.intensity = look.intensity * eased;
+      this._requestRim(look.intensity * eased);
       this.pilotLamp.material.opacity = this.pilot.opacity * eased;
       return;
     }
@@ -167,11 +166,11 @@ export class HeroRig {
     // The rake comes from beyond the hull relative to the camera (which never yaws), so the
     // treatment survives the top-down angle: grazing light on the top faces and the far edge
     // of the silhouette, which is exactly the edge that was disappearing into the void.
-    this.light.position.set(x + look.offsetX, look.offsetY, z + look.offsetZ);
-    this.light.target.position.set(x, 0, z + look.aimZ);
-    this.light.target.updateMatrixWorld();
+    const rim = this._rim;
+    rim.x = x + look.offsetX; rim.y = look.offsetY; rim.z = z + look.offsetZ;
+    rim.tx = x; rim.ty = 0; rim.tz = z + look.aimZ;
     const eased = this._level * this._level * (3 - 2 * this._level);
-    this.light.intensity = look.intensity * eased;
+    this._requestRim(look.intensity * eased);
     // The engine ember rides the SAME eased presence at the stern socket — the hull's at-rest
     // signature. Root yaw (drawn, interpolated) when the presented root exists; the bare sim
     // heading law otherwise. Static by design: no pulse to reduce under motion sensitivity.
@@ -196,10 +195,16 @@ export class HeroRig {
     this.pilotLamp.material.opacity = pilot.opacity * eased;
   }
 
+  _requestRim(intensity) {
+    this._rim.intensity = intensity;
+    if (!(intensity > 0)) return;
+    requestSceneLight(this.scene, this._rim);
+  }
+
   /** Session/sector boundary: off at once, stays mounted. */
   clear() {
     this._level = 0;
-    this.light.intensity = 0;
+    this._rim.intensity = 0;
     this.pilotLamp.material.opacity = 0;
   }
 
@@ -208,7 +213,6 @@ export class HeroRig {
     this.clear();
     this.group.removeFromParent();
     if (disposeGpu) {
-      this.light.dispose?.();
       this.pilotLamp.material.dispose();
       this._pilotTexture.dispose();
     }

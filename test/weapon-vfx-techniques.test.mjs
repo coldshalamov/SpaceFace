@@ -46,19 +46,15 @@ function pulseProjectile(id, x, z) {
   };
 }
 
-test('weapon lights are a dedicated pool and do not steal the six event lights', () => {
-  // P1: pool sized to measured p90 occupancy — 8 total visible point lights (6 event + 2 weapon),
-  // so NUM_POINT_LIGHTS stops running a 22-wide unrolled loop on every lit fragment.
+test('weapon flashes are requests to the shared pool and mount no light of their own', () => {
+  // Rule: the scene's local GPU lights are the dynamic pool's constant set (src/render/dynamicLightPool.js).
   assert.equal(EVENT_LIGHT_POOL_SIZE, 6);
-  assert.equal(WEAPON_LIGHT_POOL_SIZE, 2);
-  assert.equal(visiblePointLightBudget(), 3); // nocturne multiplexes the logical pools onto 3 real points
+  assert.equal(visiblePointLightBudget(), 4);
   const scene = new THREE.Scene();
   const presenter = new WeaponVfxPresenter({ scene });
-  const eventLights = scene.children.filter((child) => child.isPointLight);
-  assert.equal(eventLights.length, 0, 'weapon lights must not be dumped as scene-root event lights');
   const nested = [];
-  scene.traverse((object) => { if (object.isPointLight) nested.push(object); });
-  assert.equal(nested.length, WEAPON_LIGHT_POOL_SIZE);
+  scene.traverse((object) => { if (object.isLight) nested.push(object); });
+  assert.equal(nested.length, 0, 'the presenter never constructs a THREE light');
   assert.equal(presenter.lights.size, WEAPON_LIGHT_POOL_SIZE);
 });
 

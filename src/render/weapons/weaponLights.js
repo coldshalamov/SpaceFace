@@ -1,137 +1,91 @@
 import * as THREE from 'three';
-import { noteShadowCensusLightMutation } from '../shadowDepthAdmission.js';
 import { EVENT_LIGHT_DECAY, EVENT_LIGHT_GAIN } from '../vfxColorLightDirector.js';
-import { nocturneForScene, NOCTURNE_GPU_POINTS } from '../nocturne/bridge.js';
+import { NOCTURNE_GPU_POINTS, nocturneForScene } from '../nocturne/bridge.js';
 
-// P1: pool sized to measured p90 occupancy — 6 event + 2 weapon = 8 visible point lights total,
-// so NUM_POINT_LIGHTS stops burning a 22-wide unrolled loop on every lit fragment. The constant
-// count stays (toggling `visible` caused the 2026-07 recompile storm); priority eviction at
-// admission keeps the two weapon slots honest.
-export const WEAPON_LIGHT_POOL_SIZE = 2;
+// Weapon flashes own no light. Each discharge is a request to the shared dynamic pool
+// (src/render/dynamicLightPool.js), which seats the strongest requests on its constant set of
+// GPU lights and fades each over its ttl. This facade only tracks how many flashes are still
+// inside their life, so the presenter can tell when it is quiet.
+export const WEAPON_LIGHT_POOL_SIZE = 12;
 
-// Event + weapon lights are logical proxies multiplexed onto NOCTURNE's fixed GPU points, so the
-// real visible point-light census is that fixed count regardless of the logical pool sizes.
+// The real visible point-light census is the pool's fixed count, whatever the logical load.
 export function visiblePointLightBudget(_eventLightCount) {
   return NOCTURNE_GPU_POINTS;
 }
 
 export class WeaponLightPool {
   constructor(scene, options = {}) {
-    this.nocturne = nocturneForScene(scene);
-    this.capacity = Math.max(1, options.capacity || (this.nocturne ? 12 : WEAPON_LIGHT_POOL_SIZE));
-    this.slots = [];
-    this._scratch = new THREE.Color();
+    this.scene = scene || null;
+    this.capacity = Math.max(1, options.capacity || WEAPON_LIGHT_POOL_SIZE);
+    // An inert group keeps the presenter's root list stable; it never holds a light.
     this.group = new THREE.Group();
     this.group.name = 'SF_WeaponLightPool';
-    for (let i = 0; i < this.capacity; i++) {
-      const light = this.nocturne
-        ? this.nocturne.createLight(`weapon:${i}`, 'point', { color: 0x39d0ff, range: 16, priority: 3 })
-        : new THREE.PointLight(0x39d0ff, 0, 16, EVENT_LIGHT_DECAY);
-      light.name = `SF_WeaponLight_${i}`;
-      light.visible = true;
-      light.castShadow = false;
-      if (!this.nocturne) this.group.add(light);
-      this.slots.push({
-        light,
-        age: 0,
-        life: 0.12,
-        peak: 0,
-        priority: 0,
-        alive: 0,
-      });
-    }
+    if (scene) scene.add(this.group);
+    this._age = new Float32Array(this.capacity);
+    this._life = new Float32Array(this.capacity);
+    this._sources = new Array(this.capacity).fill(null);
     this._live = 0;
-    if (scene) {
-      scene.add(this.group);
-      // Light-set mutation — a mounted pool group changes the rendered light
-      // census; the shadow memo must not serve the pre-mount signature.
-      if (!this.nocturne) noteShadowCensusLightMutation();
-    }
   }
 
   spawn({ x, y, z, color, intensity, distance, life, priority }) {
+    const nocturne = nocturneForScene(this.scene);
+    const ttl = Math.max(0.05, life || 0.12);
     const want = Number.isFinite(priority) ? priority : 0.5;
-    let slot = null;
-    let lowest = null;
-    for (let i = 0; i < this.slots.length; i++) {
-      const candidate = this.slots[i];
-      if (!candidate.alive) { slot = candidate; break; }
-      if (!lowest || candidate.priority < lowest.priority) lowest = candidate;
-    }
-    if (!slot) {
-      // Strict 2-slot pool: a newcomer that cannot beat the dimmest resident is culled
-      // at admission instead of stealing a brighter heavy-weapon beat mid-flash.
-      if (!lowest || want <= lowest.priority) return null;
-      slot = lowest;
-    }
-    const wasAlive = !!slot.alive;
-    slot.alive = 1;
-    if (!wasAlive) this._live += 1;
-    slot.age = 0;
-    slot.life = Math.max(0.05, life || 0.12);
-    slot.peak = Math.max(0, intensity || 2);
-    slot.priority = want;
-    if (slot.light._nocturneSource) slot.light._nocturneSource.importance = 1 + Math.max(0, want);
-    slot.light.position.set(x || 0, Number.isFinite(y) ? y : 0.4, z || 0);
-    slot.light.distance = Math.max(4, distance || 14);
-    slot.light.decay = EVENT_LIGHT_DECAY;
-    this._scratch.set(color || '#39d0ff');
-    slot.light.color.copy(this._scratch);
-    slot.light.intensity = slot.peak * EVENT_LIGHT_GAIN;
-    return slot;
+    const source = nocturne ? nocturne.requestLight({
+      x: x || 0, y: Number.isFinite(y) ? y : 0.4, z: z || 0,
+      color: color || '#39d0ff',
+      // The pool lights in physical candela; EVENT_LIGHT_GAIN converts the authored peak.
+      intensity: Math.max(0, intensity || 2) * EVENT_LIGHT_GAIN,
+      range: Math.max(4, distance || 14),
+      decay: EVENT_LIGHT_DECAY,
+      ttl, priority: want,
+    }) : null;
+    if (!source) return null;
+    // Track the flash for quiet detection in a fixed ring (no allocation).
+    let slot = -1;
+    for (let i = 0; i < this.capacity; i++) if (this._life[i] <= 0) { slot = i; break; }
+    if (slot < 0) slot = 0;
+    if (!(this._life[slot] > 0)) this._live++;
+    this._age[slot] = 0;
+    this._life[slot] = ttl;
+    this._sources[slot] = source;
+    return source;
   }
 
   update(dt) {
-    // Quiet settled flight: 2-slot walk + intensity=0 every frame when nothing is alive.
-    // Trust _live (spawn ++ when taking a dead slot; retire --); intensities already 0.
     if (!(this._live > 0)) return;
-    for (let i = 0; i < this.slots.length; i++) {
-      const slot = this.slots[i];
-      if (!slot.alive) {
-        slot.light.intensity = 0;
-        continue;
-      }
-      slot.age += dt;
-      if (slot.age >= slot.life) {
-        slot.alive = 0;
-        slot.priority = 0;
-        slot.light.intensity = 0;
+    for (let i = 0; i < this.capacity; i++) {
+      if (!(this._life[i] > 0)) continue;
+      this._age[i] += dt;
+      if (this._age[i] >= this._life[i]) {
+        this._life[i] = 0;
         this._live = Math.max(0, this._live - 1);
-        continue;
       }
-      const t = slot.age / slot.life;
-      // A discharge is an impulse, not a lamp. The hard leading spike means an automatic burst
-      // reads as a stutter of separate shots rather than one held glow, without widening the
-      // strict 2-slot pool or raising the peak the accessibility profile already scaled.
-      slot.light.intensity = slot.peak * EVENT_LIGHT_GAIN * (1 - t) * (1 - t) * (0.62 + 0.38 * Math.exp(-t * 11));
     }
   }
 
-  get size() {
-    return this.capacity;
+  /** Floating-origin shift for flashes still in flight. */
+  shiftOrigin(ox, oz) {
+    nocturneForScene(this.scene)?.shiftLights(ox, oz);
   }
 
-  get live() {
-    return this._live;
-  }
+  get size() { return this.capacity; }
+  get live() { return this._live; }
 
   clear() {
-    for (const slot of this.slots) {
-      slot.alive = 0;
-      slot.priority = 0;
-      slot.light.intensity = 0;
+    const registry = nocturneForScene(this.scene)?.registry;
+    for (let i = 0; i < this.capacity; i++) {
+      const source = this._sources[i];
+      if (source && registry && source.registered) registry.unregister(source.id);
+      this._sources[i] = null;
     }
+    this._life.fill(0);
     this._live = 0;
   }
 
   dispose() {
-    // Light-set mutation — the shadow census memo must not serve the live-set
-    // signature after pooled lights leave the scene.
-    if (!this.nocturne) noteShadowCensusLightMutation();
-    for (const slot of this.slots) {
-      if (slot.light.parent) slot.light.parent.remove(slot.light);
-      slot.light.dispose?.();
-    }
+    this.clear();
     if (this.group.parent) this.group.parent.remove(this.group);
+    this.scene = null;
   }
 }

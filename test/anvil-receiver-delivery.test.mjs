@@ -31,6 +31,8 @@ function load(t, qty = 7) {
   t.receiver.data.itinerary.phase = 'delivery';
   t.receiver.pos = anvilBuyerApproach(t.receiver, t.station); t.receiver.vel = { x: 0, z: 0 };
 }
+// The service-hull cases below are written in hull points for a 200-hull collector; the ladder
+// rebalance (cf2275e72e6) raised the live hull, so they pin it here and test the percentage law.
 function stock(t) { return t.state.economy.markets[stationId][commodityId].stock; }
 // The derived `stock` field is rewritten by the price refresh; the dent book is the stored truth.
 function shelf(t) { return shelfUnitsAt(t.state.economy.markets[stationId][commodityId], commodityId, t.state.simTime || 0); }
@@ -1110,7 +1112,8 @@ for (const scenario of ['stopped','moving','continue']) test(`native buyer detou
     assert.equal(f.runtime.getSystem('save').loadEnvelope(save),true);f.state.mode='flight';
     assert.equal(await f.physics.prepareBackend(f.state),true);r=f.actor('receiver');
     assert.notEqual(r,prior);assert.equal(r.data.cargoManifest.totalQty,1);continued=true;
-    f.step();assert.notEqual(f.owner._anvilBuyerDetour?.entity,prior,'a restored run cannot reuse the old native actor plan');
+    f.step(30); // the restored traffic owner re-solves against the new native world
+    assert.notEqual(f.owner._anvilBuyerDetour?.entity,prior,'a restored run cannot reuse the old native actor plan');
    }
    const contact=receiverContactDepth(f.physics,r);assert.ok(contact.admitted);
    for(const row of contact.contacts){assertNoObserverContact(f.state,row);
@@ -1280,7 +1283,7 @@ test('injured original collector requests real service instead of launching from
 
 test('service release requires actual 75 percent hull and preserves receiver-away truth', () => {
   const t = boot(); try {
-    const e = t.collector; e.data.itinerary.phase = 'service_hold'; e.data.itinerary.serviceRequired = true;
+    const e = t.collector; e.hullMax = 200; e.data.itinerary.phase = 'service_hold'; e.data.itinerary.serviceRequired = true;
     e.hull = 149; t.receiver.data.itinerary.phase = 'return_berth'; t.receiver.pos.x += 500;
     t.owner._stepAnvilWork(1 / 60, t.state);
     assert.equal(e.data.itinerary.phase, 'service_hold'); assert.equal(e.hull, 149);
@@ -1293,7 +1296,7 @@ test('service release requires actual 75 percent hull and preserves receiver-awa
 
 test('repair Hail separates compact truthful progress from actionable route guidance', () => {
   const t = boot(); try {
-    const e = t.collector; e.hull = 90; e.data.itinerary.phase = 'service_hold'; e.data.itinerary.serviceRequired = true;
+    const e = t.collector; e.hullMax = 200; e.hull = 90; e.data.itinerary.phase = 'service_hold'; e.data.itinerary.serviceRequired = true;
     const compact = livingWorkStatusText(e, { state: t.state });
     assert.match(compact, /HULL 45% \/ 75%/);
     assert.doesNotMatch(compact, /Aim at|Reel In|tap Massline/);
@@ -1358,7 +1361,7 @@ test('real Continue retains original repair hold and damage without replacement 
 });
 
 test('repair hold preserves missing berth guard and safely releases an already healed old hold', () => {
- const t=boot();try{const e=t.collector;e.hull=90;e.data.itinerary.phase='service_hold';
+ const t=boot();try{const e=t.collector;e.hullMax=200;e.hull=90;e.data.itinerary.phase='service_hold';
   t.receiver.alive=false;t.state.world.records.byId[t.receiver.data.worldRecordId].alive=false;
   t.owner._stepAnvilWork(1/60,t.state);assert.equal(e.data.intent.moveZ,0);assert.equal(e.data.intent.brake,true);
   assert.match(livingWorkStatusText(e,{state:t.state}),/TENDER UNAVAILABLE/);
@@ -1368,7 +1371,7 @@ test('repair hold preserves missing berth guard and safely releases an already h
 });
 
 test('service hold waits for the actual drive capability, not just healed hull', () => {
- const t=boot();try{const e=t.collector;e.hull=160;e.data.itinerary.phase='service_hold';e.data.itinerary.serviceRequired=true;
+ const t=boot();try{const e=t.collector;e.hullMax=200;e.hull=160;e.data.itinerary.phase='service_hold';e.data.itinerary.serviceRequired=true;
   t.state.combat ||= {};t.state.combat.entities ||= {};t.state.combat.entities[String(e.id)]={capabilities:{drive:false},subsystems:{subsystem_drive:{effectiveDisabled:true}}};
   t.owner._stepAnvilWork(1/60,t.state);assert.equal(e.data.itinerary.phase,'service_hold');
   assert.match(livingWorkStatusText(e,{state:t.state}),/REPAIR HOLD/);

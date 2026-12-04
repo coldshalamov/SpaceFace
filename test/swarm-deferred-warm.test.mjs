@@ -11,6 +11,7 @@ import { SWARM_FEEL_PROFILE } from '../src/data/swarmFeelProfile.js';
 // the work out of the launch cook without dropping coverage.
 
 const { swarmEligibleEnemyIds, SWARM_ROSTER, SWARM_BOSS_ROTATION, bossPackagesFor } = await import('../src/data/swarmMode.js');
+const { swarmRunEnemyIds } = await import('../src/render/contentManifest.js');
 const {
   swarmRosterShipExemplarSpecs,
   resolveComposedShipRecipe,
@@ -59,11 +60,12 @@ test('eligibility is cumulative and boss packages join on their wave', () => {
   for (const id of swarmEligibleEnemyIds(9)) assert.ok(wave10.has(id), `${id} stays covered`);
 });
 
-test('the launch spec scope is wave 1 only; the full roster stays one flag away', () => {
+test('the exemplar set covers the whole run (content manifest); a scope is still honoured', () => {
   const scoped = swarmRosterShipExemplarSpecs('test:ship:', { enemyIds: swarmEligibleEnemyIds(1) });
   assert.deepEqual(scoped.map((spec) => spec.data.lootTableId), ['wasp_swarmer']);
   const all = swarmRosterShipExemplarSpecs('test:ship:');
-  assert.equal(all.length, ALL_ROSTER_IDS.length, 'unscoped still covers the whole roster');
+  assert.equal(all.length, swarmRunEnemyIds().length, 'unscoped covers every archetype the run can field');
+  for (const id of ALL_ROSTER_IDS) assert.ok(all.some((spec) => spec.data.lootTableId === id), `${id} is covered`);
   // The deferred lane asks for exactly the newcomer ids.
   const fresh = new Set([...swarmEligibleEnemyIds(4)]
     .filter((id) => !swarmEligibleEnemyIds(3).has(id)));
@@ -118,46 +120,37 @@ test('a champion and a freight stowaway keep stock visual recipes', () => {
     'a waking freight stowaway uses the Wasp stock hull instead of a cold direct build');
 });
 
-test('palette witness pairs scope to the same wave set', () => {
-  const scoped = rosterPoolWitnessFilePalettes([], { rosterEnemyIds: swarmEligibleEnemyIds(1) });
+test('palette witness pairs cover the whole run, not one wave', () => {
   const all = rosterPoolWitnessFilePalettes([]);
-  assert.ok(scoped.size > 0, 'wave 1 still maps its hull files');
-  assert.ok(all.size >= scoped.size, 'unscoped is a superset');
-  // Wave 1's wasp hull files only — a wave-6 file (jackal) must not appear.
-  const wave6 = rosterPoolWitnessFilePalettes([], {
-    rosterEnemyIds: new Set(['mine_layer_jackal']),
-  });
-  for (const file of wave6.keys()) {
-    // The jackal may share a file with the wasp family — the assertion is on count, not
-    // disjointness: a single-archetype scope never produces the full-roster map.
-    assert.ok(typeof file === 'string' && file.length > 0);
-  }
-  assert.ok(wave6.size <= all.size);
+  assert.ok(all.size > 0, 'the run maps its hull files');
+  const waveOne = swarmRosterShipExemplarSpecs('test:ship:', { enemyIds: swarmEligibleEnemyIds(1) });
+  assert.ok(swarmRosterShipExemplarSpecs('test:ship:').length > waveOne.length,
+    'the witness roster is larger than wave 1 alone');
 });
 
-test('the launch warm scopes its roster to wave 1 and seeds the covered ledger', () => {
+test('the launch warm covers the whole run and seeds the covered ledger', () => {
   const beginDef = RENDERER_SOURCE.indexOf('_beginCrucibleBoundedRosterWarm(options = {})');
   const finishDef = RENDERER_SOURCE.indexOf('_finishCrucibleBoundedRosterWarm(warm, options = {})');
   assert.ok(beginDef > 0 && finishDef > beginDef);
   const beginBlock = RENDERER_SOURCE.slice(beginDef, finishDef);
   // Use the same wave scope for the launch cohort and the menu-to-loading handoff.
-  assert.match(beginBlock, /swarmEligibleEnemyIds\(waveBase\)/,
-    'the launch ship cohort is current-wave eligibility, not the whole roster');
+  assert.match(beginBlock, /new Set\(swarmRunEnemyIds\(\)\)/,
+    'the launch ship cohort is every archetype the run can field (content manifest)');
   assert.match(beginBlock, /swarmRosterWarmWave\(state\?\.run\)/);
   assert.match(beginBlock, /for \(const enemyId of markedIds\) covered\.set\(enemyId, \(covered\.get\(enemyId\) \|\| 0\) \+ 1\)/,
     'the covered ledger seeds only the archetypes that resolved to ship specs');
   const finishBlock = RENDERER_SOURCE.slice(finishDef, RENDERER_SOURCE.indexOf('_releaseSurvivalRosterPrewarm(reason)', finishDef));
-  assert.match(finishBlock, /rosterEnemyIds: warm\.profile === 'crucible'/,
-    'the palette witness map scopes its roster half the same way');
+  assert.match(finishBlock, /rosterPoolWitnessFilePalettes\(state && state\.entityList\)/,
+    'the palette witness map covers the same whole-run roster');
 });
 
-test('a swarm launch decodes and instantiates only the hulls wave 1 can field', () => {
+test('a swarm launch decodes the run hulls and never the freight catalog', () => {
   // The eligibility ladder scopes the exemplar cohort, but the explicit decode list and
   // finish()'s instantiate sweep rode the whole spawnableShipArchetypePrewarmUrls() catalog —
   // ~84 records / ~3000 palette subjects on the witness ledger, the dominant launch cost.
   // Traffic/freight hulls and wave-2+ archetypes belong to their armory-dwell warm (the
   // deferred boundary kick decodes its file on demand), so the launch pays wave 1 only.
-  const wave1Specs = swarmRosterShipExemplarSpecs('test:ship:', { enemyIds: swarmEligibleEnemyIds(1) });
+  const wave1Specs = swarmRosterShipExemplarSpecs('test:ship:');
   const wave1Files = new Set();
   for (const spec of wave1Specs) {
     const visual = wholeShipVisualForEntity(spec);
@@ -167,7 +160,7 @@ test('a swarm launch decodes and instantiates only the hulls wave 1 can field', 
   }
   assert.ok(wave1Files.has('wholeships/ashline_dart.glb'), 'the wave-1 wasp hull resolves');
   const catalog = spawnableShipArchetypePrewarmUrls();
-  assert.ok(wave1Files.size < catalog.length, 'the scoped set is a strict subset');
+  assert.ok(wave1Files.size < catalog.length, 'the run set is a strict subset of the catalog');
   for (const trafficFile of ['wholeships/ore_barge.glb', 'wholeships/massline_express_liner_v1.glb']) {
     if (catalog.includes(trafficFile)) {
       assert.ok(!wave1Files.has(trafficFile), `${trafficFile} is freight the arena never fields`);

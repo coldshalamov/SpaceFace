@@ -164,7 +164,7 @@ export const tankerWakePlant = {
     ent.data.plants = { ...(ent.data.plants || {}), [TANKER_WAKE_TUNING.plId]: { role: 'great_tanker' } };
     ent.data.callsign = TANKER_WAKE_CALLSIGN;
     // The long-route glide: a fixed initial velocity; the tanker never turns for anything.
-    ent.vel = { x: Math.cos(rot) * TANKER_WAKE_TUNING.tankerSpeedWu, z: Math.sin(rot) * TANKER_WAKE_TUNING.tankerSpeedWu };
+    ent.vel.x = Math.cos(rot) * TANKER_WAKE_TUNING.tankerSpeedWu; ent.vel.z = Math.sin(rot) * TANKER_WAKE_TUNING.tankerSpeedWu;
     this._owned.set(ent.id, { kind: 'tanker', expiresAt: this._now() + TANKER_WAKE_TUNING.strangerTtlS });
     return ent;
   },

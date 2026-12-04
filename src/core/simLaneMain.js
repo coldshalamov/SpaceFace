@@ -429,21 +429,11 @@ export function resolveSimLaneFlags(search) {
     if (cycle.length) simStall = cycle;
     else warnings.push(`simStall='${stallParam}' produced no usable entries — no stalls injected`);
   }
-  // Dev A/B only: `?laneLegacy=1` or localStorage sf.laneLegacy=1 restores the pre-2026-11-21
-  // stop-and-wait worker clock and turns the shared pose table off, so the no-freeze gate can
-  // show the old freeze on the same build. Never a player path.
-  let legacyRequested = params && params.get('laneLegacy');
-  // Session storage only (audit housekeeping): a profile can never carry the A/B switch into a
-  // later session — it lives exactly as long as the probe's own window.
-  if (legacyRequested == null && typeof sessionStorage !== 'undefined') {
-    try { legacyRequested = sessionStorage.getItem('sf.laneLegacy'); } catch (_) { /* storage gated */ }
-  }
-  const legacy = (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && (legacyRequested === '1' || legacyRequested === 'true');
   const extendedFlightTiming = (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)
     && params?.get('flightCadence') === '120';
   return {
     lane, sab, domainProfile, domainProfileRequested: requestedDomainProfile || null,
-    simStall, legacy, warnings,
+    simStall, warnings,
     ...(extendedFlightTiming ? { extendedFlightTiming: true } : {}),
   };
 }
@@ -1307,13 +1297,12 @@ export function createSimLaneRuntime({
   // Poses and the player's HUD vitals never travel through the reliable reply/ACK pipe: the
   // worker writes them latest-wins after every step, and every presented frame reads them here
   // once, refreshes the facade rows, and hands the same coherent copy to the renderer.
-  const laneLegacy = resolved.legacy === true;
-  const poseShared = !laneLegacy && workerClockMode === 'worker-local' ? createSharedPoseTable() : null;
-  const gameplayFactShared = !laneLegacy && workerClockMode === 'worker-local' ? createSharedGameplayFactChannel() : null;
+  const poseShared = workerClockMode === 'worker-local' ? createSharedPoseTable() : null;
+  const gameplayFactShared = workerClockMode === 'worker-local' ? createSharedGameplayFactChannel() : null;
   const gameplayFactReader = gameplayFactShared ? createGameplayFactReader(gameplayFactShared) : null;
   // The independent port carries outcomes on both transports and draw packets
   // when shared memory is unavailable. Compatibility replies use another lane.
-  const poseChannel = !laneLegacy && workerClockMode === 'worker-local'
+  const poseChannel = workerClockMode === 'worker-local'
     && typeof channelFactory !== 'function' && typeof MessageChannel === 'function'
     ? new MessageChannel() : null;
   let nextCombatPictureToken = 0;
@@ -1882,7 +1871,7 @@ export function createSimLaneRuntime({
       for (const fact of gameplayFactReader.read()) receiveRequiredGameplayFact(fact);
     }
     poseFeed.advanced = false;
-    if (laneClosed || !ready || laneLegacy) {
+    if (laneClosed || !ready) {
       poseFeed.active = false;
       poseProjectionDeferred = false;
       combatActorProjectionPending = false;
@@ -2025,7 +2014,7 @@ export function createSimLaneRuntime({
         laneForce.detailEveryCommand = opts.detailEveryCommand;
         try { channel.post({ kind: 'laneForce', detailEveryCommand: opts.detailEveryCommand }); } catch (_) { return false; }
       }
-      return { ...laneForce, now, legacy: laneLegacy, poseTable: poseShared ? 'shared' : 'transfer' };
+      return { ...laneForce, now, poseTable: poseShared ? 'shared' : 'transfer' };
     };
   }
 
@@ -2886,7 +2875,7 @@ export function createSimLaneRuntime({
 
   function canDeferCompatibility() {
     const restore = currentContinue();
-    return workerClockMode === 'worker-local' && workerClockRequested && !laneLegacy
+    return workerClockMode === 'worker-local' && workerClockRequested
       && frameOwnsReplyApply() && state.timeScale > 0 && !state.ui?.screenStack?.length
       && state.ui?.docked !== true && state.render?.flightVeilHoldsSim !== true
       && state.render?.contextRecovery?.pending !== true && state.render?.contextRecovery?.simPaused !== true
@@ -3796,7 +3785,7 @@ export function createSimLaneRuntime({
     // NO-FREEZE: with the shared pose table the picture's freshness is the table's, not the
     // reply stream's. A lagging reply stream is recorded separately (replyLagEpisodes).
     let gapMs = replyGapMs;
-    if (!laneLegacy && poseFeedFrames > 0) {
+    if (poseFeedFrames > 0) {
       const writes = peekPoseWrites();
       if (writes !== posePeekWrites || posePeekChangedAtMs < 0) { posePeekWrites = writes; posePeekChangedAtMs = now; }
       gapMs = Math.max(0, now - posePeekChangedAtMs);
@@ -4546,7 +4535,7 @@ export function createSimLaneRuntime({
       }
     },
     readPictureForPresentation() {
-      if (laneClosed || !ready || laneLegacy || !currentDrawAdmission()) return null;
+      if (laneClosed || !ready || !currentDrawAdmission()) return null;
       if (poseProjectionDeferred) projectPoseFeed(nowMs());
       if (state.mode !== 'flight' || !(state.timeScale > 0)
           || (worldHoldPlateVisible() && !worldHoldPlateWillClearOnSubmit())
@@ -4558,11 +4547,11 @@ export function createSimLaneRuntime({
       combatFrameView?.presentPendingProjectiles();
     },
     presentCombatOnDrawnClock() {
-      if (laneClosed || !ready || laneLegacy || !currentDrawAdmission()) return;
+      if (laneClosed || !ready || !currentDrawAdmission()) return;
       presentCombatOnDrawnClock();
     },
     onPictureSubmitted(receipt) {
-      if (laneClosed || !ready || laneLegacy || !requiredOutcomes || !currentDrawAdmission()
+      if (laneClosed || !ready || !requiredOutcomes || !currentDrawAdmission()
           || !receipt) return;
       if (requiredOutcomes.cover(outcomeCoverageWithPresentedClock(receipt))) acknowledgeRequiredOutcomes();
     },
@@ -4823,7 +4812,7 @@ export function createSimLaneRuntime({
             : null,
         } : null,
         poseTable: {
-          mode: laneLegacy ? 'legacy-off' : (poseShared ? 'shared' : 'transfer'),
+          mode: poseShared ? 'shared' : 'transfer',
           active: poseFeed.active,
           frames: poseFeedFrames,
           rows: poseFeed.snapshot ? poseFeed.snapshot.count : 0,
@@ -4944,11 +4933,10 @@ export function createSimLaneRuntime({
     // Shared table, or a dedicated transferable latest-state port without shared memory.
     poseTable: poseShared,
     gameplayFactChannel: gameplayFactShared,
-    combatDrawTransport: !laneLegacy && workerClockMode === 'worker-local'
+    combatDrawTransport: workerClockMode === 'worker-local'
       ? (poseShared && resolved.sab !== false ? 'shared' : 'transfer') : null,
     ...(poseChannel ? { posePort: poseChannel.port2 } : {}),
     ...(resolved.extendedFlightTiming === true ? { extendedFlightTiming: true } : {}),
-    legacyStopAndWait: laneLegacy,
     directiveMarks: (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && (() => { try { return typeof sessionStorage !== 'undefined' && sessionStorage.getItem('sf.directiveMarks') === '1'; } catch (_) { return false; } })(),
     // E2 profiler: `?simProfile=1` asks the worker realm to measure per-system step time and
     // allocation and ride a bounded summary back on the reply (one per simulated second).

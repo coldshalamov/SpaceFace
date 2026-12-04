@@ -52,6 +52,16 @@ export const FLOOR_MARK_SLAG_SIZE_WU = 60;
 export const FLOOR_MARK_PRESS_DEFAULT_W = 48;
 export const FLOOR_MARK_PRESS_DEFAULT_L = 92;
 
+// A hull a torch or an incendiary burns down dies through its Burning status, and that kill event
+// says only `cause: 'wasted'`, the label of every damage-over-time end (a corrosion too). In the
+// Foundry that is the only fire there is: CX-181 ruled the hearth kills nothing. The floor learns
+// which bodies are on fire from the combat bus, so a burn is told from a corrosion by the fire
+// itself. No Burning lasts longer than 240 ticks, and one can come off a body without a word (Cryo
+// puts it out): past this an entry is a burn that is over.
+const BURNING_STATUS_ID = 'status_burning';
+const CRYO_STATUS_ID = 'status_cryo_lock';
+export const FLOOR_MARK_BURNING_MAX_LIFE_S = 4.5;
+
 export const FLOOR_MARK_SHADOW_MIN_CHUNK_WU = 3;
 export const FLOOR_MARK_SHADOW_MAX_DARKNESS = 0.55;
 export const FLOOR_MARK_SHADOW_COLOR_HEX = 0x05070a;
@@ -123,6 +133,14 @@ const SHADOW_BAKE_KEEP_IDLE_MS = 1;
 // budget and its heaviest leaf, whatever its parts weigh.
 // ...but never for longer than this. A kind that finds no quiet frame is baked anyway, once.
 const SHADOW_BAKE_MAX_WAIT_MS = 300;
+
+// A kind's shadows fade in over this long once its footprint is published. A hull is drawn before
+// its kind is measured, so its shadow arrives a few frames later: a fade is a shadow settling, a
+// full-strength outline appearing in one frame is a pop. On the run's own clock.
+export const SHADOW_APPEAR_S = 0.15;
+// A body where less light than this reaches the deck lays no quad: the shader would throw away
+// every pixel of it (half a percent of darkening at most), and the chip would still shade them.
+export const SHADOW_MIN_STRENGTH = 0.01;
 
 const clockNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : 0); // one-clock: bake-budget and cost timers, not motion
 
@@ -989,6 +1007,34 @@ export function createFloorMarkAtlasTexture(data = null, anisotropy = 1) {
   return texture;
 }
 
+// ---- Mark colours --------------------------------------------------------------------------------
+
+// The deck is lit in linear light: this pass draws into the render graph's HDR scene target and the
+// house curve is applied after it (`post/spaceRenderGraph.js`). A colour the shader writes is a
+// linear-light value, so each is named by what it should be on screen (an sRGB display colour) and
+// converted the way THREE.Color converts a material's. Written raw, a "brown-black" of
+// (0.075, 0.036, 0.016) showed as rust at about twice the deck's brightness (the Foundry's deck
+// runs from about 17 to 68 of 255 under its stored light), and every scorch brightened the floor.
+const displayColor = (hex) => {
+  const c = new THREE.Color(hex);
+  return Object.freeze([c.r, c.g, c.b]);
+};
+
+export const FLOOR_MARK_COLORS = Object.freeze({
+  // Soot: darker on screen than the darkest plate of the deck, brown where it is thickest.
+  scorchHeart: displayColor(0x0b0704),
+  scorchSoot: displayColor(0x0d0906),
+  scrapeGrime: displayColor(0x110e0b),
+  dentDish: displayColor(0x09090a),
+  slagStain: displayColor(0x050505),
+  pressPlate: displayColor(0x0b0b0c),
+  // Bare steel is a reflectance about three times a painted plate's, never a light: at full
+  // lamplight it shows near 120 of 255, about a lamp pool, and the shader scales it by the light.
+  steel: Object.freeze([0.18, 0.165, 0.144]),
+});
+
+const glslVec3 = (c) => `vec3(${c[0].toFixed(5)}, ${c[1].toFixed(5)}, ${c[2].toFixed(5)})`;
+
 // ---- Mark shaders --------------------------------------------------------------------------------
 
 const FLOOR_MARKS_VERTEX_SHADER = /* glsl */`
@@ -1032,7 +1078,7 @@ const FLOOR_MARKS_VERTEX_SHADER = /* glsl */`
   }
 `;
 
-const FLOOR_MARKS_FRAGMENT_SHADER = /* glsl */`
+export const FLOOR_MARKS_FRAGMENT_SHADER = /* glsl */`
   uniform sampler2D uAtlas;
 
   varying vec2 vTileUv;
@@ -1058,8 +1104,11 @@ const FLOOR_MARKS_FRAGMENT_SHADER = /* glsl */`
     float steel = tex.g * vSteel;
     vec3 glow = heatRamp(clamp(vHeat * tex.b, 0.0, 1.0));
 
-    // A mark takes the lamp where it lies, like the floor does: nothing here outshines a lit plate.
-    vec3 steelCol = vec3(0.60, 0.55, 0.48) * (0.40 + 0.60 * vLamp);
+    // A mark takes the lamp where it lies, like the floor does. vLamp is 0.3 on an unlit plate and
+    // 1 under full light: bare steel is only as bright as the light that reaches it, so a scratch
+    // in a dark aisle is dim, and nothing a cold mark lays outshines a lamp pool.
+    float lit = clamp((vLamp - 0.3) / 0.7, 0.0, 1.0);
+    vec3 steelCol = ${glslVec3(FLOOR_MARK_COLORS.steel)} * (0.095 + 0.905 * lit);
     float shade = 0.55 + 0.45 * vLamp;
 
     vec3 rgb = vec3(0.0);
@@ -1068,18 +1117,18 @@ const FLOOR_MARKS_FRAGMENT_SHADER = /* glsl */`
       // Scorch: soot, brown-black where it is thickest. It never glows.
       float heart = smoothstep(0.55, 1.0, dark);
       alpha = dark * 0.78;
-      rgb = mix(vec3(0.014, 0.013, 0.012), vec3(0.075, 0.036, 0.016), heart) * shade * alpha;
+      rgb = mix(${glslVec3(FLOOR_MARK_COLORS.scorchSoot)}, ${glslVec3(FLOOR_MARK_COLORS.scorchHeart)}, heart) * shade * alpha;
     } else if (vKind < 1.5) {
       // Scrape: bare steel shows through in thin lines, with a little grime.
-      float light = steel * 0.66;
+      float glint = steel * 0.66;
       float grime = dark * 0.34;
-      rgb = steelCol * light + vec3(0.03, 0.027, 0.024) * shade * grime;
-      alpha = light + grime;
+      rgb = steelCol * glint + ${glslVec3(FLOOR_MARK_COLORS.scrapeGrime)} * shade * grime;
+      alpha = glint + grime;
     } else if (vKind < 2.5) {
       // Dent: a dark dish, one bright lip.
       float dish = dark * 0.66;
       float lip = steel * 0.80;
-      rgb = vec3(0.018, 0.017, 0.018) * shade * dish + steelCol * lip;
+      rgb = ${glslVec3(FLOOR_MARK_COLORS.dentDish)} * shade * dish + steelCol * lip;
       alpha = dish + lip * 0.85;
     } else if (vKind < 3.5) {
       // Glow trail: a hot smear that cools into a faint scrape.
@@ -1090,12 +1139,13 @@ const FLOOR_MARKS_FRAGMENT_SHADER = /* glsl */`
     } else if (vKind < 4.5) {
       // Slag splash: molten, then a true black stain.
       alpha = dark * 0.88;
-      rgb = vec3(0.010, 0.009, 0.009) * alpha + glow * 1.9;
+      rgb = ${glslVec3(FLOOR_MARK_COLORS.slagStain)} * alpha + glow * 1.9;
     } else {
-      // Press print: the pressed plate dulls the floor; the rim keeps a thin line, briefly hot.
-      float plate = dark * 0.46;
+      // Press print: a flat dark plate, the throat's own rectangle, with one thin rim that is
+      // briefly hot. The plate is the mark; the rim only edges it.
+      float plate = dark * 0.80;
       float rim = steel * (0.26 + 0.45 * vHeat);
-      rgb = vec3(0.02, 0.02, 0.021) * shade * plate + steelCol * rim + glow * 1.2;
+      rgb = ${glslVec3(FLOOR_MARK_COLORS.pressPlate)} * shade * plate + steelCol * rim + glow * 1.2;
       alpha = plate + rim * 0.7;
     }
 
@@ -1956,7 +2006,11 @@ export function createFloorMarksSystem(scene, options = {}) {
   // ---- Shadow buckets: one footprint and one instanced draw per body kind ----
 
   function makeBucket(key, box) {
-    return { key, box, slot: -1, ready: false, failed: false, used: 0, material: null, mesh: null, capacity: 0, count: 0 };
+    return {
+      key, box, slot: -1, ready: false, failed: false, used: 0, material: null, mesh: null, capacity: 0, count: 0,
+      // The run time its shadows first drew, for the fade-in.
+      appearedAt: 0,
+    };
   }
 
   function publishBucket(bucket) {
@@ -2029,6 +2083,7 @@ export function createFloorMarksSystem(scene, options = {}) {
     bucket.capacity = bucket.wantedCapacity || SHADOW_BUCKET_CAPACITY;
     bucket.mesh = publishBucket(bucket);
     bucket.ready = true;
+    bucket.appearedAt = runClockS;
     bucketList.push(bucket);
     stats.shadowKinds = bucketList.length;
     // Publishing a kind's mesh hands it to the renderer, which admits its pipeline.
@@ -2246,6 +2301,9 @@ export function createFloorMarksSystem(scene, options = {}) {
   }
 
   function pushShadow(bucket, matrix, sourceOffset, vx, vz) {
+    // A kind's first frames fade its shadows in (`_light` is scratch, filled again for the next body).
+    _light.strength *= clamp01((runClockS - bucket.appearedAt) / SHADOW_APPEAR_S);
+    if (_light.strength <= SHADOW_MIN_STRENGTH) return false;
     if (!computeShadowInstance(matrix, bucket.box, vx, vz, _light, floorY, _instance, 0, sourceOffset)) return false;
     const index = bucket.count;
     if (index >= bucket.capacity) growBucket(bucket, index + 1);
@@ -2279,9 +2337,13 @@ export function createFloorMarksSystem(scene, options = {}) {
     return Math.atan2(lightAt(x, z).awayZ, _light.awayX);
   }
 
-  function entityPos(state, id) {
+  function entityAt(state, id) {
     if (id == null || !state || !state.entities || typeof state.entities.get !== 'function') return null;
-    const entity = state.entities.get(id);
+    return state.entities.get(id) || null;
+  }
+
+  function entityPos(state, id) {
+    const entity = entityAt(state, id);
     return entity && entity.pos && Number.isFinite(entity.pos.x) && Number.isFinite(entity.pos.z) ? entity.pos : null;
   }
 
@@ -2304,6 +2366,39 @@ export function createFloorMarksSystem(scene, options = {}) {
   function addScorch(x, z, blastRadius) {
     const size = clamp(finite(blastRadius, 24), 8, 90) * 0.8 * 2 / FLOOR_MARK_SCORCH_FILL;
     return ring.add(FLOOR_MARK_KIND.scorch, x, z, size, deterministicAngle(x, z), 0);
+  }
+
+  /** A room kill by fire: 60 WU of molten slag where the body burned, cooling to a black stain. */
+  function addSlag(x, z) {
+    return ring.add(FLOOR_MARK_KIND.slagSplash, x, z, FLOOR_MARK_SLAG_SIZE_WU / FLOOR_MARK_SLAG_FILL, deterministicAngle(x, z), 1.0);
+  }
+
+  // Which bodies are on fire (entity id -> the run time its Burning was applied). Fed by the
+  // combat bus; an entry leaves when the status expires, when Cryo lands, or when it is too old.
+  const burningSince = new Map();
+
+  function onStatusApplied(p) {
+    if (!p || p.targetId == null) return;
+    if (p.statusId === BURNING_STATUS_ID) {
+      if (burningSince.size > 512) burningSince.clear();
+      burningSince.set(p.targetId, runClockS);
+    } else if (p.statusId === CRYO_STATUS_ID) {
+      burningSince.delete(p.targetId);
+    }
+  }
+
+  function onStatusExpired(p) {
+    if (p && p.statusId === BURNING_STATUS_ID) burningSince.delete(p.targetId);
+  }
+
+  function isBurning(id) {
+    const since = burningSince.get(id);
+    if (since === undefined) return false;
+    if (runClockS - since > FLOOR_MARK_BURNING_MAX_LIFE_S) {
+      burningSince.delete(id);
+      return false;
+    }
+    return true;
   }
 
   function addPressPrintAt(x, z, p) {
@@ -2346,7 +2441,7 @@ export function createFloorMarksSystem(scene, options = {}) {
     const pos = p.pos || entityPos(boundState, p.id);
     if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return;
     if (isFireRoomKill(p)) {
-      ring.add(FLOOR_MARK_KIND.slagSplash, pos.x, pos.z, FLOOR_MARK_SLAG_SIZE_WU / FLOOR_MARK_SLAG_FILL, deterministicAngle(pos.x, pos.z), 1.0);
+      addSlag(pos.x, pos.z);
       return;
     }
     if (isPressRoomKill(p)) {
@@ -2355,11 +2450,21 @@ export function createFloorMarksSystem(scene, options = {}) {
     }
     // Mineral rock shatters; it does not burn. Ships, drones, husks and containers do.
     if (p.type === 'asteroid') return;
+    // It was on fire when it died, so it burned: where it fell the deck is slag, whoever is
+    // credited with the kill.
+    if (isBurning(p.id)) {
+      burningSince.delete(p.id);
+      addSlag(pos.x, pos.z);
+      return;
+    }
     // The room takes credit for a kill only when no pilot's shove put the body there: that is a
     // machine kill, and its own event raises the press print or the slag. Nothing burned.
     const arenaId = boundState && boundState.run && boundState.run.arenaId;
     if (arenaId && (p.killerId === arenaId || p.cause === arenaId)) return;
-    const slot = addScorch(pos.x, pos.z, finite(p.blastRadius, finite(p.radius, 14) * 1.55));
+    // The burn is as wide as the body's own blast radius (the sim's kill event carries none, but
+    // the body is still in the state at the instant it dies).
+    const victim = entityAt(boundState, p.id);
+    const slot = addScorch(pos.x, pos.z, finite(p.blastRadius, finite(p.radius, finite(victim && victim.radius, 14)) * 1.55));
     // Kept for this instant only: a crush event that follows at once takes it back.
     if (deathScorchFrame !== frameStamp) {
       deathScorch.clear();
@@ -2375,6 +2480,9 @@ export function createFloorMarksSystem(scene, options = {}) {
     addScorch(pos.x, pos.z, finite(p.blastRadius, finite(p.radius, 34)));
   }
 
+  // The Adventure room killers (a sinkhole, a planet's limb, a star's corona). In the Foundry no
+  // body dies this way: there a body dies of fire only through its Burning status, which
+  // `onEntityKilled` reads.
   function onStageKillerKill(p) {
     if (!active || !p) return;
     const pos = p.pos || entityPos(boundState, p.entityId);
@@ -2382,7 +2490,7 @@ export function createFloorMarksSystem(scene, options = {}) {
     if (isPressRoomKill(p)) {
       addPressPrintAt(pos.x, pos.z, p);
     } else if (isFireRoomKill(p)) {
-      ring.add(FLOOR_MARK_KIND.slagSplash, pos.x, pos.z, FLOOR_MARK_SLAG_SIZE_WU / FLOOR_MARK_SLAG_FILL, deterministicAngle(pos.x, pos.z), 1.0);
+      addSlag(pos.x, pos.z);
     } else {
       addScorch(pos.x, pos.z, 27);
     }
@@ -2399,24 +2507,6 @@ export function createFloorMarksSystem(scene, options = {}) {
     if (slot !== undefined) {
       ring.release(slot);
       deathScorch.delete(id);
-    }
-  }
-
-  function onHearthVent(p) {
-    if (!active) return;
-    const x = p && Number.isFinite(p.x) ? p.x : hallCenterX;
-    const z = p && Number.isFinite(p.z) ? p.z : hallCenterZ;
-    const radius = finite(p && p.radius, 70);
-    ring.add(FLOOR_MARK_KIND.scorch, x, z, radius * 0.8 * 2 / FLOOR_MARK_SCORCH_FILL, deterministicAngle(x, z), 0);
-  }
-
-  function onVfxBurst(p) {
-    if (!active || !p || !p.pos) return;
-    const kind = String(p.kind || '').toLowerCase();
-    if (kind === 'hearth_vent' || kind === 'furnace_vent' || kind === 'vent') {
-      onHearthVent({ ...p, x: p.pos.x, z: p.pos.z });
-    } else if (p.source === 'stage_killer' && (kind === 'fire' || kind === 'thermal' || kind === 'burn')) {
-      ring.add(FLOOR_MARK_KIND.slagSplash, p.pos.x, p.pos.z, FLOOR_MARK_SLAG_SIZE_WU / FLOOR_MARK_SLAG_FILL, deterministicAngle(p.pos.x, p.pos.z), 1.0);
     }
   }
 
@@ -2518,7 +2608,12 @@ export function createFloorMarksSystem(scene, options = {}) {
     scrapeThrownUntil.fill(0);
     glowTargetId = null;
     glowHasPrev = false;
+    // The run clock starts over here: a kind still holding a time from the old run would never
+    // come out of its fade. Every kind fades in again with the new run.
+    for (let i = 0; i < bucketList.length; i++) bucketList[i].appearedAt = 0;
     runClockS = 0;
+    burningSince.clear();
+    deathScorch.clear();
   }
 
   function bindBus(nextBus, state) {
@@ -2555,11 +2650,12 @@ export function createFloorMarksSystem(scene, options = {}) {
       onBodyLeftLine(p && (p.targetId ?? p.payloadId), p && p.exitAngle, p && (p.speed ?? p.releaseSpeed), FLOOR_MARK_SCRAPE_MIN_SPEED_WU);
     });
     sub('tether:broken', () => { glowTargetId = null; glowHasPrev = false; });
-    // Room kills (stageKillers), presses and the hearth.
+    // Room kills (the Adventure room killers) and the Foundry's presses.
     sub('stageKiller:kill', onStageKillerKill);
     sub('combat:crushed', onCrushed);
-    sub('foundry:hearthVent', onHearthVent);
-    sub('vfx:burst', onVfxBurst);
+    // Which bodies are on fire: a death while Burning is the Foundry's kill by fire.
+    sub('combat:statusApplied', onStatusApplied);
+    sub('combat:statusExpired', onStatusExpired);
     // The floor is clean at the start of a run, and only then.
     for (const name of ['run:started', 'game:new', 'game:newGame', 'sector:enter', 'sector:exit', 'save:loaded']) {
       sub(name, onRunBoundary);

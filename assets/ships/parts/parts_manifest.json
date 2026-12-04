@@ -2063,7 +2063,7 @@
       "priority": "P2",
       "file": "places/place_cargo_pod_standard.glb",
       "tris": 12604,
-      "bytes": 1410204,
+      "bytes": 1344740,
       "textureSize": 512,
       "tintable": {
         "hull": "Material_Hull",
@@ -2739,7 +2739,7 @@
       "priority": "P2",
       "file": "places/place_container_rack.glb",
       "tris": 16984,
-      "bytes": 2347040,
+      "bytes": 2303012,
       "textureSize": 512,
       "tintable": {
         "hull": "Material_Hull",
@@ -2842,7 +2842,7 @@
       "priority": "P2",
       "file": "places/place_conveyor_truss.glb",
       "tris": 5048,
-      "bytes": 758016,
+      "bytes": 746148,
       "textureSize": 512,
       "note": "Forge rebuild: span-gauge bucket conveyor with drive house.",
       "hooks": [],
@@ -3619,7 +3619,7 @@
       "priority": "P2",
       "file": "places/place_maintenance_gantry.glb",
       "tris": 8296,
-      "bytes": 1012492,
+      "bytes": 990388,
       "textureSize": 512,
       "tintable": {
         "dark": "Material_Armor",
@@ -9856,17 +9856,17 @@
         "min": [
           -9.195877075195312,
           -0.800000011920929,
-          -8.740227699279785
+          -8.740227460861206
         ],
         "max": [
-          8.895713806152344,
+          8.895714044570923,
           2.047304153442383,
-          8.740845680236816
+          8.740845441818237
         ],
         "dimensionsM": [
-          18.091590881347656,
+          18.091591119766235,
           2.8473041653633118,
-          17.4810733795166
+          17.481072902679443
         ]
       },
       "sockets": [

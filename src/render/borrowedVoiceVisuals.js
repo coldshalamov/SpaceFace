@@ -70,7 +70,7 @@ export function createBorrowedVoiceVisualDriver(root, entity) {
         && sourceMatches(root, key) && state.mode === 'flight' && state.world?.currentSectorId === BORROWED_VOICE.sectorId
         && inside(root, live.mesh) && !!state.render?.scene && inside(root, state.render.scene);
       const frame = valid ? borrowedVoicePresentation(state, live) : null, authorityTime = frame?.simTime;
-      if (!frame || frame.ownerLife !== life || frame.tick !== state.tick || authorityTime !== state.simTime
+      if (!frame || frame.ownerLife !== life || frame.tick !== state.tick || authorityTime !== state.simTime // one-clock: equality guard on the sim-stamped authority frame, the sim-stamped frame, not motion
         || !Number.isFinite(authorityTime) || frame.nativeBodyReady !== true
         || frame.kind !== (key === 'ring' ? 'ring' : 'recorder') || (key !== 'ring' && frame.recorderId !== key)) { park(); return; }
       // The receipt must be current, while animation advances with the displayed world.

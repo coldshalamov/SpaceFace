@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { worldNowFor } from './worldFrame.js';
 import { MOTHLIGHT as C, MOTHLIGHT_LAMP_IDS } from '../data/mothlight.js';
 import { isMothlightTender, isMothlightLamp } from '../data/mothlightBody.js';
 import { mothlightPresentation } from '../systems/mothlight.js';
@@ -72,7 +73,8 @@ export function createMothlightVisualDriver(root, entity) {
       if (!frame || !frame.nativeBodyReady || frame.ownerLife !== life || frame.tick !== state.tick
         || frame.sourceRevision !== live.physicsBody?.revision
         || !Number.isSafeInteger(frame.phaseStartTick) || frame.phaseStartTick > state.tick) { quiet(); return; }
-      if (previous != null && (state.simTime < previous || state.simTime - previous > .1)) quiet();
+      const worldNow = worldNowFor(state);
+      if (previous != null && (worldNow < previous || worldNow - previous > .1)) quiet();
       const age = state.tick - frame.phaseStartTick, reduced = a11y?.reducedMotion === true;
       const attack = frame.acceptedAttack;
       const actualAttack = !lamp && attack?.ownerLife === life && attack.tick <= state.tick
@@ -92,8 +94,8 @@ export function createMothlightVisualDriver(root, entity) {
         if (trueWarning) { opening = reduced ? 1 : charge; irisPark = null; }
         else if (!reduced && shotAge >= 0 && shotAge < 18) { opening = 1 - smooth(shotAge / 18); irisPark = null; }
         else if (!reduced && irisAmount > 0) {
-          if (!irisPark) irisPark = { amount: irisAmount, at: state.simTime };
-          opening = parked(irisPark.amount, irisPark.at, state.simTime);
+          if (!irisPark) irisPark = { amount: irisAmount, at: worldNow };
+          opening = parked(irisPark.amount, irisPark.at, worldNow);
         } else { opening = 0; irisPark = null; }
         irisAmount = opening;
         for (let i = 0; i < irises.length; i++) {
@@ -104,15 +106,15 @@ export function createMothlightVisualDriver(root, entity) {
           let amount;
           if (frame.phase === 'deploy' && hatch === i) { amount = reduced ? 1 : smooth(age / C.deployTicks); hatchParks[i] = null; }
           else if (!reduced && hatchAmounts[i] > 0) {
-            if (!hatchParks[i]) hatchParks[i] = { amount: hatchAmounts[i], at: state.simTime };
-            amount = parked(hatchParks[i].amount, hatchParks[i].at, state.simTime);
+            if (!hatchParks[i]) hatchParks[i] = { amount: hatchAmounts[i], at: worldNow };
+            amount = parked(hatchParks[i].amount, hatchParks[i].at, worldNow);
           } else { amount = 0; hatchParks[i] = null; }
           hatchAmounts[i] = amount;
           hatches[i].position.copy(hatchRest[i]); hatches[i].position.z += (i === 0 ? -1 : 1) * 3.6 * amount; hatches[i].updateMatrix();
         }
         for (let i = 0; i < stock.length; i++) stock[i].visible = frame.stowedLampIds?.includes(MOTHLIGHT_LAMP_IDS[i]) === true;
       }
-      previous = state.simTime;
+      previous = worldNow;
     },
     dispose() {
       if (retired) return; quiet(); retired = true;

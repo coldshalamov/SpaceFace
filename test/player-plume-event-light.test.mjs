@@ -162,7 +162,7 @@ test('live bridge samples only the retained exact player after the fleet frame',
   const slot = warmPlayerPlume(harness);
 
   assert.ok(slot, 'active exact-player plume claims one sustained PointLight');
-  assert.equal(scene.children.filter((child) => child.isPointLight).length, EVENT_LIGHT_POOL_SIZE);
+  assert.equal(scene.children.filter((child) => child.isPointLight).length, 0, 'event lights are logical; the shared pool owns the GPU set');
   assert.equal(system._activeLightCount, 1);
   assert.equal(system._freeLightCount, EVENT_LIGHT_POOL_SIZE - 1);
 

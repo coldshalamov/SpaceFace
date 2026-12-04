@@ -1,4 +1,5 @@
 // One reusable line buffer shows the physical wake envelope; no particles, lights or sim bodies.
+import { worldNowFor } from './worldFrame.js';
 import * as THREE from 'three';
 import { readFrameOrigin } from './frameCoordinates.js';
 
@@ -29,8 +30,9 @@ export function createRacingDraftView(scene, state) {
         && state.world?.currentSectorId === p?.courseSectorId && !!wakes?.length;
       if (!root.visible) return;
       readFrameOrigin(state, origin); root.position.set(-origin.x, 2, -origin.z);
-      if (lastTime === state.simTime && lastOwner === p) return;
-      lastTime = state.simTime; lastOwner = p; cursor = 0;
+      const worldNow = worldNowFor(state);
+      if (lastTime === worldNow && lastOwner === p) return;
+      lastTime = worldNow; lastOwner = p; cursor = 0;
       for (let i = 0; i < Math.min(3, wakes.length); i++) {
         const w = wakes[i]; tint = p.raceDraft?.leaderId === w.leaderId ? active : quiet;
         // Near/far crossbars and the two taper rails match the qualifying center-line volume.

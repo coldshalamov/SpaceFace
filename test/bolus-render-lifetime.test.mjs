@@ -28,8 +28,7 @@ test('Bolus roots are lazy, retired with their scene, and rebuilt for a new seed
   disposeMarrowCone(renderer);
   assert.equal(released, 1);
   assert.equal(oldView.group.parent, null);
-  assert.equal(oldSpot.parent, null);
-  assert.equal(oldSpot.target.parent, null);
+  assert.equal(renderer._marrowSpot, null, 'the searchlight request is retired with the view');
   assert.equal(renderer.scene.children.length, 0);
   renderer.scene = new THREE.Scene();
   syncBolusView(renderer);

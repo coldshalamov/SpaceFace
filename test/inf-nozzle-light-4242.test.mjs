@@ -48,8 +48,8 @@ function cooldownAt(rot, yaw = -rot) {
   mesh.position.x = 100;
   mesh.position.z = 200;
   mesh.rotation.y = yaw;
-  let light = null;
-  const cues = createFlightOverheadPresentation({ add(obj) { light = obj; } });
+  const cues = createFlightOverheadPresentation({ add() {} });
+  const light = cues.light;
   cues.sync(player, mesh, 0.05, state, { reducedFlash: false });
   const full = light ? light.intensity : 0;
   cues.sync(player, mesh, 0.05, state, { reducedFlash: true });

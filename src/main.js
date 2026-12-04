@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { createGameState } from './core/gameState.js';
 import { clearEntityRuntime } from './core/entity.js';
+import { resetEntityTransforms } from './core/transformTable.js';
 import { bootstrapProfileSettingsBeforeRegistry, publishChosenPhoneProfile } from './core/graphicsProfileBootstrap.js';
 import { createBus } from './core/eventBus.js';
 import { resolveSimLaneFlags, createSimLaneRuntime } from './core/simLaneMain.js';
@@ -1174,7 +1175,7 @@ function discardPreparedNewGameScene(state, bus, runTransitionGuard, transitionT
     });
     if (!runTransitionGuard.isCurrent(transitionToken)) return false;
   }
-  state.entities.clear();
+  state.entities.clear(); resetEntityTransforms(state);
   state.entityList.length = 0;
   state.freeIds.length = 0;
   state.nextEntityId = 1;

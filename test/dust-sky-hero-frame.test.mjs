@@ -7,6 +7,7 @@
 //   5. the hero rim rig's light-count discipline (player hull flat against the void),
 //   6. the Kestrel idle drive floor (no at-rest thruster life).
 // Look evidence and perf A/B live in .devshots/dust/ (flight-look + probe-frame-solid runs).
+import { bindNocturneScene } from '../src/render/nocturne/bridge.js';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { SpaceBackground, PALETTES } from '../src/render/spaceBackground.js';
@@ -256,11 +257,10 @@ function buildBackground(Probe = ProbeBackground, zoom = 144) {
 {
   const { bg } = buildBackground();
   const lights = [];
-  bg.group.traverse((o) => { if (o.isDirectionalLight) lights.push(o); });
-  assert.equal(lights.length, 1, 'exactly one directional light joins the background');
-  assert.equal(lights[0].name, 'SF_PlanetLight');
-  assert.equal(lights[0].intensity, 0, 'starts dark');
-  assert.equal(lights[0].visible, true, 'never switched by visibility (light census is baked)');
+  bg.group.traverse((o) => { if (o.isLight) lights.push(o); });
+  assert.equal(lights.length, 0, 'the background mounts no light: the planet bounce is a CPU record');
+  assert.equal(bg.planetLight.name, 'SF_PlanetLight');
+  assert.equal(bg.planetLight.intensity, 0, 'starts dark');
   bg._clearResidentHeroes();
   bg._spawnPlanet({ kind: 'planet', bx: 40, bz: 20, type: 'gas', frac: 0.2, seed: 9,
     lightAngle: 0, ring: false, ringTilt: 0 });
@@ -284,13 +284,14 @@ function buildBackground(Probe = ProbeBackground, zoom = 144) {
 {
   const scene = new THREE.Scene();
   const rig = new HeroRig(scene);
-  assert.equal(rig.light.visible, true, 'rim switches by intensity, never by visibility');
-  assert.equal(rig.light.intensity, 0, 'starts dark');
+  const asked = [];
+  bindNocturneScene(scene, { requestLight: (r) => { asked.push({ ...r }); return r; } });
+  assert.equal(rig._rim.intensity, 0, 'starts dark');
   // Census discipline: exactly ONE light joins the scene with the rig (the rake). The pilot
   // lamp is a sprite, never a light, so no sector light budget or baked census can drop it.
   const rigLights = [];
   rig.group.traverse((o) => { if (o.isLight) rigLights.push(o); });
-  assert.equal(rigLights.length, 1, 'the rig contributes exactly one light to any census');
+  assert.equal(rigLights.length, 0, 'the rig mounts no light; the rake is a sustained request to the shared pool');
   // Calibration (2026-11-01 gate: rim absent in bright sectors): irradiance at the hull center
   // must clear half a candela-equivalent so the rake survives sector keys of 2.4-3.4 without
   // lifting the world's authored darkness.
@@ -307,25 +308,26 @@ function buildBackground(Probe = ProbeBackground, zoom = 144) {
   };
   assert.equal(rig.pilotLamp.material.opacity, 0, 'pilot lamp starts dark');
   for (let i = 0; i < 30; i++) rig.update(state, 1 / 60, membrane, null);
-  assert.ok(rig.light.intensity > 0, 'eases in during flight');
-  assert.ok(rig.light.position.z > 0, 'rake comes from +Z, beyond the hull relative to the camera');
-  assert.ok(rig.light.position.y > 20, 'rake is mounted above the hull tops');
+  assert.ok(rig._rim.intensity > 0, 'eases in during flight');
+  assert.ok(rig._rim.z > 0, 'rake comes from +Z, beyond the hull relative to the camera');
+  assert.ok(rig._rim.y > 20, 'rake is mounted above the hull tops');
   // Pilot lamp: the at-rest engine ember (P3b "idle thruster life"). Behind the hull center
   // along the facing law (bare heading 0 -> aft (-1, 0)), lit in flight regardless of drive.
   assert.ok(rig.pilotLamp.material.opacity > 0.5, 'engine ember burns at rest in flight');
   assert.ok(rig.pilotLamp.position.x < 10, 'ember sits aft of the hull center (heading law)');
   assert.ok(rig.pilotLamp.scale.x >= 1.2, 'ember is sized to the hull, not sub-pixel');
-  const inFlight = rig.light.intensity;
+  const inFlight = rig._rim.intensity;
   const inFlightPilot = rig.pilotLamp.material.opacity;
   rig.update({ ...state, entities: new Map() }, 1 / 60, membrane, null);
-  assert.ok(rig.light.intensity > 0 && rig.light.intensity < inFlight,
+  assert.ok(rig._rim.intensity > 0 && rig._rim.intensity < inFlight,
     'removed player fades at the last pose without throwing');
   for (let i = 0; i < 60; i++) rig.update({ ...state, mode: 'dock' }, 1 / 60, membrane, null);
-  assert.equal(rig.light.intensity, 0, 'out of flight the rake releases fully');
+  assert.equal(rig._rim.intensity, 0, 'out of flight the rake releases fully');
   assert.equal(rig.pilotLamp.material.opacity, 0, 'out of flight the ember releases fully');
   assert.ok(inFlight > 0 && inFlightPilot > 0);
   rig.clear();
-  assert.equal(rig.light.visible, true, 'clear() still never hides the light');
+  assert.equal(rig._rim.intensity, 0, 'clear() drops the request');
+  assert.ok(asked.length > 0 && asked.every((r) => r.id === 'hero:rim'));
 }
 
 // -----------------------------------------------------------------------------------------

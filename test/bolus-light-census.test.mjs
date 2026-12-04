@@ -6,7 +6,7 @@ import { syncBolusView, disposeBolusView } from '../src/render/bolusView.js';
 import { syncMarrowCone, disposeMarrowCone } from '../src/render/marrowCone.js';
 import { lightCensusSignature, shadowCensusEpoch } from '../src/render/shadowDepthAdmission.js';
 
-test('Bolus lights invalidate census on membership changes and remain stable across exit and reentry', () => {
+test('Bolus lights are logical and never change the rendered light census across mount, exit and reentry', () => {
   const player = { alive: true, pos: { x: 0, z: 0 }, rot: 0 };
   const renderer = {
     scene: new THREE.Scene(),
@@ -23,15 +23,14 @@ test('Bolus lights invalidate census on membership changes and remain stable acr
   try {
     renderer.state.world.currentSectorId = BOLUS_SECTOR_ID;
     syncBolusView(renderer);
-    assert.ok(shadowCensusEpoch() > initialEpoch, 'first lantern mount invalidates the memo');
-    const lanternEpoch = shadowCensusEpoch();
+    assert.equal(shadowCensusEpoch(), initialEpoch, 'lanterns are logical lights: no census change');
     syncMarrowCone(renderer);
-    assert.ok(shadowCensusEpoch() > lanternEpoch, 'first spotlight mount also invalidates the memo');
+    assert.equal(shadowCensusEpoch(), initialEpoch, 'the searchlight is a logical light too');
     const view = renderer._bolusView;
     const spot = renderer._marrowSpot;
     const mountedEpoch = shadowCensusEpoch();
     const mountedSignature = lightCensusSignature(renderer.scene);
-    assert.notEqual(mountedSignature, emptySignature);
+    assert.equal(mountedSignature, emptySignature, 'no GPU light is mounted or removed');
     assert.deepEqual(view.lightGroup.position.toArray(), view.group.position.toArray());
     assert.ok(view.lights.every((light) => light.intensity > 0));
     assert.ok(spot.intensity > 0);
@@ -65,10 +64,8 @@ test('Bolus lights invalidate census on membership changes and remain stable acr
     assert.equal(shadowCensusEpoch(), mountedEpoch);
 
     disposeBolusView(renderer);
-    assert.ok(shadowCensusEpoch() > mountedEpoch, 'lantern teardown invalidates the memo');
-    const afterLanternRemoval = shadowCensusEpoch();
     disposeMarrowCone(renderer);
-    assert.ok(shadowCensusEpoch() > afterLanternRemoval, 'spotlight teardown invalidates the memo');
+    assert.equal(shadowCensusEpoch(), mountedEpoch, 'teardown leaves the census alone');
     assert.equal(lightCensusSignature(renderer.scene), emptySignature);
     assert.equal(view.lightGroup.parent, null);
     const retiredEpoch = shadowCensusEpoch();

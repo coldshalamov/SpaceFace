@@ -1,4 +1,5 @@
 import { PALLET_JACK as C } from '../data/palletJack.js';
+import { worldNowFor } from './worldFrame.js';
 import { isPalletJackEntity } from '../data/palletJackBody.js';
 import { readPalletJackMotionFrame } from '../contracts/palletJackMotionFrame.js';
 
@@ -37,13 +38,14 @@ export function createPalletJackVisualDriver(root, entity) {
       if (!frame || !frame.nativeBodyReady || frame.ownerLife !== life || frame.tick !== state.tick
         || frame.sourceRevision !== live.physicsBody?.revision
         || !Number.isSafeInteger(frame.phaseStartTick) || frame.phaseStartTick > state.tick) { quiet(); return; }
-      if (previous != null && (state.simTime < previous || state.simTime - previous > .1)) quiet();
+      const worldNow = worldNowFor(state);
+      if (previous != null && (worldNow < previous || worldNow - previous > .1)) quiet();
       const cold = previous == null;
       const actualRelease = frame.lastRelease && frame.lastRelease.atTick <= state.tick
         && frame.lastRelease.targetCargoId === frame.targetCargoId ? frame.lastRelease.id : null;
       if (cold) releaseId = actualRelease;
       if (!cold && actualRelease && releaseId !== actualRelease) {
-        releaseId = actualRelease; parking = { amount: opened, at: state.simTime };
+        releaseId = actualRelease; parking = { amount: opened, at: worldNow };
       }
       const grabbing = frame.phase === 'grab' && frame.grabStartTick === frame.phaseStartTick
         && Number.isSafeInteger(frame.grabAttackId) && frame.targetEntityId != null && frame.targetLife != null;
@@ -52,13 +54,13 @@ export function createPalletJackVisualDriver(root, entity) {
       else if (grabbing) {
         parking = null; pose(a11y?.reducedMotion ? 1 : smooth((state.tick - frame.grabStartTick) / C.grabTicks));
       } else {
-        if (!parking && opened > 0) parking = { amount: opened, at: state.simTime };
+        if (!parking && opened > 0) parking = { amount: opened, at: worldNow };
         if (parking && !a11y?.reducedMotion) {
-          const amount = parking.amount * (1 - smooth((state.simTime - parking.at) / (C.dropTicks / 60)));
+          const amount = parking.amount * (1 - smooth((worldNow - parking.at) / (C.dropTicks / 60)));
           pose(amount); if (amount === 0) parking = null;
         } else { pose(0); parking = null; }
       }
-      previous = state.simTime;
+      previous = worldNow;
     },
     dispose() { if (retired) return; quiet(); retired = true; },
   };

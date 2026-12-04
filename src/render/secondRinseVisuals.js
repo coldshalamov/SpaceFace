@@ -1,6 +1,7 @@
 // Laundry machinery and moored wash on Hasp's admitted Forge hull.
 // Motion reads secondRinsePresentation. It never writes the sim.
 
+import { worldNowFor } from './worldFrame.js';
 import * as THREE from 'three';
 import {
   SECOND_RINSE as C,
@@ -256,7 +257,7 @@ export function createSecondRinseVisualDriver(root, entity) {
         && isSecondRinse(live) && state?.entities?.get(id) === live;
       if (!valid) return;
       const frame = secondRinsePresentation(state, live);
-      const simTime = frame?.simTime ?? state.simTime ?? 0;
+      const simTime = worldNowFor(state);
       const reduced = a11y?.reducedMotion === true;
       if (!reduced) tumbler.rotation.x = simTime * Math.PI * 2 / 2.6;
       whites.forEach((sheet, i) => {

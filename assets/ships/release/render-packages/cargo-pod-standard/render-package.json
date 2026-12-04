@@ -105,7 +105,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "eb9a418190c489debf049354f75012d740a6ff10644fa4468c6ccb77d4160721",
+  "contentHash": "9eeab2d4f01f32bd7d8750ff7205b4b4a87b0cf34cf00842d063c9d49179a329",
   "dynamicGroups": [
     {
       "id": "sf.render.cargo-pod-standard.mesh.lod0-hook-nav-starboard.dynamic",
@@ -1152,27 +1152,27 @@
     {
       "bounds": {
         "max": [
-          3.2384703159332275,
-          1.7069867593792356,
-          1.657829556549698
+          3.0050952434539795,
+          1.7071175532290508,
+          1.6579519581030011
         ],
         "min": [
-          -3.2384703159332275,
-          -1.5470003826168455,
-          -1.657829556549698
+          -3.0050952434539795,
+          -1.5449554877230693,
+          -1.6579519581030011
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d587cc9e59f7d8aca22f956185b0d6cba6fce3a86805499bf3e1811b9f7ec32a",
+      "geometryHash": "d63c408b27ab38a8c2977ee53a80fd5fb7b4285ccb64b0426ef90e3d50c143f8",
       "id": "sf.render.cargo-pod-standard.mesh.lod2-armor.primitive.0",
-      "indexCount": 2406,
+      "indexCount": 870,
       "indexed": true,
       "materialHash": "4a88433a293378886c7b17e7c860a20508c7e8afe2d34a3f7581cd3618279f78",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Armor",
       "nodeId": "sf.render.cargo-pod-standard.mesh.lod2-armor",
       "primitiveIndex": 0,
-      "vertexCount": 1142
+      "vertexCount": 430
     },
     {
       "bounds": {
@@ -1228,51 +1228,51 @@
       "bounds": {
         "max": [
           2.8439183235168457,
-          1.5079267846547344,
+          1.5076661593262741,
           1.608605676688779
         ],
         "min": [
           -2.8439183235168457,
-          -1.5079267846547344,
+          -1.5061043984238693,
           -1.608605676688779
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ec26928d72b7f5537fb4e196e761d26b3dbcac804ac2426884999bec86571d75",
+      "geometryHash": "b775599708ca7de253527d7b45866212cb8dc6ba25fd450ad844545312ba5e34",
       "id": "sf.render.cargo-pod-standard.mesh.lod2-hull.primitive.0",
-      "indexCount": 936,
+      "indexCount": 696,
       "indexed": true,
       "materialHash": "c892cf7a49e2d26728a139ef81548f67c9e77ff324438ddca62ef33332ca61ed",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull",
       "nodeId": "sf.render.cargo-pod-standard.mesh.lod2-hull",
       "primitiveIndex": 0,
-      "vertexCount": 420
+      "vertexCount": 324
     },
     {
       "bounds": {
         "max": [
-          3.0474188327789307,
-          1.5774127963362938,
-          1.697447516983886
+          -2.9802079678025635,
+          1.149999976158142,
+          0.7398226065273255
         ],
         "min": [
-          -3.059999942779541,
-          -1.5774127963362938,
-          -1.697447516983886
+          -3.059946727708301,
+          -1.149999976158142,
+          -0.739977161371228
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b1c32a6a22f3802e4aa98891e062a44de40ebe4b32eea1d4efdefc75b4f5ad4a",
+      "geometryHash": "72f1d6c8e5781f7e22f401878f70994fba56f768dc1a1fdaedd3202121419f3f",
       "id": "sf.render.cargo-pod-standard.mesh.lod2-mechanical.primitive.0",
-      "indexCount": 1236,
+      "indexCount": 147,
       "indexed": true,
       "materialHash": "f7b8081d097927b49203e7e505bb98db0e995fd43d5c2e05cada9c03b816cfb3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Mechanical",
       "nodeId": "sf.render.cargo-pod-standard.mesh.lod2-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 525
+      "vertexCount": 89
     },
     {
       "bounds": {
@@ -3838,20 +3838,20 @@
     {
       "id": "sf.render.cargo-pod-standard.mesh.lod2-armor",
       "localTransform": [
-        3.2384703159332275,
+        3.0050952434539795,
         0,
         0,
         0,
         0,
-        3.2384703159332275,
+        3.0050952434539795,
         0,
         0,
         0,
         0,
-        3.2384703159332275,
+        3.0050952434539795,
         0,
         0,
-        0.07999318838119507,
+        0.08108103275299072,
         0,
         1
       ],
@@ -3866,20 +3866,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.cargo-pod-standard.body",
       "worldTransform": [
-        3.2384703159332275,
+        3.0050952434539795,
         0,
         0,
         0,
         0,
-        3.2384703159332275,
+        3.0050952434539795,
         0,
         0,
         0,
         0,
-        3.2384703159332275,
+        3.0050952434539795,
         0,
         0,
-        0.07999318838119507,
+        0.08108103275299072,
         0,
         1
       ]
@@ -3998,7 +3998,7 @@
         2.8439183235168457,
         0,
         0,
-        0,
+        0.0007808804512023926,
         0,
         1
       ],
@@ -4026,7 +4026,7 @@
         2.8439183235168457,
         0,
         0,
-        0,
+        0.0007808804512023926,
         0,
         1
       ]
@@ -4034,21 +4034,21 @@
     {
       "id": "sf.render.cargo-pod-standard.mesh.lod2-mechanical",
       "localTransform": [
-        3.053709387779236,
+        1.149999976158142,
         0,
         0,
         0,
         0,
-        3.053709387779236,
+        1.149999976158142,
         0,
         0,
         0,
         0,
-        3.053709387779236,
+        1.149999976158142,
         0,
-        -0.006290555000305176,
+        -3.020077347755432,
         0,
-        0,
+        -0.00007727742195129395,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -4062,21 +4062,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.cargo-pod-standard.body",
       "worldTransform": [
-        3.053709387779236,
+        1.149999976158142,
         0,
         0,
         0,
         0,
-        3.053709387779236,
+        1.149999976158142,
         0,
         0,
         0,
         0,
-        3.053709387779236,
+        1.149999976158142,
         0,
-        -0.006290555000305176,
+        -3.020077347755432,
         0,
-        0,
+        -0.00007727742195129395,
         1
       ]
     },
@@ -5275,18 +5275,18 @@
       "sha256": "f191abf6089e1f29be301bc15182e2cd4d9ea71952979cd675b6e25efb99a8c9"
     },
     "sourceGlb": {
-      "bytes": 453608,
-      "sha256": "eec9672d4f859554665204e18beb4c9365b78aca4c9757ceadb2ea644bc296e7",
+      "bytes": 433624,
+      "sha256": "ce19c4b5c028bcea659f8899e45ecad86a959a201ecad76022ded11a5732a896",
       "uri": "place_cargo_pod_standard.glb"
     },
     "sourceManifest": {
       "bytes": 39467,
-      "sha256": "cf997858b1a58aad1c76c93ea9eabd938a674d78165a63032c1d90cd1a2901df",
+      "sha256": "2fac048ae64efc02ee304e8836a75c416bd0a059218ce5ecad60b6b7c117b597",
       "uri": "assets/ships/render-packages/inputs/cargo-pod-standard.json"
     }
   },
   "render": {
-    "bytes": 429076,
+    "bytes": 409112,
     "resources": [
       {
         "bytes": 5378,
@@ -5325,7 +5325,7 @@
         "uri": "../_shared/images/d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d.ktx2"
       }
     ],
-    "sha256": "9ca8000a53d742a026bf0c8691f3bd437903b950d88bede170d44692f9c54164",
+    "sha256": "c30393d0d020123fe15edaf1ffeba284280898192fd72682ab9bffb8bc01f926",
     "uri": "render.glb"
   },
   "runtime": {
@@ -6717,20 +6717,20 @@
       {
         "canopy": false,
         "matrix": [
-          3.2384703159332275,
+          3.0050952434539795,
           0,
           0,
           0,
           0,
-          3.2384703159332275,
+          3.0050952434539795,
           0,
           0,
           0,
           0,
-          3.2384703159332275,
+          3.0050952434539795,
           0,
           0,
-          0.07999318838119507,
+          0.08108103275299072,
           0,
           1
         ],
@@ -6812,7 +6812,7 @@
           2.8439183235168457,
           0,
           0,
-          0,
+          0.0007808804512023926,
           0,
           1
         ],
@@ -6826,21 +6826,21 @@
       {
         "canopy": false,
         "matrix": [
-          3.053709387779236,
+          1.149999976158142,
           0,
           0,
           0,
           0,
-          3.053709387779236,
+          1.149999976158142,
           0,
           0,
           0,
           0,
-          3.053709387779236,
+          1.149999976158142,
           0,
-          -0.006290555000305176,
+          -3.020077347755432,
           0,
-          0,
+          -0.00007727742195129395,
           1
         ],
         "name": "LOD2_Mechanical",
@@ -8058,7 +8058,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_cargo_pod_standard.glb"
   },
-  "runtimeHash": "a95df63b27b03a54514aedef24fb6c5dd9fc609feba62a14cd18ddfa5f047a3a",
+  "runtimeHash": "8a88ac0f8bb8592c2bcd34fb2746de5af687198ace55f836e9cb1c339ae08d94",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

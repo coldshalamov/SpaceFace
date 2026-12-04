@@ -2339,7 +2339,7 @@ export const aftermathWrecks = {
     const vx = Number(entity.vel && entity.vel.x) || 0;
     const vz = Number(entity.vel && entity.vel.z) || 0;
     if (!(Math.hypot(vx, vz) > 1e-6)) {
-      entity.vel = { x: identity.vel.x, z: identity.vel.z };
+      entity.vel.x = identity.vel.x; entity.vel.z = identity.vel.z;
       entity.angVel = identity.angVel;
       entity.mass = identity.mass;
     }
