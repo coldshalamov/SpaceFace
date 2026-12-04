@@ -569,6 +569,28 @@ function riskSentence(m, consequences, facShort) {
   return `${RISK_LABEL[r]} job${note}. Pays ${pay}${repUp}. If missed: ${miss}.`;
 }
 
+/** Seconds the contract allows, whether it is still a posted offer or its accepted instance. */
+export function contractTimeLimitSeconds(m) {
+  for (const key of ['duration_s', 'durationS']) {
+    const value = Number(m && m[key]);
+    if (Number.isFinite(value) && value > 0) return value;
+  }
+  const deadline = Number(m && (m.deadline_s != null ? m.deadline_s : m.deadlineS));
+  const acceptedAt = Number(m && (m.acceptedAt_s != null ? m.acceptedAt_s : m.acceptedAtS));
+  if (Number.isFinite(deadline) && Number.isFinite(acceptedAt) && deadline > acceptedAt) {
+    return deadline - acceptedAt;
+  }
+  return null;
+}
+
+/** The dossier's player-facing Time row. */
+export function contractTimeLabel(m) {
+  if (m && m.timeLabel) return m.timeLabel;
+  const seconds = contractTimeLimitSeconds(m);
+  if (seconds == null) return 'Flexible';
+  return `${Math.max(1, Math.round(seconds / 60))} min`;
+}
+
 /**
  * The briefing dossier for an ordinary contract — the markup the player reads before accepting.
  * Pure so the readiness it prints can be tested against the sim without a browser; `renderDossier`
@@ -618,7 +640,7 @@ export function missionDossierHtml(m, state, options = {}) {
     briefingHtml: briefingDiagramHtml(briefing),
     riskHtml: riskSentence(m, consequences, facShort),
     termsHtml: (cargoName ? termRow('Payload', cargoEntityHtml(cargo, cargoName), cargo.qty ? `${num(cargo.qty)} units` : '') : '')
-      + termRow('Time', escapeHtml(m.timeLabel || (m.timeLimitMin ? m.timeLimitMin + ' min' : 'Flexible')))
+      + termRow('Time', escapeHtml(contractTimeLabel(m)))
       // a forfeit is a loss: the one term that carries the threat channel's red tick
       // the collateral term always holds its line, so the commit key never moves between missions
       + (consequences.collateral ? termRow('Collateral', cr(consequences.collateral), 'on failure', { cls: 'sx-term--threat' }) : termRow('Collateral', 'None', '', { cls: 'sx-term--none' }))
