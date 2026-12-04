@@ -16,6 +16,9 @@
 // This step MEASURES. It does not fix. barMet may be false — that is the result.
 
 import { bootRealPath, writeRealPathInput, REAL_PATH_DT } from '../realPath.mjs';
+import { resolvePropulsionProfile } from '../../../../src/core/flight/propulsionCatalog.js';
+import { STARTER_FIELD_MACHINE } from '../../../../src/data/environmentalMachinery.js';
+import { terrainAnchors } from '../../../../src/systems/terrainAnchors.js';
 import { tumbleStates } from '../../../../src/systems/tumbleStates.js';
 import { combat } from '../../../../src/systems/combat.js';
 
@@ -34,7 +37,7 @@ const MAX_APPROACH_TICKS = 900;
 // commanded speed, short enough to stay inside SG-02's body-admission ring the whole way in.
 const RUNWAY_WU = 520;
 
-const SYSTEMS = Object.freeze(['actions', 'flightV3', tumbleStates, 'collisionConsequences', 'physics', combat]);
+const SYSTEMS = Object.freeze(['actions', 'flightV3', tumbleStates, 'collisionConsequences', 'physics', combat, terrainAnchors]);
 
 export const scenario = {
   id: 'feel.terrain_slam',
@@ -110,6 +113,13 @@ export const scenario = {
       : null;
     const heavy75Survived = heavy75.damageProof === true && heavy75.isLethal !== true;
     const heavy75KeptHelm = heavy75.helmProof === true && heavy75.lostHelm === false;
+    const sameAbsoluteSpeed = Number.isFinite(lightAbsoluteSpeed)
+      && Number.isFinite(heavy75.commandedSpeed)
+      && Math.abs(heavy75.commandedSpeed - lightAbsoluteSpeed) <= 0.05
+      && Number.isFinite(heavy75.flownSpeed)
+      && Math.abs(heavy75.flownSpeed - lightAbsoluteSpeed) <= Math.max(2, 0.08 * lightAbsoluteSpeed)
+      && light75.closingProof && heavy75.closingProof
+      && Math.abs(heavy75.closingSpeed - light75.closingSpeed) <= Math.max(2, 0.08 * lightAbsoluteSpeed);
 
     // B6 in full, not just its light half: "A light hostile meeting rock at >= 50 % of cruise loses
     // >= 60 % of hull and its helm; at >= 75 % it dies. A heavy at the same speed loses <= 15 % and
@@ -120,6 +130,7 @@ export const scenario = {
       && light75.helmProof === true
       && heavy75.damageProof === true
       && heavy75.helmProof === true
+      && sameAbsoluteSpeed
       && isLethal === true
       && lostHelm === true
       && light50HullLostFraction >= 0.6
@@ -138,9 +149,7 @@ export const scenario = {
         lostHelm,
         isLethal,
         barMet,
-        // WHERE THE DAMAGE WENT. `hullLost` is a hull delta; on every case measured so far the
-        // consequence kernel produced real damage and the SHIELD absorbed all of it, which a hull
-        // delta alone reports as an indistinguishable zero.
+        // A hull delta alone cannot distinguish shield absorption from no damage packet.
         consequenceImpactDamage: light75.consequenceImpactDamage,
         shieldAbsorbed: light75.shieldAbsorbed,
         shieldBefore: light75.shieldBefore,
@@ -184,11 +193,7 @@ export const scenario = {
         heavy75OwnCruise: heavy75.cruiseSpeed,
         heavy75OwnCruiseFraction,
         light75AbsoluteSpeed: lightAbsoluteSpeed,
-        sameAbsoluteSpeed: Number.isFinite(lightAbsoluteSpeed)
-          && Number.isFinite(heavy75.commandedSpeed)
-          && Math.abs(heavy75.commandedSpeed - lightAbsoluteSpeed) <= 0.05
-          && Number.isFinite(heavy75.flownSpeed)
-          && Math.abs(heavy75.flownSpeed - lightAbsoluteSpeed) <= Math.max(2, 0.08 * lightAbsoluteSpeed),
+        sameAbsoluteSpeed,
         cruiseSpeed,
         cruiseField,
         lightHullId: LIGHT_HULL_ID,
@@ -249,16 +254,16 @@ export const scenario = {
             heavy75.damageProof === true
               && Number.isFinite(heavy75HullLostFraction)
               && heavy75HullLostFraction <= 0.15,
-            heavy75.damageProof === true,
-            'missing collision consequence/damage receipt',
+            sameAbsoluteSpeed && heavy75.damageProof === true,
+            sameAbsoluteSpeed ? 'missing collision consequence/damage receipt' : 'Atlas did not reach the light closing speed',
           ),
           b6Clause(
             'heavy keeps its helm at the same closing speed',
             heavy75LostHelm == null ? null : (heavy75KeptHelm ? 1 : 0),
             'bool',
             heavy75KeptHelm === true,
-            heavy75.helmProof === true,
-            'missing helm receipt — keep-helm cannot pass without proof',
+            sameAbsoluteSpeed && heavy75.helmProof === true,
+            sameAbsoluteSpeed ? 'missing helm receipt — keep-helm cannot pass without proof' : 'Atlas did not reach the light closing speed',
           ),
         ],
       },
@@ -280,7 +285,12 @@ async function runSlam(seed, { caseId, hullId, cruiseFrac = null, matchAbsoluteS
   });
 
   try {
-    const rock = host.spawnObstacle({ pos: { x: ROCK_POS.x, z: ROCK_POS.z } });
+    // Isolate the Claim Cracker contact face at the runway origin. The anvil owner stamps
+    // authored hazard identity; an unnamed bench rock is an uncaused bump under R11.
+    const machine = STARTER_FIELD_MACHINE;
+    host.bus.emit('environmentalMachinery:ensureAnvil', { ...machine.anvil, machineId: machine.id, pos: ROCK_POS });
+    const rock = host.state.entityList.find(entity => entity?.data?.killMachineAnvilId === machine.anvil.id);
+    if (!rock) throw new Error(`feel.terrain_slam ${caseId}: authored anvil ${machine.anvil.id} did not spawn`);
     const hostile = host.spawnShip({
       hullId,
       pos: { x: -40, z: 0 },
@@ -293,7 +303,10 @@ async function runSlam(seed, { caseId, hullId, cruiseFrac = null, matchAbsoluteS
     const commandedSpeed = Number.isFinite(matchAbsoluteSpeed) && matchAbsoluteSpeed > 0
       ? matchAbsoluteSpeed
       : ownCruise * (Number.isFinite(cruiseFrac) ? cruiseFrac : 0);
-    const throttle = ownCruise > 0 ? commandedSpeed / ownCruise : 0;
+    const boost = commandedSpeed > ownCruise;
+    const propulsion = resolvePropulsionProfile(hostile, host.state);
+    const cap = ownCruise * (boost ? propulsion.boostSpeedMult : 1);
+    const throttle = cap > 0 ? Math.min(1, commandedSpeed / cap) : 0;
     const setupSpeed = commandedSpeed;
 
     const rockRadius = finite(rock.radius, 22);
@@ -311,12 +324,12 @@ async function runSlam(seed, { caseId, hullId, cruiseFrac = null, matchAbsoluteS
     const intent = hostile.data.intent || (hostile.data.intent = {});
     // The throttle IS the experiment. The assisted governor commands `throttle x combatSpeed`
     // (propulsionKernel.applySpeedGovernor). Light cases use 0.50 / 0.76 of their own cruise.
-    // The heavy case uses the throttle that yields the light case's absolute WU/s.
+    // The heavy may need its normal boost drive to reach the light case's absolute WU/s.
     const writeHostileIntent = () => {
       intent.moveX = 0;
       intent.moveZ = throttle;
       intent.turnIntent = 0;
-      intent.boost = false;
+      intent.boost = boost;
       intent.brake = false;
       intent.fire = false;
       intent.fireGroup = null;
@@ -349,10 +362,12 @@ async function runSlam(seed, { caseId, hullId, cruiseFrac = null, matchAbsoluteS
     // consequence/damage; a later find(stagger/tumble) decides helm loss independently.
     const consequenceReceipts = [];
     host.bus.on('combat:collisionConsequence', (payload) => {
-      if (!payload || payload.targetId !== hostile.id) return;
+      if (!payload || payload.targetId !== hostile.id || payload.otherId !== rock.id) return;
       consequenceReceipts.push({
         tick: Number.isFinite(payload.tick) ? payload.tick : (host.state.tick | 0),
         control: payload.control,
+        surface: payload.surface,
+        provenance: payload.provenance,
         staggerTicks: finite(payload.staggerTicks),
         impactDamage: finite(payload.impactDamage),
         deltaV: finite(payload.deltaV),
@@ -378,10 +393,12 @@ async function runSlam(seed, { caseId, hullId, cruiseFrac = null, matchAbsoluteS
         cruiseField: cruise.cruiseField,
         ownCruise,
         throttle,
+        boost,
         matchAbsoluteSpeed: Number.isFinite(matchAbsoluteSpeed) ? matchAbsoluteSpeed : null,
         setupSpeed,
         standoff,
         rockId: rock.id,
+        anvilId: rock.data.killMachineAnvilId,
         hostileId: hostile.id,
       },
     });
@@ -522,6 +539,8 @@ async function runSlam(seed, { caseId, hullId, cruiseFrac = null, matchAbsoluteS
         shieldAfter,
         impactDamage: damageProof ? hullDelta : null,
         consequenceImpactDamage: damageProof ? finite(damageReceipt.impactDamage) : null,
+        surface: damageReceipt?.surface ?? null,
+        provenance: damageReceipt?.provenance ?? null,
         hullLostFraction,
         lostHelm,
         isLethal,

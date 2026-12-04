@@ -1,9 +1,10 @@
-// B6 terrain slam instrument: same absolute speed for the heavy, independent damage/helm
-// receipts, fail-closed missing proof. Does not pin today's unmet damage half.
+// B6 terrain slam instrument: the authored hazard, matched closing speed and independent
+// damage/helm receipts all have to be present before a result can pass.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { scenario } from '../scripts/lib/bench/scenarios/feel.terrain_slam.mjs';
+import { STARTER_FIELD_MACHINE } from '../src/data/environmentalMachinery.js';
 
 const SEED = 4242;
 const LONG = { timeout: 180_000 };
@@ -50,6 +51,17 @@ test('damage and helm receipts are independent, and missing proof cannot pass', 
   const result = await scenario.run(SEED);
   const m = result.metrics;
   const bars = b6Bars(result);
+  const setups = result.eventTrace.filter(row => row.type === 'terrain_slam:spawn');
+  assert.equal(setups.length, 3);
+  for (const { data: setup } of setups) {
+    assert.equal(setup.anvilId, STARTER_FIELD_MACHINE.anvil.id);
+    assert.ok(setup.throttle > 0 && setup.throttle <= 1, 'the case uses a legal throttle input');
+    const outcome = result.eventTrace.find(row => row.type === 'terrain_slam:outcome' && row.data.case === setup.case)?.data;
+    assert.equal(outcome?.surface, 'terrain');
+    assert.ok(outcome.provenance, 'terrain publishes a causal receipt');
+    const actor = outcome.provenance.actorId;
+    assert.ok(actor == null || actor === setup.hostileId, 'no external actor is credited for the slam');
+  }
   assert.equal(
     bars.length,
     5,
