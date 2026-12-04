@@ -66,6 +66,20 @@ if (!packetId || !backend) {
 }
 const packetPath = join(PACKETS, `${packetId}.md`);
 if (!existsSync(packetPath)) { console.error(`no packet ${packetPath}`); process.exit(2); }
+// Owner 2026-12-04: no measure-only jobs. A packet must say what it changes, the number it moves and its budget,
+// so a worker can never spend days capturing without changing the game. READ-ONLY investigation packets for the
+// lead's design work state `Read-only` and still need a Budget line.
+{
+  const text = readFileSync(packetPath, 'utf8');
+  const has = (label) => new RegExp(`^\\s*(?:[-*]\\s*)?\\**${label}\\**\\s*:`, 'im').test(text);
+  const readOnly = /read-only/i.test(text);
+  const missing = ['Budget', ...(readOnly ? [] : ['Changes', 'Number'])].filter((l) => !has(l));
+  if (missing.length) {
+    console.error(`packet ${packetId} refused: missing ${missing.map((l) => `"${l}:"`).join(', ')} line(s). ` +
+      'Every job states what it Changes, the Number it must move, and its Budget (time or runs). See AGENTS.md "Spend effort on changes, not proof".');
+    process.exit(2);
+  }
+}
 
 // Machine safety (owner, 2026-11-11: two crashes under load): at most MAX_ACTIVE workers at once.
 let MAX_ACTIVE = Number(process.env.FLEET_MAX_ACTIVE || 4);
