@@ -472,8 +472,9 @@ export function stepCrusher(crusher, body, elapsedS, dt = ARENA_TOY_DT) {
   // The radial throat consumes a hull already moving at crumple speed inside
   // its radius. Its queued pull cannot stand in for a native velocity sample.
   const bodySpeed = Math.hypot(vx, vz);
+  const ramDir = vec(crusher && crusher.dir, 1, 0);
   const ramClosing = crusher?.ram === true && clock.phase === 'surge'
-    ? Math.max(0, finite(crusher.ramSpeedWuS, 0))
+    ? Math.max(0, finite(crusher.ramSpeedWuS, 0) - (vel.x * ramDir.x + vel.z * ramDir.z))
     : 0;
   const speed = radial ? hypotOf(vel) : Math.max(bodySpeed, ramClosing);
   const reach = Math.max(4, finite(crusher && crusher.anvilRadius, 22))
