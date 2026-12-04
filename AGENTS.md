@@ -98,24 +98,43 @@ Several agents edit this one folder at the same time.
 | Ships, stations, props (Blender, GLB) | [`docs/visual-assets/README.md`](docs/visual-assets/README.md) |
 | A named task or symptom | [`docs/TASK_ROUTER.md`](docs/TASK_ROUTER.md) |
 
-## Spend effort on changes, not proof
+## Iterate fast; never spin
 
 (Owner, 2026-12-04: two full Codex weekly limits and two cloud VMs ran for two days and produced
-mostly measurement reports while the worst player-facing bugs stayed open.)
+mostly measurement reports while the worst player-facing bugs stayed open. "Cut the bullshit,
+prioritize iteration speed and actually progress.")
 
-- **A job exists to change the game.** Measure once to set a baseline and once to judge your
-  change. A report with no change attached is not progress; do not produce one unless the lead's
-  brief asks for exactly that baseline.
-- **Biggest player-felt problem first.** A 45-second hang outranks a 0.3-second shave. Before
-  starting, ask what the player would notice most, and work on that.
-- **Every job names the number it must move and a budget** (time or run count). If the number has
-  not moved when the budget is spent, stop, write two lines on why, and take a different approach.
-  More captures of a dead end are never the answer.
-- **Differences inside run-to-run noise are not wins.** Know the noise of your measurement (run the
-  baseline at least twice) before claiming anything.
-- **Speed is judged on one scoreboard:** `scripts/perf-crowd.mjs` (crowded-fight fps, split into
-  simulation, render preparation and draw submission). A speed change lands when that number
-  improves beyond noise, and is reverted when it does not.
+How the spinning happened, so nobody repeats it: the scoreboard became the goal (throw hit rate,
+room-kill share, three-run medians, before/after strips); when a number stayed bad, agents built
+more probes and re-ran them instead of changing the game; the measuring tool itself was often
+wrong; every check needed a 30–60 s game boot on a noisy machine, so results sat inside the noise
+and got re-run; small trials on a slow architecture were measured, found flat, and reverted;
+reviewers failed work for missing evidence, which bought more captures; finished PRs sat unmerged.
+
+- **A job exists to change the game.** It ends at its budget with a commit, or with a revert and
+  two lines on why. Never with "more evidence needed".
+- **Three kinds of work, three fast checks. Pick the fastest check that can see your change.**
+  - *Engine* (sim step, load, memory, stability): headless numbers in seconds or minutes:
+    `node --test`, `npm run -s check:sim`, `node scripts/engine/behaviour-lock.mjs check`,
+    `node scripts/bench-sim-fight.mjs --profile`. GPU frame time is taken once per landed batch
+    on the T4, not per change.
+  - *Look and screens*: `node scripts/ui-bench.mjs --shot=<id>` and `scripts/engine/world-stills.mjs`
+    stills (seconds, no boot). Open the PNG and look.
+  - *Feel and design* (the throw, a round, a boss, the camera): the lead makes the design call in
+    the brief, the builder builds it, and it is judged by playing it once or by one short clip.
+    **No success-rate campaigns, no bots scoring feel, no tuning loops.** If it still feels wrong,
+    the lead makes the next design call. A feel number (hit rate, kill share) is a hint, never a
+    gate.
+- **Boots are rationed.** Local builders boot nothing. A VM row gets at most a few boots. The lead
+  plays once per landed batch.
+- **Fix structure, not symptoms.** If the cause is the architecture (a scene walk per frame, a
+  readiness check per draw, a scan of every entity), change the architecture. No more micro-trials
+  on the old path.
+- **Biggest player-felt problem first.** A 45-second hang outranks a 0.3-second shave.
+- **Differences inside run-to-run noise are not wins**, and not worth a re-run: change something
+  bigger.
+- **Land fast.** PRs are reviewed and merged the same hour. Unfinished work in the shared tree sits
+  behind an off-by-default flag so everyone's checks stay green.
 
 ## Checking your work
 
