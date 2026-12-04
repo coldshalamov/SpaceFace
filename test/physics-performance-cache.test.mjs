@@ -217,6 +217,41 @@ test('pre-step angular sampling removes duplicate Rapier getter work', async () 
   }
 });
 
+test('zero yaw commands skip the native torque write without changing sleep or thrust', async () => {
+  const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false, fixedDt: DT });
+  try {
+    const actor = ship(1);
+    owner.syncFromEntityLayers([], [actor], 1);
+    const body = owner.records.get(actor.id).body;
+    body.sleep();
+    assert.equal(body.isSleeping(), true);
+    const nativeAddTorque = body.addTorque.bind(body);
+    const yawWrites = [];
+    body.addTorque = (torque, wake) => {
+      yawWrites.push(torque.y);
+      return nativeAddTorque(torque, wake);
+    };
+
+    const step = (tick, thrust, yaw) => {
+      writePhysicsControl(actor, {
+        mode: 'assisted', force: { x: thrust, z: 0 }, torque: { y: yaw }, maxSpeed: 120,
+      });
+      owner.syncFromEntityLayers([], [actor], 1);
+      owner.step(DT, tick, { detailedDiagnostics: false });
+    };
+    step(0, 0, 0);
+    assert.equal(body.isSleeping(), true, 'neutral control still leaves a sleeper asleep');
+    step(1, 36, 0);
+    assert.equal(body.isSleeping(), false, 'nonzero force still wakes the body');
+    assert.ok(actor.vel.x > 0, 'the wake integrates the thrust');
+    step(2, 36, 6);
+    assert.equal(yawWrites.length, 1, 'the native owner receives the actual turn only');
+    assert.notEqual(yawWrites[0], 0);
+  } finally {
+    owner.dispose();
+  }
+});
+
 test('a no-input floor body reuses only an awake verdict before the native solve', async () => {
   const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false, fixedDt: DT });
   try {

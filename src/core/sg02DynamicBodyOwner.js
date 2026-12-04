@@ -4767,9 +4767,11 @@ export class Sg02DynamicBodyOwner {
           `SG-02 cannot bound control yaw torque: inertiaY=${inertiaY}, fixedDt=${this.fixedDt}`);
       }
       torque.y = clamp(torque.y, minTorque, maxTorque);
-      torque.y = -torque.y;
-      rec.body.addTorque(torque, true);
-      torque.y = -torque.y;
+      if (torque.y !== 0) {
+        torque.y = -torque.y;
+        rec.body.addTorque(torque, true);
+        torque.y = -torque.y;
+      }
       rec._forcesDirty = true;
       add3Into(rec.appliedForce, force);
       add3Into(rec.appliedTorque, torque);
