@@ -12583,7 +12583,8 @@ function rememberReadyFlightStockGeology(reserve, key, spec, boundary, receipt, 
     object.frustumCulled = source.frustumCulled;
     for (const name of ['spacefacePartUrl', 'spacefacePartUrls', 'spacefaceTags', 'spacefaceSocket',
       'spacefacePartNormalization', 'role', 'forward', 'kind', 'placeId', 'assetId', 'authoredGeologySkin',
-      'authoredSourceEnvelope', 'renderContract']) {
+      'authoredSourceEnvelope', 'renderContract', 'spacefaceRenderPackage', 'flightRenderPackage',
+      'openingSubmissionPackage']) {
       if (source.userData[name] !== undefined) {
         object.userData[name] = cloneFlightTemplateMetadata(source.userData[name]);
       }
@@ -13043,6 +13044,7 @@ export async function stageFoundryFlightBoundary(spec, boundary, renderer, scene
       || receipt.epoch !== boundary.userData.admissionEpoch || !boundaryBelongsToScene(boundary, scene)) return refuse('stale-after-touch');
   if (registry && touched.nativeDrawObserved !== true) return refuse('touch-no-native-draw');
   if (registry && !finalOwnerActive()) return refuse('owner-inactive-after-touch');
+  boundary.userData.foundryExactDrawnLeafIds = Array.from(touched.drawnLeafIds || []);
   const rows = reserve.byKey.get(key) || [];
   if (reserve.capacities.get(key) !== capacity || rows.length + (reserve.claimed.get(key) ?? 0) >= capacity) return refuse('row-full-after-touch');
   if (registry) {

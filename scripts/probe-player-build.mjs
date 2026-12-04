@@ -865,7 +865,15 @@ async function finishSwarmControl(witnessName) {
       const currentCost = cost => Number.isFinite(evidence.clickAtMs) && Number.isFinite(cost?.at)
         && cost.at >= evidence.clickAtMs ? cost : null;
       return { ...evidence, veilLiftCost: currentCost(render?.veilLiftCost),
-        veilHideCost: currentCost(render?.veilHideCost) };
+        veilHideCost: currentCost(render?.veilHideCost),
+        sessionRecookTrace: globalThis.__SF_SESSION_RECOOK_TRACE__ ?? render?.sessionRecookTrace ?? null,
+        foundryFlightReserve: render?.foundryFlightReserve ? {
+          target: render.foundryFlightReserve.target,
+          staged: render.foundryFlightReserve.staged,
+          missing: render.foundryFlightReserve.missing,
+          bound: render.foundryFlightReserve.bound,
+          reused: render.foundryFlightReserve.reused,
+        } : null };
     }, witnessName)).catch(error => ({ status: 'unavailable', reason: String(error.message || error).slice(0, 160) }));
 }
 

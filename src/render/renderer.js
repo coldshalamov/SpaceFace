@@ -13057,7 +13057,10 @@ export const render = {
     };
     const openingResourceContext = () => `${state.contextRestoreSeq || 0}`
       + `:${this._envMap?.uuid || ''}:${this._shadowDepthEnabled()}:${this._selectPostRoute()}`;
-    const openingStampContext = () => `${state.render.admissionRunGeneration}:${openingResourceContext()}`;
+    // The run/admission serial is not a GPU input: the same untouched objects remain proven
+    // across a same-sector Again. Physical invalidation belongs to the context below (context
+    // restore, environment, shadow mode and post route) plus the leaf's own strict versions.
+    const openingStampContext = () => openingResourceContext();
     state.render.openingResourceContext = () => rendererGenerationIsActive() && !this._contextLost
       && this._contextRecovery?.pending !== true ? openingResourceContext() : null;
     const rememberOpeningPreparedLeaves = (root, drawnIds) => {
@@ -13071,6 +13074,7 @@ export const render = {
       };
       if (root.traverse) root.traverse(remember); else remember(root);
     };
+    this._rememberOpeningPreparedLeaves = rememberOpeningPreparedLeaves;
     // Loading-shell form of the touch above: one render draws the whole group on the same target.
     const touchExactTargetSubjects = async (subjects, drawableSession = null, { scissorForWarmup = false } = {}) => {
       const list = (Array.isArray(subjects) ? subjects : [subjects]).filter(Boolean);
@@ -13681,7 +13685,9 @@ export const render = {
         },
       });
       this._openingLoadingAdmission = cohort;
-      this._openingPreparedLeaves = new WeakMap();
+      const keepSectorProofs = this._sessionLiveSectorCookedId != null
+        && this._sessionLiveSectorCookedId === sector;
+      if (!keepSectorProofs) this._openingPreparedLeaves = new WeakMap();
       const drive = async (steps) => {
         let sliceAt = performance.now();
         try {
@@ -15399,7 +15405,8 @@ export const render = {
       // Same-sector evidence must stay valid across the whole keep-GPU path: a
       // sector:enter landing inside the 4s drain or just before the rehearsal makes
       // the resident set (and the sector this veil belongs to) stale mid-flight.
-      if (this._sessionLiveSectorCookedId === recookSectorId && this._contextLost !== true) {
+      if (this._sessionLiveSectorCookedId === recookSectorId && this._contextLost !== true
+        && legOptions.deferredAfterFirstPicture !== true) {
         // Same-sector F9: GPU programs and opening meshes are already resident.
         // Dumping them and rebuilding made the next flight present compile 37
         // extra programs (~4s stall / TDR, headed skip-cook run65).
@@ -15426,24 +15433,50 @@ export const render = {
         releaseOpeningGraphPublication(this);
         resumeAuthoredUpgradeQueueAfterOpening(scene);
         pipelineAdmissions.resumeAutoFlush();
+        const recookTrace = {
+          at: Math.round(recookNow()), reserveMs: null, meshDrainMs: null,
+          meshQueueBefore: null, meshPendingAfter: null, exactMs: null, rehearsalMs: null,
+          reserve: null,
+        };
+        if (state.render) state.render.sessionRecookTrace = recookTrace;
+        globalThis.__SF_SESSION_RECOOK_TRACE__ = recookTrace;
+        const recookReserveStarted = recookNow();
         const recookFlightReserve = observePipelineAdmission(this._buildRunFlightReserve(recookStale, () => {
           if (recookLaneFlush || recookStale()) return;
           let drained;
           try { drained = state.render.drainPendingPipelineAdmissions({ timeoutMs: 8000 }); }
           catch (error) { drained = Promise.reject(error); }
           recookLaneFlush = Promise.resolve(drained).catch(() => null).finally(() => { recookLaneFlush = null; });
+        }).then((result) => {
+          if (recookTrace) {
+            recookTrace.reserveMs = Math.round(recookNow() - recookReserveStarted);
+            recookTrace.reserve = result ? {
+              target: result.target, staged: result.staged, missing: result.missing,
+              shipTarget: result.shipTarget, shipStaged: result.shipStaged,
+              retained: result.retained,
+            } : null;
+          }
+          return result;
         }));
         if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
         const meshDrainStarted = recookNow();
         const buildDeadline = meshDrainStarted + 4000;
+        if (recookTrace) recookTrace.meshQueueBefore = this._meshBuildQueue.length - this._meshBuildQueueHead;
         while (this._meshBuildQueueHead < this._meshBuildQueue.length && recookNow() < buildDeadline) {
           if (recookStale()) break;
-          this._drainPendingMeshBuilds();
+          // Loading owns no live frame budget. The ordinary eight-per-frame runtime budget
+          // stretched a same-sector recook across seconds even when rows were cheap stock
+          // claims or persistent skips; keep browser yields, but drain a loading-sized cohort.
+          this._drainMeshBuildQueue(64);
           await yieldToBrowser();
           if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
         }
         if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
         const pendingBuilds = this._meshBuildQueue.length - this._meshBuildQueueHead;
+        if (recookTrace) {
+          recookTrace.meshDrainMs = Math.round(recookNow() - meshDrainStarted);
+          recookTrace.meshPendingAfter = pendingBuilds;
+        }
         recordOpeningCookStep(state.render, 'live.sessionRecookMeshDrain', meshDrainStarted,
           pendingBuilds > 0 ? 'timeout' : 'resolved', { pending: pendingBuilds });
         const recookCamera = (state.camera && state.camera.obj) || (this.cam && this.cam.obj);
@@ -15517,6 +15550,27 @@ export const render = {
         }
         if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
         recordOpeningCookStep(state.render, 'live.sessionRecookPayloads', payloadsStarted, payloadsOutcome);
+        // The reserve mutates authored materials while it finishes staging stock. Join it
+        // before the exact census, exactly as the first launch does, or the producer program
+        // keys can drift between the two halves of one capture.
+        await recookFlightReserve;
+        if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
+        // The recook skips the broad cook, but the startup gate still requires the exact
+        // opening receipt. Run that finite census/drain here: every program and buffer is
+        // already resident, so this proves and reuses the same frame instead of rebuilding it.
+        const exactStarted = recookNow();
+        const exactAdmission = await prepareMobileOpeningFirstPicture(state.render, {
+          state,
+          strict: true,
+          timeoutMs: openingGateBudgetMs(),
+          yieldToMain: yieldToBrowser,
+          isActive: () => !recookStale(),
+        });
+        if (recookTrace) recookTrace.exactMs = Math.round(recookNow() - exactStarted);
+        recordOpeningCookStep(state.render, 'live.sessionRecookExact', exactStarted, 'resolved', {
+          elapsedMs: recookTrace ? recookTrace.exactMs : undefined,
+        });
+        if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
         const rehearsalStarted = recookNow();
         let rehearsalOutcome = 'resolved';
         try {
@@ -15553,8 +15607,10 @@ export const render = {
             console.warn('[render] post-recook scene rehearsal failed', error);
           }
         }
+        const rehearsalMs = Math.round(recookNow() - rehearsalStarted);
+        if (recookTrace) recookTrace.rehearsalMs = rehearsalMs;
         recordOpeningCookStep(state.render, 'live.sessionRecookRehearsal', rehearsalStarted, rehearsalOutcome, {
-          elapsedMs: Math.round(recookNow() - rehearsalStarted),
+          elapsedMs: rehearsalMs,
         });
         try {
           await recookFlightReserve;
@@ -15565,6 +15621,7 @@ export const render = {
         return {
           skipped: true,
           reason: 'session-recook-keep-gpu',
+          exactOpeningReceipt: exactAdmission?.exactOpeningReceipt,
         };
       }
       if (!survivalRunHoldsArena(state)) {
@@ -17673,6 +17730,11 @@ export const render = {
           }));
           observePipelineAdmission(deferredTail);
           state.render.swarmFirstPictureTail = deferredTail;
+          // The exact picture barrier has already awaited the complete flight-stock reserve.
+          // That is the resident set a same-sector Again reuses; do not make a fast Run Over
+          // wait for the broader arena tail before the recook may keep those GPU homes.
+          this._sessionLiveSectorCookedId = sectorId;
+          state.render.sessionLiveSectorCookedId = sectorId;
           return { skipped: false, swarmFirstPicture: true, exactFirstPicture: true, ...admitted };
         } catch (error) {
           if (cookStale()) return cookSuperseded;
@@ -30057,12 +30119,22 @@ export const render = {
 
   _tryMountPreparedFlightStock(entity, previous = null) {
     const state = this.state;
-    // During loading, the exact opening picture census requires direct authored roots (not pooled
-    // flight-stock proxies) for Swarm opening bodies; only Adventure entry traffic mounts stock
-    // behind the loading shell.
-    if (state?.mode === 'loading' && !isAdventureEntryTraffic(entity, state)) return false;
+    // A first loading exact census requires direct authored roots for Swarm opening bodies.
+    // The same-sector Again recook returns before that census: it is precisely the path whose
+    // opening wave may claim the resident stock instead of rebuilding the same hulls.
+    const sameSectorRecook = state?.render?.sessionLiveSectorCookedId != null
+      && state.render.sessionLiveSectorCookedId === state.world?.currentSectorId;
+    if (state?.mode === 'loading' && !sameSectorRecook && !isAdventureEntryTraffic(entity, state)) return false;
     const world = this._presentationWorld;
-    const handle = world?.handleForEntityId(entity.id, this._presentationHandleScratch);
+    // The loading mesh drain reaches structural entities before the first combat-actor
+    // presentation update allocates their slots. Allocate the same slot here; otherwise a
+    // same-sector recook can never claim its prepared stock and silently rebuilds every hull.
+    let handle = world?.handleForEntityId(entity.id, this._presentationHandleScratch);
+    if (handle && world.occupantGenerations[handle.slot] !== entity.occupantGeneration) {
+      world.retire(entity.id);
+      handle = null;
+    }
+    if (!handle) handle = world?.allocateEntity(entity);
     if (!handle || world.occupantGenerations[handle.slot] !== entity.occupantGeneration) return false;
     const actor = representativeActorForId(state, entity.id);
     if (actor ? actor !== entity : structuralActorIsSuperseded(state, entity)) return false;
@@ -30070,6 +30142,9 @@ export const render = {
     const formerFallback = entity.presentationFallbackVisible;
     const mesh = takeFoundryFlightBoundary(entity, this.renderer, this.scene, this.state);
     if (!mesh) return false;
+    if (sameSectorRecook && mesh.userData?.foundryExactDrawnLeafIds?.length) {
+      this._rememberOpeningPreparedLeaves?.(mesh, new Set(mesh.userData.foundryExactDrawnLeafIds));
+    }
     try {
       if (previous) {
         this._sectorBoundaryPreparations?.abortEntity(entity.id, 'prepared-flight-stock-mounted');
@@ -39956,7 +40031,9 @@ export function applyFirstPlayablePaintRelease(owner) {
     if (owner) {
       owner._openingLoadingAdmission = null;
       owner._openingLoadingMeshesReady = null;
-      owner._openingPreparedLeaves = null;
+      // Keep the exact-leaf proofs through flight. They are WeakMap entries keyed by the
+      // resident objects themselves, and the next loading admission resets them unless it is
+      // deliberately reusing the same cooked sector.
     }
     // A survival arena's cook warmed the whole roster and its boundary settle drained the
     // authored upgrade queue to idle before the shell released, so the first-flight queue hold

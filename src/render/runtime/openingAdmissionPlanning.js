@@ -219,7 +219,9 @@ export function openingPreparedLeafKey(subject, context = '') {
   const materials = (Array.isArray(subject.material) ? subject.material : [subject.material]).filter(Boolean);
   const materialState = materials.map((material) => {
     const textures = Object.values(material).filter((value) => value?.isTexture)
-      .map((texture) => `${texture.uuid}:${texture.version}`).join(',');
+      // Compressed package texels are immutable after decode; their version is also the
+      // upload generation. An upload-only reversion is not a new program input.
+      .map((texture) => `${texture.uuid}:${texture.isCompressedTexture === true ? 'compressed-upload' : texture.version}`).join(',');
     return `${material.uuid}:${material.version}:${textures}`;
   }).join('|');
   const morphs = Object.values(geometry.morphAttributes || {}).flat().map(openingResourceVersion).join('|');
