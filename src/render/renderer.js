@@ -39,6 +39,7 @@ import { isPhysicalMachinery, bindMachineryPresentation, machineryPresentationPl
 import { createVeilSettle } from './veilSettle.js';
 import { noteLaneFault, serviceFaultEpoch } from '../core/warnDedup.js';
 import { busFaultSummary } from '../core/eventBus.js';
+import { waitForBootInputIdle } from '../core/bootScheduler.js';
 import { ceresWorkfleetRole, isCeresWorkfleetPlace } from './ceresWorkfleetVisuals.js';
 import { isCeresShipbreakSection, CERES_SHIPBREAK_FILES } from './ceresShipbreakVisuals.js';
 import { CERES_WORKFLEET_CONTRACT } from '../data/ceresWorkfleet.js';
@@ -25547,6 +25548,7 @@ export const render = {
       let buildSliceAt = buildStartedAt;
       let buildLastDebitAt = buildStartedAt;
       const paceIfDue = async () => {
+        if (state?.mode === 'menu') await waitForBootInputIdle();
         const buildTick = buildNow();
         if (buildTick - buildSliceAt <= 4 && pacedFrameSpend() < PACED_FRAME_BUDGET_MS) return;
         notePacedFrameSpend(buildTick - buildLastDebitAt);
@@ -26721,6 +26723,8 @@ export const render = {
       let cursor = 0;
       const worker = async () => {
         while (cursor < requests.length && alive()) {
+          await waitForBootInputIdle();
+          if (!alive()) break;
           const request = requests[cursor++];
           let record = null;
           try {
@@ -27878,6 +27882,8 @@ export const render = {
       for (const unit of units) {
         if (!set.root.parent || state.mode !== 'menu' || this._contextLost === true
             || !titleSwarmWarmEnabled()) break;
+        await waitForBootInputIdle();
+        if (!set.root.parent || state.mode !== 'menu') break;
         const unitStarted = performance.now();
         let issueMs = 0;
         try {
@@ -28057,7 +28063,10 @@ export const render = {
     warm.promise = this._prepareFlightStockReserve(rows, active, 1, null, null, null, {
       stockScope: 'foundry',
       reportKey: 'titleFlightReserve',
-      sliceYield: nextPresentedFrame,
+      sliceYield: async () => {
+        await waitForBootInputIdle();
+        await nextPresentedFrame();
+      },
       finishActive: () => !warm.cancelled && this.state === state
         && this._contextLost !== true && state.mode === 'loading'
         && state.run?.ruleset === SWARM_RULESET && state.run?.arenaId === door.arenaId,
@@ -28402,6 +28411,7 @@ export const render = {
       let nextPlanned = 0;
       const stoppedRows = new Set();
       const prepareOne = async ({ row, counts, workIndex, index, mayFinish }) => {
+        if (state.mode === 'menu') await waitForBootInputIdle();
         if (!windowOpen() || stoppedRows.has(row)) return;
         const spec = createFoundryFlightPreparationEntity({
           ...row.exemplar, id: `${role}:${group.id}:${row.key}:${index}`,

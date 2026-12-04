@@ -59,3 +59,28 @@ export function createBootScheduler({ budgetMs = 4, now = clock, yieldToMain = p
     snapshot() { return { budgetMs: budget, tasks, yields, longestTaskMs, timings: timings.slice() }; },
   };
 }
+
+// Input-idle startup gate. Presentation warms use this before minting a unit; a unit already
+// in flight always finishes. The listener set is installed once on first use and only records
+// a timestamp, so it has no simulation or gameplay effect.
+let bootInputListenersHost = null;
+let bootLastInputAt = -Infinity;
+function noteBootInput() { bootLastInputAt = clock(); }
+export function waitForBootInputIdle({ host = globalThis, idleMs = 250,
+  yieldToMain = yieldForBootPaint, isInputPending = () => globalThis.navigator?.scheduling?.isInputPending?.() === true } = {}) {
+  if (host !== bootInputListenersHost && typeof host.addEventListener === 'function') {
+    bootInputListenersHost = host;
+    for (const type of ['pointerdown', 'pointermove', 'mousemove', 'mousedown', 'wheel', 'keydown', 'touchstart']) {
+      host.addEventListener(type, noteBootInput, { capture: true, passive: true });
+    }
+  }
+  const idle = Math.max(0, Number(idleMs) || 0);
+  return (async () => {
+    for (;;) {
+      let pending = false;
+      try { pending = isInputPending(); } catch { /* optional browser hint */ }
+      if (!pending && clock() - bootLastInputAt >= idle) return;
+      await yieldToMain({ host });
+    }
+  })();
+}
