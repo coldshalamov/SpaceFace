@@ -119,8 +119,10 @@ mostly measurement reports while the worst player-facing bugs stayed open.)
 
 ## Checking your work
 
-- Run the smallest check that answers the claim: a focused test for a rule, the ordinary player
-  route for anything a player sees, a matched before-and-after measurement for a speed claim.
+- **No game boots, route scripts, probes or captures by default** (owner, 2026-12-04: every run in this
+  repo had turned into a thousand dollars of boot tests and captures). Verify with focused `node --test`
+  files, `node --check` and `npm run -s check:sim`. The lead boots the game once per batch of landed
+  work, and the T4 VM measures speed. Boot only when your brief explicitly says to.
 - Run `npm run gate:show` for the integrated show route, or `npm run check:play-route` for the two title doors.
 - Only one game instance can be measured at a time on this machine. Wrap anything that boots the
   game in `node scripts/fleet/game-lock.mjs run -- <command>`.
