@@ -327,6 +327,8 @@ test('the Foundry pulse joins the reserved-unique manifest with a frozen count',
   // wave-C alien ecology landing (af734e085 — precursorMachines grants them via grantAlienUnique).
   // Re-pinned 2026-10-27: the Blackbird Overbored Governor joined the set with the Black Flag
   // custody/yards landing (5fd400ea2 — blackbird_prize pays it as the prototype prize module).
+  // Re-pinned 2026-12-04: the three Kinetic Catalyst relics (orbital magazine, aftershock core, load bridge)
+  // joined the set with the Kinetic Catalysts landing (39fe906efaf) — same price 0 / unique / salvage-only flags.
   assert.deepEqual(reservedOutsideWrecks, [
     'mod_lattice_coupler_s',
     'mod_precursor_handshake_s',
@@ -334,8 +336,11 @@ test('the Foundry pulse joins the reserved-unique manifest with a frozen count',
     'mod_resonant_massline_m',
     'unique_blackbird_governor',
     'unique_broken_ring_whip',
+    'unique_kinetic_aftershock_core',
+    'unique_kinetic_load_bridge',
+    'unique_kinetic_orbital_magazine',
     'unique_mirrorjaw_pulse',
     'unique_no_cut_filament',
     'unique_toll_saint_bridle',
-  ], 'the reserved manifest outside the twelve wrecks is the three ace trophy heads, the Foundry pulse, the Blackbird governor prize, and the four precursor-machine modules');
+  ], 'the reserved manifest outside the twelve wrecks is the three ace trophy heads, the Foundry pulse, the Blackbird governor prize, and the four precursor-machine modules, and the three Kinetic Catalyst relics');
 });
