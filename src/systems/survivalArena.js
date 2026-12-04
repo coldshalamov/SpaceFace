@@ -1571,6 +1571,8 @@ export const survivalArena = {
     const spaceLevel = ensureSwarmSpaceLevel(state);
     if (spaceLevel && this._space && this._space.level !== spaceLevel) this._releaseSpaceLevel('space_replaced');
     const hall = spaceLevel ? null : ensureFoundryHall(state);
+    // The hall persists, but each round owns the press's warmup/warning/surge clock.
+    if (hall && this._hall) this._hall.machineStartedAt = null;
     const roomAnchor = spaceLevel ? spaceLevel.at : hall ? hall.at
       : this._sideRoomKey?.arenaId === run.arenaId ? this._sideRoomKey.at : playerAnchor(state);
 
