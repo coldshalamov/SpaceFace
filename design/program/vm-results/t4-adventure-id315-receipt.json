@@ -1,0 +1,741 @@
+{
+  "sourceSha": "6a09827aebbd967ff98ffc63b4e22f0322e0756a",
+  "artifact": ".devshots/asteroid-appear/2026-12-04T05-55-41-084Z.json",
+  "artifactAt": "2026-12-04T05:58:40.069Z",
+  "route": "ordinary title New Game -> Launch",
+  "seed": 2411149475,
+  "occupant": {
+    "id": 315,
+    "generation": 71,
+    "kind": "rock:ast_rescue_rock"
+  },
+  "timestampNote": "missTransitions.t and episode enteredAt/closedAt are both millisecond readings on the probe performance clock but are not the same zero point in this archive; frame, id, generation and kind are the same-occupant join keys.",
+  "frustumAnswer": {
+    "rootRecordedInFrustum": true,
+    "lod1StoneLeafInTrueCameraFrustum": [
+      [
+        31,
+        false
+      ],
+      [
+        45,
+        false
+      ]
+    ],
+    "summary": "The archived firstRoot check records the root as in-frustum in all three episodes. In both captured true color-pass transitions, the effective-visible LOD1_Stone leaf is layer-compatible but frustumCulled=true and inFrustum=false. Per-leaf color-pass evidence exists only for miss-transition frames 31 and 45, not for every episode sample."
+  },
+  "missTransitions": [
+    {
+      "frame": 31,
+      "worldFrame": 34,
+      "tMsSinceProbeTimebase": 14602,
+      "id": 315,
+      "generation": 71,
+      "kind": "rock:ast_rescue_rock",
+      "reason": "authoredDirectNotDrawn",
+      "flags": {
+        "geometryPending": false,
+        "pipelinesPending": false,
+        "residencyHeld": false,
+        "sfAdmittedOnce": true,
+        "authoredAssetState": "authored",
+        "authoredGeologySkin": true,
+        "inGlass": true,
+        "inRunway": false,
+        "presentationTier": "R0_GLASS",
+        "simTier": "S0_EXACT"
+      },
+      "priorDraw": {
+        "frame": 30,
+        "at": 14445,
+        "tick": 367,
+        "via": "subtree"
+      },
+      "promotedMsAgo": null,
+      "colorPass": {
+        "frame": 31,
+        "worldFrame": 34,
+        "id": 315,
+        "generation": 71,
+        "target": "texture",
+        "rootName": "PlaceProp_AuthoredAssetBoundary",
+        "rootUuid": "6da1a621-4612-4035-9fe1-01cba049b149",
+        "rootEntityId": 315,
+        "rootGeneration": 71,
+        "rootMounted": true,
+        "rootVisible": true,
+        "rootLayerMask": 1,
+        "cameraLayerMask": 1,
+        "rootLayerTest": true,
+        "leaves": [
+          {
+            "name": "COLLISION_HULL",
+            "uuid": "928d53a9-a54e-4ea4-9fa3-27c599c39871",
+            "visible": false,
+            "effectiveVisible": false,
+            "layerMask": 1,
+            "cameraLayerMask": 1,
+            "layerTest": true,
+            "frustumCulled": true,
+            "geometryUuid": "726cd900-9d03-463d-82cf-ce87ad282c5b",
+            "detached": false,
+            "uploadPending": false,
+            "materialVisible": true,
+            "inFrustum": false,
+            "rbdOutcome": null,
+            "drawn": false
+          },
+          {
+            "name": "LOD0_Stone",
+            "uuid": "2da5e9f5-13c1-481d-a82a-eebd494a352b",
+            "visible": false,
+            "effectiveVisible": false,
+            "layerMask": 1,
+            "cameraLayerMask": 1,
+            "layerTest": true,
+            "frustumCulled": true,
+            "geometryUuid": "8294286d-c494-49dc-bcbe-8cb04002bdb1",
+            "detached": false,
+            "uploadPending": false,
+            "materialVisible": true,
+            "inFrustum": false,
+            "rbdOutcome": null,
+            "drawn": false
+          },
+          {
+            "name": "LOD0_Stone_strata",
+            "uuid": "5eb37bd9-cf39-475a-a9e5-bdd122d3270f",
+            "visible": false,
+            "effectiveVisible": false,
+            "layerMask": 1,
+            "cameraLayerMask": 1,
+            "layerTest": true,
+            "frustumCulled": true,
+            "geometryUuid": "38d2861e-838e-4b8c-ac90-2f7a1b21c1af",
+            "detached": false,
+            "uploadPending": false,
+            "materialVisible": true,
+            "inFrustum": false,
+            "rbdOutcome": null,
+            "drawn": false
+          },
+          {
+            "name": "LOD1_Stone",
+            "uuid": "1f4c49b7-1629-4df9-aff3-f431ce4ee7b0",
+            "visible": true,
+            "effectiveVisible": true,
+            "layerMask": 1,
+            "cameraLayerMask": 1,
+            "layerTest": true,
+            "frustumCulled": true,
+            "geometryUuid": "4d9f108c-f10b-4c6d-b9e4-da7a7f231e14",
+            "detached": false,
+            "uploadPending": false,
+            "materialVisible": true,
+            "inFrustum": false,
+            "rbdOutcome": null,
+            "drawn": false
+          },
+          {
+            "name": "LOD1_Stone_strata",
+            "uuid": "7151d8d3-a504-4877-be43-feda455242b6",
+            "visible": true,
+            "effectiveVisible": true,
+            "layerMask": 1,
+            "cameraLayerMask": 1,
+            "layerTest": true,
+            "frustumCulled": true,
+            "geometryUuid": "181f56f6-2d02-4e22-b649-4c9f6e7aba66",
+            "detached": false,
+            "uploadPending": false,
+            "materialVisible": true,
+            "inFrustum": false,
+            "rbdOutcome": null,
+            "drawn": false
+          },
+          {
+            "name": "LOD2_Stone",
+            "uuid": "72282fcd-e51b-4c93-8015-a9b49774a613",
+            "visible": false,
+            "effectiveVisible": false,
+            "layerMask": 1,
+            "cameraLayerMask": 1,
+            "layerTest": true,
+            "frustumCulled": true,
+            "geometryUuid": "09f4e4ea-562c-453c-893d-f73a15049c52",
+            "detached": false,
+            "uploadPending": false,
+            "materialVisible": true,
+            "inFrustum": false,
+            "rbdOutcome": null,
+            "drawn": false
+          },
+          {
+            "name": "LOD2_Stone_strata",
+            "uuid": "9e363199-9355-4505-a9a9-b3167be86adb",
+            "visible": false,
+            "effectiveVisible": false,
+            "layerMask": 1,
+            "cameraLayerMask": 1,
+            "layerTest": true,
+            "frustumCulled": true,
+            "geometryUuid": "9cbb9bb4-94f2-4fb0-884a-a10fa8521b19",
+            "detached": false,
+            "uploadPending": false,
+            "materialVisible": true,
+            "inFrustum": false,
+            "rbdOutcome": null,
+            "drawn": false
+          }
+        ]
+      }
+    },
+    {
+      "frame": 45,
+      "worldFrame": 48,
+      "tMsSinceProbeTimebase": 16026,
+      "id": 315,
+      "generation": 71,
+      "kind": "rock:ast_rescue_rock",
+      "reason": "authoredDirectNotDrawn",
+      "flags": {
+        "geometryPending": false,
+        "pipelinesPending": false,
+        "residencyHeld": false,
+        "sfAdmittedOnce": true,
+        "authoredAssetState": "authored",
+        "authoredGeologySkin": true,
+        "inGlass": true,
+        "inRunway": false,
+        "presentationTier": "R0_GLASS",
+        "simTier": "S0_EXACT"
+      },
+      "priorDraw": {
+        "frame": 44,
+        "at": 15849,
+        "tick": 478,
+        "via": "subtree"
+      },
+      "promotedMsAgo": null,
+      "colorPass": {
+        "frame": 45,
+        "worldFrame": 48,
+        "id": 315,
+        "generation": 71,
+        "target": "texture",
+        "rootName": "PlaceProp_AuthoredAssetBoundary",
+        "rootUuid": "6da1a621-4612-4035-9fe1-01cba049b149",
+        "rootEntityId": 315,
+        "rootGeneration": 71,
+        "rootMounted": true,
+        "rootVisible": true,
+        "rootLayerMask": 1,
+        "cameraLayerMask": 1,
+        "rootLayerTest": true,
+        "leaves": [
+          {
+            "name": "COLLISION_HULL",
+            "uuid": "928d53a9-a54e-4ea4-9fa3-27c599c39871",
+            "visible": false,
+            "effectiveVisible": false,
+            "layerMask": 1,
+            "cameraLayerMask": 1,
+            "layerTest": true,
+            "frustumCulled": true,
+            "geometryUuid": "726cd900-9d03-463d-82cf-ce87ad282c5b",
+            "detached": false,
+            "uploadPending": false,
+            "materialVisible": true,
+            "inFrustum": false,
+            "rbdOutcome": null,
+            "drawn": false
+          },
+          {
+            "name": "LOD0_Stone",
+            "uuid": "2da5e9f5-13c1-481d-a82a-eebd494a352b",
+            "visible": false,
+            "effectiveVisible": false,
+            "layerMask": 1,
+            "cameraLayerMask": 1,
+            "layerTest": true,
+            "frustumCulled": true,
+            "geometryUuid": "8294286d-c494-49dc-bcbe-8cb04002bdb1",
+            "detached": false,
+            "uploadPending": false,
+            "materialVisible": true,
+            "inFrustum": false,
+            "rbdOutcome": null,
+            "drawn": false
+          },
+          {
+            "name": "LOD0_Stone_strata",
+            "uuid": "5eb37bd9-cf39-475a-a9e5-bdd122d3270f",
+            "visible": false,
+            "effectiveVisible": false,
+            "layerMask": 1,
+            "cameraLayerMask": 1,
+            "layerTest": true,
+            "frustumCulled": true,
+            "geometryUuid": "38d2861e-838e-4b8c-ac90-2f7a1b21c1af",
+            "detached": false,
+            "uploadPending": false,
+            "materialVisible": true,
+            "inFrustum": false,
+            "rbdOutcome": null,
+            "drawn": false
+          },
+          {
+            "name": "LOD1_Stone",
+            "uuid": "1f4c49b7-1629-4df9-aff3-f431ce4ee7b0",
+            "visible": true,
+            "effectiveVisible": true,
+            "layerMask": 1,
+            "cameraLayerMask": 1,
+            "layerTest": true,
+            "frustumCulled": true,
+            "geometryUuid": "4d9f108c-f10b-4c6d-b9e4-da7a7f231e14",
+            "detached": false,
+            "uploadPending": false,
+            "materialVisible": true,
+            "inFrustum": false,
+            "rbdOutcome": null,
+            "drawn": false
+          },
+          {
+            "name": "LOD1_Stone_strata",
+            "uuid": "7151d8d3-a504-4877-be43-feda455242b6",
+            "visible": true,
+            "effectiveVisible": true,
+            "layerMask": 1,
+            "cameraLayerMask": 1,
+            "layerTest": true,
+            "frustumCulled": true,
+            "geometryUuid": "181f56f6-2d02-4e22-b649-4c9f6e7aba66",
+            "detached": false,
+            "uploadPending": false,
+            "materialVisible": true,
+            "inFrustum": false,
+            "rbdOutcome": null,
+            "drawn": false
+          },
+          {
+            "name": "LOD2_Stone",
+            "uuid": "72282fcd-e51b-4c93-8015-a9b49774a613",
+            "visible": false,
+            "effectiveVisible": false,
+            "layerMask": 1,
+            "cameraLayerMask": 1,
+            "layerTest": true,
+            "frustumCulled": true,
+            "geometryUuid": "09f4e4ea-562c-453c-893d-f73a15049c52",
+            "detached": false,
+            "uploadPending": false,
+            "materialVisible": true,
+            "inFrustum": false,
+            "rbdOutcome": null,
+            "drawn": false
+          },
+          {
+            "name": "LOD2_Stone_strata",
+            "uuid": "9e363199-9355-4505-a9a9-b3167be86adb",
+            "visible": false,
+            "effectiveVisible": false,
+            "layerMask": 1,
+            "cameraLayerMask": 1,
+            "layerTest": true,
+            "frustumCulled": true,
+            "geometryUuid": "9cbb9bb4-94f2-4fb0-884a-a10fa8521b19",
+            "detached": false,
+            "uploadPending": false,
+            "materialVisible": true,
+            "inFrustum": false,
+            "rbdOutcome": null,
+            "drawn": false
+          }
+        ]
+      }
+    }
+  ],
+  "episodes": [
+    {
+      "enteredAtMs": 77483.1799999997,
+      "closedAtMs": 77632.9849999994,
+      "distAtEntry": 113,
+      "distAtDraw": null,
+      "undrawnFrames": 1,
+      "drawnFrames": 0,
+      "closeKind": "leftUndrawn",
+      "closeDetail": "leftFrustum",
+      "msLate": null,
+      "msUndrawn": 150,
+      "firstProjection": {
+        "centerOnScreen": false,
+        "x": 1217.2734375,
+        "z": -518.8856811523438,
+        "radius": 12,
+        "originX": 0,
+        "originZ": 0,
+        "camera": [
+          1246.152760454566,
+          124.70765814495915,
+          -707.2125671852717
+        ],
+        "projectionView": [
+          -1.2062851427866268,
+          0,
+          0,
+          0,
+          0,
+          1.0722534602547789,
+          -0.8661491305368905,
+          -0.8660254037844388,
+          0,
+          1.857197471752814,
+          0.5000714336738337,
+          0.4999999999999998,
+          1503.2155605788857,
+          1179.715173802101,
+          459.6720891906917,
+          461.6062835926357
+        ],
+        "noMeshFlag": false,
+        "admission": {
+          "firstPlayableFrameAt": 62397.140000000596,
+          "sectorShell": false,
+          "liveSectorGpu": false,
+          "activityComplete": true
+        }
+      },
+      "firstRoot": {
+        "pos": {
+          "x": 1217.3,
+          "y": 0,
+          "z": -518.9
+        },
+        "frustum": true,
+        "rootVisible": true,
+        "offsetFromEntity": 0
+      },
+      "firstLane": {
+        "queued": 0,
+        "urgentQueued": 0,
+        "drainingAmbient": false,
+        "drainingUrgent": false,
+        "stage": "idle"
+      },
+      "firstUrgency": {
+        "entityId": 315,
+        "entity": true,
+        "urgent": true,
+        "reason": "contact-horizon"
+      },
+      "firstFlags": {
+        "geometryPending": false,
+        "pipelinesPending": false,
+        "residencyHeld": false,
+        "sfAdmittedOnce": true,
+        "authoredAssetState": "authored",
+        "authoredGeologySkin": true,
+        "inGlass": true,
+        "inRunway": false,
+        "presentationTier": "R0_GLASS",
+        "simTier": "S0_EXACT"
+      },
+      "firstBlocker": null,
+      "meshScan": {
+        "meshes": 7,
+        "visibleMeshes": 2,
+        "hiddenMeshes": 5,
+        "samples": [
+          {
+            "name": "COLLISION_HULL",
+            "visible": false,
+            "adopted": false,
+            "uuid": "928d53a9-a54e-4ea4-9fa3-27c599c39871"
+          },
+          {
+            "name": "LOD0_Stone",
+            "visible": false,
+            "adopted": false,
+            "uuid": "2da5e9f5-13c1-481d-a82a-eebd494a352b"
+          },
+          {
+            "name": "LOD0_Stone_strata",
+            "visible": false,
+            "adopted": false,
+            "uuid": "5eb37bd9-cf39-475a-a9e5-bdd122d3270f"
+          },
+          {
+            "name": "LOD1_Stone",
+            "visible": true,
+            "adopted": false,
+            "uuid": "1f4c49b7-1629-4df9-aff3-f431ce4ee7b0"
+          }
+        ]
+      },
+      "promotedDuringEpisode": false
+    },
+    {
+      "enteredAtMs": 78117.0700000003,
+      "closedAtMs": 78303.91999999806,
+      "distAtEntry": 125,
+      "distAtDraw": 125,
+      "undrawnFrames": 2,
+      "drawnFrames": 1,
+      "closeKind": "late",
+      "closeDetail": "drawn",
+      "msLate": 187,
+      "msUndrawn": null,
+      "firstProjection": {
+        "centerOnScreen": false,
+        "x": 1217.2734375,
+        "z": -518.8856811523438,
+        "radius": 12,
+        "originX": 0,
+        "originZ": 0,
+        "camera": [
+          1158.3173130407552,
+          124.70765814495915,
+          -713.9778094772917
+        ],
+        "projectionView": [
+          -1.2062851427866268,
+          0,
+          0,
+          0,
+          0,
+          1.0722534602547789,
+          -0.8661491305368905,
+          -0.8660254037844388,
+          0,
+          1.857197471752814,
+          0.5000714336738337,
+          0.4999999999999998,
+          1397.2609653535894,
+          1192.279564682636,
+          463.05519360281295,
+          464.98890473864566
+        ],
+        "noMeshFlag": false,
+        "admission": {
+          "firstPlayableFrameAt": 62397.140000000596,
+          "sectorShell": false,
+          "liveSectorGpu": false,
+          "activityComplete": true
+        }
+      },
+      "firstRoot": {
+        "pos": {
+          "x": 1217.3,
+          "y": 0,
+          "z": -518.9
+        },
+        "frustum": true,
+        "rootVisible": true,
+        "offsetFromEntity": 0
+      },
+      "firstLane": {
+        "queued": 0,
+        "urgentQueued": 0,
+        "drainingAmbient": false,
+        "drainingUrgent": true,
+        "stage": "batch-prepare:1/1"
+      },
+      "firstUrgency": {
+        "entityId": 315,
+        "entity": true,
+        "urgent": true,
+        "reason": "contact-horizon"
+      },
+      "firstFlags": {
+        "geometryPending": false,
+        "pipelinesPending": false,
+        "residencyHeld": false,
+        "sfAdmittedOnce": true,
+        "authoredAssetState": "authored",
+        "authoredGeologySkin": true,
+        "inGlass": false,
+        "inRunway": true,
+        "presentationTier": "R1_RUNWAY",
+        "simTier": "S1_NEAR"
+      },
+      "firstBlocker": null,
+      "meshScan": {
+        "meshes": 7,
+        "visibleMeshes": 2,
+        "hiddenMeshes": 5,
+        "samples": [
+          {
+            "name": "COLLISION_HULL",
+            "visible": false,
+            "adopted": false,
+            "uuid": "928d53a9-a54e-4ea4-9fa3-27c599c39871"
+          },
+          {
+            "name": "LOD0_Stone",
+            "visible": false,
+            "adopted": false,
+            "uuid": "2da5e9f5-13c1-481d-a82a-eebd494a352b"
+          },
+          {
+            "name": "LOD0_Stone_strata",
+            "visible": false,
+            "adopted": false,
+            "uuid": "5eb37bd9-cf39-475a-a9e5-bdd122d3270f"
+          },
+          {
+            "name": "LOD1_Stone",
+            "visible": true,
+            "adopted": false,
+            "uuid": "1f4c49b7-1629-4df9-aff3-f431ce4ee7b0"
+          }
+        ]
+      },
+      "promotedDuringEpisode": false
+    },
+    {
+      "enteredAtMs": 78907.48999999836,
+      "closedAtMs": 79011.79499999806,
+      "distAtEntry": 156,
+      "distAtDraw": null,
+      "undrawnFrames": 1,
+      "drawnFrames": 0,
+      "closeKind": "leftUndrawn",
+      "closeDetail": "leftFrustum",
+      "msLate": null,
+      "msUndrawn": 104,
+      "firstProjection": {
+        "centerOnScreen": false,
+        "x": 1217.2734375,
+        "z": -518.8856811523438,
+        "radius": 12,
+        "originX": 0,
+        "originZ": 0,
+        "camera": [
+          1051.9677479246716,
+          124.70765814495915,
+          -670.7938085700765
+        ],
+        "projectionView": [
+          -1.2062851427866268,
+          0,
+          0,
+          0,
+          0,
+          1.0722534602547789,
+          -0.8661491305368905,
+          -0.8660254037844388,
+          0,
+          1.857197471752814,
+          0.5000714336738337,
+          0.4999999999999998,
+          1268.9730650122387,
+          1112.0783473775846,
+          441.46010835736973,
+          443.3969042850381
+        ],
+        "noMeshFlag": false,
+        "admission": {
+          "firstPlayableFrameAt": 62397.140000000596,
+          "sectorShell": false,
+          "liveSectorGpu": false,
+          "activityComplete": true
+        }
+      },
+      "firstRoot": {
+        "pos": {
+          "x": 1217.3,
+          "y": 0,
+          "z": -518.9
+        },
+        "frustum": true,
+        "rootVisible": true,
+        "offsetFromEntity": 0
+      },
+      "firstLane": {
+        "queued": 0,
+        "urgentQueued": 0,
+        "drainingAmbient": false,
+        "drainingUrgent": false,
+        "stage": "idle"
+      },
+      "firstUrgency": {
+        "entityId": 315,
+        "entity": true,
+        "urgent": true,
+        "reason": "contact-horizon"
+      },
+      "firstFlags": {
+        "geometryPending": false,
+        "pipelinesPending": false,
+        "residencyHeld": false,
+        "sfAdmittedOnce": true,
+        "authoredAssetState": "authored",
+        "authoredGeologySkin": true,
+        "inGlass": true,
+        "inRunway": false,
+        "presentationTier": "R0_GLASS",
+        "simTier": "S0_EXACT"
+      },
+      "firstBlocker": null,
+      "meshScan": {
+        "meshes": 7,
+        "visibleMeshes": 2,
+        "hiddenMeshes": 5,
+        "samples": [
+          {
+            "name": "COLLISION_HULL",
+            "visible": false,
+            "adopted": false,
+            "uuid": "928d53a9-a54e-4ea4-9fa3-27c599c39871"
+          },
+          {
+            "name": "LOD0_Stone",
+            "visible": false,
+            "adopted": false,
+            "uuid": "2da5e9f5-13c1-481d-a82a-eebd494a352b"
+          },
+          {
+            "name": "LOD0_Stone_strata",
+            "visible": false,
+            "adopted": false,
+            "uuid": "5eb37bd9-cf39-475a-a9e5-bdd122d3270f"
+          },
+          {
+            "name": "LOD1_Stone",
+            "visible": true,
+            "adopted": false,
+            "uuid": "1f4c49b7-1629-4df9-aff3-f431ce4ee7b0"
+          }
+        ]
+      },
+      "promotedDuringEpisode": false
+    }
+  ],
+  "screenshots": [
+    {
+      "file": "2026-12-04T05-55-41-084Z-rescue-0.png",
+      "target": "rescue-rock",
+      "undrawnCount": 1,
+      "frame": 31,
+      "items": [
+        {
+          "id": 315,
+          "kind": "rock:ast_rescue_rock",
+          "dormant": false,
+          "reason": "authoredDirectNotDrawn",
+          "dist": 113,
+          "x": 750,
+          "y": -25,
+          "behind": false
+        }
+      ],
+      "tiedToMissFrame": true,
+      "copiedAs": "design/program/vm-results/evidence/t4-adventure-id315-frame31.png"
+    }
+  ],
+  "omissions": [
+    "No separate acceptedColorReceipts array exists in the archived artifact; priorDraw and missTransitions.colorPass are the accepted-color evidence present.",
+    "No screenshot is tied to miss-transition frame 45; frame 31 has the rescue screenshot copied beside this JSON."
+  ]
+}

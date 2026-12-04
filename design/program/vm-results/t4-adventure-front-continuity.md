@@ -34,12 +34,16 @@ For rescue rock `315`, the first miss had:
 - `sfAdmittedOnce=true`, `geometryPending=false`, `pipelinesPending=false`, `residencyHeld=false`
 - mesh bound and resident, queue idle or draining urgent batch preparation
 - `authoredPath.contract=direct-authored`, `firstBlocker=null`
-- mesh scan: 7 meshes, 2 visible, 5 hidden; visible `LOD1_Stone` mesh present, but `bodyLeafPresent=false`
+- mesh scan: 7 meshes, 2 visible, 5 hidden; visible `LOD1_Stone` mesh present (`bodyLeafPresent=false` is intentional for authored geometry and is not a blocker)
 - urgency: `urgent=true`, reason `contact-horizon`
 
 ## Owner boundary
 
-This is no longer dormant pool admission or a missing mesh root. The direct-authored path has a visible LOD mesh and a resident bound root, yet the accepted color pass does not stamp a real draw for one to two frames. The next owner is the direct-authored body-leaf/draw submission mapping: the probe cannot identify a first blocker because `firstBlocker=null` even while the accepted-draw stamp is absent.
+This is no longer dormant pool admission or a missing mesh root. In the two captured true color-pass transitions, the root is mounted/visible and layer-compatible, while the effective-visible `LOD1_Stone` leaf is layer-compatible but `frustumCulled=true`, `inFrustum=false`, and `drawn=false`. The archived coarse `firstRoot.frustum` check still records the root in-frustum. Therefore the preserved evidence separates coarse root eligibility from exact leaf frustum intersection; it does not prove an authored body-leaf submission failure. Per-leaf evidence exists only on miss-transition frames 31 and 45, not on every episode sample.
+
+## ID 315 raw receipt
+
+The compact extraction is `design/program/vm-results/t4-adventure-id315-receipt.json`; the frame-31 tied image is `design/program/vm-results/evidence/t4-adventure-id315-frame31.png`. It preserves the three same-occupant (`id=315`, `generation=71`) `authoredDirectNotDrawn` episodes, their first projection/root/blocker fields, elapsed missed frames, the two captured color-pass transitions, and the accepted prior-draw receipts. No separate `acceptedColorReceipts` array exists in the original archive. The original full raw receipt remains only on VM disk at `.devshots/asteroid-appear/2026-12-04T05-55-41-084Z.json`.
 
 ## Promotion gap
 
