@@ -104,6 +104,17 @@ export function classWord(entity) {
   return 'Contact';
 }
 
+/** The entity the Massline release solver is currently aiming at, while a throw is armed. */
+export function masslineThrowAimTargetId(state) {
+  const throwState = state && state.massline2 && state.massline2.throw;
+  if (!throwState || throwState.armed !== true) return null;
+  if (throwState.aimTargetId != null) return throwState.aimTargetId;
+  const releaseTarget = throwState.releaseTarget;
+  return releaseTarget && !releaseTarget.stable && releaseTarget.targetId != null
+    ? releaseTarget.targetId
+    : null;
+}
+
 function presentableSubject(state, id) {
   if (id == null) return null;
   const entity = resolveWorldPresentationEntity(state, id);
@@ -724,14 +735,14 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     // vitals here, and keep the ordinary hint if the cue is hidden by another HUD message.
     const tether = state.player && state.player.tether;
     const heldHere = isAdventureFlight(state) && tether?.active && tether.targetId === entity.id;
-    const throwCue = heldHere ? ml2ThrowCueElement() : null;
+    const throwAimHere = masslineThrowAimTargetId(state) === entity.id;
+    const throwCue = heldHere || throwAimHere ? ml2ThrowCueElement() : null;
     // The Massline throw tag already names this press on this body. The hover card is the SAME
     // instruction, so it steps aside while that tag is painted — matching the copy was too fragile
     // (a key-label refresh could leave both "THROW" tags on one rock).
-    const heldThrowShown = !!(throwCue && throwCue.style.display !== 'none');
-    // The held body's throw tag sits where this card
-    // would, so the card steps aside entirely while that tag is painted.
-    if (heldThrowShown) { tag.el.hidden = true; return; }
+    const throwShown = !!(throwCue && throwCue.style.display !== 'none');
+    // The throw tag sits where this card would, so the card steps aside while it is painted.
+    if (throwShown) { tag.el.hidden = true; return; }
     const disabledRaider = entity.data?.onboardingRaid === true && entity.data?.ai?.passive === true;
     const desktopVisor = isAdventureFlight(state) && document.body?.dataset?.hudSkin === 'orrery'
       && document.documentElement?.dataset?.sfMobileFlight !== '1';
