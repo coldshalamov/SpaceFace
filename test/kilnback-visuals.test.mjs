@@ -83,9 +83,21 @@ test('a consumed pulse cannot claim heat; only an actual finite source field dra
       center: { x: 14, z: 0 }, dir: { x: 1, z: 0 }, radius: C.range, halfAngleRad: C.halfAngle,
       durationS: C.pulseSeconds, ownerId: h.entity.id, thermal: { family: 'kilnback', kind: 'burn',
         sourceKey: h.row.key, ownerLife: h.entity.occupantGeneration, attackId: h.row.key + ':attack:0' } });
-    assert(field); h.step(); const lane = heat(h.root).find(n => n.visible); assert(lane); near(lane.position.x, 14);
+    assert(field);
+    h.driver.update(h.entity, field.createdAt - .01, {}, h.state);
+    assert(heat(h.root).every(n => !n.visible), 'a received lane waits for its birth on the displayed world clock');
+    near(h.glow.material.emissiveIntensity, h.material.emissiveIntensity * .25);
+    h.step(); const lane = heat(h.root).find(n => n.visible); assert(lane); near(lane.position.x, 14);
+    near(lane.material.opacity, .57);
     h.root.position.x = 30; h.state.world.frameOrigin = { x: 100, z: 0 }; h.step();
     near(lane.getWorldPosition(new THREE.Vector3()).x, -86);
+    h.state.simTime = field.createdAt + .3; h.state.tick += 18; h.sync();
+    h.driver.update(h.entity, field.createdAt, {}, h.state);
+    near(lane.material.opacity, .57);
+    h.driver.update(h.entity, field.createdAt + C.pulseSeconds / 2, { reducedFlash: true }, h.state);
+    near(lane.material.opacity, (.22 + .35 / 2) * .6);
+    h.driver.update(h.entity, field.expireAt, {}, h.state);
+    assert.equal(lane.visible, false, 'the lane ends at its displayed expiry even while the receipt is current');
     h.state.simTime += C.pulseSeconds + .01; h.step(); assert(heat(h.root).every(n => !n.visible));
   } finally { h.close(); }
 });

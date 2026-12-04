@@ -83,7 +83,6 @@ export const ALLOW = {
 // equality or expiry and need a per-site rewrite, not a rename. Lower a count when you move a read.
 export const DEBT = {
   'borrowedVoiceVisuals.js': { sim: 1 },
-  'kilnbackVisuals.js': { sim: 2 },
   'lastArgumentVisuals.js': { sim: 1 },
   'latchNineVisuals.js': { sim: 1 },
   'mothlightVisuals.js': { sim: 6 },
