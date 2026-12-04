@@ -11,8 +11,9 @@ after any reset, continues from the first unmet exit test; nobody writes a new p
 - **Once per landed family** (e.g. all bullet code moved and the old code deleted): the lead boots the game once and
   looks. The T4 VM takes one speed number. Nobody else boots.
 - **Re-recording replays:** lead only, and only when the event-log and population digests are unchanged and just
-  the state hash moved (same gameplay, different float bits — e.g. the deterministic-math swap). Any other moved
-  replay is a bug in the change.
+  the state hash moved (same gameplay, different float bits), **or** for a deliberate gameplay/data change landed in
+  its own commit (e.g. the model census re-measured after an art update, 2026-12-04). Never mixed into a port
+  commit. Any other moved replay is a bug in the change.
 - **Code lanes run in parallel with Phases 1–3.** New files (core crate, loaders, unit tests) start now; edits to
   existing simulation code wait only for the behaviour lock's first commit. Render fixed-cost work (lights, room
   LODs, prewarm manifest) starts now — it survives any renderer and is the frame-rate the owner feels first.
@@ -76,7 +77,7 @@ objects outside the core.
 
 ## Wave board (lead updates as waves land; a session after a reset resumes from the first open line)
 - Wave 0 (no sim edits): behaviour lock · crowd core crate ✅ dd4ea2e2f6c · transform table / ColumnVec3 ✅ 9386cf89c3a
-  (1.5× accessor cost, accepted: hot loops move into the core) · detMath port · 4-light pool · Foundry room LODs ·
+  (1.5× accessor cost, accepted: hot loops move into the core) · ColumnVec3 wired, the only path ✅ b522384e296 · detMath port · 4-light pool · Foundry room LODs ·
   content manifest ✅ e0fa403dab6 · behaviour lock ✅ 17 replays · detMath ✅ 297c7fe8e32 (no codemod) · 4-light pool ✅ (look pending) · inventory ✅ 9e2706372c9 · dead-file deletion (DeepSeek) · legacy clock deletion (Neon).
 - Wave 1 (render only): instance layer ✅ 36a619e332b (unwired; 54 draw keys vs 2,660 draws) · world-stills render lock · one presentation clock (presentationSimClock → worldFrame).
 - Wave 2 (lock ✅ 17 replays): ColumnVec3 wired into `makeEntity`
