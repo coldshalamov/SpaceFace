@@ -1,6 +1,6 @@
 # T4 two-door production line-mark input pass
 
-Measured 2026-12-04 on the Windows/Tesla-T4 VM at published master `5671393942cc96f4356880786ff4566fe694fbbe`, using ordinary title entry in both doors, trusted `F`, the production submitted line mark, and one game-lock instance. Raw probe output: `.devshots/play-route/t4-two-door-input-pass-b/input-pass-report.json` on the VM.
+Measured 2026-12-04 on the Windows/Tesla-T4 VM at published master `5671393942cc96f4356880786ff4566fe694fbbe`, using ordinary title entry in both doors, trusted `F`, the production submitted line mark, and one game-lock instance. Raw probe output: `.devshots/play-route/t4-two-door-input-pass-b/input-pass-report.json` on the VM. Artifact bundle: https://app.devin.ai/attachments/c1859a36-7c45-4480-b70e-900b603762ff/t4-two-door-input-pass-b.zip
 
 ## Player-visible result
 
