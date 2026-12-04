@@ -157,6 +157,11 @@ function standingFact(state, factionId) {
 // Each returns { kicker, lines[], facts[], links[], route } or null. Everything here reads a field
 // that exists; nothing is composed by sentence concatenation (grammar §12 item 11).
 
+function firstCap(text) {
+  const s = String(text == null ? '' : text);
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+}
+
 function factionDossier(state, id) {
   const f = FACTION_BY_ID.get(id);
   if (!f) return null;
@@ -170,7 +175,8 @@ function factionDossier(state, id) {
     const cost = Math.round((Math.abs(Number(rec.rep)) - 29) * 8 * (1 + 0.5 * (rec.bribesPaid > 0 ? 1 : 0)));
     facts.push({ k: 'Bribe to clear', v: creditText(cost), tone: 'goal', num: true });
   }
-  facts.push({ k: 'Temperament', v: String(f.personality || 'unstated'), tone: 'calm' });
+  // Faction data keeps lowercase tags; the dossier reads them as sentences like every other value on it.
+  facts.push({ k: 'Temperament', v: firstCap(String(f.personality || 'unstated')), tone: 'calm' });
   // Conduct (factionPresence): how this faction's own people currently treat you, from what you did.
   const memory = conductFor(id) && state && state.factionPresence && state.factionPresence.conduct
     ? state.factionPresence.conduct[id] || null : null;
@@ -197,7 +203,7 @@ function factionDossier(state, id) {
     const said = conductLine(id, memory.grudge ? 'grudge' : memory.forgiven > 0 ? 'forgive' : '', {});
     if (said) lines.push({ label: 'They remember', text: said, tone: memory.grudge ? 'foe' : undefined });
   }
-  if (Array.isArray(f.controls) && f.controls.length) lines.push({ label: 'Controls', text: f.controls.join(' · ') });
+  if (Array.isArray(f.controls) && f.controls.length) lines.push({ label: 'Controls', text: firstCap(f.controls.join(' · ')) });
   const doctrine = FACTION_DOCTRINES && FACTION_DOCTRINES[id];
   if (doctrine && doctrine.id) {
     lines.push({

@@ -262,8 +262,8 @@ test('the prompt offers comply only for a clean hold and the full ladder for con
   bus.emit('lawfulInspection:offered', dirtyPayload);
   spec = deck.offers[deck.offers.length - 1].spec;
   assert.deepEqual(spec.choices.map((c) => c.id), ['comply', 'bribe', 'spoof', 'dump']);
-  assert.match(spec.choices[1].label, /BRIBE \(360 cr\)/);
-  assert.match(spec.choices[2].label, /SPOOF MANIFEST \(75%\)/);
+  assert.match(spec.choices[1].label, /bribe \(360 cr\)/i, 'choice keys read in sentence case: "Bribe (360 cr)"');
+  assert.match(spec.choices[2].label, /spoof manifest \(75%\)/i);
   assert.match(spec.detail, /bribe, spoof, dump, or burn out of range/);
 
   spec.onChoose('dump', 'keyboard');
