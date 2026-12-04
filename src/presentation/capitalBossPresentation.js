@@ -337,6 +337,7 @@ export function createCapitalBossOverlay({canvas,bus,worldToScreen,clockForFight
     const rPx=Math.max(10,Math.hypot(edge.x-centerX,edge.y-centerY));
     const arm=Math.max(6,rPx*0.42);
     ctx.save();
+    ctx.globalAlpha=0.4;
     ctx.strokeStyle='#9df1dd';ctx.lineWidth=2.2;
     ctx.beginPath();
     ctx.moveTo(centerX-rPx+arm,centerY-rPx*0.72);ctx.lineTo(centerX-rPx,centerY-rPx*0.72);ctx.lineTo(centerX-rPx,centerY+rPx*0.72);ctx.lineTo(centerX-rPx+arm,centerY+rPx*0.72);
