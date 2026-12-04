@@ -442,6 +442,7 @@ export const aiPorts = {
       this,
       options.candidates || null,
       options.contactRecords || null,
+      options.dressingBatch || null,
     );
     const tetherContacts = attachmentContacts(
       state,
@@ -454,7 +455,7 @@ export const aiPorts = {
     );
     for (const contact of tetherContacts) contacts.push(contact);
     appendWellObstacles(state, entity, hazardRange, contacts, freeze);
-    appendDressingObstacles(state, entity, hazardRange, contacts, attachmentIndex, freeze);
+    appendDressingObstacles(state, entity, hazardRange, contacts, attachmentIndex, freeze, options.dressingBatch);
     if (freeze !== identity) contacts.sort(contactSort);
     if (live) {
       const frame = options.frameScratch || this._liveSensorFrameScratch;
@@ -582,19 +583,32 @@ export const aiPorts = {
       this._diag.sensorBatches++;
     }
 
-    for (let index = 0; index < ids.length; index++) {
-      const id = ids[index];
-      const entry = liveSensorBatchEntry(entries, index);
-      const frame = this._sensorFrameFor(id, tick, {
-        freezeResults: false,
-        candidates: entry.requestActive ? entry.request.out : null,
-        contactsScratch: entry.contacts,
-        contactRecords: entry.contactRecords,
-        tetherContactsScratch: entry.tetherContacts,
-        frameScratch: entry.frame,
-      });
-      frames.set(id, frame);
-      this._diag.sensorFrames++;
+    const dressingBatch = requests.length > 1
+      ? (this._liveSensorDressingBatch ??= { rows: [], radii: [], ready: false }) : null;
+    try {
+      for (let index = 0; index < ids.length; index++) {
+        const id = ids[index];
+        const entry = liveSensorBatchEntry(entries, index);
+        // A fallback may call the external query port. Resume sharing only after it returns.
+        if (dressingBatch && !entry.requestActive) dressingBatch.ready = false;
+        const frame = this._sensorFrameFor(id, tick, {
+          freezeResults: false,
+          candidates: entry.requestActive ? entry.request.out : null,
+          contactsScratch: entry.contacts,
+          contactRecords: entry.contactRecords,
+          tetherContactsScratch: entry.tetherContacts,
+          frameScratch: entry.frame,
+          dressingBatch: entry.requestActive ? dressingBatch : null,
+        });
+        frames.set(id, frame);
+        this._diag.sensorFrames++;
+      }
+    } finally {
+      if (dressingBatch) {
+        dressingBatch.ready = false;
+        dressingBatch.rows.length = 0;
+        dressingBatch.radii.length = 0;
+      }
     }
 
     // Candidate arrays contain authoritative entity references. Release them immediately after
@@ -1447,6 +1461,7 @@ function emitCloakFadeContact(state, self, other, kind, now, attachmentIndex, fr
       const bus = cacheOwner && cacheOwner.bus;
       if (bus && typeof bus.emit === 'function') {
         bus.emit('cloak:faded', { observerId: selfId, targetId, simTime: now });
+        return true;
       }
     }
     return;
@@ -1555,7 +1570,7 @@ function hasActiveCloakRuntime(state, other) {
   return !!runtime && runtime.active === true;
 }
 
-function entityContacts(state, self, range, confidenceScale, helpers = null, attachmentIndex = null, freeze = Object.freeze, candidateScratch = null, outScratch = null, cacheOwner = null, candidateOverride = null, contactRecords = null) {
+function entityContacts(state, self, range, confidenceScale, helpers = null, attachmentIndex = null, freeze = Object.freeze, candidateScratch = null, outScratch = null, cacheOwner = null, candidateOverride = null, contactRecords = null, dressingBatch = null) {
   const out = outScratch || [];
   out.length = 0;
   const records = Array.isArray(contactRecords) ? contactRecords : null;
@@ -1590,9 +1605,10 @@ function entityContacts(state, self, range, confidenceScale, helpers = null, att
     // still emit an established ghost outside sensor range; preserve that path.
     if (cloakLive && (!outOfRange || hasActiveCloakRuntime(state, other))
       && cloakHidesEntityFrom(state, self, other)) {
-      emitCloakFadeContact(state, self, other, kind, cloakNow, attachmentIndex, freeze, out, records, cacheOwner);
+      const dispatched = emitCloakFadeContact(state, self, other, kind, cloakNow, attachmentIndex, freeze, out, records, cacheOwner);
       // Fade can dispatch a synchronous event. Recheck the cache tick after dispatch.
       contactBaseCache = null;
+      if (dispatched && dressingBatch) dressingBatch.ready = false;
       continue;
     }
     if (outOfRange) continue;
@@ -1796,8 +1812,21 @@ const COLD_DRESSING_CONTACT_CACHE = new WeakMap();
 
 // Cold fixed dressing is not a combat target or entity-index member. Add only its
 // physical footprint to navigation, keeping threat, cloak and target selection unchanged.
-function appendDressingObstacles(state, observer, range, contacts, attachmentIndex, freeze) {
-  const rows = currentSolidDressingRows(state);
+function appendDressingObstacles(state, observer, range, contacts, attachmentIndex, freeze, batch = null) {
+  let rows = batch?.rows;
+  if (!batch || !batch.ready) {
+    const admitted = currentSolidDressingRows(state);
+    if (batch) {
+      rows.length = admitted.length;
+      batch.radii.length = admitted.length;
+      for (let index = 0; index < admitted.length; index++) {
+        const row = admitted[index];
+        rows[index] = row;
+        batch.radii[index] = physicalObstacleRadius(row);
+      }
+      batch.ready = true;
+    } else rows = admitted;
+  }
   if (!rows || rows.length === 0) return;
   const obsX = observer.pos.x;
   const obsZ = observer.pos.z;
@@ -1806,7 +1835,7 @@ function appendDressingObstacles(state, observer, range, contacts, attachmentInd
   for (let ri = 0; ri < rows.length; ri++) {
     const row = rows[ri];
     if (!row || row.id === obsId) continue;
-    const radius = physicalObstacleRadius(row);
+    const radius = batch ? batch.radii[ri] : physicalObstacleRadius(row);
     if (!(radius > 0)) continue;
     const dx = row.pos.x - obsX, dz = row.pos.z - obsZ;
     const maxD = range + radius;
