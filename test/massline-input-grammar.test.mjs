@@ -255,24 +255,35 @@ test('Cargo-owned pad input stays out of flight through close until the held but
   hardware([6]);
   assert.equal(state.input.actions.massline.source, 'gamepad');
 
-  // CONTROLLER-1 seats: A = Accept/Shove, B = Back/Bomb, RB = Boost, LT = the Line.
+  // CONTROLLER-1 seats: A = Accept/Pull, B = Back/Shove, RB = Boost, LT = the Line.
   hardware([0, 1, 5, 6], true);
   assert.equal(state.input.boost, false);
   assert.equal(state.input.moveZ, 0);
   assert.equal(state.input.actions.massline.cut, false, 'taking the UI pad does not cut a short Line hold');
+  assert.notEqual(state.input.actions.pull?.pressed, true);
   assert.notEqual(state.input.actions.shove?.pressed, true);
-  assert.notEqual(state.input.actions.bomb?.pressed, true);
   hardware([0, 1, 5, 6]);
   assert.equal(state.input.boost, false, 'Cargo-held RB cannot become a held Boost after close');
   assert.equal(state.input.moveZ, 0);
   assert.equal(state.input.moveX, 0, 'the captured stick stays fenced too');
-  assert.notEqual(state.input.actions.shove?.pressed, true, 'Cargo Accept cannot become a fresh Shove after close');
-  assert.notEqual(state.input.actions.bomb?.pressed, true, 'Cargo Back cannot become a fresh Bomb press');
+  assert.notEqual(state.input.actions.pull?.pressed, true, 'Cargo Accept cannot become a fresh Pull after close');
+  assert.notEqual(state.input.actions.shove?.pressed, true, 'Cargo Back cannot become a fresh Shove after close');
   hardware([]);
   hardware([0, 1, 5]);
   assert.equal(state.input.boost, true, 'a fresh RB press is Boost again');
-  assert.equal(state.input.actions.shove.pressed, true, 'a fresh A press reaches the Shove power');
-  assert.equal(state.input.actions.bomb.pressed, true, 'a fresh B press reaches the Bomb power');
+  assert.equal(state.input.actions.pull.pressed, true, 'a fresh A press reaches the Pull power');
+  assert.equal(state.input.actions.shove.pressed, true, 'a fresh B press reaches the Shove power');
+  assert.equal(state.input.actions.bomb.pressed, false, 'those buttons do not reach Bomb');
+
+  // Use Y alone so the RB+Y Gyre Snare chord cannot mask Bomb quarantine.
+  hardware([3], true);
+  assert.notEqual(state.input.actions.bomb?.pressed, true, 'Cargo captures Y');
+  hardware([3]);
+  assert.equal(state.input.actions.bomb.held, false, 'Y held through close cannot arm Bomb');
+  assert.equal(state.input.actions.bomb.pressed, false, 'Y held through close cannot press Bomb');
+  hardware([]);
+  hardware([3]);
+  assert.equal(state.input.actions.bomb.pressed, true, 'a fresh Y press reaches the Bomb power');
 
   state.ui.cargoPanelOpen = true;
   host.ingestLaneDomEvent({ type: 'keydown', code: 'KeyW', pressed: true });
