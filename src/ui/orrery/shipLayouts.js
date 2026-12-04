@@ -154,8 +154,6 @@ ${W} .sx-sw-rack .sx-sw-band__label .k-38 { display:block; margin-top:2px; }
 /* Compact flight: the nameplate is in the main flow above a full-width projection stage.
    The stage keeps real room for hull and labels; the main column scrolls to its lower readings. */
 @media (max-width:1500px) and (max-height:800px) {
-  /* A left callout translates by its own width; an inline box around block text has zero width. */
-  ${W} .sx-sw__slotfield:not(.is-board) .sx-hardpoint__copy { display:block !important; width:max-content !important; }
   ${W} .sx-sw__stage > .sx-sw__camera { top:4px !important; bottom:auto !important; display:flex !important; flex-direction:row !important; }
   ${W} .sx-sw__main { display:flex !important; flex-direction:column !important; gap:8px !important;
     min-height:0 !important; overflow-y:auto !important; overflow-x:hidden !important; }
@@ -298,8 +296,10 @@ ${W} .sx-sw-circuit__core .k-hero__n { position:absolute; left:0; right:5.4%; to
   ${NUM} font-weight:500 !important; font-size:34px !important; color:${INK} !important; text-shadow:none !important; }
 ${W} .sx-sw-circuit__core .k-hero__w { position:absolute; left:0; right:5.4%; top:118px; text-align:center;
   ${LABEL} font-size:12px !important; letter-spacing:.06em !important; color:rgb(${BONE} / .62) !important; }
+/* the rows keep the 26px gutter the systems spine (station.css S6, at 7px) rides in: a flat 5px 0 here ran the
+   spine straight through the first letter of every system name (bench 1920x1080) */
 ${W} .sx-sw-flow { ${PLAIN} display:grid !important; grid-template-columns:minmax(0, 1fr) auto; column-gap:10px; align-items:baseline;
-  padding:5px 0 !important; min-height:0 !important; ${RULE} }
+  padding:5px 0 5px 26px !important; min-height:0 !important; ${RULE} }
 ${W} .sx-sw-flow .sx-sw-flow__copy { grid-column:1 / 2; display:flex !important; flex-direction:row !important; justify-content:space-between;
   align-items:baseline; gap:8px; min-width:0; }
 ${W} .sx-sw-flow .k-row__name { font-size:13px !important; color:rgb(${BONE} / .85) !important; white-space:nowrap; overflow:visible; text-overflow:clip; max-width:none; }
@@ -347,16 +347,19 @@ ${W} .sx-sw__side :is([data-rack-restock], [data-rack-upgrade]):disabled::before
 /* ---- the hardpoints: words on leaders, a bead at the hull, the Hand at the chosen one ---------- */
 ${W} .sx-sw__slotfield:not(.is-board) .sx-hardpoint { ${PLAIN} padding:0 !important; border-radius:0 !important; }
 ${W} .sx-sw__slotfield:not(.is-board) .sx-hardpoint__copy { ${PLAIN} padding:0 !important; border-radius:0 !important; position:relative; }
-/* the callouts read off the world, and the world can be a lit floor: each copy carries its own
-   pool of dark, mask-dissolved — the screen's one surface language (ui-contrast discards
-   text-shadow, so the backing is real, not a glow) */
+/* the callouts read off the world, and the world can be the hull itself: each copy sits on its own small
+   dark plate with a hairline edge (ui-contrast discards text-shadow, so the backing is real, not a glow).
+   The old mask-dissolved pool faded to nothing exactly where a label crossed the hull's lit nose or the
+   yard's white scaffold panels ("Weapon / Open S" on the barrels, bench 1920x1080). */
 ${W} .sx-sw__slotfield:not(.is-board) .sx-hardpoint__copy::before { content:"" !important; display:block !important; position:absolute !important;
-  z-index:-1 !important; inset:-7px -12px -9px -10px !important; pointer-events:none !important; border-radius:0 !important;
-  background:radial-gradient(closest-side, rgb(${POOL} / .93), rgb(${POOL} / .78) 55%, rgb(${POOL} / 0)) !important;
-  -webkit-mask-image:linear-gradient(180deg, transparent, #000 22%, #000 82%, transparent), linear-gradient(90deg, transparent, #000 18%, #000 88%, transparent);
-  -webkit-mask-composite:source-in; mask-image:linear-gradient(180deg, transparent, #000 22%, #000 82%, transparent), linear-gradient(90deg, transparent, #000 18%, #000 88%, transparent);
-  mask-composite:intersect; }
+  z-index:-1 !important; inset:-4px -8px -5px -8px !important; pointer-events:none !important; border-radius:5px !important;
+  background:rgb(${POOL} / .86) !important; border:1px solid rgb(255 255 255 / .12) !important; box-shadow:0 2px 8px rgb(0 0 0 / .35) !important;
+  -webkit-mask-image:none !important; mask-image:none !important; }
 ${W} .sx-sw__slotfield:not(.is-board) .sx-hardpoint__copy::after { display:none !important; }
+/* a left callout translates by its own width, and an inline box around block text has zero width: the copy is
+   a real box the width of its words at every size, so the left callouts end at their leaders instead of
+   running right across them onto the hull (was the compact band only; bench 1920x1080) */
+${W} .sx-sw__slotfield:not(.is-board) .sx-hardpoint__copy { display:block !important; width:max-content !important; }
 ${W} .sx-sw__slotfield:not(.is-board) .sx-hardpoint__copy b { font-family:var(--dp-face-label, "Archivo") !important; font-stretch:100%;
   font-variation-settings:"wdth" 100, "wght" 640 !important; font-weight:640 !important; font-size:13px !important; letter-spacing:.02em;
   color:${INK} !important; text-shadow:0 1px 6px rgb(${POOL} / .85), 0 0 12px rgb(${POOL} / .4) !important; }

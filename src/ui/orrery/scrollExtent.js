@@ -66,8 +66,13 @@ function paint(el) {
     // Reserve the left seat only near the bottom-right station controls. When clamped above a
     // modal footer band (like base-claimed's Overview/Ledger/Construction tabs), stay on the right.
     const leftSeat = !clampedBySibling && r.right > vw - 240 && seatTop > vh - 180;
-    foot.style.top = `${Math.max(0, Math.round(seatTop))}px`;
-    foot.style.left = `${Math.max(0, Math.round(leftSeat ? r.left + 14 : Math.max(r.left + 8, r.right - 92)))}px`;
+    // The seat is measured in viewport pixels, but a fixed box inside a zoomed screen (Codex, Mission
+    // Log, Research and Achievements zoom 1.12 at 1080p) multiplies its own top/left by that zoom:
+    // unscaled, the Codex cue landed 75px below its list, floating by the Close key (bench 1920x1080).
+    const zoom = Number(foot.currentCSSZoom) > 0 ? Number(foot.currentCSSZoom) : 1;
+    const seatLeft = leftSeat ? r.left + 14 : Math.max(r.left + 8, r.right - 92);
+    foot.style.top = `${Math.max(0, Math.round(seatTop / zoom))}px`;
+    foot.style.left = `${Math.max(0, Math.round(seatLeft / zoom))}px`;
   }
 }
 
