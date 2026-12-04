@@ -493,11 +493,16 @@ export async function crucibleToArmory(page, { ruleset, arena, seed, hull: wantH
   if (await modeAction.isVisible()) await modeAction.click({ timeout: T(60000) });
   else await modeAction.evaluate((b) => b.click());
   await page.waitForFunction(() => window.SF.ctx.screenManager.top() === 'crucible', null, { timeout: T(60000) });
-  await page.locator(`#screens .sf-crd-mode[data-ruleset="${ruleset}"]`).click();
+  const more = page.locator('#screens .sf-play__more').first();
+  if (await more.isVisible().catch(() => false)) {
+    await more.click({ timeout: T(5000) }).catch(() => more.evaluate((b) => b.click()));
+  }
+  const modeTile = page.locator(`#screens .sf-crd-mode[data-ruleset="${ruleset}"]`).first();
+  if (await modeTile.getAttribute('aria-pressed') !== 'true') await modeTile.click();
   const arenas = await listDoorArenas(page);
   if (arena) {
     const a = page.locator('#screens .sf-crd-row--arena button').filter({ hasText: arena }).first();
-    await a.click({ timeout: T(15000) });
+    if (await a.getAttribute('aria-pressed') !== 'true') await a.click({ timeout: T(15000) });
   }
   let seedSet = false;
   const seedInput = page.locator('#screens .sf-crd-seed input').first();
@@ -1116,7 +1121,7 @@ export async function armoryLaunchWord(page) {
   return page.evaluate(() => {
     const n = (s) => String(s || '').replace(/\s+/g, ' ').trim();
     const b = [...document.querySelectorAll('#screens button')].find((x) => x.offsetParent && !x.disabled && /^(Launch round \d+|Keep current loadout|Continue)/.test(n(x.textContent)));
-    return b ? n(b.textContent).replace(/Esc$/, '').trim() : null;
+    return b ? n(b.textContent).replace(/(?:Esc|Enter)$/, '').trim() : null;
   });
 }
 

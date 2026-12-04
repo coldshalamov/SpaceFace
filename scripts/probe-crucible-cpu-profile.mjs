@@ -328,13 +328,13 @@ try {
           });
 
           const door = await crucibleToArmory(page, {
-            ruleset: 'swarm', arena: 'Ricochet Foundry', seed: 4242,
+            ruleset: 'swarm', arena: 'Madame Kiln’s Foundry', seed: 4242,
           }, step);
           if (door.runSeed !== 4242) throw new Error(`Swarm seed mismatch: requested 4242, launched ${door.runSeed}`);
           await waitForPreparationLaunch(page, { timeoutMs: STARTUP_PROFILE_CAP_MS });
           await waitBootOverlayGone(page);
           const launchWord = await armoryLaunchWord(page);
-          if (!launchWord || !/^Launch round 1$/.test(launchWord)) {
+          if (!launchWord || !/^Launch round 1(?: without a gun)?$/.test(launchWord)) {
             throw new Error(`public Swarm preparation had no enabled Launch round 1 (screen ${launchWord || 'none'})`);
           }
           step('preparation', true, `visible ${launchWord}`);
@@ -403,7 +403,7 @@ try {
   fs.writeFileSync(path.join(OUT_DIR, 'launch-timing.json'), JSON.stringify({
     route: ADVENTURE ? 'public player-truth Adventure New Game and Launch' : 'public player-truth Swarm preparation and Launch round 1',
     seed: 4242,
-    arena: ADVENTURE ? null : 'Ricochet Foundry',
+    arena: ADVENTURE ? null : 'Madame Kiln’s Foundry',
     startupWallMs,
     activeState: startupRoute.activeState,
     routeSteps: startupRoute.routeSteps,
@@ -413,6 +413,10 @@ try {
   if (DIAGNOSTICS_ONLY) {
     console.log(`[crucible-cpu-profile] diagnostics-only capture complete: ${path.join(OUT_DIR, 'opening-diagnostics.json')}`);
   } else if (BARE_ACTIVE) {
+    if (SETTLE_MS > 0) {
+      console.log(`[crucible-cpu-profile] settling ${SETTLE_MS / 1000}s of flight before bare active profiling…`);
+      await page.waitForTimeout(SETTLE_MS);
+    }
     const activeAtStart = await page.evaluate(() => {
       const state = window.SF && window.SF.state;
       if (!state) return null;
@@ -476,7 +480,7 @@ try {
     const receipt = {
       route: 'public Swarm preparation and Launch round 1',
       seed: 4242,
-      arena: 'Ricochet Foundry',
+      arena: 'Madame Kiln’s Foundry',
       startupWallMs,
       profileWindowMs: windowMs,
       sampleTargetMs: SAMPLE_MS,

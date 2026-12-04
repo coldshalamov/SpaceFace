@@ -1,0 +1,84 @@
+{
+ "route": "public Swarm preparation and Launch round 1",
+ "seed": 4242,
+ "arena": "Madame Kiln’s Foundry",
+ "startupWallMs": 68513,
+ "profileWindowMs": 32665,
+ "sampleTargetMs": 30000,
+ "samplingIntervalUs": 200,
+ "perfCounters": false,
+ "domInstrumentation": false,
+ "screenshots": false,
+ "pixelReader": false,
+ "cpuBusyPctOfWholeMachine": 38.503578497977045,
+ "logicalCpuCount": 8,
+ "activeAtStart": {
+  "mode": "flight",
+  "phase": "active",
+  "simTime": 77.9833333333302,
+  "seed": 4242,
+  "wave": 1,
+  "waveOneCohort": 10,
+  "broodAliveCount": null,
+  "broodWave": null
+ },
+ "activeAtEnd": {
+  "mode": "flight",
+  "phase": "active",
+  "simTime": 110.66666666666167,
+  "seed": 4242,
+  "wave": 1,
+  "waveOneCohort": 10,
+  "projectiles": 0,
+  "entities": 56,
+  "broodAliveCount": null,
+  "broodWave": null,
+  "gpu": "ANGLE (NVIDIA, NVIDIA Tesla T4 (0x00001EB8) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "renderScale": 1,
+  "pixelRatioCap": 2
+ },
+ "activeSimDelta": 32.683333333331476,
+ "profiledV8Micros": 32470820,
+ "routeSteps": [
+  {
+   "name": "intro-not-shown",
+   "ok": true,
+   "detail": "fresh route reached the menu without a visible cinematic",
+   "elapsedMs": 20602
+  },
+  {
+   "name": "main menu",
+   "ok": true,
+   "detail": "menu visible",
+   "elapsedMs": 20603
+  },
+  {
+   "name": "mode select",
+   "ok": true,
+   "detail": "Crucible · swarm · arena Madame Kiln’s Foundry · seed 4242",
+   "elapsedMs": 37607
+  },
+  {
+   "name": "preparation",
+   "ok": true,
+   "detail": "visible Launch round 1 without a gun",
+   "elapsedMs": 43273
+  },
+  {
+   "name": "launch round 1",
+   "ok": true,
+   "detail": "seed 4242",
+   "elapsedMs": 43683
+  },
+  {
+   "name": "advancing active simulation",
+   "ok": true,
+   "mode": "flight",
+   "phase": "active",
+   "simTime": 4.116666666666657,
+   "wave": 1,
+   "hostiles": 3,
+   "elapsedMs": 68461
+  }
+ ]
+}

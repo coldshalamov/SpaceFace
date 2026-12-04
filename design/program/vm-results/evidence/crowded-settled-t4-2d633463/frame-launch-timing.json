@@ -1,0 +1,55 @@
+{
+ "route": "public player-truth Swarm preparation and Launch round 1",
+ "seed": 4242,
+ "arena": "Madame Kiln’s Foundry",
+ "startupWallMs": 69488,
+ "activeState": {
+  "mode": "flight",
+  "phase": "active",
+  "simTime": 1.8833333333333315,
+  "wave": 1,
+  "hostiles": 3
+ },
+ "routeSteps": [
+  {
+   "name": "intro-not-shown",
+   "ok": true,
+   "detail": "fresh route reached the menu without a visible cinematic",
+   "elapsedMs": 20419
+  },
+  {
+   "name": "main menu",
+   "ok": true,
+   "detail": "menu visible",
+   "elapsedMs": 20419
+  },
+  {
+   "name": "mode select",
+   "ok": true,
+   "detail": "Crucible · swarm · arena Madame Kiln’s Foundry · seed 4242",
+   "elapsedMs": 41674
+  },
+  {
+   "name": "preparation",
+   "ok": true,
+   "detail": "visible Launch round 1 without a gun",
+   "elapsedMs": 44771
+  },
+  {
+   "name": "launch round 1",
+   "ok": true,
+   "detail": "seed 4242",
+   "elapsedMs": 46103
+  },
+  {
+   "name": "advancing active simulation",
+   "ok": true,
+   "mode": "flight",
+   "phase": "active",
+   "simTime": 1.8833333333333315,
+   "wave": 1,
+   "hostiles": 3,
+   "elapsedMs": 69462
+  }
+ ]
+}
