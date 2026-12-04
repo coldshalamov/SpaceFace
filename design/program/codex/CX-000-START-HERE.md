@@ -5,7 +5,7 @@
 Read this before anything else in the library, then `TASTE-RULES.md` and `COPY.md`, then `README.md`, then the plans in the order below. Where any plan is ambiguous, TASTE-RULES decides; never invent. Also read CX-139 (what must never be built) and CX-138 (what the HUD may show). The "decided" sheets (CX-113 to CX-140) carry the exact numbers, names and layouts. Where a plan and a decided sheet differ, the sheet wins.
 
 ## 1. The state you inherit
-- **The owner's live show build is frozen.** `build/show-873a4e4` is launched by `Play SpaceFace - Show.bat` (repo
+- **The owner's live show build is frozen.** `build/show-873a4e4` is served by `node scripts/launch.mjs --build=player --web-root=build/show-873a4e4` (repo
   root). It is a clean export of master `873a4e4f71`. It passed `deploy-web.mjs` verify: every runtime asset reachable,
   production headers with `crossOriginIsolated`, and the player smoke Swarm → Again → Adventure New Game.
   - **Never modify, delete or rebuild `build/show-873a4e4`, `build/web`, or that `.bat`.**
