@@ -94,6 +94,13 @@ objects outside the core.
   from full scans to core queries (one Haiku job per system, each checked by the replays).
 - Wave 4: one render table (publication group deleted) · instance layer wired, batching group deleted · readiness
   collapsed to manifest + residencyManager · render thread (OffscreenCanvas) · WebGPU/WebGL2.
+- **Running build workflows (lead, 12-04 13:30), the resume point after any reset:** `lean-gameplay-frame` (sim->render
+  table without ACKs, bodies on the instance layer, merged static room + stored light + 4-light pool, change-only HUD,
+  effects pool; tracks behind `SF_RENDER_PATH=legacy|lean`, patches of failed steps in `.devshots/lean-frame/`) ·
+  `lean-sim-step` (staggered AI decisions + one perception grid + hostility table behind `SF_SIM_LEAN=1`; HOT story
+  systems' entity scans -> queries, exact; failed steps in `.devshots/lean-sim/`) · bullets into the crowd core
+  (plays-the-same, then the lead flips + re-records) · then a second sim workflow: rocks/pickups/debris into the core,
+  Rapier fed in bulk, owned sleep (patch S2).
 - Lead boots once per landed wave; the T4 takes one speed number per wave.
 
 ## Status log
