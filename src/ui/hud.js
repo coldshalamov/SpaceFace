@@ -571,8 +571,8 @@ export function resolveObjectiveEdgePlacement(width, height, player, target, mar
 }
 
 // The chevron anchor can clear a panel while its caption still crosses it. Reserve the whole
-// selected bearing against the cached minimap and touch boxes, keeping the camera-derived angle.
-export function avoidSelectedTargetObstacles(marker, text, obstacles, height, radar = null) {
+// selected bearing against cached instrument, minimap and touch boxes, keeping the camera angle.
+export function avoidSelectedTargetObstacles(marker, text, obstacles, height, radar = null, instruments = null) {
   const labelWidth = Math.min(280, Math.max(80, String(text || '').length * 8));
   const edge = marker.edge, minY = 40, maxY = Math.max(minY, height - 50);
   const x = marker.x;
@@ -584,11 +584,11 @@ export function avoidSelectedTargetObstacles(marker, text, obstacles, height, ra
   const above = edge === 'bottom' ? 36 : 10;
   const below = edge === 'top' ? 52 : 26;
   const touch = Array.isArray(obstacles) ? obstacles : [];
-  for (let pass = 0; pass <= touch.length; pass++) {
+  for (let pass = 0; pass <= touch.length + 1; pass++) {
     let blocked = null;
-    for (let i = 0; i <= touch.length; i++) {
-      const rect = i === 0 ? radar : touch[i - 1];
-      if (!rect || (i !== 0 && rect.owner !== 'touch-control')) continue;
+    for (let i = 0; i <= touch.length + 1; i++) {
+      const rect = i === 0 ? radar : i === 1 ? instruments : touch[i - 2];
+      if (!rect || (i >= 2 && rect.owner !== 'touch-control')) continue;
       if (left < rect.right && right > rect.left && y - above < rect.bottom && y + below > rect.top) {
         blocked = rect; break;
       }
@@ -6221,7 +6221,8 @@ export function createHud(ctx, alerts) {
           const edgeSafeInset = Math.max(0, (window.innerWidth - window.innerHeight * 16 / 9) / 2);
           if (edgeSafeInset > 0) edgeX = Math.min(Math.max(edgeX, edgeSafeInset + 34), window.innerWidth - edgeSafeInset - 34);
           marker.x = edgeX; marker.y = edgeY;
-          avoidSelectedTargetObstacles(marker, text, getFlightTextObstacles(), window.innerHeight, rightBox);
+          avoidSelectedTargetObstacles(marker, text, getFlightTextObstacles(), window.innerHeight,
+            rightBox, orreryBox || obstacles.rail);
           setStyle(targetEdge, 'transform', `translate3d(${marker.x}px,${marker.y}px,0)`);
           setDisplay(targetEdge, true);
         } else setDisplay(targetEdge, false);

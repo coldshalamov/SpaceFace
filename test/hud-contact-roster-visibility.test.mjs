@@ -507,6 +507,34 @@ test('the bottom selected bearing keeps its whole label and glyph clear of the m
   } finally { fixture.restore(); }
 });
 
+test('a selected Wasp caption clears the 720p instrument island even when the chevron already clears it', () => {
+  const projection = { x: 646, y: 844, onScreen: false };
+  const fixture = mountHudFixture({
+    worldToScreen: (_point, out = {}) => Object.assign(out, projection),
+    targetId: 'threat-1',
+  });
+  try {
+    window.innerWidth = 1280;
+    window.innerHeight = 720;
+    fixture.player.rot = 0;
+    const wasp = fixture.state.entities.get('threat-1');
+    wasp.pos.x = 2175;
+    wasp.data.callsign = 'Wasp';
+    const island = { left: 18, right: 620, top: 469, bottom: 692, width: 602, height: 223 };
+    fixture.document.querySelector('.orr-cluster').getBoundingClientRect = () => island;
+    fixture.hud.frame(0.2);
+    const cue = hudMarkerSource(fixture).targetEdge;
+    const [, rawX, rawY] = /^translate3d\(([-.\d]+)px,([-.\d]+)px,0\)$/.exec(cue.style.transform) ?? [];
+    const x = Number(rawX), y = Number(rawY);
+    assert.equal(cue.dataset.edge, 'bottom');
+    assert.equal(cue.getAttribute('aria-label'), 'TARGET · Wasp · 2175 m');
+    assert.ok(x > island.right, 'the bare chevron already clears the island');
+    assert.ok(x + 8 - 76 >= island.right || y + 26 < island.top, 'the whole label clears the island');
+    const angle = Math.atan2(projection.y - 360, projection.x - 640);
+    assert.equal(cue.querySelector('.sf-objarrow__glyph').style.transform, `translate(-50%,-50%) rotate(${angle}rad)`);
+  } finally { fixture.restore(); }
+});
+
 test('selected bearing clears cached portrait touch controls without changing its direction', () => {
   const marker = { x: 248, y: 778, edge: 'bottom', angleRad: 1.42 };
   const touch = [
