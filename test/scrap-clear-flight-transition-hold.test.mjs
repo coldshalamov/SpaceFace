@@ -135,6 +135,26 @@ test('a cleanup-paid chip lands on the hull at the draft transition instead of f
   assert.equal(cues.length, 1, 'the receipt is one cue, not one per held frame');
 });
 
+test('the shipped 4-arg step still lands the cleanup receipt on the held frame', () => {
+  const flight = createScrapClearFlight();
+  const bus = createBus();
+  const cues = [];
+  bus.on('audio:cue', (payload) => cues.push(payload));
+  const chip = { entityId: 401, occupantGeneration: 1, x: 60, z: 0, radius: 2.2 };
+  assert.equal(flight.beginWaveClearSweep(6, [chip], PLAYER, { paidReason: 'cleanup' }), 1);
+  flight.step(DT, PLAYER, bus, false);
+  assert.equal(cues.length, 0);
+
+  // The current renderer has not passed a phase yet: the held frame is still the receipt.
+  flight.step(0, PLAYER, bus, false);
+  const [landed] = flight.ghosts();
+  assert.equal(landed.progress, 1);
+  assert.ok(Math.abs(landed.x - PLAYER.x) < 1e-9);
+  assert.equal(cues.length, 1);
+  flight.step(0, PLAYER, bus, false);
+  assert.equal(flight.activeCount(), 0);
+});
+
 test('pause still freezes an ordinary round-clear flight and slow motion still scales its clock', () => {
   const flight = createScrapClearFlight();
   const bus = createBus();

@@ -7,10 +7,11 @@
 //
 // The between-round cleanup payment is different: survivalRewards sweeps those chips on the
 // cleanup->draft transition itself, when the draft screen holds the world clock at 0. That sweep
-// can never fly. The first held step lands every paid ghost on the hull, draws that arrival for
-// the frame it lands on, plays the ordinary arrival ladder, and retires it - a receipt at the
-// actual transition, not a ghost frozen on the floor and not an effect running behind the held
-// fight. Ordinary sweeps keep the world-clock flight and still freeze under pause / Photo mode.
+// can never fly. The held draft draws the cleanup arrivals on the hull for one frame and plays
+// the ordinary arrival ladder. Ordinary sweep ghosts keep the world clock. `step` takes the run
+// phase when the caller knows it; without it (the older 4-arg renderer path) the cleanup receipt
+// still lands on the held frame, because this owner is only stepped in flight mode and the
+// cleanup sweep only exists at that transition.
 //
 // Pure & clock-parameterized (`step(dt, ...)` takes the WorldFrame delta from renderer.js).
 // Never mutates simulation state, entities, or wallets.
@@ -62,8 +63,6 @@ export function createScrapClearFlight() {
   let lastSweepKey = null;
   let sweepAgeS = Infinity;
   let soundsPlayed = 0;
-  let settleAtHold = false; // this sweep was paid by the cleanup->draft transition
-  let holdSettled = false;  // its arrival already landed on a held (draft / refit / victory) frame
 
   function dropSettledGhosts() {
     let write = 0;
@@ -85,21 +84,6 @@ export function createScrapClearFlight() {
     soundsPlayed += 1;
   }
 
-  function settleGhostsAtHull(px, py, pz, bus) {
-    for (let i = 0; i < ghosts.length; i++) {
-      const g = ghosts[i];
-      g.elapsedS = g.delayS + g.durationS;
-      g.progress = 1;
-      g.x = px;
-      g.y = py;
-      g.z = pz;
-      g.scale = g.baseScale * SCRAP_SCOOP_SCALE;
-      g.settled = true;
-      if (g.entityId != null) claimedIds.delete(chipLifeKey(g.entityId, g.occupantGeneration));
-      emitArrivalCue(bus, px, pz);
-    }
-  }
-
   function pruneTimers(dt) {
     if (!(dt > 0)) return;
     if (recentlyCollected.size > 0) {
@@ -118,7 +102,7 @@ export function createScrapClearFlight() {
     if (Number.isFinite(sweepAgeS)) sweepAgeS += dt;
   }
 
-  function makeGhost(chip, delayS) {
+  function makeGhost(chip, delayS, cleanupPaid = false) {
     return {
       entityId: chip.entityId ?? null,
       occupantGeneration: chip.occupantGeneration ?? null,
@@ -137,6 +121,7 @@ export function createScrapClearFlight() {
       durationS: SCRAP_FLIGHT_DURATION_S,
       elapsedS: 0,
       progress: 0,
+      cleanupPaid,
       settled: false,
     };
   }
@@ -196,8 +181,6 @@ export function createScrapClearFlight() {
       lastSweepKey = sweepKey;
       sweepAgeS = 0;
       soundsPlayed = 0;
-      settleAtHold = paidReason === 'cleanup';
-      holdSettled = false;
       dropSettledGhosts();
 
       const byId = new Map();
@@ -235,7 +218,7 @@ export function createScrapClearFlight() {
         const delayS = take > 1 ? (i / (take - 1)) * SCRAP_FLIGHT_STAGGER_S : 0;
         const chip = sorted[i].chip;
         if (chip.entityId != null) claimedIds.add(chipLifeKey(chip.entityId, chip.occupantGeneration));
-        ghosts.push(makeGhost(chip, delayS));
+        ghosts.push(makeGhost(chip, delayS, paidReason === 'cleanup'));
       }
       return take;
     },
@@ -250,43 +233,34 @@ export function createScrapClearFlight() {
      * Advance all flying ghosts by WorldFrame delta `dt` toward live `playerWorldPos`.
      * Emits up to SCRAP_FLIGHT_SOUND_CAP (12) rising pickup ticks on `bus` as ghosts arrive.
      */
-    step(dt, playerWorldPos, bus = null, reducedMotion = false) {
+    step(dt, playerWorldPos, bus = null, reducedMotion = false, phase = null) {
       const stepDt = Number.isFinite(dt) && dt > 0 ? dt : 0;
       pruneTimers(stepDt);
-      // A transition arrival is drawn for exactly the frame it lands on, then retired.
-      dropSettledGhosts();
-      if (ghosts.length === 0) {
-        if (settleAtHold && stepDt > 0
-            && (holdSettled || sweepAgeS > SCRAP_FLIGHT_DURATION_S + SCRAP_FLIGHT_STAGGER_S)) {
-          settleAtHold = false;
-          holdSettled = false;
-        }
-        return 0;
-      }
+      if (ghosts.length === 0) return 0;
 
       const px = finiteOr(playerWorldPos && playerWorldPos.x, 0);
       const py = finiteOr(playerWorldPos && playerWorldPos.y, 0);
       const pz = finiteOr(playerWorldPos && playerWorldPos.z, 0);
 
-      // The cleanup sweep is paid by the cleanup->draft transition itself, so the draft's hold
-      // is its first moment. Land it on the hull now: one drawn arrival, the ordinary cue, then
-      // no world effect runs while the fight is held. The renderer only steps this owner in
-      // mode 'flight'; pause and Photo are mode 'paused', so a held frame here is the screen
-      // hold that owns the transition, not a player pause.
-      if (settleAtHold && stepDt === 0) {
-        settleGhostsAtHull(px, py, pz, bus);
-        holdSettled = true;
-        return ghosts.length;
-      }
-      if (settleAtHold && holdSettled && stepDt > 0) {
-        // The held phase released; a late ghost is no longer part of that transition.
-        settleAtHold = false;
-        holdSettled = false;
-      }
-
+      const phaseKnown = typeof phase === 'string' && phase.length > 0;
+      const heldTransition = stepDt === 0
+        && (!phaseKnown || phase === 'draft' || phase === 'refit');
       let write = 0;
       for (let i = 0; i < ghosts.length; i++) {
         const g = ghosts[i];
+        if (g.settled) continue;
+        if (heldTransition && g.cleanupPaid) {
+          g.progress = 1;
+          g.x = px;
+          g.y = py;
+          g.z = pz;
+          g.scale = g.baseScale * SCRAP_SCOOP_SCALE;
+          g.settled = true;
+          if (g.entityId != null) claimedIds.delete(chipLifeKey(g.entityId, g.occupantGeneration));
+          emitArrivalCue(bus, px, pz);
+          ghosts[write++] = g;
+          continue;
+        }
         g.elapsedS += stepDt;
         const flightT = g.elapsedS - g.delayS;
         if (flightT <= 0) {
@@ -344,8 +318,6 @@ export function createScrapClearFlight() {
       lastSweepKey = null;
       sweepAgeS = Infinity;
       soundsPlayed = 0;
-      settleAtHold = false;
-      holdSettled = false;
     },
   };
 }
