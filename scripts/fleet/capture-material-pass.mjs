@@ -23,6 +23,9 @@ const ONLY = argValue('keys') ? new Set(argValue('keys').split(',').map((s) => s
 const ALL = process.argv.includes('--all');
 const VIEWS = (argValue('views', 'inspect') || 'inspect').split(',');
 const OUT = argValue('out', '.devshots/material-pass-capture');
+// --ready-timeout=<ms>: how long the game page may take to reach fleet-look readiness. The default
+// suits an idle machine; a shared checkout at 100% CPU boots 20x slower and needs more.
+const READY_TIMEOUT_MS = Number(argValue('ready-timeout', 240000));
 const FRAMES = path.join(OUT, 'frames');
 fs.mkdirSync(FRAMES, { recursive: true });
 
@@ -85,7 +88,7 @@ try {
     ));
   });
   await navigateToFleetLookReady(page, `http://127.0.0.1:${server.address().port}/?dev=fleetlook`,
-    { timeoutMs: 240000 });
+    { timeoutMs: READY_TIMEOUT_MS });
 
   for (const [key, target] of targets) {
     if (!target) { report.failed.push({ key, why: 'no package pilot' }); continue; }
