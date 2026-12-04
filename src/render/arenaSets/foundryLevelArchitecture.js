@@ -34,7 +34,7 @@ export const LEVEL_COLORS = Object.freeze({
   // Machines sit a step above the perimeter's dark steel (about twice its albedo, the dark-mid
   // band) with worn bright edges, so they read as machinery in the sodium light, not as holes.
   pressBase: 0x2f3337,
-  pressTop: 0x525961,
+  pressTop: 0x3e4349,
   piston: 0x6f767d,
   concrete: 0x52534f,
   rust: 0x523a2b,
