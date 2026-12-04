@@ -119,9 +119,18 @@ async function installAsteroidAppearProbe() {
   renderer.renderBufferDirect = function sfAsteroidAppearRbd(camera, sceneArg, geometry, material, object, group) {
     probe.currentObject = object || null;
     probe.currentMaterial = material || null;
+    if (object && object.isObject3D === true) object.__sfProbeRbdFrame = probe.frame;
+    let result;
     try {
-      return innerRbd.call(this, camera, sceneArg, geometry, material, object, group);
+      result = innerRbd.call(this, camera, sceneArg, geometry, material, object, group);
+      return result;
     } finally {
+      if (object && object.isObject3D === true) {
+        object.__sfProbeRbdOutcomeFrame = probe.frame;
+        object.__sfProbeRbdOutcome = object.__sfProbeDrawnFrame === probe.frame
+          ? 'gl-draw'
+          : (result === false ? 'inner-false' : 'no-gl');
+      }
       probe.currentObject = null;
       probe.currentMaterial = null;
     }
@@ -196,6 +205,8 @@ async function installAsteroidAppearProbe() {
     populations: { liveMax: 0, dormantMax: 0 },
     blinks: [],
     blinkCounts: {},
+    missTransitions: [],
+    missTransitionSummary: {},
     promotions: [],
     ramTimeline: [],
     ramPromotedAt: null,
@@ -296,6 +307,100 @@ async function installAsteroidAppearProbe() {
       presentationTier: (activity && activity.presentationTier) || null,
       simTier: (activity && activity.simTier) || null,
     };
+  };
+
+
+  const leafDecisionTrace = (root, camera, frustum, frame) => {
+    if (!root || typeof root.traverse !== 'function' || !camera) return null;
+    const rows = [];
+    const worldSphere = new THREE.Sphere();
+    root.traverse((node) => {
+      if (!(node.isMesh || node.isInstancedMesh) || node.visible === false) return;
+      let effectiveVisible = true;
+      let hiddenAncestor = null;
+      for (let p = node; p; p = p.parent) {
+        if (p.visible === false) {
+          effectiveVisible = false;
+          hiddenAncestor = p.name || p.type || null;
+          break;
+        }
+      }
+      let bounds = null;
+      let inFrustum = null;
+      if (node.geometry) {
+        try {
+          if (!node.geometry.boundingSphere && typeof node.geometry.computeBoundingSphere === 'function') {
+            node.geometry.computeBoundingSphere();
+          }
+          if (node.geometry.boundingSphere) {
+            worldSphere.copy(node.geometry.boundingSphere).applyMatrix4(node.matrixWorld);
+            inFrustum = frustum.intersectsSphere(worldSphere);
+            bounds = {
+              center: [
+                Math.round(worldSphere.center.x * 1000) / 1000,
+                Math.round(worldSphere.center.y * 1000) / 1000,
+                Math.round(worldSphere.center.z * 1000) / 1000,
+              ],
+              radius: Math.round(worldSphere.radius * 1000) / 1000,
+            };
+          }
+        } catch (error) {
+          bounds = { error: String(error && error.message ? error.message : error).slice(0, 120) };
+        }
+      }
+      const material = Array.isArray(node.material) ? node.material[0] : node.material;
+      let program = null;
+      try {
+        const props = material && renderer.properties && typeof renderer.properties.get === 'function'
+          ? renderer.properties.get(material) : null;
+        const current = props && props.currentProgram;
+        program = {
+          hasProgram: !!current,
+          ready: current && typeof current.isReady === 'function' ? current.isReady() === true : null,
+        };
+      } catch (error) {
+        program = { error: String(error && error.message ? error.message : error).slice(0, 120) };
+      }
+      const rbdFrame = Number.isSafeInteger(node.__sfProbeRbdFrame) ? node.__sfProbeRbdFrame : null;
+      const drawnFrame = Number.isSafeInteger(node.__sfProbeDrawnFrame) ? node.__sfProbeDrawnFrame : null;
+      const rbdOutcome = node.__sfProbeRbdOutcomeFrame === frame ? node.__sfProbeRbdOutcome || null : null;
+      const layerTest = !!(node.layers && camera.layers && node.layers.test(camera.layers));
+      let decision = 'submitted-no-gl';
+      if (effectiveVisible !== true) decision = 'ancestor-hidden';
+      else if (!layerTest) decision = 'layer-mismatch';
+      else if (node.frustumCulled !== false && inFrustum === false) decision = 'frustum-culled';
+      else if (rbdFrame !== frame) decision = 'not-submitted';
+      else if (drawnFrame === frame) decision = 'drawn';
+      else if (node.__sfResidencyRefusalReason) decision = `residency:${node.__sfResidencyRefusalReason}`;
+      else if (Number(node.__sfTextureRefusedAt) > 0) decision = 'texture-admission-refused';
+      else if (program && program.hasProgram === false) decision = 'program-missing';
+      else if (program && program.ready === false) decision = 'program-not-ready';
+      else decision = `render-guard-${rbdOutcome || 'no-gl'}`;
+      rows.push({
+        name: node.name || null,
+        type: node.type || null,
+        uuid: node.uuid || null,
+        parent: node.parent && (node.parent.name || node.parent.type) || null,
+        effectiveVisible,
+        hiddenAncestor,
+        layerTest,
+        layerMask: node.layers ? node.layers.mask : null,
+        cameraLayerMask: camera.layers ? camera.layers.mask : null,
+        frustumCulled: node.frustumCulled !== false,
+        bounds,
+        inFrustum,
+        rbdFrame,
+        rbdOutcome,
+        drawnFrame,
+        presentedOnce: node.__sfPresentedOnce === true,
+        residencyRefusal: node.__sfResidencyRefusalReason || null,
+        textureRefused: Number(node.__sfTextureRefusedAt) > 0,
+        materialType: material ? String(material.type || null) : null,
+        program,
+        decision,
+      });
+    });
+    return rows;
   };
 
   // Ground-truth drawn verdict, then (when undrawn) the first failing reason.
@@ -482,6 +587,27 @@ async function installAsteroidAppearProbe() {
       const ep = t.episode;
       const verdict = evaluateItem(id, item, frame, af);
       const generation = item.entity?.occupantGeneration ?? item.row?.occupantGeneration;
+      const wasDrawnPriorFrame = t.lastProbeFrame === frame - 1 && t.lastProbeDrawn === true;
+      const priorDraw = t.lastDraw || null;
+      if (!verdict.drawn && wasDrawnPriorFrame && rec.missTransitions.length < 80) {
+        const transition = {
+          id,
+          kind: item.kind,
+          dormant: item.dormant,
+          frame,
+          generation: Number.isSafeInteger(generation) ? generation : null,
+          t: Math.round(now - probe.installedAt),
+          reason: verdict.reason,
+          flags: verdict.flags || null,
+          detail: verdict.detail || null,
+          priorDraw,
+          promotedMsAgo: t.promotedAt != null ? Math.round(now - t.promotedAt) : null,
+          leafDecisions: leafDecisionTrace(verdict.root, camera, frustum, frame),
+        };
+        rec.missTransitions.push(transition);
+        const key = `${item.kind}|${transition.reason}`;
+        rec.missTransitionSummary[key] = (rec.missTransitionSummary[key] || 0) + 1;
+      }
       if (verdict.drawn && Number.isSafeInteger(generation) && verdict.stamp) {
         const key = JSON.stringify([id, generation]);
         if (!drawnLives.has(key)) {
@@ -494,6 +620,12 @@ async function installAsteroidAppearProbe() {
       // Blink: previously drawn on this on-screen stint, undrawn this frame.
       if (verdict.drawn) {
         t.seenDrawn = true;
+        t.lastDraw = {
+          frame,
+          at: Math.round(((verdict.stamp && verdict.stamp.at) || now) - probe.installedAt),
+          tick: verdict.stamp && Number.isSafeInteger(verdict.stamp.tick) ? verdict.stamp.tick : null,
+          via: verdict.via || null,
+        };
       } else if (t.seenDrawn) {
         const bkey = `${item.kind}|${item.dormant ? 'dormant' : 'live'}`;
         const bc = rec.blinkCounts[bkey] || (rec.blinkCounts[bkey] = { n: 0, reasons: {}, promotedWithin1s: 0 });
@@ -617,6 +749,8 @@ async function installAsteroidAppearProbe() {
       }
       t.onScreen = true;
       t.dormantPrev = item.dormant;
+      t.lastProbeFrame = frame;
+      t.lastProbeDrawn = verdict.drawn === true;
       if (item.row) t.rowRef = item.row;
     };
 
@@ -1177,6 +1311,32 @@ try {
       console.warn(`  screenshot failed: ${error && error.message ? error.message : error}`);
     }
   };
+  let rescueShotCount = 0;
+  let lastRescueShotAt = 0;
+  const maybeRescueScreenshot = async (snap) => {
+    if (snap.rescueUndrawn !== true || rescueShotCount >= 3) return;
+    if (Date.now() - lastRescueShotAt < SHOT_MIN_GAP_MS) return;
+    lastRescueShotAt = Date.now();
+    let meta = null;
+    try {
+      meta = await page.evaluate(() => window.__SF_ASTEROID_PROBE__.snapshot());
+    } catch { /* snapshot failed — still take the shot */ }
+    const file = `${OUT_DIR}/${stamp}-rescue-${rescueShotCount}.png`;
+    try {
+      await page.screenshot({ path: file });
+      shots.push({
+        file: `${stamp}-rescue-${rescueShotCount}.png`,
+        target: 'rescue-rock',
+        undrawnCount: meta ? meta.count : snap.undrawnCount,
+        frame: meta ? meta.frame : snap.frame,
+        items: meta ? meta.items : null,
+      });
+      rescueShotCount++;
+      console.log(`  rescue shot ${rescueShotCount}: frame ${meta ? meta.frame : snap.frame} -> ${file}`);
+    } catch (error) {
+      console.warn(`  rescue screenshot failed: ${error && error.message ? error.message : error}`);
+    }
+  };
 
   const poll = async () => {
     const snap = await page.evaluate(() => {
@@ -1195,6 +1355,8 @@ try {
         episodes: pr ? pr.rec.episodes.length : -1,
         undrawnCount: pr && pr.rec.lastUndrawn ? pr.rec.lastUndrawn.count : -1,
         peakUndrawn: pr && pr.rec.peakUndrawn ? pr.rec.peakUndrawn.count : -1,
+        rescueUndrawn: !!(pr && pr.rec.lastUndrawn && Array.isArray(pr.rec.lastUndrawn.items)
+          && pr.rec.lastUndrawn.items.some((item) => item.kind === 'rock:ast_rescue_rock')),
       };
     });
     return snap;
@@ -1255,6 +1417,7 @@ try {
         a: aSign > 0 ? err > 0.10 : err < -0.10,
         d: aSign > 0 ? err < -0.10 : err > 0.10,
       });
+      await maybeRescueScreenshot(snap);
       await maybeScreenshot(snap);
       await page.waitForTimeout(POLL_MS);
     }
@@ -1511,6 +1674,8 @@ try {
     counts: probeOut ? probeOut.rec.counts : null,
     blinkCounts: probeOut ? probeOut.rec.blinkCounts : null,
     blinks: probeOut ? probeOut.rec.blinks.slice(0, 60) : [],
+    missTransitionSummary: probeOut ? probeOut.rec.missTransitionSummary : null,
+    missTransitions: probeOut ? probeOut.rec.missTransitions.slice(0, 80) : [],
     promotions: probeOut ? probeOut.rec.promotions.slice(0, 200) : [],
     ram: (() => {
       if (!probeOut) return null;
