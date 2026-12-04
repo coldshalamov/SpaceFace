@@ -667,6 +667,11 @@ import {
 } from './pipelineReadiness.js';
 import { flightStockReserveBudgetMs, openingGateBudgetMs } from './startupPacing.js';
 import {
+  adventureJumpDeferredStockReady,
+  adventureOpeningDeferredStockReady,
+  waitForAdventureDeferredStockOpen,
+} from './deferredAdventureStock.js';
+import {
   FIRST_FLIGHT_PIPELINE_HOLD_S,
   CRUCIBLE_POLE_SPECIMEN_CAP,
   attributePoseJump,
@@ -20420,6 +20425,10 @@ export const render = {
       const touchCensusGeneration = this._liveSectorCookGeneration;
       if (cookOwner) cookOwner.generation = this._liveSectorCookGeneration;
       const cookStale = captureLiveSectorCookStale();
+      const cookEntry = Object.freeze({
+        enterSerial: state.world?.enterSerial,
+        sectorId: state.world?.currentSectorId,
+      });
       const cookSuperseded = { skipped: true, reason: 'sector-superseded', sectorId: cookSectorId || null };
       let jumpLedger = null;
       try {
@@ -20952,7 +20961,8 @@ export const render = {
         });
         if (cookStale()) return cookSuperseded;
         await this._admitAdventureFlightStock(() => !cookStale() && state.render.sectorShellAdmission === true,
-          performance.now() + 8000, yieldLiveSectorGpu, 'jump', () => !cookStale());
+          performance.now() + 8000, yieldLiveSectorGpu, 'jump', () => !cookStale(),
+          () => adventureJumpDeferredStockReady(state, cookEntry));
         if (cookStale()) return cookSuperseded;
         // cook.buffers stays skipped for the run70 TDR, but scene-level instance pools have no
         // per-subject admission owner: chunks published during this window would otherwise first
@@ -27259,7 +27269,8 @@ export const render = {
     return root;
   },
 
-  async _admitAdventureFlightStock(ownerIsActive, deadline, yieldToMain, picture, postPictureIsActive = null) {
+  async _admitAdventureFlightStock(ownerIsActive, deadline, yieldToMain, picture,
+    postPictureIsActive = null, postPictureReady = null) {
     const state = this.state;
     if (state.run?.kind !== 'adventure' || !ownerIsActive()) return;
     const allRows = adventureTrafficVisualReserveRows(state.world?.currentSectorId, representativeCombatActorRecipe);
@@ -27285,23 +27296,18 @@ export const render = {
     recordOpeningCookStep(state.render, `${picture}.adventureFlightReserve`, start,
       rows.length === 0 ? 'skipped' : done ? (result?.missing ? 'incomplete' : 'resolved') : 'timeout',
       result ? { target: result.target, staged: result.staged, missing: result.missing } : { target: 0, deferred: deferredRows.length });
-    if (deferredRows.length && typeof postPictureIsActive === 'function') {
+    if (deferredRows.length && typeof postPictureIsActive === 'function' && typeof postPictureReady === 'function') {
       const warm = (async () => {
-        const waitDeadline = performance.now() + 30000;
-        while (postPictureIsActive() && performance.now() < waitDeadline
-            && (state.mode === 'loading' || state.render.sectorShellAdmission === true
-              || state.render.openingGraphPublicationFrozen === true
-              || !Number.isFinite(state.render.firstPlayableFrameAt)
-              || performance.now() < state.render.firstPlayableFrameAt + 2000)) {
-          await yieldToBrowser();
-        }
-        if (!postPictureIsActive()) return null;
+        const open = await waitForAdventureDeferredStockOpen(postPictureReady, yieldToBrowser, {
+          isActive: postPictureIsActive,
+        });
+        if (!open) return null;
         const warmDeadline = performance.now() + flightStockReserveBudgetMs();
         const warmActive = () => postPictureIsActive() && performance.now() < warmDeadline;
         const warmResult = await this._prepareFlightStockReserve(deferredRows, warmActive, null, null, null, null, {
           reportKey: 'adventureDeferredFlightReserve',
         }).catch(() => null);
-        if (warmResult) ensureTrafficActors();
+        if (warmResult && postPictureIsActive() && postPictureReady()) ensureTrafficActors();
         return warmResult;
       })();
       observePipelineAdmission(warm);
@@ -35431,6 +35437,10 @@ export const render = {
       assertOwnerCurrent();
       preparationStage = 'adventure-flight-stock';
       const flightStockDeadline = Math.min(deadline, performance.now() + 8000);
+      const openingEntry = Object.freeze({
+        enterSerial: ownerState.world?.enterSerial,
+        sectorId: ownerState.world?.currentSectorId,
+      });
       let flightStockLink = null;
       await this._admitAdventureFlightStock(
         () => ownerIsCurrent() && (ownerState.mode === 'loading' || renderState.flightVeilHoldsSim === true),
@@ -35445,6 +35455,7 @@ export const render = {
         },
         'exact',
         () => ownerIsCurrent(),
+        () => adventureOpeningDeferredStockReady(ownerState, performance.now(), 2000, openingEntry),
       );
       assertOwnerCurrent();
       // Seat maps before capturing program/resource identities. Required work has an outer
