@@ -25,7 +25,7 @@ test('the Swarm pebble hot-slag variant uses sodium cracks and a lifted albedo i
   const material = rockMaterial();
   assert.equal(installSwarmPebbleHotSlag(material), true);
   assert.equal(material.userData.spacefaceSwarmPebbleHotSlag, true);
-  assert.match(material.customProgramCacheKey(), /swarm-pebble-hot-slag-v1/);
+  assert.equal(material.customProgramCacheKey(), rockMaterial().customProgramCacheKey(), 'uniform-only variant reuses the warmed triplanar program');
 
   const uniforms = compileUniforms(material);
   assert.equal(uniforms.sfTpEmber.value, 0.6);

@@ -357,7 +357,6 @@ if (sfTpOn > 0.5) {
 export function installSwarmPebbleHotSlag(material) {
   if (!material?.userData?.spacefaceTriplanarRock) return false;
   const previousHook = material.onBeforeCompile;
-  const previousKey = material.customProgramCacheKey?.() || '';
   function swarmPebbleHotSlagShader(shader, renderer) {
     previousHook?.call(this, shader, renderer);
     shader.uniforms.sfTpEmber = { value: 0.6 };
@@ -368,7 +367,8 @@ export function installSwarmPebbleHotSlag(material) {
   }
   Object.assign(swarmPebbleHotSlagShader, previousHook);
   material.onBeforeCompile = swarmPebbleHotSlagShader;
-  material.customProgramCacheKey = () => `${previousKey}|swarm-pebble-hot-slag-v1`;
+  // Same shader, different uniform values: keep the base triplanar program key so the variant
+  // reuses the already-warmed instanced program instead of linking a duplicate inside the fight.
   material.userData = { ...(material.userData || {}), spacefaceSwarmPebbleHotSlag: true };
   material.needsUpdate = true;
   return true;
