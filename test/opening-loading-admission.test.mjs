@@ -1107,6 +1107,11 @@ test('the exact delta key invalidates material, texture, geometry and context ch
     mutate(); const next = openingPreparedLeafKey(mesh, 'context:1');
     assert.notEqual(next, key); key = next;
   }
+  mesh.material.map.isCompressedTexture = true;
+  const compressedKey = openingPreparedLeafKey(mesh, 'context:1');
+  mesh.material.map.needsUpdate = true;
+  assert.equal(openingPreparedLeafKey(mesh, 'context:1'), compressedKey,
+    'compressed texture upload generations do not invalidate immutable texels');
   assert.notEqual(openingPreparedLeafKey(mesh, 'context:2'), key);
 });
 

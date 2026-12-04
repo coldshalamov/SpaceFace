@@ -13057,7 +13057,10 @@ export const render = {
     };
     const openingResourceContext = () => `${state.contextRestoreSeq || 0}`
       + `:${this._envMap?.uuid || ''}:${this._shadowDepthEnabled()}:${this._selectPostRoute()}`;
-    const openingStampContext = () => `${state.render.admissionRunGeneration}:${openingResourceContext()}`;
+    // The run/admission serial is not a GPU input: the same untouched objects remain proven
+    // across a same-sector Again. Physical invalidation belongs to the context below (context
+    // restore, environment, shadow mode and post route) plus the leaf's own strict versions.
+    const openingStampContext = () => openingResourceContext();
     state.render.openingResourceContext = () => rendererGenerationIsActive() && !this._contextLost
       && this._contextRecovery?.pending !== true ? openingResourceContext() : null;
     const rememberOpeningPreparedLeaves = (root, drawnIds) => {
@@ -13071,6 +13074,7 @@ export const render = {
       };
       if (root.traverse) root.traverse(remember); else remember(root);
     };
+    this._rememberOpeningPreparedLeaves = rememberOpeningPreparedLeaves;
     // Loading-shell form of the touch above: one render draws the whole group on the same target.
     const touchExactTargetSubjects = async (subjects, drawableSession = null, { scissorForWarmup = false } = {}) => {
       const list = (Array.isArray(subjects) ? subjects : [subjects]).filter(Boolean);
@@ -13681,7 +13685,9 @@ export const render = {
         },
       });
       this._openingLoadingAdmission = cohort;
-      this._openingPreparedLeaves = new WeakMap();
+      const keepSectorProofs = this._sessionLiveSectorCookedId != null
+        && this._sessionLiveSectorCookedId === sector;
+      if (!keepSectorProofs) this._openingPreparedLeaves = new WeakMap();
       const drive = async (steps) => {
         let sliceAt = performance.now();
         try {
@@ -15429,7 +15435,7 @@ export const render = {
         pipelineAdmissions.resumeAutoFlush();
         const recookTrace = {
           at: Math.round(recookNow()), reserveMs: null, meshDrainMs: null,
-          meshQueueBefore: null, meshPendingAfter: null, rehearsalMs: null,
+          meshQueueBefore: null, meshPendingAfter: null, exactMs: null, rehearsalMs: null,
           reserve: null,
         };
         if (state.render) state.render.sessionRecookTrace = recookTrace;
@@ -15544,6 +15550,27 @@ export const render = {
         }
         if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
         recordOpeningCookStep(state.render, 'live.sessionRecookPayloads', payloadsStarted, payloadsOutcome);
+        // The reserve mutates authored materials while it finishes staging stock. Join it
+        // before the exact census, exactly as the first launch does, or the producer program
+        // keys can drift between the two halves of one capture.
+        await recookFlightReserve;
+        if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
+        // The recook skips the broad cook, but the startup gate still requires the exact
+        // opening receipt. Run that finite census/drain here: every program and buffer is
+        // already resident, so this proves and reuses the same frame instead of rebuilding it.
+        const exactStarted = recookNow();
+        const exactAdmission = await prepareMobileOpeningFirstPicture(state.render, {
+          state,
+          strict: true,
+          timeoutMs: openingGateBudgetMs(),
+          yieldToMain: yieldToBrowser,
+          isActive: () => !recookStale(),
+        });
+        if (recookTrace) recookTrace.exactMs = Math.round(recookNow() - exactStarted);
+        recordOpeningCookStep(state.render, 'live.sessionRecookExact', exactStarted, 'resolved', {
+          elapsedMs: recookTrace ? recookTrace.exactMs : undefined,
+        });
+        if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
         const rehearsalStarted = recookNow();
         let rehearsalOutcome = 'resolved';
         try {
@@ -15594,6 +15621,7 @@ export const render = {
         return {
           skipped: true,
           reason: 'session-recook-keep-gpu',
+          exactOpeningReceipt: exactAdmission?.exactOpeningReceipt,
         };
       }
       if (!survivalRunHoldsArena(state)) {
@@ -30114,6 +30142,9 @@ export const render = {
     const formerFallback = entity.presentationFallbackVisible;
     const mesh = takeFoundryFlightBoundary(entity, this.renderer, this.scene, this.state);
     if (!mesh) return false;
+    if (sameSectorRecook && mesh.userData?.foundryExactDrawnLeafIds?.length) {
+      this._rememberOpeningPreparedLeaves?.(mesh, new Set(mesh.userData.foundryExactDrawnLeafIds));
+    }
     try {
       if (previous) {
         this._sectorBoundaryPreparations?.abortEntity(entity.id, 'prepared-flight-stock-mounted');
@@ -40000,7 +40031,9 @@ export function applyFirstPlayablePaintRelease(owner) {
     if (owner) {
       owner._openingLoadingAdmission = null;
       owner._openingLoadingMeshesReady = null;
-      owner._openingPreparedLeaves = null;
+      // Keep the exact-leaf proofs through flight. They are WeakMap entries keyed by the
+      // resident objects themselves, and the next loading admission resets them unless it is
+      // deliberately reusing the same cooked sector.
     }
     // A survival arena's cook warmed the whole roster and its boundary settle drained the
     // authored upgrade queue to idle before the shell released, so the first-flight queue hold
