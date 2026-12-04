@@ -1846,7 +1846,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         // CX-019 caps the combined ordinary Swarm frame (solver + velocity + aim lead) after
         // every focus contribution has landed. Measure the player's exact tilted projection at
         // the applied zoom; Adventure and authored/director compositions keep their own framing.
-        if (state.run?.kind === 'survival' && state.run.ruleset === 'swarm') {
+        if (state.run?.kind === 'survival' && state.run.ruleset === 'swarm' && !_framing.output.lineActive) {
           const cappedFocus = clampFocusOffsetToScreenFraction(
             c.focus.x,
             c.focus.z,
@@ -1921,7 +1921,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
           rx, camY, rz, clearanceAt.roofAt, ceiling);
         camX += rx * (scale - 1); camZ += rz * (scale - 1); camY *= scale;
         if (p && p.pos) {
-          const requiredY = requiredSightlineCameraHeight(
+          let requiredY = requiredSightlineCameraHeight(
             clearanceAt.roofAt,
             camX,
             camY,
@@ -1931,6 +1931,18 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
             2,
             5,
           );
+          if (foundryCenter && Number.isFinite(foundryCenter.x) && Number.isFinite(foundryCenter.z)) {
+            const origin = readFrameOrigin(state, _frameOriginScratch);
+            requiredY = Math.max(requiredY, requiredFoundrySightlineCameraHeight(
+              camX + origin.x - foundryCenter.x,
+              camY,
+              camZ + origin.z - foundryCenter.z,
+              _playerLocalScratch.x + origin.x - foundryCenter.x,
+              _playerLocalScratch.z + origin.z - foundryCenter.z,
+              3,
+              6,
+            ));
+          }
           const targetLift = Math.max(0, requiredY - camY);
           // Dropping out of occlusion is urgent; returning to the authored shot is leisurely.
           _sightlineLift = damp(_sightlineLift, targetLift, targetLift > _sightlineLift ? 10 : 2.2, frameDt);

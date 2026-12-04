@@ -13,6 +13,7 @@ import {
   resetCameraGlide,
   stepCameraGlide,
 } from '../src/render/cameraGlide.js';
+import { requiredFoundrySightlineCameraHeight } from '../src/render/foundrySightline.js';
 
 const MARGIN = 16;
 // Default framing: 144 WU zoom at 60 degrees, camera behind (south of) the look-at target.
@@ -100,6 +101,15 @@ test('sightline lift steepens over a foreground wall without moving the target',
   assert.ok(required > 120, `wall sightline must require lift (got ${required})`);
   assert.ok(required <= 120 * 2.4 + 90, 'sightline lift stays bounded');
   assert.equal(requiredSightlineCameraHeight(() => -Infinity, 0, 120, -100, 0, 0), 120);
+});
+
+
+test('Foundry plan sightline sees the merged gatehouse wall that mesh clearance cannot instance', () => {
+  // Gatehouse plan rectangle: x -360±80, z 175±5, top 52. The ray crosses its southern face near
+  // z 172 at base height, so the camera must rise; away from the rectangle it must not.
+  const required = requiredFoundrySightlineCameraHeight(-360, 120, 80, -360, 220, 3, 6);
+  assert.ok(required > 120, `gatehouse sightline must require lift (got ${required})`);
+  assert.equal(requiredFoundrySightlineCameraHeight(500, 120, 80, 500, 220, 3, 6), 120);
 });
 
 test('requiredGlideScale finds the fixed point when dollying moves the camera column', () => {
