@@ -15347,10 +15347,7 @@ export const render = {
             for (;;) {
               const step = payloads.next();
               if (step.done) { resources = step.value; break; }
-              // This census runs entirely behind the restart veil. Driving the generator's
-              // cooperative yields as frame waits stretched a zero-pending Again census past
-              // a second on T4; the user cannot control anything until this gate opens, so
-              // finish the same bounded walk in one task and keep the stale check synchronous.
+              await admissionPaceYield();
               if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
             }
           } finally { payloads.return(); }
