@@ -105,7 +105,7 @@ if (againSoak) {
     add(`round12-${pair}`, 'scripts/probe-adaptive-combat-pace.mjs', [
       `--tape=${tape}`, '--transfer', '--delivery-trace',
       ...(backend === 'd3d11' ? ['--hardware'] : []), ...(pair % 2 === 0 ? ['--reverse'] : []),
-      ...(job === 'cx-001-nocturne-local-light-pair' ? ['--gpu-color-witness'] : []),
+      ...(job === 'cx-001-nocturne-local-light-pair' && backend === 'd3d11' ? ['--gpu-color-witness'] : []),
       `--baseline-source=${output}/baseline.json.gz`, `--candidate-source=${output}/candidate.json.gz`, `--out=${dest}`,
     ], true, `${dest}/report.json`);
   }

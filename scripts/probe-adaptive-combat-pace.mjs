@@ -1185,25 +1185,32 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
         const state = sf?.state;
         const owner = sf?.registry?.get?.('render');
         const timers = state?.render?.gpuTimers;
-        if (!owner?.renderer || !timers?.setEnabled || !timers.getReport) return { ok: false, reason: 'GPU timers unavailable' };
-        if (state.mode !== 'flight' || state.run?.phase !== 'active') return { ok: false, reason: 'post-tape round is not active' };
+        if (!owner?.renderer || !timers?.setEnabled || !timers.drainPending || !timers.getReport) {
+          return { ok: false, reason: 'GPU timers unavailable' };
+        }
+        const run = state?.run;
+        const isActiveFight = () => sf.state === state && state.mode === 'flight'
+          && state.run === run && run?.phase === 'active';
+        if (!isActiveFight()) return { ok: false, reason: 'post-tape round is not active' };
         const before = { frame: owner.renderer.info.render.frame, tick: state.tick, at: performance.now() };
-        const wasEnabled = timers.enabled === true;
+        const previous = timers.getCapability();
         timers.reset();
-        if (!timers.setEnabled(true)) return { ok: false, reason: 'GPU timer extension unavailable or refused' };
-        await new Promise(resolve => setTimeout(resolve, 2500));
-        timers.setEnabled(false);
-        await new Promise(resolve => setTimeout(resolve, 750));
-        const after = { frame: owner.renderer.info.render.frame, tick: state.tick, at: performance.now() };
-        const report = timers.getReport();
-        timers.setEnabled(wasEnabled);
-        const usable = report.queryCounts.completed > 0 && report.queryCounts.rejected === 0;
-        return { ok: usable, reason: usable ? null : 'GPU timer capture incomplete or rejected',
-          captureValid: report.captureValid, shutdownDroppedQueries: report.queryCounts.dropped,
-          active: state.mode === 'flight' && state.run?.phase === 'active',
-          frames: after.frame - before.frame, ticks: after.tick - before.tick, wallMs: after.at - before.at,
-          passes: report.passes, queryCounts: report.queryCounts, captureValid: report.captureValid,
-          terminals: report.terminals?.slice?.(-12) ?? [] };
+        try {
+          if (!timers.setEnabled(true)) return { ok: false, reason: 'GPU timer extension unavailable or refused' };
+          await new Promise(resolve => setTimeout(resolve, 2500));
+          const after = { frame: owner.renderer.info.render.frame, tick: state.tick, at: performance.now() };
+          const drain = await timers.drainPending();
+          const report = timers.getReport();
+          const active = isActiveFight();
+          const usable = active && drain.drained && report.captureValid === true;
+          return { ok: usable, reason: usable ? null : 'GPU timer capture incomplete, inactive or rejected',
+            active, frames: after.frame - before.frame, ticks: after.tick - before.tick, wallMs: after.at - before.at,
+            drain, passes: report.passes, queryCounts: report.queryCounts, captureValid: report.captureValid,
+            terminals: report.terminals?.slice?.(-12) ?? [] };
+        } finally {
+          timers.setEnabled(previous.enabled);
+          if (previous.submissionsPaused) timers.pauseSubmissions();
+        }
       }));
       if (!arm.gpuColor.ok) arm.errors.push(`gpu color witness: ${arm.gpuColor.reason}`);
     }

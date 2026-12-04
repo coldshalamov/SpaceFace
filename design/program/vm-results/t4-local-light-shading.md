@@ -9,9 +9,9 @@ Raw evidence kept on VM disk: `.devshots/vm-lanes/t4-local-light-shading/`, incl
 
 ## Verdict
 
-Mixed. The isolated color GPU pass improved substantially in the candidate, but the same fixed-tape cadence/arm timing regressed. Because the production change is shader-only and the authoritative worker did not improve, do not interpret this as a whole-game cadence win. The evidence supports the candidate's local-light GPU-cost reduction, while the frame-gap/input-age regression needs a repeated arm-order comparison before any production decision.
+Mixed. Completed color GPU queries were shorter on average in the candidate. This was a partial timer witness, with seven unfinished queries discarded in each arm. The fixed-tape cadence and picture age worsened. Reverse the arm order and use a fully drained GPU witness to test whether both results repeat.
 
-Deterministic outcome and observed art responses match exactly. All 161 tape inputs applied in both arms; hash `7bce5a54d500727385754299490a432b468fadc589cf9133aad677f52bc723e7`.
+The recorded authoritative outcome matches exactly. The active frames show comparable art responses. All 161 tape inputs applied in both arms; hash `7bce5a54d500727385754299490a432b468fadc589cf9133aad677f52bc723e7`.
 
 ## Round 12 cadence and age
 
@@ -32,7 +32,7 @@ Both arms used `ANGLE (NVIDIA, NVIDIA Tesla T4 (0x00001EB8) Direct3D11 vs_5_0 ps
 
 ## Isolated active color GPU-pass witness
 
-The probe enabled the existing asynchronous GPU timers only after the fixed input tape completed, keeping the measurement outside the cadence trace. It measured the live active render-graph passes for about 2.5 wall seconds in each arm. Seven final in-flight queries per arm were disabled at shutdown; completed queries had zero rejected or pending rows.
+The probe enabled the existing asynchronous GPU timers only after the fixed input tape completed, keeping the measurement outside the cadence trace. It measured the live active render-graph passes for about 2.5 wall seconds in each arm. The original probe disabled and discarded seven outstanding queries per arm. The table describes completed queries only. The updated probe drains outstanding queries and requires a valid report for a fresh capture.
 
 | GPU pass | baseline avg / max | candidate avg / max | direction |
 |---|---:|---:|---|
@@ -54,4 +54,4 @@ The existing direct-light native fixture was attempted with the candidate overla
 
 ## Owner boundary
 
-Render stage: candidate reduces active world-color GPU time. Physics/authority stage: unchanged shader cannot explain cadence regression, and worker timing is mixed rather than cleanly worse. Next decision needs the requested alternating confirmation pair or a run without the additional color-witness capture before treating the cadence regression as candidate-owned.
+The completed world-color samples point to a possible gain. The run leaves the cadence regression unattributed. Worker timings are mixed, and shader-only changes can still change the time available for submitted frames. Repeat the pair in reverse order, drain the timer queries, and compare cadence separately from the GPU pass samples.
