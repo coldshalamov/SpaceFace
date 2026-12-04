@@ -40,6 +40,37 @@ That root was not a missing authored prop: its visible leaves had been claimed b
 - [native smoke trace](artifacts/t4-swarm-first-picture-fix/smoke-trace.log)
 - [first controlled frame](artifacts/t4-swarm-first-picture-fix/02-swarm-reveal.png)
 
+## Deferred-tail cadence check
+
+Two additional ordinary native 720p two-door cadence runs compared the same candidate as written (`swarmFirstPicture` default on) with a one-line diagnostic force-off of that default. The force-off run is a pacing control, not a second product candidate. Both runs completed the ordinary flight, thrust, pause, and Swarm run-over checks with zero console/page/request errors.
+
+Swarm veil lift in these runs was 20.892 s with the lift on and 35.031 s with the lift forced off. The deferred broad arena cook does cost transient early-flight cadence:
+
+| Swarm 20 s window | lift on | diagnostic force-off |
+|---|---:|---:|
+| accepted world submissions | 1041 | 1170 |
+| mean accepted submission rate | 52.05/s | 58.50/s |
+| interval p50 | 16.95 ms | 16.71 ms |
+| interval p95 | 30.33 ms | 19.88 ms |
+| interval p99 | 70.21 ms | 27.25 ms |
+| interval max | 149.4 ms | 126.0 ms |
+| long animation/task rows | 5 | 1 |
+| worker steps over 8 ms budget | 41 | 18 |
+| sim advanced | 19.57 s in 21.39 wall s (0.915x) | 20.12 s in 20.10 wall s (1.001x) |
+
+The cost is therefore not a halving of the 60 Hz cap, but it is a real tail of 30-150 ms accepted-presentation intervals while `startupGpuResidency` drains. The first controlled pictures still pass visual review in both arms.
+
+![Lift-on early flight](artifacts/t4-swarm-first-picture-cadence/02-swarm-flight-on.png)
+
+![Force-off early flight](artifacts/t4-swarm-first-picture-cadence/02-swarm-flight-force-off.png)
+
+Cadence evidence files:
+
+- [lift-on raw report](artifacts/t4-swarm-first-picture-cadence/report-on.json)
+- [lift-on smoke trace](artifacts/t4-swarm-first-picture-cadence/smoke-on.log)
+- [force-off raw report](artifacts/t4-swarm-first-picture-cadence/report-force-off.json)
+- [force-off smoke trace](artifacts/t4-swarm-first-picture-cadence/smoke-force-off.log)
+
 ## Still unverified
 
-This bounded launch proof ends after first submitted thrust. It does not isolate the deferred broad arena cook's effect on later steady-frame cadence; that remains a separate lane measurement. It also does not re-measure the Tap Again pair.
+The Tap Again pair was not re-measured. The mobile/software-GL consequence of the deferred tail is not covered by these native T4 desktop-route runs.
