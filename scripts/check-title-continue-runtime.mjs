@@ -146,32 +146,29 @@ try {
 
   const report = await page.evaluate(() => {
     const text = (sel) => (document.querySelector(sel)?.textContent || '').replace(/\s+/g, ' ').trim();
+    // The Adventure door carries the save: `.sf-menu-save-summary` is the door's own line (ship ·
+    // place · time played), and the full record (slot, objective, credits) is the button's hover
+    // title. The eyebrow now only holds the standing status line.
     const summary = document.querySelector('[data-screen="mainMenu"] .sf-menu-save-summary');
-    // ORRERY: the dial shows no sentence under a verb; what Continue would load is the eyebrow
-    // (mainMenu.js sets `[data-role="title-status"]` to `Continue · <summary>`). The
-    // `.sf-menu-save-summary` node remains as the has-save styling hook, but the readable
-    // contract — visible, sized, carrying the save context — lives on the eyebrow.
-    const eyebrow = document.querySelector('[data-screen="mainMenu"] [data-role="title-status"]');
-    const rect = eyebrow ? eyebrow.getBoundingClientRect().toJSON() : null;
+    const rect = summary ? summary.getBoundingClientRect().toJSON() : null;
     return {
       summaryHasSave: !!summary && summary.classList.contains('has-save'),
-      eyebrow: text('[data-screen="mainMenu"] [data-role="title-status"]'),
-      eyebrowRect: rect,
+      line: text('[data-screen="mainMenu"] .sf-menu-save-summary'),
+      lineRect: rect,
     };
   });
 
   assert.equal(report.summaryHasSave, true, 'title summary should render occupied-save styling');
   assert.equal(await continueButton.isEnabled(), true, 'Continue should be enabled when the save index has an occupied slot');
-  assert(report.eyebrowRect && report.eyebrowRect.width > 20 && report.eyebrowRect.height > 10,
-    'the eyebrow carrying the Continue summary should be visible on the title screen');
-  assert.match(report.eyebrow, /^Continue · /, 'the eyebrow should explicitly label what Continue will load');
-  assert.match(report.eyebrow, /Slot 3/, 'the eyebrow should pick the newest occupied slot');
-  assert.match(report.eyebrow, /Tethys Gate/, 'the eyebrow should show latest save sector context');
-  assert.match(report.eyebrow, /Kestrel Runner/, 'the eyebrow should show latest save ship context');
-  assert.match(report.eyebrow, /Route: Tethys Trade Hub - Provisions/, 'the eyebrow should show latest save objective context');
-  assert.match(report.eyebrow, /1h 1m played/, 'the eyebrow should show latest save playtime context');
-  assert.match(report.eyebrow, /12,345 CR/, 'the eyebrow should show latest save credit context');
-  assert.match(await continueButton.getAttribute('title') || '', /Load .*Slot 3/, 'Continue tooltip should match the resolved latest save');
+  assert(report.lineRect && report.lineRect.width > 20 && report.lineRect.height > 10,
+    'the Continue door line should be visible on the title screen');
+  assert.match(report.line, /Tethys Gate/, 'the door line should show latest save sector context');
+  assert.match(report.line, /Kestrel Runner/, 'the door line should show latest save ship context');
+  assert.match(report.line, /1h 1m/, 'the door line should show latest save playtime context');
+  const continueTitle = await continueButton.getAttribute('title') || '';
+  assert.match(continueTitle, /Load .*Slot 3/, 'Continue tooltip should match the resolved latest save (newest occupied slot)');
+  assert.match(continueTitle, /Route: Tethys Trade Hub - Provisions/, 'the tooltip should show latest save objective context');
+  assert.match(continueTitle, /12,345 CR/, 'the tooltip should show latest save credit context');
 
   await page.evaluate(() => {
     const sf = window.SF;
