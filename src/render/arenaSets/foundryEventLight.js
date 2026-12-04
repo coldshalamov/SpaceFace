@@ -90,10 +90,9 @@ export function createFoundryEventLight() {
           seen.set(spec, splat);
         }
         splat.age += Math.max(0, dt || 0);
-        if (splat.age >= splat.ttl) {
-          seen.delete(spec);
-          continue;
-        }
+        // An expired splat stays in `seen` while its light slot still carries the spec; deleting it here
+        // would restart the splat at age 0 next frame and strobe the deck until the slot retires.
+        if (splat.age >= splat.ttl) continue;
         const at = hallPoint(worldToHall, source.position.x, source.position.z);
         splat.x = at.x;
         splat.z = at.z;

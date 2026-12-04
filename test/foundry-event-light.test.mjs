@@ -72,3 +72,19 @@ test('Foundry event splats cap at the weakest-evicted bound', () => {
   assert.equal(result.active, FOUNDRY_EVENT_CAP);
   field.dispose();
 });
+
+test('a kill flashes the deck once, not again every ttl while its light slot decays', () => {
+  const field = createFoundryEventLight();
+  const spec = foundryGroundEventSpec('explosion', null, { distance: 100 });
+  const sources = [sourceFor(spec)];
+  const camera = { position: { x: 0, z: 0 } };
+  let wentDark = false;
+  for (let frame = 0; frame < 40; frame++) {
+    field.update(1 / 60, registry(sources), camera, null);
+    const red = centrePixel(field)[0];
+    if (wentDark) assert.equal(red, 0, `frame ${frame} re-lit the deck after the splat faded`);
+    if (red === 0) wentDark = true;
+  }
+  assert.ok(wentDark, 'the splat fades out inside 40 frames');
+  field.dispose();
+});
