@@ -638,6 +638,37 @@ export function missionDossierHtml(m, state, options = {}) {
   }));
 }
 
+/** A selection stays valid while it names either a posted offer or the job the player just took. */
+export function contractSelectionIsLive(selectedId, postedOffers, activeMissions) {
+  if (selectedId == null) return false;
+  const id = String(selectedId);
+  return (postedOffers || []).some((offer) => String(mid(offer)) === id)
+    || (activeMissions || []).some((mission) => String(mid(mission)) === id);
+}
+
+/** The receipt a player sees after Accept: the same dossier seat, but no fresh Accept key. */
+export function acceptedMissionDossierHtml(m, state, options = {}) {
+  const origin = options.origin || 'This station';
+  const title = playerFacingContractTitle(m) || m.title || typeLabel(m.type, m);
+  const objective = objectiveText(m) || 'Deliver the contract.';
+  const time = m.timeLabel || (m.timeLimitMin ? `${m.timeLimitMin} min` : 'Flexible');
+  return bindStationMarkup(
+    `<div class="sx-dossier sx-dossier--taken">` +
+      `<p class="k-caps">Job taken</p>` +
+      `<h2 class="k-display k-t-title sx-dossier__title">${entitySpanHtml('contract:' + String(mid(m)), escapeHtml(title))}</h2>` +
+      `<p class="k-sentence k-sentence--emph">${clientEntityHtml(m)}</p>` +
+      `<div class="k-hero k-hero--hero sx-dossier__reward"><span class="k-hero__n">${reward(m).toLocaleString('en-US')}</span><span class="k-hero__w">credits on completion</span></div>` +
+      `<p class="k-sentence sx-dossier__summary">${escapeHtml(objective)}</p>` +
+      `<p class="k-sentence">${escapeHtml(origin)} → ${destEntityHtml(m)} · route marked on your chart</p>` +
+      `<ul class="k-rows sx-dossier__terms">` +
+        termRow('Status', 'Active', 'already in your log') +
+        termRow('Destination', destEntityHtml(m), escapeHtml(destName(m))) +
+        termRow('Time', escapeHtml(time)) +
+      `</ul>` +
+    `</div>`
+  );
+}
+
 function cleanText(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
@@ -757,6 +788,8 @@ export function createContractsScreen(ctx) {
   const activeEl = el.querySelector('.sx-ct__active');
 
   let selectedId = null;
+  const acceptedThisVisit = new Set();
+  const acceptedHere = (state) => activeJobs(state).filter((job) => acceptedThisVisit.has(String(mid(job))));
   /** @type {null|{ focusMissionId?: string, kind?: string, reason?: string, title?: string, surface?: string }} */
   let attention = null;
   boardEl.setAttribute('role', 'tablist');
@@ -902,7 +935,7 @@ export function createContractsScreen(ctx) {
   function renderBoard(state) {
     const list = sortBoardOffers(offers(state), state, focusId());
     const stationId = state && state.ui && state.ui.dockedStationId;
-    if (list.length && (!selectedId || !list.some((offer) => String(mid(offer)) === selectedId))) {
+    if (list.length && !contractSelectionIsLive(selectedId, list, [...acceptedThisVisit].map((id) => ({ id })))) {
       // The board opens on its one recommendation when it has one (sorted to the top), so the
       // dossier beside it is the job to take and Accept is the one obvious press.
       const pick = boardRecommendedOfferId(list, state);
@@ -1687,7 +1720,20 @@ export function createContractsScreen(ctx) {
 
   function renderDossier(state, animate = false) {
     const list = sortBoardOffers(offers(state), state, focusId());
-    const m = list.find((x) => String(mid(x)) === selectedId) || list[0];
+    let m = list.find((x) => String(mid(x)) === selectedId);
+    if (!m && selectedId != null) {
+      const taken = acceptedHere(state).find((job) => String(mid(job)) === String(selectedId));
+      if (taken) {
+        endHold();
+        dossierEl.innerHTML = acceptedMissionDossierHtml(taken, state, {
+          origin: (ctx.station && ctx.station.name) || 'This station',
+        });
+        dressDossier();
+        composeDossier(taken, state, false);
+        return;
+      }
+    }
+    if (!m) m = list[0];
     if (!m) {
       endHold();
       mountDataState(dossierEl, 'empty', {
@@ -1879,14 +1925,18 @@ export function createContractsScreen(ctx) {
     const match = shown.find((decision) => decision.options.some((option) => (
       option.effect && option.effect.missionId === missionId
     )));
+    let accepted = false;
     if (match && ctx.bus) {
       const option = match.options.find((row) => row.effect && row.effect.missionId === missionId);
       const chosen = await chooseAdventureDecision(state, match.id, option.id, { bus: ctx.bus });
-      ctx.bus.emit('audio:cue', { id: chosen && chosen.ok ? 'ui_accept' : 'ui_deny' });
+      accepted = !!(chosen && chosen.ok);
+      ctx.bus.emit('audio:cue', { id: accepted ? 'ui_accept' : 'ui_deny' });
     } else if (ctx.bus) {
       const res = await acceptMissionOnLane(ctx.bus, missionId);
-      ctx.bus.emit('audio:cue', { id: res && res.ok ? 'ui_accept' : 'ui_deny' });
+      accepted = !!(res && res.ok);
+      ctx.bus.emit('audio:cue', { id: accepted ? 'ui_accept' : 'ui_deny' });
     }
+    if (accepted) acceptedThisVisit.add(String(missionId));
     setTimeout(() => renderAll(state), 60);
   }
 
