@@ -44,7 +44,9 @@ ${W} .sx-sw__stats::before { content:none; display:none; }
 ${W} .sx-sw__stats[data-overflow="1"] { -webkit-mask-image:linear-gradient(180deg, #000 calc(100% - 32px), rgb(0 0 0 / .45) calc(100% - 13px), transparent); mask-image:linear-gradient(180deg, #000 calc(100% - 32px), rgb(0 0 0 / .45) calc(100% - 13px), transparent); }
 ${W} .sx-sw__stats[data-overflow="0"] { -webkit-mask-image:none; mask-image:none; }
 ${W} .sx-sw__stats > .orr-extent { display:block; }
-${W} .sx-sw__stats > .orr-extent::before { left:0; width:2px; }
+/* the cursor rides the card's side margin (14-18px), not the text column: at left:0 it drew through the first
+   letter of every Details row ("Built", "Mass", "Hull"; bench 1920x1080, Details open) */
+${W} .sx-sw__stats > .orr-extent::before { left:-10px; width:2px; }
 @media (max-height:820px) { ${W} .sx-sw__stats { border-radius:8px; } }
 @media (max-height:460px) { ${W} .sx-sw__stats { border-radius:8px; } }
 @media (max-height:400px) { ${W} .sx-sw__stats { border-radius:6px; } }
