@@ -20,6 +20,7 @@ import {
   screenDepthWuAtSpeed,
   sampleOpeningCurve,
 } from '../scripts/lib/bench/scenarios/feel.screen_crossing.mjs';
+import { groundScreenSpanAtFocus } from '../src/render/cameraFraming.js';
 
 const VISION_SENTENCE =
   'Nimble in a fight. Zip around, stay in control of the combat area, turn NOW when I twitch, stop when I brake, drift when I choose to. Response starts instantly. The ship feels like a controllable mass, not a cursor.';
@@ -150,10 +151,12 @@ test('boost depletion keeps a fast ship in its speed frame', () => {
     `unchanged speed should keep most of the wide frame (${boostedDistance} -> ${coastingDistance})`);
 });
 
-function visibleDepthFromPublisher(speed, exceptional, maxSpeedRef) {
-  const ordinary = resolveSpeedZoomFactor(speed, maxSpeedRef, false);
-  const factor = resolveExceptionalSpeedZoomFactor(exceptional, ordinary);
-  return 2 * Math.tan((FOV_DEG * Math.PI / 180) * 0.5) * CHASE_ZOOM_DEFAULT * factor * 0.72;
+function visibleDepthFromLiveCamera(exceptional) {
+  // CX-019: the resting distance is CHASE_ZOOM_DEFAULT and only physics-earned overspeed opens
+  // it (base 1). The visible depth is the camera module's own ground-plane span; the old 0.72 was
+  // the safe-rect focus clamp, not the picture.
+  const factor = Math.max(1, resolveExceptionalSpeedZoomFactor(exceptional, 1));
+  return groundScreenSpanAtFocus(CHASE_ZOOM_DEFAULT * factor, FOV_DEG, 16 / 9, 60).screenH;
 }
 
 test('camera and instrument key off governed combat speed rather than legacy maxSpeed', () => {
@@ -230,8 +233,8 @@ test('feel publisher at 2x and 3x Hitch cruise opens the frame for B3', () => {
   );
 
   const depthCruise = screenDepthWuAtSpeed(cap, { fovDeg: FOV_DEG, maxSpeedRef: cap, physicsEarned: false });
-  const depth2x = visibleDepthFromPublisher(2 * cap, published2x.exceptional, cap);
-  const depth3x = visibleDepthFromPublisher(3 * cap, published3x.exceptional, cap);
+  const depth2x = visibleDepthFromLiveCamera(published2x.exceptional);
+  const depth3x = visibleDepthFromLiveCamera(published3x.exceptional);
 
   const growth2x = depth2x / depthCruise;
   const growth3x = depth3x / depthCruise;
@@ -249,11 +252,11 @@ test('feel publisher at 2x and 3x Hitch cruise opens the frame for B3', () => {
   const helper3x = screenDepthWuAtSpeed(3 * cap, { fovDeg: FOV_DEG, maxSpeedRef: cap, physicsEarned: true });
   assert.ok(
     Math.abs(helper2x - depth2x) <= EPS,
-    `${VISION_SENTENCE}: the screen-crossing helper at 2x must match the feel publisher path`,
+    `${VISION_SENTENCE}: the screen-crossing helper at 2x must match the live camera path`,
   );
   assert.ok(
     Math.abs(helper3x - depth3x) <= EPS,
-    `${VISION_SENTENCE}: the screen-crossing helper at 3x must match the feel publisher path`,
+    `${VISION_SENTENCE}: the screen-crossing helper at 3x must match the live camera path`,
   );
 
   const starterHullWidthWu = 28; // 2 * radius 14

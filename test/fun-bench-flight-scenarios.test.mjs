@@ -3,7 +3,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { scenario as reversal } from '../scripts/lib/bench/scenarios/feel.reversal_course.mjs';
-import { scenario as crossing, FEEL_CONTRACT_REFERENCE_CRUISE_WU_S } from '../scripts/lib/bench/scenarios/feel.screen_crossing.mjs';
+import {
+  scenario as crossing,
+  FEEL_CONTRACT_REFERENCE_CRUISE_WU_S,
+  GROWTH_THRESHOLD_TOLERANCE,
+} from '../scripts/lib/bench/scenarios/feel.screen_crossing.mjs';
 import { scenario as earned } from '../scripts/lib/bench/scenarios/feel.earned_speed_kept.mjs';
 
 const LONG = { timeout: 180_000 };
@@ -113,12 +117,12 @@ test('B3 real-path clauses all meet their FEEL_CONTRACT thresholds', LONG, async
     `cruise crossing must be >= 1.2 s scaled by (95 ÷ cruise) — D66 speed-normalized (got ${metrics.crossingAtCruiseS} s at cruise ${metrics.cruiseSpeed})`,
   );
   assert.ok(
-    metrics.depthGrowthAt2x >= 1.5,
-    `depth growth at 2x cruise must be >= 1.5x (got ${metrics.depthGrowthAt2x})`,
+    metrics.depthGrowthAt2x >= 1.5 - GROWTH_THRESHOLD_TOLERANCE,
+    `depth growth at 2x cruise must be >= 1.5x (got ${metrics.depthGrowthAt2x}; tolerance ${GROWTH_THRESHOLD_TOLERANCE} is float noise, not a lowered bar)`,
   );
   assert.ok(
-    metrics.depthGrowthAt3x >= 2.5,
-    `depth growth at 3x cruise must be >= 2.5x (got ${metrics.depthGrowthAt3x})`,
+    metrics.depthGrowthAt3x >= 2.5 - GROWTH_THRESHOLD_TOLERANCE,
+    `depth growth at 3x cruise must be >= 2.5x (got ${metrics.depthGrowthAt3x}; tolerance ${GROWTH_THRESHOLD_TOLERANCE} is float noise, not a lowered bar)`,
   );
   assert.equal(
     metrics.openingMonotonic,

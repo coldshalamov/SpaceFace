@@ -2,9 +2,9 @@
 // above the cap, measured on the real path (bootRealPath + flightV3 + rapier-dynamic).
 import {
   CHASE_ZOOM_DEFAULT,
-  resolveSpeedZoomFactor,
   resolveExceptionalSpeedZoomFactor,
 } from '../../../../src/render/camera.js';
+import { groundScreenSpanAtFocus } from '../../../../src/render/cameraFraming.js';
 import { resolveExceptionalSpeed } from '../../../../src/render/velocityLanguage.js';
 import { queuePhysicsImpulse } from '../../../../src/core/physicsAuthority.js';
 import { resolveGovernedCombatSpeed } from '../../../../src/core/flight/propulsionCatalog.js';
@@ -14,10 +14,18 @@ const SETTLE_TICKS = 18;
 const CRUISE_HOLD_TICKS = 900;
 const HULL_ID = 'ship_kestrel';
 const HULL_NAME = 'Hitch (starter)';
-/** The camera's own default aspect (src/render/camera.js clampFocusToPlayerSafeRect). */
+/** The camera's own default aspect (src/render/cameraFraming.js groundScreenSpanAtFocus). */
 const FRAME_ASPECT = 16 / 9;
+/** The camera's own default tilt (GameState `camera.tilt`). */
+const FRAME_TILT_DEG = 60;
 /** Floating-point slack when asking "did the depth ever go backwards as speed rose?". */
 const MONOTONIC_EPSILON_WU = 1e-9;
+/**
+ * The 3x impulse lands within ~0.002 WU/s of 3x cruise, so the camera's growth can read 2.49999998
+ * against a 2.5 bar. A 1e-6 measurement tolerance keeps that float noise from reading as a camera
+ * regression; a real undershoot (0.1% is ~0.0025x) still fails.
+ */
+export const GROWTH_THRESHOLD_TOLERANCE = 1e-6;
 /**
  * FEEL_CONTRACT B2/B3 reference cruise (WU/s): the governed cruise the clauses were authored
  * at (2026-09-03). Owner 2026-09-16 then ruled ships build real speed and 2026-09-27 kept it
@@ -28,18 +36,31 @@ const MONOTONIC_EPSILON_WU = 1e-9;
 export const FEEL_CONTRACT_REFERENCE_CRUISE_WU_S = 95;
 
 /**
- * Visible chase-camera ground depth in WU at a given player speed, from the live camera code.
- * CAMERA_ZOOM_MAX bounds only the manual setZoom; the live speed-zoom target is not clamped by it.
+ * The live chase camera's visible ground-plane span in WU at a given player speed.
+ *
+ * CX-019 (`src/render/camera.js` follow) baked the old at-cap speed-zoom distance into
+ * CHASE_ZOOM_DEFAULT, so the live speed factor is 1 at and below cruise and ONLY physics-earned
+ * overspeed opens it, from base 1 toward PHYSICS_EARNED_SPEED_ZOOM_MAX. Modeling the retired
+ * ordinary ramp here would double-count 1.35x at cruise and understate the opening above it.
+ *
+ * The depth is the camera module's own ground-plane screen span, not a hand-copied fraction of
+ * the safe-rect: `clampFocusToPlayerSafeRect`'s 0.72 is a focus clamp, not the picture.
  */
-export function screenDepthWuAtSpeed(speed, { fovDeg, maxSpeedRef, physicsEarned = false } = {}) {
-  // Both camera stages key to governed combat speed: camera.js's ordinary factor and the
-  // exceptional-speed record feel.js publishes. One reference is the live picture.
-  const ordinary = resolveSpeedZoomFactor(speed, maxSpeedRef, false);
-  const factor = physicsEarned
-    ? resolveExceptionalSpeedZoomFactor(resolveExceptionalSpeed(speed, maxSpeedRef, true), ordinary)
-    : ordinary;
-  const zoom = CHASE_ZOOM_DEFAULT * factor;
-  return 2 * Math.tan((fovDeg * Math.PI / 180) * 0.5) * zoom * 0.72;
+export function screenSpanWuAtSpeed(speed, {
+  fovDeg,
+  maxSpeedRef,
+  physicsEarned = false,
+  aspect = FRAME_ASPECT,
+  tiltDeg = FRAME_TILT_DEG,
+} = {}) {
+  const exceptional = physicsEarned ? resolveExceptionalSpeed(speed, maxSpeedRef, true) : 0;
+  const factor = Math.max(1, resolveExceptionalSpeedZoomFactor(exceptional, 1));
+  return groundScreenSpanAtFocus(CHASE_ZOOM_DEFAULT * factor, fovDeg, aspect, tiltDeg);
+}
+
+/** Visible chase-camera ground depth in WU at a given player speed, from the live camera code. */
+export function screenDepthWuAtSpeed(speed, options = {}) {
+  return screenSpanWuAtSpeed(speed, options).screenH;
 }
 
 export const scenario = {
@@ -117,23 +138,23 @@ export const scenario = {
           unit: 's',
           met: Number.isFinite(crossingAtCruiseS)
             && crossingAtCruiseS >= 1.2 * (FEEL_CONTRACT_REFERENCE_CRUISE_WU_S / Math.max(cruiseSpeed, 1e-6)),
-          note: `screen depth ${screenDepthAtCruiseWu} WU read from the live chase camera at cruise ${cruiseSpeed} WU/s; crossing bar is 1.2 s scaled by reference cruise ${FEEL_CONTRACT_REFERENCE_CRUISE_WU_S} (D66 speed-normalized); both camera stages key to governed combat speed ${maxSpeedRef}`,
+          note: `screen depth ${screenDepthAtCruiseWu} WU from the live chase camera's own ground span at cruise ${cruiseSpeed} WU/s; crossing bar is 1.2 s scaled by reference cruise ${FEEL_CONTRACT_REFERENCE_CRUISE_WU_S} (D66 speed-normalized); the live chase camera keys to governed combat speed ${maxSpeedRef}`,
         },
         {
           bar: 'B3',
           label: `visible depth at 2x cruise, as a multiple of the at-cruise depth, ${HULL_NAME}`,
           value: growth2x,
           unit: 'x at-cruise depth',
-          met: Number.isFinite(growth2x) && growth2x >= 1.5,
-          note: `reached ${exitSpeed2x} WU/s by a physics impulse (target 2x cruise = ${2 * cruiseSpeed}); depth ${depthAt2xWu} WU vs ${screenDepthAtCruiseWu} WU at cruise; both camera stages key to governed combat speed ${maxSpeedRef}`,
+          met: Number.isFinite(growth2x) && growth2x >= 1.5 - GROWTH_THRESHOLD_TOLERANCE,
+          note: `reached ${exitSpeed2x} WU/s by a physics impulse (target 2x cruise = ${2 * cruiseSpeed}); depth ${depthAt2xWu} WU vs ${screenDepthAtCruiseWu} WU at cruise; one live speed-zoom stage keyed to governed combat speed ${maxSpeedRef}`,
         },
         {
           bar: 'B3',
           label: `visible depth at 3x cruise, as a multiple of the at-cruise depth, ${HULL_NAME}`,
           value: growth3x,
           unit: 'x at-cruise depth',
-          met: Number.isFinite(growth3x) && growth3x >= 2.5,
-          note: `reached ${exitSpeed3x} WU/s by a physics impulse (target 3x cruise = ${3 * cruiseSpeed}); depth ${depthAt3xWu} WU; both camera stages key to governed combat speed ${maxSpeedRef}`,
+          met: Number.isFinite(growth3x) && growth3x >= 2.5 - GROWTH_THRESHOLD_TOLERANCE,
+          note: `reached ${exitSpeed3x} WU/s by a physics impulse (target 3x cruise = ${3 * cruiseSpeed}); depth ${depthAt3xWu} WU; one live speed-zoom stage keyed to governed combat speed ${maxSpeedRef}`,
         },
         {
           bar: 'B3',
@@ -149,7 +170,7 @@ export const scenario = {
           value: sweep.minHullFramePct,
           unit: '% of frame width',
           met: Number.isFinite(sweep.minHullFramePct) && sweep.minHullFramePct >= 4,
-          note: `hull ${hullWidthWu} WU (2 x collisionRadius) against frame width = visible depth x ${FRAME_ASPECT} (the camera's own default aspect); worst case at ${sweep.minHullFrameSpeed} WU/s`,
+          note: `hull ${hullWidthWu} WU (2 x collisionRadius) against the camera's own ground frame width at the same speed (groundScreenSpanAtFocus, aspect ${FRAME_ASPECT}); worst case at ${sweep.minHullFrameSpeed} WU/s`,
         },
       ];
 
@@ -259,8 +280,8 @@ export function hullWidthOf(entity) {
 /**
  * Samples the LIVE camera's visible depth across the earned-speed band and reports the two
  * properties FEEL_CONTRACT B3 asks for: that the opening is monotonic, and the smallest share of
- * frame width the hull ever falls to. Frame width uses the camera's own default aspect
- * (clampFocusToPlayerSafeRect defaults to 16/9) because a headless bench has no window.
+ * frame width the hull ever falls to. Depth and width both come from the camera module's own
+ * ground-plane span at the camera's default aspect and tilt because a headless bench has no window.
  */
 export function sampleOpeningCurve({ fromSpeed, toSpeed, fovDeg, maxSpeedRef, hullWidthWu, samples = 61 }) {
   if (!(toSpeed > fromSpeed) || !(fromSpeed > 0)) {
@@ -272,13 +293,14 @@ export function sampleOpeningCurve({ fromSpeed, toSpeed, fovDeg, maxSpeedRef, hu
   let minPctSpeed = null;
   for (let i = 0; i < samples; i++) {
     const speed = fromSpeed + ((toSpeed - fromSpeed) * i) / (samples - 1);
-    const depth = screenDepthWuAtSpeed(speed, { fovDeg, maxSpeedRef, physicsEarned: true });
+    const span = screenSpanWuAtSpeed(speed, { fovDeg, maxSpeedRef, physicsEarned: true });
+    const depth = span.screenH;
     if (prevDepth != null && depth < prevDepth) {
       const back = prevDepth - depth;
       if (back > worstBackstep) worstBackstep = back;
     }
     prevDepth = depth;
-    const frameWidth = depth * FRAME_ASPECT;
+    const frameWidth = span.screenW;
     const pct = frameWidth > 0 && hullWidthWu > 0 ? (hullWidthWu / frameWidth) * 100 : null;
     if (Number.isFinite(pct) && pct < minPct) {
       minPct = pct;
