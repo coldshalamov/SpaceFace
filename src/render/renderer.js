@@ -7504,6 +7504,7 @@ export function receiptReportsContextLost(receipt) {
 // private flag writes through this one seam so the published flag cannot silently drift from it
 // (an unwired field that always reports false is worse than an honest absence).
 function publishContextLostState(owner, lost) {
+  if (lost === true && owner._contextLost !== true) clearFirstPlayablePaintSchedule(owner);
   owner._contextLost = lost === true;
   const render = owner && owner.state && owner.state.render;
   if (render) render.contextLost = owner._contextLost;
@@ -9895,8 +9896,7 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   owner._openingEnvFrozen = false;
   owner._openingFirstPicturePrepared = false;
   owner._openingPictureHoldSinceMs = null;
-  owner._firstPlayablePaintScheduled = false;
-  owner._firstPlayablePaintScheduledAtMs = null;
+  clearFirstPlayablePaintSchedule(owner);
   owner._firstPlayablePaintRearms = 0;
   owner._meshReconcileDirty = false;
   owner._initialMeshReconcileComplete = false;
@@ -12713,8 +12713,7 @@ export const render = {
       inspect: () => this._sectorBoundaryPreparations.inspect(),
       failures: () => this._sectorBoundaryPreparations.inspectFailures(),
     };
-    this._firstPlayablePaintScheduled = false;
-    this._firstPlayablePaintScheduledAtMs = null;
+    clearFirstPlayablePaintSchedule(this);
     this._firstPlayablePaintRearms = 0;
     this._hazardVisuals = []; // hazard zone visual meshes for the current sector
     this._meshReconcileDirty = true;
@@ -24014,8 +24013,7 @@ export const render = {
           state.render.activityFrame = null;
           this._pendingPostOpeningSector = null;
           this._openingPictureHoldSinceMs = null;
-          this._firstPlayablePaintScheduled = false;
-          this._firstPlayablePaintScheduledAtMs = null;
+          clearFirstPlayablePaintSchedule(this);
           this._firstPlayablePaintRearms = 0;
           this._firstFlightDeferredHold = true;
           // A fresh opening owns the absolute first-flight window again. Leaving an arrival deadline
@@ -37260,33 +37258,7 @@ export const render = {
       this.state.render.worldSubmittedFrames = (this.state.render.worldSubmittedFrames || 0) + 1;
       this.state.render.presentedContextGeneration = this._contextRecovery?.generation ?? 0;
     }
-    if (shouldScheduleFirstPlayablePaintRelease(this)) {
-      this._firstPlayablePaintScheduled = true;
-      this._firstPlayablePaintScheduledAtMs = typeof performance !== 'undefined' && typeof performance.now === 'function'
-        ? performance.now()
-        : Date.now();
-      const lifecycle = this._rendererLifecycle;
-      const paintRender = this.state.render;
-      const paintWorld = this.state.world;
-      const paintGeneration = paintRender.admissionRunGeneration;
-      const paintContext = this.state.contextRestoreSeq;
-      const traceOpeningPaint = (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)
-        && !Number.isFinite(paintRender.firstPlayableFrameAt);
-      if (traceOpeningPaint) bootMark('opening-paint-armed');
-      const releasePaint = () => {
-        const stale = this.state.render !== paintRender || this.state.world !== paintWorld
-            || paintRender.admissionRunGeneration !== paintGeneration
-            || this.state.contextRestoreSeq !== paintContext || this._contextLost === true;
-        if (stale || (Number.isFinite(paintRender.firstPlayableFrameAt)
-            && this._deferNoncriticalMeshStreaming !== true)) return;
-        if (traceOpeningPaint) bootMark('opening-paint-release', this.state.mode);
-        applyFirstPlayablePaintRelease(this);
-      };
-      // This frame submitted a complete canvas. A browser task yields the current paint
-      // before revealing it, without waiting for another world draw or background queue slot.
-      if (lifecycle) lifecycle.setTimeout(releasePaint, 0);
-      else setTimeout(releasePaint, 0);
-    }
+    scheduleFirstPlayablePaintRelease(this);
     submitWorldHoldPicture();
     const restore = this.state.render.continueAdmission;
     const picture = restore?.picture;
@@ -39622,6 +39594,47 @@ export function shouldScheduleFirstPlayablePaintRelease(owner) {
   }
   if (stampMissing) return true;
   return owner._deferNoncriticalMeshStreaming === true;
+}
+
+function clearFirstPlayablePaintSchedule(owner) {
+  owner._firstPlayablePaintTask = null;
+  owner._firstPlayablePaintScheduled = false;
+  owner._firstPlayablePaintScheduledAtMs = null;
+}
+
+export function scheduleFirstPlayablePaintRelease(owner) {
+  if (owner?._contextLost === true || !shouldScheduleFirstPlayablePaintRelease(owner)) return false;
+  owner._firstPlayablePaintScheduled = true;
+  owner._firstPlayablePaintScheduledAtMs = typeof performance !== 'undefined' && typeof performance.now === 'function'
+    ? performance.now()
+    : Date.now();
+  const lifecycle = owner._rendererLifecycle;
+  const renderer = owner.renderer;
+  const state = owner.state;
+  const paintRender = state.render;
+  const paintWorld = state.world;
+  const paintGeneration = paintRender.admissionRunGeneration;
+  const paintContext = state.contextRestoreSeq;
+  const traceOpeningPaint = (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)
+    && !Number.isFinite(paintRender.firstPlayableFrameAt);
+  if (traceOpeningPaint) bootMark('opening-paint-armed');
+  const releasePaint = () => {
+    if (owner._firstPlayablePaintTask !== releasePaint || owner.state !== state
+        || owner.renderer !== renderer || owner._rendererLifecycle !== lifecycle
+        || state.render !== paintRender || state.world !== paintWorld
+        || paintRender.admissionRunGeneration !== paintGeneration
+        || state.contextRestoreSeq !== paintContext || owner._contextLost === true) return;
+    owner._firstPlayablePaintTask = null;
+    if (Number.isFinite(paintRender.firstPlayableFrameAt) && owner._deferNoncriticalMeshStreaming !== true) return;
+    if (traceOpeningPaint) bootMark('opening-paint-release', state.mode);
+    applyFirstPlayablePaintRelease(owner);
+  };
+  owner._firstPlayablePaintTask = releasePaint;
+  // This frame submitted a complete canvas. A browser task yields the current paint
+  // before revealing it, without waiting for another world draw or background queue slot.
+  if (lifecycle) lifecycle.setTimeout(releasePaint, 0);
+  else setTimeout(releasePaint, 0);
+  return true;
 }
 
 export function armSectorArrivalPublishRelease(owner, holdSeconds = SECTOR_ARRIVAL_PUBLISH_HOLD_SECONDS) {

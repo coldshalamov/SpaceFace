@@ -15,7 +15,11 @@ import {
   resumeAuthoredUpgradeQueueAfterOpening,
   waitForOpeningGraphPublicationRelease,
 } from '../src/render/partsLibrary.js';
-import { POST_PROCESS_ROUTE, isRetiredPackagePoolResidencyOwner, render as renderSystem } from '../src/render/renderer.js';
+import {
+  POST_PROCESS_ROUTE, isRetiredPackagePoolResidencyOwner, render as renderSystem,
+  runWebGlContextRestoreRebuild, scheduleFirstPlayablePaintRelease,
+} from '../src/render/renderer.js';
+import { captureContextRecoverySubmission, commitContextRecoverySubmission } from '../src/render/contextResourceLifecycle.js';
 import { PRESENTATION_TIER } from '../src/world/activityClassification.js';
 import {
   createPipelineAdmissionTracker,
@@ -1193,4 +1197,38 @@ test('clearing a world drops its census without changing active sessions or the 
   assert.deepEqual(activeSession.drawables, [player]);
   assert.equal(owner._meshes.get(1), player);
   assert.equal(player.parent, scene, 'dropping bookkeeping must preserve a resident kept-player mesh');
+});
+
+test('a restored context can arm a first playable paint without waiting on the old task', async () => {
+  const recovery = { generation: 0, losses: 1, simPaused: true };
+  const state = { mode: 'flight', contextRestoreSeq: 3, world: {}, render: { contextRecovery: recovery } };
+  const queue = [];
+  const owner = Object.assign(Object.create(renderSystem), {
+    state, _contextRecovery: recovery,
+    renderer: { getContext: () => ({ isContextLost: () => false }) },
+    _rendererLifecycle: { setTimeout(callback) { queue.push(callback); } },
+    _deferNoncriticalMeshStreaming: true,
+  });
+  assert.equal(scheduleFirstPlayablePaintRelease(owner), true);
+  const oldPaint = queue.shift();
+  assert.equal(scheduleFirstPlayablePaintRelease(owner), false, 'the original task is still within its grace');
+
+  state.contextRestoreSeq++;
+  assert.deepEqual(await runWebGlContextRestoreRebuild(owner, recovery, async () => ({})), { ok: true, generation: 1 });
+  assert.equal(commitContextRecoverySubmission(owner, captureContextRecoverySubmission(owner)), true);
+  assert.equal(scheduleFirstPlayablePaintRelease(owner), true, 'the replacement may arm on its first submitted frame');
+  const restoredPaint = queue.shift();
+  oldPaint();
+  assert.equal(state.render.firstPlayableFrameAt, undefined, 'the old context cannot prove a restored paint');
+  assert.equal(scheduleFirstPlayablePaintRelease(owner), false, 'the successor task still owns the arm');
+  restoredPaint();
+  const firstPlayable = state.render.firstPlayableFrameAt;
+  assert.ok(Number.isFinite(firstPlayable));
+  assert.equal(owner._deferNoncriticalMeshStreaming, false);
+
+  recovery.losses++;
+  state.contextRestoreSeq++;
+  assert.deepEqual(await runWebGlContextRestoreRebuild(owner, recovery, async () => ({})), { ok: true, generation: 2 });
+  assert.equal(scheduleFirstPlayablePaintRelease(owner), false, 'steady flight needs no second opening paint receipt');
+  assert.equal(state.render.firstPlayableFrameAt, firstPlayable);
 });
