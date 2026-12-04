@@ -513,6 +513,7 @@ import { globalShipMicroMotion } from './shipMicroMotion.js';
 import { installAuthoredMotionBus, createAuthoredClock, isAttestedRigidMotionOwner } from './authoredMotion.js';
 import { hasBoundRigidMotionNode } from '../contracts/motionBank.js';
 import { globalForgeCrown } from './forgeRegentCrown.js';
+import { updateIronMawFirebox } from './ironMawFirebox.js';
 import { globalLawArenaDressing } from './lawArenaDressing.js';
 import { installHazardTotemVisuals, updateHazardTotemVisuals } from './vfx/hazardArcVfx.js';
 import { createFlightOverheadPresentation } from './flightOverheadPresentation.js';
@@ -34675,6 +34676,7 @@ export const render = {
     if (set.installBanks(this.state.entityList, this.state.run?.wave)) this._shadowMapDirty = true;
     set.tintBodies(this._entityFrame?.shipAux, this._asteroidInstancePool);
     set.frame(dt, this._frameMembrane, options);
+    updateIronMawFirebox(this, dt);
   },
 
   _syncFloorMarks(dt) {
