@@ -1,5 +1,6 @@
 // The player's authored hull is the replay silhouette. No dummy sim entity, collision body,
 // target identity, draft source, fallback cone, or new asset admission is created here.
+import { worldNowFor } from './worldFrame.js';
 import * as THREE from 'three';
 import { getRacingGhostPlayback, sampleRacingGhost, sampleRacingGhostLine, resetRacingGhostSession } from '../systems/racingGhosts.js';
 import { readFrameOrigin } from './frameCoordinates.js';
@@ -96,8 +97,8 @@ export function createRacingGhostView(scene,state,{storage}={}) {
       const visible=params.raceGhostEnabled!==false&&state.settings?.gameplay?.racingGhost!==false
         &&!params.raceFitChanged&&!params.resetCount;
       const tape=visible?getRacingGhostPlayback(state,params,storage):null;
-      const alpha=state.render?.interpolationAlpha;
-      const elapsed=state.simTime-params.raceStartSimS-(Number.isFinite(alpha)?(1-Math.max(0,Math.min(1,alpha)))/60:0);
+      // The presented moment is already sub-tick; the mirror interpolation lag is not subtracted again.
+      const elapsed=worldNowFor(state)-params.raceStartSimS;
       if(!tape||!Number.isFinite(params.raceStartSimS)||!sampleRacingGhost(tape,elapsed,pose)){
         if(line)line.visible=false;if(root)root.visible=false;return;
       }

@@ -68,7 +68,7 @@ export function createTowlineTableVisualDriver(root, entity) {
       const time = frame?.simTime;
       if (!frame || frame.memberId !== member.id || frame.ownerLife !== life
         || frame.tick !== state.tick || frame.nativeBodyReady !== true || !Number.isFinite(time)
-        || time !== state.simTime) { park(); return; }
+        || time !== state.simTime) { park(); return; } // one-clock: equality guard against the sim-stamped frame, not motion
       const first = !initialized || time < lastTime || state.tick < lastTick;
       const attached = frame.nativeJointReady === true && typeof frame.attachmentId === 'string'
         && frame.attachmentId.length > 0;

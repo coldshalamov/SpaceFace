@@ -19,7 +19,7 @@
 // cargo system already owns. Cosmetic debris (src/render/vfx/fragmentFamilies.js) is a different
 // class of matter entirely and is never collectible.
 
-import { presentationTableDrawWu } from './presentationSimClock.js';
+import { presentationTableDrawWu } from './worldFrame.js';
 import { worthReadFor } from './pickupWorthRead.js';
 
 function hashId(id) {

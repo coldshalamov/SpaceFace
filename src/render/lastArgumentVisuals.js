@@ -1,4 +1,5 @@
 // Presentation only. The score's fixed-tick clock is the sole animation time source.
+import { worldNowFor } from './worldFrame.js';
 import { LAST_ARGUMENT as C } from '../data/lastArgument.js';
 import { isLastArgument } from '../data/lastArgumentBody.js';
 import { LAST_ARGUMENT_SCORE } from '../data/encounters/capital-boss/last-argument.js';
@@ -56,7 +57,7 @@ export function createLastArgumentVisualDriver(root, entity) {
       const fight=valid?state.capitalBossEncounters?.fights?.[e.data.lastArgumentKey]:null;
       lastArgumentAnimationPose(fight,a11y,pose);
       const passage=valid?state.capitalBossEncounters?.lastArgument?.active:null;
-      const jump=passage?clamp((state.simTime-(passage.deadlineAt-C.retreatWarningSeconds))/C.retreatWarningSeconds):0;
+      const jump=passage?clamp((worldNowFor(state)-(passage.deadlineAt-C.retreatWarningSeconds))/C.retreatWarningSeconds):0;
       const portDead=valid&&dead(e,'port'),starboardDead=valid&&dead(e,'starboard'),spineDead=valid&&dead(e,'spine');
       for(const b of bound){
         const n=b.node,p=b.position,r=b.rotation,s=b.scale;

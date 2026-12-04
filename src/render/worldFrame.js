@@ -33,6 +33,8 @@
 // without sampling the fence (docked stage, menus, loading) begin a free-running frame that advances
 // with the wall. Render only: the simulation never reads this.
 
+import { tableVfxDrawWuFromState } from './tabletopPolicy.js';
+
 export const WORLD_DT_MAX_S = 0.25; // the fence clamps one presented step to the same bound
 const FREE_SAME_STREAM_S = 10;
 
@@ -225,4 +227,26 @@ export function worldNowFor(state) {
 export function worldAdvanceRatio() {
   if (current === EMPTY || current.free || !(current.wallDt > 0)) return 1;
   return Math.min(1.5, current.dt / current.wallDt);
+}
+
+// --- Presentation stamps --------------------------------------------------------------------
+// The presented sim moment and the live table draw radius that the VFX read (was presentationSimClock).
+// The render loop's wall clock keeps moving through pause, photo holds and the loading shell; these
+// freeze with the world. vfx.update refreshes them once per frame.
+let presentationSimS = 0;
+let tableDrawWuS = NaN;
+
+export function notePresentationFrame(state) {
+  const t = worldNowFor(state);
+  if (Number.isFinite(t)) presentationSimS = t;
+  const draw = tableVfxDrawWuFromState(state || {});
+  if (Number.isFinite(draw) && draw > 0) tableDrawWuS = draw;
+}
+
+export function presentationSimTime() { return presentationSimS; }
+export function presentationTableDrawWu() { return tableDrawWuS; }
+
+export function resetPresentationFrameClock() {
+  presentationSimS = 0;
+  tableDrawWuS = NaN;
 }

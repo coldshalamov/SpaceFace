@@ -234,7 +234,7 @@ export class DamagedPortVfxPlanner {
     }
     const tick = Number.isInteger(state.tick)
       ? state.tick
-      : Math.max(0, Math.floor(finite(state.simTime) * TICK_HZ));
+      : Math.max(0, Math.floor(finite(state.simTime) * TICK_HZ)); // one-clock: fallback tick key for a state with no integer tick; a sim-tick index, not motion
     this._activeKeys.clear();
     const ids = Object.keys(table).sort();
     for (const id of ids) {

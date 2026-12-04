@@ -7,7 +7,7 @@ import {
   notePresentationFrame,
   presentationSimTime,
   resetPresentationFrameClock,
-} from '../src/render/presentationSimClock.js';
+} from '../src/render/worldFrame.js';
 import {
   createLivingHullPresentation,
   LIVING_HULL_MARK_TEXTURE,
