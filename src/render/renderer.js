@@ -35490,7 +35490,6 @@ export const render = {
       await renderState?.beginOpeningLoadingAdmission?.();
       assertOwnerCurrent();
       preparationStage = 'adventure-flight-stock';
-      const sealFlightStockStarted = performance.now();
       const flightStockDeadline = Math.min(deadline, performance.now() + 8000);
       let flightStockLink = null;
       await this._admitAdventureFlightStock(
@@ -35507,7 +35506,6 @@ export const render = {
         'exact',
       );
       assertOwnerCurrent();
-      recordOpeningCookStep(renderState, 'exact.sealFlightStock', sealFlightStockStarted, 'resolved');
       // Seat maps before capturing program/resource identities. Required work has an outer
       // recoverable deadline; a timed-out map is never silently replaced after flight starts.
       preparationStage = 'rock-surfaces';
@@ -35530,7 +35528,6 @@ export const render = {
       // envelope here left no budget to attempt the publish at all. The census deadline still
       // applies: if growth is still open at the freeze point, that is the real timeout.
       preparationStage = 'aux-growth';
-      const sealAuxStarted = performance.now();
       let auxGrowthTimeout = null;
       let auxGrowthReady;
       try {
@@ -35544,7 +35541,6 @@ export const render = {
         if (auxGrowthTimeout !== null) clearTimeout(auxGrowthTimeout);
       }
       assertOwnerCurrent();
-      recordOpeningCookStep(renderState, 'exact.sealAuxGrowth', sealAuxStarted, auxGrowthReady ? 'resolved' : 'pending');
       // Each settle pass's leg chain (entity sync, forced compose, pool/shadow
       // band, second compose) runs one atomic span — drive the stepped twin so
       // the legs pace between browser beats like the upgrade-promises walk.
@@ -35609,9 +35605,7 @@ export const render = {
       };
       for (let pass = 0; pass < 8; pass++) {
         preparationPass = pass; preparationStage = 'publish';
-        const publishStarted = performance.now();
         const published = await drivePublishFirstPicture();
-        recordOpeningCookStep(renderState, 'exact.sealPublish', publishStarted, 'resolved', { pass });
         assertOwnerCurrent();
         if (!published) {
           throw new Error('opening first-picture render publication unavailable');
@@ -35661,9 +35655,7 @@ export const render = {
           return [];
         };
         preparationStage = 'upgrade-walk';
-        const upgradeWalkStarted = performance.now();
         const pending = await driveUpgradePromises();
-        recordOpeningCookStep(renderState, 'exact.sealUpgradeWalk', upgradeWalkStarted, 'resolved', { pass, pending: pending?.length ?? null });
         pendingCount = pending?.length ?? null;
         preparationPendingEvidence = (this._openingFirstPicturePendingEvidence || []).slice();
         assertOwnerCurrent();
@@ -35779,12 +35771,10 @@ export const render = {
         preparationStage = 'upgrade-settle';
         const remaining = deadline - now;
         if (!(remaining > 0)) throw new Error('opening first-picture preparation timed out');
-        const upgradeSettleStarted = performance.now();
         const settled = await Promise.race([
           Promise.all(pending),
           new Promise((resolve) => setTimeout(() => resolve(null), remaining)),
         ]);
-        recordOpeningCookStep(renderState, 'exact.sealUpgradeSettle', upgradeSettleStarted, settled === null ? 'timeout' : 'resolved', { pass, pending: pending.length });
         assertOwnerCurrent();
         if (settled === null) throw new Error('opening first-picture preparation timed out');
       }
