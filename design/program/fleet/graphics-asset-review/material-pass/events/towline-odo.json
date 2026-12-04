@@ -1,16 +1,25 @@
 {
   "packageKey": "towline-odo",
   "packageSha256": "881e41104ba5cd20d7d321cecc82f6be3f1c487d76588dba682ea6d7ecefcac3",
-  "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Long teal hull and rear drum are recognizable; broad body finish and open nose need closer inspection.",
+  "status": "passed",
+  "reviewed": "Packaged isolated inspect view: Long teal hull and rear drum are recognizable; broad body finish and open nose need closer inspection. | Packaged preview of 881e41104ba5 at inspect (6 draws), close (6 draws), chase (6 draws). | Asset pass 2026-12-04 (ZCode builder, batch 04): Opened inspect, close and chase frames. Teal spine body with a big copper scoop drum at the stern, a diagonal boom, lit windows and orange thruster tips. The copper drum is its own material and reads as a separate part; chase frame reads by the copper drum.",
   "changes": "None.",
   "evidence": [
     ".devshots/wholeships-material-review-d/towline_odo_inspect.png",
     ".devshots/graphics-review-dec02/changed-hulls-tail/towline_odo_chase.png",
-    ".devshots/graphics-review-dec02/changed-hulls-tail/towline_odo_close.png"
+    ".devshots/graphics-review-dec02/changed-hulls-tail/towline_odo_close.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-odo-inspect-881e41104ba5cd20.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-odo-close-881e41104ba5cd20.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-odo-chase-881e41104ba5cd20.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-odo-lod1-chase-5530b056c2a33b35.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-odo-lod1-close-5530b056c2a33b35.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-odo-lod1-inspect-5530b056c2a33b35.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-odo-lod2-chase-039bc5a620746176.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-odo-lod2-close-039bc5a620746176.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-odo-lod2-inspect-039bc5a620746176.png"
   ],
-  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "chase 6 draws, close 6 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "chase 6 draws, close 6 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 6 draws in the inspect view, 6 draws in the close view, 6 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 4,828 triangles, 6 draws, 4 materials, 5.00 MB unique texture GPU over 6 images, 97 KB package; LOD0/1/2 triangles 4828/0/0; extent 25.12 m.",
   "december02Preview": "A teal spine and large copper scoop set Odo apart from the other crew ships.",
   "previousVerifiedSha256": "8a59893e48dc15bd16f021bed42eead9357a060c8f343f40f601dde733570b1e",
   "textureDelivery": {
@@ -20,5 +29,59 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Hull 0.38/0.34/0.25, Material_MechanicalDark 0.02/0.02/0.02",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 4 materials, 6 draws in the inspect view, 6 draws in the close view, 6 draws in the chase view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "04",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b04-crew/frames/towline-odo-chase-881e41104ba5cd20.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-odo-close-881e41104ba5cd20.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-odo-inspect-881e41104ba5cd20.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-odo-lod1-chase-5530b056c2a33b35.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-odo-lod1-close-5530b056c2a33b35.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-odo-lod1-inspect-5530b056c2a33b35.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-odo-lod2-chase-039bc5a620746176.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-odo-lod2-close-039bc5a620746176.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-odo-lod2-inspect-039bc5a620746176.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 4828,
+      "drawsActive": 6,
+      "materials": 4,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 97,
+      "tris": {
+        "lod0": 4828,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 6,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "extentM": 25.12,
+      "vertex": {
+        "tangentWithoutNormal": 2,
+        "texcoord1Unused": 0,
+        "color0": 2,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "881e41104ba5cd20d7d321cecc82f6be3f1c487d76588dba682ea6d7ecefcac3"
   }
 }

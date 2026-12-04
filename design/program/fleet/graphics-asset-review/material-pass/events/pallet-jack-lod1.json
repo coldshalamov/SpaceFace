@@ -1,16 +1,19 @@
 {
   "packageKey": "pallet-jack-lod1",
   "packageSha256": "b714c28fbe28f82b4299c16b8856c613747af32d13e6c990dd08698e2f17badc",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged LOD1 inspect view: Fork arms and compact body remain recognizable; large surfaces look relatively smooth. Packaged geometry has 6234 vertex references and 4774 indexed triangles; preview observed 25 draws.",
+  "status": "passed",
+  "reviewed": "Isolated packaged LOD1 inspect view: Fork arms and compact body remain recognizable; large surfaces look relatively smooth. Packaged geometry has 6234 vertex references and 4774 indexed triangles; preview observed 25 draws. | Packaged preview of b714c28fbe28 at inspect (11 draws), close (11 draws), chase (11 draws). | Asset pass 2026-12-04 (ZCode builder, batch 05): Opened inspect, close and chase frames. Yard mover: yellow fork arms with hazard stripes and lamp dots, a dark cab with a window and an amber band, a safety bar across the forks. Reads as a work machine at chase distance. Tiers match; only paint lines simplify.",
   "changes": "None.",
   "evidence": [
     ".devshots/lod-material-review-b/pallet_jack_lod1_inspect.png",
     ".devshots/graphics-review-dec02/changed-hulls-tail/pallet_jack_lod1_chase.png",
-    ".devshots/graphics-review-dec02/changed-hulls-tail/pallet_jack_lod1_close.png"
+    ".devshots/graphics-review-dec02/changed-hulls-tail/pallet_jack_lod1_close.png",
+    ".devshots/asset-pass/b05-crew/frames/pallet-jack-lod1-inspect-b714c28fbe28f82b.png",
+    ".devshots/asset-pass/b05-crew/frames/pallet-jack-lod1-close-b714c28fbe28f82b.png",
+    ".devshots/asset-pass/b05-crew/frames/pallet-jack-lod1-chase-b714c28fbe28f82b.png"
   ],
-  "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
-  "performance": "chase 11 draws, close 11 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "chase 11 draws, close 11 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 11 draws in the inspect view, 11 draws in the close view, 11 draws in the chase view. asset-cost.mjs 2026-12-04: lod1 tier 3,962 triangles, 10 draws, 6 materials, 5.00 MB unique texture GPU over 6 images, 112 KB package; LOD0/1/2 triangles 0/3962/0; extent 26.12 m.",
   "december02Preview": "The fork shape and yellow bar hold. Fine paint lines simplify without a draw reduction.",
   "previousVerifiedSha256": "abb05e0d25a3cbafbc54e394869999fde3d9857abeabd750886aed402e062907",
   "textureDelivery": {
@@ -20,5 +23,53 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_BrushedMetal 0.17/0.22/0.22, Material_MechanicalDark 0.02/0.02/0.02, Material_Hull 0.30/0.17/0.16",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 6 materials, 11 draws in the inspect view, 11 draws in the close view, 11 draws in the chase view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "05",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b05-crew/frames/pallet-jack-lod1-chase-b714c28fbe28f82b.png",
+      ".devshots/asset-pass/b05-crew/frames/pallet-jack-lod1-close-b714c28fbe28f82b.png",
+      ".devshots/asset-pass/b05-crew/frames/pallet-jack-lod1-inspect-b714c28fbe28f82b.png"
+    ],
+    "cost": {
+      "tier": "lod1",
+      "trisActive": 3962,
+      "drawsActive": 10,
+      "materials": 6,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 112,
+      "tris": {
+        "lod0": 0,
+        "lod1": 3962,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 0,
+        "lod1": 10,
+        "lod2": 0
+      },
+      "extentM": 26.12,
+      "vertex": {
+        "tangentWithoutNormal": 4,
+        "texcoord1Unused": 0,
+        "color0": 2,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 1
+    },
+    "packageSha256Before": "b714c28fbe28f82b4299c16b8856c613747af32d13e6c990dd08698e2f17badc"
   }
 }

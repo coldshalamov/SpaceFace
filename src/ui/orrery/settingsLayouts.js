@@ -130,6 +130,11 @@ ${S} .orr-extent--foot { display:none !important; }
    caught mid-height by the fold still fades out instead of ending on a hard cut. */
 ${S} #sf-settings-pane { -webkit-mask-image:linear-gradient(180deg, #000 calc(100% - 14px), rgb(0 0 0 / var(--sf-fade-a, 1)) 100%) !important;
   mask-image:linear-gradient(180deg, #000 calc(100% - 14px), rgb(0 0 0 / var(--sf-fade-a, 1)) 100%) !important; }
+/* while rows continue below, the edge clears fully over 22px: a key caught in the last few pixels (Reset this
+   page, 9px under the fold on Audio at 1080p) printed only its bevel, an empty box over the More chip. A full
+   row's words stand 18px+ off its foot, so they keep ~.85 of their light even when the row ends at the edge. */
+${S} #sf-settings-pane.has-more:not(.is-scrolled) { -webkit-mask-image:linear-gradient(180deg, #000 calc(100% - 22px), transparent 100%) !important;
+  mask-image:linear-gradient(180deg, #000 calc(100% - 22px), transparent 100%) !important; }
 ${S} #sf-settings-pane.is-scrolled { -webkit-mask-image:linear-gradient(180deg, transparent 0, #000 34px, #000 calc(100% - 88px), rgb(0 0 0 / var(--sf-fade-a, 1)) 100%) !important;
   mask-image:linear-gradient(180deg, transparent 0, #000 34px, #000 calc(100% - 88px), rgb(0 0 0 / var(--sf-fade-a, 1)) 100%) !important; }
 ${S} #sf-settings-pane .k-row { scroll-margin:40px 0 80px; }
@@ -222,6 +227,13 @@ ${S} #sf-settings-pane .k-row .k-words--row:has(> li) .k-word[aria-pressed="true
   text-shadow:none; }
 ${S} #sf-settings-pane .k-row .k-words--row:has(> li) .k-word[aria-pressed="true"]:hover { background:var(--dp-fin-key-face), #2f343f !important; }
 ${S} #sf-settings-pane .k-row .k-words--row:has(> li) .k-word[aria-pressed="true"]:active { box-shadow:var(--dp-fin-key-down) !important; }
+/* a key's word never breaks inside the key: HIGH PERFORMANCE / HIGH QUALITY printed on two lines each at
+   1440 and 1024 (the three need ~400px; the control column is 304). A choice row is a wrapping line, so a
+   control too wide to stand beside its label drops whole under it, at the label's own edge. */
+${S} #sf-settings-pane .k-row .k-words--row:has(> li) .k-word { white-space:nowrap !important; }
+${S} #sf-settings-pane .k-row[data-orr-kind="choice"] { display:flex !important; flex-wrap:wrap !important; row-gap:8px !important; }
+${S} #sf-settings-pane .k-row[data-orr-kind="choice"] > :is(label, span.k-t-body) { flex:0 0 var(--orr-label-w, 206px); max-width:100%; }
+${S} #sf-settings-pane .k-row[data-orr-kind="choice"] > .k-words--row { flex:0 0 auto; }
 
 /* a choice from a list: the chosen word in the label face, its options engraved beneath as a short tick
    scale (one tick per option, the chosen one lit); it opens as the instrument column below */

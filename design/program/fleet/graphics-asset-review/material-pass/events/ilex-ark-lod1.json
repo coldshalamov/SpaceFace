@@ -2,15 +2,18 @@
   "packageKey": "ilex-ark-lod1",
   "packageSha256": "ee8be1db35a2781b00256719a76faf12e8c20a70c90237b1553910bbfe9f4bd2",
   "status": "needs follow-up",
-  "reviewed": "In the current isolated close and chase views the long pressure spine, six pale green vault shells, dark glazed panels and warm rooftop cues remain distinct. The packaged tier retains all six panel and machinery maps.",
+  "reviewed": "In the current isolated close and chase views the long pressure spine, six pale green vault shells, dark glazed panels and warm rooftop cues remain distinct. The packaged tier retains all six panel and machinery maps. | Packaged preview of ee8be1db35a2 at inspect (36 draws), close (36 draws), chase (36 draws). | Asset pass 2026-12-04 (ZCode builder, batch 05): Opened inspect, close and chase frames. Agricultural Ark at distance tiers: olive spine with six yellow-green greenhouse pods on struts, dark glazing panels in each pod. Pods stay complete and separate at both tiers, the outline is unmistakable at chase distance.",
   "changes": "None.",
   "evidence": [
     ".devshots/lod-material-review-a/ilex_ark_lod1_inspect.png",
     ".devshots/graphics-review-dec02/changed-hulls/ilex_ark_lod1_chase.png",
-    ".devshots/graphics-review-dec02/changed-hulls/ilex_ark_lod1_close.png"
+    ".devshots/graphics-review-dec02/changed-hulls/ilex_ark_lod1_close.png",
+    ".devshots/asset-pass/b05-crew/frames/ilex-ark-lod1-inspect-ee8be1db35a2781b.png",
+    ".devshots/asset-pass/b05-crew/frames/ilex-ark-lod1-close-ee8be1db35a2781b.png",
+    ".devshots/asset-pass/b05-crew/frames/ilex-ark-lod1-chase-ee8be1db35a2781b.png"
   ],
-  "remaining": "The ordinary convoy camera transition into this tier has no direct visual sample.",
-  "performance": "The 711,500-byte package has 29 visible mesh leaves and 17,872 render triangles. The seven collision helpers are hidden. The isolated chase and close each submitted 36 draws.",
+  "remaining": "5 materials but 29 static primitives: the six vault cradles and the spine fittings each ride their own MOTION pivot with a mesh per material. Baking the micro-motion sub-parts into the static hull would cut this sharply, but those parts then stop moving in flight. Lead call needed on micro-motion. Looks finished; this is a cost blocker only.",
+  "performance": "The 711,500-byte package has 29 visible mesh leaves and 17,872 render triangles. The seven collision helpers are hidden. The isolated chase and close each submitted 36 draws. Packaged preview submitted 36 draws in the inspect view, 36 draws in the close view, 36 draws in the chase view. asset-cost.mjs 2026-12-04: lod1 tier 17,872 triangles, 29 draws, 5 materials, 5.00 MB unique texture GPU over 6 images, 409 KB package; LOD0/1/2 triangles 0/17872/0; extent 42.3 m.",
   "december02Preview": "The pod array holds with simplified edges. The preview stays at 36 draws, so this tier's saving is geometry work.",
   "previousVerifiedSha256": "db1ca4fbfb7755da795c9b46142c2560a6372c9977bacee575481cfa086f0b51",
   "textureDelivery": {
@@ -20,5 +23,53 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Hull 0.39/0.47/0.18, Material_MechanicalDark 0.02/0.03/0.02",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 5 materials, 36 draws in the inspect view, 36 draws in the close view, 36 draws in the chase view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "05",
+    "decision": "needs follow-up",
+    "blocker": "5 materials but 29 static primitives: the six vault cradles and the spine fittings each ride their own MOTION pivot with a mesh per material. Baking the micro-motion sub-parts into the static hull would cut this sharply, but those parts then stop moving in flight. Lead call needed on micro-motion. Looks finished; this is a cost blocker only.",
+    "views": [
+      ".devshots/asset-pass/b05-crew/frames/ilex-ark-lod1-chase-ee8be1db35a2781b.png",
+      ".devshots/asset-pass/b05-crew/frames/ilex-ark-lod1-close-ee8be1db35a2781b.png",
+      ".devshots/asset-pass/b05-crew/frames/ilex-ark-lod1-inspect-ee8be1db35a2781b.png"
+    ],
+    "cost": {
+      "tier": "lod1",
+      "trisActive": 17872,
+      "drawsActive": 29,
+      "materials": 5,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 409,
+      "tris": {
+        "lod0": 0,
+        "lod1": 17872,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 0,
+        "lod1": 29,
+        "lod2": 0
+      },
+      "extentM": 42.3,
+      "vertex": {
+        "tangentWithoutNormal": 15,
+        "texcoord1Unused": 0,
+        "color0": 7,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "ee8be1db35a2781b00256719a76faf12e8c20a70c90237b1553910bbfe9f4bd2"
   }
 }

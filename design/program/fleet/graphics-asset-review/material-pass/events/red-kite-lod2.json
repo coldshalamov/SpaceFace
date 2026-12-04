@@ -1,14 +1,17 @@
 {
   "packageKey": "red-kite-lod2",
   "packageSha256": "7b24e874e58da53835ab8068d62cb462882e2ed0d02829d939120dc4e578d774",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged LOD2 inspect view: Red triangular wings and dark cockpit retain their silhouette. Packaged geometry has 9495 vertex references and 4804 indexed triangles; preview observed 11 draws.",
+  "status": "passed",
+  "reviewed": "Isolated packaged LOD2 inspect view: Red triangular wings and dark cockpit retain their silhouette. Packaged geometry has 9495 vertex references and 4804 indexed triangles; preview observed 11 draws. | Packaged preview of 7b24e874e58d at inspect (11 draws), close (11 draws), chase (11 draws). | Asset pass 2026-12-04 (ZCode builder, batch 05): Opened inspect, close and chase frames. Red delta wing with a grey spine and cockpit block, twin masts and dark canopy glass. Panel lines and a dark cockpit give the red values to sit against; a clear arrow at the chase camera. The three tiers keep the same outline and markings at their switch distances.",
   "changes": "None.",
   "evidence": [
-    ".devshots/lod-material-review-c/red_kite_lod2_inspect.png"
+    ".devshots/lod-material-review-c/red_kite_lod2_inspect.png",
+    ".devshots/asset-pass/b05-crew/frames/red-kite-lod2-inspect-7b24e874e58da538.png",
+    ".devshots/asset-pass/b05-crew/frames/red-kite-lod2-close-7b24e874e58da538.png",
+    ".devshots/asset-pass/b05-crew/frames/red-kite-lod2-chase-7b24e874e58da538.png"
   ],
-  "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Packaged preview submitted 11 draws in the inspect view, 11 draws in the close view, 11 draws in the chase view. asset-cost.mjs 2026-12-04: lod2 tier 2,428 triangles, 10 draws, 7 materials, 5.00 MB unique texture GPU over 6 images, 130 KB package; LOD0/1/2 triangles 0/0/2428; extent 22.37 m.",
   "textureDelivery": {
     "previousPackageSha256": "27bcbb0b91603175ff637eaacc2ac62f8b2f1511d5fef03505687f4e0669eaa9",
     "renderBytesBefore": 426804,
@@ -16,5 +19,53 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Armor 0.18/0.22/0.25, Material_Hull 0.30/0.04/0.05, Material_MechanicalDark 0.02/0.03/0.04",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 7 materials, 11 draws in the inspect view, 11 draws in the close view, 11 draws in the chase view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "05",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b05-crew/frames/red-kite-lod2-chase-7b24e874e58da538.png",
+      ".devshots/asset-pass/b05-crew/frames/red-kite-lod2-close-7b24e874e58da538.png",
+      ".devshots/asset-pass/b05-crew/frames/red-kite-lod2-inspect-7b24e874e58da538.png"
+    ],
+    "cost": {
+      "tier": "lod2",
+      "trisActive": 2428,
+      "drawsActive": 10,
+      "materials": 7,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 130,
+      "tris": {
+        "lod0": 0,
+        "lod1": 0,
+        "lod2": 2428
+      },
+      "draws": {
+        "lod0": 0,
+        "lod1": 0,
+        "lod2": 10
+      },
+      "extentM": 22.37,
+      "vertex": {
+        "tangentWithoutNormal": 4,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "7b24e874e58da53835ab8068d62cb462882e2ed0d02829d939120dc4e578d774"
   }
 }

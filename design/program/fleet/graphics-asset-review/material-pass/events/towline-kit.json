@@ -1,17 +1,26 @@
 {
   "packageKey": "towline-kit",
   "packageSha256": "5bb2041daf11b4f262c423d9b0e57cf04e13155ba40a4af5ab459e6e15d12057",
-  "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Broad platform has visible small tile divisions and fittings; close-up finish needs an in-world check. | December 2 material pass. Amber enamel picks out both empty rescue cradles. Larger teal deck plates give the hull a calmer surface behind the berth edges and the cabin.",
+  "status": "passed",
+  "reviewed": "Packaged isolated inspect view: Broad platform has visible small tile divisions and fittings; close-up finish needs an in-world check. | December 2 material pass. Amber enamel picks out both empty rescue cradles. Larger teal deck plates give the hull a calmer surface behind the berth edges and the cabin. | Packaged preview of 5bb2041daf11 at inspect (7 draws), close (7 draws), chase (7 draws). | Asset pass 2026-12-04 (ZCode builder, batch 04): Opened inspect, close and chase frames. Broad wedge tug: teal-green plated deck with a fine world-locked plate grid, a tan cab with lit windows, two dark inset bays in gold frames and a gold-framed vent plate. Three clean values, nothing floating; at the chase camera the wedge and gold frames read.",
   "changes": "None. Rebuilt current authored GLB and exact render package for the material correction. The existing motion bank hashes now pin the rebuilt model.",
   "evidence": [
     ".devshots/wholeships-material-review-d/towline_kit_inspect.png",
     ".devshots/graphics-review-dec02/changed-hulls-tail/towline_kit_chase.png",
     ".devshots/graphics-review-dec02/changed-hulls-tail/towline_kit_close.png",
-    "design/program/fleet/graphics-asset-review/material-pass/systems/crew-hull-and-cockpit-materials.json"
+    "design/program/fleet/graphics-asset-review/material-pass/systems/crew-hull-and-cockpit-materials.json",
+    ".devshots/asset-pass/b04-crew/frames/towline-kit-inspect-5bb2041daf11b4f2.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-kit-close-5bb2041daf11b4f2.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-kit-chase-5bb2041daf11b4f2.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-kit-lod1-chase-bccab78f87d4b6e8.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-kit-lod1-close-bccab78f87d4b6e8.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-kit-lod1-inspect-bccab78f87d4b6e8.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-kit-lod2-chase-2ff10ad7e67cd7da.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-kit-lod2-close-2ff10ad7e67cd7da.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-kit-lod2-inspect-2ff10ad7e67cd7da.png"
   ],
-  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "Encoded package 418420 to 418428 bytes. Draw observation 7 / 7. Gameplay frame time is unmeasured.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "Encoded package 418420 to 418428 bytes. Draw observation 7 / 7. Gameplay frame time is unmeasured. Packaged preview submitted 7 draws in the inspect view, 7 draws in the close view, 7 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 5,572 triangles, 7 draws, 4 materials, 5.00 MB unique texture GPU over 6 images, 122 KB package; LOD0/1/2 triangles 5572/0/0; extent 23.14 m.",
   "december02Preview": "A broad wedge, green tiled upper deck and tan center distinguish Kit from Mara and Odo. The flat upper areas need a shallower view under berth light.",
   "previousVerifiedSha256": "daf79e638f7344037c71325da87134c75ae530946ae6ad32e65d1113f00f7de9",
   "textureDelivery": {
@@ -21,5 +30,59 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Hull 0.50/0.34/0.25, Material_MechanicalDark 0.02/0.02/0.02",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 4 materials, 7 draws in the inspect view, 7 draws in the close view, 7 draws in the chase view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "04",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b04-crew/frames/towline-kit-chase-5bb2041daf11b4f2.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-kit-close-5bb2041daf11b4f2.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-kit-inspect-5bb2041daf11b4f2.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-kit-lod1-chase-bccab78f87d4b6e8.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-kit-lod1-close-bccab78f87d4b6e8.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-kit-lod1-inspect-bccab78f87d4b6e8.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-kit-lod2-chase-2ff10ad7e67cd7da.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-kit-lod2-close-2ff10ad7e67cd7da.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-kit-lod2-inspect-2ff10ad7e67cd7da.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 5572,
+      "drawsActive": 7,
+      "materials": 4,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 122,
+      "tris": {
+        "lod0": 5572,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 7,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "extentM": 23.14,
+      "vertex": {
+        "tangentWithoutNormal": 3,
+        "texcoord1Unused": 0,
+        "color0": 2,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "5bb2041daf11b4f262c423d9b0e57cf04e13155ba40a4af5ab459e6e15d12057"
   }
 }

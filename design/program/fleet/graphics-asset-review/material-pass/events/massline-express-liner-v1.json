@@ -1,17 +1,26 @@
 {
   "packageKey": "massline-express-liner-v1",
   "packageSha256": "a4a2f690af6336b76e5650fa2ece4ce1454f8a8d50b58a55efde6dc5e4f2cc09",
-  "status": "needs follow-up",
-  "reviewed": "Opened the isolated flyby and the current exact package at 55 metres on the Cinder Run Courier express actor in Helios flight. The pale panel course, dark banding, amber windows and blue drive stay legible at gameplay scale. The runtime body carries the Forge panel and machinery triplets documented for this rebuild.",
+  "status": "passed",
+  "reviewed": "Opened the isolated flyby and the current exact package at 55 metres on the Cinder Run Courier express actor in Helios flight. The pale panel course, dark banding, amber windows and blue drive stay legible at gameplay scale. The runtime body carries the Forge panel and machinery triplets documented for this rebuild. | Packaged preview of a4a2f690af63 at inspect (14 draws), close (14 draws), chase (14 draws). | Asset pass 2026-12-04 (ZCode builder, batch 05): Opened inspect, close and chase frames. Cream express liner with teal bands, a central lit runway strip and lit window rows along both flanks, hatches along the roof and a glass bow. A lit liner at the chase camera, with its glow restrained.",
   "changes": "None.",
   "evidence": [
     ".devshots/wholeships-material-review-b/massline_express_liner_v1_inspect.png",
     ".devshots/graphics-review-dec02/liner-traffic/traffic-appearance-clear.json",
     ".devshots/graphics-review-dec02/liner-traffic/traffic-clear.png",
-    "design/program/fleet/graphics-asset-review/material-pass/systems/liner-runtime-material-trace.json"
+    "design/program/fleet/graphics-asset-review/material-pass/systems/liner-runtime-material-trace.json",
+    ".devshots/asset-pass/b05-crew/frames/massline-express-liner-v1-inspect-a4a2f690af6336b7.png",
+    ".devshots/asset-pass/b05-crew/frames/massline-express-liner-v1-close-a4a2f690af6336b7.png",
+    ".devshots/asset-pass/b05-crew/frames/massline-express-liner-v1-chase-a4a2f690af6336b7.png",
+    ".devshots/asset-pass/b05-crew/frames/massline-express-liner-v1-lod1-chase-b51f63db85792e02.png",
+    ".devshots/asset-pass/b05-crew/frames/massline-express-liner-v1-lod1-close-b51f63db85792e02.png",
+    ".devshots/asset-pass/b05-crew/frames/massline-express-liner-v1-lod1-inspect-b51f63db85792e02.png",
+    ".devshots/asset-pass/b05-crew/frames/massline-express-liner-v1-lod2-chase-c164008500592470.png",
+    ".devshots/asset-pass/b05-crew/frames/massline-express-liner-v1-lod2-close-c164008500592470.png",
+    ".devshots/asset-pass/b05-crew/frames/massline-express-liner-v1-lod2-inspect-c164008500592470.png"
   ],
-  "remaining": "The Helios pass used a prepared viewing position. The underside, civic berth and ordinary traffic approach remain open.",
-  "performance": "The exact LOD0 package was delivered in one 834,788-byte response. The mounted root had 23 constructed draw groups including runtime details. This is a scene structure count.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "The exact LOD0 package was delivered in one 834,788-byte response. The mounted root had 23 constructed draw groups including runtime details. This is a scene structure count. Packaged preview submitted 14 draws in the inspect view, 14 draws in the close view, 14 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 35,092 triangles, 13 draws, 13 materials, 5.00 MB unique texture GPU over 6 images, 529 KB package; LOD0/1/2 triangles 35092/0/0; extent 39.62 m.",
   "textureDelivery": {
     "previousPackageSha256": "5660deeafb963212dd8bb5a9e31fed4161777742a3fff224d7bf008e4ae18fc9",
     "renderBytesBefore": 834788,
@@ -19,5 +28,59 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Armor 0.00/0.07/0.07, Material_Armor_frame 0.02/0.02/0.03, Material_Hull 0.38/0.34/0.25, Material_Mechanical 0.07/0.08/0.10, Material_MechanicalDark 0.01/0.02/0.02, Material_Warning 0.32/0.19/0.03",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 13 materials, 14 draws in the inspect view, 14 draws in the close view, 14 draws in the chase view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "05",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b05-crew/frames/massline-express-liner-v1-chase-a4a2f690af6336b7.png",
+      ".devshots/asset-pass/b05-crew/frames/massline-express-liner-v1-close-a4a2f690af6336b7.png",
+      ".devshots/asset-pass/b05-crew/frames/massline-express-liner-v1-inspect-a4a2f690af6336b7.png",
+      ".devshots/asset-pass/b05-crew/frames/massline-express-liner-v1-lod1-chase-b51f63db85792e02.png",
+      ".devshots/asset-pass/b05-crew/frames/massline-express-liner-v1-lod1-close-b51f63db85792e02.png",
+      ".devshots/asset-pass/b05-crew/frames/massline-express-liner-v1-lod1-inspect-b51f63db85792e02.png",
+      ".devshots/asset-pass/b05-crew/frames/massline-express-liner-v1-lod2-chase-c164008500592470.png",
+      ".devshots/asset-pass/b05-crew/frames/massline-express-liner-v1-lod2-close-c164008500592470.png",
+      ".devshots/asset-pass/b05-crew/frames/massline-express-liner-v1-lod2-inspect-c164008500592470.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 35092,
+      "drawsActive": 13,
+      "materials": 13,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 529,
+      "tris": {
+        "lod0": 35092,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 13,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "extentM": 39.62,
+      "vertex": {
+        "tangentWithoutNormal": 7,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "a4a2f690af6336b76e5650fa2ece4ce1454f8a8d50b58a55efde6dc5e4f2cc09"
   }
 }

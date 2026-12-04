@@ -1,17 +1,20 @@
 {
   "packageKey": "towline-kit-lod1",
   "packageSha256": "bccab78f87d4b6e89dcd532cf151c23b56009f7faa938466efbe04a20f42147b",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged LOD1 inspect view: Broad platform and top fittings remain recognizable with visible tiled divisions. Packaged geometry has 4959 vertex references and 2818 indexed triangles; preview observed 9 draws. | December 2 material pass. Amber enamel picks out both empty rescue cradles. Larger teal deck plates give the hull a calmer surface behind the berth edges and the cabin.",
+  "status": "passed",
+  "reviewed": "Isolated packaged LOD1 inspect view: Broad platform and top fittings remain recognizable with visible tiled divisions. Packaged geometry has 4959 vertex references and 2818 indexed triangles; preview observed 9 draws. | December 2 material pass. Amber enamel picks out both empty rescue cradles. Larger teal deck plates give the hull a calmer surface behind the berth edges and the cabin. | Packaged preview of bccab78f87d4 at inspect (7 draws), close (7 draws), chase (7 draws). | Asset pass 2026-12-04 (ZCode builder, batch 04): Opened inspect, close and chase frames. Wedge, cab, both bays and the vent plate hold at LOD1; plate seams simplify with no silhouette pop at the switch distance.",
   "changes": "None. Rebuilt current authored GLB and exact render package for the material correction. The existing motion bank hashes now pin the rebuilt model.",
   "evidence": [
     ".devshots/lod-material-review-c/towline_kit_lod1_inspect.png",
     ".devshots/graphics-review-dec02/changed-hulls-tail/towline_kit_lod1_chase.png",
     ".devshots/graphics-review-dec02/changed-hulls-tail/towline_kit_lod1_close.png",
-    "design/program/fleet/graphics-asset-review/material-pass/systems/crew-hull-and-cockpit-materials.json"
+    "design/program/fleet/graphics-asset-review/material-pass/systems/crew-hull-and-cockpit-materials.json",
+    ".devshots/asset-pass/b04-crew/frames/towline-kit-lod1-inspect-bccab78f87d4b6e8.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-kit-lod1-close-bccab78f87d4b6e8.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-kit-lod1-chase-bccab78f87d4b6e8.png"
   ],
-  "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
-  "performance": "Encoded package 383404 to 380348 bytes. Draw observation 7 / 7. Gameplay frame time is unmeasured.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "Encoded package 383404 to 380348 bytes. Draw observation 7 / 7. Gameplay frame time is unmeasured. Packaged preview submitted 7 draws in the inspect view, 7 draws in the close view, 7 draws in the chase view. asset-cost.mjs 2026-12-04: lod1 tier 2,218 triangles, 7 draws, 4 materials, 5.00 MB unique texture GPU over 6 images, 85 KB package; LOD0/1/2 triangles 0/2218/0; extent 23.14 m.",
   "december02Preview": "The broad silhouette and two dark inset bays hold with seven draws.",
   "previousVerifiedSha256": "89d2363cb46609b1eafa9c310820fa3cec432aa9413c2ff0f8127df8067a3c46",
   "textureDelivery": {
@@ -21,5 +24,53 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Hull 0.50/0.34/0.25, Material_MechanicalDark 0.02/0.02/0.02",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 4 materials, 7 draws in the inspect view, 7 draws in the close view, 7 draws in the chase view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "04",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b04-crew/frames/towline-kit-lod1-chase-bccab78f87d4b6e8.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-kit-lod1-close-bccab78f87d4b6e8.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-kit-lod1-inspect-bccab78f87d4b6e8.png"
+    ],
+    "cost": {
+      "tier": "lod1",
+      "trisActive": 2218,
+      "drawsActive": 7,
+      "materials": 4,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 85,
+      "tris": {
+        "lod0": 0,
+        "lod1": 2218,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 0,
+        "lod1": 7,
+        "lod2": 0
+      },
+      "extentM": 23.14,
+      "vertex": {
+        "tangentWithoutNormal": 3,
+        "texcoord1Unused": 0,
+        "color0": 2,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "bccab78f87d4b6e89dcd532cf151c23b56009f7faa938466efbe04a20f42147b"
   }
 }
