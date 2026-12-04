@@ -1,156 +1,349 @@
-//! crowd-core: column tables, one uniform grid per step, bullets as data.
+//! crowd-core: ONE universal transform table, family tables on top of it, one uniform grid per
+//! step, bullets as data.
 //!
-//! Layout rules (the contract the JS side and the tests rely on):
-//! * Struct-of-arrays. Positions/velocities/radii are f64, ids are u32.
-//! * Slots are stable: nothing is ever moved. Iteration is ascending slot index.
-//! * A new entity takes the LOWEST free slot (deterministic). So while nothing has been
-//!   removed, iteration order == insertion order; after removals, holes are refilled
-//!   lowest-first, a pure function of the add/remove call sequence (no hashing, no addresses).
-//! * Each slot has a generation counter bumped on removal; (slot, gen) is a safe handle.
-//! * All capacity is allocated in `Core::new`. `step` and every add/remove never allocate;
-//!   overflow of any table, the hit buffer or the grid entry buffer is an `assert!`
-//!   (a trap in wasm, since panic = abort).
+//! Transform table (the memory `src/core/transformTable.js` views, no copy)
+//! * One contiguous block of 10 f64 columns of `capacity` entries each, in exactly the order
+//!   `TransformTable` carves them: pos.x pos.y pos.z | prevPos.x prevPos.y prevPos.z |
+//!   vel.x vel.y vel.z | entityId. The game's ground plane is x/z (y is height); the core only
+//!   reads/writes x and z of pos/prevPos/vel, y is left to JS.
+//! * Slot rule = TransformTable's: a freed slot is reused lowest-first (min-heap), fresh slots
+//!   come from a rising high-water mark. Iteration is a spawn-order intrusive list
+//!   (append on alloc, O(1) unlink on free), never slot index. Every slot also gets a monotone
+//!   spawn sequence number, the tie-break that stands in for "first in entity-list order".
+//! * Everything is allocated in `cc_init`; step/add/remove never allocate, so linear memory
+//!   never grows during play and JS typed-array views never detach. Overflow is an `assert!`
+//!   (a trap in wasm, since panic = abort). `cc_init` may be called once.
 //!
-//! Step order: integrate ships and rocks (p += v*dt) -> rebuild grid (counting sort) ->
-//! for each bullet in slot order sweep its segment (old pos -> old pos + v*dt) against targets
-//! at their NEW positions, emit hits, integrate, expire (life -= dt; dead when life <= 0,
-//! after its final sweep).
+//! Family tables (ships, rocks, bullets, pickups) hold a transform slot index plus family
+//! columns, and iterate in the family's own spawn order (same Order rule as the transform table).
+//! A family row never owns the transform slot: JS allocates it (`cc_xf_alloc`), hands it to the
+//! family add, and frees it (`cc_xf_free`) when the entity leaves.
 //!
-//! Hit rules: a bullet's hits are ordered by t, then family (ships 0 < rocks 1), then target slot.
-//! Non-piercing bullets keep only the earliest hit and die. Piercing bullets (flag bit 0) report
-//! every target the segment touches and live on. The whole buffer is ordered by bullet slot, then t.
+//! Step order (matches the production tick): prevPos <- pos (`|| 0` like SimVector3.copy), then
+//! pos += vel*dt on x and z for every integrating family (ships, rocks, pickups, bullets), then
+//! rebuild the grid (counting sort) from the NEW target positions, then per bullet in spawn order:
+//! sweep segment prevPos -> pos (physics.js sweepProjectiles) -> limit clip
+//! (projectileSweepLimitInto) -> nearest hit (segmentCircleHitInto, strict `<`, ties to the
+//! earlier-spawned target) -> write-back (pos = hit point / clipped end) -> retire, else
+//! ttl -= dt and retire at <= 0 (coreSystem.lifetimeSweep). Arithmetic is copied operation for
+//! operation from those functions; only + - * / sqrt, plus the V8 Kahan `hypot` port below.
 
 pub const FAMILY_SHIP: u32 = 0;
 pub const FAMILY_ROCK: u32 = 1;
-pub const FLAG_PIERCE: u32 = 1;
+pub const FAMILY_PICKUP: u32 = 3;
+/// Bullet flags.
+pub const FLAG_CONTINUE: u32 = 1; // a hit does not retire the bullet (armed continuation); pos still moves to the hit point
 pub const FLAG_SKIP_SHIPS: u32 = 2;
 pub const FLAG_SKIP_ROCKS: u32 = 4;
+pub const FLAG_LIMITED: u32 = 8; // spawn_x/spawn_z/max_dist are valid (origin finite and max_dist > 0)
+pub const DEATH_HIT: u32 = 1;
+pub const DEATH_TTL: u32 = 2;
+pub const DEATH_LIMIT_RETIRE: u32 = 3; // projectileSweepLimitInto returned false: retired without moving
+pub const DEATH_LIMIT_END: u32 = 4; // clipped at the travel limit, no hit: pos = clipped end
 const ROCK_BIT: u32 = 1 << 31;
+const NO_FAMILY: u8 = 255;
+pub const XF_COLUMNS: usize = 10;
 
-pub struct Slots {
-    pub alive: Vec<u8>,
+// ---------------------------------------------------------------------------------------------
+// Order: lowest-free slot allocation + spawn-order intrusive list. Same rules as TransformTable.
+// ---------------------------------------------------------------------------------------------
+pub struct Order {
+    pub cap: usize,
+    pub live: Vec<u8>,
+    pub next: Vec<i32>,
+    pub prev: Vec<i32>,
     pub gen: Vec<u32>,
+    heap: Vec<i32>,
+    heap_size: usize,
+    fresh: usize,
     pub high: usize,
+    pub head: i32,
+    pub tail: i32,
     pub count: usize,
-    hint: usize,
 }
 
-impl Slots {
-    fn new(cap: usize) -> Self {
-        Slots { alive: vec![0; cap], gen: vec![0; cap], high: 0, count: 0, hint: 0 }
+impl Order {
+    pub fn new(cap: usize) -> Order {
+        Order {
+            cap,
+            live: vec![0; cap],
+            next: vec![-1; cap],
+            prev: vec![-1; cap],
+            gen: vec![0; cap],
+            heap: vec![0; cap],
+            heap_size: 0,
+            fresh: 0,
+            high: 0,
+            head: -1,
+            tail: -1,
+            count: 0,
+        }
     }
-    fn alloc(&mut self) -> usize {
-        let cap = self.alive.len();
-        let mut i = self.hint;
-        while i < cap && self.alive[i] != 0 {
-            i += 1;
+    pub fn alloc(&mut self) -> usize {
+        let s = if self.heap_size > 0 {
+            self.heap_pop()
+        } else {
+            assert!(self.fresh < self.cap, "crowd-core: table capacity exceeded");
+            self.fresh += 1;
+            self.fresh - 1
+        };
+        if s >= self.high {
+            self.high = s + 1;
         }
-        assert!(i < cap, "crowd-core: table capacity exceeded");
-        self.alive[i] = 1;
-        self.hint = i + 1; // everything below i was alive, so i+1 is a valid lower bound
-        if i >= self.high {
-            self.high = i + 1;
+        self.live[s] = 1;
+        self.prev[s] = self.tail;
+        self.next[s] = -1;
+        if self.tail >= 0 {
+            let t = self.tail as usize;
+            self.next[t] = s as i32;
+        } else {
+            self.head = s as i32;
         }
+        self.tail = s as i32;
         self.count += 1;
-        i
-    }
-    fn free(&mut self, i: usize) {
-        assert!(i < self.alive.len() && self.alive[i] != 0, "crowd-core: remove of dead slot");
-        self.alive[i] = 0;
-        self.gen[i] = self.gen[i].wrapping_add(1);
-        if i < self.hint {
-            self.hint = i;
-        }
-        self.count -= 1;
-    }
-}
-
-/// Ships and rocks share this shape.
-pub struct Bodies {
-    pub slots: Slots,
-    pub id: Vec<u32>,
-    pub x: Vec<f64>,
-    pub y: Vec<f64>,
-    pub vx: Vec<f64>,
-    pub vy: Vec<f64>,
-    pub r: Vec<f64>,
-}
-
-impl Bodies {
-    fn new(cap: usize) -> Self {
-        Bodies {
-            slots: Slots::new(cap),
-            id: vec![0; cap],
-            x: vec![0.0; cap],
-            y: vec![0.0; cap],
-            vx: vec![0.0; cap],
-            vy: vec![0.0; cap],
-            r: vec![0.0; cap],
-        }
-    }
-    pub fn add(&mut self, id: u32, x: f64, y: f64, vx: f64, vy: f64, r: f64) -> usize {
-        let s = self.slots.alloc();
-        self.id[s] = id;
-        self.x[s] = x;
-        self.y[s] = y;
-        self.vx[s] = vx;
-        self.vy[s] = vy;
-        self.r[s] = r;
         s
     }
-    fn integrate(&mut self, dt: f64) {
-        for s in 0..self.slots.high {
-            if self.slots.alive[s] != 0 {
-                self.x[s] += self.vx[s] * dt;
-                self.y[s] += self.vy[s] * dt;
+    /// False when the slot is out of range or already free (TransformTable.freeSlot).
+    pub fn free(&mut self, s: usize) -> bool {
+        if s >= self.cap || self.live[s] == 0 {
+            return false;
+        }
+        let (p, n) = (self.prev[s], self.next[s]);
+        if p >= 0 {
+            self.next[p as usize] = n;
+        } else {
+            self.head = n;
+        }
+        if n >= 0 {
+            self.prev[n as usize] = p;
+        } else {
+            self.tail = p;
+        }
+        self.next[s] = -1;
+        self.prev[s] = -1;
+        self.live[s] = 0;
+        self.gen[s] = self.gen[s].wrapping_add(1);
+        self.count -= 1;
+        self.heap_push(s as i32);
+        true
+    }
+    fn heap_push(&mut self, v: i32) {
+        let mut i = self.heap_size;
+        self.heap_size += 1;
+        while i > 0 {
+            let p = (i - 1) >> 1;
+            if self.heap[p] <= v {
+                break;
             }
+            self.heap[i] = self.heap[p];
+            i = p;
+        }
+        self.heap[i] = v;
+    }
+    fn heap_pop(&mut self) -> usize {
+        let top = self.heap[0];
+        self.heap_size -= 1;
+        let last = self.heap[self.heap_size];
+        let n = self.heap_size;
+        if n > 0 {
+            let mut i = 0;
+            loop {
+                let mut c = 2 * i + 1;
+                if c >= n {
+                    break;
+                }
+                if c + 1 < n && self.heap[c + 1] < self.heap[c] {
+                    c += 1;
+                }
+                if self.heap[c] >= last {
+                    break;
+                }
+                self.heap[i] = self.heap[c];
+                i = c;
+            }
+            self.heap[i] = last;
+        }
+        top as usize
+    }
+    /// Back to the freshly constructed state, in place (no allocation).
+    pub fn reset(&mut self) {
+        self.live.fill(0);
+        self.next.fill(-1);
+        self.prev.fill(-1);
+        self.gen.fill(0);
+        self.heap_size = 0;
+        self.fresh = 0;
+        self.high = 0;
+        self.head = -1;
+        self.tail = -1;
+        self.count = 0;
+    }
+    /// Slots in spawn order (test helper; the hot loops walk `next` themselves).
+    pub fn slots(&self) -> Vec<usize> {
+        let mut v = Vec::with_capacity(self.count);
+        let mut s = self.head;
+        while s >= 0 {
+            v.push(s as usize);
+            s = self.next[s as usize];
+        }
+        v
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Universal transform table.
+// ---------------------------------------------------------------------------------------------
+pub struct Xf {
+    pub cap: usize,
+    /// 10 columns x cap, contiguous (see module doc for the order).
+    pub cols: Vec<f64>,
+    pub order: Order,
+    pub seq: Vec<u64>,
+    next_seq: u64,
+    pub fam: Vec<u8>,
+    pub row: Vec<u32>,
+}
+
+const C_POS: usize = 0;
+const C_PREV: usize = 3;
+const C_VEL: usize = 6;
+const C_ID: usize = 9;
+
+impl Xf {
+    fn new(cap: usize) -> Xf {
+        Xf { cap, cols: vec![0.0; XF_COLUMNS * cap], order: Order::new(cap), seq: vec![0; cap], next_seq: 0,
+            fam: vec![NO_FAMILY; cap], row: vec![0; cap] }
+    }
+    #[inline]
+    pub fn col(&self, c: usize, s: usize) -> f64 {
+        self.cols[c * self.cap + s]
+    }
+    #[inline]
+    pub fn set(&mut self, c: usize, s: usize, v: f64) {
+        self.cols[c * self.cap + s] = v;
+    }
+    pub fn px(&self, s: usize) -> f64 { self.col(C_POS, s) }
+    pub fn pz(&self, s: usize) -> f64 { self.col(C_POS + 2, s) }
+    pub fn id(&self, s: usize) -> f64 { self.col(C_ID, s) }
+    pub fn alloc(&mut self, entity_id: f64) -> usize {
+        let s = self.order.alloc();
+        for c in 0..C_ID {
+            self.set(c, s, 0.0);
+        }
+        self.set(C_ID, s, entity_id);
+        self.seq[s] = self.next_seq;
+        self.next_seq += 1;
+        self.fam[s] = NO_FAMILY;
+        s
+    }
+    pub fn free(&mut self, s: usize) -> bool {
+        if s < self.cap && self.fam[s] != NO_FAMILY {
+            panic!("crowd-core: transform slot still owned by a family row");
+        }
+        self.order.free(s)
+    }
+}
+
+/// SimVector3.copy: `v.x || 0` (turns -0 and NaN into +0).
+#[inline]
+fn or0(v: f64) -> f64 {
+    if v != 0.0 && v == v { v } else { 0.0 }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Family tables.
+// ---------------------------------------------------------------------------------------------
+pub struct Fam {
+    pub order: Order,
+    pub xf: Vec<u32>,
+    /// Hit radius (what the sweep tests against; JS writes projectileProxyRadius / proj.radius).
+    pub r: Vec<f64>,
+    /// Collision category (maskOf(entity)) and collision mask (entity.collisionMask).
+    pub cat: Vec<u32>,
+    pub mask: Vec<u32>,
+    pub integrate: bool,
+}
+
+impl Fam {
+    fn new(cap: usize) -> Fam {
+        Fam { order: Order::new(cap), xf: vec![0; cap], r: vec![0.0; cap], cat: vec![0; cap], mask: vec![0; cap], integrate: true }
+    }
+    fn add(&mut self, xf: &mut Xf, fam_id: u8, xf_slot: usize, r: f64, cat: u32, mask: u32) -> usize {
+        assert!(xf_slot < xf.cap && xf.order.live[xf_slot] != 0, "crowd-core: family add on a dead transform slot");
+        assert!(xf.fam[xf_slot] == NO_FAMILY, "crowd-core: transform slot already belongs to a family");
+        let row = self.order.alloc();
+        self.xf[row] = xf_slot as u32;
+        self.r[row] = r;
+        self.cat[row] = cat;
+        self.mask[row] = mask;
+        xf.fam[xf_slot] = fam_id;
+        xf.row[xf_slot] = row as u32;
+        row
+    }
+    fn remove(&mut self, xf: &mut Xf, row: usize) {
+        assert!(row < self.order.cap && self.order.live[row] != 0, "crowd-core: remove of dead row");
+        xf.fam[self.xf[row] as usize] = NO_FAMILY;
+        self.order.free(row);
+    }
+    /// prevPos <- pos, then pos += vel*dt on x and z. Spawn order.
+    fn integrate(&self, xf: &mut Xf, dt: f64) {
+        if !self.integrate {
+            return;
+        }
+        let cap = xf.cap;
+        let mut row = self.order.head;
+        while row >= 0 {
+            let s = self.xf[row as usize] as usize;
+            let (px, py, pz) = (xf.cols[C_POS * cap + s], xf.cols[(C_POS + 1) * cap + s], xf.cols[(C_POS + 2) * cap + s]);
+            xf.cols[C_PREV * cap + s] = or0(px);
+            xf.cols[(C_PREV + 1) * cap + s] = or0(py);
+            xf.cols[(C_PREV + 2) * cap + s] = or0(pz);
+            xf.cols[C_POS * cap + s] = px + xf.cols[C_VEL * cap + s] * dt;
+            xf.cols[(C_POS + 2) * cap + s] = pz + xf.cols[(C_VEL + 2) * cap + s] * dt;
+            row = self.order.next[row as usize];
         }
     }
 }
 
 pub struct Bullets {
-    pub slots: Slots,
-    pub id: Vec<u32>,
-    pub x: Vec<f64>,
-    pub y: Vec<f64>,
-    pub vx: Vec<f64>,
-    pub vy: Vec<f64>,
-    pub r: Vec<f64>,
+    pub f: Fam,
     pub life: Vec<f64>,
-    pub owner: Vec<u32>,
+    /// Owner entity id as f64 (compared with the transform table's entityId column).
+    pub owner: Vec<f64>,
     pub flags: Vec<u32>,
-    pub next_id: u32,
+    pub spawn_x: Vec<f64>,
+    pub spawn_z: Vec<f64>,
+    pub max_dist: Vec<f64>,
+}
+
+pub struct Pickups {
+    pub f: Fam,
+    pub life: Vec<f64>,
+    pub kind: Vec<u32>,
 }
 
 pub struct Hits {
     pub count: usize,
-    pub bullet_id: Vec<u32>,
+    pub bullet_xf: Vec<u32>,
+    pub target_xf: Vec<u32>,
     pub family: Vec<u32>,
-    pub target_id: Vec<u32>,
-    pub target_slot: Vec<u32>,
     pub t: Vec<f64>,
     pub x: Vec<f64>,
-    pub y: Vec<f64>,
+    pub z: Vec<f64>,
+    pub nx: Vec<f64>,
+    pub nz: Vec<f64>,
 }
 
-impl Hits {
-    fn swap(&mut self, a: usize, b: usize) {
-        self.bullet_id.swap(a, b);
-        self.family.swap(a, b);
-        self.target_id.swap(a, b);
-        self.target_slot.swap(a, b);
-        self.t.swap(a, b);
-        self.x.swap(a, b);
-        self.y.swap(a, b);
-    }
-    fn less(&self, a: usize, b: usize) -> bool {
-        (self.t[a], self.family[a], self.target_slot[a]) < (self.t[b], self.family[b], self.target_slot[b])
-    }
+pub struct Deaths {
+    pub count: usize,
+    pub xf: Vec<u32>,
+    pub family: Vec<u32>,
+    pub reason: Vec<u32>,
 }
 
 pub struct Grid {
     ox: f64,
-    oy: f64,
+    oz: f64,
     inv: f64,
     cols: i32,
     rows: i32,
@@ -163,61 +356,162 @@ pub struct Grid {
 
 impl Grid {
     #[inline]
-    fn range(&self, lx: f64, ly: f64, hx: f64, hy: f64) -> (i32, i32, i32, i32) {
+    fn range(&self, lx: f64, lz: f64, hx: f64, hz: f64) -> (i32, i32, i32, i32) {
         let c = |v: f64, o: f64, n: i32| -> i32 { (((v - o) * self.inv).floor() as i32).clamp(0, n - 1) };
-        (c(lx, self.ox, self.cols), c(ly, self.oy, self.rows), c(hx, self.ox, self.cols), c(hy, self.oy, self.rows))
+        (c(lx, self.ox, self.cols), c(lz, self.oz, self.rows), c(hx, self.ox, self.cols), c(hz, self.oz, self.rows))
     }
 }
 
 pub struct Config {
+    pub max_xf: usize,
     pub max_ships: usize,
     pub max_rocks: usize,
     pub max_bullets: usize,
+    pub max_pickups: usize,
     pub max_hits: usize,
     pub max_cell_entries: usize,
     pub origin_x: f64,
-    pub origin_y: f64,
+    pub origin_z: f64,
     pub cell: f64,
     pub cols: usize,
     pub rows: usize,
 }
 
 pub struct Core {
-    pub ships: Bodies,
-    pub rocks: Bodies,
+    pub xf: Xf,
+    pub ships: Fam,
+    pub rocks: Fam,
     pub bullets: Bullets,
+    pub pickups: Pickups,
     pub hits: Hits,
+    pub deaths: Deaths,
     grid: Grid,
 }
 
-/// Earliest t in [0,1] where a point moving (x0,y0)+(dx,dy)*t is within `rr` of (cx,cy).
-/// t = 0 if it already starts inside. The same operation order is used by the JS reference.
+/// V8 Math.hypot(a, b): scale by the largest magnitude, Kahan-sum the squares
+/// (src/core/detMath.js hypot, 2-arg branch).
 #[inline]
-pub fn seg_circle(x0: f64, y0: f64, dx: f64, dy: f64, cx: f64, cy: f64, rr: f64) -> Option<f64> {
-    let fx = x0 - cx;
-    let fy = y0 - cy;
-    let c = fx * fx + fy * fy - rr * rr;
-    if c <= 0.0 {
-        return Some(0.0);
+pub fn hypot2(a: f64, b: f64) -> f64 {
+    let x = a.abs();
+    let y = b.abs();
+    let mut max = 0.0;
+    let mut nan = false;
+    if x != x { nan = true; } else if x > max { max = x; }
+    if y != y { nan = true; } else if y > max { max = y; }
+    if max == f64::INFINITY { return f64::INFINITY; }
+    if nan { return f64::NAN; }
+    if max == 0.0 { return 0.0; }
+    let n0 = x / max;
+    let mut sum = 0.0;
+    let mut compensation = 0.0;
+    let mut summand = n0 * n0 - compensation;
+    let mut preliminary = sum + summand;
+    compensation = (preliminary - sum) - summand;
+    sum = preliminary;
+    let n1 = y / max;
+    summand = n1 * n1 - compensation;
+    preliminary = sum + summand;
+    sum = preliminary;
+    let _ = compensation;
+    sum.sqrt() * max
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct SegHit {
+    pub t: f64,
+    pub x: f64,
+    pub z: f64,
+    pub nx: f64,
+    pub nz: f64,
+}
+
+/// `x || fallback` for a number: falsy (0, -0, NaN) takes the fallback.
+#[inline]
+fn or_val(v: f64, fallback: f64) -> f64 {
+    if v != 0.0 && v == v { v } else { fallback }
+}
+
+/// physics.js segmentCircleHitInto, operation for operation.
+pub fn segment_circle_hit(sx: f64, sz: f64, ex: f64, ez: f64, cx: f64, cz: f64, radius: f64) -> Option<SegHit> {
+    let dx = ex - sx;
+    let dz = ez - sz;
+    let len2 = dx * dx + dz * dz;
+    if len2 <= 0.000001 {
+        let ox = sx - cx;
+        let oz = sz - cz;
+        let d = or_val(hypot2(ox, oz), 0.0001);
+        if d > radius {
+            return None;
+        }
+        return Some(SegHit { t: 0.0, x: sx, z: sz, nx: ox / d, nz: oz / d });
     }
-    let a = dx * dx + dy * dy;
-    if a <= 0.0 {
-        return None;
+    let rel_x = sx - cx;
+    let rel_z = sz - cz;
+    let r2 = radius * radius;
+    let start_dist2 = rel_x * rel_x + rel_z * rel_z;
+    if start_dist2 <= r2 {
+        let d = start_dist2.sqrt();
+        let len = len2.sqrt();
+        let nx = if d > 0.0001 { rel_x / d } else { -dx / len };
+        let nz = if d > 0.0001 { rel_z / d } else { -dz / len };
+        return Some(SegHit { t: 0.0, x: cx + nx * radius, z: cz + nz * radius, nx, nz });
     }
-    let b = fx * dx + fy * dy;
-    if b >= 0.0 {
-        return None;
-    }
-    let disc = b * b - a * c;
+    let b = 2.0 * (rel_x * dx + rel_z * dz);
+    let c = start_dist2 - r2;
+    let disc = b * b - 4.0 * len2 * c;
     if disc < 0.0 {
         return None;
     }
-    let t = (-b - disc.sqrt()) / a;
-    if t <= 1.0 {
-        Some(t)
-    } else {
-        None
+    let sqrt_disc = disc.sqrt();
+    let inv_denom = 1.0 / (2.0 * len2);
+    let mut t = (-b - sqrt_disc) * inv_denom;
+    if t < 0.0 || t > 1.0 {
+        t = (-b + sqrt_disc) * inv_denom;
+        if t < 0.0 || t > 1.0 {
+            return None;
+        }
     }
+    let x = sx + dx * t;
+    let z = sz + dz * t;
+    let ox = x - cx;
+    let oz = z - cz;
+    let d = or_val(hypot2(ox, oz), 0.0001);
+    let nx = ox / d;
+    let nz = oz / d;
+    Some(SegHit { t, x: cx + nx * radius, z: cz + nz * radius, nx, nz })
+}
+
+/// physics.js projectileSweepLimitInto for a limited bullet. None = retire without moving.
+/// Some((x, z, expired)) = the sweep end point.
+pub fn sweep_limit(sx0: f64, sz0: f64, ex0: f64, ez0: f64, ox: f64, oz: f64, max_distance: f64) -> Option<(f64, f64, bool)> {
+    let sx = sx0 - ox;
+    let sz = sz0 - oz;
+    let ex = ex0 - ox;
+    let ez = ez0 - oz;
+    let max2 = max_distance * max_distance;
+    if sx * sx + sz * sz >= max2 {
+        return None;
+    }
+    if ex * ex + ez * ez <= max2 {
+        return Some((ex0, ez0, false));
+    }
+    let dx = ex - sx;
+    let dz = ez - sz;
+    let a = dx * dx + dz * dz;
+    if a <= 1e-9 {
+        return None;
+    }
+    let b = 2.0 * (sx * dx + sz * dz);
+    let c = sx * sx + sz * sz - max2;
+    let disc = b * b - 4.0 * a * c;
+    if disc < 0.0 {
+        return None;
+    }
+    let root = disc.sqrt();
+    let t0 = (-b - root) / (2.0 * a);
+    let t1 = (-b + root) / (2.0 * a);
+    let t = if t0 >= 0.0 && t0 <= 1.0 { t0 } else if t1 >= 0.0 && t1 <= 1.0 { t1 } else { 1.0 };
+    Some((sx0 + (ex0 - sx0) * t, sz0 + (ez0 - sz0) * t, true))
 }
 
 impl Core {
@@ -225,35 +519,21 @@ impl Core {
         let cells = cfg.cols * cfg.rows;
         assert!(cells > 0 && cfg.cell > 0.0);
         let mb = cfg.max_bullets;
+        let mp = cfg.max_pickups;
         Core {
-            ships: Bodies::new(cfg.max_ships),
-            rocks: Bodies::new(cfg.max_rocks),
-            bullets: Bullets {
-                slots: Slots::new(mb),
-                id: vec![0; mb],
-                x: vec![0.0; mb],
-                y: vec![0.0; mb],
-                vx: vec![0.0; mb],
-                vy: vec![0.0; mb],
-                r: vec![0.0; mb],
-                life: vec![0.0; mb],
-                owner: vec![0; mb],
-                flags: vec![0; mb],
-                next_id: 1,
-            },
-            hits: Hits {
-                count: 0,
-                bullet_id: vec![0; cfg.max_hits],
-                family: vec![0; cfg.max_hits],
-                target_id: vec![0; cfg.max_hits],
-                target_slot: vec![0; cfg.max_hits],
-                t: vec![0.0; cfg.max_hits],
-                x: vec![0.0; cfg.max_hits],
-                y: vec![0.0; cfg.max_hits],
-            },
+            xf: Xf::new(cfg.max_xf),
+            ships: Fam::new(cfg.max_ships),
+            rocks: Fam::new(cfg.max_rocks),
+            bullets: Bullets { f: Fam::new(mb), life: vec![0.0; mb], owner: vec![0.0; mb], flags: vec![0; mb],
+                spawn_x: vec![0.0; mb], spawn_z: vec![0.0; mb], max_dist: vec![0.0; mb] },
+            pickups: Pickups { f: Fam::new(mp), life: vec![0.0; mp], kind: vec![0; mp] },
+            hits: Hits { count: 0, bullet_xf: vec![0; cfg.max_hits], target_xf: vec![0; cfg.max_hits],
+                family: vec![0; cfg.max_hits], t: vec![0.0; cfg.max_hits], x: vec![0.0; cfg.max_hits],
+                z: vec![0.0; cfg.max_hits], nx: vec![0.0; cfg.max_hits], nz: vec![0.0; cfg.max_hits] },
+            deaths: Deaths { count: 0, xf: vec![0; mb + mp], family: vec![0; mb + mp], reason: vec![0; mb + mp] },
             grid: Grid {
                 ox: cfg.origin_x,
-                oy: cfg.origin_y,
+                oz: cfg.origin_z,
                 inv: 1.0 / cfg.cell,
                 cols: cfg.cols as i32,
                 rows: cfg.rows as i32,
@@ -266,24 +546,64 @@ impl Core {
         }
     }
 
-    pub fn spawn_bullet(&mut self, owner: u32, x: f64, y: f64, vx: f64, vy: f64, r: f64, life: f64, flags: u32) -> usize {
-        let b = &mut self.bullets;
-        let s = b.slots.alloc();
-        b.id[s] = b.next_id;
-        b.next_id = b.next_id.wrapping_add(1);
-        b.x[s] = x;
-        b.y[s] = y;
-        b.vx[s] = vx;
-        b.vy[s] = vy;
-        b.r[s] = r;
-        b.life[s] = life;
-        b.owner[s] = owner;
-        b.flags[s] = flags;
-        s
+    /// Empty every table in place (state.entities.clear()). Memory layout and capacity are untouched,
+    /// so JS views stay valid. Per-family `integrate` switches are kept.
+    pub fn reset(&mut self) {
+        self.xf.cols.fill(0.0);
+        self.xf.order.reset();
+        self.xf.seq.fill(0);
+        self.xf.next_seq = 0;
+        self.xf.fam.fill(NO_FAMILY);
+        self.xf.row.fill(0);
+        for f in [&mut self.ships, &mut self.rocks, &mut self.bullets.f, &mut self.pickups.f] {
+            f.order.reset();
+        }
+        self.hits.count = 0;
+        self.deaths.count = 0;
     }
 
-    pub fn kill_bullet(&mut self, slot: usize) {
-        self.bullets.slots.free(slot);
+    pub fn xf_alloc(&mut self, entity_id: f64) -> usize {
+        self.xf.alloc(entity_id)
+    }
+    pub fn xf_free(&mut self, s: usize) -> bool {
+        self.xf.free(s)
+    }
+    pub fn ship_add(&mut self, xf_slot: usize, r: f64, cat: u32, mask: u32) -> usize {
+        self.ships.add(&mut self.xf, FAMILY_SHIP as u8, xf_slot, r, cat, mask)
+    }
+    pub fn ship_remove(&mut self, row: usize) {
+        self.ships.remove(&mut self.xf, row)
+    }
+    pub fn rock_add(&mut self, xf_slot: usize, r: f64, cat: u32, mask: u32) -> usize {
+        self.rocks.add(&mut self.xf, FAMILY_ROCK as u8, xf_slot, r, cat, mask)
+    }
+    pub fn rock_remove(&mut self, row: usize) {
+        self.rocks.remove(&mut self.xf, row)
+    }
+    pub fn pickup_add(&mut self, xf_slot: usize, r: f64, life: f64, kind: u32) -> usize {
+        let row = self.pickups.f.add(&mut self.xf, FAMILY_PICKUP as u8, xf_slot, r, 0, 0);
+        self.pickups.life[row] = life;
+        self.pickups.kind[row] = kind;
+        row
+    }
+    pub fn pickup_remove(&mut self, row: usize) {
+        self.pickups.f.remove(&mut self.xf, row)
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub fn bullet_add(&mut self, xf_slot: usize, owner: f64, r: f64, life: f64, flags: u32, cat: u32, mask: u32,
+        spawn_x: f64, spawn_z: f64, max_dist: f64) -> usize {
+        let row = self.bullets.f.add(&mut self.xf, 2, xf_slot, r, cat, mask);
+        let b = &mut self.bullets;
+        b.life[row] = life;
+        b.owner[row] = owner;
+        b.flags[row] = flags;
+        b.spawn_x[row] = spawn_x;
+        b.spawn_z[row] = spawn_z;
+        b.max_dist[row] = max_dist;
+        row
+    }
+    pub fn bullet_remove(&mut self, row: usize) {
+        self.bullets.f.remove(&mut self.xf, row)
     }
 
     fn build_grid(&mut self) {
@@ -293,18 +613,18 @@ impl Core {
         }
         let cols = g.cols as usize;
         for pass in 0..2 {
-            let t = if pass == 0 { &self.ships } else { &self.rocks };
-            for s in 0..t.slots.high {
-                if t.slots.alive[s] == 0 {
-                    continue;
-                }
-                let r = t.r[s];
-                let (x0, y0, x1, y1) = g.range(t.x[s] - r, t.y[s] - r, t.x[s] + r, t.y[s] + r);
-                for cy in y0..=y1 {
+            let f = if pass == 0 { &self.ships } else { &self.rocks };
+            let mut row = f.order.head;
+            while row >= 0 {
+                let s = f.xf[row as usize] as usize;
+                let (x, z, r) = (self.xf.px(s), self.xf.pz(s), f.r[row as usize]);
+                let (x0, z0, x1, z1) = g.range(x - r, z - r, x + r, z + r);
+                for cz in z0..=z1 {
                     for cx in x0..=x1 {
-                        g.start[cy as usize * cols + cx as usize + 1] += 1;
+                        g.start[cz as usize * cols + cx as usize + 1] += 1;
                     }
                 }
+                row = f.order.next[row as usize];
             }
         }
         let cells = g.cursor.len();
@@ -316,49 +636,107 @@ impl Core {
             g.cursor[i] = g.start[i];
         }
         for pass in 0..2 {
-            let t = if pass == 0 { &self.ships } else { &self.rocks };
+            let f = if pass == 0 { &self.ships } else { &self.rocks };
             let tag = if pass == 0 { 0 } else { ROCK_BIT };
-            for s in 0..t.slots.high {
-                if t.slots.alive[s] == 0 {
-                    continue;
-                }
-                let r = t.r[s];
-                let (x0, y0, x1, y1) = g.range(t.x[s] - r, t.y[s] - r, t.x[s] + r, t.y[s] + r);
-                for cy in y0..=y1 {
+            let mut row = f.order.head;
+            while row >= 0 {
+                let s = f.xf[row as usize] as usize;
+                let (x, z, r) = (self.xf.px(s), self.xf.pz(s), f.r[row as usize]);
+                let (x0, z0, x1, z1) = g.range(x - r, z - r, x + r, z + r);
+                for cz in z0..=z1 {
                     for cx in x0..=x1 {
-                        let c = cy as usize * cols + cx as usize;
+                        let c = cz as usize * cols + cx as usize;
                         let p = g.cursor[c] as usize;
-                        g.items[p] = s as u32 | tag;
+                        g.items[p] = row as u32 | tag;
                         g.cursor[c] += 1;
                     }
                 }
+                row = f.order.next[row as usize];
             }
         }
+    }
+
+    fn push_hit(&mut self, bullet_xf: u32, target_xf: u32, family: u32, h: &SegHit) {
+        let o = &mut self.hits;
+        let n = o.count;
+        assert!(n < o.t.len(), "crowd-core: hit buffer capacity exceeded");
+        o.bullet_xf[n] = bullet_xf;
+        o.target_xf[n] = target_xf;
+        o.family[n] = family;
+        o.t[n] = h.t;
+        o.x[n] = h.x;
+        o.z[n] = h.z;
+        o.nx[n] = h.nx;
+        o.nz[n] = h.nz;
+        o.count = n + 1;
+    }
+
+    fn push_death(&mut self, xf_slot: u32, family: u32, reason: u32) {
+        let d = &mut self.deaths;
+        let n = d.count;
+        assert!(n < d.xf.len(), "crowd-core: death buffer capacity exceeded");
+        d.xf[n] = xf_slot;
+        d.family[n] = family;
+        d.reason[n] = reason;
+        d.count = n + 1;
     }
 
     /// Advance one fixed step. Returns the number of hit events now in `hits`.
     pub fn step(&mut self, dt: f64) -> usize {
         self.hits.count = 0;
-        self.ships.integrate(dt);
-        self.rocks.integrate(dt);
+        self.deaths.count = 0;
+        self.ships.integrate(&mut self.xf, dt);
+        self.rocks.integrate(&mut self.xf, dt);
+        self.pickups.f.integrate(&mut self.xf, dt);
+        self.bullets.f.integrate(&mut self.xf, dt);
         self.build_grid();
-        let max_ships = self.ships.slots.alive.len();
-        let cols = self.grid.cols as usize;
-        for bs in 0..self.bullets.slots.high {
-            if self.bullets.slots.alive[bs] == 0 {
-                continue;
+
+        // Pickup clocks (ttl -= dt; dead at <= 0).
+        let mut row = self.pickups.f.order.head;
+        while row >= 0 {
+            let r = row as usize;
+            let nxt = self.pickups.f.order.next[r];
+            self.pickups.life[r] -= dt;
+            if self.pickups.life[r] <= 0.0 {
+                let s = self.pickups.f.xf[r];
+                self.push_death(s, FAMILY_PICKUP, DEATH_TTL);
+                self.pickups.f.remove(&mut self.xf, r);
             }
-            let (x0, y0) = (self.bullets.x[bs], self.bullets.y[bs]);
-            let dx = self.bullets.vx[bs] * dt;
-            let dy = self.bullets.vy[bs] * dt;
-            let (x1, y1) = (x0 + dx, y0 + dy);
-            let br = self.bullets.r[bs];
+            row = nxt;
+        }
+
+        let cols = self.grid.cols as usize;
+        let mut brow = self.bullets.f.order.head;
+        while brow >= 0 {
+            let bs = brow as usize;
+            let next_row = self.bullets.f.order.next[bs];
+            brow = next_row;
+            let bxf = self.bullets.f.xf[bs] as usize;
+            let (pos_x, pos_z) = (self.xf.px(bxf), self.xf.pz(bxf));
+            // previousPosInto: prevPos when finite, else pos - vel*dt (with `|| 0`).
+            let (mut sx, mut sz) = (self.xf.col(C_PREV, bxf), self.xf.col(C_PREV + 2, bxf));
+            if !(sx.is_finite() && sz.is_finite()) {
+                sx = pos_x - or0(self.xf.col(C_VEL, bxf)) * dt;
+                sz = pos_z - or0(self.xf.col(C_VEL + 2, bxf)) * dt;
+            }
             let flags = self.bullets.flags[bs];
+            let (ex, ez, expired) = if flags & FLAG_LIMITED != 0 {
+                match sweep_limit(sx, sz, pos_x, pos_z, self.bullets.spawn_x[bs], self.bullets.spawn_z[bs], self.bullets.max_dist[bs]) {
+                    Some(v) => v,
+                    None => {
+                        self.push_death(bxf as u32, 2, DEATH_LIMIT_RETIRE);
+                        self.bullets.f.remove(&mut self.xf, bs);
+                        continue;
+                    }
+                }
+            } else {
+                (pos_x, pos_z, false)
+            };
+            let br = self.bullets.f.r[bs];
             let owner = self.bullets.owner[bs];
-            let pierce = flags & FLAG_PIERCE != 0;
-            let range0 = self.hits.count;
-            // best (non-pierce): t, family, slot
-            let mut best: Option<(f64, u32, u32)> = None;
+            let b_cat = self.bullets.f.cat[bs];
+            let b_mask = self.bullets.f.mask[bs];
+            let mut best: Option<(SegHit, u32, u32, u64)> = None; // hit, target xf, family, spawn seq
 
             let g = &mut self.grid;
             g.epoch = g.epoch.wrapping_add(1);
@@ -368,15 +746,16 @@ impl Core {
                 }
                 g.epoch = 1;
             }
-            let (cx0, cy0, cx1, cy1) = g.range(x0.min(x1) - br, y0.min(y1) - br, x0.max(x1) + br, y0.max(y1) + br);
-            for cy in cy0..=cy1 {
+            let max_ships = self.ships.order.cap;
+            let (cx0, cz0, cx1, cz1) = g.range(sx.min(ex) - br, sz.min(ez) - br, sx.max(ex) + br, sz.max(ez) + br);
+            for cz in cz0..=cz1 {
                 for cx in cx0..=cx1 {
-                    let c = cy as usize * cols + cx as usize;
+                    let c = cz as usize * cols + cx as usize;
                     let (a, b) = (g.start[c] as usize, g.start[c + 1] as usize);
                     for k in a..b {
                         let item = g.items[k];
                         let is_rock = item & ROCK_BIT != 0;
-                        let slot = (item & !ROCK_BIT) as usize;
+                        let trow = (item & !ROCK_BIT) as usize;
                         if is_rock {
                             if flags & FLAG_SKIP_ROCKS != 0 {
                                 continue;
@@ -384,74 +763,61 @@ impl Core {
                         } else if flags & FLAG_SKIP_SHIPS != 0 {
                             continue;
                         }
-                        let si = if is_rock { max_ships + slot } else { slot };
+                        let si = if is_rock { max_ships + trow } else { trow };
                         if g.stamp[si] == g.epoch {
                             continue;
                         }
                         g.stamp[si] = g.epoch;
-                        let t = if is_rock { &self.rocks } else { &self.ships };
-                        if !is_rock && t.id[slot] == owner {
+                        let tf = if is_rock { &self.rocks } else { &self.ships };
+                        let txf = tf.xf[trow] as usize;
+                        if self.xf.id(txf) == owner {
                             continue;
                         }
-                        let rr = t.r[slot] + br;
-                        if let Some(th) = seg_circle(x0, y0, dx, dy, t.x[slot], t.y[slot], rr) {
-                            let fam = is_rock as u32;
-                            if pierce {
-                                let h = &mut self.hits;
-                                let n = h.count;
-                                assert!(n < h.t.len(), "crowd-core: hit buffer capacity exceeded");
-                                h.bullet_id[n] = self.bullets.id[bs];
-                                h.family[n] = fam;
-                                h.target_id[n] = t.id[slot];
-                                h.target_slot[n] = slot as u32;
-                                h.t[n] = th;
-                                h.x[n] = x0 + dx * th;
-                                h.y[n] = y0 + dy * th;
-                                h.count = n + 1;
-                            } else if match best {
+                        // canCollide(proj, tgt) || canCollide(tgt, proj)
+                        if (b_mask & tf.cat[trow]) == 0 && (tf.mask[trow] & b_cat) == 0 {
+                            continue;
+                        }
+                        let rr = br + tf.r[trow];
+                        if let Some(h) = segment_circle_hit(sx, sz, ex, ez, self.xf.px(txf), self.xf.pz(txf), rr) {
+                            let seq = self.xf.seq[txf];
+                            let better = match &best {
                                 None => true,
-                                Some(bb) => (th, fam, slot as u32) < bb,
-                            } {
-                                best = Some((th, fam, slot as u32));
+                                Some((bh, _, _, bseq)) => h.t < bh.t || (h.t == bh.t && seq < *bseq),
+                            };
+                            if better {
+                                best = Some((h, txf as u32, is_rock as u32, seq));
                             }
                         }
                     }
                 }
             }
+
             let mut dead = false;
-            if pierce {
-                // insertion sort this bullet's hits by (t, family, slot)
-                let h = &mut self.hits;
-                for i in range0 + 1..h.count {
-                    let mut j = i;
-                    while j > range0 && h.less(j, j - 1) {
-                        h.swap(j, j - 1);
-                        j -= 1;
-                    }
+            if let Some((h, txf, fam, _)) = best {
+                // physics.js: proj.pos = bestHit.x/z, hit event, retireContinuingProjectile.
+                self.xf.set(C_POS, bxf, h.x);
+                self.xf.set(C_POS + 2, bxf, h.z);
+                self.push_hit(bxf as u32, txf, fam, &h);
+                if flags & FLAG_CONTINUE == 0 {
+                    self.push_death(bxf as u32, 2, DEATH_HIT);
+                    dead = true;
                 }
-            } else if let Some((th, fam, slot)) = best {
-                let t = if fam == FAMILY_ROCK { &self.rocks } else { &self.ships };
-                let h = &mut self.hits;
-                let n = h.count;
-                assert!(n < h.t.len(), "crowd-core: hit buffer capacity exceeded");
-                h.bullet_id[n] = self.bullets.id[bs];
-                h.family[n] = fam;
-                h.target_id[n] = t.id[slot as usize];
-                h.target_slot[n] = slot;
-                h.t[n] = th;
-                h.x[n] = x0 + dx * th;
-                h.y[n] = y0 + dy * th;
-                h.count = n + 1;
+            } else if expired {
+                self.xf.set(C_POS, bxf, ex);
+                self.xf.set(C_POS + 2, bxf, ez);
+                self.push_death(bxf as u32, 2, DEATH_LIMIT_END);
                 dead = true;
             }
             if !dead {
-                self.bullets.x[bs] = x1;
-                self.bullets.y[bs] = y1;
+                // lifetimeSweep: ttl -= dt; dead at <= 0 (Infinity stays Infinity).
                 self.bullets.life[bs] -= dt;
-                dead = self.bullets.life[bs] <= 0.0;
+                if self.bullets.life[bs] <= 0.0 {
+                    self.push_death(bxf as u32, 2, DEATH_TTL);
+                    dead = true;
+                }
             }
             if dead {
-                self.bullets.slots.free(bs);
+                self.bullets.f.remove(&mut self.xf, bs);
             }
         }
         self.hits.count
@@ -459,11 +825,17 @@ impl Core {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Raw C exports (single global core). Tables: 0 ships, 1 rocks, 2 bullets, 3 hits.
-// Columns (ptr via cc_ptr):
-//  ships/rocks: 0 id u32, 1 gen u32, 2 x, 3 y, 4 vx, 5 vy, 6 r (f64), 7 alive u8
-//  bullets:     0 id u32, 1 gen u32, 2 x, 3 y, 4 vx, 5 vy, 6 r, 7 life (f64), 8 owner u32, 9 flags u32, 10 alive u8
-//  hits:        0 bullet_id u32, 1 family u32, 2 target_id u32, 3 target_slot u32, 4 t, 5 x, 6 y (f64)
+// Raw C exports (single global core).
+// Tables for cc_count/cc_head/cc_tail/cc_high/cc_ptr: 0 ships, 1 rocks, 2 bullets, 3 pickups,
+// 4 hits, 5 deaths, 6 transform table.
+// cc_ptr columns (byte offsets into linear memory):
+//  0 ships / 1 rocks: 0 xf u32, 1 r f64, 2 cat u32, 3 mask u32, 4 next i32, 5 prev i32, 6 live u8, 7 gen u32
+//  2 bullets: 0..7 as above, 8 life f64, 9 owner f64, 10 flags u32, 11 spawn_x f64, 12 spawn_z f64, 13 max_dist f64
+//  3 pickups: 0..7 as above, 8 life f64, 9 kind u32
+//  4 hits:    0 bullet_xf u32, 1 target_xf u32, 2 family u32, 3 t, 4 x, 5 z, 6 nx, 7 nz (f64)
+//  5 deaths:  0 xf u32, 1 family u32, 2 reason u32
+//  6 xf:      0 next i32, 1 prev i32, 2 live u8, 3 family u8 (255 none), 4 row u32, 5 gen u32
+// Transform columns: cc_xf_col(c), c in 0..10: pos.x pos.y pos.z prev.x prev.y prev.z vel.x vel.y vel.z id.
 // ---------------------------------------------------------------------------------------------
 static mut CORE: Option<Core> = None;
 
@@ -475,25 +847,32 @@ fn core() -> &'static mut Core {
 #[no_mangle]
 #[allow(static_mut_refs, clippy::too_many_arguments)]
 pub extern "C" fn cc_init(
+    max_xf: u32,
     max_ships: u32,
     max_rocks: u32,
     max_bullets: u32,
+    max_pickups: u32,
     max_hits: u32,
     max_cell_entries: u32,
     origin_x: f64,
-    origin_y: f64,
+    origin_z: f64,
     cell: f64,
     cols: u32,
     rows: u32,
 ) {
+    unsafe {
+        assert!(CORE.is_none(), "crowd-core: cc_init may be called once");
+    }
     let cfg = Config {
+        max_xf: max_xf as usize,
         max_ships: max_ships as usize,
         max_rocks: max_rocks as usize,
         max_bullets: max_bullets as usize,
+        max_pickups: max_pickups as usize,
         max_hits: max_hits as usize,
         max_cell_entries: max_cell_entries as usize,
         origin_x,
-        origin_y,
+        origin_z,
         cell,
         cols: cols as usize,
         rows: rows as usize,
@@ -503,124 +882,225 @@ pub extern "C" fn cc_init(
     }
 }
 
+/// Bytes of linear memory right now. Constant after cc_init: nothing allocates during play.
 #[no_mangle]
-pub extern "C" fn cc_ship_add(id: u32, x: f64, y: f64, vx: f64, vy: f64, r: f64) -> u32 {
-    core().ships.add(id, x, y, vx, vy, r) as u32
+pub extern "C" fn cc_memory_bytes() -> u32 {
+    #[cfg(target_arch = "wasm32")]
+    {
+        (core::arch::wasm32::memory_size(0) * 65536) as u32
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        0
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn cc_xf_capacity() -> u32 {
+    core().xf.cap as u32
+}
+/// Byte offset of transform column `c` (0..10). Column 0 is also the base a TransformTable
+/// constructed with `{ buffer: memory.buffer, byteOffset: cc_xf_col(0), capacity }` expects.
+#[no_mangle]
+pub extern "C" fn cc_xf_col(c: u32) -> u32 {
+    assert!((c as usize) < XF_COLUMNS, "crowd-core: bad transform column");
+    (core().xf.cols.as_ptr() as usize + c as usize * core().xf.cap * 8) as u32
+}
+/// Allocate a transform slot (lowest free first, appended to the spawn-order list).
+#[no_mangle]
+pub extern "C" fn cc_xf_alloc(entity_id: f64) -> u32 {
+    core().xf_alloc(entity_id) as u32
 }
 #[no_mangle]
-pub extern "C" fn cc_ship_remove(slot: u32) {
-    core().ships.slots.free(slot as usize)
+pub extern "C" fn cc_xf_free(slot: u32) -> u32 {
+    core().xf_free(slot as usize) as u32
+}
+
+#[no_mangle]
+pub extern "C" fn cc_ship_add(xf: u32, r: f64, cat: u32, mask: u32) -> u32 {
+    core().ship_add(xf as usize, r, cat, mask) as u32
 }
 #[no_mangle]
-pub extern "C" fn cc_rock_add(id: u32, x: f64, y: f64, vx: f64, vy: f64, r: f64) -> u32 {
-    core().rocks.add(id, x, y, vx, vy, r) as u32
+pub extern "C" fn cc_ship_remove(row: u32) {
+    core().ship_remove(row as usize)
 }
 #[no_mangle]
-pub extern "C" fn cc_rock_remove(slot: u32) {
-    core().rocks.slots.free(slot as usize)
+pub extern "C" fn cc_rock_add(xf: u32, r: f64, cat: u32, mask: u32) -> u32 {
+    core().rock_add(xf as usize, r, cat, mask) as u32
 }
 #[no_mangle]
-pub extern "C" fn cc_bullet_spawn(owner: u32, x: f64, y: f64, vx: f64, vy: f64, r: f64, life: f64, flags: u32) -> u32 {
-    core().spawn_bullet(owner, x, y, vx, vy, r, life, flags) as u32
+pub extern "C" fn cc_rock_remove(row: u32) {
+    core().rock_remove(row as usize)
 }
 #[no_mangle]
-pub extern "C" fn cc_bullet_kill(slot: u32) {
-    core().kill_bullet(slot as usize)
+pub extern "C" fn cc_pickup_add(xf: u32, r: f64, life: f64, kind: u32) -> u32 {
+    core().pickup_add(xf as usize, r, life, kind) as u32
 }
+#[no_mangle]
+pub extern "C" fn cc_pickup_remove(row: u32) {
+    core().pickup_remove(row as usize)
+}
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn cc_bullet_add(xf: u32, owner: f64, r: f64, life: f64, flags: u32, cat: u32, mask: u32,
+    spawn_x: f64, spawn_z: f64, max_dist: f64) -> u32 {
+    core().bullet_add(xf as usize, owner, r, life, flags, cat, mask, spawn_x, spawn_z, max_dist) as u32
+}
+#[no_mangle]
+pub extern "C" fn cc_bullet_remove(row: u32) {
+    core().bullet_remove(row as usize)
+}
+/// Integrating on/off per family (0 ships, 1 rocks, 2 bullets, 3 pickups). Default on.
+#[no_mangle]
+pub extern "C" fn cc_set_integrate(table: u32, on: u32) {
+    let c = core();
+    let f = match table {
+        0 => &mut c.ships,
+        1 => &mut c.rocks,
+        2 => &mut c.bullets.f,
+        _ => &mut c.pickups.f,
+    };
+    f.integrate = on != 0;
+}
+
+/// Empty every table in place. Views stay valid.
+#[no_mangle]
+pub extern "C" fn cc_reset() {
+    core().reset()
+}
+
 #[no_mangle]
 pub extern "C" fn cc_step(dt: f64) -> u32 {
     core().step(dt) as u32
 }
-#[no_mangle]
-pub extern "C" fn cc_hit_count() -> u32 {
-    core().hits.count as u32
+
+fn order_of(c: &Core, table: u32) -> Option<&Order> {
+    match table {
+        0 => Some(&c.ships.order),
+        1 => Some(&c.rocks.order),
+        2 => Some(&c.bullets.f.order),
+        3 => Some(&c.pickups.f.order),
+        6 => Some(&c.xf.order),
+        _ => None,
+    }
 }
-/// Live entity count of a table (0 ships, 1 rocks, 2 bullets, 3 hits).
+
+/// Live entries of a table (hits/deaths: events in the last step).
 #[no_mangle]
 pub extern "C" fn cc_count(table: u32) -> u32 {
     let c = core();
     match table {
-        0 => c.ships.slots.count as u32,
-        1 => c.rocks.slots.count as u32,
-        2 => c.bullets.slots.count as u32,
-        _ => c.hits.count as u32,
+        4 => c.hits.count as u32,
+        5 => c.deaths.count as u32,
+        t => order_of(c, t).expect("crowd-core: bad table").count as u32,
     }
 }
-/// Highest slot index ever used + 1 (iterate 0..high, skipping dead).
+/// First row in spawn order, or -1 (as u32 0xffffffff). Walk with the table's `next` column.
+#[no_mangle]
+pub extern "C" fn cc_head(table: u32) -> i32 {
+    order_of(core(), table).expect("crowd-core: bad table").head
+}
+#[no_mangle]
+pub extern "C" fn cc_tail(table: u32) -> i32 {
+    order_of(core(), table).expect("crowd-core: bad table").tail
+}
+/// Highest row ever used + 1 (bound for scanning the live column).
 #[no_mangle]
 pub extern "C" fn cc_high(table: u32) -> u32 {
-    let c = core();
-    match table {
-        0 => c.ships.slots.high as u32,
-        1 => c.rocks.slots.high as u32,
-        2 => c.bullets.slots.high as u32,
-        _ => c.hits.count as u32,
+    order_of(core(), table).expect("crowd-core: bad table").high as u32
+}
+
+fn order_ptr(o: &Order, col: u32) -> usize {
+    match col {
+        4 => o.next.as_ptr() as usize,
+        5 => o.prev.as_ptr() as usize,
+        6 => o.live.as_ptr() as usize,
+        7 => o.gen.as_ptr() as usize,
+        _ => panic!("crowd-core: bad column"),
     }
 }
 
-fn bodies_ptr(b: &Bodies, col: u32) -> usize {
-    match col {
-        0 => b.id.as_ptr() as usize,
-        1 => b.slots.gen.as_ptr() as usize,
-        2 => b.x.as_ptr() as usize,
-        3 => b.y.as_ptr() as usize,
-        4 => b.vx.as_ptr() as usize,
-        5 => b.vy.as_ptr() as usize,
-        6 => b.r.as_ptr() as usize,
-        7 => b.slots.alive.as_ptr() as usize,
-        _ => panic!("crowd-core: bad column"),
-    }
+fn fam_ptr(f: &Fam, col: u32) -> Option<usize> {
+    Some(match col {
+        0 => f.xf.as_ptr() as usize,
+        1 => f.r.as_ptr() as usize,
+        2 => f.cat.as_ptr() as usize,
+        3 => f.mask.as_ptr() as usize,
+        4..=7 => order_ptr(&f.order, col),
+        _ => return None,
+    })
 }
 
 #[no_mangle]
 pub extern "C" fn cc_ptr(table: u32, col: u32) -> u32 {
     let c = core();
     (match table {
-        0 => bodies_ptr(&c.ships, col),
-        1 => bodies_ptr(&c.rocks, col),
+        0 | 1 => fam_ptr(if table == 0 { &c.ships } else { &c.rocks }, col).expect("crowd-core: bad column"),
         2 => {
             let b = &c.bullets;
-            match col {
-                0 => b.id.as_ptr() as usize,
-                1 => b.slots.gen.as_ptr() as usize,
-                2 => b.x.as_ptr() as usize,
-                3 => b.y.as_ptr() as usize,
-                4 => b.vx.as_ptr() as usize,
-                5 => b.vy.as_ptr() as usize,
-                6 => b.r.as_ptr() as usize,
-                7 => b.life.as_ptr() as usize,
-                8 => b.owner.as_ptr() as usize,
-                9 => b.flags.as_ptr() as usize,
-                10 => b.slots.alive.as_ptr() as usize,
-                _ => panic!("crowd-core: bad column"),
+            match fam_ptr(&b.f, col) {
+                Some(p) => p,
+                None => match col {
+                    8 => b.life.as_ptr() as usize,
+                    9 => b.owner.as_ptr() as usize,
+                    10 => b.flags.as_ptr() as usize,
+                    11 => b.spawn_x.as_ptr() as usize,
+                    12 => b.spawn_z.as_ptr() as usize,
+                    13 => b.max_dist.as_ptr() as usize,
+                    _ => panic!("crowd-core: bad column"),
+                },
             }
         }
-        _ => {
+        3 => {
+            let p = &c.pickups;
+            match fam_ptr(&p.f, col) {
+                Some(v) => v,
+                None => match col {
+                    8 => p.life.as_ptr() as usize,
+                    9 => p.kind.as_ptr() as usize,
+                    _ => panic!("crowd-core: bad column"),
+                },
+            }
+        }
+        4 => {
             let h = &c.hits;
             match col {
-                0 => h.bullet_id.as_ptr() as usize,
-                1 => h.family.as_ptr() as usize,
-                2 => h.target_id.as_ptr() as usize,
-                3 => h.target_slot.as_ptr() as usize,
-                4 => h.t.as_ptr() as usize,
-                5 => h.x.as_ptr() as usize,
-                6 => h.y.as_ptr() as usize,
+                0 => h.bullet_xf.as_ptr() as usize,
+                1 => h.target_xf.as_ptr() as usize,
+                2 => h.family.as_ptr() as usize,
+                3 => h.t.as_ptr() as usize,
+                4 => h.x.as_ptr() as usize,
+                5 => h.z.as_ptr() as usize,
+                6 => h.nx.as_ptr() as usize,
+                7 => h.nz.as_ptr() as usize,
                 _ => panic!("crowd-core: bad column"),
             }
         }
+        5 => {
+            let d = &c.deaths;
+            match col {
+                0 => d.xf.as_ptr() as usize,
+                1 => d.family.as_ptr() as usize,
+                2 => d.reason.as_ptr() as usize,
+                _ => panic!("crowd-core: bad column"),
+            }
+        }
+        _ => match col {
+            0..=2 | 5 => {
+                let o = &c.xf.order;
+                match col {
+                    0 => o.next.as_ptr() as usize,
+                    1 => o.prev.as_ptr() as usize,
+                    2 => o.live.as_ptr() as usize,
+                    _ => o.gen.as_ptr() as usize,
+                }
+            }
+            3 => c.xf.fam.as_ptr() as usize,
+            4 => c.xf.row.as_ptr() as usize,
+            _ => panic!("crowd-core: bad column"),
+        },
     }) as u32
 }
 
 #[cfg(test)]
 mod tests;
-
-/// Deterministic math. The core uses only + - * / sqrt floor (bit-exact in Rust and JS).
-/// Never call std/libm sin cos atan2 hypot pow exp log here.
-/// TODO: when a transcendental is needed, port V8 fdlibm from src/core/detMath.js into this module.
-pub mod det_math {
-    /// Distance is sqrt(dx*dx+dy*dy), never hypot.
-    #[inline]
-    pub fn dist(dx: f64, dy: f64) -> f64 {
-        (dx * dx + dy * dy).sqrt()
-    }
-}
