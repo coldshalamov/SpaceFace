@@ -1,0 +1,82 @@
+{
+  "before": {
+    "mode": "flight",
+    "rot": null,
+    "speed": 0,
+    "axes": {
+      "lx": 0,
+      "ly": 0,
+      "rx": 0,
+      "ry": 0
+    },
+    "flight": {
+      "active": false,
+      "mag": 0,
+      "boost": false,
+      "brake": false,
+      "flick": false
+    },
+    "fire": false,
+    "stickShown": false,
+    "leaving": false,
+    "wheelOpen": false,
+    "gunHeld": "0",
+    "dockShown": false,
+    "screens": [],
+    "toast": null
+  },
+  "pressed": {
+    "mode": "flight",
+    "rot": null,
+    "speed": 0,
+    "axes": {
+      "lx": 0,
+      "ly": -0.63,
+      "rx": 0,
+      "ry": 0
+    },
+    "flight": {
+      "active": true,
+      "mag": 0.63,
+      "boost": false,
+      "brake": false,
+      "flick": false
+    },
+    "fire": false,
+    "stickShown": true,
+    "boostFlag": "0",
+    "leaving": false,
+    "wheelOpen": false,
+    "gunHeld": "0",
+    "dockShown": false,
+    "screens": [],
+    "toast": null
+  },
+  "moving": {
+    "mode": "flight",
+    "rot": null,
+    "speed": 0,
+    "axes": {
+      "lx": 0,
+      "ly": -0.63,
+      "rx": 0,
+      "ry": 0
+    },
+    "flight": {
+      "active": true,
+      "mag": 0.63,
+      "boost": false,
+      "brake": false,
+      "flick": false
+    },
+    "fire": false,
+    "stickShown": true,
+    "boostFlag": "0",
+    "leaving": false,
+    "wheelOpen": false,
+    "gunHeld": "0",
+    "dockShown": false,
+    "screens": [],
+    "toast": null
+  }
+}
