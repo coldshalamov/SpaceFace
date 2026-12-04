@@ -2,7 +2,7 @@
 
 ## What a player now gets
 
-Round 5 is reached and the Iron Maw is beaten in every seed by both skill arms, but boss defeat is not always wave clear before the 150 s cap. Ordinary cleared 9/10 rounds; the zero-added-error `rigger:perfect` benchmark cleared 8/10. Neither arm had a player death. Median boss defeat time was 62.0 s ordinary and 65.9 s perfect after arrival, so the perfect input benchmark did not establish a perfect band on these seeds.
+Both pilot arms launched directly into Round 5. Across ten seeds each, both defeated the Iron Maw in every run. Ordinary cleared the wave before the 150 s cap in 9/10 runs, and the zero-added-error benchmark cleared it in 8/10. Both arms recorded zero player deaths. Median time from boss arrival to defeat was 62.0 s for ordinary and 65.9 s for perfect.
 
 ## Per-seed Iron Maw receipts
 
