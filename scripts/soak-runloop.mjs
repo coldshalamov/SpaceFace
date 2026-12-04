@@ -2,7 +2,8 @@
 // SOAK-1: repeated live-event run loop in the real Electron shell.
 // boot -> title attract -> Swarm -> End run -> Again xN -> menu -> Adventure -> menu -> Swarm.
 // Metrics include process memory, JS heap, DOM, entity and renderer counts, Again-to-control time,
-// post-veil frame pacing, audio voices, and console errors.
+// p99 frame gaps, post-veil frame pacing, audio voices, and console errors. The Again series fails
+// when steady p99 grows past 10% or the settled Run Over DOM moves past 2% (CX-008).
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -55,13 +56,99 @@ const note = (text) => { report.notes.push({ atS: round((Date.now() - t00) / 100
 const fail = (text) => { report.failures.push(text); note(`FAIL ${text}`); };
 
 function renderTable(rep) {
-  const rows = ['| step | private MB | JS heap MB | DOM elements | entities | programs | geometries | textures | audio voices | frame p95 ms | long frames | console errors |', '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|'];
+  const rows = ['| step | private MB | JS heap MB | DOM elements | entities | programs | geometries | textures | audio voices | frame p95 ms | frame p99 ms | long frames | console errors |', '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|'];
   for (const s of rep.samples) {
-    rows.push(`| ${s.step} | ${round(s.memory?.totalPrivateMB, 1) ?? ''} | ${round(s.jsHeap?.usedMB, 1) ?? ''} | ${s.dom?.nodes ?? ''} | ${s.entities ?? ''} | ${s.renderer?.programs ?? ''} | ${s.renderer?.geometries ?? ''} | ${s.renderer?.textures ?? ''} | ${s.audioVoices ?? ''} | ${round(s.frames?.p95Ms, 1) ?? ''} | ${s.frames?.longFrames ?? ''} | ${s.consoleErrors ?? ''} |`);
+    rows.push(`| ${s.step} | ${round(s.memory?.totalPrivateMB, 1) ?? ''} | ${round(s.jsHeap?.usedMB, 1) ?? ''} | ${s.dom?.nodes ?? ''} | ${s.entities ?? ''} | ${s.renderer?.programs ?? ''} | ${s.renderer?.geometries ?? ''} | ${s.renderer?.textures ?? ''} | ${s.audioVoices ?? ''} | ${round(s.frames?.p95Ms, 1) ?? ''} | ${round(s.frames?.p99Ms, 1) ?? ''} | ${s.frames?.longFrames ?? ''} | ${s.consoleErrors ?? ''} |`);
   }
   rows.push('', '## Transitions', '', '| transition | seconds |', '|---|---:|');
   for (const t of rep.transitions) rows.push(`| ${t.name} | ${round(t.seconds, 2) ?? ''} |`);
+  if (rep.againHitch) {
+    if (rep.againHitch.runs?.length) {
+      rows.push('', '## Again pacing', '', '| sample | rAF gap p99 ms | frame count | flight DOM nodes |', '|---|---:|---:|---:|');
+      for (const r of rep.againHitch.runs) {
+        rows.push(`| ${r.label} | ${round(r.p99Ms, 1) ?? ''} | ${r.frameCount ?? ''} | ${r.domNodes ?? ''} |`);
+      }
+    }
+    rows.push('', `**${rep.againHitch.verdict}** — ${rep.againHitch.detail}`);
+  }
   return `${rows.join('\n')}\n`;
+}
+
+/** The long-session question for the ordinary alternating route: after the first Swarm run, does
+ *  Again still reach the same frame pacing and settled Run Over DOM? CX-008 targets 10% p99 growth
+ *  and 2% DOM growth. The check fails closed: a missing or too-short window is a data gap, not a
+ *  pass. The first Swarm sample is the baseline, so a hitch introduced by the first Again shows. */
+export function againHitchVerdict(report, dom = undefined) {
+  const args = report?.args;
+  const samples = Array.isArray(report?.samples) ? report.samples : [];
+  const runs = Number(args?.runs);
+  if (!Number.isInteger(runs) || runs < 1) {
+    return { verdict: 'FAIL', limitPct: 10, minFrames: 100, runs: [], missingRuns: [],
+      missingInitial: true, baselineRun: null, baselineP99Ms: null, lastRun: 0, lastP99Ms: null,
+      growthPct: null, firstHitchRun: null, dom: null, detail: 'report is missing args.runs' };
+  }
+  if (runs < 2 || args?.route === 'adventure') return null;
+
+  const limitPct = 10;
+  const minFrames = 100;
+  const read = (step, run, label) => {
+    const sample = samples.find((row) => row?.step === step);
+    const count = sample?.frames?.count;
+    const p99Ms = sample?.frames?.p99Ms;
+    const nodes = sample?.dom?.nodes;
+    const activeFlight = sample?.mode === 'flight' && sample?.runPhase === 'active';
+    const usable = activeFlight && Number.isFinite(p99Ms) && p99Ms > 0
+      && Number.isFinite(count) && count >= minFrames;
+    return {
+      run, label,
+      p99Ms: usable ? p99Ms : null,
+      frameCount: Number.isFinite(count) ? count : null,
+      domNodes: Number.isSafeInteger(nodes) && nodes > 0 ? nodes : null,
+      usable,
+    };
+  };
+  const rows = [read('swarm1-after-60s', 0, 'initial Swarm')];
+  for (let run = 1; run <= runs; run++) rows.push(read(`again${run}-after-60s`, run, `Again ${run}`));
+  const missingInitial = !rows[0].usable;
+  const missingRuns = rows.filter((row) => row.run > 0 && !row.usable).map((row) => row.run);
+
+  const domVerdict = dom === undefined ? swarmRunOverDomVerdict({ args, samples }) : dom;
+  const domRequired = runs >= 5;
+  const baseline = rows[0].p99Ms;
+  const last = rows[rows.length - 1].p99Ms;
+  const atLimit = Number.isFinite(baseline) ? baseline * (1 + limitPct / 100) : null;
+  const complete = !missingInitial && !missingRuns.length;
+  const p99Fail = complete && Number.isFinite(atLimit) && last > atLimit;
+  const firstHitch = complete ? rows.findIndex((row) => row.run > 0 && row.p99Ms > atLimit) : -1;
+  const firstHitchRun = firstHitch > 0 ? rows[firstHitch].run : null;
+  const growthPct = complete && baseline > 0 ? +(((last - baseline) * 100) / baseline).toFixed(2) : null;
+
+  const parts = [];
+  if (missingInitial) parts.push('initial Swarm p99 evidence missing');
+  if (missingRuns.length) parts.push(`Again p99 evidence missing for run ${missingRuns.join(', ')}`);
+  if (complete) {
+    const signed = growthPct >= 0 ? `+${growthPct}` : String(growthPct);
+    let p99Detail = `Swarm p99 ${round(baseline, 2)} → Again ${runs} ${round(last, 2)} ms (${signed}%, limit ${limitPct}%)`;
+    if (firstHitchRun != null) p99Detail += p99Fail ? `; first over the limit at Again ${firstHitchRun}` : `; Again ${firstHitchRun} spiked over the limit and recovered`;
+    parts.push(p99Detail);
+  }
+  if (!domRequired) parts.push('Run Over DOM comparison needs five runs');
+  else if (!domVerdict) parts.push('Run Over DOM evidence missing');
+  else if (domVerdict.verdict === 'FAIL') {
+    parts.push(domVerdict.missingRuns.length
+      ? `Run Over DOM evidence missing for run ${domVerdict.missingRuns.join(', ')}`
+      : `Run Over DOM ${domVerdict.run1Nodes} → ${domVerdict.run5Nodes} nodes (${round(domVerdict.changePct, 2)}%, limit ±${domVerdict.limitPct}%)`);
+  } else {
+    parts.push(`Run Over DOM ${domVerdict.run1Nodes} → ${domVerdict.run5Nodes} nodes (${round(domVerdict.changePct, 2)}%, limit ±${domVerdict.limitPct}%)`);
+  }
+
+  const verdict = !complete || p99Fail || (domRequired && (!domVerdict || domVerdict.verdict === 'FAIL'))
+    ? 'FAIL' : 'PASS';
+  return {
+    verdict, limitPct, minFrames, runs: rows, missingRuns, missingInitial,
+    baselineRun: 0, baselineP99Ms: baseline, lastRun: runs, lastP99Ms: last,
+    growthPct, firstHitchRun, dom: domVerdict ?? null, detail: parts.join('; '),
+  };
 }
 
 let app = null;
@@ -242,7 +329,7 @@ async function sample(step) {
   row.performanceMemory = pageMetrics.jsHeap || null;
   if (debuggerHeap) row.jsHeap = debuggerHeap;
   report.samples.push(row);
-  console.log(`[soak] ${step}: private=${round(totals?.totalPrivateMB, 1)}MB heap=${round(row.jsHeap?.usedMB, 1)}MB ent=${row.entities} prog=${row.renderer?.programs} geo=${row.renderer?.geometries} tex=${row.renderer?.textures} voices=${row.audioVoices} p95=${round(row.frames?.p95Ms, 1)} long=${row.frames?.longFrames}`);
+  console.log(`[soak] ${step}: private=${round(totals?.totalPrivateMB, 1)}MB heap=${round(row.jsHeap?.usedMB, 1)}MB ent=${row.entities} prog=${row.renderer?.programs} geo=${row.renderer?.geometries} tex=${row.renderer?.textures} voices=${row.audioVoices} p95=${round(row.frames?.p95Ms, 1)} p99=${round(row.frames?.p99Ms, 1)} long=${row.frames?.longFrames}`);
   save();
   return row;
 }
@@ -606,7 +693,7 @@ async function runSoak() {
     const pv = t.postVeilFrames;
     if (!pv) continue;
     if ((pv.veryLongFrames || 0) > 0) note(`${t.name}: ${pv.veryLongFrames} very long frame(s) (>=100 ms) in first post-veil window, max ${round(pv.maxMs, 1)} ms`);
-    if ((pv.longFrames || 0) > 0) note(`${t.name}: ${pv.longFrames} long frame(s) (>=50 ms) in first post-veil window, p95 ${round(pv.p95Ms, 1)} ms`);
+    if ((pv.longFrames || 0) > 0) note(`${t.name}: ${pv.longFrames} long frame(s) (>=50 ms) in first post-veil window, p95 ${round(pv.p95Ms, 1)} ms, p99 ${round(pv.p99Ms, 1)} ms`);
   }
 }
 
@@ -619,7 +706,17 @@ if (invokedDirectly) {
   }).finally(async () => {
     const dom = swarmRunOverDomVerdict(report);
     report.swarmRunOverDom = dom;
-    if (dom?.verdict === 'FAIL') {
+    let again = null;
+    try {
+      again = againHitchVerdict(report, dom);
+    } catch (error) {
+      again = { verdict: 'FAIL', detail: `Again pacing check threw: ${String(error?.message || error).slice(0, 200)}` };
+    }
+    report.againHitch = again;
+    if (again?.verdict === 'FAIL') {
+      fail(again.detail);
+      process.exitCode = 1;
+    } else if (dom?.verdict === 'FAIL') {
       fail(dom.missingRuns.length
         ? `Missing settled Swarm Run Over DOM samples for run ${dom.missingRuns.join(' and ')}`
         : `Swarm Run Over DOM changed ${round(dom.changePct, 2)}% from run 1 to run 5 (limit ±${dom.limitPct}%)`);
