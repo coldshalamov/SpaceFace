@@ -7,6 +7,44 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { laneDomEvent } from '../src/core/simLaneCommands.js';
 import { createPoseTableWriter } from '../src/core/simPoseTable.js';
+import { createGameplayFactWriter } from '../src/core/simGameplayFactChannel.js';
+import {
+  COMBAT_DRAW_PACKET_SCHEMA,
+  createCombatDrawPacketWriter,
+  createSharedCombatDrawPacket,
+} from '../src/runtime/combatDrawPacket.js';
+import {
+  postCombatPictureTransfer, rejectCombatPictureSource, stageCombatPictureSource,
+} from '../src/runtime/combatPicturePublisher.js';
+import { createProjectileDrawWriter } from '../src/runtime/projectileDrawFrames.js';
+import { SWARM_RULESET } from '../src/data/swarmMode.js';
+import { planSwarmTerrainStock } from '../src/systems/swarmArena.js';
+import { createRepresentativeCombatActorWriter } from '../src/runtime/representativeCombatActors.js';
+import { createAdventurePlacePictureCollector } from '../src/runtime/adventurePlacePicture.js';
+import { createAdventureFieldPictureCollector } from '../src/runtime/adventureFieldPicture.js';
+import { createAdventureFarPictureCollector } from '../src/runtime/adventureFarPicture.js';
+import { createCombatLineAcquisitionWriter } from '../src/runtime/combatLineFrames.js';
+import {
+  stampCapturedImpactCue,
+  createRequiredCombatOutcomeProducer,
+  isRequiredCombatOutcome,
+} from '../src/runtime/requiredCombatOutcomes.js';
+import { ACTIVE_COMBAT_BEAM_CAPACITY } from '../src/runtime/combatBeamFrames.js';
+import { writeCommittedCombatFrame } from '../src/runtime/committedCombatFrame.js';
+import {
+  bindSabEnvelopeChannel,
+  encodeReplyForSab,
+  sabEnvelopeDrain,
+  sabEnvelopePostReply,
+  sabEnvelopeReplyHasCapacity,
+  sabEnvelopeTryPostReply,
+  sabEnvelopeWaitCommand,
+  SAB_CMD_SEQ_INDEX,
+  SAB_ENV_KIND,
+  SAB_REPLY_FREE_INDEX,
+  SAB_REPLY_SEQ_INDEX,
+  SAB_STRUCTURED_CODEC,
+} from '../scripts/lib/simSabEnvelope.mjs';
 
 // Execute the production browser adapter and main transport with a deterministic scheduler.
 // Only the authoritative host is replaced: these checks isolate transport pressure from physics
@@ -79,19 +117,50 @@ async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
     self: { postMessage(reply) { posts.push(structuredClone(reply)); receive?.(structuredClone(reply)); } },
     nowNs: () => BigInt(Math.floor(now * 1e6)),
     bindSabJournalArena: () => null,
-    // The eval'd adapter strips its imports; worker-local clock now builds a real pose-table
-    // writer (private buffer, transfer mode) — inject the same binding the import provides.
+    sabFreePackSlot() {},
+    // The eval'd adapter strips its imports; inject the real module bindings it expects.
     createPoseTableWriter,
+    createGameplayFactWriter,
+    COMBAT_DRAW_PACKET_SCHEMA,
+    createCombatDrawPacketWriter,
+    createSharedCombatDrawPacket,
+    postCombatPictureTransfer,
+    rejectCombatPictureSource,
+    stageCombatPictureSource,
+    createProjectileDrawWriter,
+    SWARM_RULESET,
+    planSwarmTerrainStock,
+    createRepresentativeCombatActorWriter,
+    createAdventurePlacePictureCollector,
+    createAdventureFieldPictureCollector,
+    createAdventureFarPictureCollector,
+    createCombatLineAcquisitionWriter,
+    stampCapturedImpactCue,
+    createRequiredCombatOutcomeProducer,
+    isRequiredCombatOutcome,
+    ACTIVE_COMBAT_BEAM_CAPACITY,
+    writeCommittedCombatFrame,
+    bindSabEnvelopeChannel,
+    encodeReplyForSab,
+    sabEnvelopeDrain,
+    sabEnvelopePostReply,
+    sabEnvelopeReplyHasCapacity,
+    sabEnvelopeTryPostReply,
+    sabEnvelopeWaitCommand,
+    SAB_CMD_SEQ_INDEX,
+    SAB_ENV_KIND,
+    SAB_REPLY_FREE_INDEX,
+    SAB_REPLY_SEQ_INDEX,
+    SAB_STRUCTURED_CODEC,
     loadModelTruthCensus: async () => {},
-    createSimHost: () => ({
-      init: async () => ({}), finalize: async () => ({}), shutdown() {},
-      drainStorageOps: () => [], hasPendingDurable: () => false,
-      applyPresentationTimeEffects() {}, effectiveTimeScale: () => ownerScale,
-      async tick(message) {
+    createSimHost: () => {
+      const host = { state: { tick: 0 } };
+      async function hostTick(message) {
         if (message.steps > 0) batches.push({ steps: message.steps, at: now });
         for (const command of message.commands) appliedCommands.push({ command,
           debt: context.fixture.clock.accumulator, tick });
         tick += message.steps;
+        host.state.tick = tick;
         now += message.steps * stepCostMs;
         if (message.steps > 0) calls++;
         const rebuilding = message.commands.some(c => c?.p?.op === 'journalRebuild');
@@ -111,8 +180,22 @@ async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
           domainUpdates: supplied.domainUpdates || (active ? [{ segs: ['fuel'], v: { current: tick } }] : []),
           events: Array.from({ length: active ? eventsPerTick : 0 }, () => eventFor(++eventId)),
         };
-      },
-    }),
+      }
+      return {
+        host,
+        init: async () => ({}), finalize: async () => ({}), shutdown() {},
+        drainStorageOps: () => [], hasPendingDurable: () => false, reclaimLaneStorage() {},
+        applyPresentationTimeEffects() {}, effectiveTimeScale: () => ownerScale,
+        flightStepDiagnostics: () => null, releaseFlightControls() {},
+        peekFlightActionReceipts: () => null, acknowledgeFlightActions() {},
+        continueAdmissionHeld: () => false, inspectContinueAdmission: () => null,
+        resolveContinueAdmission: () => ({ status: 'rejected' }),
+        async openSimulationTurn(directive) { return { directive, reply: null }; },
+        async advanceSimulationTurn(turn) { turn.reply = await hostTick(turn.directive); },
+        projectSimulationTurn(turn) { return turn.reply; },
+        tick: hostTick,
+      };
+    },
   });
   vm.runInContext(adapterSource, context);
   const send = message => context.self.onmessage({ data: message });
@@ -218,8 +301,8 @@ test('delayed consumer keeps cheap worker ticking with one latest scalar row per
   assert.equal(f.deliveredAcks(), 0, 'the fixture did not secretly release a consumer ACK');
   assert.equal(f.clock.sentAwaitingAck, true);
   assert.equal(f.clock.backpressured, false);
-  assert.equal(f.clock.latestReply.entityVitals.length, 142);
-  assert.equal(f.clock.latestReply.domainUpdates.length, 1);
+  assert.equal(f.clock.latestReply.clockDiagnostics.retainedVitals, 142);
+  assert.equal(f.clock.latestReply.clockDiagnostics.retainedDomainUpdates, 1);
   assert.ok(f.clock.durableCount < 250, 'repeated scalar snapshots do not consume the durable backlog allowance');
   const newestTick = f.clock.stepCount;
   await f.pause();
@@ -379,29 +462,31 @@ test('a retained spawn omitted by a later full rebuild cannot resurrect after th
 });
 
 test('recoverable late worker wakes retain debt and catch up through bounded yielded batches', async t => {
-  let injected = false;
+  let injectedAtTick = null;
   const f = await fixture(t, { bodies: 4, stepCostMs: 4,
-    wakeDelays: [130, ...Array(19).fill(0), 90],
+    wakeDelays: [1000 / 30, ...Array(19).fill(0), 1000 / 30],
     onWake: ({ clock }) => {
-      if (!injected && clock.accumulator >= 1 / 60) {
-        injected = true;
+      if (injectedAtTick === null && clock.accumulator >= 1 / 60) {
+        injectedAtTick = clock.stepCount;
         laneDomEvent({ type: 'keydown', code: 'KeyW', pressed: true });
       }
     },
   });
   await f.until(1000);
-  // ENGINE slice 5: a late wake dips the world clock (dilation) instead of dropping steps; it
-  // recovers toward real time as soon as the debt clears.
-  assert.ok(f.clock.stepCount >= 50, 'recoverable scheduling delays dip the clock, not ratchet it down');
-  assert.equal(f.clock.shedStepCount, 0, 'debt within the hard cap is carried, never discarded');
-  assert.ok(f.clock.dilation > 0.8, 'the world clock recovers toward real time once debt clears');
-  assert.ok(f.batches.every(batch => batch.steps <= 4), 'catch-up never turns into a fifteen-step uninterruptible batch');
+  // ONE WORLD CLOCK: delays within the 3-tick debt cap catch up in <= 2-step yielded turns with
+  // no legacy clock dilation, while input still interleaves before carried debt drains.
+  assert.ok(f.clock.stepCount >= 55, 'recoverable scheduling delays within the debt cap catch up without losing steps');
+  assert.equal(f.clock.shedStepCount, 0, 'debt within the 3-tick hard cap is carried, never discarded');
+  assert.equal('dilation' in f.clock, false, 'legacy clock dilation is deleted');
+  assert.ok(f.batches.every(batch => batch.steps <= 2), 'catch-up stays bounded to at most two steps per turn');
   assert.ok(f.timerDelays.some(delay => delay === 0), 'remaining whole-step debt gets a prompt yielded task');
   // Two bounded timers: the fixed-step clock and the stale-ACK watchdog. The
   // assertion still fails on timer-queue growth.
   assert.ok(f.maxPendingTimers() <= 2);
+  assert.notEqual(injectedAtTick, null, 'input was injected while whole-step debt remained');
   const input = f.appliedCommands.find(row => row.command?.p?.d?.code === 'KeyW');
-  assert.ok(input && input.debt >= 1 / 60, 'input interleaves before the carried debt is drained');
+  assert.ok(input && input.tick <= injectedAtTick + 2 && input.debt > 0,
+    'input interleaves on the yielded catch-up turn while debt is still draining');
   await f.pause();
   await f.releaseAcks();
   assert.deepEqual(f.seenEvents, Array.from({ length: f.generatedEvents() }, (_, i) => i + 1));
@@ -413,12 +498,12 @@ test('intrinsically overloaded worker carries bounded debt without growing a tim
   await f.until(1000);
   await f.until(2000);
   assert.ok(f.clock.stepCount < 70, '39 ms authoritative steps cannot become 60 Hz through scheduler accounting');
-  // ENGINE slice 5: sustained overload slows the whole world smoothly (dilation) rather than
-  // shedding steps; only debt beyond the 1 s hard cap would ever be dropped.
-  assert.equal(f.clock.shedStepCount, 0, 'sustained overload dilates the world instead of shedding steps');
-  assert.ok(f.clock.dilation < 1, 'the world clock is dilated under overload');
-  assert.ok(f.clock.accumulator >= 0 && f.clock.accumulator <= 1.0 + 1e-12);
-  assert.ok(f.batches.every(batch => batch.steps <= 4));
+  // ONE WORLD CLOCK: sustained overload sheds excess debt past the 3-tick hard cap rather than
+  // banking a backlog or running the deleted legacy dilation loop.
+  assert.ok(f.clock.shedStepCount > 0, 'sustained overload sheds excess debt past the 3-tick cap');
+  assert.equal('dilation' in f.clock, false, 'legacy clock dilation is deleted');
+  assert.ok(f.clock.accumulator >= 0 && f.clock.accumulator <= 3 / 60 + 1e-12);
+  assert.ok(f.batches.every(batch => batch.steps <= 2));
   assert.ok(f.maxPendingTimers() <= 2, 'clock timer plus stale-ACK watchdog, no queue growth');
   assert.equal(f.clock.backpressured, false, 'this fixture isolates clock overload from consumer pressure');
   await f.pause();
@@ -430,7 +515,7 @@ test('intrinsically overloaded worker carries bounded debt without growing a tim
 test('pause discards whole old debt and resume does not charge the hidden wall interval', async t => {
   let paused = false;
   let pausedSteps = 0;
-  const f = await fixture(t, { bodies: 4, stepCostMs: 3, wakeDelays: [130],
+  const f = await fixture(t, { bodies: 4, stepCostMs: 3, wakeDelays: [1000 / 30],
     onWake: async ({ clock, lane, settle }) => {
       if (!paused && clock.accumulator >= 1 / 60) {
         paused = true;
@@ -442,6 +527,7 @@ test('pause discards whole old debt and resume does not charge the hidden wall i
     },
   });
   await f.until(10000);
+  assert.equal(paused, true, 'pause fired while whole-step debt was pending');
   assert.equal(f.clock.stepCount, pausedSteps);
   await f.resume();
   await f.until(10100);

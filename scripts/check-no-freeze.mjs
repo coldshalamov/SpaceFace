@@ -7,7 +7,7 @@
 //   - any entry in the lane's freeze log (window.__SF_FREEZE_LOG__).
 //
 //   npm run check:no-freeze              (7 min Swarm + 7 min Adventure + forced stalls)
-//   node scripts/check-no-freeze.mjs --seconds=60 [--routes=swarm] [--legacy]
+//   node scripts/check-no-freeze.mjs --seconds=60 [--routes=swarm]
 //
 // The default is 420 s per route on purpose: the owner's 2026-11-21 00:21 session
 // (pre-fix) hit its first world-motion hold 249 s after window-ready, and a
@@ -31,7 +31,6 @@ const ROUTES = String(argv.routes || 'swarm,adventure,swarm-pad').split(',').fil
 // The focus-steal case is the one run that takes the foreground on purpose (another window over the
 // game, then back). --no-focus-steal skips it when someone is using the machine.
 const FOCUS_STEAL = argv['no-focus-steal'] !== true;
-const LEGACY = argv.legacy === true;
 // The owner's freeze has only ever been seen from real play; --real-profile copies
 // the owner's own settings/saves (read-only) into the isolated profile so the gate
 // runs the same state a real session carries.
@@ -46,12 +45,12 @@ let failed = false;
 let focusNotJudged = null;
 for (const routeName of ROUTES) {
   const route = routeName === 'swarm-pad' ? 'swarm' : routeName;
-  const out = join(ROOT, '.devshots', 'no-freeze', `gate-${RUN_STAMP}-${routeName}${LEGACY ? '-legacy' : ''}`);
+  const out = join(ROOT, '.devshots', 'no-freeze', `gate-${RUN_STAMP}-${routeName}`);
   const args = ['scripts/fleet/game-lock.mjs', 'run', '--', process.execPath, 'scripts/probe-no-freeze-electron.mjs',
     `--route=${route}`, `--seconds=${routeName === 'swarm-pad' ? Math.min(SECONDS, 120) : SECONDS}`,
     ...(routeName === 'swarm-pad' ? ['--pad=noisy'] : ['--forced']), `--out=${out}`,
-    ...(REAL_PROFILE ? ['--real-profile'] : []), ...(LEGACY ? ['--legacy'] : [])];
-  console.log(`[no-freeze] ${route}: ${SECONDS} s dense input + forced stalls${REAL_PROFILE ? ' + real profile' : ''}${LEGACY ? ' (LEGACY: fix off)' : ''}`);
+    ...(REAL_PROFILE ? ['--real-profile'] : [])];
+  console.log(`[no-freeze] ${route}: ${SECONDS} s dense input + forced stalls${REAL_PROFILE ? ' + real profile' : ''}`);
   const run = spawnSync(process.execPath, args, { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', timeout: (SECONDS + 900) * 1000 });
   const text = `${run.stdout || ''}${run.stderr || ''}`;
   for (const line of text.split(/\r?\n/)) if (/no-freeze probe|^\s{2}\S|PROBE FAILED|realm|lane /.test(line)) console.log(`  ${line}`);

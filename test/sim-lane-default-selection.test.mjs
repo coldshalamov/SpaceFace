@@ -6,6 +6,8 @@ import { bindSabEnvelopeChannel } from '../scripts/lib/simSabEnvelope.mjs';
 
 test('ordinary game startup uses the worker simulation authority', () => {
   assert.equal(resolveSimLaneFlags('').lane, 'worker');
+  const flags = resolveSimLaneFlags('?laneLegacy=1');
+  assert.equal('legacy' in flags, false, 'legacy stop-and-wait flag is deleted');
 });
 
 test('an explicit shared-buffer request falls back outside an isolated context', t => {
@@ -193,6 +195,7 @@ test('an injected simulation channel still receives init immediately without a b
   t.after(() => lane.close());
   const init = posts[0];
   assert.equal(init.kind, 'init', 'injected/native adapters keep their immediate init contract');
+  assert.equal('legacyStopAndWait' in init, false, 'init never carries the deleted legacy stop-and-wait flag');
   receive({ kind: 'ready', seq: init.seq, stateTick: 0, spawnInfos: [], domainUpdates: [] });
   await lane.readyPromise;
 });

@@ -12,10 +12,8 @@
 // an operating system, the trigger is held, and powers are pressed.
 //
 //   node scripts/fleet/game-lock.mjs run -- node scripts/probe-no-freeze-electron.mjs \
-//     [--route=swarm|adventure] [--seconds=180] [--forced] [--legacy] [--round=3] [--out=<dir>]
+//     [--route=swarm|adventure] [--seconds=180] [--forced] [--round=3] [--out=<dir>]
 //
-// --legacy turns the 2026-11-21 fix off in the same build (localStorage sf.laneLegacy=1: the old
-// stop-and-wait worker clock, no shared pose table) so before/after can be measured in one minute.
 // Writes <out>/report.json and prints one table row per phase. Exit code 0; the gate judges.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import * as nodeModule from 'node:module';
@@ -37,7 +35,6 @@ if (!Number.isFinite(SECONDS) || SECONDS <= 0 || SECONDS > 900) {
   throw new RangeError('--seconds must be greater than zero and at most 900');
 }
 const FORCED = argv.forced === true || argv.forced === '1';
-const LEGACY = argv.legacy === true || argv.legacy === '1';
 const ROUND = Number(argv.round || 3);
 // Real-device conditions (owner, 2026-11-21: "maybe it has something to do with the physical keyboard"):
 //   --pad=noisy|quiet   navigator.getGamepads reports a connected pad (drifting axes, or perfectly still)
@@ -70,7 +67,7 @@ const WORST = argv.worst === true;
 // --semi=<MB> / --old=<MB>: heap-shape experiment for every isolate (launcher js-flags override).
 const SEMI_MB = argv.semi ? String(argv.semi) : null;
 const OLD_MB = argv.old ? String(argv.old) : null;
-const OUT = resolve(ROOT, String(argv.out || `.devshots/no-freeze/${ROUTE}${LEGACY ? '-legacy' : ''}`));
+const OUT = resolve(ROOT, String(argv.out || `.devshots/no-freeze/${ROUTE}`));
 mkdirSync(OUT, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -101,7 +98,7 @@ function readPlayerProfilePairs() {
   return { dir, pairs };
 }
 
-const report = { route: ROUTE, seconds: SECONDS, forced: FORCED, legacy: LEGACY, pad: PAD, realProfile: REAL_PROFILE, visible: VISIBLE, errors: [], phases: [], rows: [] };
+const report = { route: ROUTE, seconds: SECONDS, forced: FORCED, pad: PAD, realProfile: REAL_PROFILE, visible: VISIBLE, errors: [], phases: [], rows: [] };
 let app = null;
 
 // ---- the hand: CDP input (shared with the smoothness probe) ----
@@ -125,23 +122,22 @@ try {
   page.on('pageerror', (e) => { if (report.errors.length < 30) report.errors.push(String(e.message || e).slice(0, 300)); });
   await page.waitForLoadState('domcontentloaded', { timeout: 180000 });
   await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus, null, { timeout: 240000 });
-  // A/B switch and first-run state live in this isolated profile's storage; reload to apply.
+  // Probe flags and first-run state live in this isolated profile's storage; reload to apply.
   if (REAL_PROFILE) {
     const prof = readPlayerProfilePairs();
     report.realProfileKeys = Object.keys(prof.pairs);
     await page.evaluate((pairs) => { for (const [k, v] of Object.entries(pairs)) localStorage.setItem(k, v); }, prof.pairs);
     console.log('real profile copied (read-only) from', prof.dir, Object.keys(prof.pairs).join(','));
   }
-  await page.evaluate(([legacy, profile, worst]) => {
+  await page.evaluate(([profile, worst]) => {
     try {
       sessionStorage.setItem('sf.cinematicSeen', '1');
-      if (legacy) sessionStorage.setItem('sf.laneLegacy', '1'); else sessionStorage.removeItem('sf.laneLegacy');
       if (worst) sessionStorage.setItem('sf.directiveMarks', '1'); else sessionStorage.removeItem('sf.directiveMarks');
       // The per-system profiler times every system call; it costs step time, so it is opt-in
       // (--profile) and never on in the gate's world-speed measurement.
       if (profile) localStorage.setItem('sf.simProfile', '1'); else localStorage.removeItem('sf.simProfile');
     } catch { /* storage gated */ }
-  }, [LEGACY, PROFILE, WORST]);
+  }, [PROFILE, WORST]);
   {
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus, null, { timeout: 240000 });
@@ -257,7 +253,7 @@ try {
         t: performance.now(), ph: w.phase, mode: s.mode, ts: s.timeScale, docked: !!(s.ui && s.ui.docked),
         sim, replySim: s.simTime, ents: s.entities && s.entities.size,
         unacked: c.unacked ?? null, bp: c.backpressured === true, stale: c.staleAckRecoveries ?? null,
-        workP95: c.perfWindow ? c.perfWindow.workMsP95 : null, dil: c.dilation ?? null,
+        workP95: c.perfWindow ? c.perfWindow.workMsP95 : null,
         held: g ? g.heldReplies : 0,
         wSeq: pt ? pt.workerReplySequence : null, mSeq: pt ? pt.mainReceivedSequence : null, wUnacked: pt ? pt.workerUnacked : null, wRet: pt ? pt.workerRetained : null, tick: pt ? pt.tick : null, wSim: pt ? pt.simTime : null, wWall: pt ? pt.workerWallMs : null,
       });
@@ -916,7 +912,7 @@ try {
   if (report.__cpuProfile) writeFileSync(join(OUT, 'worker.cpuprofile'), JSON.stringify(report.__cpuProfile));
   delete report.__cpuProfile;
   writeFileSync(join(OUT, 'report.json'), JSON.stringify(report, null, 1));
-  console.log(`no-freeze probe: ${ROUTE}${LEGACY ? ' LEGACY (fix off)' : ''}${PAD ? ` pad=${PAD}` : ''}${REAL_PROFILE ? ' real-profile' : ''}${VISIBLE ? ' visible' : ' inactive-window'} realmEnd ${JSON.stringify(report.realmEnd)}, load ${report.loadS}s, hand ${JSON.stringify(report.hand)}, page errors ${report.errors.length}`);
+  console.log(`no-freeze probe: ${ROUTE}${PAD ? ` pad=${PAD}` : ''}${REAL_PROFILE ? ' real-profile' : ''}${VISIBLE ? ' visible' : ' inactive-window'} realmEnd ${JSON.stringify(report.realmEnd)}, load ${report.loadS}s, hand ${JSON.stringify(report.hand)}, page errors ${report.errors.length}`);
   for (const r of report.rows) {
     console.log(`  ${r.phase.padEnd(32)} poseAge ${String(r.poseAgeMaxMs).padStart(5)} ms net ${r.netPoseAgeMs} (player ${r.playerPoseAgeMaxMs}, >100ms frames ${r.poseAgeOver100Frames}, tracked ${r.tracked}, worst ${r.worstId})  dataAge ${r.dataAgeMaxMs}  frameGap ${r.frameGapMaxMs} (>100ms x${r.frameGapsOver100})  world x${r.worldSpeed} (worst 10s ${r.worstWindow10s}; worker clock x${r.workerWorldSpeed}, worst 10s ${r.workerWorstWindow10s})  freezeLog ${r.freezeLog}  silentHold ${r.silentHoldMs}  ghost ${r.ghostMs}  uncoveredStop ${r.uncoveredStopMs}  unacked<=${r.maxUnacked} bp ${r.backpressuredSamples} workP95 ${r.workP95} ents ${r.ents}`);
   }
