@@ -15398,7 +15398,8 @@ export const render = {
       // Same-sector evidence must stay valid across the whole keep-GPU path: a
       // sector:enter landing inside the 4s drain or just before the rehearsal makes
       // the resident set (and the sector this veil belongs to) stale mid-flight.
-      if (this._sessionLiveSectorCookedId === recookSectorId && this._contextLost !== true) {
+      if (this._sessionLiveSectorCookedId === recookSectorId && this._contextLost !== true
+        && legOptions.deferredAfterFirstPicture !== true) {
         // Same-sector F9: GPU programs and opening meshes are already resident.
         // Dumping them and rebuilding made the next flight present compile 37
         // extra programs (~4s stall / TDR, headed skip-cook run65).
@@ -17657,6 +17658,11 @@ export const render = {
           }));
           observePipelineAdmission(deferredTail);
           state.render.swarmFirstPictureTail = deferredTail;
+          // The exact picture barrier has already awaited the complete flight-stock reserve.
+          // That is the resident set a same-sector Again reuses; do not make a fast Run Over
+          // wait for the broader arena tail before the recook may keep those GPU homes.
+          this._sessionLiveSectorCookedId = sectorId;
+          state.render.sessionLiveSectorCookedId = sectorId;
           return { skipped: false, swarmFirstPicture: true, exactFirstPicture: true, ...admitted };
         } catch (error) {
           if (cookStale()) return cookSuperseded;
