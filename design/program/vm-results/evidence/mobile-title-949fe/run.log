@@ -1,0 +1,10 @@
+[game-lock] Windows job commit limit 8191 MiB
+probe: http://127.0.0.1:64086/  844x390  ->  C:\Users\Administrator\repos\SpaceFace\.devshots\mobile-live\t4-mobile-title-949fe
+  debug handle: absent (production bundle): reading the DOM only
+  ok   title verbs sit inside the screen (first three; the column scrolls)  — ["Arcade runsSwa","Open worldAdve","Load","Settings","Help"]
+  ok   title verbs are thumb-sized (>= 44px)
+ FAIL  probe ran to the end  — page.waitForSelector: Timeout 30000ms exceeded. / Call log: / [2m  - waiting for locator('.sf-ng-footer') to be visible[22m
+  failure state: {"stage":"new-game","url":"http://127.0.0.1:64086/?tryAnyway=1","gameMode":"menu","debugMode":null,"topScreen":null,"viewport":[844,390],"mainMenu":{"visible":false,"hidden":false,"ariaHidden":"true","inert":true,"opacity":"1","bounds":{"left":0,"top":0,"width":0,"height":0}},"newGameCount":1,"newGame":[{"visible":false,"hidden":false,"ariaHidden":null,"inert":true,"opacity":"1","bounds":{"left":0,"top":0,"width":0,"height":0},"disabled":false,"actionable":false,"tapTarget":{"tag":"CANVAS","id":"gl-canvas","action":null}}],"hud":{"visible":true,"hidden":false,"ariaHidden":"true","inert":true,"opacity":"1","bounds":{"left":0,"top":0,"width":844,"height":390}},"mobileFlight":"0","touchDeck":{"visible":false,"hidden":true,"ariaHidden":null,"inert":false,"opacity":"1","bounds":{"left":0,"top":0,"width":0,"height":0}},"portraitGate":{"visible":false,"hidden":false,"ariaHidden":null,"inert":false,"opacity":"1","bounds":{"left":0,"top":0,"width":0,"height":0}},"bootOverlay":{"visible":false,"hidden":false,"ariaHidden":null,"inert":false,"opacity":"0","bounds":{"left":0,"top":0,"width":0,"height":0}},"refusal":null,"startup":null}
+
+2/3 checks passed  (C:\Users\Administrator\repos\SpaceFace\.devshots\mobile-live\t4-mobile-title-949fe)
+[game-lock] Windows job peak commit 2611 of 8191 MiB
