@@ -22,6 +22,9 @@
 import { presentationTableDrawWu } from './worldFrame.js';
 import { worthReadFor } from './pickupWorthRead.js';
 
+/** Largest pitch/roll of a Swarm drop cartridge; its lens stays toward the camera. */
+export const SWARM_DROP_WOBBLE_RAD = 0.3;
+
 function hashId(id) {
   const s = String(id || '');
   let h = 0x811c9dc5;
@@ -339,9 +342,14 @@ export function createPickupMotionTracker() {
 
     // Applied pose. The accumulators keep running underneath, so if the pull is broken the drop
     // picks its own tumble back up instead of staying frozen in the intake attitude.
-    targetObj.rotation.x = rec.rotX * (1 - alignment);
+    // A Swarm drop carries its lit lens on the top face, so it wobbles instead of tumbling end over
+    // end: the top-down camera always finds the core (and reduced motion freezes it lens-up).
+    const lensUp = mesh.userData?.pickupVisual === 'swarm_drop';
+    const pitch = lensUp ? Math.sin(rec.rotX) * SWARM_DROP_WOBBLE_RAD : rec.rotX;
+    const roll = lensUp ? Math.sin(rec.rotZ) * SWARM_DROP_WOBBLE_RAD : rec.rotZ;
+    targetObj.rotation.x = pitch * (1 - alignment);
     targetObj.rotation.y = alignment > 0 ? blendAngle(rec.rotY, approachYaw, alignment) : rec.rotY;
-    targetObj.rotation.z = rec.rotZ * (1 - alignment);
+    targetObj.rotation.z = roll * (1 - alignment);
 
     targetObj.position.x = vortexOffsetX;
     targetObj.position.y = bob;
