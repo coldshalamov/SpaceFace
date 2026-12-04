@@ -1188,7 +1188,8 @@ try {
   // lane; on the worker lane dormant rows ride the aux read model instead.
   routeIdentity.laneGuess = SIM_LANE
     || (routeIdentity.fieldRocks > 0 || routeIdentity.fieldResidentMirrors === 0 ? 'main?' : 'worker?');
-  console.log(`route=adventure seed=${SEED} simLane=${SIM_LANE} ${JSON.stringify(routeIdentity)}`);
+  const runSeed = routeIdentity.seed ?? (ORDINARY_TITLE ? null : SEED);
+  console.log(`route=adventure seed=${runSeed} simLane=${SIM_LANE} ${JSON.stringify(routeIdentity)}`);
 
   const install = await page.evaluate(installAsteroidAppearProbe);
   console.log(`  probe install: ${JSON.stringify(install)}`);
@@ -1840,7 +1841,7 @@ try {
     at: new Date().toISOString(),
     head,
     headless: HEADLESS,
-    route: 'adventure', launch: ORDINARY_TITLE ? 'ordinary title New Game -> Launch' : 'developer game:new event', openingRam: OPENING_RAM, seed: SEED, simLane: SIM_LANE, routeIdentity,
+    route: 'adventure', launch: ORDINARY_TITLE ? 'ordinary title New Game -> Launch' : 'developer game:new event', openingRam: OPENING_RAM, seed: runSeed, simLane: SIM_LANE, routeIdentity,
     staging,
     groundTruth: { ok: groundTruthOk, validation },
     contactDraw: probeOut ? {

@@ -13,7 +13,7 @@ Raw evidence kept on VM disk:
 
 The remaining long rescue-rock loss was **not reproduced** on either route with accepted world-color submissions as ground truth.
 
-| route | launch | rescue-rock accepted frames | same-life loss | blink/miss transition |
+| route | launch | rescue-rock on-time episodes | same-life loss | blink/miss transition |
 |---|---|---:|---|---|
 | bounded moving-camera witness | developer `game:new` event | 27/27 on time, 0 undrawn | none | none for rescue rock |
 | verification | ordinary title New Game -> Launch | 43/43 on time, 0 undrawn | none | none |
@@ -44,4 +44,4 @@ The developer-launch route observed four dormant-to-live promotions (`63` common
 
 ## Probe scope
 
-The only code change is probe-only: `scripts/probe-asteroid-appear.mjs` now accepts explicit viewport dimensions and can enter through the ordinary title New Game -> Launch route. Default behavior remains the prior developer event launch.
+The only code change is probe-only: `scripts/probe-asteroid-appear.mjs` now accepts explicit viewport dimensions and can enter through the ordinary title New Game -> Launch route. Default behavior remains the prior developer event launch. The ordinary arm uses the public UI through Launch, then stages the monitored Ceres encounter through probe world calls and relocation. The flight evidence covers that staged segment.
