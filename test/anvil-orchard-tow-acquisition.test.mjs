@@ -115,8 +115,10 @@ test('raw latch, steering and payout reach maximum capital tow from the authored
       isPlayer: true,
       fittings,
       pos: { x: podSocket.x + escapeDir.x * 120, z: podSocket.z + escapeDir.z * 120 },
-      // The test flies a normal forward-thrust escape, so the capital torch points along it.
-      rot: Math.atan2(escapeDir.z, escapeDir.x),
+      // POLISH-LATCH-1 (97c8e42bac5): the Line latches what the pilot means, and a target behind
+      // the nose is never chosen. The pilot starts facing the pod, latches, then swings the nose
+      // onto the escape lane before opening the throttle.
+      rot: Math.atan2(-escapeDir.z, -escapeDir.x),
     }));
     state.playerId = tug.id;
     const propulsionProfile = resolvePropulsionProfile(tug, state);
@@ -156,6 +158,8 @@ test('raw latch, steering and payout reach maximum capital tow from the authored
     assert.ok(pod && native.records.has(pod.id));
 
 
+    // G18-02 (b931aac851f): siteBeam ships unbound; this pilot rebinds it to B and the winch to ], as a player may.
+    state.settings.controls.bindings = { ...state.settings.controls.bindings, siteBeam: ['KeyB'], reelOut: ['BracketRight'] };
     const keys = sim.registry.get('input');
     for(let i=0;i<state.entityList.length && state.player.targetId!==frame.id;i++) cycleTarget(state,1,sim.bus);
     assert.equal(state.player.targetId,frame.id);
@@ -167,6 +171,7 @@ test('raw latch, steering and payout reach maximum capital tow from the authored
     assert.equal(state.sites.anvilOrchard.sockets[SOCKET].status,'drifting',JSON.stringify({slot:state.sites.anvilOrchard.sockets[SOCKET],act:pod.activity,frame:frame.activity,ready:physicsFacade.readOrchardPodReady(pod,state)}));
     applyFlightKeyEvent(keys,{code:'KeyB',pressed:false});
     assert.ok(physicsFacade.readOrchardPodReady(pod,state));
+    for (let i = 0; i < 6; i++) sim.step(); // let the lane copy see the released pod before the pilot latches
 
     const press = (code, pressed) => applyFlightKeyEvent(keys,{code,pressed});
     const denials=[]; sim.bus.on('tether:latchDenied', event=>denials.push(event));
@@ -181,8 +186,8 @@ test('raw latch, steering and payout reach maximum capital tow from the authored
       const center=state.planet.center;
       const podRadius=Math.hypot(pod.pos.x-center.x,pod.pos.z-center.z);
 
-      press('KeyW',true);
       const error=Math.atan2(Math.sin(Math.atan2(escapeDir.z,escapeDir.x)-tug.rot),Math.cos(Math.atan2(escapeDir.z,escapeDir.x)-tug.rot));
+      press('KeyW',Math.abs(error) < 0.5);
       const turn=error-tug.angVel*0.4;
       press('ArrowLeft',turn < -0.035); press('ArrowRight',turn > 0.035);
       press('BracketRight',podRadius>PLANET_SITE.bands.sling);

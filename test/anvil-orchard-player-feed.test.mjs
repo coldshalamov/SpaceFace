@@ -34,6 +34,8 @@ async function harness() {
   state.player.targetId=frame.id;
   state.ui.componentSelection={targetId:frame.id,stableKey:describeEntity(state,frame).stableKey,componentId:'orchard_socket_1'};
   const mining=Object.create(miningDefinition);mining.init({state,bus:h.sim.bus,helpers:h.sim.helpers,registry});
+  // G18-02 (b931aac851f): siteBeam ships unbound; this pilot rebinds it to B, as a player may.
+  state.settings.controls.bindings={...state.settings.controls.bindings,siteBeam:['KeyB']};
   const input=inputHarness();input._keys.KeyB=true;
   return {...h,state,player,frame,cargo,planet,mining,input};
 }
