@@ -1123,7 +1123,9 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
         const after = { frame: owner.renderer.info.render.frame, tick: state.tick, at: performance.now() };
         const report = timers.getReport();
         timers.setEnabled(wasEnabled);
-        return { ok: report.captureValid === true, reason: report.captureValid === true ? null : 'GPU timer capture incomplete or rejected',
+        const usable = report.queryCounts.completed > 0 && report.queryCounts.rejected === 0;
+        return { ok: usable, reason: usable ? null : 'GPU timer capture incomplete or rejected',
+          captureValid: report.captureValid, shutdownDroppedQueries: report.queryCounts.dropped,
           active: state.mode === 'flight' && state.run?.phase === 'active',
           frames: after.frame - before.frame, ticks: after.tick - before.tick, wallMs: after.at - before.at,
           passes: report.passes, queryCounts: report.queryCounts, captureValid: report.captureValid,
