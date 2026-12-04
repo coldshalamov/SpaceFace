@@ -267,7 +267,7 @@ test('a valid snapshot under different fixed-step or integration settings falls 
 
 test('a retired pooled body serializes disabled, adopts clean and never rejoins the pool', async () => {
   const ship = actor(1), projectile = actor(2, 500);
-  projectile.type = 'projectile'; projectile.data = {}; projectile.physicsBody.material = 'projectile';
+  projectile.type = 'pickup'; projectile.data = {}; projectile.physicsBody.material = 'projectile';
   const source = await ownerFor([ship, projectile]), target = await ownerFor([]);
   try {
     projectile.alive = false; source.syncFromEntities([ship]);

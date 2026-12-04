@@ -1,6 +1,6 @@
 // One owner for source admission, fixed direct lights, local indirect fields, atmosphere and
 // constrained exposure. Game entities and their data are read-only inputs to this adapter.
-import { Color, Vector2, Vector3 } from 'three';
+import { Color, SpotLight, Vector2, Vector3 } from 'three';
 import { NocturneRegistry } from './registry.js';
 import { DynamicLightPool } from '../dynamicLightPool.js';
 import { NocturneContent } from './content.js';
@@ -32,18 +32,30 @@ export class NocturneRuntime {
     this.registry = new NocturneRegistry({ capacity: 512 });
     this.quality = resolveNocturneQuality(state?.settings?.video, gpu);
     const budget = NOCTURNE_QUALITY[this.quality];
-    // The pool owns the only local GPU lights: a constant DYNAMIC_LIGHT_POOL_SIZE points, no spots.
+    // The pool owns the transient local lights: a constant DYNAMIC_LIGHT_POOL_SIZE points.
     this.lightPool = new DynamicLightPool(scene, { registry: this.registry, renderer,
       shadowResolution: budget.shadowResolution, shadowUpdateHz: budget.shadowHz });
     this.pointLights = this.lightPool.lights;
     this.director = this.lightPool.director;
-    // No GPU spot exists, so there is no shadow-capable local light; the key owns shadows.
-    this.shadowLight = null;
-    this.shadowConfigured = false;
+    this.headlights = new NocturneHeadlightSources(this.registry);
+    // The player's bow lamp is the one constant cone. It is mounted before warm-up, never hidden,
+    // and switched by intensity alone; NPC lamps and flashes remain logical requests to the point pool.
+    const lampLook = this.headlights.look;
+    this.playerHeadlight = new SpotLight(lampLook.colorHex, 0, lampLook.range, lampLook.angle, lampLook.penumbra, lampLook.decay);
+    this.playerHeadlight.name = 'SF_PlayerHeadlight';
+    this.playerHeadlight.visible = true;
+    this.playerHeadlight.castShadow = true;
+    this.playerHeadlight.shadow.mapSize.setScalar(budget.shadowResolution);
+    this.playerHeadlight.shadow.autoUpdate = false;
+    this.playerHeadlight.shadow.needsUpdate = false;
+    this.playerHeadlight.shadow.intensity = 0;
+    scene.add(this.playerHeadlight, this.playerHeadlight.target);
+    this.shadowLight = this.playerHeadlight;
+    this.shadowConfigured = true;
+    this._headlightLevel = 0;
     // Pin the structural shadow sampler before any material warm-up. Settings disable work and
     // contribution, not the shader's shadow/light census.
     if (renderer?.shadowMap && this.shadowConfigured) renderer.shadowMap.enabled = true;
-    this.headlights = new NocturneHeadlightSources(this.registry);
     this.content = new NocturneContent(this.registry);
     this.atmosphere = null;
     this.bloom = null;
@@ -52,7 +64,7 @@ export class NocturneRuntime {
     this.exposureBase = 1;
     this._exposureOptions = { exposure: 1 };
     this._options = { meshes: null, camera: null, playerLamp: true, reducedFlash: false };
-    this._lightInputs = [...this.pointLights];
+    this._lightInputs = [this.playerHeadlight, ...this.pointLights];
     this._subscriptions = [];
     this._proxies = new Map();
     this._lastOrigin = { x: NaN, z: NaN };
@@ -170,6 +182,7 @@ export class NocturneRuntime {
     direct.enabled = enabled; direct.shadowEnabled = this.shadowsEnabled;
     direct.casterEpoch = this.content.casterEpoch;
     this.director.update(step, camera, direct);
+    this._updatePlayerHeadlight(step, enabled);
     this.atmosphere?.setEnabled(!keyOwnsShadows && enabled && video.nocturneAtmosphere !== false && video.postFx !== false);
     // Authored adaptation, not histogram metering: darkness never asks the camera to brighten it.
     const range = this.content.exposureRange;
@@ -183,6 +196,29 @@ export class NocturneRuntime {
     const diag = this._diagnostics;
     diag.enabled = enabled; diag.quality = this.quality; diag.composition = this.content.compositionId;
     diag.exposure = this.exposure;
+  }
+
+  /** Pose the constant player cone from the logical headlight row after registry gain has ticked. */
+  _updatePlayerHeadlight(step, enabled = true) {
+    const light = this.playerHeadlight;
+    if (!light) return;
+    const playerId = this.state?.playerId;
+    const row = this.headlights.rows.find((entry) => entry.entity && entry.entity.id === playerId);
+    const source = row?.source || null;
+    const lit = !!(enabled && source?.enabled && source.gain > 0);
+    const fade = this.headlights.look.fadeSeconds > 0 ? step / this.headlights.look.fadeSeconds : 1;
+    this._headlightLevel = lit ? Math.min(1, this._headlightLevel + fade) : Math.max(0, this._headlightLevel - fade);
+    if (source && (lit || this._headlightLevel > 0)) {
+      light.position.copy(source.position);
+      light.target.position.copy(source.target);
+      light.target.updateMatrixWorld();
+      light.color.copy(source.color);
+    }
+    const eased = this._headlightLevel * this._headlightLevel * (3 - 2 * this._headlightLevel);
+    light.intensity = lit || this._headlightLevel > 0
+      ? Math.max(0, source?.intensity || 0) * Math.max(0, source?.gain || 0) * eased : 0;
+    light.shadow.intensity = this.shadowsEnabled === true ? 1 : 0;
+    if (this.shadowsEnabled === true && light.intensity > 0) light.shadow.needsUpdate = true;
   }
 
   /** A faint warm volume ahead of the bow so the player lamp reads as light in space, not only a patch. */
@@ -234,6 +270,12 @@ export class NocturneRuntime {
     this.atmosphere?.dispose({ disposeGpu });
     this.atmosphere = null;
     this.content.dispose({ disposeGpu }); this.headlights.dispose();
+    if (this.playerHeadlight) {
+      this.playerHeadlight.removeFromParent();
+      this.playerHeadlight.target.removeFromParent();
+      if (disposeGpu) this.playerHeadlight.dispose?.();
+      this.playerHeadlight = null;
+    }
     this.lightPool.dispose({ disposeGpu });
     this.registry.clear(); this._proxies.clear();
     unbindNocturneScene(this.scene, this);

@@ -1455,7 +1455,7 @@ export class SpaceBackground {
     scene.add(this.group);
 
     // DUST P3a — the resident hero planet's bounce is a CPU record (colour, intensity, level), not a
-    // light: the scene's light census is the key, one hemisphere and the dynamic pool's 4 points
+    // light: the scene's light census is the key, rim, one hemisphere, the dynamic pool's 2 points and two player cones
     // (src/render/dynamicLightPool.js). Consumers read `planetLight` to tint the world's fill.
     this.planetLight = {
       name: 'SF_PlanetLight', color: new THREE.Color(0xffffff), position: new THREE.Vector3(),

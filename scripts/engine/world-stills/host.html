@@ -29,7 +29,7 @@
 <canvas id="gl-canvas"></canvas>
 <script>
   // The checkout is shared: debug lines other agents leave in simulation files read process.env. A browser has no process.
-  if (typeof process === 'undefined') { const hr = () => [0, 0]; hr.bigint = () => 0n; window.process = { env: {}, stderr: { write() {} }, hrtime: hr, memoryUsage: () => ({}) }; }
+  if (typeof process === 'undefined') { const hr = () => [0, 0]; hr.bigint = () => 0n; window.process = { env: Object.assign({}, window.__wsFlags || {}), stderr: { write() {} }, hrtime: hr, memoryUsage: () => ({}) }; }
   // Stepped clock: after the replay reaches its tick the page's time only moves when a frame is pumped, and
   // Math.random is a fixed generator, so animated materials and cosmetic particles repeat run to run.
   (() => {

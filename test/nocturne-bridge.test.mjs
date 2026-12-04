@@ -39,9 +39,9 @@ function census(scene) {
   return counts;
 }
 
-test('real VFX, weapon and engine adapters share the dynamic pool four GPU points and mount no spot', () => {
+test('real VFX, weapon and engine adapters share the dynamic pool two GPU points plus the constant player cone', () => {
   const h = harness();
-  const expected = { points: 4, spots: 0, shadowSpots: 0 };
+  const expected = { points: 2, spots: 1, shadowSpots: 1 };
   assert.deepEqual(census(h.scene), expected);
   const weapons = new WeaponLightPool(h.scene);
   const overhead = createFlightOverheadPresentation(h.scene);
@@ -80,7 +80,7 @@ test('Nocturne shadow admission starts from settings and follows later toggle ch
   const state = { settings: { video: { nocturne: true, nocturneShadows: false } } };
   const headlights = new HeadlightPool(scene);
   const runtime = new NocturneRuntime({ scene, renderer, state, headlights });
-  assert.equal(runtime.shadowConfigured, false, 'no local spot exists; the sector key owns shadows');
+  assert.equal(runtime.shadowConfigured, true, 'the constant player cone is shadow-capable');
   assert.equal(runtime.shadowsEnabled, false, 'default-off settings do not request a depth pass');
   assert.equal(runtime._directorOptions.shadowEnabled, false);
 
@@ -114,7 +114,7 @@ test('material contact stays secondary while a gyre payload uses the normalized 
   assert.equal(major.admissionPriority, 0.9);
   assert.equal(major.obj._nocturneSource.priority, 3);
   assert.equal(major.obj._nocturneSource.importance, 1.9);
-  assert.deepEqual(census(h.scene), { points: 4, spots: 0, shadowSpots: 0 });
+  assert.deepEqual(census(h.scene), { points: 2, spots: 1, shadowSpots: 1 });
   unregisterMaterialOwner(materialOwner); materialRoot.removeFromParent();
   h.system.destroy(); h.runtime.dispose(); h.headlights.dispose();
 });
@@ -170,7 +170,7 @@ test('manual lighting controls apply to an immediate flush and respect the saved
   h.runtime.setEnabled(false); h.runtime.setEnabled(true); h.runtime.flush(h.camera);
   assert.ok(h.runtime.pointLights.every(light => light.intensity === 0));
   assert.equal(effect.intensity, 8000, 'logical emitter remains authored while contribution is disabled');
-  assert.deepEqual(census(h.scene), { points: 4, spots: 0, shadowSpots: 0 });
+  assert.deepEqual(census(h.scene), { points: 2, spots: 1, shadowSpots: 1 });
   h.system.destroy(); h.runtime.dispose(); h.headlights.dispose();
 });
 
@@ -185,7 +185,7 @@ test('actual save, game and sector boundaries clear transient light without remo
     h.bus.emit(event, {});
     assert.equal(effect.intensity, 0, event);
     assert.ok(h.runtime.pointLights.every(light => light.intensity === 0));
-    assert.deepEqual(census(h.scene), { points: 4, spots: 0, shadowSpots: 0 });
+    assert.deepEqual(census(h.scene), { points: 2, spots: 1, shadowSpots: 1 });
   }
   h.system.destroy(); h.runtime.dispose(); h.headlights.dispose();
 });
@@ -213,7 +213,7 @@ test('exiting to menu retires VFX CPU envelopes before the next light update', (
   h.runtime.flush(h.camera);
   assert.equal(slot.obj.intensity, 0, 'the next menu update cannot resurrect the old flash');
   assert.ok(h.runtime.pointLights.every(light => light.intensity === 0));
-  assert.deepEqual(census(h.scene), { points: 4, spots: 0, shadowSpots: 0 });
+  assert.deepEqual(census(h.scene), { points: 2, spots: 1, shadowSpots: 1 });
   h.system.destroy(); h.runtime.dispose(); h.headlights.dispose();
 });
 
@@ -235,8 +235,8 @@ test('retained runtime handles release old world references and dispose only onc
     for (const light of h.runtime.pointLights) light.dispose = () => pointDisposals++;
     h.runtime.dispose({ disposeGpu });
     h.runtime.dispose({ disposeGpu: true });
-    assert.equal(pointDisposals, disposeGpu ? 4 : 0, 'a later dispose cannot enter a retired GPU generation');
-    assert.equal(mapDisposals, 0, 'no local shadow map exists');
+    assert.equal(pointDisposals, disposeGpu ? 2 : 0, 'a later dispose cannot enter a retired GPU generation');
+    assert.equal(mapDisposals, 0, 'the local cone allocates no shadow map before its first enabled depth pass');
     for (const key of ['scene', 'state', 'renderer', 'gpu', 'bloom', 'graph', 'shadowLight', 'atmosphere']) {
       assert.equal(h.runtime[key], null, `retired ${key} reference`);
     }

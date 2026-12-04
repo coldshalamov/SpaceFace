@@ -628,6 +628,7 @@ export class Sg02DynamicBodyOwner {
     let count = 0;
     for (const entity of entities) {
       if (!entity || entity.alive === false || entity.physicsBody === false) continue;
+      if (entity.type === 'projectile') continue; // flown by physics._integrateProjectiles, never a Rapier body
       if (this._playerNativeRebuildBackedOff(entity)) {
         live.add(entity.id);
         count++;
@@ -1109,6 +1110,7 @@ export class Sg02DynamicBodyOwner {
     let minted = 0;
     for (const entity of entities) {
       if (!entity || entity.alive === false || entity.physicsBody === false) continue;
+      if (entity.type === 'projectile') continue; // flown by physics._integrateProjectiles, never a Rapier body
       if (this._playerNativeRebuildBackedOff(entity)) {
         live.add(entity.id);
         count++;
@@ -1520,7 +1522,7 @@ export class Sg02DynamicBodyOwner {
     for (const entity of dynamicEntities) {
       if (!entity || entity.alive === false) continue;
       const body = entity.physicsBody;
-      if (body === false) continue;
+      if (body === false || entity.type === 'projectile') continue; // projectiles fly outside Rapier
       const id = entity.id;
       // `orderedEntities` preserves canonical cross-layer body creation order when a static
       // version changes. An existing dynamic encountered there has already consumed this tick's
@@ -4375,25 +4377,7 @@ export class Sg02DynamicBodyOwner {
   _syncRecordMotion(rec, entity, id, preserveRebound, type) {
     if (preserveRebound) this._reboundEntityIds.delete(id);
     else this._maybeResyncBodyPose(rec, entity);
-    if (type === undefined || type === 'projectile') this._syncGuidedVelocity(rec, entity);
     this._applyCcdGate(rec, entity, type);
-  }
-
-  // A homing round is steered in the sim (weapons._steerHoming rewrites entity.vel every tick).
-  // Under rapier-dynamic the body owns position, so that steer has to reach the body. Before
-  // this, the body kept its launch velocity, and turnRate, seeker cone and fuel did nothing.
-  _syncGuidedVelocity(rec, entity) {
-    if (!rec || !rec.body || !rec.spec || !rec.spec.dynamic || entity.type !== 'projectile') return;
-    const d = entity.data;
-    if (!d || d.kind !== 'missile' || !entity.vel) return;
-    const vx = finite(entity.vel.x);
-    const vz = finite(entity.vel.z);
-    const lv = rec.body.linvel();
-    if ((lv.x - vx) * (lv.x - vx) + (lv.z - vz) * (lv.z - vz) <= 1e-6) return;
-    _vecWriteScratch.x = vx;
-    _vecWriteScratch.y = 0;
-    _vecWriteScratch.z = vz;
-    rec.body.setLinvel(_vecWriteScratch, true);
   }
 
   // Rank-1 CCD gate: reevaluate CCD on every sync from live speed/boost state, body-level only.
@@ -4403,9 +4387,7 @@ export class Sg02DynamicBodyOwner {
     if (entity && entity.physicsSleeping === true) return;
     const type = knownType === undefined ? entity.type : knownType;
     let desired = rec.ccdEnabled;
-    if (type === 'projectile') {
-      desired = true;
-    } else if (type === 'ship' || type === 'drone' || type === 'payload') {
+    if (type === 'ship' || type === 'drone' || type === 'payload') {
       if (entity.flags && entity.flags.boosting) {
         desired = true;
       } else {

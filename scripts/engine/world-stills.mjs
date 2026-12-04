@@ -5,6 +5,8 @@
 //   node scripts/engine/world-stills.mjs record [--only=id,id]
 //   node scripts/engine/world-stills.mjs check  [--only=id,id] [--threshold=N]
 //   node scripts/engine/world-stills.mjs show   <id>          (one still to .devshots/world-stills/<id>.png)
+//   node scripts/engine/world-stills.mjs show <id|all> --compare=<flagsA>,<flagsB>   (same tick under two settings: A | B | difference)
+//        e.g. --compare=SF_RENDER_PATH=legacy,SF_RENDER_PATH=instance   (join several with +; bare NAME means NAME=1)
 //   node scripts/engine/world-stills.mjs scan   <replay> --step=100   (facts per tick, no render)
 //
 // USAGE NOTES. Loads only the real renderer (scripts/engine/world-stills/host.html) over a replayed simulation state; no
@@ -44,7 +46,7 @@ const SOFTWARE_ARGS = ['--use-angle=swiftshader', '--use-gl=angle', '--enable-un
 const GPU_ARGS = ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--force-color-profile=srgb', '--disable-lcd-text'];
 const CHROMIUM_ARGS = process.env.WS_SOFTWARE ? SOFTWARE_ARGS : GPU_ARGS;
 
-async function shootGroup(server, pw, replay, stills, log) {
+async function shootGroup(server, pw, replay, stills, log, flags = {}) {
   const manifest = JSON.parse(readFileSync(MANIFEST, 'utf8'));
   const spec = manifest.replays.find((r) => r.id === replay);
   const browser = await pw.chromium.launch({ headless: true, args: CHROMIUM_ARGS });
@@ -55,7 +57,9 @@ async function shootGroup(server, pw, replay, stills, log) {
     page.on('pageerror', (e) => log(`  [${replay}] pageerror ${String(e).slice(0, 400)}`));
     if (process.env.WS_VERBOSE) await page.addInitScript(() => { window.__verbose = true; });
     if (process.env.WS_NORENDER) await page.addInitScript(() => { window.__noRender = true; });
-    await page.goto(server.baseUrl + 'scripts/engine/world-stills/host.html');
+    await page.addInitScript((f) => { window.__wsFlags = f; }, flags);
+    const query = Object.entries(flags).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
+    await page.goto(server.baseUrl + 'scripts/engine/world-stills/host.html' + (query ? `?${query}` : ''));
     await page.waitForFunction(() => window.__WS__ && (window.__WS__.ready || window.__WS__.error), null, { timeout: 120000 });
     const err = await page.evaluate(() => window.__WS__.error);
     if (err) throw new Error(`host failed: ${err}`);
@@ -128,7 +132,7 @@ function diffPngs(expectedBuf, actualBuf) {
 
 const drawText = (d) => `${d.calls} calls ${d.triangles} tris ${d.programs} programs ${d.lights} lights`;
 
-async function runAll(wanted) {
+async function runAll(wanted, flags = {}) {
   const server = await startBenchServer();
   const pw = await loadPlaywright();
   const groups = new Map();
@@ -139,7 +143,7 @@ async function runAll(wanted) {
     // The checkout is shared and source files change under the server; one retry rides out a half-written file.
     for (let attempt = 1; ; attempt++) {
       try {
-        const got = await shootGroup(server, pw, stills[0].replay, stills, console.log);
+        const got = await shootGroup(server, pw, stills[0].replay, stills, console.log, flags);
         // A scene that never finished loading inside the cap (machine busy) is not a picture to judge; try once more.
         if (attempt < 2 && got.some((g) => g.settle && g.settle.settled === false)) { console.log(`  retry ${stills[0].id}: scene still loading at the cap`); continue; }
         results.push(...got); break;
@@ -155,10 +159,57 @@ async function runAll(wanted) {
   return results.sort((x, y) => STILLS.indexOf(x.still) - STILLS.indexOf(y.still));
 }
 
+/** A flag setting is `NAME=value` joined by `+` (a bare NAME means NAME=1). It reaches the page three ways: the query
+ *  string (code that reads location.search), window.process.env (code written as process.env.NAME), and window.__wsFlags. */
+function parseFlags(spec) {
+  const flags = {};
+  for (const part of String(spec).split('+')) { if (!part) continue; const [k, ...v] = part.split('='); flags[k] = v.length ? v.join('=') : '1'; }
+  return flags;
+}
+
+function comparePngs(aBuf, bBuf, label) {
+  const a = PNG.sync.read(aBuf), b = PNG.sync.read(bBuf);
+  const w = a.width, h = a.height;
+  const out = new PNG({ width: w * 3, height: h });
+  let changed = 0, max = 0, sum = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4; let d = 0;
+    for (let c = 0; c < 3; c++) d = Math.max(d, Math.abs(a.data[i + c] - b.data[i + c]));
+    if (d > max) max = d; sum += d; if (d > PIXEL_DELTA) changed++;
+    for (let c = 0; c < 4; c++) { out.data[(y * w * 3 + x) * 4 + c] = a.data[i + c]; out.data[(y * w * 3 + w + x) * 4 + c] = b.data[i + c]; }
+    // difference panel: brightness is the size of the change, hot pixels are past the threshold
+    const m = Math.min(255, d * 4), o = (y * w * 3 + 2 * w + x) * 4;
+    out.data[o] = d > PIXEL_DELTA ? 255 : m; out.data[o + 1] = d > PIXEL_DELTA ? m * 0.4 : m; out.data[o + 2] = d > PIXEL_DELTA ? m * 0.4 : m; out.data[o + 3] = 255;
+  }
+  const n = w * h;
+  return { pct: 100 * changed / n, mean: sum / n, max, png: PNG.sync.write(out), label };
+}
+
+async function compare(specA, specB, wanted) {
+  const A = parseFlags(specA), B = parseFlags(specB);
+  const dir = join(WORK, 'compare'); mkdirSync(dir, { recursive: true });
+  const t0 = Date.now();
+  const ra = await runAll(wanted, A), rb = await runAll(wanted, B);
+  let bad = 0;
+  for (const x of ra) {
+    const y = rb.find((r) => r.still.id === x.still.id), id = x.still.id;
+    if (x.error || !y || y.error) { bad++; console.log(`ERROR ${id}  ${x.error || (y && y.error) || 'missing'}`); continue; }
+    const c = comparePngs(x.png, y.png);
+    const file = join(dir, `${id}__${specA}-vs-${specB}.png`.replace(/[^\w.+=-]/g, '_'));
+    writeFileSync(file, c.png);
+    const same = x.pop.digest === y.pop.digest;
+    const dl = ['calls', 'triangles', 'programs'].map((k) => `${k} ${x.draw[k]}->${y.draw[k]}`).join(', ');
+    console.log(`${id}  score ${c.pct.toFixed(3)}% px changed, mean delta ${c.mean.toFixed(3)}, max ${c.max}  [${dl}]${same ? '' : '  SIM DIFFERS between settings'}  ${file}`);
+  }
+  console.log(`COMPARE ${specA} vs ${specB}: ${ra.length} stills, ${bad} errors, ${((Date.now() - t0) / 1000).toFixed(0)}s wall. Panels are A | B | difference.`);
+  process.exitCode = bad ? 1 : 0;
+}
+
 async function main() {
   mkdirSync(WORK, { recursive: true }); mkdirSync(STILL_DIR, { recursive: true });
-  const ids = typeof argv.only === 'string' ? new Set(argv.only.split(',')) : (command === 'show' ? new Set([rest[0]]) : null);
+  const ids = typeof argv.only === 'string' ? new Set(argv.only.split(',')) : (command === 'show' && rest[0] && rest[0] !== 'all' && !rest[0].startsWith('--') ? new Set([rest[0]]) : null);
   const wanted = STILLS.filter((st) => !ids || ids.has(st.id));
+  if (typeof argv.compare === 'string') { const [a, b] = argv.compare.split(','); if (!a || !b) { console.log('usage: --compare=<flagsA>,<flagsB>'); process.exitCode = 2; return; } await compare(a, b, wanted); return; }
   const t0 = Date.now();
   const results = await runAll(wanted);
   if (command === 'show') {
@@ -198,5 +249,5 @@ async function main() {
 }
 if (command === 'check' && process.exitCode) { /* set above */ }
 if (command === 'scan') { await scan(rest[0], Number(argv.step) || 100); process.exit(0); }
-if (['record', 'check', 'show'].includes(command)) { await main(); process.exit(process.exitCode || 0); }
+if (['record', 'check', 'show', 'compare'].includes(command)) { await main(); process.exit(process.exitCode || 0); }
 console.log('usage: world-stills.mjs record|check|show');
