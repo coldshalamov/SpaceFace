@@ -161,6 +161,7 @@
     "build:store-assets": "node scripts/build-store-assets.mjs",
     "check:store-assets": "node scripts/build-store-assets.mjs --check",
     "bake:foundry-ibl": "node scripts/bake-foundry-ibl.mjs",
+    "bake:foundry-light": "node scripts/bake-foundry-light.mjs",
     "check:foundry-ibl": "node scripts/bake-foundry-ibl.mjs --check && node --test test/foundry-environment.test.mjs",
     "dist:steam": "node scripts/dist-steam.mjs",
     "check:build-identity": "node scripts/check-build-identity.mjs",
