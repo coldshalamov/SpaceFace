@@ -172,14 +172,8 @@ worse. So before replacing a shipped system of this kind:
 
 ## 6. The order of work
 
-`PRIORITIES.md` sets the order and wins over any "Track B, third" label in a plan's header. In one line: **two
-tracks at once, and nothing below the line until both pass.**
-
-- **Track A, work a number judges:** the frame, the tick, the wait (CX-001, CX-003, CX-004, CX-002).
-- **Track B, work an eye judges:** the first route in the order a player meets it. The small exact fixes come
-  first (the title, the setup screen, the HUD, Run over), then the Foundry, shadows, impact, the Line, the Iron Maw,
-  the camera's proofs, and the scoring of rounds 1 to 5.
-- **Below the line:** Adventure, the long game, phones, the web release, side modes. They are good plans. They wait.
+`PRIORITIES.md` is the one order (rewritten 2026-12-04). The Track A / Track B split and "nothing below the line
+until both pass" are withdrawn.
 
 ## 7. How to work from a Director's-cut plan
 
@@ -187,12 +181,12 @@ tracks at once, and nothing below the line until both pass.**
    not build a second system. **Shipped code is canon unless the plan names a real weakness in it.** If a plan and the
    code disagree and the plan does not say what is wrong with the shipped thing, the code stands and the plan is
    corrected (`LEAD-ANSWERS.md`). A `Director's review` that names a fault and gives a value is the exception: it wins.
-2. **Measure with a command that exists, or build the measure first.** Every target names its command. Where none
-   exists the plan's step 1 is "build the measure". A target with no measure is not done.
+2. **Measure with a command that exists.** Engine targets name a headless command. Do not build a new probe or
+   scoreboard to judge feel: feel is the lead's design call, judged by one play (AGENTS.md "Iterate fast; never spin").
 3. **Look at the frame.** Every visible change ends with you opening the PNG and writing one sentence per frame about
    what you see. A passing test is not a look.
-4. **No new captures on a noisy machine are trusted alone.** Take three, report the median, and keep the game lock
-   (`node scripts/fleet/game-lock.mjs run -- <command>`).
+4. **Measure once before and once after.** No three-run medians, no strips. A difference inside run-to-run noise is
+   not a win; change something bigger instead of re-running.
 5. **Stop tuning the old frame.** Small trials on the present draw path have mostly been measured adverse and
    reverted (see `.devshots/converge/DAILY.md`). CX-001 says what replaces it. Do not spend another day on
    micro-trials.
