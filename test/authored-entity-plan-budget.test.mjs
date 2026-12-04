@@ -1065,7 +1065,7 @@ for (const scenario of ['coarse', 'approach', 'identity-change', 'context-loss']
       assert.ok(compiled, 'the initial exact sibling reaches preparation');
       assert.ok(loads.some(url => url.endsWith('wasp_production_v1_lod2.glb')));
       assert.equal(boundary.children.includes(fallback), true, 'old visual remains until preparation and publication');
-      if (scenario === 'approach') sample.px = 150;
+      if (scenario === 'approach') sample.px = 450;
       if (scenario === 'identity-change') entity.data.lootTableId = 'wasp_swarmer';
       if (scenario === 'context-loss') {
         ownerActive = false;
