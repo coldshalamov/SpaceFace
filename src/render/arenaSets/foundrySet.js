@@ -28,6 +28,7 @@ import { createFoundryStaticSectorVisibility } from './foundryStaticIndexPrefix.
 import { partitionFoundryStaticChunks } from './foundryStaticSectors.js';
 import { createFoundryTallyBoard } from './foundryTallyBoard.js';
 import { foundryMachinePhase } from '../../data/foundryMachineCycle.js';
+import { FOUNDRY_SIGHTLINE_ROW_TEST, foundryRowBlocksSightline } from '../foundrySightlineCutaway.js';
 
 const bodyTintOwners = new WeakMap();
 
@@ -456,6 +457,72 @@ function createFloorPaintVisibility(mesh, rows) {
   };
 }
 
+// Cut away the procedural wall/machine instances that cross the camera→player ray. Instanced
+// rows share one material, so alpha fade is unavailable; a near-zero-scale instance is the narrowest
+// cutaway this row batch supports. Rows reappear only through the wider exit corridor, avoiding
+// edge flicker while the camera swings.
+export function createMachinerySightlineCutaway(mesh, rows) {
+  const matrices = mesh.instanceMatrix;
+  const authored = matrices.array.slice();
+  const hidden = new Uint8Array(rows.length);
+  const preparedRows = rows.map((row, index) => {
+    const radius = Math.hypot(row[3] * 0.5, row[5] * 0.5) + FOUNDRY_SIGHTLINE_ROW_TEST.exit.padWu;
+    return {
+      index,
+      row,
+      minX: row[0] - radius,
+      maxX: row[0] + radius,
+      minZ: row[2] - radius,
+      maxZ: row[2] + radius,
+    };
+  });
+  const inverse = new THREE.Matrix4();
+  const tiny = new THREE.Matrix4().makeScale(0.0001, 0.0001, 0.0001);
+  tiny.setPosition(0, -10000, 0);
+  const cameraWorld = new THREE.Vector3();
+  const cameraLocal = new THREE.Vector3();
+  const focusLocal = new THREE.Vector3();
+  let hiddenCount = 0;
+  matrices.setUsage(THREE.DynamicDrawUsage);
+
+  return (camera, focusWorld) => {
+    const useCamera = !!(camera && focusWorld);
+    if (useCamera) {
+      camera.getWorldPosition(cameraWorld);
+      inverse.copy(mesh.matrixWorld).invert();
+      cameraLocal.copy(cameraWorld).applyMatrix4(inverse);
+      focusLocal.copy(focusWorld).applyMatrix4(inverse);
+    }
+
+    const minX = useCamera ? Math.min(cameraLocal.x, focusLocal.x) : 0;
+    const maxX = useCamera ? Math.max(cameraLocal.x, focusLocal.x) : 0;
+    const minZ = useCamera ? Math.min(cameraLocal.z, focusLocal.z) : 0;
+    const maxZ = useCamera ? Math.max(cameraLocal.z, focusLocal.z) : 0;
+    let changed = false;
+    for (let n = 0; n < preparedRows.length; n++) {
+      const prepared = preparedRows[n];
+      const i = prepared.index;
+      const wasHidden = hidden[i] === 1;
+      const test = wasHidden ? FOUNDRY_SIGHTLINE_ROW_TEST.exit : FOUNDRY_SIGHTLINE_ROW_TEST.enter;
+      const inCorridorBounds = useCamera
+        && prepared.maxX >= minX && prepared.minX <= maxX
+        && prepared.maxZ >= minZ && prepared.minZ <= maxZ;
+      const blocksSightline = inCorridorBounds
+        && foundryRowBlocksSightline(prepared.row, cameraLocal, focusLocal, test);
+      if (blocksSightline === wasHidden) continue;
+      hidden[i] = blocksSightline ? 1 : 0;
+      hiddenCount += blocksSightline ? 1 : -1;
+      const target = blocksSightline ? tiny.elements : authored;
+      const offset = blocksSightline ? 0 : i * matrices.itemSize;
+      for (let j = 0; j < matrices.itemSize; j++) matrices.array[i * matrices.itemSize + j] = target[offset + j];
+      changed = true;
+    }
+    if (changed) matrices.needsUpdate = true;
+    mesh.userData.sightlineCutawayCount = hiddenCount;
+    return changed;
+  };
+}
+
 function buildMachinery(root, steel, simpleBox, fixtures) {
   const rows = [...LEVEL_ROWS.blocks, ...LEVEL_ROWS.openings];
   const { hot, lamps } = LEVEL_ROWS;
@@ -471,7 +538,7 @@ function buildMachinery(root, steel, simpleBox, fixtures) {
   blocks(root, 'Foundry work-lamp lenses', simpleBox, fixtures.lamp,
     lamps.filter(row => !LIVE_PRESS_LAMP_ROWS.includes(row)), false, false);
   const gateRoof = blocks(root, 'Foundry gatehouse roof', simpleBox, steel, LEVEL_ROWS.roof, true, false);
-  return { machinery, gateRoof };
+  return { machinery, gateRoof, rows };
 }
 
 // The arena camera never brings these set pieces close: a cargo pod is ~40-100 px on screen, a
@@ -1023,7 +1090,8 @@ function* createFoundrySetSteps(scene, {
   }
   fixtures.paint = paint;
   yield 'materials';
-  const { machinery, gateRoof } = buildMachinery(root, steel, machineBox, fixtures);
+  const { machinery, gateRoof, rows: machineryRows } = buildMachinery(root, steel, machineBox, fixtures);
+  const publishMachinerySightlineCutaway = createMachinerySightlineCutaway(machinery, machineryRows);
   yield 'machinery';
   const paintMesh = blocks(root, 'Foundry floor paint', paintMark, paint, LEVEL_ROWS.paint);
   let publishFloorPaintVisibility = createFloorPaintVisibility(paintMesh, LEVEL_ROWS.paint);
@@ -1257,7 +1325,7 @@ function* createFoundrySetSteps(scene, {
 
   return {
     root, center, ready,
-    applyStaticSectorVisibility(camera) {
+    applyStaticSectorVisibility(camera, focusWorld = null) {
       let visibility = 3;
       if (camera && cargo.length > 0) {
         cargoProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -1275,7 +1343,8 @@ function* createFoundrySetSteps(scene, {
       }
       const paintChanged = publishFloorPaintVisibility?.(camera) ?? false;
       const propsChanged = publishStaticSectorVisibility?.(camera) ?? false;
-      return paintChanged || propsChanged;
+      const cutawayChanged = publishMachinerySightlineCutaway?.(camera, focusWorld) ?? false;
+      return paintChanged || propsChanged || cutawayChanged;
     },
     get lightDirectionField() { return lightDirectionField; },
     get lightBakeStats() { return lightBakeStats; },

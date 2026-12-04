@@ -211,6 +211,83 @@ export function projectGroundPointNdc(
   return dst;
 }
 
+
+/**
+ * Smallest camera distance at which both ends of the active Line, their body radii and a local
+ * swing-arc margin fit inside the safe NDC frame. Projection is the exact tilted chase projection;
+ * the solve is monotonic for a fixed focus, so a bounded binary search is exact enough for
+ * presentation and allocation-free.
+ */
+export function requiredLineSwingZoom(
+  playerX, playerZ, playerRadius, targetX, targetZ, targetRadius,
+  focusX, focusZ, baseZoom, fovDeg = DEFAULT_FOV, aspect = DEFAULT_ASPECT,
+  tiltDeg = DEFAULT_TILT_DEG, safeNdc = 0.82, arcMarginFraction = 0.18,
+  maxZoom = CAMERA_ZOOM_CEILING, out = null,
+) {
+  const dst = out || { zoom: 0, fitsAtBase: false, marginWu: 0 };
+  const px = finiteOr(playerX, 0);
+  const pz = finiteOr(playerZ, 0);
+  const tx = finiteOr(targetX, px);
+  const tz = finiteOr(targetZ, pz);
+  const fx = finiteOr(focusX, px);
+  const fz = finiteOr(focusZ, pz);
+  const base = Math.max(1, finiteOr(baseZoom, DEFAULT_ZOOM));
+  const ceiling = Math.max(base, finiteOr(maxZoom, CAMERA_ZOOM_CEILING));
+  const safe = clamp(finiteOr(safeNdc, 0.82), 0.35, 0.98);
+  const span = Math.hypot(tx - px, tz - pz);
+  const arcMargin = span * Math.max(0, finiteOr(arcMarginFraction, 0));
+  const pr = Math.max(0, finiteOr(playerRadius, 0));
+  const tr = Math.max(0, finiteOr(targetRadius, 0));
+  dst.marginWu = arcMargin;
+
+  const fov = clamp(finiteOr(fovDeg, DEFAULT_FOV), 10, 140);
+  const asp = Math.max(0.25, finiteOr(aspect, DEFAULT_ASPECT));
+  const tilt = clamp(finiteOr(tiltDeg, DEFAULT_TILT_DEG), 5, 89) * Math.PI / 180;
+  const sinTilt = Math.sin(tilt);
+  const cosTilt = Math.cos(tilt);
+  const tanHalf = Math.tan((fov * Math.PI / 180) * 0.5);
+
+  const fits = (zoom) => {
+    let ok = true;
+    for (let i = 0; i < 2; i++) {
+      const x = i === 0 ? px : tx;
+      const z = i === 0 ? pz : tz;
+      const bodyR = (i === 0 ? pr : tr) + arcMargin;
+      const dx = x - fx;
+      const dz = z - fz;
+      const depth = zoom + cosTilt * dz;
+      if (!(depth > 1e-4) || !(tanHalf > 1e-6)) return false;
+      const ndcX = (-dx / depth) / (tanHalf * asp);
+      const ndcY = (sinTilt * dz / depth) / tanHalf;
+      const rx = bodyR / (depth * tanHalf * asp);
+      const ry = bodyR / (depth * tanHalf);
+      if (Math.abs(ndcX) + rx > safe || Math.abs(ndcY) + ry > safe) ok = false;
+    }
+    return ok;
+  };
+
+  if (fits(base)) {
+    dst.zoom = base;
+    dst.fitsAtBase = true;
+    return dst;
+  }
+  let lo = base;
+  let hi = ceiling;
+  if (!fits(hi)) {
+    dst.zoom = hi;
+    dst.fitsAtBase = false;
+    return dst;
+  }
+  for (let i = 0; i < 24; i++) {
+    const mid = (lo + hi) * 0.5;
+    if (fits(mid)) hi = mid;
+    else lo = mid;
+  }
+  dst.zoom = hi;
+  dst.fitsAtBase = false;
+  return dst;
+}
+
 /**
  * Cap the player's projected displacement from screen center by moving the focus along the
  * player-to-focus segment. NDC is converted to viewport-width/height fractions before measuring
@@ -349,6 +426,7 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
     _options: { leadAhead: true, zoomBand: CAMERA_FRAMING_CONFIG.defaultOptions.zoomBand },
     _span: { halfW: 0, halfH: 0, screenW: 0, screenH: 0 },
     _line: { active: false, latched: false, x: 0, z: 0, radius: 0, blend: 0, targetId: null },
+    _lineZoom: { zoom: 0, fitsAtBase: false, marginWu: 0 },
     _clamp: { x: 0, z: 0, clampedX: false, clampedZ: false, clamped: false },
     _proj: { ndcX: 0, ndcY: 0, depth: 0, onScreen: false },
     _threats: threats,
@@ -486,8 +564,10 @@ function resolveLineTargetLocal(state, player, playerLocalX, playerLocalZ, frame
     // must not midpoint-lock the camera between the ship and the rock. The discriminator is the
     // sim's own tetherPayload flag (set on throwable rocks, wrecks, pods and chunks), not a new
     // camera-side heuristic; hostile bodies and non-asteroid hulls are swingable by nature.
+    const swarmRun = state.run && (state.run.kind === 'survival' || state.run.ruleset === 'swarm');
     const swingable = (targetEntity.data && targetEntity.data.tetherPayload === true)
       || targetEntity.type !== 'asteroid'
+      || swarmRun
       || isHostileToPlayer(targetEntity, player.team, state);
     if (swingable) {
       const tx = targetEntity.pos.x - frameOriginX;
@@ -766,8 +846,11 @@ export function stepCameraFraming(
   const clampedTarget = clampFocusToCentralView(
     rawFocusX, rawFocusZ, px, pz, framingState.zoomSpring.value, fov, aspect, tiltDeg, cfg, framingState._clamp,
   );
-  const targetFocusX = clampedTarget.x;
-  const targetFocusZ = clampedTarget.z;
+  // A live Line owns the composition. The ordinary central-player clamp would pull the focus back
+  // toward the hull before the zoom has opened, making the containment solve self-defeating; the
+  // exact Line fit below keeps the player even safer than that clamp once both ends fit.
+  const targetFocusX = line.active ? rawFocusX : clampedTarget.x;
+  const targetFocusZ = line.active ? rawFocusZ : clampedTarget.z;
 
   // 5. Approach E: Fight-extent zoom — measure player + active threats + Line target at baseZoom.
   //    Smoothly zoom out over ~0.8 s when fight extent exceeds 80% of the view, clamped within ±zoomBand.
@@ -819,7 +902,18 @@ export function stepCameraFraming(
       zoomMultiplier = Math.max(1 - zoomBand, 1 - cfg.extentZoom.idleTightenFraction);
     }
   }
-  const zoomMaxBound = Math.max(CAMERA_ZOOM_CEILING, baseZoom * (1 + zoomBand));
+  if (line.active) {
+    const lineZoom = requiredLineSwingZoom(
+      px, pz, playerRadius, line.x, line.z, line.radius,
+      targetFocusX, targetFocusZ, baseZoom, fov, aspect, tiltDeg,
+      cfg.lineFraming.safeNdc, cfg.lineFraming.arcMarginFraction,
+      baseZoom * cfg.lineFraming.maxZoomMultiplier, framingState._lineZoom,
+    );
+    zoomMultiplier = Math.max(zoomMultiplier, lineZoom.zoom / baseZoom);
+  }
+  const zoomMaxBound = line.active
+    ? Math.max(CAMERA_ZOOM_CEILING, baseZoom * cfg.lineFraming.maxZoomMultiplier)
+    : Math.max(CAMERA_ZOOM_CEILING, baseZoom * (1 + zoomBand));
   const targetZoom = clamp(baseZoom * zoomMultiplier, CAMERA_ZOOM_FLOOR, zoomMaxBound);
 
   const zoomSettleS = targetZoom > framingState.zoomSpring.value
@@ -858,8 +952,8 @@ export function stepCameraFraming(
     cfg,
     framingState._clamp,
   );
-  out.focusX = finalClamp.x;
-  out.focusZ = finalClamp.z;
+  out.focusX = line.active ? rawFinalX : finalClamp.x;
+  out.focusZ = line.active ? rawFinalZ : finalClamp.z;
   out.zoom = liveZoom;
   out.targetZoom = targetZoom;
   out.leadX = framingState.leadSpring.x;

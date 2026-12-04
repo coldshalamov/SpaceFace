@@ -5376,6 +5376,7 @@ export function hoistDeadlineGlassMeshBuilds(owner, verdictMemo) {
  * legitimately evicts off-screen roots, so only the live flight screen counts.
  */
 const _cameraOccluderOpts = { playerId: 0, recordById: null, recordFrameId: 0 };
+const _foundrySightlineFocusWorld = new THREE.Vector3();
 
 function noteOnGlassResidencyEviction(state, entity) {
   if (state.mode !== 'flight'
@@ -39202,7 +39203,12 @@ export const render = {
       const pickingLiveSectors = camera === this.cam?.obj && this.state?.mode === 'flight'
         && Number.isFinite(this.state.render?.firstPlayableFrameAt)
         && this.state.render?.openingGraphPublicationFrozen !== true;
-      this._foundrySet.applyStaticSectorVisibility?.(pickingLiveSectors ? camera : null);
+      let sightlineFocus = null;
+      if (pickingLiveSectors) {
+        const focusMesh = this._meshes?.get(this.state.playerId);
+        if (focusMesh) sightlineFocus = focusMesh.getWorldPosition(_foundrySightlineFocusWorld);
+      }
+      this._foundrySet.applyStaticSectorVisibility?.(pickingLiveSectors ? camera : null, sightlineFocus);
     }
     // Still-linking drawables wait out the driver inside whichever scene pass draws them first.
     // The bloom route brackets its own passes; the graph and native routes get the same

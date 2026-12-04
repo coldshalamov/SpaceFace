@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { foundryRowBlocksSightline } from '../src/render/foundrySightlineCutaway.js';
+import { createMachinerySightlineCutaway } from '../src/render/arenaSets/foundrySet.js';
+
+const camera = { x: 0, y: 100, z: -100 };
+const player = { x: 0, y: 0, z: 0 };
+
+test('Foundry sightline cutaway catches a wall crossing the camera-to-player ray', () => {
+  const wall = [0, 15, -35, 24, 30, 10, 0x111111];
+  assert.equal(foundryRowBlocksSightline(wall, camera, player), true);
+});
+
+test('Foundry sightline cutaway ignores low floor work and geometry behind the player', () => {
+  const floorTrim = [0, 1, -35, 24, 2, 10, 0x111111];
+  const behindPlayer = [0, 15, 20, 24, 30, 10, 0x111111];
+  assert.equal(foundryRowBlocksSightline(floorTrim, camera, player), false);
+  assert.equal(foundryRowBlocksSightline(behindPlayer, camera, player), false);
+});
+
+test('Foundry sightline cutaway respects row yaw when testing the corridor', () => {
+  const yawedWall = [0, 15, -35, 24, 30, 10, 0x111111, Math.PI / 2];
+  assert.equal(foundryRowBlocksSightline(yawedWall, camera, player), true);
+
+  const narrowYawedWall = [8, 15, -35, 24, 30, 10, 0x111111, Math.PI / 2];
+  assert.equal(foundryRowBlocksSightline(narrowYawedWall, camera, player, { padWu: 0, clearanceWu: 0 }), false);
+});
+
+test('Foundry machinery cutaway hides and restores the blocking instance in hall-local space', () => {
+  const row = [0, 15, -35, 24, 30, 10, 0x111111];
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial(), 1);
+  const pose = new THREE.Object3D();
+  pose.position.set(row[0], row[1], row[2]);
+  pose.scale.set(row[3], row[4], row[5]);
+  pose.updateMatrix();
+  mesh.setMatrixAt(0, pose.matrix);
+  mesh.position.set(10, 0, 5);
+  mesh.updateMatrixWorld(true);
+  const authored = mesh.instanceMatrix.array.slice();
+
+  const publish = createMachinerySightlineCutaway(mesh, [row]);
+  const testCamera = new THREE.PerspectiveCamera();
+  testCamera.position.set(10, 100, -95);
+  testCamera.updateMatrixWorld(true);
+  const testPlayer = new THREE.Vector3(10, 0, 5);
+
+  assert.equal(publish(testCamera, testPlayer), true);
+  assert.equal(mesh.userData.sightlineCutawayCount, 1);
+  assert.notDeepEqual(Array.from(mesh.instanceMatrix.array), Array.from(authored));
+
+  testCamera.position.set(210, 100, -95);
+  testCamera.updateMatrixWorld(true);
+  assert.equal(publish(testCamera, testPlayer), true);
+  assert.equal(mesh.userData.sightlineCutawayCount, 0);
+  assert.deepEqual(Array.from(mesh.instanceMatrix.array), Array.from(authored));
+});
