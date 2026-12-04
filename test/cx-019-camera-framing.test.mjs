@@ -342,14 +342,14 @@ test('CX-019 long Line swing zooms smoothly until both ends and swing margin fit
   const baseZoom = 144;
   const { state, player, cam } = makeRig({ zoom: baseZoom });
   state.run = { kind: 'survival', ruleset: 'swarm' };
-  const rock = spawnRock(state, 60, 178, 42, 14);
+  const rock = spawnRock(state, 60, 380, 42, 14);
   state.player.tether = { active: true, targetId: rock.id };
 
   const zooms = [];
   for (let i = 0; i < 180; i++) {
     const angle = i * 0.035;
-    rock.pos.x = player.pos.x + Math.cos(angle) * 178;
-    rock.pos.z = player.pos.z + 42 + Math.sin(angle) * 118;
+    rock.pos.x = player.pos.x + Math.cos(angle) * 380;
+    rock.pos.z = player.pos.z + 42 + Math.sin(angle) * 250;
     state.simTime += DT;
     state.tick++;
     cam.follow(DT, 1);

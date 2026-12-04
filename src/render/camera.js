@@ -1411,7 +1411,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         const publishedLeadWU = vl && vl.drive && Number.isFinite(vl.drive.cameraLeadWU)
           ? vl.drive.cameraLeadWU
           : 0;
-        if (publishedLeadWU > 0 && playerSpeed > 1) {
+        if (!framingOut.lineActive && publishedLeadWU > 0 && playerSpeed > 1) {
           const lead = publishedLeadWU * combatLookaheadScale;
           const leadX = (vx / playerSpeed) * lead;
           const leadZ = (vz / playerSpeed) * lead;
@@ -1422,7 +1422,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         }
         // The cursor leads the frame (CX-019 proof 2). The old camera applied this before the
         // director; the new solver must keep it or a mouse player loses the thing they are aiming at.
-        if (p) {
+        if (p && !framingOut.lineActive) {
           const aimLead = resolveAimLead(state.input, p, _aimLeadScratch);
           framingOut.focusX += aimLead.x;
           framingOut.focusZ += aimLead.z;

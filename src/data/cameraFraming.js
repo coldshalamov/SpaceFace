@@ -78,7 +78,7 @@ export const CAMERA_FRAMING_CONFIG = Object.freeze({
     leadScaleWhileLatched: 0.12,       // Line owns the swing frame; orbital velocity does not whip it off-edge
     safeNdc: 0.82,             // both Line ends plus hull extents stay inside this presentation-safe frame
     arcMarginFraction: 0.18,   // local swing-arc margin as a fraction of the current Line span
-    maxZoomMultiplier: 2.25,   // Line-owned zoom may exceed the ordinary fight band, still bounded
+    maxZoomMultiplier: 4.50,   // Line-owned zoom may exceed the ordinary fight band, still bounded
   }),
 
   // Player containment law: player ship stays inside the central 70% of the view in 100% of frames.
