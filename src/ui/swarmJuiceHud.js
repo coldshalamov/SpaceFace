@@ -1069,7 +1069,7 @@ body.sf-swarm-hud .sf-sj__boss,
    display face; no portrait, no chrome. Rides whichever card carries the moment. — */
 .sf-sj__kiln { display:flex; align-items:baseline; justify-content:center; gap:8px; flex-wrap:wrap;
   text-align:center; max-width:94vw; padding:4px 12px; margin-top:2px; border-radius:4px;
-  background:rgb(7 22 34 / .32); box-shadow:var(--dp-fin-well);
+  background:rgb(var(--visor-smoke, 5 11 17) / .32); box-shadow:var(--dp-fin-well);
   border-left:2px solid var(--dp-lamp, #f2b950); border-right:2px solid var(--dp-lamp, #f2b950); }
 .sf-sj__kiln[hidden] { display:none; }
 .sf-sj__kilnname { font-family:var(--dp-face-display, "Archivo", system-ui, sans-serif);
@@ -1137,9 +1137,9 @@ body.sf-swarm-hud .sf-sj__boss,
   font-family:var(--dp-face-display, "Archivo", system-ui, sans-serif);
   font-weight:800; font-size:24px; letter-spacing:.08em; text-transform:uppercase;
   color:var(--dp-lamp-hot, #ffd98c);
-  border:1px solid var(--dp-fin-border, rgb(214 232 240 / .15));
+  border:1px solid var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .15)));
   border-top:2px solid var(--dp-lamp, #f2b950); border-radius:6px;
-  background:var(--dp-fin-sheen), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(14 19 26 / .92), rgb(8 12 18 / .94)));
+  background:var(--visor-flight-glass, var(--dp-fin-sheen), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(14 19 26 / .92), rgb(8 12 18 / .94))));
   box-shadow:var(--dp-fin-plate);
   text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
   animation:sf-sj-slam .24s var(--dp-ease-out, cubic-bezier(.16,1,.3,1)) both; }
