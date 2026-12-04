@@ -1839,7 +1839,8 @@ async function openOverlay(kind) {
 /** The phone deck over the flight HUD: the real mobile view with the real gesture model, its contacts
  *  driven through the view's own pointer handlers (synthetic touch PointerEvents on the HUD root and the
  *  powers handle), so the picture is what a thumb produces. shot.mobile picks the pose:
- *  idle | stick | boost | brake | wheel | wheel-pinned. ?layout=lefty mirrors the deck. */
+ *  idle | stick | boost | brake | wheel | wheel-pinned | line (a thumb held on the Line key, slid up to reel
+ *  in, so the reel ladder stands over the arc). ?layout=lefty mirrors the deck. */
 async function mountMobileDeck(shot) {
   const [{ MobileGestures, stickRadius }, { mountMobileView }] = await Promise.all([
     import('../src/systems/mobile/model.js'),
@@ -1882,6 +1883,14 @@ async function mountMobileDeck(shot) {
     } else {
       touch('pointerup', edge, ex, ey, 12);
     }
+    view.render({ flight: { brake: false }, actions: {} });
+  } else if (pose === 'line') {
+    const key = document.querySelector('.mf-tether');
+    const r = key.getBoundingClientRect();
+    const kx = r.left + r.width / 2, ky = r.top + r.height / 2;
+    touch('pointerdown', key, kx, ky, 13);
+    touch('pointermove', key, kx, ky - 34, 13);
+    for (let i = 0; i < 10; i += 1) model.sample(1 / 60);
     view.render({ flight: { brake: false }, actions: {} });
   } else {
     view.render({ flight: { brake: false }, actions: {} });

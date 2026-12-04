@@ -184,8 +184,18 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
       for (const prop of ['left', 'right', 'top', 'bottom', 'marginInline', 'maxWidth']) el.style[prop] = '';
       blockers = blockers || [gunKey, tetherKey, reel, dockKey, arc, boostKey].filter(item => item && !item.hidden && item.offsetWidth)
         .map(item => item.getBoundingClientRect());
-      const seat = seatNote({ vw, vh, note: { left: el.offsetLeft, top: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight }, blockers });
-      if (seat) Object.assign(el.style, { left: `${seat.left}px`, right: 'auto', top: `${seat.top}px`, bottom: 'auto', marginInline: '0', maxWidth: `${seat.maxWidth + 2}px` }); // +2: offsetWidth rounds down, and a hairline short wraps the line
+      const natural = { left: el.offsetLeft, top: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight };
+      const seat = seatNote({ vw, vh, note: natural, blockers });
+      if (!seat) continue;
+      Object.assign(el.style, { left: `${seat.left}px`, right: 'auto', top: `${seat.top}px`, bottom: 'auto', marginInline: '0', maxWidth: `${seat.maxWidth + 2}px` }); // +2: offsetWidth rounds down, and a hairline short wraps the line
+      // a narrowed seat can wrap the note onto a second line, and the seat was found for one line's height:
+      // the Line caption ran 10px off the foot of a 667x375 phone. Seat it again at the height it now has.
+      const h = el.offsetHeight;
+      if (h > natural.h + 1 || seat.top + h > vh - 8) {
+        const top = Math.max(8, Math.min(seat.top, vh - 8 - h));
+        const again = seatNote({ vw, vh, note: { left: seat.left, top, w: el.offsetWidth, h }, blockers }) || { left: seat.left, top, maxWidth: el.offsetWidth };
+        Object.assign(el.style, { left: `${again.left}px`, top: `${again.top}px`, maxWidth: `${again.maxWidth + 2}px` });
+      }
     }
   }
   const setTimer = (fn, ms) => (win.setTimeout || globalThis.setTimeout)?.(fn, ms);
