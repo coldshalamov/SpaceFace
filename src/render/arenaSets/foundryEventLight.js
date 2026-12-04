@@ -11,26 +11,32 @@ export const FOUNDRY_EVENT_SHADER_SCALE = 2;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const channel = (hex, shift) => ((hex >> shift) & 255) / 255;
 
-export function foundryGroundEventSpec(kind, severity, { distance = 100, intensityScale = 1 } = {}) {
+export function foundryGroundEventSpec(kind, severity, { distance = 100, intensityScale = 1, groundSize = null } = {}) {
   const eventKind = typeof kind === 'string' ? kind.toLowerCase() : '';
   const eventSeverity = typeof severity === 'string' ? severity.toLowerCase() : '';
   let spec = null;
+  let radius = clamp(distance * 0.5, 16, 110);
   if (eventKind === 'explosion') {
-    const large = eventSeverity.includes('capital') || distance >= 180;
+    const smallKill = groundSize === 'small-kill';
+    const large = groundSize === 'large-kill'
+      || (!smallKill && (eventSeverity.includes('capital') || distance >= 180));
     spec = {
       colorHex: 0xffd2a0,
       intensity: large ? 1.6 : 1.2,
       ttl: large ? 0.26 : 0.16,
     };
+    if (smallKill) radius = 55;
+    if (groundSize === 'large-kill') radius = 110;
   } else if (eventKind === 'impact') {
     spec = { colorHex: 0xffd2a0, intensity: 1.2, ttl: 0.16 };
   } else if (eventKind === 'collision' && eventSeverity === 'crush') {
     spec = { colorHex: 0xffb070, intensity: 1.4, ttl: 0.2 };
+    radius = 80;
   }
   if (!spec) return null;
   return {
     ...spec,
-    radius: clamp(distance * 0.5, 16, 110),
+    radius,
     intensity: spec.intensity * clamp(intensityScale, 0, 1),
   };
 }

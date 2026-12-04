@@ -52,7 +52,14 @@ test('Foundry event admission excludes decorative and sustained light kinds', ()
   assert.equal(foundryGroundEventSpec('cue', null, { distance: 120 }), null);
   assert.equal(foundryGroundEventSpec('collision', null, { distance: 120 }), null,
     'ordinary collisions stay out; the crush severity names the deck event');
-  assert.equal(foundryGroundEventSpec('collision', 'crush', { distance: 160 }).colorHex, 0xffb070);
+  const crush = foundryGroundEventSpec('collision', 'crush', { distance: 160 });
+  assert.equal(crush.colorHex, 0xffb070);
+  assert.equal(crush.radius, 80);
+  assert.equal(crush.intensity, 1.4);
+  assert.equal(crush.ttl, 0.2);
+  assert.equal(foundryGroundEventSpec('explosion', 'beat', { distance: 130, groundSize: 'small-kill' }).radius, 55);
+  assert.equal(foundryGroundEventSpec('explosion', 'beat-rupture', { distance: 180, groundSize: 'large-kill' }).radius, 110);
+  assert.equal(foundryGroundEventSpec('explosion', 'beat', { distance: 130, groundSize: 'small-kill', intensityScale: 0.5 }).intensity, 0.6);
 });
 
 test('Foundry event splats cap at the weakest-evicted bound', () => {

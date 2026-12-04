@@ -11157,7 +11157,7 @@ export const vfx = {
         plan.kill.size1, plan.kill.op0, 0.0, plan.kill.color, 0, 0, 1, null, CRUSH_PRIORITY);
     }
     this._eventLight({ x: pos.x, z: pos.z }, plan.light.kind,
-      { severity: 'crush', color: steel, peak: plan.light.peak, distance: plan.light.distance });
+      { severity: killed ? 'crush' : null, color: steel, peak: plan.light.peak, distance: plan.light.distance });
   },
 
   // inf-ghost-resolve-read: the pulse that hardens a ghost contact into a real ship plays at
@@ -15852,7 +15852,8 @@ export const vfx = {
         const accessibility = resolveVfxAccessibilityProfile(this.state && this.state.settings);
         source.ground = foundryGroundEventSpec(kind, o.severity, {
           distance: o.distance != null ? o.distance : scaled.distance,
-          intensityScale: accessibility.eventLightPeakScale,
+          intensityScale: accessibility.flashOpacityScale < 1 ? 0.5 : 1,
+          groundSize: o.groundSize,
         });
       }
       this._lastEventLightPlan = {
