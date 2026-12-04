@@ -27745,7 +27745,10 @@ export const render = {
           // shared families, and the launch's exact admission then finds them already linked.
           if (warm.profile === 'opening' && state?.mode === 'menu'
               && typeof state.render?.compileObjectPipelines === 'function') {
-            const compileActive = () => warm.building === true && state.mode === 'menu';
+            // Same owner test as the menu compile: a released or detached root, a new state or a lost
+            // context never links and uploads programs nobody will free.
+            const compileActive = () => warm.building === true && state.mode === 'menu'
+              && this.state === state && warm.root.parent === scene && this._contextLost !== true;
             const compilePromise = state.render.compileObjectPipelines(holder, {
               explicit: true,
               joinOutstanding: true,
