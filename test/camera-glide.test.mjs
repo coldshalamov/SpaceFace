@@ -9,11 +9,9 @@ import {
   GLIDE_TUNING,
   createCameraGlide,
   requiredGlideScale,
-  requiredSightlineCameraHeight,
   resetCameraGlide,
   stepCameraGlide,
 } from '../src/render/cameraGlide.js';
-import { requiredFoundrySightlineCameraHeight } from '../src/render/foundrySightline.js';
 
 const MARGIN = 16;
 // Default framing: 144 WU zoom at 60 degrees, camera behind (south of) the look-at target.
@@ -91,26 +89,6 @@ function directionChanges(frames, minStep = 0.0005) {
   return changes;
 }
 
-
-test('sightline lift steepens over a foreground wall without moving the target', () => {
-  // Camera 120 WU up and 100 WU south of the player. A 70 WU wall halfway down the ray is
-  // inside the sightline at base height, so the solver must require a taller camera, not a snap
-  // or a horizontal teleport. Open space stays at the authored height.
-  const wall = (x, z) => (Math.abs(x) < 20 && z < -38 && z > -62 ? 70 : -Infinity);
-  const required = requiredSightlineCameraHeight(wall, 0, 120, -100, 0, 0, 2, 4);
-  assert.ok(required > 120, `wall sightline must require lift (got ${required})`);
-  assert.ok(required <= 120 * 2.4 + 90, 'sightline lift stays bounded');
-  assert.equal(requiredSightlineCameraHeight(() => -Infinity, 0, 120, -100, 0, 0), 120);
-});
-
-
-test('Foundry plan sightline sees the merged gatehouse wall that mesh clearance cannot instance', () => {
-  // Gatehouse plan rectangle: x -360±80, z 175±5, top 52. The ray crosses its southern face near
-  // z 172 at base height, so the camera must rise; away from the rectangle it must not.
-  const required = requiredFoundrySightlineCameraHeight(-360, 120, 80, -360, 220, 3, 6);
-  assert.ok(required > 120, `gatehouse sightline must require lift (got ${required})`);
-  assert.equal(requiredFoundrySightlineCameraHeight(500, 120, 80, 500, 220, 3, 6), 120);
-});
 
 test('requiredGlideScale finds the fixed point when dollying moves the camera column', () => {
   // A roof only 90 WU south of the target: at scale 1 the camera (72 south) is on it, and the

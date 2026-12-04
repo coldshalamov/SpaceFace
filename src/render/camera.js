@@ -1920,37 +1920,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         const scale = stepCameraGlide(_glide, frameDt, pose.lookX, pose.lookZ,
           rx, camY, rz, clearanceAt.roofAt, ceiling);
         camX += rx * (scale - 1); camZ += rz * (scale - 1); camY *= scale;
-        if (p && p.pos) {
-          let requiredY = requiredSightlineCameraHeight(
-            clearanceAt.roofAt,
-            camX,
-            camY,
-            camZ,
-            _playerLocalScratch.x,
-            _playerLocalScratch.z,
-            2,
-            5,
-          );
-          if (foundryCenter && Number.isFinite(foundryCenter.x) && Number.isFinite(foundryCenter.z)) {
-            const origin = readFrameOrigin(state, _frameOriginScratch);
-            requiredY = Math.max(requiredY, requiredFoundrySightlineCameraHeight(
-              camX + origin.x - foundryCenter.x,
-              camY,
-              camZ + origin.z - foundryCenter.z,
-              _playerLocalScratch.x + origin.x - foundryCenter.x,
-              _playerLocalScratch.z + origin.z - foundryCenter.z,
-              3,
-              6,
-            ));
-          }
-          const targetLift = Math.max(0, requiredY - camY);
-          // Dropping out of occlusion is urgent; returning to the authored shot is leisurely.
-          _sightlineLift = damp(_sightlineLift, targetLift, targetLift > _sightlineLift ? 10 : 2.2, frameDt);
-          if (_sightlineLift < 0.01) _sightlineLift = 0;
-          camY += _sightlineLift;
-        } else {
-          _sightlineLift = 0;
-        }
+        c.clearanceSightlineLift = 0;
         c.clearanceScale = scale;
         c.clearanceSightlineLift = _sightlineLift;
         c.clearanceDiag = _glide.diag;
