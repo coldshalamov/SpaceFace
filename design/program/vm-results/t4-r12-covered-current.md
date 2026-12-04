@@ -4,7 +4,7 @@ Lane 2 result for the existing covered-compatibility playback pair.
 
 ## What a player now gets
 
-The covered-reply candidate is **not a production-enablement win** on the pinned native T4 Round 12 route. It did defer work for a fresh picture (`deferredForPicture: 1` versus baseline `0`), but coverage was effectively negligible: one reply over the 600-tick fight. Displayed cadence and packet-age tails did not improve; the candidate was slower on submissions/s, frame gaps, and sample-to-submit/picture-age tails. World pace was higher in this pair, but not enough to overcome the displayed-frame regression and low coverage.
+The covered-reply candidate is **not a production-enablement win** on the pinned native T4 Round 12 route. It did defer work for a fresh picture (`deferredForPicture: 1` versus baseline `0`), but coverage was effectively negligible: one reply over the 600-tick fight. The candidate submitted fewer frames per second and had wider p95 and p99 frame gaps. Sample-to-submit and packet age increased at p50 and p95, while the measured p99 values decreased. World pace was higher and only one reply qualified for deferral.
 
 The deterministic output was exact: both arms applied all **161/161** tape commands, reached relative tick 600, and produced the same comparison hash `7bce5a54d500727385754299490a432b468fadc589cf9133aad677f52bc723e7`, same 412 live entities, same 13 live enemy ships, same RNG/weapon draws, and unchanged observed asset revisions (294 common, 0 changed, 0 arm-only).
 
@@ -54,7 +54,7 @@ Additional delivery tails:
 | baseline | 298.0 | 22.7 | 1333.8 | 1609.5 / 1609.5 |
 | candidate | 287.4 | 34.1 | 972.4 | 1135.3 / 1135.3 |
 
-Worker timing stayed the dominant cost in both arms. Baseline complete-step p50/p95/p99 was 14.6/29.8/72.4 ms with 584 over-budget steps; candidate was 15.8/27.4/49.5 ms with 595 over-budget steps. The candidate's p99 worker step improved, but the presented cadence and total packet-age tails did not.
+Workers exceeded the step budget in most samples in both arms. Baseline complete-step p50/p95/p99 was 14.6/29.8/72.4 ms with 584 over-budget steps; candidate was 15.8/27.4/49.5 ms with 595 over-budget steps. The candidate improved the p99 worker step and sampled packet age while widening the p95 and p99 gaps between displayed submissions.
 
 ## Governing barrier
 
@@ -62,7 +62,7 @@ Coverage is low because the candidate only defers a reply when a fresh independe
 
 ## What is still wrong or unverified
 
-- No production-enablement PR is justified: coverage was one reply, submissions/s fell 10.7%, frame-gap p95/p99 worsened, and packet-age tails did not improve.
+- No production-enablement PR is justified: coverage was one reply, submissions/s fell 10.7%, frame-gap p95/p99 worsened, and median and p95 packet age increased. Sampled p99 packet age decreased.
 - The candidate did reduce `deferredToFrame` queue pressure and improved worker-step p99, so the idea is not disproven as architecture; this exact existing candidate just does not win on the tested route.
 - The probe records only 85 baseline and 71 candidate presented delivery samples, not a row for every one of the 161 tape commands. Command application itself is exact at 161/161 in both proofs.
 - This pair does not measure physical display latency or real human input-to-photon response; packet age at world submission is the captured latency proxy.
