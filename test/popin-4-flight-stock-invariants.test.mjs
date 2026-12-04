@@ -198,8 +198,9 @@ test('Again, paused between-round screens, and ambient budget priority are wired
   assert.match(RENDERER_SOURCE, /if \(reason !== 'run_ended'\) clearFoundryFlightBoundaries/);
   // Unparkable dead meshes release their claimed stock seat immediately before paced disposal.
   assert.match(RENDERER_SOURCE, /if \(recipeKey\) releaseClaimedFoundryFlightBoundary\(mesh\)/);
-  // Swarm opening entities build direct authored roots during loading so exact.capture never rejects pooled proxies on Again.
-  assert.match(RENDERER_SOURCE, /if \(state\?\.mode === 'loading' && !isAdventureEntryTraffic\(entity, state\)\) return false;/);
+  // First-launch loading still builds direct roots; the same-sector Again recook may claim stock because it returns before exact.capture.
+  assert.match(RENDERER_SOURCE, /const sameSectorRecook = state\?\.render\?\.sessionLiveSectorCookedId != null/);
+  assert.match(RENDERER_SOURCE, /if \(state\?\.mode === 'loading' && !sameSectorRecook && !isAdventureEntryTraffic\(entity, state\)\) return false;/);
   // Between-round warm runs in paused screens (Armory, Pilot Cards, Refit) and does not abort same-wave ships on geology drift.
   assert.match(RENDERER_SOURCE, /const activeMode = state\.mode === 'flight' \|\| state\.mode === 'paused'/);
   assert.match(RENDERER_SOURCE, /previous\.pending && previous\.shipSignature === shipSignature/);

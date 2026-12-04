@@ -15425,24 +15425,50 @@ export const render = {
         releaseOpeningGraphPublication(this);
         resumeAuthoredUpgradeQueueAfterOpening(scene);
         pipelineAdmissions.resumeAutoFlush();
+        const recookTrace = {
+          at: Math.round(recookNow()), reserveMs: null, meshDrainMs: null,
+          meshQueueBefore: null, meshPendingAfter: null, rehearsalMs: null,
+          reserve: null,
+        };
+        if (state.render) state.render.sessionRecookTrace = recookTrace;
+        globalThis.__SF_SESSION_RECOOK_TRACE__ = recookTrace;
+        const recookReserveStarted = recookNow();
         const recookFlightReserve = observePipelineAdmission(this._buildRunFlightReserve(recookStale, () => {
           if (recookLaneFlush || recookStale()) return;
           let drained;
           try { drained = state.render.drainPendingPipelineAdmissions({ timeoutMs: 8000 }); }
           catch (error) { drained = Promise.reject(error); }
           recookLaneFlush = Promise.resolve(drained).catch(() => null).finally(() => { recookLaneFlush = null; });
+        }).then((result) => {
+          if (recookTrace) {
+            recookTrace.reserveMs = Math.round(recookNow() - recookReserveStarted);
+            recookTrace.reserve = result ? {
+              target: result.target, staged: result.staged, missing: result.missing,
+              shipTarget: result.shipTarget, shipStaged: result.shipStaged,
+              retained: result.retained,
+            } : null;
+          }
+          return result;
         }));
         if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
         const meshDrainStarted = recookNow();
         const buildDeadline = meshDrainStarted + 4000;
+        if (recookTrace) recookTrace.meshQueueBefore = this._meshBuildQueue.length - this._meshBuildQueueHead;
         while (this._meshBuildQueueHead < this._meshBuildQueue.length && recookNow() < buildDeadline) {
           if (recookStale()) break;
-          this._drainPendingMeshBuilds();
+          // Loading owns no live frame budget. The ordinary eight-per-frame runtime budget
+          // stretched a same-sector recook across seconds even when rows were cheap stock
+          // claims or persistent skips; keep browser yields, but drain a loading-sized cohort.
+          this._drainMeshBuildQueue(64);
           await yieldToBrowser();
           if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
         }
         if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
         const pendingBuilds = this._meshBuildQueue.length - this._meshBuildQueueHead;
+        if (recookTrace) {
+          recookTrace.meshDrainMs = Math.round(recookNow() - meshDrainStarted);
+          recookTrace.meshPendingAfter = pendingBuilds;
+        }
         recordOpeningCookStep(state.render, 'live.sessionRecookMeshDrain', meshDrainStarted,
           pendingBuilds > 0 ? 'timeout' : 'resolved', { pending: pendingBuilds });
         const recookCamera = (state.camera && state.camera.obj) || (this.cam && this.cam.obj);
@@ -15552,8 +15578,10 @@ export const render = {
             console.warn('[render] post-recook scene rehearsal failed', error);
           }
         }
+        const rehearsalMs = Math.round(recookNow() - rehearsalStarted);
+        if (recookTrace) recookTrace.rehearsalMs = rehearsalMs;
         recordOpeningCookStep(state.render, 'live.sessionRecookRehearsal', rehearsalStarted, rehearsalOutcome, {
-          elapsedMs: Math.round(recookNow() - rehearsalStarted),
+          elapsedMs: rehearsalMs,
         });
         try {
           await recookFlightReserve;
@@ -29971,12 +29999,22 @@ export const render = {
 
   _tryMountPreparedFlightStock(entity, previous = null) {
     const state = this.state;
-    // During loading, the exact opening picture census requires direct authored roots (not pooled
-    // flight-stock proxies) for Swarm opening bodies; only Adventure entry traffic mounts stock
-    // behind the loading shell.
-    if (state?.mode === 'loading' && !isAdventureEntryTraffic(entity, state)) return false;
+    // A first loading exact census requires direct authored roots for Swarm opening bodies.
+    // The same-sector Again recook returns before that census: it is precisely the path whose
+    // opening wave may claim the resident stock instead of rebuilding the same hulls.
+    const sameSectorRecook = state?.render?.sessionLiveSectorCookedId != null
+      && state.render.sessionLiveSectorCookedId === state.world?.currentSectorId;
+    if (state?.mode === 'loading' && !sameSectorRecook && !isAdventureEntryTraffic(entity, state)) return false;
     const world = this._presentationWorld;
-    const handle = world?.handleForEntityId(entity.id, this._presentationHandleScratch);
+    // The loading mesh drain reaches structural entities before the first combat-actor
+    // presentation update allocates their slots. Allocate the same slot here; otherwise a
+    // same-sector recook can never claim its prepared stock and silently rebuilds every hull.
+    let handle = world?.handleForEntityId(entity.id, this._presentationHandleScratch);
+    if (handle && world.occupantGenerations[handle.slot] !== entity.occupantGeneration) {
+      world.retire(entity.id);
+      handle = null;
+    }
+    if (!handle) handle = world?.allocateEntity(entity);
     if (!handle || world.occupantGenerations[handle.slot] !== entity.occupantGeneration) return false;
     const actor = representativeActorForId(state, entity.id);
     if (actor ? actor !== entity : structuralActorIsSuperseded(state, entity)) return false;

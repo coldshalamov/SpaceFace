@@ -179,6 +179,18 @@ function registerTapCpuMirror(t, geometry) {
   t.after(() => dropPackageDetachManifest(contentHash, manifest));
 }
 
+test('an upload-only compressed texture generation does not invalidate a Tap proof', (t) => {
+  const f = fixture(t);
+  f.texture.isCompressedTexture = true;
+  assert.equal(rememberFoundryTapPreparation(f.old, f.owner, f.receipt(f.old)), true);
+  f.texture.needsUpdate = true;
+  f.props.get(f.texture).__version = f.texture.version;
+  assert.equal(hasFoundryTapPreparation(f.next, f.owner), true,
+    'the same immutable compressed texels can be rehydrated without rebuilding the Tap');
+  f.material.needsUpdate = true;
+  assert.equal(hasFoundryTapPreparation(f.next, f.owner), false, 'material program inputs remain strict');
+});
+
 test('a proven Tap snapshots stable upload inputs before the next resident mirror sweep', (t) => {
   const f = fixture(t);
   registerTapCpuMirror(t, f.geometry);

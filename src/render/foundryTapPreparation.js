@@ -102,6 +102,26 @@ function materialTextureDivergence(beforeInput, afterInput, material) {
   return null;
 }
 
+
+// Compressed package textures are immutable after decode. Their `texture.version` is also the
+// GPU upload generation: the CPU-detach/upload lifecycle rewrites it even though the texels,
+// texture object and material binding are unchanged. Reuse must remain strict for mutable
+// uncompressed textures, but an upload-only compressed reversion is not a new program input.
+function tapPreparedInput(input, material) {
+  if (!input) return input;
+  const compressed = new Set();
+  for (const item of (Array.isArray(material) ? material : [material]).filter(Boolean)) {
+    for (const value of Object.values(item)) {
+      if (value?.isTexture && value.isCompressedTexture === true) compressed.add(String(value.uuid).toLowerCase());
+    }
+  }
+  if (!compressed.size) return input;
+  const parts = String(input).split(';');
+  parts[6] = (parts[6] || '').replace(/([0-9a-f-]{36}):(\d+)(?=,|\||$)/gi,
+    (match, uuid, version) => (compressed.has(uuid.toLowerCase()) ? `${uuid}:compressed-upload` : match));
+  return parts.join(';');
+}
+
 function collectLeaves(root, { renderer, record }, programs = null, diagnostic = null) {
   const leaves = [];
   let valid = true;
@@ -129,7 +149,7 @@ function collectLeaves(root, { renderer, record }, programs = null, diagnostic =
       valid = false;
       return;
     }
-    const input = openingPreparedLeafKey(leaf);
+    const input = tapPreparedInput(openingPreparedLeafKey(leaf), material);
     if (!input) {
       noteTapDiagnostic(diagnostic, 'missing-prepared-input', { leaf: leaf.name || leaf.type });
       valid = false;
@@ -137,14 +157,14 @@ function collectLeaves(root, { renderer, record }, programs = null, diagnostic =
     }
     const proof = programs?.leaves.get(leaf.uuid)?.get(null);
     if (programs && (proof?.geometry !== geometry || proof.material !== material
-        || proof.input !== input || !programStillOwned(renderer, material, proof))) {
+        || tapPreparedInput(proof.input, material) !== input || !programStillOwned(renderer, material, proof))) {
       noteTapDiagnostic(diagnostic, 'remembered-leaf-mismatch', {
         leaf: leaf.name || leaf.type,
         geometrySame: proof?.geometry === geometry,
         materialSame: proof?.material === material,
-        inputSame: proof?.input === input,
+        inputSame: proof ? tapPreparedInput(proof.input, material) === input : false,
         programOwned: !!proof && programStillOwned(renderer, material, proof),
-        inputDivergence: proof ? preparedInputDivergence(proof.input, input) : null,
+        inputDivergence: proof ? preparedInputDivergence(tapPreparedInput(proof.input, material), input) : null,
         textureDivergence: proof ? materialTextureDivergence(proof.input, input, material) : null,
       });
       valid = false;
@@ -159,7 +179,7 @@ function collectLeaves(root, { renderer, record }, programs = null, diagnostic =
   if (!programs) return leaves;
   // Certify each draw before settling shared CPU mirrors. A geometry can belong to multiple leaves.
   for (const { geometry } of leaves) detachPackageGeometry(geometry, renderer);
-  return leaves.map(({ leaf, ...entry }) => ({ ...entry, input: openingPreparedLeafKey(leaf) }));
+  return leaves.map(({ leaf, ...entry }) => ({ ...entry, input: tapPreparedInput(openingPreparedLeafKey(leaf), entry.material) }));
 }
 
 export function clearFoundryTapPreparation(renderer, reason = 'explicit') {
