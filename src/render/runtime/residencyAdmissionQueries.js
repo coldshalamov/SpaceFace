@@ -29,6 +29,7 @@ import { authoredPrewarmRequestsForEntities } from '../partsLibrary.js';
 import { entityVisualCullRadius } from '../visualCullRadius.js';
 import { isAuthoredPendingStatus } from '../entityMeshVisibility.js';
 import { isOnLiveCameraView } from '../cameraClearanceGuard.js';
+import { isMobileRenderContext } from '../renderCapabilityProfile.js';
 import { entityMatchesWaveHullRunway, isPresentationLedgerRow, ledgerAwarePos } from '../../world/presentationSources.js';
 import { itineraryPositionInto, itineraryVelocityInto } from '../../world/worldCatchup.js';
 import { PRESENTATION_TIER } from '../../world/activityClassification.js';
@@ -416,10 +417,10 @@ export function survivalRunHoldsArena(state) {
  * barrier (player hull + round-1 roster + in-view room + in-view rock keys)
  * and lets the remaining arena cook continue as a deferred tail job instead
  * of holding the veil for the whole staging-sector cook.
- * Opt-in via `?swarmFirstPicture=1` (or `state.render.swarmFirstPictureLift`);
- * `=0`/false force-off beats everything until the measured default flips.
+ * Enabled by default after the measured cold-launch owner; `?swarmFirstPicture=0`
+ * or `state.render.swarmFirstPictureLift === false` remains the force-off diagnostic.
  */
-const SWARM_FIRST_PICTURE_DEFAULT = false;
+const SWARM_FIRST_PICTURE_DEFAULT = true;
 export function swarmFirstPictureLiftEnabled(state) {
   const render = state && state.render;
   if (render && render.swarmFirstPictureLift === false) return false;
@@ -430,6 +431,10 @@ export function swarmFirstPictureLiftEnabled(state) {
   } catch (_) { flag = null; }
   if (flag === '0') return false;
   if (flag === '1' || (render && render.swarmFirstPictureLift === true)) return true;
+  // Phones already use the exact-first-picture policy for the same reason as
+  // Adventure: moving the broad survival cook into exposed flight competes with
+  // the first touch controls. Keep their whole-arena cook behind the shell.
+  if (isMobileRenderContext()) return false;
   return SWARM_FIRST_PICTURE_DEFAULT;
 }
 
