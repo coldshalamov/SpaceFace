@@ -71,6 +71,19 @@ sim jobs (`.devshots/handoff-2026-12-04/S1-*.patch`, `S2-*.patch`) are inputs to
 Speed budget and art budgets (triangles, materials, lights) in the automatic checks; architecture lint forbids crowd
 objects outside the core.
 
+## Wave board (lead updates as waves land; a session after a reset resumes from the first open line)
+- Wave 0 (no sim edits): behaviour lock · crowd core crate ✅ dd4ea2e2f6c · transform table / ColumnVec3 ✅ 9386cf89c3a
+  (1.5× accessor cost, accepted: hot loops move into the core) · detMath port · 4-light pool · Foundry room LODs ·
+  content manifest ✅ e0fa403dab6 · inventory ✅ 9e2706372c9 · dead-file deletion (DeepSeek) · legacy clock deletion (Neon).
+- Wave 1 (render only): instance layer (new files) · one presentation clock (presentationSimClock → worldFrame).
+- Wave 2 (after the lock commits): detMath codemod (expect zero hash change) · ColumnVec3 wired into `makeEntity`
+  behind a flag, all replays exact, flag removed · bullets into the core + patch S1, projectile Rapier branch deleted.
+- Wave 3: pickups/debris → rocks + owned sleep (patch S2, save migration) → ships/AI motor · HOT story systems switch
+  from full scans to core queries (one Haiku job per system, each checked by the replays).
+- Wave 4: one render table (publication group deleted) · instance layer wired, batching group deleted · readiness
+  collapsed to manifest + residencyManager · render thread (OffscreenCanvas) · WebGPU/WebGL2.
+- Lead boots once per landed wave; the T4 takes one speed number per wave.
+
 ## Status log
 - 2026-12-04: Phase 0 set by the owner. Sim baseline: `check:sim` exact on master; perf-crowd sim cpu ≈ 33-37 ms on
   the loaded laptop.
