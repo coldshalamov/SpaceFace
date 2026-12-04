@@ -126,7 +126,7 @@ test('world opportunity is acquired through the shared deck, with no stale-mode 
   f.bus.emit('shipjack:opportunity',{entityId:2,vesselId:'vessel:test:1',encounterId:'black_flag_empty_seat'});
   for(let i=0;i<8;i++)prompt.frame();
   const offer=f.offers.get('black-flag:opportunity'); assert.ok(offer);
-  assert.match(offer.detail,/Crew got clear/);
+  assert.match(offer.detail,/crew safe, tow slow/);
   offer.onChoose('target'); assert.equal(f.state.player.targetId,2);
   assert.ok(f.offers.has('black-flag:acquisition'));
   f.bus.emit('game:new');f.state.run.kind='crucible';
@@ -175,6 +175,26 @@ test('the empty-seat invitation yields to live first freight while deliberate sc
       assert.equal(f.offers.has(id), false, 'dismissing the re-offered signal does not repeat it');
     } finally { prompt.dispose(); }
   }
+});
+
+test('the empty-seat invitation also yields during the opening settle window after any first berth job', () => {
+  const f = fixture();
+  f.state.player.targetId = null;
+  f.state.onboarding = { active: false, finished: true, finishedAt: 9 };
+  f.state.missions = { active: [{ id: 'm_2', source: 'warmCargoContract', status: 'active', deadline_s: 1200 }] };
+  const prompt = createBlackFlagPrompt(f, { deck: () => f.deck });
+  const frame = () => { for (let i = 0; i < 8; i++) prompt.frame(); };
+  try {
+    f.bus.emit('shipjack:opportunity', { entityId: f.target.id, vesselId: f.target.data.vesselId, encounterId: 'black_flag_empty_seat' });
+    frame();
+    assert.equal(f.offers.has('black-flag:opportunity'), false,
+      'the first undock after the opening keeps the recovery pitch off the glass');
+
+    f.state.simTime = 9 + 180;
+    frame();
+    assert.ok(f.offers.get('black-flag:opportunity'),
+      'the same signal can open once the opening settle window has passed');
+  } finally { prompt.dispose(); }
 });
 
 test('Back cancels an actual vulnerable airlock crossing but ordinary dismissal is presentation only', () => {
@@ -240,7 +260,7 @@ test('Adventure-only query and truthful, stable station presentation keep custod
   assert.match(read.location,/Helios/); assert.match(read.inspection.findings.join(' '),/Title/);
   assert.match(vesselLocationText({location:{kind:'berth',stationId:'station_helios'}}),/Helios/);
   const detail=shipjackPromptDetail({titleStatus:'disputed',readiness:{relativeSpeed:12.001,dwell:1.26,reasons:['Match motion.']}});
-  assert.match(detail,/12 u\/s/); assert.match(detail,/steady 1s/); assert.doesNotMatch(detail,/12\.001/);
+  assert.match(detail,/12 m\/s/); assert.match(detail,/steady 1s/); assert.doesNotMatch(detail,/12\.001/);
 });
 
 test('yard confirmation names consumed material, remaining forensic exposure and disabled output', () => {
