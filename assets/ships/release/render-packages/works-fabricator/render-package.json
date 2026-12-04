@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "b644e0e65ded54658ee0d39944344cb5435ee5b0570fecf3e39765bd811dce66",
+  "contentHash": "7ae8144ac8a1cd543ec0871dee6552003199804f3dcefeec35066378a734e214",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -587,9 +587,9 @@
       "uri": "place_works_fabricator.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 5867,
+      "sha256": "f5f42189adf686dddc0edd3258a1efebf25a246fff52fb492e22437d45937aee",
+      "uri": "assets/ships/render-packages/inputs/works-fabricator.json"
     }
   },
   "render": {
@@ -926,7 +926,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/works/place_works_fabricator.glb"
   },
-  "runtimeHash": "b61407128d8330c024c2f57ab5334f3dd32d37cc45cbd2ba0189c002b077e55c",
+  "runtimeHash": "3f63c2a196904bad81423d034b5418651a2cdac820e21625514e5367e8051d9b",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

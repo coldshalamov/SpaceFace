@@ -6,6 +6,22 @@
 //
 // Release is a taut let-go. Break is a cable failure. They must not share a recipe.
 
+import {
+  LINE_CREAK_LOOP,
+  LINE_RELEASE_TWANG,
+  readLineReleaseSpeed,
+  resolveLineCreakLoop,
+  resolveLineReleaseTwang,
+} from './massAwareSound.js';
+
+export {
+  LINE_CREAK_LOOP,
+  LINE_RELEASE_TWANG,
+  readLineReleaseSpeed,
+  resolveLineCreakLoop,
+  resolveLineReleaseTwang,
+};
+
 export const MASSLINE_INSTRUMENT_SEED = 15802;
 
 export const MASSLINE_INSTRUMENT_EVENTS = Object.freeze([
@@ -185,6 +201,19 @@ export function resolveMasslineInstrument(input = {}) {
   const strain = Number.isFinite(input.strain) ? input.strain : tension;
   const klass = classificationOf(input);
   const messyRelease = event === 'release' && (!klass || klass === 'messy');
+  const releaseSpeed = event === 'release'
+    ? (readLineReleaseSpeed(input) ?? readLineReleaseSpeed(input && input.payload))
+    : null;
+  const releaseTwang = event === 'release' && releaseSpeed != null
+    ? resolveLineReleaseTwang({ releaseSpeed })
+    : null;
+  const releaseGain = releaseTwang
+    ? Math.round(clamp(
+      releaseTwang.gain * (releaseGradeGain(klass) / MASSLINE_RELEASE_GRADE_GAIN.clean),
+      0.24,
+      0.96,
+    ) * 1000) / 1000
+    : releaseGradeGain(klass);
 
   const recipeId = MASSLINE_RECIPES[event];
   const caption = MASSLINE_CAPTIONS[event];
@@ -207,11 +236,12 @@ export function resolveMasslineInstrument(input = {}) {
     grit: Math.round(grit * 1000) / 1000,
     humHz: Math.round(masslineHumHz(strain) * 100) / 100,
     gain: event === 'break' ? 0.92
-      : event === 'release' ? releaseGradeGain(klass)
+      : event === 'release' ? releaseGain
         : event === 'reel' ? 0.42 + grit * 0.28
           : event === 'bridle' ? 0.7
             : event === 'strain' ? 0.55 + grit * 0.3
               : 0.78,
+    ...(releaseSpeed != null ? { releaseSpeed } : {}),
     critical: event === 'break' || event === 'strain' || event === 'bridle',
     warning: event === 'break' || event === 'strain',
     distinctFrom: event === 'release' ? 'break' : event === 'break' ? 'release' : null,

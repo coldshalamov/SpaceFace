@@ -1,12 +1,16 @@
 {
   "packageKey": "yard-tug",
-  "packageSha256": "3efafeb55d06938317d06bef90622ce3da31616660aaacf3becbb4c7fe500aee",
+  "packageSha256": "4ac5d1a776ac8abf0cec4aa4878dbdc7b8a786cc1f814989167ce1cba5465b0d",
   "status": "needs follow-up",
   "reviewed": "Packaged isolated inspect view: Long red body, lamps and front pusher are distinct; broad body surfaces merit a closer material check.",
   "changes": "None.",
   "evidence": [
-    ".devshots/wholeships-material-review-d/yard_tug_inspect.png"
+    ".devshots/wholeships-material-review-d/yard_tug_inspect.png",
+    ".devshots/graphics-review-dec02/fleet-next-hardware/yard_tug_chase.png",
+    ".devshots/graphics-review-dec02/fleet-next-hardware/yard_tug_close.png"
   ],
   "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 20 draws, close 20 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "Forked rust-red arms, blue cab and insulated yellow stripe read as industrial machinery. The mounted coil remains visible close up.",
+  "previousVerifiedSha256": "3efafeb55d06938317d06bef90622ce3da31616660aaacf3becbb4c7fe500aee"
 }

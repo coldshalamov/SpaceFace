@@ -269,6 +269,99 @@ export async function createFoundryDeck(scene) {
   } };
 }
 
+// Each mark belongs to one hall cell, whose bounds include the entire transformed mark.
+// Keep the authored order when packing so equal-depth marks retain their draw order.
+function createFloorPaintVisibility(mesh, rows) {
+  const cellWidth = 512;
+  const cellIds = new Uint16Array(rows.length);
+  const cellLookup = new Map();
+  const cellBounds = [];
+  const matrix = new THREE.Matrix4();
+  const bounds = new THREE.Box3();
+  mesh.geometry.computeBoundingBox();
+  mesh.computeBoundingSphere();
+  for (let i = 0; i < rows.length; i++) {
+    const [x, , z] = rows[i];
+    const key = `${Math.floor(x / cellWidth)},${Math.floor(z / cellWidth)}`;
+    let cell = cellLookup.get(key);
+    if (cell === undefined) {
+      cell = cellBounds.length;
+      cellBounds.push(new THREE.Box3());
+      cellLookup.set(key, cell);
+    }
+    cellIds[i] = cell;
+    mesh.getMatrixAt(i, matrix);
+    cellBounds[cell].union(bounds.copy(mesh.geometry.boundingBox).applyMatrix4(matrix));
+  }
+
+  const matrices = mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const colors = mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+  const authoredMatrices = matrices.array.slice();
+  const authoredColors = colors.array.slice();
+  const residentRows = Uint32Array.from(rows.keys());
+  const visibleCells = new Uint8Array(cellBounds.length).fill(1);
+  const matrixRange = { start: 0, count: 0 };
+  const colorRange = { start: 0, count: 0 };
+  const frustum = new THREE.Frustum();
+  const clipFromHall = new THREE.Matrix4();
+
+  function updateRange(attribute, range, first, afterLast) {
+    let start = first * attribute.itemSize;
+    let end = afterLast * attribute.itemSize;
+    // Several cameras can publish before the next native upload clears the last range.
+    if (attribute.updateRanges.length) {
+      start = Math.min(start, range.start);
+      end = Math.max(end, range.start + range.count);
+    }
+    range.start = start;
+    range.count = end - start;
+    attribute.updateRanges[0] = range;
+    attribute.needsUpdate = true;
+  }
+
+  return camera => {
+    if (camera) {
+      camera.updateWorldMatrix(true, false);
+      clipFromHall.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(mesh.matrixWorld);
+      frustum.setFromProjectionMatrix(clipFromHall, camera.coordinateSystem, camera.reversedDepth);
+    }
+    let changed = false;
+    for (let cell = 0; cell < cellBounds.length; cell++) {
+      const visible = !camera || frustum.intersectsBox(cellBounds[cell]) ? 1 : 0;
+      if (visible === visibleCells[cell]) continue;
+      visibleCells[cell] = visible;
+      changed = true;
+    }
+    if (!changed) return false;
+
+    let count = 0;
+    let dirtyStart = rows.length;
+    let dirtyEnd = 0;
+    for (let i = 0; i < rows.length; i++) {
+      if (!visibleCells[cellIds[i]]) continue;
+      if (residentRows[count] !== i) {
+        const matrixStart = count * matrices.itemSize;
+        const authoredMatrixStart = i * matrices.itemSize;
+        for (let j = 0; j < matrices.itemSize; j++) matrices.array[matrixStart + j] = authoredMatrices[authoredMatrixStart + j];
+        const colorStart = count * colors.itemSize;
+        const authoredColorStart = i * colors.itemSize;
+        for (let j = 0; j < colors.itemSize; j++) colors.array[colorStart + j] = authoredColors[authoredColorStart + j];
+        residentRows[count] = i;
+        dirtyStart = Math.min(dirtyStart, count);
+        dirtyEnd = count + 1;
+      }
+      count++;
+    }
+    if (dirtyEnd > dirtyStart) {
+      updateRange(matrices, matrixRange, dirtyStart, dirtyEnd);
+      updateRange(colors, colorRange, dirtyStart, dirtyEnd);
+    }
+    mesh.count = count;
+    mesh.visible = count > 0;
+    return true;
+  };
+}
+
 function buildMachinery(root, steel, simpleBox, fixtures) {
   const rows = [...LEVEL_ROWS.blocks, ...LEVEL_ROWS.openings];
   const { hot, lamps } = LEVEL_ROWS;
@@ -278,13 +371,13 @@ function buildMachinery(root, steel, simpleBox, fixtures) {
     rows.push([belt.x, y - 6, belt.z, 25, 12, BELT_LENGTH + 30, 0x1d2124]);
     for (const edge of [-1, 1]) rows.push([belt.x + edge * 14, y + 0.6, belt.z, 3, 1.2, BELT_LENGTH + 30, LEVEL_COLORS.hazard]);
   }
-  blocks(root, 'Foundry machinery and trusses', simpleBox, steel, rows, true, false);
+  const machinery = blocks(root, 'Foundry machinery and trusses', simpleBox, steel, rows, true, false);
   // Floor zones: bay outlines, lanes, door chevrons, gap thresholds, smelter grates (flat paint).
-  blocks(root, 'Foundry floor paint', simpleBox, fixtures.paint, LEVEL_ROWS.paint, true, false);
   blocks(root, 'Foundry furnace cores', simpleBox, fixtures.hot, hot, false, false);
   blocks(root, 'Foundry work-lamp lenses', simpleBox, fixtures.lamp,
     lamps.filter(row => !LIVE_PRESS_LAMP_ROWS.includes(row)), false, false);
-  return blocks(root, 'Foundry gatehouse roof', simpleBox, steel, LEVEL_ROWS.roof, true, false);
+  const gateRoof = blocks(root, 'Foundry gatehouse roof', simpleBox, steel, LEVEL_ROWS.roof, true, false);
+  return { machinery, gateRoof };
 }
 
 // The arena camera never brings these set pieces close: a cargo pod is ~40-100 px on screen, a
@@ -808,8 +901,10 @@ function* createFoundrySetSteps(scene, {
   }
   fixtures.paint = paint;
   yield 'materials';
-  const gateRoof = buildMachinery(root, steel, machineBox, fixtures);
+  const { machinery, gateRoof } = buildMachinery(root, steel, machineBox, fixtures);
   yield 'machinery';
+  const paintMesh = blocks(root, 'Foundry floor paint', machineBox, paint, LEVEL_ROWS.paint);
+  let publishFloorPaintVisibility = createFloorPaintVisibility(paintMesh, LEVEL_ROWS.paint);
   const tallyBoard = createFoundryTallyBoard(root, own);
   const heatRows = [];
   const heatFixtures = [];
@@ -999,6 +1094,17 @@ function* createFoundrySetSteps(scene, {
     const painted = own(makeFoundryStoredLightMaterial(paint, storedLight, { floor: true }));
     const joint = own(makeFoundryStoredLightMaterial(grout, storedLight, { floor: true }));
     const materials = new Map([[steel, structure], [paint, painted], [grout, joint]]);
+    // The stored machinery shader previously ignored the color lane. Keep that neutral response
+    // outside the authored billet ranges and consume the existing RGB lane for the billets.
+    const instanceColor = machinery.instanceColor;
+    let end = 0;
+    for (const [firstBillet, afterBillets] of LEVEL_ROWS.billetRanges) {
+      instanceColor.array.fill(1, end * instanceColor.itemSize, firstBillet * instanceColor.itemSize);
+      end = afterBillets;
+    }
+    instanceColor.array.fill(1, end * instanceColor.itemSize);
+    instanceColor.needsUpdate = true;
+    machinery.material = own(makeFoundryStoredLightMaterial(steel, storedLight, { wornSteel: floor.map, instanceTint: true }));
     const { tiles, albedo } = storedSurface;
     tiles.material = deck;
     for (let i = 0; i < albedo.length; i++) tiles.setColorAt(i, color.setHex(albedo[i]));
@@ -1061,7 +1167,9 @@ function* createFoundrySetSteps(scene, {
         cargoVisibility = visibility;
         updateCargo();
       }
-      return publishStaticSectorVisibility?.(camera) ?? false;
+      const paintChanged = publishFloorPaintVisibility?.(camera) ?? false;
+      const propsChanged = publishStaticSectorVisibility?.(camera) ?? false;
+      return paintChanged || propsChanged;
     },
     get lightDirectionField() { return lightDirectionField; },
     get lightBakeStats() { return lightBakeStats; },
@@ -1276,6 +1384,7 @@ function* createFoundrySetSteps(scene, {
     dispose() {
       if (disposed) return;
       disposed = true;
+      publishFloorPaintVisibility = null;
       setBackdropSuppressed(owner, false);
       setCameraOccluderFloor(owner, null);
       root.removeFromParent();

@@ -1,0 +1,15 @@
+{
+  "path": "assets/ui/generated/chart/atlas/atlas-engravings.webp",
+  "sha256": "5a1850aec1dc89bdd4ad51e6be23ddfdbd7fe1f312fd6c787e2ae5e643438155",
+  "bytes": 182764,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-review/ui-2.jpg",
+    "src/ui/map/atlasRelief.js"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current image at its relevant crop. The listed source owns its player-facing selection or presentation.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "exact bytes in earlier visual review",
+  "width": 1024,
+  "height": 1024
+}

@@ -1,6 +1,6 @@
 {
   "packageKey": "ceres-grave-shard",
-  "packageSha256": "72a6edb378c25286d6e3295e84d33dc1c23962fc7e6967b17c6af3d0ecb970e3",
+  "packageSha256": "c9d1beb9e2fe9199cc767e21f6e71a16345746d77641b45c17157a5a65b271c1",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect and place views; examined existing material maps and compared a staged fourfold base-color increase on Material_Hull and Material_Hull_deep under matched lighting and camera. Identified the large hull surface and tested the existing damaged-metal image at two brightness levels with scaled UVs; the restrained finish exposes wear while retaining the dark surroundings and fittings. | Material-pass re-capture 2026-11-29: inspect (26 draws) through the packaged-file look harness, package sha256 72a6edb378c2.",
   "changes": "Applied the existing 256px damaged-metal texture and scaled UVs on the three main hull LODs, removed the incompatible hull normal map, and wired the treatment into its Forge export.",
@@ -26,5 +26,22 @@
     ".devshots/material-pass-capture/frames/ceres-grave-shard-inspect.png"
   ],
   "remaining": "Inspect ordinary player-route appearance and LOD transitions; measure gameplay frame time and texture residency.",
-  "performance": "Matched isolated previews both used 13 draws. One 256px KTX2 texture was added; the release GLB grew from 297388 to 333888 bytes. Geometry and node transforms are unchanged. Gameplay frame time and actual texture residency are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Matched isolated previews both used 13 draws. One 256px KTX2 texture was added; the release GLB grew from 297388 to 333888 bytes. Geometry and node transforms are unchanged. Gameplay frame time and actual texture residency are unmeasured.",
+  "textureDelivery": {
+    "previousPackageSha256": "72a6edb378c25286d6e3295e84d33dc1c23962fc7e6967b17c6af3d0ecb970e3",
+    "renderBytesBefore": 585916,
+    "renderBytesAfter": 467056,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "wreckSurfaceTextureDelivery": {
+    "previousPackageSha256": "a1b1bf3825b18dde9c66f0412cf3d6c4a8152e41e3a697617a0b21cf3ca087ae",
+    "currentPackageSha256": "c9d1beb9e2fe9199cc767e21f6e71a16345746d77641b45c17157a5a65b271c1",
+    "renderBytesBefore": 467056,
+    "renderBytesAfter": 186612,
+    "renderGlbBytesSaved": 280444,
+    "sharedImageCountAdded": 2,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+  }
 }

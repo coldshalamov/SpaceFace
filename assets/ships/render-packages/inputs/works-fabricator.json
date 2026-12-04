@@ -1,0 +1,164 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_works_fabricator",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.works-fabricator",
+    "dynamicNameIncludes": [],
+    "key": "works-fabricator",
+    "kind": "part",
+    "metadataUrl": "assets/ships/release/render-packages/works-fabricator/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/works-fabricator",
+    "releaseAssetId": "place_works_fabricator",
+    "releaseBytes": 757344,
+    "releaseSha256": "5634bc6dc5d85362937f73418d3d4020823e14e55bca7458633d3b6c94c4e1fd",
+    "rootNode": "SF_WORKS_FABRICATOR_V1",
+    "runtimeAssetId": "place_works_fabricator",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/works/place_works_fabricator.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 6,
+    "id": "place_works_fabricator",
+    "kind": "part:places",
+    "ktx2Textures": 9,
+    "meshoptBufferViews": 43,
+    "release": "assets/ships/release/parts/works/place_works_fabricator.glb",
+    "releaseBytes": 757344,
+    "releaseSha256": "5634bc6dc5d85362937f73418d3d4020823e14e55bca7458633d3b6c94c4e1fd",
+    "source": "assets/ships/parts/works/place_works_fabricator.glb",
+    "sourceBytes": 2088780,
+    "sourceSha256": "68d88920d06493d3a3a10b87539aa31e297d713e8cc6bef60cd831a39b5e73da",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 9
+  },
+  "runtime": {
+    "assetId": "place_works_fabricator",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/works/place_works_fabricator.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.works-fabricator",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "part",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-fabricator.mesh.lod0-fabricator",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_fabricator",
+        "node": "LOD0_fabricator",
+        "parentId": "sf.render.works-fabricator.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-fabricator.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-fabricator.mesh.lod0-gantry",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Gantry",
+        "node": "LOD0_Gantry",
+        "parentId": "sf.render.works-fabricator.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-fabricator.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-fabricator.mesh.lod0-lamp",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Lamp",
+        "node": "LOD0_Lamp",
+        "parentId": "sf.render.works-fabricator.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-fabricator.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-fabricator.mesh.lod1-fabricator",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_fabricator",
+        "node": "LOD1_fabricator",
+        "parentId": "sf.render.works-fabricator.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-fabricator.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-fabricator.mesh.lod1-gantry",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Gantry",
+        "node": "LOD1_Gantry",
+        "parentId": "sf.render.works-fabricator.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-fabricator.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-fabricator.mesh.lod1-lamp",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Lamp",
+        "node": "LOD1_Lamp",
+        "parentId": "sf.render.works-fabricator.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-fabricator.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-fabricator.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "SF_WORKS_FABRICATOR_V1",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-fabricator.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 757344,
+    "sha256": "5634bc6dc5d85362937f73418d3d4020823e14e55bca7458633d3b6c94c4e1fd",
+    "uri": "assets/ships/release/parts/works/place_works_fabricator.glb"
+  }
+}

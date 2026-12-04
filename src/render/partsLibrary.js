@@ -23,6 +23,7 @@ import {
 } from '../data/wholeShipVisualIdentity.js';
 import { lastShiftPackagedFile } from './lastShiftVisualIdentity.js';
 import { LAST_SHIFT, lastShiftBodyKey } from '../data/lastShift.js';
+import { BREAKAWAY_FORK_VISUAL } from '../data/heistFacilities.js';
 import {
   salvageTenderWholeShipVisual,
   salvageTenderRequiresAuthoredHull,
@@ -3232,7 +3233,7 @@ export function wrapShipWithAuthoredParts(entity, fallbackRoot, options = {}) {
       const status = boundary.userData.authoredAssetState;
       if ((status === 'authored' || status === 'authored-with-cleanup-error') && active?.parent === boundary) {
         boundary.userData.swarmVisualContentRoot = active;
-        specialist.update(liveEntity, simNow);
+        specialist.update(liveEntity, simNow, state);
       } else {
         boundary.userData.swarmVisualContentRoot = null;
         specialist.clear();
@@ -3688,7 +3689,9 @@ async function upgradeAuthoredCargoCapsuleBoundary(
     return false;
   }
   try {
-    const publicationWait = waitForOpeningGraphPublicationRelease(options);
+    const publicationWait = waitForOpeningGraphPublicationRelease({
+      ...options, entity: boundaryLiveEntity(boundary, entity),
+    });
     if (publicationWait) {
       boundary.userData.authoredPreparePhase = 'awaiting-publication';
       await waitForAuthoredAdmission(publicationWait, options);
@@ -4268,15 +4271,22 @@ function wrapStationArchetypeWithAuthoredPart(entity, fallbackRoot, placeFile, o
       renderer,
       options: upgradeOptions,
     })).then((result) => {
-      // A pre-job refusal left 'loading' + a settled promise â€” restore + re-arm the on-glass
-      // trigger so the boundary can be re-requested instead of pinning its stand-in.
-      if (result && PRE_JOB_REFUSAL_STATUSES.has(result.status)) {
-        restoreBoundaryAfterPreJobRefusal(boundary, result.status);
-        armed = true;
-        if (trigger) scheduleRefusalTriggerRearm(result.status, () => {
-          if (trigger) trigger.onBeforeRender = authoredStationTrigger;
-        });
+      const status = result?.status;
+      if (status === 'cancelled-before-load') {
+        // A remounted station must be eligible for the runway after its old request settles.
+        if (boundary.userData.authoredAssetState !== status
+            || boundary.userData.authoredUpgradePromise !== completion
+            || staleAuthoredRunVerdict(boundary, upgradeOptions)) return result;
+        markAuthoredBoundaryForReadmission(boundary, status);
+      } else if (PRE_JOB_REFUSAL_STATUSES.has(status)) {
+        restoreBoundaryAfterPreJobRefusal(boundary, status);
+      } else {
+        return result;
       }
+      armed = true;
+      if (trigger) scheduleRefusalTriggerRearm(status, () => {
+        trigger.onBeforeRender = authoredStationTrigger;
+      });
       return result;
     });
     boundary.userData.authoredUpgradePromise = completion;
@@ -4364,9 +4374,11 @@ function wrapPlacePropWithAuthoredPart(entity, fallbackRoot, placeFile, options 
   // ships, stations, and capsules carry â€” it unions into the pending stamp and detaches at
   // commitAuthoredPlaceBoundary.
   if (!fallbackHasBody && !geologySkin) {
+    const fork = breakawayForkPlaceTransform(entity.data);
     installBoundaryResolvingMarker(boundary, entity, {
       standInFile: placeFile,
-      standInRecenter: 'xz',
+      standInDrawScale: fork?.scale,
+      standInRecenter: fork ? null : 'xz',
       standInYawDeg: authoredApproachYawDegFor(entity, boundary.userData.placeId || placeFileStem(placeFile)),
     });
   }
@@ -4486,15 +4498,23 @@ function wrapPlacePropWithAuthoredPart(entity, fallbackRoot, placeFile, options 
       renderer,
       options: upgradeOptions,
     })).then((result) => {
-      // A pre-job refusal left 'loading' + a settled promise â€” restore + re-arm the on-glass
-      // trigger so the boundary can be re-requested instead of pinning its stand-in.
-      if (result && PRE_JOB_REFUSAL_STATUSES.has(result.status)) {
-        restoreBoundaryAfterPreJobRefusal(boundary, result.status);
-        armed = true;
-        if (trigger) scheduleRefusalTriggerRearm(result.status, () => {
-          if (trigger) trigger.onBeforeRender = authoredPlaceTrigger;
-        });
+      const status = result?.status;
+      if (status === 'cancelled-before-load') {
+        // The runway selects awaiting boundaries without a promise. Recover even when this
+        // place has no fallback draw to trigger a new request after it remounts.
+        if (boundary.userData.authoredAssetState !== status
+            || boundary.userData.authoredUpgradePromise !== completion
+            || staleAuthoredRunVerdict(boundary, upgradeOptions)) return result;
+        markAuthoredBoundaryForReadmission(boundary, status);
+      } else if (PRE_JOB_REFUSAL_STATUSES.has(status)) {
+        restoreBoundaryAfterPreJobRefusal(boundary, status);
+      } else {
+        return result;
       }
+      armed = true;
+      if (trigger) scheduleRefusalTriggerRearm(status, () => {
+        trigger.onBeforeRender = authoredPlaceTrigger;
+      });
       return result;
     });
     boundary.userData.authoredUpgradePromise = completion;
@@ -4773,8 +4793,23 @@ async function upgradePlaceBoundary(boundary, fallbackRoot, entity, placeFile, r
       releaseBoundaryResidency(renderer, boundary, 'place-orphaned-after-pipeline-compile', options.admissionEpoch);
       return false;
     }
+    const commitEntity = options.admissionEntity || entity;
     try {
-      const publicationWait = waitForOpeningGraphPublicationRelease(options);
+      // A prepared place on the presented camera can use the existing post-paint publication rule.
+      const live = options.urgentFirstFlightAdmission === true ? options.getAuthoredRuntimeState?.() : null;
+      const render = live?.render;
+      const ownerMesh = commitEntity?.mesh;
+      const visibleOpeningContact = live?.mode === 'flight' && render?.openingGraphPublicationFrozen === true
+        && Number.isFinite(render.firstPlayableFrameAt) && render.sectorShellAdmission !== true
+        && render.camera?.isCamera === true && ownerMesh?.isObject3D === true
+        && boundary.visible !== false && !rootHiddenByAncestor(boundary)
+        && boundaryBelongsToEntityMesh(boundary, ownerMesh)
+        && boundaryLiveEntity(boundary, null) === commitEntity
+        && isAuthoredAdmissionBoundaryCurrent(options) && !staleAuthoredRunVerdict(boundary, options)
+        && entityIsOnscreen(commitEntity, live);
+      const publicationWait = waitForOpeningGraphPublicationRelease(
+        visibleOpeningContact ? { ...options, entity: commitEntity } : options,
+      );
       if (publicationWait) {
         boundary.userData.authoredPreparePhase = 'awaiting-publication';
         await waitForAuthoredAdmission(publicationWait, options);
@@ -4794,7 +4829,6 @@ async function upgradePlaceBoundary(boundary, fallbackRoot, entity, placeFile, r
     // stall-aborted, or whose owner died, must not mount its authored root over the
     // replacement commit. The live epoch owns the boundary; this run disposes only its
     // own prepared tree.
-    const commitEntity = options.admissionEntity || entity;
     if ((options.admissionEpoch != null && boundary.userData.admissionEpoch != null
           && boundary.userData.admissionEpoch !== options.admissionEpoch)
         || (typeof options.isAbortedStalledAdmission === 'function' && options.isAbortedStalledAdmission())
@@ -5009,6 +5043,27 @@ export async function commitAuthoredPlaceBoundary(
       }
     }
     setPresentationAdmission(admissionEntity, PRESENTATION_ADMISSION.ready);
+    const stationId = admissionEntity?.type === 'station' ? admissionEntity.data?.stationId : null;
+    if (stationId && authored.root.parent === boundary) {
+      // The packet can own the station mesh while interaction reads the structural station row.
+      const boundStation = boundaryLiveEntity(boundary, admissionEntity);
+      const life = admissionEntity.occupantGeneration;
+      if (boundStation?.type === 'station' && boundStation.mesh === boundary
+          && boundStation.id === admissionEntity.id && boundStation.data?.stationId === stationId
+          && Number.isSafeInteger(life) && boundStation.occupantGeneration === life) {
+        const structuralStation = authoredRuntimeState(boundary)?.entities?.get(admissionEntity.id);
+        for (const station of [boundStation, structuralStation]) {
+          if (station === admissionEntity || station?.type !== 'station' || station.alive === false
+              || station.presentationAdmission === PRESENTATION_ADMISSION.ready
+              || station.id !== admissionEntity.id || station.data?.stationId !== stationId
+              || station.occupantGeneration !== life) continue;
+          const file = placeFileForEntity(station);
+          if (file && authored.authoredSlots?.place?.some(url => url === file || url.endsWith(`/${file}`))) {
+            setPresentationAdmission(station, PRESENTATION_ADMISSION.ready);
+          }
+        }
+      }
+    }
     return true;
   };
   if (authored.root.userData.ceresCradleLayoutGuard) {
@@ -5164,7 +5219,8 @@ function stampPendingPlaceVisualBounds(boundary, entity, placeFile) {
   if (Array.isArray(size) && Number.isFinite(scale) && scale > 0) {
     const union = placeVisualUnionWithOverlay(entity, size, row.bounds && row.bounds.center);
     const stampedBounds = union && placeStampEnvelopeBounds(entity, union, boundary) || union;
-    stampPendingCommittedVisualBounds(boundary, stampedBounds, row.bounds && row.bounds.center, scale);
+    const recenter = breakawayForkPlaceTransform(data) ? null : row.bounds.center;
+    stampPendingCommittedVisualBounds(boundary, stampedBounds, recenter, scale);
   }
   const measuredSize = measuredCommittedSize(resolvedStem, scale);
   if (measuredSize) {
@@ -5203,6 +5259,11 @@ function stampPendingCommittedVisualBounds(boundary, stampedBounds, authoredCent
   }
 }
 
+// The fork's mouth is the origin shared by its model, capture bay and separate rail colliders.
+function breakawayForkPlaceTransform(data) {
+  return data?.placeId === BREAKAWAY_FORK_VISUAL.placeId ? { scale: BREAKAWAY_FORK_VISUAL.placeScale, y: 0 } : null;
+}
+
 // Place draw-scale resolution. A POI's declared draw size (placeTargetRadius, else placeScale)
 // is authored placement intent and outranks the census radius ratio â€” the POI's entity radius is
 // its gameplay footprint, not the monument's authored scale. The same holds for world-site roots:
@@ -5210,7 +5271,7 @@ function stampPendingCommittedVisualBounds(boundary, stampedBounds, authoredCent
 // visualRadius footprint â€” applying the census ratio there blew the Wreck Cathedral out to ~30x
 // authored (D54).
 export function resolvePlaceDrawScale(data, { targetRadius, authoredEnvelope, censusScale, entity = null }) {
-  const physical = orchardPlaceTransform(entity) || latchPlaceTransform(data) || tallyThreePlaceTransform(data) || ceresWorkfleetPlaceTransform(data) || ceresShipbreakTransform(data);
+  const physical = breakawayForkPlaceTransform(data) || orchardPlaceTransform(entity) || latchPlaceTransform(data) || tallyThreePlaceTransform(data) || ceresWorkfleetPlaceTransform(data) || ceresShipbreakTransform(data);
   if (physical) return physical.scale;
   const radius = Number(targetRadius);
   const envelope = Math.max(1e-6, Number(authoredEnvelope) || 1e-6);
@@ -5386,7 +5447,8 @@ export function* buildPlacePropRootSteps(entity, record, scene, ownerBoundary, o
     // authored centre â€” so one kit dresses all seven archetypes and still orbits proud
     // of each one's silhouette. Authored Helios overlays share the hub's authored space
     // already and instantiate flat like any second record.
-    const overlayFile = stationOverlayFileForEntity(options.admissionEntity || entity);
+    const overlayEntity = options.admissionEntity || entity;
+    const overlayFile = stationOverlayFileForEntity(overlayEntity);
     let overlayParent = root;
     if (stationOverlayIsEnvelopeFit(overlayFile)) {
       const b = record.bounds;
@@ -5396,13 +5458,23 @@ export function* buildPlacePropRootSteps(entity, record, scene, ownerBoundary, o
         && o.size.every((v) => (Number(v) || 0) > 1e-6)) {
         const fitGroup = new THREE.Group();
         fitGroup.name = 'StationKitEnvelopeFit';
+        // Veil, Haumea and Triton use the Frontier belt as lower-deck trim.
+        // Stretching it to antenna height hides the lower dishes and the berth interior.
+        const stationId = overlayEntity?.data?.stationId;
+        const lowerFrontierBelt = (stationId === 'station_veil' || stationId === 'station_haumea_rift' || stationId === 'station_triton')
+          && overlayFile === STATION_KIT_OVERLAY_FILE_BY_FACTION.faction_free;
+        const lowerArchiveBelt = stationId === 'station_orcus_shadow'
+          && overlayFile === STATION_KIT_OVERLAY_FILE_BY_FACTION.faction_archive;
+        const beltHeight = lowerFrontierBelt ? 0.45 : lowerArchiveBelt ? 0.64 : 1;
+        const bodyHeight = Number(b.size[1]) || 0;
         const fx = (Number(b.size[0]) || 0) / Number(o.size[0]) * STATION_KIT_FIT_MARGIN;
-        const fy = (Number(b.size[1]) || 0) / Number(o.size[1]) * STATION_KIT_FIT_MARGIN;
+        const fy = bodyHeight / Number(o.size[1]) * STATION_KIT_FIT_MARGIN * beltHeight;
         const fz = (Number(b.size[2]) || 0) / Number(o.size[2]) * STATION_KIT_FIT_MARGIN;
+        const centerY = (Number(b.center[1]) || 0) - (beltHeight < 1 ? bodyHeight * 0.16 : 0);
         fitGroup.scale.set(fx, fy, fz);
         fitGroup.position.set(
           scale * ((Number(b.center[0]) || 0) - (Number(o.center[0]) || 0) * fx),
-          scale * ((Number(b.center[1]) || 0) - (Number(o.center[1]) || 0) * fy),
+          scale * (centerY - (Number(o.center[1]) || 0) * fy),
           scale * ((Number(b.center[2]) || 0) - (Number(o.center[2]) || 0) * fz),
         );
         root.add(fitGroup);
@@ -5437,7 +5509,7 @@ export function* buildPlacePropRootSteps(entity, record, scene, ownerBoundary, o
   yield;
   normalizePlacePropBindings(bindings);
   yield;
-  centerAuthoredPlaceRoot(root, record, scale, orchardPlaceTransform(entity) || latchPlaceTransform(data) || tallyThreePlaceTransform(data) || ceresWorkfleetPlaceTransform(data) || ceresShipbreakTransform(data));
+  centerAuthoredPlaceRoot(root, record, scale, breakawayForkPlaceTransform(data) || orchardPlaceTransform(entity) || latchPlaceTransform(data) || tallyThreePlaceTransform(data) || ceresWorkfleetPlaceTransform(data) || ceresShipbreakTransform(data));
   yield;
   // Stations key on the placeFile stem recorded on the boundary (e.g. place_station_trade_hub),
   // not the GLB's internal assetId.
@@ -6764,6 +6836,7 @@ function upgradeQueueState(scene) {
       openingHandoffHold: false,
       firstFlightHandoffHold: false,
       firstFlightDressingHoldOnly: false,
+      openingPublicationPassJob: null,
       stallBypassShipPass: false,
       loadingHullsOnly: false,
       lateSkips: 0,
@@ -6800,7 +6873,16 @@ export function authoredUpgradePriority(job) {
   if (combatant !== null) return combatant;
   // The opening picture's own bodies are deadline work too: visible admissions outrank the
   // hidden flight-stock reserve, while the reserve still runs ahead of ambient dressing.
-  if (job?.options?.admissionVisible === true && job?.options?.prepareFoundryInstance !== true) return 0.65;
+  if (job?.options?.prepareFoundryInstance !== true) {
+    // The decode class stays promoted, but ordinary dressing can leave the camera while queued.
+    // Rank this cohort by the current camera during steady flight, after the opening fence releases.
+    const steadyEverydayDressing = entity?.type === 'fx' && entity.data?.everydaySpaceKit === true
+      && live?.mode === 'flight' && Number.isFinite(live.render?.firstPlayableFrameAt)
+      && live.render.openingGraphPublicationFrozen !== true && live.render.sectorShellAdmission !== true;
+    const visible = steadyEverydayDressing ? entityOnDeadlineGlass(entity, live)
+      : job?.options?.admissionVisible === true;
+    if (visible) return 0.65;
+  }
   // Next-round and opening flight-stock models are required before the wave can spawn:
   // give ship stock fixed priority ahead of ambient dressing/runway work in every mode
   // (loading, flight, and paused between-round screens), and keep geology ahead of dressing.
@@ -7688,9 +7770,8 @@ export function waitForOpeningGraphPublicationRelease(options = {}) {
       await awaitGate(liveGate);
     }
   });
-  if (!entity) return released;
-  let settled = false;
-  return new Promise((resolve, reject) => {
+  if (entity) released = new Promise((resolve, reject) => {
+    let settled = false;
     const finish = (fn, arg) => {
       if (settled) return;
       settled = true;
@@ -7733,6 +7814,10 @@ export function waitForOpeningGraphPublicationRelease(options = {}) {
     };
     recheck();
   });
+  const noteWait = options.noteOpeningPublicationWait;
+  if (typeof noteWait !== 'function') return released;
+  noteWait(true);
+  return released.finally(() => noteWait(false));
 }
 
 /**
@@ -8521,6 +8606,24 @@ function processUpgradeQueue(state) {
   scheduleNextUpgradeFrame(state);
 }
 
+// A GPU-prepared root parked at the first-picture fence still owns its memory and lifecycle.
+// Let one visible contact use spare pipeline capacity while those roots wait to publish.
+function openingPublicationPassCandidate(state, pipelineLimit, concurrencyLimit) {
+  if (!state.firstFlightHandoffHold || state.openingPublicationPassJob
+      || state.inFlight >= concurrencyLimit) return null;
+  let parked = 0;
+  for (const job of state.byBoundary.values()) {
+    if (job.lifecycle === 'in-flight' && job.serialSlotReleased && job.awaitingOpeningPublication) parked++;
+  }
+  if (state.diagnostics.activeJobs - parked >= pipelineLimit) return null;
+  const live = authoredRuntimeState(state.scene);
+  // The activity rectangle includes ground outside the perspective frame. A mounted body
+  // taking this exceptional slot must also intersect the camera's frustum.
+  return state.jobs.find((job) => jobStillNeeded(state, job) && firstFlightReadableGlassJob(job)
+    && entityOnDeadlineGlass(job.entity, live)
+    && (!job.entity.mesh || entityIsOnscreen(job.entity, live))) || null;
+}
+
 function scheduleNextUpgradeFrame(state) {
   if (!state || state.retired || state.frameScheduled || state.openingHandoffHold === true) return;
   if (state.jobs.length === 0) {
@@ -8546,12 +8649,14 @@ function scheduleNextUpgradeFrame(state) {
   const maxActivePipelineJobs = liveMode === 'loading'
     ? Math.min(4, concurrencyLimit)
     : Math.min(3, concurrencyLimit);
+  let publicationPass = null;
   if (state.diagnostics.activeJobs >= maxActivePipelineJobs) {
-    if (!stalledHogsCanPassShip(state)) {
+    publicationPass = openingPublicationPassCandidate(state, maxActivePipelineJobs, concurrencyLimit);
+    if (!publicationPass && !stalledHogsCanPassShip(state)) {
       armStalledHogWake(state);
       return;
     }
-    state.stallBypassShipPass = true;
+    if (!publicationPass) state.stallBypassShipPass = true;
   } else if (state.inFlight >= concurrencyLimit) {
     const firstFlightPass = firstFlightShipCanPassBusyPlace(state);
     const steadyPass = !firstFlightPass && steadyFlightShipCanPassBusyPlace(state);
@@ -8576,7 +8681,15 @@ function scheduleNextUpgradeFrame(state) {
       armStalledHogWake(state);
       return;
     }
-    admitNextUpgradeJob(state);
+    if (publicationPass && state.diagnostics.activeJobs >= maxActivePipelineJobs) {
+      publicationPass = openingPublicationPassCandidate(state, maxActivePipelineJobs, concurrencyLimit);
+      if (!publicationPass) {
+        state.frameScheduled = false;
+        scheduleNextUpgradeFrame(state);
+        return;
+      }
+    } else publicationPass = null;
+    admitNextUpgradeJob(state, publicationPass);
   });
 }
 
@@ -8593,7 +8706,7 @@ function updatePresentDtBaselineMs(lastPresentDtMs) {
   return upgradePresentDtBaselineMs;
 }
 
-function admitNextUpgradeJob(state) {
+function admitNextUpgradeJob(state, publicationPass = null) {
   if (state.retired) return null;
   state.frameScheduled = false;
   const stallBypassShipPass = state.stallBypassShipPass === true;
@@ -8631,6 +8744,9 @@ function admitNextUpgradeJob(state) {
   // measured sort span on it (the glass carve-out runs through the same debit).
   const pickSortStarted = monotonicNow();
   state.jobs.sort((a, b) => {
+    if (publicationPass && (a === publicationPass || b === publicationPass)) {
+      return Number(b === publicationPass) - Number(a === publicationPass);
+    }
     // The stall bypass exists to feed the on-glass body the lane granted; a queued needed
     // on-glass job must take the freed slot ahead of ordinary dressing or the hog's own kind
     // could keep re-winning the escape.
@@ -8733,6 +8849,7 @@ function admitNextUpgradeJob(state) {
   }
 
   job.lifecycle = 'in-flight';
+  if (job === publicationPass) state.openingPublicationPassJob = job;
   job.serialSlotReleased = false;
   job.inFlightAtMs = monotonicNow();
   const requestedOptions = job.options || {};
@@ -8783,6 +8900,10 @@ function admitNextUpgradeJob(state) {
     signal: job.admission.signal,
     isAdmissionBoundaryCurrent: isBoundaryCurrent,
     isResidencyOwnerActive,
+    noteOpeningPublicationWait(waiting) {
+      job.awaitingOpeningPublication = waiting;
+      if (waiting) scheduleNextUpgradeFrame(state);
+    },
   };
   promoteReadableAdmission(job);
   if (authoredRuntimeState(state.scene)?.mode === 'flight') {
@@ -8941,6 +9062,7 @@ function admitNextUpgradeJob(state) {
     .finally(() => {
       releaseSerialSlotAfterPipelineStaging();
       if (job.lifecycle === 'in-flight') job.lifecycle = 'settled';
+      if (state.openingPublicationPassJob === job) state.openingPublicationPassJob = null;
       job.admission.finish();
       finishUpgradeDiagnostic(state, job, diagnostic);
       cleanupQueuedJob(state, job);
@@ -11372,7 +11494,12 @@ async function commitAuthoredBoundary(
     && live && live.mode === 'flight'
     && Number.isFinite(live.render && live.render.firstPlayableFrameAt)
     && live.render.sectorShellAdmission !== true;
-  const publicationWait = urgentFlightShip ? null : waitForOpeningGraphPublicationRelease(options);
+  // The already prepared Seed Ark can enter this wait during a saved game's loading phase.
+  // Give the shared gate its live owner so the same wait can release after first paint on glass.
+  const publicationOptions = preparedAuthored && isIlexArkEntity(entity)
+    ? { ...options, entity: boundaryLiveEntity(boundary, entity) }
+    : options;
+  const publicationWait = urgentFlightShip ? null : waitForOpeningGraphPublicationRelease(publicationOptions);
   if (publicationWait) {
     boundary.userData.authoredPreparePhase = 'awaiting-publication';
     await waitForAuthoredAdmission(publicationWait, options);
@@ -15923,14 +16050,19 @@ function applyFittedDriveGlow(bindings, mutableMaterials, glowHex) {
     const source = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     const tinted = source.map((material, index) => {
       if (!material || !material.isMaterial) return material;
+      const finish = material.userData?.spacefaceDriveFinish;
+      if (finish === 'hardware') return material;
       let owned = material;
       if (!material.userData || material.userData.spacefaceDriveGlowTint !== true) {
         owned = cloneMaterialPreservingShaderHooks(material);
         owned.userData = { ...(material.userData || {}), spacefaceDriveGlowTint: true };
+        if (finish === 'solid-emitter' && material.emissive) {
+          owned.userData.spacefaceDriveEmission = Math.max(material.emissive.r, material.emissive.g, material.emissive.b);
+        }
         mutableMaterials.set(`driveGlow|${mesh.name || 'mesh'}|${index}|${mutableMaterials.size}`, owned);
       }
-      if (owned.color) owned.color.copy(tint);
-      if (owned.emissive) owned.emissive.copy(tint);
+      if (owned.color && finish !== 'solid-emitter') owned.color.copy(tint);
+      if (owned.emissive) owned.emissive.copy(tint).multiplyScalar(owned.userData.spacefaceDriveEmission ?? 1);
       owned.needsUpdate = true;
       return owned;
     });
@@ -17980,17 +18112,23 @@ function requiresPerShipMesh(primitive) {
 function completeDriveBinding(bindings) {
   const fan = bindings.driveFans[0] || null;
   const driveCore = bindings.driveCores[0] || null;
-  const plume = bindings.drivePlumes[0] || null;
   if (!fan || !driveCore) return null;
+  // Some drives use the plume hook for a lens. The hook retains its position and
+  // role in the export, but only the exhaust volume takes opacity and scale pulses.
+  const exhaustVolumes = bindings.drivePlumes.filter(
+    mesh => mesh.material?.userData?.spacefaceDriveFinish !== 'solid-emitter',
+  );
+  const plume = exhaustVolumes[0] || null;
   for (const driveFan of bindings.driveFans) kit.captureDrivePose(driveFan);
   for (const core of bindings.driveCores) kit.captureDrivePose(core);
-  for (const drivePlume of bindings.drivePlumes) {
+  for (const drivePlume of exhaustVolumes) {
+    const material = drivePlume.material;
     normalizeAuthoredDrivePlume(drivePlume);
     kit.captureDrivePose(drivePlume);
-    if (drivePlume.material) {
-      drivePlume.material.transparent = true;
-      drivePlume.material.depthWrite = false;
-      if (!Number.isFinite(drivePlume.material.opacity)) drivePlume.material.opacity = 0.55;
+    if (material) {
+      material.transparent = true;
+      material.depthWrite = false;
+      if (!Number.isFinite(material.opacity)) material.opacity = 0.55;
     }
     drivePlume.castShadow = false;
     drivePlume.receiveShadow = false;
@@ -18000,6 +18138,7 @@ function completeDriveBinding(bindings) {
     fan,
     driveCore,
     plume,
+    exhaustVolumes,
     plumeMat: plume && plume.material || null,
     basePlumeOpacity: plume && plume.material && Number.isFinite(plume.material.opacity) ? plume.material.opacity : 0.55,
     flicker: false,
@@ -18017,7 +18156,7 @@ function synchronizeSecondaryDrives(primary, bindings) {
     mesh,
     pose: kit.captureDrivePose(mesh),
   }));
-  const secondaryPlumes = bindings.drivePlumes.slice(1).map((mesh) => ({
+  const secondaryPlumes = primary.exhaustVolumes.slice(1).map((mesh) => ({
     mesh,
     pose: kit.captureDrivePose(mesh),
   }));
@@ -20085,6 +20224,8 @@ const AUTHORED_SEMANTIC_TINT_ROLES = Object.freeze({
 
 export function authoredSurfaceTintRole(tags = {}, material = null) {
   if (tags.canopy) return 'none';
+  const driveFinish = material?.userData?.spacefaceDriveFinish;
+  if (driveFinish === 'solid-emitter' || driveFinish === 'hardware') return 'none';
   // Engine exports historically inherited `tint: hull` from their structural parent. A plume is
   // never hull paint: honoring that inherited tag turns its emissive disk neutral-white after tone
   // mapping. Give the live exhaust the faction thruster role before considering inherited tags.

@@ -1,0 +1,312 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+      "81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161",
+      "b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_ceres_second_measure_long_plate",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.ceres-second-measure-long-plate",
+    "dynamicNameIncludes": [],
+    "key": "ceres-second-measure-long-plate",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/ceres-second-measure-long-plate/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/ceres-second-measure-long-plate",
+    "releaseAssetId": "place_ceres_second_measure_long_plate",
+    "releaseBytes": 366992,
+    "releaseSha256": "29625dac9588d3d9e44f8b88c46cd2fb679d0e3cb492ddafd4d3199562ebc61b",
+    "rootNode": "SF_PLACE_CERES_SECOND_MEASURE_LONG_PLATE_ROOT",
+    "runtimeAssetId": "SF_PLACE_CERES_SECOND_MEASURE_LONG_PLATE",
+    "sharedKtx2Hashes": [
+      "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+      "81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161",
+      "b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_ceres_second_measure_long_plate.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 19,
+    "id": "place_ceres_second_measure_long_plate",
+    "kind": "part:places",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 61,
+    "release": "assets/ships/release/parts/places/place_ceres_second_measure_long_plate.glb",
+    "releaseBytes": 366992,
+    "releaseSha256": "29625dac9588d3d9e44f8b88c46cd2fb679d0e3cb492ddafd4d3199562ebc61b",
+    "source": "assets/ships/parts/places/place_ceres_second_measure_long_plate.glb",
+    "sourceBytes": 1003608,
+    "sourceSha256": "bd4fa5b24f23e60d125d6e6d2631b6e46dfa66726d496831e7e97d3d88183771",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_PLACE_CERES_SECOND_MEASURE_LONG_PLATE",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_ceres_second_measure_long_plate.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.ceres-second-measure-long-plate.anchor.socket-cut-a",
+        "kind": "socket",
+        "node": "SOCKET_Cut_A",
+        "parentNodeId": "sf.render.ceres-second-measure-long-plate.root"
+      },
+      {
+        "id": "sf.render.ceres-second-measure-long-plate.anchor.socket-cut-b",
+        "kind": "socket",
+        "node": "SOCKET_Cut_B",
+        "parentNodeId": "sf.render.ceres-second-measure-long-plate.root"
+      },
+      {
+        "id": "sf.render.ceres-second-measure-long-plate.anchor.socket-recovery",
+        "kind": "socket",
+        "node": "SOCKET_Recovery",
+        "parentNodeId": "sf.render.ceres-second-measure-long-plate.root"
+      },
+      {
+        "id": "sf.render.ceres-second-measure-long-plate.anchor.socket-tow",
+        "kind": "socket",
+        "node": "SOCKET_Tow",
+        "parentNodeId": "sf.render.ceres-second-measure-long-plate.root"
+      }
+    ],
+    "assetId": "sf.render.ceres-second-measure-long-plate",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ceres-second-measure-long-plate.mesh.lod0-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Armor",
+        "node": "LOD0_Armor",
+        "parentId": "sf.render.ceres-second-measure-long-plate.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ceres-second-measure-long-plate.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ceres-second-measure-long-plate.mesh.lod0-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_BrushedMetal",
+        "node": "LOD0_BrushedMetal",
+        "parentId": "sf.render.ceres-second-measure-long-plate.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ceres-second-measure-long-plate.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ceres-second-measure-long-plate.mesh.lod0-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Hull",
+        "node": "LOD0_Hull",
+        "parentId": "sf.render.ceres-second-measure-long-plate.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ceres-second-measure-long-plate.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ceres-second-measure-long-plate.mesh.lod0-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Livery",
+        "node": "LOD0_Livery",
+        "parentId": "sf.render.ceres-second-measure-long-plate.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ceres-second-measure-long-plate.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ceres-second-measure-long-plate.mesh.lod0-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Mechanical",
+        "node": "LOD0_Mechanical",
+        "parentId": "sf.render.ceres-second-measure-long-plate.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ceres-second-measure-long-plate.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ceres-second-measure-long-plate.mesh.lod1-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Armor",
+        "node": "LOD1_Armor",
+        "parentId": "sf.render.ceres-second-measure-long-plate.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ceres-second-measure-long-plate.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ceres-second-measure-long-plate.mesh.lod1-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_BrushedMetal",
+        "node": "LOD1_BrushedMetal",
+        "parentId": "sf.render.ceres-second-measure-long-plate.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ceres-second-measure-long-plate.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ceres-second-measure-long-plate.mesh.lod1-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Hull",
+        "node": "LOD1_Hull",
+        "parentId": "sf.render.ceres-second-measure-long-plate.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ceres-second-measure-long-plate.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ceres-second-measure-long-plate.mesh.lod1-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Livery",
+        "node": "LOD1_Livery",
+        "parentId": "sf.render.ceres-second-measure-long-plate.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ceres-second-measure-long-plate.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ceres-second-measure-long-plate.mesh.lod1-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Mechanical",
+        "node": "LOD1_Mechanical",
+        "parentId": "sf.render.ceres-second-measure-long-plate.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ceres-second-measure-long-plate.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ceres-second-measure-long-plate.mesh.lod2-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Armor",
+        "node": "LOD2_Armor",
+        "parentId": "sf.render.ceres-second-measure-long-plate.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ceres-second-measure-long-plate.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ceres-second-measure-long-plate.mesh.lod2-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_BrushedMetal",
+        "node": "LOD2_BrushedMetal",
+        "parentId": "sf.render.ceres-second-measure-long-plate.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ceres-second-measure-long-plate.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ceres-second-measure-long-plate.mesh.lod2-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Hull",
+        "node": "LOD2_Hull",
+        "parentId": "sf.render.ceres-second-measure-long-plate.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ceres-second-measure-long-plate.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ceres-second-measure-long-plate.mesh.lod2-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Livery",
+        "node": "LOD2_Livery",
+        "parentId": "sf.render.ceres-second-measure-long-plate.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ceres-second-measure-long-plate.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ceres-second-measure-long-plate.mesh.lod2-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Mechanical",
+        "node": "LOD2_Mechanical",
+        "parentId": "sf.render.ceres-second-measure-long-plate.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ceres-second-measure-long-plate.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ceres-second-measure-long-plate.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "SF_PLACE_CERES_SECOND_MEASURE_LONG_PLATE_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ceres-second-measure-long-plate.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 366992,
+    "sha256": "29625dac9588d3d9e44f8b88c46cd2fb679d0e3cb492ddafd4d3199562ebc61b",
+    "uri": "assets/ships/release/parts/places/place_ceres_second_measure_long_plate.glb"
+  }
+}

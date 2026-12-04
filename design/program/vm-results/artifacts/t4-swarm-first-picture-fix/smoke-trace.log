@@ -1,0 +1,14 @@
+2026-12-04T11:13:34.715Z 
+=== probe-player-build 2026-12-04T11:13:34.714Z ===
+2026-12-04T11:13:35.118Z player server -> http://127.0.0.1:8377/ (root .)
+2026-12-04T11:13:35.232Z Chromium native D3D11 WebGL requested
+2026-12-04T11:13:50.754Z ok   TITLE — main menu visible
+2026-12-04T11:13:51.279Z ok   SOURCE_OBSERVER — window.SF=object
+2026-12-04T11:14:04.834Z Swarm setup submitted
+2026-12-04T11:14:25.918Z SWARM flight veil lifted after 21081 ms
+2026-12-04T11:14:26.906Z ok   FOUNDRY_FIRST_SCREEN — 1280x720, gatehouse=PASS, pressThroat=PASS, throwables=PASS, hearthRim=PASS
+2026-12-04T11:14:28.544Z ok   CHROMIUM_HARDWARE — ANGLE (NVIDIA, NVIDIA Tesla T4 (0x00001EB8) Direct3D11 vs_5_0 ps_5_0, D3D11)
+2026-12-04T11:14:28.547Z ok   SWARM_REVEAL — player=true, bodies=15, raster=1280x720
+2026-12-04T11:14:28.563Z ok   SWARM_LAUNCH_TO_CONTROL — 21440 ms to submitted thrust
+2026-12-04T11:14:29.182Z ok   NO_CONSOLE_ERRORS — console=0 page=0 requests=0
+2026-12-04T11:14:29.193Z Swarm launch checks passed

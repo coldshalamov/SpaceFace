@@ -1,0 +1,1139 @@
+{
+  "scope": "The first 45 alphabetical place packages marked needs follow-up, after excluding the Works, rock, aftermath and previously handled claim and station keys. Each listed current cooked payload was hashed and its corresponding inspect frame opened. The views are isolated renderer captures. Ordinary player-route checks remain in the individual records.",
+  "costBasis": "Payload bytes and GLB primitive, triangle, material and image counts cover the complete package, which can include multiple tiers and helpers. They quantify mesh and image footprint. Inspect draw counts come from the gallery where available.",
+  "currentPackageViews": 45,
+  "legacyOrMissingViews": 0,
+  "highImpactFollowUp": [
+    "The exact current Crusher Module and Cold Drill show very flat broad equipment faces under gallery lighting. Inspect them in their installed routes before changing the materials.",
+    "The exact current Haumea Fracture Mouth and Hush Gap show a textured two-slab cleft and a plain dark disc. Their final readings depend on the integrated terrain and void effect.",
+    "Candle Fleet, Blackmarket and the Ceres Section Cradle have the heaviest geometry or part counts in this group. Check the active tier and actual submissions before considering any geometric change.",
+    "Charon Colony Service Barge and Conveyor Barge are difficult to distinguish at the same inspect scale. Compare their job cues in their respective placements."
+  ],
+  "rows": [
+    {
+      "key": "47a-rescue-capsule",
+      "package": "assets/ships/release/render-packages/47a-rescue-capsule/render.glb",
+      "sha256": "83ee56bcb80c707b9fc357b9dac2b2694056e6465cea4b3fd1c753690dee70f6",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/47a-rescue-capsule-inspect-83ee56bcb80c707b.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "83ee56bcb80c707b"
+      },
+      "materials": "Hull seams, orange rescue band and small locator lights read as deliberate equipment finishes.",
+      "silhouette": "The stout cylinder, projecting nose ring and keel feet distinguish a recovery capsule.",
+      "cost": {
+        "payloadBytes": 202860,
+        "primitives": 27,
+        "triangles": 8860,
+        "images": 6,
+        "externalImages": 6,
+        "mappedBaseMaterials": 6,
+        "mappedNormalMaterials": 6,
+        "materials": 9,
+        "inspectDraws": 9
+      },
+      "finding": "The dark front face merits a route look. The previously rejected atlas replacement showed no visual gain."
+    },
+    {
+      "key": "anvil-condensate-pod",
+      "package": "assets/ships/release/render-packages/anvil-condensate-pod/render.glb",
+      "sha256": "a495f1e4b99ed91b73b0df674044993ab71bc2bc86cb3e1995a37239ad0301b9",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/anvil-condensate-pod-inspect-a495f1e4b99ed91b.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "a495f1e4b99ed91b"
+      },
+      "materials": "Warm gold plates and dark collars make the condensate vessel easy to place in the refinery family.",
+      "silhouette": "The squat round body and segmented end read clearly despite two bright lengthwise lamps.",
+      "cost": {
+        "payloadBytes": 124448,
+        "primitives": 13,
+        "triangles": 2708,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 3,
+        "mappedNormalMaterials": 3,
+        "materials": 4,
+        "inspectDraws": 4
+      },
+      "finding": "At this view the lamps draw the eye first. Check their strength in the freight cluster."
+    },
+    {
+      "key": "anvil-storm-orchard",
+      "package": "assets/ships/release/render-packages/anvil-storm-orchard/render.glb",
+      "sha256": "43294e92cef7b06d2d4bf5cbfaec70783dd1cb72cd11716fdfeb92067cfcdfba",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/anvil-storm-orchard-inspect-43294e92cef7b06d.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "43294e92cef7b06d"
+      },
+      "materials": "Muted structure keeps the lighter device panels distinct.",
+      "silhouette": "Three fanned devices form a clear crown. Thin support members disappear in shadow.",
+      "cost": {
+        "payloadBytes": 906484,
+        "primitives": 67,
+        "triangles": 39374,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 5,
+        "mappedNormalMaterials": 5,
+        "materials": 6,
+        "inspectDraws": 12
+      },
+      "finding": "The truss value at approach distance is worth checking."
+    },
+    {
+      "key": "ash-pin",
+      "package": "assets/ships/release/render-packages/ash-pin/render.glb",
+      "sha256": "c73e7f9ee737c9a25fb6601c5e5a7184e6d98dc80330de28b0c5b0b750b553b6",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/ash-pin-inspect-c73e7f9ee737c9a2.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "c73e7f9ee737c9a2"
+      },
+      "materials": "Low-contrast panel courses suit a weathered landing marker.",
+      "silhouette": "The beveled platform and central raised pin read cleanly at inspect distance.",
+      "cost": {
+        "payloadBytes": 186720,
+        "primitives": 22,
+        "triangles": 6604,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 6,
+        "mappedNormalMaterials": 6,
+        "materials": 7,
+        "inspectDraws": 7
+      },
+      "finding": "Dark platform edges need a contrast check near the real terrain."
+    },
+    {
+      "key": "blackmarket",
+      "package": "assets/ships/release/render-packages/blackmarket/render.glb",
+      "sha256": "a348f732c0d0cff90b2f91890813a204db66b2eae9924d0c9bb33ddd5e20e972",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/blackmarket-inspect-a348f732c0d0cff9.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "a348f732c0d0cff9"
+      },
+      "materials": "Warm lamps and mixed aged metal suit a pieced-together market.",
+      "silhouette": "A clustered stack of pods and a tall bright beacon set it apart from a smooth station hull.",
+      "cost": {
+        "payloadBytes": 1988412,
+        "primitives": 76,
+        "triangles": 89400,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 11,
+        "mappedNormalMaterials": 11,
+        "materials": 16,
+        "inspectDraws": 25
+      },
+      "finding": "The dark hulls merge near the center. Check visible area and tier selection in flight before touching lights or geometry."
+    },
+    {
+      "key": "breakaway-fork",
+      "package": "assets/ships/release/render-packages/breakaway-fork/render.glb",
+      "sha256": "380d9b69b12aef3797fa1636f006808aa60d8f7d67938fd9d7983841832afaa7",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/breakaway-fork-inspect-380d9b69b12aef37.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "380d9b69b12aef37"
+      },
+      "materials": "Dark structural beams, amber safety marks and the round fixture read as practical machinery.",
+      "silhouette": "The open fork and small central drum create recognizable negative space.",
+      "cost": {
+        "payloadBytes": 447596,
+        "primitives": 33,
+        "triangles": 11964,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 7,
+        "mappedNormalMaterials": 7,
+        "materials": 11,
+        "inspectDraws": 11
+      },
+      "finding": "Check the fork ends against the actual background at the normal camera."
+    },
+    {
+      "key": "breakaway-sp07",
+      "package": "assets/ships/release/render-packages/breakaway-sp07/render.glb",
+      "sha256": "74f2a15bf118b22d0740c26f4a4bc0e340098d4910dd077d120af87a7937f6b9",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/breakaway-sp07-inspect-74f2a15bf118b22d.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "74f2a15bf118b22d"
+      },
+      "materials": "Warm yellow rails distinguish the exposed spool from its support cage.",
+      "silhouette": "A single central spool in an open square cage is an identifiable landmark piece.",
+      "cost": {
+        "payloadBytes": 260792,
+        "primitives": 37,
+        "triangles": 10107,
+        "images": 6,
+        "externalImages": 6,
+        "mappedBaseMaterials": 8,
+        "mappedNormalMaterials": 8,
+        "materials": 12,
+        "inspectDraws": 12
+      },
+      "finding": "Thin crossing rails may soften at play scale. No obvious major defect in the opened image."
+    },
+    {
+      "key": "candle-fleet",
+      "package": "assets/ships/release/render-packages/candle-fleet/render.glb",
+      "sha256": "935a19645130f3230637de96c2059935650ed9887667bca3e5de81701713843b",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/candle-fleet-inspect-935a19645130f323.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "935a19645130f323"
+      },
+      "materials": "Dark repeated mounts put the warm pinlights first, appropriate to a memorial ring.",
+      "silhouette": "The full ring and radial center are recognizable even when the bases become small.",
+      "cost": {
+        "payloadBytes": 2600040,
+        "primitives": 43,
+        "triangles": 118721,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 9,
+        "mappedNormalMaterials": 9,
+        "materials": 14,
+        "inspectDraws": 15
+      },
+      "finding": "High package geometry for a repeated motif. Confirm the active tier before considering shared repetition."
+    },
+    {
+      "key": "cargo-pod-hazmat",
+      "package": "assets/ships/release/render-packages/cargo-pod-hazmat/render.glb",
+      "sha256": "12ebb657148ade7380dd203681b845e02fff42f8a1f6ad21c9f0e76c03b540fa",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/cargo-pod-hazmat-inspect-12ebb657148ade73.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "12ebb657148ade73"
+      },
+      "materials": "Safety orange bands and gray wall panels mark hazardous freight without extra glow.",
+      "silhouette": "Two roof fittings and broad orange markings distinguish it from the intact general cargo pod.",
+      "cost": {
+        "payloadBytes": 243468,
+        "primitives": 6,
+        "triangles": 404,
+        "images": 2,
+        "externalImages": 0,
+        "mappedBaseMaterials": 5,
+        "mappedNormalMaterials": 5,
+        "materials": 6,
+        "inspectDraws": 6
+      },
+      "finding": "The side panels are deliberately quiet. Their wear and sign hierarchy need a route read."
+    },
+    {
+      "key": "cargo-pod-standard",
+      "package": "assets/ships/release/render-packages/cargo-pod-standard/render.glb",
+      "sha256": "7018991769708f8d9d254d85ff7dd915091cb7756e57cfb4cf59aed7e2b88e98",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/cargo-pod-standard-inspect-7018991769708f8d.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "7018991769708f8d"
+      },
+      "materials": "Weathered green metal, trim and compact locator lamps give it a working freight finish.",
+      "silhouette": "A closed ribbed box with a lifted roof detail reads immediately as standard cargo.",
+      "cost": {
+        "payloadBytes": 462808,
+        "primitives": 61,
+        "triangles": 20144,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 4,
+        "mappedNormalMaterials": 4,
+        "materials": 6,
+        "inspectDraws": 20
+      },
+      "finding": "Check the repeated pod cost in a populated bay before reducing detail on the isolated pod."
+    },
+    {
+      "key": "cargo-pod-standard-breached",
+      "package": "assets/ships/release/render-packages/cargo-pod-standard-breached/render.glb",
+      "sha256": "e69640193f296f1e32152e47806b501a88fdb95cba424d52f539df5a5292c918",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/cargo-pod-standard-breached-inspect-e69640193f296f1e.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "e69640193f296f1e"
+      },
+      "materials": "Dull scraped plates suit damaged freight.",
+      "silhouette": "The open or deformed face is the identity cue. The intact wall takes much of this view.",
+      "cost": {
+        "payloadBytes": 240200,
+        "primitives": 6,
+        "triangles": 264,
+        "images": 2,
+        "externalImages": 0,
+        "mappedBaseMaterials": 6,
+        "mappedNormalMaterials": 6,
+        "materials": 6,
+        "inspectDraws": 6
+      },
+      "finding": "Look from the damaged face at tow scale to verify it separates from ordinary freight."
+    },
+    {
+      "key": "ceres-bait-wreck",
+      "package": "assets/ships/release/render-packages/ceres-bait-wreck/render.glb",
+      "sha256": "758d785028f892381bca311d2fecd6c2de9cec8e48b6a7d493e25f9fc06b5386",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/ceres-bait-wreck-inspect-758d785028f89238.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "758d785028f89238"
+      },
+      "materials": "Oxidized coil structure and uneven machinery wear belong on a derelict salvage target.",
+      "silhouette": "The exposed rib cage and surviving cylinder make the damage history readable.",
+      "cost": {
+        "payloadBytes": 669356,
+        "primitives": 37,
+        "triangles": 9355,
+        "images": 8,
+        "externalImages": 0,
+        "mappedBaseMaterials": 10,
+        "mappedNormalMaterials": 10,
+        "materials": 12,
+        "inspectDraws": 12
+      },
+      "finding": "The broad dark tank still reads smoother than the cage in the current inspect frame."
+    },
+    {
+      "key": "ceres-breaker-cutter-head",
+      "package": "assets/ships/release/render-packages/ceres-breaker-cutter-head/render.glb",
+      "sha256": "bd13469a8678e9120532d4710732030c0b8eb130455205a192f0a5d33826aed8",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/ceres-breaker-cutter-head-inspect-bd13469a8678e912.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "bd13469a8678e912"
+      },
+      "materials": "Charcoal metal and contained amber and cyan service lights read as a powered tool.",
+      "silhouette": "Twin forward blocks around a central throat stand out clearly at this scale.",
+      "cost": {
+        "payloadBytes": 408280,
+        "primitives": 43,
+        "triangles": 12408,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 6,
+        "mappedNormalMaterials": 6,
+        "materials": 9,
+        "inspectDraws": 14
+      },
+      "finding": "The central hardware and material separation should remain visible under Ceres lighting."
+    },
+    {
+      "key": "ceres-grave-shard",
+      "package": "assets/ships/release/render-packages/ceres-grave-shard/render.glb",
+      "sha256": "72a6edb378c25286d6e3295e84d33dc1c23962fc7e6967b17c6af3d0ecb970e3",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/ceres-grave-shard-inspect-72a6edb378c25286.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "72a6edb378c25286"
+      },
+      "materials": "Sooty ribs and a quiet warm practical suit damaged industrial scrap.",
+      "silhouette": "The broken open side catches enough light to distinguish this from a solid cargo frame.",
+      "cost": {
+        "payloadBytes": 585916,
+        "primitives": 40,
+        "triangles": 5760,
+        "images": 8,
+        "externalImages": 0,
+        "mappedBaseMaterials": 11,
+        "mappedNormalMaterials": 11,
+        "materials": 13,
+        "inspectDraws": 13
+      },
+      "finding": "The interior structure is dark at this angle. Confirm wear and edge separation in context."
+    },
+    {
+      "key": "ceres-section-cradle",
+      "package": "assets/ships/release/render-packages/ceres-section-cradle/render.glb",
+      "sha256": "a68ae7f66b2ed8e56ce93a57910534b46bed8ea1e6952a3cb2f92a5179ca83b2",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/ceres-section-cradle-inspect-a68ae7f66b2ed8e5.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "a68ae7f66b2ed8e5"
+      },
+      "materials": "Repeat braces and alert trim keep the crane cradle consistent with the Breaker family.",
+      "silhouette": "The deep U-shaped opening makes the function obvious even with little panel detail.",
+      "cost": {
+        "payloadBytes": 1043036,
+        "primitives": 89,
+        "triangles": 46206,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 6,
+        "mappedNormalMaterials": 6,
+        "materials": 9,
+        "inspectDraws": 26
+      },
+      "finding": "Package primitive and triangle totals are high for a sparse outline. Check active-tier draw count in the installed crane."
+    },
+    {
+      "key": "charon-colony-service-barge",
+      "package": "assets/ships/release/render-packages/charon-colony-service-barge/render.glb",
+      "sha256": "035380bb520c08a2b5f4dc1a5f731a80fdbabcd8a7e65a94be1a26a3e6ac4618",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/charon-colony-service-barge-inspect-035380bb520c08a2.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "035380bb520c08a2"
+      },
+      "materials": "Dark deck plates and amber work lights fit sustained freight use.",
+      "silhouette": "The long open deck reads as a service barge, with a similar profile to the conveyor barge.",
+      "cost": {
+        "payloadBytes": 849640,
+        "primitives": 36,
+        "triangles": 18662,
+        "images": 9,
+        "externalImages": 0,
+        "mappedBaseMaterials": 8,
+        "mappedNormalMaterials": 8,
+        "materials": 12,
+        "inspectDraws": 13
+      },
+      "finding": "Check whether the job-specific fittings distinguish the two barges at normal distance."
+    },
+    {
+      "key": "cold-locker",
+      "package": "assets/ships/release/render-packages/cold-locker/render.glb",
+      "sha256": "450eb03ed7ce1cd12b68c312b20dadd1f57026988787c3ff151d13662e4e1d31",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/cold-locker-inspect-450eb03ed7ce1cd1.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "450eb03ed7ce1cd1"
+      },
+      "materials": "Blue status points against worn ochre casing make the refrigerated equipment legible.",
+      "silhouette": "A low chest, capped pipes and ordered ports give the locker a recognizable utility form.",
+      "cost": {
+        "payloadBytes": 281904,
+        "primitives": 26,
+        "triangles": 9268,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 7,
+        "mappedNormalMaterials": 7,
+        "materials": 9,
+        "inspectDraws": 9
+      },
+      "finding": "The warm case and cold status cues already separate well at inspect scale."
+    },
+    {
+      "key": "comms-array",
+      "package": "assets/ships/release/render-packages/comms-array/render.glb",
+      "sha256": "923f3a5b7f3e7364b1e758d813adf5f7560439089a0aa8818f51efd924e38636",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/comms-array-inspect-923f3a5b7f3e7364.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "923f3a5b7f3e7364"
+      },
+      "materials": "The muted dish and low-key housing make sense for utilitarian communications equipment.",
+      "silhouette": "Dish, thin feed arm and red locator are immediately recognizable.",
+      "cost": {
+        "payloadBytes": 258200,
+        "primitives": 7,
+        "triangles": 908,
+        "images": 2,
+        "externalImages": 0,
+        "mappedBaseMaterials": 4,
+        "mappedNormalMaterials": 4,
+        "materials": 7,
+        "inspectDraws": 7
+      },
+      "finding": "Broad light dish panels warrant a look under actual sector light before adding detail."
+    },
+    {
+      "key": "construction-frame",
+      "package": "assets/ships/release/render-packages/construction-frame/render.glb",
+      "sha256": "e391bc9ea5b91b3cdd14bdffafd0e4c1f934d3229570bd573b4a37d04d2f3240",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/construction-frame-inspect-e391bc9ea5b91b3c.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "e391bc9ea5b91b3c"
+      },
+      "materials": "Dull finished plates and open trusses show stages of construction.",
+      "silhouette": "Open front members against a solid aft body read clearly as unfinished infrastructure.",
+      "cost": {
+        "payloadBytes": 281468,
+        "primitives": 4,
+        "triangles": 2024,
+        "images": 2,
+        "externalImages": 0,
+        "mappedBaseMaterials": 3,
+        "mappedNormalMaterials": 3,
+        "materials": 4,
+        "inspectDraws": 4
+      },
+      "finding": "The skinny frame is the only concern at close cropping or minimum zoom."
+    },
+    {
+      "key": "container-rack",
+      "package": "assets/ships/release/render-packages/container-rack/render.glb",
+      "sha256": "27d39267d574229905a5f9da0fd315783625284a6902ce46cf88a8284b8be4a2",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/container-rack-inspect-27d39267d5742299.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "27d39267d5742299"
+      },
+      "materials": "Worn reinforcement and scattered amber and green markers fit a working storage cage.",
+      "silhouette": "Rectangular industrial lattice wraps a clearly occupied footprint.",
+      "cost": {
+        "payloadBytes": 699800,
+        "primitives": 37,
+        "triangles": 26100,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 9,
+        "mappedNormalMaterials": 9,
+        "materials": 12,
+        "inspectDraws": 12
+      },
+      "finding": "Repeated rack draw counts need evaluation in a busy bay. No reason to change the material from the isolated view."
+    },
+    {
+      "key": "container-rack-abandoned",
+      "package": "assets/ships/release/render-packages/container-rack-abandoned/render.glb",
+      "sha256": "b37e6353579dfc5afebf275230290a02f1cc81c5e32cbec783017d5c99150df2",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/container-rack-abandoned-inspect-b37e6353579dfc5a.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "b37e6353579dfc5a"
+      },
+      "materials": "Bare skeleton and subdued surface tones separate this empty version from the intact rack.",
+      "silhouette": "Two empty levels of open cross-bracing read through the missing side.",
+      "cost": {
+        "payloadBytes": 347284,
+        "primitives": 3,
+        "triangles": 5144,
+        "images": 2,
+        "externalImages": 0,
+        "mappedBaseMaterials": 3,
+        "mappedNormalMaterials": 3,
+        "materials": 3,
+        "inspectDraws": 3
+      },
+      "finding": "Close-spaced diagonal bars may visually blend at play scale. The distinction from a stocked rack is strong."
+    },
+    {
+      "key": "conveyor-barge",
+      "package": "assets/ships/release/render-packages/conveyor-barge/render.glb",
+      "sha256": "dc8e37a7b424028bfa3d9405624e0ad2a7b673cf57da2037d1a65b2fccb34dff",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/conveyor-barge-inspect-dc8e37a7b424028b.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "dc8e37a7b424028b"
+      },
+      "materials": "Strips of dark deck metal and small safety lights reinforce the freight role.",
+      "silhouette": "A narrow flat deck, end fittings and rails make a straightforward barge outline.",
+      "cost": {
+        "payloadBytes": 734916,
+        "primitives": 33,
+        "triangles": 12232,
+        "images": 9,
+        "externalImages": 0,
+        "mappedBaseMaterials": 7,
+        "mappedNormalMaterials": 7,
+        "materials": 11,
+        "inspectDraws": 11
+      },
+      "finding": "Its large-scale outline closely matches the colony service barge. Judge equipment cues in context."
+    },
+    {
+      "key": "crusher-module",
+      "package": "assets/ships/release/render-packages/crusher-module/render.glb",
+      "sha256": "667f7da2cae0918b34796d13716738bbe85476330b8f112f0e1dcdf97a23ac56",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/crusher-module-inspect-667f7da2cae0918b.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "667f7da2cae0918b"
+      },
+      "materials": "Safety-colored hopper frame and a darker opening fit a crushing machine. The gray cheek and ochre skirt offer little breakup.",
+      "silhouette": "A flared mouth above an enclosed press base gives it a very clear identity.",
+      "cost": {
+        "payloadBytes": 599476,
+        "primitives": 9,
+        "triangles": 656,
+        "images": 5,
+        "externalImages": 0,
+        "mappedBaseMaterials": 6,
+        "mappedNormalMaterials": 6,
+        "materials": 9,
+        "inspectDraws": 9
+      },
+      "finding": "The current broad faces still read as flat blocks. Prioritize a check in the installed equipment near comparable machinery."
+    },
+    {
+      "key": "customs-pylon",
+      "package": "assets/ships/release/render-packages/customs-pylon/render.glb",
+      "sha256": "0ac4b493f308f2019457f21040f507324195c860cbf79d4455c94e67d071767a",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/customs-pylon-inspect-0ac4b493f308f201.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "0ac4b493f308f201"
+      },
+      "materials": "Crisp white bars and dark painted casing produce a believable checkpoint marker.",
+      "silhouette": "The thin rectangular column with a flared foot stays recognizable at short distance.",
+      "cost": {
+        "payloadBytes": 235772,
+        "primitives": 5,
+        "triangles": 208,
+        "images": 2,
+        "externalImages": 0,
+        "mappedBaseMaterials": 3,
+        "mappedNormalMaterials": 3,
+        "materials": 5,
+        "inspectDraws": 5
+      },
+      "finding": "Bright bars function as wayfinding. Watch whether they erase side details in the installed checkpoint."
+    },
+    {
+      "key": "dead-hulk",
+      "package": "assets/ships/release/render-packages/dead-hulk/render.glb",
+      "sha256": "f51a0eaf1a81678611c046a7ab218bc120a8be6920d97ebdabc1edcc0a963c96",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/dead-hulk-inspect-f51a0eaf1a816786.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "f51a0eaf1a816786"
+      },
+      "materials": "Dark oxidized metal and patched structural bands fit an abandoned hull.",
+      "silhouette": "A long stepped cylinder with exposed frame breaks distinguishes it from a working transport.",
+      "cost": {
+        "payloadBytes": 507060,
+        "primitives": 34,
+        "triangles": 15428,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 9,
+        "mappedNormalMaterials": 9,
+        "materials": 11,
+        "inspectDraws": 11
+      },
+      "finding": "The left end is very dark in the inspect picture. Check exterior value around the real wreck route."
+    },
+    {
+      "key": "debris-chunk",
+      "package": "assets/ships/release/render-packages/debris-chunk/render.glb",
+      "sha256": "e856c0e9dad2d35505f90df797f3ce5b7b1ab2851a504a37f524f1791e48438f",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/debris-chunk-inspect-e856c0e9dad2d355.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "e856c0e9dad2d355"
+      },
+      "materials": "Weathered gold fragments and dark exposed ribs sell a broken structural section.",
+      "silhouette": "Bent extensions and crossed hoops depart visibly from a simple rectangular panel.",
+      "cost": {
+        "payloadBytes": 197156,
+        "primitives": 28,
+        "triangles": 7476,
+        "images": 6,
+        "externalImages": 6,
+        "mappedBaseMaterials": 8,
+        "mappedNormalMaterials": 8,
+        "materials": 9,
+        "inspectDraws": 9
+      },
+      "finding": "Thin rings may vanish against the world backdrop, but the jagged overall shape reads."
+    },
+    {
+      "key": "drill-platform",
+      "package": "assets/ships/release/render-packages/drill-platform/render.glb",
+      "sha256": "4756eea516760badcb6ec2569fbce60b9333b5cca9fd20510dffa3597f39d15b",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/drill-platform-inspect-4756eea516760bad.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "4756eea516760bad"
+      },
+      "materials": "Working steel, amber deck edges and a separate red mast cue are consistent with industrial drill hardware.",
+      "silhouette": "The central tapered rig and four anchored corners make the machine distinct.",
+      "cost": {
+        "payloadBytes": 434916,
+        "primitives": 39,
+        "triangles": 11432,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 7,
+        "mappedNormalMaterials": 7,
+        "materials": 10,
+        "inspectDraws": 13
+      },
+      "finding": "The deck safety strips are bright but leave the mast and foot forms legible."
+    },
+    {
+      "key": "drill-platform-cold",
+      "package": "assets/ships/release/render-packages/drill-platform-cold/render.glb",
+      "sha256": "4524628cbd5edc8a353c007a90c5b021c123368c9aaf2d6686a6b3034a6b095b",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/drill-platform-cold-inspect-4524628cbd5edc8a.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "4524628cbd5edc8a"
+      },
+      "materials": "Muted metal trusses and a subdued safety-finish head separate it from the actively lit drill.",
+      "silhouette": "The square ring and tall narrow legs make this inactive variant visibly different.",
+      "cost": {
+        "payloadBytes": 273852,
+        "primitives": 6,
+        "triangles": 1688,
+        "images": 2,
+        "externalImages": 0,
+        "mappedBaseMaterials": 6,
+        "mappedNormalMaterials": 6,
+        "materials": 6,
+        "inspectDraws": 6
+      },
+      "finding": "The top box and bright yellow frame still look flat in the current picture. Compare them with the active drill in the intended lighting."
+    },
+    {
+      "key": "extraction-mast",
+      "package": "assets/ships/release/render-packages/extraction-mast/render.glb",
+      "sha256": "1f4b5a3c75581ce0745ab71ce481cc53b4dbad64c502277569d790fc74e90380",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/extraction-mast-inspect-1f4b5a3c75581ce0.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "1f4b5a3c75581ce0"
+      },
+      "materials": "Metal truss panels and small light points are appropriate to industrial extraction hardware.",
+      "silhouette": "The narrow tower and three stout feet form a clear silhouette.",
+      "cost": {
+        "payloadBytes": 369128,
+        "primitives": 34,
+        "triangles": 10700,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 7,
+        "mappedNormalMaterials": 7,
+        "materials": 9,
+        "inspectDraws": 11
+      },
+      "finding": "Check that the top lamp and foot mounts do not merge at placement scale."
+    },
+    {
+      "key": "freight-platform",
+      "package": "assets/ships/release/render-packages/freight-platform/render.glb",
+      "sha256": "18bc053a5e5e519248fe4cc0743b0d2f45447b4a3855d145ee40d4623fe87396",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/freight-platform-inspect-18bc053a5e5e5192.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "18bc053a5e5e5192"
+      },
+      "materials": "Olive-gray panels and occasional green and amber posts suggest practical loading hardware.",
+      "silhouette": "Wide terraced deck and repeating piers distinguish it from a narrow barge.",
+      "cost": {
+        "payloadBytes": 540196,
+        "primitives": 46,
+        "triangles": 21152,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 7,
+        "mappedNormalMaterials": 7,
+        "materials": 10,
+        "inspectDraws": 15
+      },
+      "finding": "The deck retains large readable shapes. Inspect the repeated legs in gameplay before proposing structural simplification."
+    },
+    {
+      "key": "graffiti",
+      "package": "assets/ships/release/render-packages/graffiti/render.glb",
+      "sha256": "daaba931bc4b81149b6455bdf242348b9fedbc11ef17ab3567bdce61d66af5e4",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/graffiti-inspect-daaba931bc4b8114.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "daaba931bc4b8114"
+      },
+      "materials": "Faceted warm rock and saturated attached pieces create an intentional material contrast.",
+      "silhouette": "The asteroid dominates and the marking registers as a small color accent in the current isolated view.",
+      "cost": {
+        "payloadBytes": 896284,
+        "primitives": 34,
+        "triangles": 11176,
+        "images": 9,
+        "externalImages": 0,
+        "mappedBaseMaterials": 9,
+        "mappedNormalMaterials": 9,
+        "materials": 11,
+        "inspectDraws": 11
+      },
+      "finding": "If the marking carries navigation or story information, inspect legibility at the authored distance."
+    },
+    {
+      "key": "habitat-pod",
+      "package": "assets/ships/release/render-packages/habitat-pod/render.glb",
+      "sha256": "547985cb0956b655a93cbcc788630845ae34a62a6798499b12874c25fd9a6cac",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/habitat-pod-inspect-547985cb0956b655.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "547985cb0956b655"
+      },
+      "materials": "Warm gray pressure panels and muted violet solar wings separate habitat and energy surfaces.",
+      "silhouette": "The rounded closed cylinder and cross mounted wing identify a civilian habitat.",
+      "cost": {
+        "payloadBytes": 278416,
+        "primitives": 9,
+        "triangles": 840,
+        "images": 3,
+        "externalImages": 0,
+        "mappedBaseMaterials": 6,
+        "mappedNormalMaterials": 5,
+        "materials": 8,
+        "inspectDraws": 9
+      },
+      "finding": "The wing reads as hardware. Look for material separation in normal light before adjusting."
+    },
+    {
+      "key": "habitat-pod-derelict",
+      "package": "assets/ships/release/render-packages/habitat-pod-derelict/render.glb",
+      "sha256": "6c142559e7ab086973c0931f14722d21983158a39690c44115b6fe606a697366",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/habitat-pod-derelict-inspect-6c142559e7ab0869.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "6c142559e7ab0869"
+      },
+      "materials": "Duller panel contrast and damaged solar details suit a discarded habitat shell.",
+      "silhouette": "It inherits the intact capsule shape with smaller cues for bent or missing panel pieces.",
+      "cost": {
+        "payloadBytes": 273616,
+        "primitives": 8,
+        "triangles": 720,
+        "images": 3,
+        "externalImages": 0,
+        "mappedBaseMaterials": 6,
+        "mappedNormalMaterials": 5,
+        "materials": 7,
+        "inspectDraws": 8
+      },
+      "finding": "Verify that damage cues stay distinct from the intact pod at the ordinary camera."
+    },
+    {
+      "key": "haumea-fracture-mouth",
+      "package": "assets/ships/release/render-packages/haumea-fracture-mouth/render.glb",
+      "sha256": "d30fa9c7d1136514b79f3204d10973fa4d178b2ed45cca5606131918b10f140e",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/haumea-fracture-mouth-inspect-d30fa9c7d1136514.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "d30fa9c7d1136514"
+      },
+      "materials": "Current coarse stone detail reads across both slabs, and the center is an open gap. The archived bright stripe is absent from this view.",
+      "silhouette": "Two thick rectangles form an easily located cleft, but their borders feel manufactured in isolation.",
+      "cost": {
+        "payloadBytes": 376048,
+        "primitives": 2,
+        "triangles": 36,
+        "images": 2,
+        "externalImages": 0,
+        "mappedBaseMaterials": 1,
+        "mappedNormalMaterials": 1,
+        "materials": 2,
+        "inspectDraws": 2
+      },
+      "finding": "Judge the rectangular borders against the installed ice landform before editing the carrier."
+    },
+    {
+      "key": "helios-rock-a",
+      "package": "assets/ships/release/render-packages/helios-rock-a/render.glb",
+      "sha256": "8010ae2c9f4c7ce8607ffe9709759e9091ad5b8d8e717e05bd2f0e0bdc32e071",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/helios-rock-a-inspect-8010ae2c9f4c7ce8.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "8010ae2c9f4c7ce8"
+      },
+      "materials": "The current rock is warm and faceted. Broad angular faces read more strongly than the fine cool relief in the older picture.",
+      "silhouette": "Irregular fracture contours remain recognizable without attached installations.",
+      "cost": {
+        "payloadBytes": 767984,
+        "primitives": 13,
+        "triangles": 12072,
+        "images": 3,
+        "externalImages": 0,
+        "mappedBaseMaterials": 4,
+        "mappedNormalMaterials": 4,
+        "materials": 4,
+        "inspectDraws": 4
+      },
+      "finding": "Look for facet repetition at actual size and lighting. The isolated view still reads as a natural rock."
+    },
+    {
+      "key": "helios-rock-b",
+      "package": "assets/ships/release/render-packages/helios-rock-b/render.glb",
+      "sha256": "3c9af014b12511ebc0f97b5fc6e156b51e5f6359f6db8aa9e9e7bb3d853d6999",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/helios-rock-b-inspect-3c9af014b12511eb.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "3c9af014b12511eb"
+      },
+      "materials": "Rough stone and a smoother pale installed structure read as different materials.",
+      "silhouette": "The mounted plate makes this rock distinguishable from the bare A variant.",
+      "cost": {
+        "payloadBytes": 774368,
+        "primitives": 16,
+        "triangles": 11608,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 4,
+        "mappedNormalMaterials": 4,
+        "materials": 5,
+        "inspectDraws": 6
+      },
+      "finding": "The pale structure could read as flat beside the stone. Check the visible face on approach."
+    },
+    {
+      "key": "helios-rock-c",
+      "package": "assets/ships/release/render-packages/helios-rock-c/render.glb",
+      "sha256": "b2d52a6174d47dbb1a739cd7c7ea65184e6b70da175ba4275607b07304e1ea82",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/helios-rock-c-inspect-b2d52a6174d47dbb.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "b2d52a6174d47dbb"
+      },
+      "materials": "Rough stone and restrained blue equipment lights give the pylons a clear purpose.",
+      "silhouette": "Tall lights and an extended top separate it from the other two Helios rock variants.",
+      "cost": {
+        "payloadBytes": 684568,
+        "primitives": 16,
+        "triangles": 8802,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 4,
+        "mappedNormalMaterials": 4,
+        "materials": 5,
+        "inspectDraws": 5
+      },
+      "finding": "Verify the size at which the attached pylons remain readable."
+    },
+    {
+      "key": "hull-rack",
+      "package": "assets/ships/release/render-packages/hull-rack/render.glb",
+      "sha256": "4c587be0f456bda3c76a3167d65e5df8fc296336cb78d5fe8062d6056def2caa",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/hull-rack-inspect-4c587be0f456bda3.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "4c587be0f456bda3"
+      },
+      "materials": "Thin worn rails and open sides suit a light industrial rack.",
+      "silhouette": "Tiered truss edges clearly outline the slot, with sparse lines inside.",
+      "cost": {
+        "payloadBytes": 316936,
+        "primitives": 6,
+        "triangles": 3604,
+        "images": 2,
+        "externalImages": 0,
+        "mappedBaseMaterials": 5,
+        "mappedNormalMaterials": 5,
+        "materials": 6,
+        "inspectDraws": 6
+      },
+      "finding": "Earlier integrated evidence found a washed-out stand-in. Keep stand-in brightness separate from the authored model finish."
+    },
+    {
+      "key": "hush-gap",
+      "package": "assets/ships/release/render-packages/hush-gap/render.glb",
+      "sha256": "f4bfeaf1a700a9180d70dc1bd5e31fade373e7d90ebd7a6ae2260e5e085c941e",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/hush-gap-inspect-f4bfeaf1a700a918.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "f4bfeaf1a700a918"
+      },
+      "materials": "The current disc shows a brown-lit flat fill and subdued edge. The large archived preview flare is absent.",
+      "silhouette": "The minimal disk needs its surrounding visual context to read as an absence.",
+      "cost": {
+        "payloadBytes": 4048,
+        "primitives": 1,
+        "triangles": 256,
+        "images": 0,
+        "externalImages": 0,
+        "mappedBaseMaterials": 0,
+        "mappedNormalMaterials": 0,
+        "materials": 1,
+        "inspectDraws": 1
+      },
+      "finding": "Judge the loaded void edge and fill in flight. The isolated surface looks like a solid disc in this light."
+    },
+    {
+      "key": "hyperion-caved-shaft",
+      "package": "assets/ships/release/render-packages/hyperion-caved-shaft/render.glb",
+      "sha256": "67857f19f35874268c95755892fd306c4faad42749032d75bff044089d35d6b0",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/hyperion-caved-shaft-inspect-67857f19f3587426.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "67857f19f3587426"
+      },
+      "materials": "The exact current picture shows chipped warm rock on the rim and separate dark inner struts.",
+      "silhouette": "The circular opening and crosspiece are clear at this scale.",
+      "cost": {
+        "payloadBytes": 716888,
+        "primitives": 2,
+        "triangles": 260,
+        "images": 5,
+        "externalImages": 0,
+        "mappedBaseMaterials": 2,
+        "mappedNormalMaterials": 2,
+        "materials": 2,
+        "inspectDraws": 2
+      },
+      "finding": "Check apparent depth in flight. An earlier washed-out fixture shape was a separate rack stand-in."
+    },
+    {
+      "key": "illicit-transfer-frame",
+      "package": "assets/ships/release/render-packages/illicit-transfer-frame/render.glb",
+      "sha256": "1db36ff2bf14d93c41d14253cf514506218ccff24187ef4c794f9c8eb6ae80b8",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/illicit-transfer-frame-inspect-1db36ff2bf14d93c.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "1db36ff2bf14d93c"
+      },
+      "materials": "Desaturated teal against oxidized beige separates the two big material masses.",
+      "silhouette": "An offset frame and small grip provide a strong asymmetric silhouette.",
+      "cost": {
+        "payloadBytes": 252976,
+        "primitives": 9,
+        "triangles": 544,
+        "images": 2,
+        "externalImages": 0,
+        "mappedBaseMaterials": 7,
+        "mappedNormalMaterials": 7,
+        "materials": 9,
+        "inspectDraws": 9
+      },
+      "finding": "Broad plate detail is still subdued on current bytes. Judge whether it reads at the authored distance before changing it."
+    },
+    {
+      "key": "improvised-dock",
+      "package": "assets/ships/release/render-packages/improvised-dock/render.glb",
+      "sha256": "2d039d0cf965051070efdb197c430bb77337aa29a8e3bf146d9a8622b8dc3591",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/improvised-dock-inspect-2d039d0cf9650510.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "2d039d0cf9650510"
+      },
+      "materials": "Patchy aged plates and small practical beacons give the dock a constructed-in-place feel.",
+      "silhouette": "A long asymmetric assembly with a separated dock end distinguishes it from a polished platform.",
+      "cost": {
+        "payloadBytes": 245480,
+        "primitives": 31,
+        "triangles": 5880,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 6,
+        "mappedNormalMaterials": 6,
+        "materials": 10,
+        "inspectDraws": 10
+      },
+      "finding": "Good utility silhouette. Inspect the access face in context for the actual berth cue."
+    },
+    {
+      "key": "inspection-platform",
+      "package": "assets/ships/release/render-packages/inspection-platform/render.glb",
+      "sha256": "4ff937fc5cd9a2c93acdc23c2af9190304b838a6b30982e4adf5188062d8d9ae",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/inspection-platform-inspect-4ff937fc5cd9a2c9.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "4ff937fc5cd9a2c9"
+      },
+      "materials": "Painted posts and crisp edge strips give the work deck clear authority styling.",
+      "silhouette": "A simple rectangle and stepped fixtures stay legible at the inspect camera.",
+      "cost": {
+        "payloadBytes": 305708,
+        "primitives": 8,
+        "triangles": 388,
+        "images": 3,
+        "externalImages": 0,
+        "mappedBaseMaterials": 4,
+        "mappedNormalMaterials": 3,
+        "materials": 8,
+        "inspectDraws": 8
+      },
+      "finding": "The thin white rim should remain a practical cue under actual lighting without dominating the structure."
+    },
+    {
+      "key": "interdiction-buoy",
+      "package": "assets/ships/release/render-packages/interdiction-buoy/render.glb",
+      "sha256": "503a76dedb86d56f6a8871aab8cd3dd6dd870a776bf1bf9e30d72ef7769abcc3",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/interdiction-buoy-inspect-503a76dedb86d56f.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "503a76dedb86d56f"
+      },
+      "materials": "Dark metal, gold casing and cyan status trim make distinct readable material zones.",
+      "silhouette": "A short ringed body with an exposed top reads well as a patrol marker.",
+      "cost": {
+        "payloadBytes": 247500,
+        "primitives": 51,
+        "triangles": 8738,
+        "images": 6,
+        "externalImages": 6,
+        "mappedBaseMaterials": 5,
+        "mappedNormalMaterials": 5,
+        "materials": 8,
+        "inspectDraws": 17
+      },
+      "finding": "Test the bright trim at gameplay distance. No clear silhouette issue in the available image."
+    },
+    {
+      "key": "io-reach-wreck",
+      "package": "assets/ships/release/render-packages/io-reach-wreck/render.glb",
+      "sha256": "07e6254fbe3a13d76be3b5594df79f436f36d56ce7f78fce45aba259330d7f26",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/io-reach-wreck-inspect-07e6254fbe3a13d7.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "07e6254fbe3a13d7"
+      },
+      "materials": "The current inspect image shows panel seams and fine ribbing on the recessed floor and end plate. The material is darker than the oldest view.",
+      "silhouette": "A long broken beam and offset side crosspiece give the fragment a clear directional form.",
+      "cost": {
+        "payloadBytes": 136180,
+        "primitives": 2,
+        "triangles": 72,
+        "images": 2,
+        "externalImages": 0,
+        "mappedBaseMaterials": 2,
+        "mappedNormalMaterials": 2,
+        "materials": 2,
+        "inspectDraws": 2
+      },
+      "finding": "The large block silhouette underplays the broken surfaces at inspect distance. Prior mounted fracture evidence gives better context. The ordinary gate approach remains open."
+    }
+  ]
+}

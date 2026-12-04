@@ -611,7 +611,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "22b7741fe5a260edf0767d35acf0480c403e8360cf30da30c11d6c6ae01e423a",
+  "contentHash": "c06bde47a40c29dfde870f2af25066bcb5989adf34379adabe655593cd978952",
   "dynamicGroups": [
     {
       "id": "sf.render.hornet-production-v1-lod1.mesh.lod0-hook-drive-core.dynamic",
@@ -2004,14 +2004,52 @@
       "uri": "hornet_production_v1_lod1.glb"
     },
     "sourceManifest": {
-      "bytes": 17335,
-      "sha256": "6e1191c9410e433c513c66de7354115a5166901d5be5ffbfb0d413e37eeeb91c",
+      "bytes": 18256,
+      "sha256": "c6434ce4d97fcbb2d417137c6e7de61404ceae3c41b56e3e1c6f89c0d0259672",
       "uri": "assets/ships/render-packages/inputs/hornet-production-v1-lod1.json"
     }
   },
   "render": {
-    "bytes": 419628,
-    "sha256": "977e0da71b61525277c477e4791703116abb184965de173015a0fd23f91f55f9",
+    "bytes": 126448,
+    "resources": [
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 72992,
+        "mimeType": "image/ktx2",
+        "sha256": "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+        "uri": "../_shared/images/884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5.ktx2"
+      },
+      {
+        "bytes": 58536,
+        "mimeType": "image/ktx2",
+        "sha256": "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+        "uri": "../_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2"
+      },
+      {
+        "bytes": 114191,
+        "mimeType": "image/ktx2",
+        "sha256": "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+        "uri": "../_shared/images/adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3.ktx2"
+      },
+      {
+        "bytes": 6409,
+        "mimeType": "image/ktx2",
+        "sha256": "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+        "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "4c50fcf2723725cc5e8088ea04ed341ce339ff4baee00e47c2f31a61ff17a50a",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3751,7 +3789,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/hornet_production_v1_lod1.glb"
   },
-  "runtimeHash": "ccc4aa1321943e71f6de309b1ed267edc522064207fe1d5bc792583797dead33",
+  "runtimeHash": "16305c968b4ee1bbfdc46d78c03de8b5db20b9ffccf0376656027febead97177",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

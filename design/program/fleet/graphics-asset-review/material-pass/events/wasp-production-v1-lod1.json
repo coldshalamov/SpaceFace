@@ -1,13 +1,25 @@
 {
   "packageKey": "wasp-production-v1-lod1",
-  "packageSha256": "2c81d0674235b8609ae5b2512e23401f61008e8034d4dda1c995c85b1a93f78c",
+  "packageSha256": "393eac64d3a093c3633cc04a8ec39722c2b02943b0ef6044ee49a02da5da163f",
   "status": "needs follow-up",
   "reviewed": "Isolated inspect view and comparison with available LOD or faction variants. Cyan or faction-colored illuminated strips and hull treatment read consistently in this view.",
   "changes": "None.",
   "evidence": [
     ".devshots/ship-material-review-fighters/wasp_production_v1_lod1_inspect.png",
-    ".devshots/ship-material-review-fighters/_sheet_inspect.png"
+    ".devshots/ship-material-review-fighters/_sheet_inspect.png",
+    ".devshots/graphics-review-dec02/fleet-next-hardware/wasp_production_v1_lod1_chase.png",
+    ".devshots/graphics-review-dec02/fleet-next-hardware/wasp_production_v1_lod1_close.png"
   ],
   "remaining": "Inspect other sides and ordinary player-route presentation and LOD transitions; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 12 draws, close 12 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "The strips, aft fins and wing breaks carry through at chase size. The preview stays at 12 draws.",
+  "previousVerifiedSha256": "2c81d0674235b8609ae5b2512e23401f61008e8034d4dda1c995c85b1a93f78c",
+  "textureDelivery": {
+    "previousPackageSha256": "0950d83b864e355df9e5615e3930773ae264f07b3d42828c2acc5ac7a048ea53",
+    "renderBytesBefore": 500516,
+    "renderBytesAfter": 207364,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

@@ -1,0 +1,13 @@
+{
+  "path": "assets/ui/command-deck-refit/plate-grain.png",
+  "sha256": "a80ed33cd50e1d254b81f4c84f6edbce6c70540d4c10fa7aa7f8d59d29288993",
+  "status": "source-only",
+  "reviewed": "Retained art for the Command Deck Refit fixture. It is referenced by the optional fixture stylesheet or its test/lab module. The live station imports only the independent semantic hooks.",
+  "evidence": [
+    "src/ui/commandDeckRefit.js",
+    "styles/command-deck-refit.css",
+    "src/ui/station/stationApp.js",
+    "test/command-deck-refit.test.mjs"
+  ],
+  "performance": "No ordinary route fetch established. The current retail copy still retains the fixture art."
+}

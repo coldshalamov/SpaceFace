@@ -1,6 +1,6 @@
 {
   "packageKey": "aftermath-deb-liner-hull-panel",
-  "packageSha256": "6a9d7928d8a1ce4946e779a4bb9348bad83a5f3bb44d409f56bf2b466b00f95c",
+  "packageSha256": "a9734811d99b066326a2d668b03277c923ca61ecdf28ebe25e3a41d9fff4e995",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Hull shows fine panel detail and bright windows; broad broken cut face appears plain. Inspected the source GLB and its shared scorch base-color image: the large Drum scorch triangles have nonzero UV area (the largest maps about 7.08 UV square units), so the blank-looking face is not explained by a completely collapsed UV. The source scorch material has a very dark base-color factor (approximately 0.0086, 0.0065, 0.0052 in glTF linear RGB); renderer treatment and the actual face assignment still need checking before changing it. A rendered material-isolation test colored Forge_massline_express_liner_wk_scorch red and confirmed that it covers the broad plain broken face. Baseline and isolated renders both reported 9 draws. A separate candidate reusing the existing hull panel map is queued for preview. The isolated candidate attempted to reuse the existing hull panel map with a brighter material factor, but the cut face still looked largely smooth in the preview. The candidate has not been integrated; the diagnostic did not separately prove the replacement map was bound. Generated a dark damaged-surface candidate and queued a 512px runtime preview that explicitly records texture binding; the candidate has not been integrated. The 512x512 generated candidate has mean opposite-edge RGB differences of 9.47/255 horizontally and 11.71/255 vertically; seamless tiling is not established and must be judged on the model. A rendered 512px generated damaged-surface candidate was confirmed bound to the scorch material and used 9 draws like baseline. At the original UV scale the detail repeats too finely and still reads largely smooth; a larger-scale candidate is in progress. Scaled candidate preview timed out after 180 seconds waiting for fleet-look readiness before producing any frames; the result is inconclusive, not a visual rejection. A retry with page-error and failed-request logging also timed out waiting for preview readiness without reporting either; a startup-state capture is queued to identify the failure. Startup diagnostic timed out after 90 seconds on the SpaceFace boot overlay showing Reading the opening scenario, before fleet-look became ready; no browser error or failed request was reported. This is a startup failure, not a verdict on the candidate. The scaled 512px candidate subsequently rendered with a confirmed material binding and 9 draws. It adds faint streaks, but the cut face still reads largely smooth and the pattern resembles rock rather than exposed ship structure; rejected rather than integrated. The boot trace succeeded on this run after earlier timeouts, without establishing their cause. Reused the generated boatbay damaged bulkhead texture at 256px on the separate scorch material and projected its UVs onto the exposed end. In the matched isolated view this replaces the featureless gradient with subtle surface detail; the treatment remains dark and does not yet clearly communicate internal structure. A smaller UV scale appeared overly streaked; the planar projection was preferred. | Material-pass re-capture 2026-11-29: inspect (18 draws) through the packaged-file look harness, package sha256 6a9d7928d8a1.",
   "changes": "Applied the generated damaged-bulkhead image to the scorch material, removed the mismatched old normal map, and mapped the exposed end using a planar projection. Added the treatment to the Blender export pipeline.",
@@ -30,8 +30,26 @@
     ".devshots/liner-cut-boot-trace/red.png",
     ".devshots/liner-panel-planar-isolated/package-visual/aftermath-deb-liner-hull-panel-current-inspect.png",
     ".devshots/liner-panel-planar-isolated/package-visual/aftermath-deb-liner-hull-panel-candidate-inspect.png",
-    ".devshots/material-pass-capture/frames/aftermath-deb-liner-hull-panel-inspect.png"
+    ".devshots/material-pass-capture/frames/aftermath-deb-liner-hull-panel-inspect.png",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-bank-deployment.json"
   ],
-  "remaining": "Inspect in ordinary gameplay and improve legibility of the exposed structure if appropriate. Matched frame-time and GPU memory costs remain unmeasured.",
-  "performance": "Nine draws in both isolated views; source and release positions, normals, and node transforms match the originals. Adds one 256px KTX2 image (24,433 compressed bytes); runtime sharing and frame-time cost are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "Retained as a source donor. Generated damage fields use the authored-down panel. Check the donor's dark torn face at flight scale if an authored scene selects it.",
+  "performance": "Nine draws in both isolated views; source and release positions, normals, and node transforms match the originals. Adds one 256px KTX2 image (24,433 compressed bytes); runtime sharing and frame-time cost are unmeasured.",
+  "textureDelivery": {
+    "previousPackageSha256": "6a9d7928d8a1ce4946e779a4bb9348bad83a5f3bb44d409f56bf2b466b00f95c",
+    "renderBytesBefore": 457384,
+    "renderBytesAfter": 353888,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "wreckSurfaceTextureDelivery": {
+    "previousPackageSha256": "e6c5635c11c5874f42a83e4f658bb61a677d49f41926f593387ebd0a994ee4be",
+    "currentPackageSha256": "a9734811d99b066326a2d668b03277c923ca61ecdf28ebe25e3a41d9fff4e995",
+    "renderBytesBefore": 353888,
+    "renderBytesAfter": 73564,
+    "renderGlbBytesSaved": 280324,
+    "sharedImageCountAdded": 2,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+  }
 }

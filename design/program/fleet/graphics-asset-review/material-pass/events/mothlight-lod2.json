@@ -1,12 +1,35 @@
 {
   "packageKey": "mothlight-lod2",
-  "packageSha256": "9d424d979c71e6c6e9b5dd34c6f72d8201c6a08617dd42658ad27d694e463696",
+  "packageSha256": "cfc0bdfad65e46163ee882d5279f0b02054bf877016bac9324d2e96a6458d9e2",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged LOD2 inspect view: Triangular hull and twin dishes remain distinct; LOD2 shows more faceted dish shading in the isolated view. Packaged geometry has 5090 vertex references and 4284 indexed triangles; preview observed 34 draws.",
-  "changes": "None.",
+  "reviewed": "Exact matched native three-quarter, aft and reduced flight-size views preserve the triangular tender silhouette and both copper bowls. The stock lower tier has angular reflection breaks around the bowl interiors and an uneven wing highlight. Transferring close-tier surface normals and orthogonalizing tangents cleaned up part of the wing, but sharpened the angular copper reflections in both close views. The flight-size view showed no meaningful improvement.",
+  "changes": "Retained the current shipped lower tier. The normals-only candidate stayed in scratch. A separate rim-protection export shifted too much of the existing triangle budget away from the wing and canopy and was rejected before render.",
   "evidence": [
-    ".devshots/lod-material-review-b/mothlight_lod2_inspect.png"
+    ".devshots/graphics-review-kilnback-mothlight-tiers/transfer/comparison-report.json",
+    ".devshots/graphics-review-kilnback-mothlight-tiers/transfer/mothlight-lod2-three-quarter-stock.png",
+    ".devshots/graphics-review-kilnback-mothlight-tiers/transfer/mothlight-lod2-three-quarter-candidate.png",
+    ".devshots/graphics-review-kilnback-mothlight-tiers/transfer/mothlight-lod2-from-aft-stock.png",
+    ".devshots/graphics-review-kilnback-mothlight-tiers/transfer/mothlight-lod2-from-aft-candidate.png",
+    ".devshots/graphics-review-kilnback-mothlight-tiers/transfer/mothlight-lod2-flight-size-stock.png",
+    ".devshots/graphics-review-kilnback-mothlight-tiers/transfer/mothlight-lod2-flight-size-candidate.png"
   ],
-  "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "Retain controlled circumferential support on the low-detail bowls within their existing primitive and triangle allotment. Keep the wing, canopy and release rig geometry intact. Check that the next candidate smooths the bowl highlight at both angles before considering publication.",
+  "performance": "Both variants measured 27 native preview draws. The package uses 26 visible primitives and 4,084 triangles. The candidate changed shading data in exactly two primitives and held geometry counts, exact image bytes, material bindings, bounds, sockets, collision and motion groups. The ordinary dynamic distance transition remains unverified.",
+  "specialistHullTextureDelivery": {
+    "previousPackageSha256": "e34872e94710d988730c3e6ce6f2bb7022429c2eb386837a12f555e1abb62935",
+    "currentPackageSha256": "cfc0bdfad65e46163ee882d5279f0b02054bf877016bac9324d2e96a6458d9e2",
+    "renderBytesBefore": 447668,
+    "renderBytesAfter": 154408,
+    "renderGlbBytesSaved": 293260,
+    "sharedImageCountAdded": 6,
+    "previousRuntimeHash": "82702d5c50e70c39b87d747e1c1205f175e540c3f792d5d78c2d38ab8eb8e046",
+    "currentRuntimeHash": "d98dd7c71d08db94c700aa0cf0f71817d16eb42656cd0a41c162d1266ff1c71f",
+    "motionBank": {
+      "bytes": 9950,
+      "rigId": "mothlight_controls",
+      "sha256": "f1422ee16d84359eade9744ef6d0b5f4537d33768410ad415a27a1e6da3b9475",
+      "uri": "assets/ships/motions/mothlight.motion.json"
+    },
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/furnace-and-tender-texture-delivery.json"
+  }
 }

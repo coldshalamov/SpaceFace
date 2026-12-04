@@ -1,6 +1,6 @@
 {
   "packageKey": "fin-radiator-grid",
-  "packageSha256": "158b438ae836d273e0f03bdf410812d670386ee1b9e7c81a5cd94ec587bad5f8",
+  "packageSha256": "0182fadbacafd2676a9641b44f4a11154a4bdfdf46dac3ed38d469826b5949f2",
   "status": "needs follow-up",
   "reviewed": "Isolated inspect view of modular component. Ribs and cyan edge light read distinctly. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (6 draws) through the packaged-file look harness, package sha256 158b438ae836.",
   "changes": "None.",
@@ -21,5 +21,13 @@
   ],
   "remaining": "Inspect normal mounted appearance, additional sides and practical rendering cost; investigate smooth surfaces where noted.",
   "previousVerifiedSha256": "392b47643e51d15edbef99881326302c2ba842329d20791c71f29cd626c88a9b",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "158b438ae836d273e0f03bdf410812d670386ee1b9e7c81a5cd94ec587bad5f8",
+    "renderBytesBefore": 450672,
+    "renderBytesAfter": 380424,
+    "sharedImageCountAdded": 3,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

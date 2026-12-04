@@ -1,0 +1,27 @@
+{
+  "id": "sector_the_bolus",
+  "name": "The Bolus",
+  "date": "2026-12-02",
+  "generator": "OpenAI ImageGen (built-in tool)",
+  "prompt": "Generate one original transparent square 1:1 map token for the fictional SpaceFace sector called The Bolus. This asset is the pictorial center of a galaxy map node, displayed around 36 to 60 pixels on a very dark UI. The provided Forge token is a reference for a single object and its scale inside the square. The Swallowed Rib station photograph is a reference for the pale rib material, dark violet interior and small warm vessels of the same place. Create a distinct isolated three-quarter cutaway of a huge mineralized crescent rib curling around one deep hollow chamber. The asymmetrical thick ivory-gray crescent has a convincing petrified, striated surface, slightly open to the upper right. Three broad values, readable even at thumbnail scale: one clearly lit pale rim, an indigo shadow deep in the hollow, and small muted mauve fungal tracery in the recesses. A single pin of warm light just inside the hollow hints at the shelter at the Swallowed Rib. Tiny secondary detail is fine, keep the thick rim and dark cavity strong. Photographic miniature hard-surface sci-fi, matte worn materials, restrained natural light. The crescent occupies about seventy-five percent of the square, centered, with complete visible edges and healthy clear transparent margins. Use fully transparent alpha outside the object. No background, stars, textures or glow outside the contour. No coin, ring frame, HUD, captions, lettering, icon outline, characters, teeth, face, blood, wet gore, gelatin, neon fill, giant lens flare, checkerboards or speckled isolation fringe.",
+  "styleReferences": [
+    "assets/ui/generated/stations/station_bolus_rib.webp",
+    "assets/ui/generated/chart/sector_vesta_forge.webp"
+  ],
+  "source": {
+    "path": "assets/concept/map/sector_the_bolus.source.png",
+    "width": 1254,
+    "height": 1254,
+    "bytes": 2101873,
+    "sha256": "2261cdcecef760816d5418be37462cda6ade760551e41067c556ae84723edaf2"
+  },
+  "token": {
+    "path": "assets/ui/generated/chart/sector_the_bolus.webp",
+    "width": 256,
+    "height": 256,
+    "bytes": 16610,
+    "sha256": "358a67b2a2b8bb0115cc4e2f9b03fd016fbdb579e044054666844e066c076be3",
+    "encoding": "WebP RGB with alpha"
+  },
+  "use": "src/ui/orrery/chartInstruments.js and src/ui/galaxyMap.js"
+}

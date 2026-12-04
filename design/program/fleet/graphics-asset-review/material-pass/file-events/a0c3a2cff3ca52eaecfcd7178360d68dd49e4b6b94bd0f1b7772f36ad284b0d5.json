@@ -1,0 +1,15 @@
+{
+  "path": "assets/portraits/portrait_quinn.jpg",
+  "sha256": "dcd7efae3597975fb6a465229ae206cbff1a983f2f8f608e331f0db68acf1eee",
+  "bytes": 298563,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-coverage/named-portraits-1.jpg",
+    "src/data/portraits.js#registry"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current named portrait at selection scale. The subject and composition read in the existing portrait treatment.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "current contact sheet",
+  "width": 1024,
+  "height": 1024
+}

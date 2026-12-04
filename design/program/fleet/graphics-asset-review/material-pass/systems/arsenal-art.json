@@ -1,0 +1,21 @@
+{
+  "updated": "2026-12-02",
+  "scope": "Current Arsenal weapon, bomb, field, call-in, equipment, power and rare-item marks.",
+  "count": 143,
+  "sources": {
+    "src/ui/orrery/arsenalGlyphs.js": "f66cdf91e697f85715e93254edd2c54d549e270ad17383f582b97d7e3c74fa42",
+    "src/ui/orrery/arsenalMarks.js": "90e6f700aedbb9e130b9e8999062d4eb5793913454bee9a8b8718f2e71d0ef0f"
+  },
+  "appearance": "Opened every exact mark at 24 and 38 pixels. Strong outlines hold against the dark instrument. Related tiers keep their recognizable parent shape.",
+  "runtime": "Flight Cluster, Power Rail, fitting glyphs, item thumbnails and Flight HUD use the inline Arsenal owner. The input screen also resolves the exported Gyre mask.",
+  "checks": "The export checker found every matching source glyph. Twelve focused identity and presentation tests passed, including the 24-pixel grayscale silhouette comparison.",
+  "evidence": [
+    ".devshots/graphics-review-dec02/arsenal-current/marks-1.png",
+    ".devshots/graphics-review-dec02/arsenal-current/marks-2.png",
+    ".devshots/graphics-review-dec02/arsenal-current/marks-3.png",
+    ".devshots/graphics-review-dec02/arsenal-current/marks-4.png",
+    ".devshots/graphics-review-dec02/arsenal-current/manifest.json",
+    "test/arsenal-identity.test.mjs",
+    "test/arsenal-presentation-glyphs.test.mjs"
+  ]
+}

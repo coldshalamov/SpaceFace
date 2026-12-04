@@ -1,6 +1,6 @@
 {
   "packageKey": "observation-blister",
-  "packageSha256": "d31133fa2260a9b936c812f21519bed5a62f057852a3119e502f67659d5eb40e",
+  "packageSha256": "75f29b4389129d157fb029f487cd3e270467d4cb0160ffec85f2b30a85e1e6a1",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Intentional smooth reflective dome contrasts with plain base and support; inspect in context. Source inspection shows untextured civic-painted ring and stalk beside the deliberately smooth glass dome. A scratch candidate maps the existing authority-panel texture to those two meshes. The first packaged comparison stopped because source and released geometry yielded a tiny camera-position difference (under 0.0001 in the reported coordinates); a bounded-tolerance comparison is running. No candidate was integrated. The first authoring-source preview added support detail but regressed the dome normals, so it was rejected. A second candidate was built from the existing release mesh with all POSITION and NORMAL arrays verified unchanged; its isolated preview preserves the smooth dome and adds panel lines and wear to the stalk and ring. Both versions reported six draws; the base remains untextured. The final compressed candidate also textures the lower base with the same panel image and preserves the smooth dome in the staged preview. It was integrated into source, release and package; the scoped package freshness check and Veil placement test pass. A Triton placement test still pins old utility/habitat/observation release hashes, and the Triton monolith seed test reads quantized compressed positions as raw floats; both checks initially failed and were repaired as described below. Follow-up: the Triton dressing hash pins were updated after comparing decoded world-space bounds against HEAD (maximum difference under 1.3e-14); its eight tests now pass. The Triton monolith test now decodes meshopt and normalized quantized positions and applies node transforms, and passes. A development jump to Veil did not find a spawned observation-blister entity, so it did not verify the in-world image. A corrected development fixture searched both live entities and world dressing and found the North Observation Blister in Veil. The integrated prop is visible in the game scene, but occupies roughly 50 pixels and its bright rim obscures fine support detail; this is not an ordinary travel-route check or proof of texture readability. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the everyday-kit relief-normal pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (12 draws) through the packaged-file look harness, package sha256 d31133fa2260.",
   "changes": "Mapped a shared KTX2 panel surface to the base, stalk and ring while preserving release geometry, normals, dome and lights.",
@@ -35,5 +35,41 @@
   ],
   "remaining": "Inspect ordinary player travel and closer gameplay framing for support readability, and measure gameplay performance and texture residency.",
   "previousVerifiedSha256": "64522d40779133c2a9b6c1c4ef542ea1ca0a8944a0f4c13a0094f43cfc69107e",
-  "performance": "Isolated current and candidate previews each reported six draws. One 52,019-byte KTX2 image is byte-identical to the texture already used by passenger platform and shuttle dock; actual texture residency and gameplay frame time are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Isolated current and candidate previews each reported six draws. One 52,019-byte KTX2 image is byte-identical to the texture already used by passenger platform and shuttle dock; actual texture residency and gameplay frame time are unmeasured.",
+  "textureDelivery": {
+    "previousPackageSha256": "d31133fa2260a9b936c812f21519bed5a62f057852a3119e502f67659d5eb40e",
+    "renderBytesBefore": 261240,
+    "renderBytesAfter": 207128,
+    "sharedImageCountAdded": 1,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "lanternWardPlacement": {
+    "status": "passed",
+    "route": "Adventure Continue from the same Lantern Ward save and matched camera at zoom 144. The Steps Garden dome and lit ring now read as a separate object on the open inner side of the Service Spine. The old frame places the ring over the deck and rail.",
+    "previousPosition": {
+      "x": 1541,
+      "z": -708
+    },
+    "currentPosition": {
+      "x": 1558,
+      "z": -729
+    },
+    "placementCost": "The same Observation Blister package mounted with six visible linked meshes. Both ward layouts contain 23 fixtures with one pose changed. The garden is non-solid and its visual envelope clears the nearest solid by 14.67 world units.",
+    "evidence": [
+      ".devshots/graphics-review-lantern-ward-current/fixed/same-zoom-handoff.png",
+      ".devshots/graphics-review-lantern-ward-placement/same-zoom-handoff.png",
+      ".devshots/graphics-review-lantern-ward-placement/receipt.json",
+      ".devshots/graphics-review-lantern-ward-placement/fixed-preflight.json"
+    ]
+  },
+  "kitWearTextureDelivery": {
+    "previousPackageSha256": "4a2d709bc9100b9249fc8d397bb581ce54c6a859dada0e69fd7f982155297a08",
+    "currentPackageSha256": "75f29b4389129d157fb029f487cd3e270467d4cb0160ffec85f2b30a85e1e6a1",
+    "renderBytesBefore": 207128,
+    "renderBytesAfter": 45484,
+    "renderGlbBytesSaved": 161644,
+    "sharedImageCountAdded": 1,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+  }
 }

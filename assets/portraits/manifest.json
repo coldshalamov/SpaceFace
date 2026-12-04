@@ -1,11 +1,478 @@
 {
   "schema": "spaceface.generatedArt.v1",
-  "set": "cast portraits (W-FACES, build_map §34.8 row 543)",
-  "use": "src/data/portraits.js via src/ui/portraitArt.js: the identity portrait of an authored recurring contact (canonicalKey). The rest of the canon cast (Sula Dree, Callum Oakes, Wex, Sump), the eleven new faces of 03 §4.2, two authored recurring contacts that owned no face (Sallow, Ferrow), and the Settlement Courier. Kurtz is deliberately absent — he is the Witness, shown only in the terminal register (05 §6).",
-  "date": "2026-10-26",
-  "generator": "OpenAI image generation via codex exec -m gpt-6.1-sol (ChatGPT account); tools/art/imagegen_variants.py (3 variants per two-person sheet, each taken from its own session folder), best passing the reject-list check per person, cut by tools/art/cut_portraits.py (768 px square JPEG, quality 90)",
-  "license": "Generated for SpaceFace by the project. Two existing portraits (portrait_kessler, portrait_rook) were given as look references only. Every face is an invented person; no real person or third-party photograph was supplied.",
-  "briefs": "tools/art/cast_portrait_briefs.py holds the shared style frame and each person's brief (a specific life, a justified detail, the capture device)",
+  "set": "Canon cast, Concord Docket Officer and Provost March",
+  "use": "Identity portraits for authored SpaceFace contacts, registered in src/data/portraits.js and loaded by src/ui/portraitArt.js.",
+  "date": "2026-12-02",
+  "generator": "OpenAI ImageGen (built-in tool)",
+  "encoding": "Square progressive JPEG, no enlargement, with a 768 px cap. Canon cast crops encoded at quality 87 with mozjpeg.",
+  "license": "Generated character art for the SpaceFace project.",
+  "briefs": "The main cast follows tools/art/cast_portrait_briefs.py. The additional station residents follow src/data/stationResidents.js. Sheet prompts and original PNGs are linked below.",
+  "sources": {
+    "cast_01": {
+      "path": "assets/concept/people/cast-portrait-sources-2026-12-02/cast_01.png",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 2463991,
+      "sha256": "78bb135067d14043ab7b50c84a68bdc6ab56dda96d3bb4e9da3fd5d589ce2b4c",
+      "prompt": "Make a single original two-panel portrait contact sheet for the fictional SpaceFace game. A landscape 3:2 canvas, with two independent portrait photographs in exactly equal left and right halves and a straight vertical boundary at the midpoint. Each half is an entirely separate room and individual. Leave no padding, border or colored gutter. Compose the whole head with breathing room near the upper middle of each half, well away from the midpoint, and an identity that still reads when the central square is cropped and downscaled to 64 pixels. Left photograph depicts a South Asian woman of about 48, a Concord inspector's pressed grey uniform with a gate-inspector's lanyard, hair pinned severely but softening at the temples, correct tired eyes that have read ten thousand manifests and still read them; captured by the Gate 3 customs lane's compliance scanner, clean institutional light, slight rolling-shutter skew. Right photograph depicts a white man of about 50, clean well-fitted Exchange-booth clothes with a broker's quiet collar pin, silver at the temples, warm credible eyes and a smile you would trust one moment too long — the face of a man who sells other people's secrets as futures; captured by the Meridian Exchange booth's own glass-front camera, a faint ticker reflection crossing one cheek. Grounded, industrial frontier science fiction. These are believable pictures taken by the specific devices described, with human skin, available light, tactile station materials and contained color. The individual camera angles, light and work details matter. Keep each face clearly readable. No captions, generated text, logos, overlays, badges in focus, space helmets, neon highlights or glamour retouching."
+    },
+    "cast_02": {
+      "path": "assets/concept/people/cast-portrait-sources-2026-12-02/cast_02.png",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 2423507,
+      "sha256": "e12347cd0ea488bf5614932f2ccd616d3593a6b09e1a1becba3da80c31814893",
+      "prompt": "Make a single original two-panel portrait contact sheet for the fictional SpaceFace game. A landscape 3:2 canvas, with two independent portrait photographs in exactly equal left and right halves and a straight vertical boundary at the midpoint. Each half is an entirely separate room and individual. Leave no padding, border or colored gutter. Compose the whole head with breathing room near the upper middle of each half, well away from the midpoint, and an identity that still reads when the central square is cropped and downscaled to 64 pixels. Left photograph depicts a man of about 61, thin and stooped, a depot keeper's worn thermal jacket with nineteen years of badge clips at the collar, a stylus worn smooth in his breast pocket, the patient harassed face of a man who files the tickets nobody else reads; captured by the Bay 7 depot cage-camera through wire mesh, flat fluorescent. Right photograph depicts an old man of about 74, chalk-pale skin the Pit never let tan, a dust-grey sweeper's coverall with a push-broom handle rising past one shoulder, intake-number tattoo faded at his wrist, a simple kind face mid-wave to a freighter that will not wave back; captured by a hangar-deck floodlight camera through chalk haze, high and wide. Grounded, industrial frontier science fiction. These are believable pictures taken by the specific devices described, with human skin, available light, tactile station materials and contained color. The individual camera angles, light and work details matter. Keep each face clearly readable. No captions, generated text, logos, overlays, badges in focus, space helmets, neon highlights or glamour retouching."
+    },
+    "cast_03": {
+      "path": "assets/concept/people/cast-portrait-sources-2026-12-02/cast_03.png",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 2992957,
+      "sha256": "9e038ae64ccb9764c38be420bbd0eaf63d99d620d1536371976750b8c86a7dc7",
+      "prompt": "Single original two-panel contact-portrait sheet for the fictional SpaceFace game. Landscape 3:2 canvas. The left and right photos occupy exactly equal vertical halves with a straight hard boundary at the midpoint and zero margins. Each photo is a distinct individual, room and camera. Compose a complete head in the upper middle of each half, safely away from the central seam, with an identity that remains readable in a central square crop at 64 pixels. Left photo depicts a broad laughing woman of about 55, rust-and-gold Pitborn wraps hung with layered junk-jewellery — stamped claim tags, ballast charms, a necklace of bent rivets — a cracked loudspeaker mic held loose in one fist, the delighted authority of a woman who names wreckage after people; captured by a Cull broadcast drone camera, harsh arena light and crowd glare behind. Right photo depicts a lean Pitborn pilot of about 30, rust-and-gold flight leathers with painted tally numbers on one sleeve, a magnet-scored scar across the chin, junk rings on three fingers, the easy mean grin of a rival who already counted your hull; captured by an arena gate camera, crowd strobes kicking at the frame edge. Grounded frontier space-station documentary realism. These are believable camera captures by the named devices with natural asymmetrical human features, practical textured clothes, ordinary work materials and specific lived-in evidence. Choose the light for each setting independently. The character's eyes should remain legible. No caption, generated text, numbers in focus, logo, overlay, neon highlights, space helmet, beauty retouching or orange color wash."
+    },
+    "cast_04": {
+      "path": "assets/concept/people/cast-portrait-sources-2026-12-02/cast_04.png",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 2920322,
+      "sha256": "60632a6d59fa2800a886620ac4ce7b049c0dee7dfe74b9a5915aa6c6e8c89a8d",
+      "prompt": "Single original two-panel contact-portrait sheet for the fictional SpaceFace game. Landscape 3:2 canvas. The left and right photos occupy exactly equal vertical halves with a straight hard boundary at the midpoint and zero margins. Each photo is a distinct individual, room and camera. Compose a complete head in the upper middle of each half, safely away from the central seam, with an identity that remains readable in a central square crop at 64 pixels. Left photo depicts an elderly person of about 70, layered moss-dyed wraps in damp greens and browns, a grown breathing mask — lichen-textured, not made — resting at the collarbone, fine pale spores caught in silver hair, the slow plural calm of a garden elder who pays by the tonne; captured by a garden dome's condensation-beaded pane camera, soft green light. Right photo depicts a man of about 52, Archive order robes with ink-darkened cuffs, a sealed-archive key on a chain at his chest, fingertips stained with reader's ink, the weighing stillness of a keeper who trades a secret for a secret; captured by a reading-room desk lamp camera, low tungsten, shelves dissolving behind. Grounded frontier space-station documentary realism. These are believable camera captures by the named devices with natural asymmetrical human features, practical textured clothes, ordinary work materials and specific lived-in evidence. Choose the light for each setting independently. The character's eyes should remain legible. No caption, generated text, numbers in focus, logo, overlay, neon highlights, space helmet, beauty retouching or orange color wash."
+    },
+    "cast_05": {
+      "path": "assets/concept/people/cast-portrait-sources-2026-12-02/cast_05.png",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 2679367,
+      "sha256": "d21b301f7ef7b878c0d59aab57266f5f916e8674ab947b54d637e13f2c53dc73",
+      "prompt": "Single original two-panel contact-portrait sheet for the fictional SpaceFace game. Landscape 3:2 canvas. The left and right photos occupy exactly equal vertical halves with a straight hard boundary at the midpoint and zero margins. Each photo is a distinct individual, room and camera. Compose a complete head in the upper middle of each half, safely away from the central seam, with an identity that remains readable in a central square crop at 64 pixels. Left photo depicts a woman of about 45, Vael nacre-weave collar with script etched along the cuff edge, white gloves always on, one gloved hand holding a clause tablet, courteous implacable eyes; captured by a contract-desk document camera, cool white overhead light, slight gloss reflection on the nacre. Right photo depicts a woman of about 55, Choir bronze ornaments at throat and wrist, a small bell charm on a cord, temples shaved and regrowing grey, the serene certainty of a shrine keeper mid-pause between hymn lines; captured by a shrine votive-lamp camera, warm flicker, incense haze. Grounded frontier space-station documentary realism. These are believable camera captures by the named devices with natural asymmetrical human features, practical textured clothes, ordinary work materials and specific lived-in evidence. Choose the light for each setting independently. The character's eyes should remain legible. No caption, generated text, numbers in focus, logo, overlay, neon highlights, space helmet, beauty retouching or orange color wash."
+    },
+    "cast_06": {
+      "path": "assets/concept/people/cast-portrait-sources-2026-12-02/cast_06.png",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 2396120,
+      "sha256": "45e01a6a324cbf1085a68b9b059c87e8832e622e142cd21512d73445b8c5a979",
+      "prompt": "Single original two-panel contact-portrait sheet for the fictional SpaceFace game. Landscape 3:2 canvas. The photographs occupy exactly equal left and right vertical halves with a straight boundary at the midpoint and no margins. Each half is a separate individual and room, captured by the named camera. Frame chest-up with complete heads and useful props inside a central square crop of each panel. Keep each face safely away from the seam and large enough to read at 38 pixels. Left photograph shows a man of about 52, a Helix adjudicator's immaculate high-collared coat with a polished adjudication seal at the breast, hair precise, the cold correct eyes of an officer who calls a false flag lawful interdiction and means the invoice; captured by an audit hearing's evidence camera, flat grey institutional light. Right photograph shows a woman of about 48, a Concord relief captain's regulation jacket, service pins squared away, hair in a no-nonsense cut, spine-straight tired posture and the honest direct stare of an officer who believes the file and will not ask twice; captured by her cutter's duty-log camera, cool bridge light. Grounded frontier space-station documentary realism. Use natural asymmetrical human features, practical tactile clothing and available, relatively neutral light suited to each room. Keep important hand poses anatomically clear, in frame, and consistent with the brief. No captions, legible words, decorative borders, graphic overlays, cinematic neon, uniform orange grade, space helmets, or glamour retouching."
+    },
+    "cast_07": {
+      "path": "assets/concept/people/cast-portrait-sources-2026-12-02/cast_07.png",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 2976884,
+      "sha256": "5212b279295a27d671e5157adf2d659d10271be2e9f80eec26a48b18b904f2b6",
+      "prompt": "Single original two-panel contact-portrait sheet for the fictional SpaceFace game. Landscape 3:2 canvas. The photographs occupy exactly equal left and right vertical halves with a straight boundary at the midpoint and no margins. Each half is a separate individual and room, captured by the named camera. Frame chest-up with complete heads and useful props inside a central square crop of each panel. Keep each face safely away from the seam and large enough to read at 38 pixels. Left photograph shows a man of about 58, Drift claim-boss hi-vis over a miner's thermal, a cord of claim tags at his belt, a broad weathered face missing nothing but the little finger of his left hand — which he holds up when he counts; captured by a claim-office window camera, dusty midday glare. Right photograph shows a woman of about 30, a Free Frontier homesteader's patched work jacket with a hand-drawn family insignia on the shoulder, a homemade pilot badge, cargo straps still clipped, hopeful practical eyes that are still deciding whether to trust you; captured by a homestead hatch webcam, one side lit by a grow lamp. Grounded frontier space-station documentary realism. Use natural asymmetrical human features, practical tactile clothing and available, relatively neutral light suited to each room. Keep important hand poses anatomically clear, in frame, and consistent with the brief. No captions, legible words, decorative borders, graphic overlays, cinematic neon, uniform orange grade, space helmets, or glamour retouching."
+    },
+    "cast_08": {
+      "path": "assets/concept/people/cast-portrait-sources-2026-12-02/cast_08.png",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 2532915,
+      "sha256": "ad0dc8b0c8d79389f6296638ec953a3506d2c44794ef9df3b6d3d4630f38fe67",
+      "prompt": "Single original two-panel contact-portrait sheet for the fictional SpaceFace game. Landscape 3:2 canvas. Independently framed photographs occupy exactly equal left and right vertical halves, meeting at a straight hard boundary at the midpoint, zero margins. Each half shows a different specific person and station setting. Compose both complete heads and distinguishing work cues inside the central square of each half. The face should remain identifiable at 38 pixels. Left photo depicts a person of about 35 in a white Fulfillment routing clerk's uniform with a routing headset still on, a blank-patient service face that has said 'your order has always been important to us' so many times it is almost true again; captured by the routing desk's customer-facing camera, flat even white light, slightly overexposed. Right photo depicts a person of about 50 in a plain undyed jacket, no insignia, hair the colour of nothing, a face professionally easy to forget — the Quiet's contract broker, whose only ornament is a payout stylus held like a pen; captured through the scratched glass of a mercenary-booth window camera, low neutral light. Industrial frontier space-station documentary realism with ordinary props, natural asymmetrical features, practical textiles and available light. Match the camera angle, contrast and light to each person's setting. Keep the two individuals visually distinct by face, age, posture and light. Preserve hands only if they fit their work cues naturally. No captions, legible words, logos, overlay, neon highlights, space helmets, orange wash, or fashion-photo retouching."
+    },
+    "cast_09": {
+      "path": "assets/concept/people/cast-portrait-sources-2026-12-02/cast_09.png",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 2550116,
+      "sha256": "54553ad18afdb17b8a172e8be4cf9a73fcef3e0c5a11065be45fa360bfada19b",
+      "prompt": "Single original two-panel contact-portrait sheet for the fictional SpaceFace game. Landscape 3:2 canvas. Independently framed photographs occupy exactly equal left and right vertical halves, meeting at a straight hard boundary at the midpoint, zero margins. Each half shows a different specific person and station setting. Compose both complete heads and distinguishing work cues inside the central square of each half. The face should remain identifiable at 38 pixels. Left photo depicts a man of about 45, a Drift writ clerk's vest over a hi-vis mining shirt, a bounty-tag stamp ring on one finger, knuckles ink-scarred from filing, the bored precision of a man who knows which distress calls nobody will pay on; captured by the bounty-board scanner camera, cool terminal light. Right photo depicts a tired express courier of about 40, a sealed packet under one arm, a nondescript pressure-suit liner under a road-worn jacket, the calm flat face of someone who has already read your answer and is only waiting for you to say it; captured by a dockside parcel-window camera, flat light through reinforced glass. Industrial frontier space-station documentary realism with ordinary props, natural asymmetrical features, practical textiles and available light. Match the camera angle, contrast and light to each person's setting. Keep the two individuals visually distinct by face, age, posture and light. Preserve hands only if they fit their work cues naturally. No captions, legible words, logos, overlay, neon highlights, space helmets, orange wash, or fashion-photo retouching."
+    },
+    "cast_10": {
+      "path": "assets/concept/people/cast-portrait-sources-2026-12-02/cast_10.png",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 2397552,
+      "sha256": "d26f1b71d99f7d2dd10ce46c012b1f3adf23ca9893c2e54c3646f29012b86c76",
+      "prompt": "Create one new two-panel contact portrait sheet for the fictional SpaceFace game, photoreal original industrial space documentary photography. Exact 3:2 landscape canvas with two separate, equal left and right photographs separated by a clean straight central vertical seam and no margin or gutter. Frame each character's complete upper face or machine head in the central square of its half so the identity reads at 38 pixels. The two scenes are independent. LEFT: the Sommelier of Coolant, a sentient retired Choir incense censer machine now tending a remote depot bar and controlling beverage temperature. An unmistakably NON-human small industrial appliance body, with a low darkened cast-bronze cap, a worn crescent of intake perforations, a single dignified inset small amber status aperture and dark glass, a curved service tube, clamp mounts and patches where bar equipment was retrofitted. Its head is a squat geometric furnace and has no human facial structure. Its short utility arm calmly handles a tiny steel sample cup at the bottom of frame. Discreet amber task light makes brass seams and heat-weathering legible, darker lived-in depot shelves behind. The bar counter's ordering camera captures it, not a studio. RIGHT: Rets, an older retired Quiet flight watch regular with North African features, a fine gray mustache, broad forehead and one knowing creased smile, wearing an old slate-blue pressure sweater with clearly rewoven elbow and discreet shift-use scratch wear at the cuff. Rets settles into a well-worn ordinary seat at a concealed station bar, elbow on the seatback like a former watch regular about to remind you who owned the old cushion. Use a worn low bar relay camera and gentle oblique neutral blue window light with a soft warm lamp spill. Grounded believable surface wear, natural skin and real optics. Complete upper silhouettes, readable eyes and clear forms, no text, numbers, insignia, framing graphics, universal neon, weapons, cosmetic film grain, humanoid face on the machine, dramatic steam, reflective chrome, or advertising composition."
+    },
+    "cast_11": {
+      "path": "assets/concept/people/cast-portrait-sources-2026-12-02/cast_11.png",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 2581785,
+      "sha256": "42fe634304667e1d2afaa991eb5768ff130d2ea0810f6b85ddeb9ac6491a7a1b",
+      "prompt": "Create one new original two-panel environmental contact portrait sheet for the fictional SpaceFace game, grounded photoreal documentary photography in a lived-in orbital frontier. Exact 3:2 landscape canvas with two independent equal left and right photos and a clean straight central vertical seam. No border, margin or gutter. Keep heads whole, inside the central square of their respective halves, with faces near the top third and recognizable at thumbnail scale. LEFT: the human Reach Station shroud painter Vesper, a woman about 34 with a darker olive complexion, cropped dark hair with a few dropped strands, one stained work glove and a repeatedly patched dark teal pilot apron. Patient curiosity, watching a pilot tell a good story. She paints real beacon shrouds with a small flat brush at a cramped window workbench. A hand-painted stripe in ultramarine pigment appears on the curved metal shroud near the lower frame edge, with a dirty cobalt mixing tin and a dull gold paint fleck on her cuff. Her own handmade bench camera records her, a pale orbital window and neutral soft industrial light warming against the mixed paint. RIGHT: Nessa Venn, the human Lantern Ward field electrician at Helios, a woman about 42 with short, curly black hair going gray at one temple, medium brown skin, sharp attentive eyes and a practical dark plum utility jacket with a woven insulated collar. A visible insulated electrical meter lead drapes over one shoulder; with her one bare hand she cradles the carefully wrapped replacement globe of a humble memorial lamp. She is caught by her service launch's field-radio camera at the hatch, lamp-lit on one cheek with cool daylight and a faintly visible row of simple public lights outside. Her expression is brisk, focused and quietly caring. Natural skin, individually motivated light and practical tactile workwear. Each picture is a distinct camera and real room. No text, generated signatures, logos, graphic frames, fantasy jewels, glamour, space helmets, high-contrast neon or decorative futuristic tech."
+    },
+    "concord_docket_officer": {
+      "path": "assets/concept/people/story-contact-sources/concord_docket_officer.png",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 2612167,
+      "sha256": "b2a6d414446df319145037e6dfed38888920de7781c55f26ba67ffbddd56e24e",
+      "prompt": "A single square 1:1 environmental portrait for the original SpaceFace game's station contact called the Concord Docket Officer. This fictional civil-service officer runs the evidence counter at a lawful orbital berth and takes personal custody of disputed wreck records. A specific man around 40, South Asian features with warm medium-brown skin, a short regulation cut with a little gray at the temples, quiet direct eyes, clean-shaven. Upper chest and face dominate the frame, eyes near 40 percent from the top, head centered and complete, readable at 38 pixels. He turns from a station evidence intake camera to look slightly beside its lens, holding a sober and unhurried expression. Matte blue-gray woven civil-service jacket with one precisely repaired cuff, small subdued geometric rank tabs with no text, and a low-key rectangular evidence cartridge on the counter near the bottom edge. This is the desk camera's believable still, with pale neutral high side light, natural skin tone, subtle soft warm bounce from a nearby terminal, and the blurred seals, gray structural metal and dark records drawers of an inhabited evidence office. Restrained cinematic documentary realism, tactile textiles and real-looking skin, deep but readable values. The face and shoulders must remain legible over a dark charcoal UI. Use no written words or numbers, no nameplate, frame, waveform, badge centerpiece, visor, tactical gun gear, spectacle, floating graphics, saturated neon, severe color cast, excessive grain, or exaggerated futuristic armor. Deliver a finished portrait, with the background filling the square."
+    },
+    "provost_march": {
+      "path": "assets/concept/people/story-contact-sources/provost_march.png",
+      "width": 1254,
+      "height": 1254,
+      "bytes": 2795453,
+      "sha256": "c9bf093d630e8b2731f9e08d660a0634b4b19cf753fe827a6e735e471aab8bce",
+      "prompt": "One original square 1:1 character portrait for the fictional SpaceFace game's Provost March, the Helios yard's late-campaign reconciliation clerk. This is a real person, not an imposing administrator. Present a Black man in his late fifties with a short close salt-and-pepper trim, slightly rectangular fine worn reading glasses, a deep thoughtful brow and an exact, dry almost-smile as he looks up from reconciling salvage payouts. Medium close-up, upper chest and complete head, face centered horizontally with eyes comfortably above center and readable at 38 pixels. His everyday taupe utility vest over a washed burgundy woven shirt has pencil dust at the pocket and one functional metal hinge clip. At the lower edge a blunt stub pencil rests on a layered recycled ledger and two small stamped metallic weigh slips with no legible glyphs. The portrait is from a fixed side-intake desk camera at an older orbital yard. A large diffuse daylight panel gives his face soft even light and there is an understated cold blue color from the yard window behind, where a defocused cargo cradle with scratched neutral metal implies the salvage yard. Tactile materials, human skin and believable available light. Clean functional records gear and a small old-fashioned graphite sharpener at most. He quietly remembers every pilot who returned to this berth. Industrial frontier documentary realism with the photographic character of a specific clerk's workplace. No legible words, printed signage, futuristic holograms, rank medals, grids, HUD, graphic border, helmet, armor, floating panels, excessive grain, exaggerated color casts or neon."
+    }
+  },
   "files": {
+    "portrait_sula_dree.jpg": {
+      "identity": "sula_dree",
+      "subject": "a South Asian woman of about 48, a Concord inspector's pressed grey uniform with a gate-inspector's lanyard, hair pinned severely but softening at the temples, correct tired eyes that have read ten thousand manifests and still read them; captured by the Gate 3 customs lane's compliance scanner, clean institutional light, slight rolling-shutter skew.",
+      "sheet": "cast_01",
+      "crop": {
+        "left": 5,
+        "top": 58,
+        "width": 758,
+        "height": 758
+      },
+      "width": 758,
+      "height": 758,
+      "bytes": 73844,
+      "sha256": "a64da2d04ef41ad8d3882f965c776808c60032aca4eaff34de2f303b3a978a18"
+    },
+    "portrait_callum.jpg": {
+      "identity": "callum",
+      "subject": "a white man of about 50, clean well-fitted Exchange-booth clothes with a broker's quiet collar pin, silver at the temples, warm credible eyes and a smile you would trust one moment too long — the face of a man who sells other people's secrets as futures; captured by the Meridian Exchange booth's own glass-front camera, a faint ticker reflection crossing one cheek.",
+      "sheet": "cast_01",
+      "crop": {
+        "left": 774,
+        "top": 32,
+        "width": 756,
+        "height": 756
+      },
+      "width": 756,
+      "height": 756,
+      "bytes": 75933,
+      "sha256": "1571ceabcac77f47aa0c1840ef1c669d2edf4121fba93292e903a046af2198bc"
+    },
+    "portrait_wex.jpg": {
+      "identity": "wex",
+      "subject": "a man of about 61, thin and stooped, a depot keeper's worn thermal jacket with nineteen years of badge clips at the collar, a stylus worn smooth in his breast pocket, the patient harassed face of a man who files the tickets nobody else reads; captured by the Bay 7 depot cage-camera through wire mesh, flat fluorescent.",
+      "sheet": "cast_02",
+      "crop": {
+        "left": 6,
+        "top": 96,
+        "width": 750,
+        "height": 750
+      },
+      "width": 750,
+      "height": 750,
+      "bytes": 77325,
+      "sha256": "388a10abaf2a2fb4a4ff14a57225e69dd3b5364e9f6a013f4213a5f36014fe24"
+    },
+    "portrait_sump.jpg": {
+      "identity": "sump",
+      "subject": "an old man of about 74, chalk-pale skin the Pit never let tan, a dust-grey sweeper's coverall with a push-broom handle rising past one shoulder, intake-number tattoo faded at his wrist, a simple kind face mid-wave to a freighter that will not wave back; captured by a hangar-deck floodlight camera through chalk haze, high and wide.",
+      "sheet": "cast_02",
+      "crop": {
+        "left": 929,
+        "top": 146,
+        "width": 425,
+        "height": 425
+      },
+      "width": 425,
+      "height": 425,
+      "bytes": 25466,
+      "sha256": "4a3dc9ca6ddd8f2e0769b67cac7056a972308e6df499ed386448b59878d2fe7c"
+    },
+    "portrait_ma_sprocket.jpg": {
+      "identity": "ma_sprocket",
+      "subject": "a broad laughing woman of about 55, rust-and-gold Pitborn wraps hung with layered junk-jewellery — stamped claim tags, ballast charms, a necklace of bent rivets — a cracked loudspeaker mic held loose in one fist, the delighted authority of a woman who names wreckage after people; captured by a Cull broadcast drone camera, harsh arena light and crowd glare behind.",
+      "sheet": "cast_03",
+      "crop": {
+        "left": 7,
+        "top": 5,
+        "width": 752,
+        "height": 752
+      },
+      "width": 752,
+      "height": 752,
+      "bytes": 139989,
+      "sha256": "52fce60a00cae7481358366d0a56c278aca49fa0a24261e9222d945860079c82"
+    },
+    "portrait_clatter.jpg": {
+      "identity": "clatter",
+      "subject": "a lean Pitborn pilot of about 30, rust-and-gold flight leathers with painted tally numbers on one sleeve, a magnet-scored scar across the chin, junk rings on three fingers, the easy mean grin of a rival who already counted your hull; captured by an arena gate camera, crowd strobes kicking at the frame edge.",
+      "sheet": "cast_03",
+      "crop": {
+        "left": 776,
+        "top": 5,
+        "width": 752,
+        "height": 752
+      },
+      "width": 752,
+      "height": 752,
+      "bytes": 106733,
+      "sha256": "8ed63fc76ab6e48ef25fdb7d3409bb66c0a1aff43ba1f59510cb3ea280e585ac"
+    },
+    "portrait_moss_keeps_moss.jpg": {
+      "identity": "moss_keeps_moss",
+      "subject": "an elderly person of about 70, layered moss-dyed wraps in damp greens and browns, a grown breathing mask — lichen-textured, not made — resting at the collarbone, fine pale spores caught in silver hair, the slow plural calm of a garden elder who pays by the tonne; captured by a garden dome's condensation-beaded pane camera, soft green light.",
+      "sheet": "cast_04",
+      "crop": {
+        "left": 7,
+        "top": 24,
+        "width": 752,
+        "height": 752
+      },
+      "width": 752,
+      "height": 752,
+      "bytes": 132267,
+      "sha256": "9dfc482fed964b651ee9c3010e7ca03053175a9db4709659e8a62233ce085a7b"
+    },
+    "portrait_brother_index.jpg": {
+      "identity": "brother_index",
+      "subject": "a man of about 52, Archive order robes with ink-darkened cuffs, a sealed-archive key on a chain at his chest, fingertips stained with reader's ink, the weighing stillness of a keeper who trades a secret for a secret; captured by a reading-room desk lamp camera, low tungsten, shelves dissolving behind.",
+      "sheet": "cast_04",
+      "crop": {
+        "left": 776,
+        "top": 8,
+        "width": 752,
+        "height": 752
+      },
+      "width": 752,
+      "height": 752,
+      "bytes": 91013,
+      "sha256": "d9df5644b6465a26a448e43acbff68b1bbaec5f3c615b4f932fc0b364974a8e5"
+    },
+    "portrait_addendum_seroy.jpg": {
+      "identity": "addendum_seroy",
+      "subject": "a woman of about 45, Vael nacre-weave collar with script etched along the cuff edge, white gloves always on, one gloved hand holding a clause tablet, courteous implacable eyes; captured by a contract-desk document camera, cool white overhead light, slight gloss reflection on the nacre.",
+      "sheet": "cast_05",
+      "crop": {
+        "left": 7,
+        "top": 10,
+        "width": 752,
+        "height": 752
+      },
+      "width": 752,
+      "height": 752,
+      "bytes": 102739,
+      "sha256": "612a75cac3662e7c0de5d29a46a1f718b2ab86d15b4a3fbf1f3d7d29ce26ddaa"
+    },
+    "portrait_cantor_lise.jpg": {
+      "identity": "cantor_lise",
+      "subject": "a woman of about 55, Choir bronze ornaments at throat and wrist, a small bell charm on a cord, temples shaved and regrowing grey, the serene certainty of a shrine keeper mid-pause between hymn lines; captured by a shrine votive-lamp camera, warm flicker, incense haze.",
+      "sheet": "cast_05",
+      "crop": {
+        "left": 776,
+        "top": 8,
+        "width": 752,
+        "height": 752
+      },
+      "width": 752,
+      "height": 752,
+      "bytes": 95436,
+      "sha256": "36e59d7067bdc6ebd12fe4c7d7a143a847834a2845ae5f039f3b262ee65b65d5"
+    },
+    "portrait_mael_ost.jpg": {
+      "identity": "mael_ost",
+      "subject": "a man of about 52, a Helix adjudicator's immaculate high-collared coat with a polished adjudication seal at the breast, hair precise, the cold correct eyes of an officer who calls a false flag lawful interdiction and means the invoice; captured by an audit hearing's evidence camera, flat grey institutional light.",
+      "sheet": "cast_06",
+      "crop": {
+        "left": 7,
+        "top": 19,
+        "width": 752,
+        "height": 752
+      },
+      "width": 752,
+      "height": 752,
+      "bytes": 58304,
+      "sha256": "4ae425bafb2685950a8a602afdbd77245945adb13e7c8c948d05d11563d1a1df"
+    },
+    "portrait_petra_lusk.jpg": {
+      "identity": "petra_lusk",
+      "subject": "a woman of about 48, a Concord relief captain's regulation jacket, service pins squared away, hair in a no-nonsense cut, spine-straight tired posture and the honest direct stare of an officer who believes the file and will not ask twice; captured by her cutter's duty-log camera, cool bridge light.",
+      "sheet": "cast_06",
+      "crop": {
+        "left": 777,
+        "top": 19,
+        "width": 752,
+        "height": 752
+      },
+      "width": 752,
+      "height": 752,
+      "bytes": 74661,
+      "sha256": "175d4431d3180b085fb9c30522c8b9b2ac81983cc048cb557020848043ab1725"
+    },
+    "portrait_nine_finger_abe.jpg": {
+      "identity": "nine_finger_abe",
+      "subject": "a man of about 58, Drift claim-boss hi-vis over a miner's thermal, a cord of claim tags at his belt, a broad weathered face missing nothing but the little finger of his left hand — which he holds up when he counts; captured by a claim-office window camera, dusty midday glare.",
+      "sheet": "cast_07",
+      "crop": {
+        "left": 7,
+        "top": 6,
+        "width": 752,
+        "height": 752
+      },
+      "width": 752,
+      "height": 752,
+      "bytes": 124818,
+      "sha256": "48e6a6f1a8e25038900575f048289b1a4ab02563334d905b905b74367e56e50b"
+    },
+    "portrait_tamsin.jpg": {
+      "identity": "tamsin",
+      "subject": "a woman of about 30, a Free Frontier homesteader's patched work jacket with a hand-drawn family insignia on the shoulder, a homemade pilot badge, cargo straps still clipped, hopeful practical eyes that are still deciding whether to trust you; captured by a homestead hatch webcam, one side lit by a grow lamp.",
+      "sheet": "cast_07",
+      "crop": {
+        "left": 777,
+        "top": 7,
+        "width": 752,
+        "height": 752
+      },
+      "width": 752,
+      "height": 752,
+      "bytes": 115372,
+      "sha256": "99f9284fb63f835e26f1c25c589005768bc6ac91bcbffe714436de441aca76a2"
+    },
+    "portrait_clerk_0003.jpg": {
+      "identity": "clerk_0003",
+      "subject": "a person of about 35 in a white Fulfillment routing clerk's uniform with a routing headset still on, a blank-patient service face that has said 'your order has always been important to us' so many times it is almost true again; captured by the routing desk's customer-facing camera, flat even white light, slightly overexposed.",
+      "sheet": "cast_08",
+      "crop": {
+        "left": 7,
+        "top": 27,
+        "width": 752,
+        "height": 752
+      },
+      "width": 752,
+      "height": 752,
+      "bytes": 76989,
+      "sha256": "fbbf29e153b239cebf7d5ae286f395a320c6fd5dab5c824c3994defdc723caf3"
+    },
+    "portrait_sallow.jpg": {
+      "identity": "sallow",
+      "subject": "a person of about 50 in a plain undyed jacket, no insignia, hair the colour of nothing, a face professionally easy to forget — the Quiet's contract broker, whose only ornament is a payout stylus held like a pen; captured through the scratched glass of a mercenary-booth window camera, low neutral light.",
+      "sheet": "cast_08",
+      "crop": {
+        "left": 777,
+        "top": 24,
+        "width": 752,
+        "height": 752
+      },
+      "width": 752,
+      "height": 752,
+      "bytes": 74963,
+      "sha256": "09f915ac6cce42b18c610e5c5b4d0afd5d88b12e9bdf0905f97ddbb7a11b2716"
+    },
+    "portrait_ferrow.jpg": {
+      "identity": "ferrow",
+      "subject": "a man of about 45, a Drift writ clerk's vest over a hi-vis mining shirt, a bounty-tag stamp ring on one finger, knuckles ink-scarred from filing, the bored precision of a man who knows which distress calls nobody will pay on; captured by the bounty-board scanner camera, cool terminal light.",
+      "sheet": "cast_09",
+      "crop": {
+        "left": 7,
+        "top": 45,
+        "width": 752,
+        "height": 752
+      },
+      "width": 752,
+      "height": 752,
+      "bytes": 96371,
+      "sha256": "556dadf7d66cc3500e2aa095a6b44e197b3c82d1372804a21c4529a74d9135ac"
+    },
+    "portrait_next_run_courier.jpg": {
+      "identity": "next_run_courier",
+      "subject": "a tired express courier of about 40, a sealed packet under one arm, a nondescript pressure-suit liner under a road-worn jacket, the calm flat face of someone who has already read your answer and is only waiting for you to say it; captured by a dockside parcel-window camera, flat light through reinforced glass.",
+      "sheet": "cast_09",
+      "crop": {
+        "left": 777,
+        "top": 15,
+        "width": 752,
+        "height": 752
+      },
+      "width": 752,
+      "height": 752,
+      "bytes": 85106,
+      "sha256": "d45a40651ea6a76f42d2d24a07c0daff4b40d128793278ba3965d79ff359dd61"
+    },
+    "portrait_sommelier.jpg": {
+      "identity": "sommelier",
+      "subject": "The Depot 3 host, a retired Choir censer machine with heat-stained cast bronze and a sample cup at the bar counter.",
+      "sheet": "cast_10",
+      "crop": {
+        "left": 7,
+        "top": 145,
+        "width": 756,
+        "height": 756
+      },
+      "width": 756,
+      "height": 756,
+      "bytes": 100202,
+      "sha256": "1093d17b8d7549480585790b8e35a1ff37d52d982a5ae93ded3a9fba37334dce"
+    },
+    "portrait_rets.jpg": {
+      "identity": "rets",
+      "subject": "The retired Quiet flight watch regular from The Previous Tenant’s Mail, at a worn bar seat beside a relay camera.",
+      "sheet": "cast_10",
+      "crop": {
+        "left": 772,
+        "top": 34,
+        "width": 756,
+        "height": 756
+      },
+      "width": 756,
+      "height": 756,
+      "bytes": 81064,
+      "sha256": "263e6be5e0802387689a238666ce4c0e5f32ac1486bb3c44def5e16547422e58"
+    },
+    "portrait_painter.jpg": {
+      "identity": "painter",
+      "subject": "Vesper the Reach Station shroud painter, at her own bench camera with stained work gloves and a half-painted beacon shroud.",
+      "sheet": "cast_11",
+      "crop": {
+        "left": 7,
+        "top": 22,
+        "width": 756,
+        "height": 756
+      },
+      "width": 756,
+      "height": 756,
+      "bytes": 99222,
+      "sha256": "7fa82c08934c033bbc6cbf66262c874334c4746c48c9e7c4f23fd28e0545ca62"
+    },
+    "portrait_nessa_venn.jpg": {
+      "identity": "nessa_venn",
+      "subject": "The Lantern Ward electrician, seen from her launch’s radio camera with a meter lead and a spare memorial lamp globe.",
+      "sheet": "cast_11",
+      "crop": {
+        "left": 772,
+        "top": 28,
+        "width": 756,
+        "height": 756
+      },
+      "width": 756,
+      "height": 756,
+      "bytes": 104261,
+      "sha256": "cbfac046d311fc91c144044998c302ff53805ab1e5d3233476a6753d1297ab70"
+    },
+    "portrait_concord_docket_officer.jpg": {
+      "identity": "contact_concord_docket_officer",
+      "subject": "Concord evidence intake officer at his own intake camera",
+      "sheet": "concord_docket_officer",
+      "crop": {
+        "left": 0,
+        "top": 0,
+        "width": 1254,
+        "height": 1254
+      },
+      "width": 768,
+      "height": 768,
+      "bytes": 92929,
+      "sha256": "5d46ba417bb476c8e7b9a836596dc5c78752cc8996614133807ecaaef653913d"
+    },
+    "portrait_provost_march.jpg": {
+      "identity": "contact_ledger_march",
+      "subject": "Helios yard reconciliation clerk at the salvage desk, with reading glasses, a pencil and plain weigh slips.",
+      "sheet": "provost_march",
+      "crop": {
+        "left": 0,
+        "top": 0,
+        "width": 1254,
+        "height": 1254
+      },
+      "width": 768,
+      "height": 768,
+      "bytes": 118473,
+      "sha256": "c831a768eb4c97c858ea8adf8a2ad50979885c86a21201b9b9ed02e64fcba92f"
+    }
   }
 }

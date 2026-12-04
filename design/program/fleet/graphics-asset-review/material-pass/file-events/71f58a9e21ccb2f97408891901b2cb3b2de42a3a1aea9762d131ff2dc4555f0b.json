@@ -1,0 +1,13 @@
+{
+  "path": "assets/ui/kit/assets/radar/_contact-sheet.png",
+  "sha256": "1d78f4e7b481ed22d786d2a18f2c8b22c1596c298e6ece62c3021bd5bfb1313b",
+  "bytes": 144548,
+  "evidence": [
+    "scripts/lib/releasePackaging.mjs",
+    "test/m6-packaging-parity.test.mjs"
+  ],
+  "status": "source-only",
+  "reviewed": "The exact radar contact sheet is listed as an authoring file in the retail UI exclusion.",
+  "changes": "Excluded this sheet from the existing UI copy plan.",
+  "basis": "radar art authoring sheet excluded from the retail UI copy plan"
+}

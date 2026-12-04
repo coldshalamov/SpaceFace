@@ -1,0 +1,649 @@
+{
+  "ok": true,
+  "runtime": "chromium",
+  "chromiumSoftware": false,
+  "chromiumHardware": true,
+  "desktopGraphics": null,
+  "webRoot": "C:\\Users\\Administrator\\repos\\spaceface-current",
+  "sourceRoot": true,
+  "frames": [
+    "02-swarm-reveal.png"
+  ],
+  "resolutionEvidence": {
+    "requestedViewportCss": {
+      "width": 1280,
+      "height": 720
+    },
+    "viewportOverride": null,
+    "captures": {
+      "02-swarm-reveal.png": {
+        "png": {
+          "width": 1280,
+          "height": 720
+        },
+        "observedAtMs": 52763.79000000656,
+        "viewportCss": {
+          "width": 1280,
+          "height": 720
+        },
+        "devicePixelRatio": 1,
+        "canvasCss": {
+          "width": 1280,
+          "height": 720
+        },
+        "canvasBacking": {
+          "width": 1280,
+          "height": 720
+        },
+        "webglDrawingBuffer": {
+          "width": 1280,
+          "height": 720
+        },
+        "worldRaster": {
+          "width": 1280,
+          "height": 720
+        },
+        "activePath": "bloom",
+        "effectiveSceneScale": null,
+        "resolutionSetting": 720,
+        "configuredRenderScale": 1,
+        "pixelRatioCap": 2,
+        "renderScaleOverride": null,
+        "debugSubRectScale": null,
+        "gpu": {
+          "tier": "discrete",
+          "renderer": "ANGLE (NVIDIA, NVIDIA Tesla T4 (0x00001EB8) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "software": false
+        },
+        "postError": null,
+        "capturedAfterControlWitness": true
+      }
+    }
+  },
+  "openingEvidence": {
+    "SWARM": {
+      "flightVeilWaitMs": 21081,
+      "browserTiming": {
+        "timeOriginMs": 1796382815778.845,
+        "observedAtMs": 52784.14500000328,
+        "beforeLaunchAtMs": null,
+        "openingCookStartedAtMs": null,
+        "flightEnteredAtMs": null,
+        "firstFlightFrameAtMs": null,
+        "firstDrawSubmittedAtMs": null,
+        "firstPlayableFrameAtMs": null,
+        "veilShownAtMs": null,
+        "veilLiftAtMs": null,
+        "veilHideStartedAtMs": null,
+        "flightDomReadyAtMs": 49965.04500000179
+      },
+      "openingCookLedger": null,
+      "openingStageMarks": null,
+      "openingPaintMarks": null,
+      "openingFirstPicturePhase": null,
+      "openingPlanCaptureFailure": null,
+      "veilLiftReason": null,
+      "veilPreroll": null,
+      "openingSubmissionPreSubmitValidation": null
+    }
+  },
+  "results": [
+    {
+      "name": "TITLE",
+      "pass": true,
+      "detail": "main menu visible"
+    },
+    {
+      "name": "SOURCE_OBSERVER",
+      "pass": true,
+      "detail": "window.SF=object"
+    },
+    {
+      "name": "FOUNDRY_FIRST_SCREEN",
+      "pass": true,
+      "detail": "1280x720, gatehouse=PASS, pressThroat=PASS, throwables=PASS, hearthRim=PASS"
+    },
+    {
+      "name": "CHROMIUM_HARDWARE",
+      "pass": true,
+      "detail": "ANGLE (NVIDIA, NVIDIA Tesla T4 (0x00001EB8) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+    },
+    {
+      "name": "SWARM_REVEAL",
+      "pass": true,
+      "detail": "player=true, bodies=15, raster=1280x720"
+    },
+    {
+      "name": "SWARM_LAUNCH_TO_CONTROL",
+      "pass": true,
+      "detail": "21440 ms to submitted thrust"
+    },
+    {
+      "name": "NO_CONSOLE_ERRORS",
+      "pass": true,
+      "detail": "console=0 page=0 requests=0"
+    }
+  ],
+  "failureState": null,
+  "sourceOverlay": null,
+  "launchDwell": {
+    "titleDwellMs": 6000,
+    "setupDwellMs": 4000,
+    "actualTitleDwellMs": 6015,
+    "actualSetupDwellMs": 4002
+  },
+  "swarmLaunchEvidence": {
+    "status": "submitted",
+    "previousRun": null,
+    "timeOriginMs": 1796382815778.845,
+    "clickAtMs": 28968.260000005364,
+    "reveal": {
+      "atMs": 49991.40000000596,
+      "worldFrame": 16,
+      "token": 1,
+      "id": 1,
+      "generation": 1,
+      "admission": 1,
+      "firstPlayableFrameAtMs": 46951.89500000328
+    },
+    "input": {
+      "atMs": 50260.87000000477,
+      "worldFrame": 24
+    },
+    "control": {
+      "atMs": 50408.17500000447,
+      "worldFrame": 27,
+      "movedWu": 1.2663647547854238,
+      "speed": 20.94704254058596
+    },
+    "foundryFirstScreen": {
+      "observedAtMs": 49991.48000000417,
+      "simTime": 0.13333333333333333,
+      "tick": 8,
+      "arenaId": "helios_core",
+      "round": 1,
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "worldRaster": {
+        "width": 1280,
+        "height": 720,
+        "path": "bloom"
+      },
+      "hallCenter": {
+        "x": -1900,
+        "z": -2460
+      },
+      "pilot": {
+        "id": 1,
+        "world": {
+          "x": -1899.9970703125,
+          "y": 0,
+          "z": -2200
+        },
+        "screen": {
+          "x": 583.850168160425,
+          "y": 254.64625251147675,
+          "onScreen": true,
+          "behind": false
+        }
+      },
+      "camera": {
+        "projection": [
+          1.2062851427866268,
+          0,
+          0,
+          0,
+          0,
+          2.1445069205095586,
+          0,
+          0,
+          0,
+          0,
+          -1.0001428673476678,
+          -1,
+          0,
+          0,
+          -2.0001428673476678,
+          0
+        ],
+        "worldToCamera": [
+          -1,
+          0,
+          0,
+          0,
+          0,
+          0.4999999999999998,
+          0.8660254037844388,
+          0,
+          0,
+          0.8660254037844388,
+          -0.4999999999999998,
+          0,
+          -1960.0000000000002,
+          2017.8391908177425,
+          -1924.9999999999995,
+          1
+        ],
+        "frameOrigin": {
+          "x": 0,
+          "z": 0
+        }
+      },
+      "points": {
+        "gatehouse": {
+          "id": "door_gate",
+          "world": {
+            "x": -2180,
+            "y": 0,
+            "z": -2200
+          },
+          "screen": {
+            "x": 845.8726643689174,
+            "y": 254.64625251147675,
+            "onScreen": true,
+            "behind": false
+          }
+        },
+        "pressThroat": {
+          "id": "foundry_start_press",
+          "world": {
+            "x": -1900,
+            "y": 0,
+            "z": -2030
+          },
+          "screen": {
+            "x": 589.0974181505421,
+            "y": 139.5853550007648,
+            "onScreen": true,
+            "behind": false
+          }
+        },
+        "throwables": [
+          {
+            "id": 311,
+            "world": {
+              "x": -1779.819091796875,
+              "y": 0,
+              "z": -2200.10546875
+            },
+            "screen": {
+              "x": 471.37865964642054,
+              "y": 254.72499657813978,
+              "onScreen": true,
+              "behind": false
+            }
+          },
+          {
+            "id": 312,
+            "world": {
+              "x": -2021.231201171875,
+              "y": 0,
+              "z": -2033.44970703125
+            },
+            "screen": {
+              "x": 692.0457536046041,
+              "y": 141.70614451675556,
+              "onScreen": true,
+              "behind": false
+            }
+          },
+          {
+            "id": 313,
+            "world": {
+              "x": -1974.0877685546875,
+              "y": 0,
+              "z": -2369.48046875
+            },
+            "screen": {
+              "x": 654.6922400523016,
+              "y": 395.65814441679856,
+              "onScreen": true,
+              "behind": false
+            }
+          },
+          {
+            "id": 314,
+            "world": {
+              "x": -1791.101806640625,
+              "y": 0,
+              "z": -1986.1673583984375
+            },
+            "screen": {
+              "x": 500.0805661226942,
+              "y": 113.32179999774067,
+              "onScreen": true,
+              "behind": false
+            }
+          }
+        ],
+        "hearthRim": [
+          {
+            "id": "foundry_hearth",
+            "world": {
+              "x": -1970,
+              "y": -24,
+              "z": -2530
+            },
+            "screen": {
+              "x": 651.3401871956835,
+              "y": 570.0260285374818,
+              "onScreen": true,
+              "behind": false
+            }
+          },
+          {
+            "id": "foundry_hearth",
+            "world": {
+              "x": -1830,
+              "y": -24,
+              "z": -2530
+            },
+            "screen": {
+              "x": 492.5775664561121,
+              "y": 570.0260285374818,
+              "onScreen": true,
+              "behind": false
+            }
+          },
+          {
+            "id": "foundry_hearth",
+            "world": {
+              "x": -1830,
+              "y": -24,
+              "z": -2390
+            },
+            "screen": {
+              "x": 506.32261425660147,
+              "y": 425.7708411295174,
+              "onScreen": true,
+              "behind": false
+            }
+          },
+          {
+            "id": "foundry_hearth",
+            "world": {
+              "x": -1970,
+              "y": -24,
+              "z": -2390
+            },
+            "screen": {
+              "x": 650.282875826415,
+              "y": 425.7708411295174,
+              "onScreen": true,
+              "behind": false
+            }
+          }
+        ]
+      },
+      "worldFrame": 16
+    },
+    "veilLiftCost": {
+      "at": 49932,
+      "release": true,
+      "holdMs": 0,
+      "classMs": 0,
+      "artMs": 0.1,
+      "releaseMs": 0.2,
+      "hideMs": 0.3
+    },
+    "veilHideCost": {
+      "at": 50584,
+      "noneMs": 0,
+      "emitMs": 1.9
+    },
+    "domRevealObserved": true,
+    "launchToRevealMs": 21023.140000000596,
+    "revealToInputDispatchMs": 269.4699999988079,
+    "inputToMotionSubmitMs": 147.30499999970198,
+    "launchToFirstControlMs": 21439.914999999106
+  },
+  "swarmSpaceStageEvidence": null,
+  "foundryFirstScreenEvidence": {
+    "observedAtMs": 49991.48000000417,
+    "simTime": 0.13333333333333333,
+    "tick": 8,
+    "arenaId": "helios_core",
+    "round": 1,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    },
+    "worldRaster": {
+      "width": 1280,
+      "height": 720,
+      "path": "bloom"
+    },
+    "hallCenter": {
+      "x": -1900,
+      "z": -2460
+    },
+    "pilot": {
+      "id": 1,
+      "world": {
+        "x": -1899.9970703125,
+        "y": 0,
+        "z": -2200
+      },
+      "screen": {
+        "x": 583.850168160425,
+        "y": 254.64625251147675,
+        "onScreen": true,
+        "behind": false
+      }
+    },
+    "camera": {
+      "projection": [
+        1.2062851427866268,
+        0,
+        0,
+        0,
+        0,
+        2.1445069205095586,
+        0,
+        0,
+        0,
+        0,
+        -1.0001428673476678,
+        -1,
+        0,
+        0,
+        -2.0001428673476678,
+        0
+      ],
+      "worldToCamera": [
+        -1,
+        0,
+        0,
+        0,
+        0,
+        0.4999999999999998,
+        0.8660254037844388,
+        0,
+        0,
+        0.8660254037844388,
+        -0.4999999999999998,
+        0,
+        -1960.0000000000002,
+        2017.8391908177425,
+        -1924.9999999999995,
+        1
+      ],
+      "frameOrigin": {
+        "x": 0,
+        "z": 0
+      }
+    },
+    "points": {
+      "gatehouse": {
+        "id": "door_gate",
+        "world": {
+          "x": -2180,
+          "y": 0,
+          "z": -2200
+        },
+        "screen": {
+          "x": 845.8726643689174,
+          "y": 254.64625251147675,
+          "onScreen": true,
+          "behind": false
+        }
+      },
+      "pressThroat": {
+        "id": "foundry_start_press",
+        "world": {
+          "x": -1900,
+          "y": 0,
+          "z": -2030
+        },
+        "screen": {
+          "x": 589.0974181505421,
+          "y": 139.5853550007648,
+          "onScreen": true,
+          "behind": false
+        }
+      },
+      "throwables": [
+        {
+          "id": 311,
+          "world": {
+            "x": -1779.819091796875,
+            "y": 0,
+            "z": -2200.10546875
+          },
+          "screen": {
+            "x": 471.37865964642054,
+            "y": 254.72499657813978,
+            "onScreen": true,
+            "behind": false
+          }
+        },
+        {
+          "id": 312,
+          "world": {
+            "x": -2021.231201171875,
+            "y": 0,
+            "z": -2033.44970703125
+          },
+          "screen": {
+            "x": 692.0457536046041,
+            "y": 141.70614451675556,
+            "onScreen": true,
+            "behind": false
+          }
+        },
+        {
+          "id": 313,
+          "world": {
+            "x": -1974.0877685546875,
+            "y": 0,
+            "z": -2369.48046875
+          },
+          "screen": {
+            "x": 654.6922400523016,
+            "y": 395.65814441679856,
+            "onScreen": true,
+            "behind": false
+          }
+        },
+        {
+          "id": 314,
+          "world": {
+            "x": -1791.101806640625,
+            "y": 0,
+            "z": -1986.1673583984375
+          },
+          "screen": {
+            "x": 500.0805661226942,
+            "y": 113.32179999774067,
+            "onScreen": true,
+            "behind": false
+          }
+        }
+      ],
+      "hearthRim": [
+        {
+          "id": "foundry_hearth",
+          "world": {
+            "x": -1970,
+            "y": -24,
+            "z": -2530
+          },
+          "screen": {
+            "x": 651.3401871956835,
+            "y": 570.0260285374818,
+            "onScreen": true,
+            "behind": false
+          }
+        },
+        {
+          "id": "foundry_hearth",
+          "world": {
+            "x": -1830,
+            "y": -24,
+            "z": -2530
+          },
+          "screen": {
+            "x": 492.5775664561121,
+            "y": 570.0260285374818,
+            "onScreen": true,
+            "behind": false
+          }
+        },
+        {
+          "id": "foundry_hearth",
+          "world": {
+            "x": -1830,
+            "y": -24,
+            "z": -2390
+          },
+          "screen": {
+            "x": 506.32261425660147,
+            "y": 425.7708411295174,
+            "onScreen": true,
+            "behind": false
+          }
+        },
+        {
+          "id": "foundry_hearth",
+          "world": {
+            "x": -1970,
+            "y": -24,
+            "z": -2390
+          },
+          "screen": {
+            "x": 650.282875826415,
+            "y": 425.7708411295174,
+            "onScreen": true,
+            "behind": false
+          }
+        }
+      ]
+    },
+    "worldFrame": 16,
+    "clearRect": {
+      "left": 48,
+      "right": 1232,
+      "top": 132,
+      "bottom": 440
+    },
+    "exact720p": true,
+    "throwablesInClear": 3,
+    "checks": {
+      "gatehouse": true,
+      "pressThroat": true,
+      "throwables": true,
+      "hearthRim": true
+    },
+    "pass": true
+  },
+  "scope": "swarm-launch",
+  "consoleErrors": [],
+  "pageErrors": [],
+  "failedRequests": [],
+  "httpErrors": [
+    "404 http://127.0.0.1:8377/__spaceface_player_store"
+  ],
+  "serverLog": ""
+}

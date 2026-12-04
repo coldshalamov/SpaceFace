@@ -1,0 +1,15 @@
+{
+  "scope": "Five earned Wreck Cathedral evidence illustrations in the player ledger",
+  "status": "lossless repack and catalog identities verified",
+  "findings": "Reviewed the silhouettes, close reconstruction, cavity view and wireframe in the current source sheets. Repacked the five PNGs and updated the catalog size and hash for each. The combined encoded payload is 2,427,115 bytes smaller with identical RGBA pixels and PNG metadata.",
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-review/world-1.jpg",
+    ".devshots/graphics-review-dec02/ledger-image-compression/receipt.json",
+    "src/data/wreckCathedralEvidenceCatalog.js",
+    "test/pq018-wreck-cathedral.test.mjs",
+    "test/ship-ledger-evidence-host.test.mjs",
+    ".devshots/graphics-review-dec02/cathedral-author-delta.json",
+    ".devshots/graphics-review-dec02/cathedral-comparison/wreck-cathedral-after-inspect.png"
+  ],
+  "landmark": "Reconciled the landmark admission test and release manifest with the reserialized source GLB. Compared geometry, transforms, collision data and bound textures with the prior source. The built release GLB and render package were byte identical to their previous versions. The focused Cathedral and ledger host tests passed."
+}

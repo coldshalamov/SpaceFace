@@ -1,16 +1,26 @@
 {
   "packageKey": "dock-interior-military",
-  "packageSha256": "fe00193f28bc9e2dff484e0a49bad4f8cc16b115ed81e02779c2e386fbab1eae",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Military variant has interior trim and lighting, with a large blank-looking exterior wall. Final packaged inspect view shows readable panel detail on the formerly flat exterior wall.",
-  "changes": "Scaled the main armor UVs and lightened the armor factor so the existing panel image reads on the wall; no new image or geometry.",
+  "packageSha256": "280a69cbf79087bbe4c0fdcf3327d364c007be1ee3b88c816683a53387e39cf2",
+  "status": "passed",
+  "reviewed": "Authoring reserve. The opened packaged view shows the high armored threshold, bright deck guard stripes and readable panel seams on the large armor wall. The current station berth and Shipworks pickers use the neutral bay. The Shipworks picker documents foreground walls hiding the seated hull with this variant.",
+  "changes": "Scaled the main armor UVs and lightened the armor factor to bring out panel detail with the existing image and geometry.",
   "evidence": [
     ".devshots/world-material-review-a/place_dock_interior_military_inspect.png",
     ".devshots/world-material-review-a/_sheet_inspect.png",
     ".devshots/dock-walls-packaged-final/place_dock_interior_military_inspect.png",
     ".devshots/dock-uv-candidate-v2/__codex_dock_test_inspect.png",
-    "test/dock-wall-surfaces.test.mjs"
+    "test/dock-wall-surfaces.test.mjs",
+    ".devshots/dock-walls-packaged-final/report.json",
+    "src/ui/shipPreviewMount.js"
   ],
-  "remaining": "Inspect the ordinary player route, including the shipworks view, and assess frame-time and GPU-memory impact.",
-  "performance": "Packed primitive, material and image counts remain unchanged. Gameplay performance and GPU-memory impact are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The seated hull would need a clear view before selecting this variant in a player-facing berth.",
+  "performance": "373316 bytes, 14288 triangles, 21 isolated draws, 15 materials and 6 images. The current player routes select other assets.",
+  "textureDelivery": {
+    "previousPackageSha256": "fe00193f28bc9e2dff484e0a49bad4f8cc16b115ed81e02779c2e386fbab1eae",
+    "renderBytesBefore": 373316,
+    "renderBytesAfter": 254424,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

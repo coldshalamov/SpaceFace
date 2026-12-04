@@ -1,13 +1,32 @@
 {
   "packageKey": "var-station-trade-hub-free-overlay-v01",
-  "packageSha256": "a94c4f380381ae8e017fa83c21df6782a24df9c779d423415d14382f42625ac4",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Open overlay ring has small fittings; inspect mounted on its station.",
+  "packageSha256": "22c77afc16717e6288f31afc546673449de471691683288ba91db84d6680695b",
+  "status": "passed",
+  "reviewed": "The isolated package shows an open trim ring with cyan-striped utility pods and perimeter lattice. On Reach Station in Io Reach the outer pods and frames give the shared trade body an uneven, worked silhouette. The cyan core, warm traffic windows, berth cue and pilot remain legible together at the actual Dock stop.",
   "changes": "None.",
   "evidence": [
     ".devshots/world-material-review-d/var_station_trade_hub_free_overlay_v01_inspect.png",
-    ".devshots/world-material-review-d/_sheet_inspect.png"
+    ".devshots/world-material-review-d/_sheet_inspect.png",
+    ".devshots/graphics-review-dec05/reach-free-trade-berth/reach-free-trade-approach.png",
+    ".devshots/graphics-review-dec05/reach-free-trade-berth/reach-free-trade-berth.png",
+    ".devshots/graphics-review-dec05/reach-free-trade-berth/report.json"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "deploymentReview": {
+    "station": "station_reach",
+    "sector": "sector_io_reach",
+    "basePackage": "helios-trade-hub",
+    "route": "Adventure Continue, manual thrust and braking, then E Fly to berth from the 82 m prompt. Stock 50 degree Overhead with player zoom. The native Dock stop was 20 m from the fitted berth anchor.",
+    "result": "Both current released packages matched the served GLB digests and mounted content hashes. The target had 46 visible mesh leaves and no generic shell-fit group. In five near-center screen samples, the pilot was the first mesh hit. Patrol interception began after the approach. The ship reached Dock with 159.96 of 170 hull and the station remained unobscured.",
+    "decision": "Keep the authored Free overlay and its existing berth placement."
+  },
+  "remaining": "Nereid Waystation, other camera angles and gameplay frame time are unmeasured.",
+  "performance": "491580 render GLB bytes, six shared image resources and eleven authored LOD0 primitives. The combined Reach station had 46 visible mesh leaves at the sampled checkpoint.",
+  "textureDelivery": {
+    "previousPackageSha256": "a94c4f380381ae8e017fa83c21df6782a24df9c779d423415d14382f42625ac4",
+    "renderBytesBefore": 610464,
+    "renderBytesAfter": 491580,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

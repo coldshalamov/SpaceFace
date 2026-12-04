@@ -1,0 +1,43 @@
+{
+  "key": "wreck-field-approach-spacing",
+  "scope": "Seeded Adventure aftermath dressing around named wrecks and other pieces in the same field",
+  "change": "At sector generation, move a wreck piece that crowds an existing approach to a clear point around its original bearing. Use the named wreck carrier radius and preserve the station apron. Reuse each chosen model, collision body, rotation and seeded fracture family.",
+  "deterministicChecks": {
+    "world": {
+      "loadedSectors": 25,
+      "seeds": [47, 101, 202],
+      "orderedModelRostersMatched": 75,
+      "envelopeOverlapsBefore": 39,
+      "envelopeOverlapsAfter": 0,
+      "evidence": [
+        ".devshots/graphics-review-dec04/vesta-wreck-approach/world-spacing-stock.json",
+        ".devshots/graphics-review-dec04/vesta-wreck-approach/world-spacing-current.json"
+      ]
+    },
+    "vesta": {
+      "seed": 101,
+      "namedTarget": "poi_freighter",
+      "namedPackage": "dead-hulk",
+      "dressingPackage": "aftermath-wreck-ore-freighter-hopper-authored-down",
+      "clearanceBeforeWu": -67,
+      "clearanceAfterWu": 25,
+      "bothSolid": true
+    }
+  },
+  "ordinaryFlight": {
+    "route": "Adventure title Continue into Vesta's quiet southeast exterior, manual thrust and brake, then three zoom-out steps on the overhead camera",
+    "status": "passed",
+    "result": "The pilot flew the checked 1,700-WU corridor and stopped with full hull. Both exact released GLBs were mounted and served with matching hashes. The named freighter and orange ore hopper stand separately among the field rocks. Their 25-WU envelope gap leaves room between the silhouettes. The earlier near-rig Continue fixture timed out in first-picture preparation twice.",
+    "evidence": [
+      ".devshots/graphics-review-dec04/vesta-wreck-approach/first-launch-gpu-failure.json",
+      ".devshots/graphics-review-dec04/vesta-wreck-approach/report.json",
+      ".devshots/graphics-review-dec04/vesta-wreck-approach/exterior-report.json",
+      ".devshots/graphics-review-dec04/vesta-wreck-approach/exterior-separated.png"
+    ]
+  },
+  "cost": "Spacing runs during sector generation. Model count, package bytes, textures and per-frame LOD decisions remain identical in the sampled layouts.",
+  "tests": [
+    "node --test test/pq136-wreck-aftermath-placement.test.mjs test/proteus-den-working-margin.test.mjs",
+    "npm run check:sim"
+  ]
+}

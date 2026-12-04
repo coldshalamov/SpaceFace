@@ -1,0 +1,438 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d",
+      "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a",
+      "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+      "6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_aftermath_deb_liner_drive_pod",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.aftermath-deb-liner-drive-pod",
+    "dynamicNameIncludes": [],
+    "key": "aftermath-deb-liner-drive-pod",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/aftermath-deb-liner-drive-pod/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/aftermath-deb-liner-drive-pod",
+    "releaseAssetId": "place_aftermath_deb_liner_drive_pod",
+    "releaseBytes": 196024,
+    "releaseSha256": "b6c06c1ca0a558f558ad68890596246a8e921b3d80fe64c822da5e6c545349b0",
+    "rootNode": "deb_liner_drive_pod",
+    "runtimeAssetId": "place_aftermath_deb_liner_drive_pod",
+    "sharedKtx2Hashes": [
+      "1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d",
+      "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a",
+      "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+      "6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444"
+    ],
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_aftermath_deb_liner_drive_pod.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 0,
+    "id": "place_aftermath_deb_liner_drive_pod",
+    "kind": "part:places",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 96,
+    "release": "assets/ships/release/parts/places/place_aftermath_deb_liner_drive_pod.glb",
+    "releaseBytes": 196024,
+    "releaseSha256": "b6c06c1ca0a558f558ad68890596246a8e921b3d80fe64c822da5e6c545349b0",
+    "source": "assets/incubator/wreck_aftermath_pack/source/deb_liner_drive_pod.glb",
+    "sourceBytes": 318372,
+    "sourceSha256": "8cfa7ac6e8358017cea4f2fcc0a157a776a427a1a69b0afe809a829875d557f1",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "place_aftermath_deb_liner_drive_pod",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_aftermath_deb_liner_drive_pod.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.aftermath-deb-liner-drive-pod",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.aftermath-deb-liner-drive-pod.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.aftermath-deb-liner-drive-pod.mesh.drive-4-55",
+          "sf.render.aftermath-deb-liner-drive-pod.mesh.drive0-0",
+          "sf.render.aftermath-deb-liner-drive-pod.mesh.drive4-55",
+          "sf.render.aftermath-deb-liner-drive-pod.mesh.drum",
+          "sf.render.aftermath-deb-liner-drive-pod.mesh.drum-xrib1a",
+          "sf.render.aftermath-deb-liner-drive-pod.mesh.drum-xrib1b",
+          "sf.render.aftermath-deb-liner-drive-pod.mesh.podcut-f-rib0",
+          "sf.render.aftermath-deb-liner-drive-pod.mesh.podcut-f-rib1",
+          "sf.render.aftermath-deb-liner-drive-pod.mesh.podcut-f-rib2",
+          "sf.render.aftermath-deb-liner-drive-pod.mesh.podcut-f-rib3",
+          "sf.render.aftermath-deb-liner-drive-pod.mesh.podcut-f-rib4",
+          "sf.render.aftermath-deb-liner-drive-pod.mesh.podcut-f-rib5",
+          "sf.render.aftermath-deb-liner-drive-pod.mesh.podcut-f-rib6",
+          "sf.render.aftermath-deb-liner-drive-pod.mesh.podcut-f-rib7",
+          "sf.render.aftermath-deb-liner-drive-pod.mesh.podcut-f-rib8",
+          "sf.render.aftermath-deb-liner-drive-pod.mesh.podcut-t-tear0",
+          "sf.render.aftermath-deb-liner-drive-pod.mesh.podcut-t-tear1",
+          "sf.render.aftermath-deb-liner-drive-pod.mesh.podcut-t-tear2",
+          "sf.render.aftermath-deb-liner-drive-pod.mesh.podcut-t-tear3",
+          "sf.render.aftermath-deb-liner-drive-pod.mesh.podcut-t-tear4",
+          "sf.render.aftermath-deb-liner-drive-pod.mesh.podcut-t-tear5",
+          "sf.render.aftermath-deb-liner-drive-pod.mesh.podcut-t-tear6",
+          "sf.render.aftermath-deb-liner-drive-pod.mesh.sternblock",
+          "sf.render.aftermath-deb-liner-drive-pod.mesh.sternblock-xrib2a",
+          "sf.render.aftermath-deb-liner-drive-pod.mesh.sternblock-xrib2b"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-liner-drive-pod.mesh.drive-4-55",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "Drive-4.55",
+        "parentId": "sf.render.aftermath-deb-liner-drive-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-liner-drive-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-liner-drive-pod.mesh.drive0-0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "Drive0.0",
+        "parentId": "sf.render.aftermath-deb-liner-drive-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-liner-drive-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-liner-drive-pod.mesh.drive4-55",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "Drive4.55",
+        "parentId": "sf.render.aftermath-deb-liner-drive-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-liner-drive-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-liner-drive-pod.mesh.drum",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "Drum",
+        "parentId": "sf.render.aftermath-deb-liner-drive-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-liner-drive-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-liner-drive-pod.mesh.drum-xrib1a",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "Drum_xrib1a",
+        "parentId": "sf.render.aftermath-deb-liner-drive-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-liner-drive-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-liner-drive-pod.mesh.drum-xrib1b",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "Drum_xrib1b",
+        "parentId": "sf.render.aftermath-deb-liner-drive-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-liner-drive-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-liner-drive-pod.mesh.podcut-f-rib0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "podCut_f_rib0",
+        "parentId": "sf.render.aftermath-deb-liner-drive-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-liner-drive-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-liner-drive-pod.mesh.podcut-f-rib1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "podCut_f_rib1",
+        "parentId": "sf.render.aftermath-deb-liner-drive-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-liner-drive-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-liner-drive-pod.mesh.podcut-f-rib2",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "podCut_f_rib2",
+        "parentId": "sf.render.aftermath-deb-liner-drive-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-liner-drive-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-liner-drive-pod.mesh.podcut-f-rib3",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "podCut_f_rib3",
+        "parentId": "sf.render.aftermath-deb-liner-drive-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-liner-drive-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-liner-drive-pod.mesh.podcut-f-rib4",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "podCut_f_rib4",
+        "parentId": "sf.render.aftermath-deb-liner-drive-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-liner-drive-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-liner-drive-pod.mesh.podcut-f-rib5",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "podCut_f_rib5",
+        "parentId": "sf.render.aftermath-deb-liner-drive-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-liner-drive-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-liner-drive-pod.mesh.podcut-f-rib6",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "podCut_f_rib6",
+        "parentId": "sf.render.aftermath-deb-liner-drive-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-liner-drive-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-liner-drive-pod.mesh.podcut-f-rib7",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "podCut_f_rib7",
+        "parentId": "sf.render.aftermath-deb-liner-drive-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-liner-drive-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-liner-drive-pod.mesh.podcut-f-rib8",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "podCut_f_rib8",
+        "parentId": "sf.render.aftermath-deb-liner-drive-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-liner-drive-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-liner-drive-pod.mesh.podcut-t-tear0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "podCut_t_tear0",
+        "parentId": "sf.render.aftermath-deb-liner-drive-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-liner-drive-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-liner-drive-pod.mesh.podcut-t-tear1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "podCut_t_tear1",
+        "parentId": "sf.render.aftermath-deb-liner-drive-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-liner-drive-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-liner-drive-pod.mesh.podcut-t-tear2",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "podCut_t_tear2",
+        "parentId": "sf.render.aftermath-deb-liner-drive-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-liner-drive-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-liner-drive-pod.mesh.podcut-t-tear3",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "podCut_t_tear3",
+        "parentId": "sf.render.aftermath-deb-liner-drive-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-liner-drive-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-liner-drive-pod.mesh.podcut-t-tear4",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "podCut_t_tear4",
+        "parentId": "sf.render.aftermath-deb-liner-drive-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-liner-drive-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-liner-drive-pod.mesh.podcut-t-tear5",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "podCut_t_tear5",
+        "parentId": "sf.render.aftermath-deb-liner-drive-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-liner-drive-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-liner-drive-pod.mesh.podcut-t-tear6",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "podCut_t_tear6",
+        "parentId": "sf.render.aftermath-deb-liner-drive-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-liner-drive-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-liner-drive-pod.mesh.sternblock",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "SternBlock",
+        "parentId": "sf.render.aftermath-deb-liner-drive-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-liner-drive-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-liner-drive-pod.mesh.sternblock-xrib2a",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "SternBlock_xrib2a",
+        "parentId": "sf.render.aftermath-deb-liner-drive-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-liner-drive-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-liner-drive-pod.mesh.sternblock-xrib2b",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "SternBlock_xrib2b",
+        "parentId": "sf.render.aftermath-deb-liner-drive-pod.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-liner-drive-pod.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-liner-drive-pod.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "deb_liner_drive_pod",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-liner-drive-pod.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 196024,
+    "sha256": "b6c06c1ca0a558f558ad68890596246a8e921b3d80fe64c822da5e6c545349b0",
+    "uri": "assets/ships/release/parts/places/place_aftermath_deb_liner_drive_pod.glb"
+  }
+}

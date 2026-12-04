@@ -79,7 +79,9 @@ def build_tug():
         dict(x=11.1,w=5.6,ht=2.9,hb=2.8,zc=0,n=3.7),
         dict(x=12.75,w=3.85,ht=2.15,hb=2.25,zc=0,n=3.6),
     ],material='paint',belly='dark',back_material='dark',count=36,bevel=.065)
-    F.band(ship,'FurnacePressureBody',(7.5,0,0),(1,0,0),1.05,'stripe')
+    stripe_center = 7.5
+    stripe_width = 1.05
+    F.band(ship,'FurnacePressureBody',(stripe_center,0,0),(1,0,0),stripe_width,'stripe')
     core=[hull]
     core_components={}
     # Proud ceramic cheeks and a genuine dark, recessed mouth inside a four-piece lip.
@@ -156,6 +158,13 @@ def build_tug():
     ship.socket('SOCKET_Camera_Focus',(0,0,1.4))
     ship.socket_names=list(ship.sockets)
     ship.finish()
+    # Maintain the painted collar through decimation. The original cuts carry its
+    # shape, so retain their bevel vertices inside the normal LOD triangle budgets.
+    stripe_margin = stripe_width / 2 + .025
+    stripe_vertices = [v.index for v in hull.data.vertices
+                       if abs((hull.matrix_world @ v.co).x - stripe_center) <= stripe_margin]
+    stripe_group = hull.vertex_groups.new(name='ForgeLodKeep')
+    stripe_group.add(stripe_vertices, 1.0, 'REPLACE')
     return ship,{'core':core,**core_components},pivots,groups
 
 

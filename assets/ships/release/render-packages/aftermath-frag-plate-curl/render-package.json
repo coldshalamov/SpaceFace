@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "71ce55a20473876ffc5d96d707d9c93966e8d9f251570afdb0a9a99538f8c74e",
+  "contentHash": "dee6a3b9cb2e23ddc45cbe3d5e7db705d094d6a097aa085c6a7e53c78f6f6a0b",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -336,14 +336,40 @@
       "uri": "place_aftermath_frag_plate_curl.glb"
     },
     "sourceManifest": {
-      "bytes": 5060,
-      "sha256": "e11072eec01672ebce380a70c59da21654b9b2a153dd289740b1f179db23ad1f",
+      "bytes": 5685,
+      "sha256": "5f3bfe10216f69eb13f5155aeb545820025e77e845ec25ddbcdf558dda375cc7",
       "uri": "assets/ships/render-packages/inputs/aftermath-frag-plate-curl.json"
     }
   },
   "render": {
-    "bytes": 119048,
-    "sha256": "2da439cf72bb6731bc00173fc679b858f83624d87870aa07c4d5fceb94f500b3",
+    "bytes": 82364,
+    "resources": [
+      {
+        "bytes": 5241,
+        "mimeType": "image/ktx2",
+        "sha256": "6b07c649b317b521a5893aeb849ed7c0251e7892b8542626203c8c040a0645c7",
+        "uri": "../_shared/images/6b07c649b317b521a5893aeb849ed7c0251e7892b8542626203c8c040a0645c7.ktx2"
+      },
+      {
+        "bytes": 3814,
+        "mimeType": "image/ktx2",
+        "sha256": "919b14b149d72fa3c038e6719180cd3fc58a61c13b279c6862cf63909ea07131",
+        "uri": "../_shared/images/919b14b149d72fa3c038e6719180cd3fc58a61c13b279c6862cf63909ea07131.ktx2"
+      },
+      {
+        "bytes": 3299,
+        "mimeType": "image/ktx2",
+        "sha256": "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+        "uri": "../_shared/images/d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d.ktx2"
+      },
+      {
+        "bytes": 24433,
+        "mimeType": "image/ktx2",
+        "sha256": "ef9d61e9ea96df0f838afe39b42c085a21df3d0aa1e0df4d1661514c816ba55e",
+        "uri": "../_shared/images/ef9d61e9ea96df0f838afe39b42c085a21df3d0aa1e0df4d1661514c816ba55e.ktx2"
+      }
+    ],
+    "sha256": "61b6a6eaafd8e316f3475c8eade34684848c18099c6aefd9502534e4b815692c",
     "uri": "render.glb"
   },
   "runtime": {
@@ -449,7 +475,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_frag_plate_curl.glb"
   },
-  "runtimeHash": "5f6b6193e72484a9bfab392b87a4af986b8d0b481a7ea875631ad9f9bccfc016",
+  "runtimeHash": "9303bc06ab33fa7c6b695ac29ad836ba4cfbd1f0943515a698a668e7037e152f",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

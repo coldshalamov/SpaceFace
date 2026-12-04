@@ -1,6 +1,6 @@
 {
   "packageKey": "aftermath-wreck-liner-boatbay-authored-down",
-  "packageSha256": "6438edb80265984dff933da747ac4550cf24f5f8e11e7f1b70484e2ba03256ad",
+  "packageSha256": "a6c5a717e89795baf2725c9f45b0351e4878c514716b15e7784dcfe01b565409",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Darkened variant shows ribbed outer shell and a broad smooth cut face. A temporary material-color diagnostic shows the large cut face and outer hull share Material_Hull. Inspection of the hull geometry found large end-face triangles; assigning the generated cut texture to the shared material would also change the exterior. A separate material would add a draw, so no change was made without a better mapping.",
   "changes": "None.",
@@ -12,5 +12,14 @@
     ".devshots/boatbay-down-hull-triangles.mjs"
   ],
   "remaining": "Find a mapping that gives the shared-material end faces damaged detail without altering the exterior or increasing draw calls; inspect the ordinary player route.",
-  "performance": "The diagnostic and baseline both use five draws; no shipping changes or gameplay frame-time measurements. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "The diagnostic and baseline both use five draws; no shipping changes or gameplay frame-time measurements.",
+  "wreckSurfaceTextureDelivery": {
+    "previousPackageSha256": "6438edb80265984dff933da747ac4550cf24f5f8e11e7f1b70484e2ba03256ad",
+    "currentPackageSha256": "a6c5a717e89795baf2725c9f45b0351e4878c514716b15e7784dcfe01b565409",
+    "renderBytesBefore": 890564,
+    "renderBytesAfter": 558360,
+    "renderGlbBytesSaved": 332204,
+    "sharedImageCountAdded": 4,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+  }
 }

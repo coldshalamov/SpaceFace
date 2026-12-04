@@ -1,0 +1,13 @@
+{
+  "path": "assets/ui/command-deck-refit/crucible-mark.svg",
+  "sha256": "9a1285949b1e2e65d91a79c2254a7fa12d35ab1394e7a3bb3222f6ed7b936067",
+  "status": "source-only",
+  "reviewed": "Retained art for the Command Deck Refit fixture. It is referenced by the optional fixture stylesheet or its test/lab module. The live station imports only the independent semantic hooks.",
+  "evidence": [
+    "src/ui/commandDeckRefit.js",
+    "styles/command-deck-refit.css",
+    "src/ui/station/stationApp.js",
+    "test/command-deck-refit.test.mjs"
+  ],
+  "performance": "No ordinary route fetch established. The current retail copy still retains the fixture art."
+}

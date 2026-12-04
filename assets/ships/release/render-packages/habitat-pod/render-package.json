@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "6bea73f480830014ab1b6a52fa3766801fa2772c9f0353be6f38814b7a591f49",
+  "contentHash": "5136b8e9f53c307635d73b333ac90fde1c436c49fe0c4b20377f1bb9da838bd5",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -1357,14 +1357,22 @@
       "uri": "place_habitat_pod.glb"
     },
     "sourceManifest": {
-      "bytes": 11697,
-      "sha256": "bc1dfd9645b03bd7686d4ce5f6d621798a27e1777559becead61c81b71980d70",
+      "bytes": 11878,
+      "sha256": "ad458e29c95a3fee7d97606ad5938d2bb39cdf14f01a39c24f790fed60bde774",
       "uri": "assets/ships/render-packages/inputs/habitat-pod.json"
     }
   },
   "render": {
-    "bytes": 278416,
-    "sha256": "547985cb0956b655a93cbcc788630845ae34a62a6798499b12874c25fd9a6cac",
+    "bytes": 116772,
+    "resources": [
+      {
+        "bytes": 161643,
+        "mimeType": "image/ktx2",
+        "sha256": "4741fc6a1bd5da1857857646f06bf6ffa0f459ac2f137251a73de2880a115c0e",
+        "uri": "../_shared/images/4741fc6a1bd5da1857857646f06bf6ffa0f459ac2f137251a73de2880a115c0e.ktx2"
+      }
+    ],
+    "sha256": "7f25214e7bae319b5a0e144a0f7097bfe752d091427ba8b025f06b6301699a80",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1733,7 +1741,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_habitat_pod.glb"
   },
-  "runtimeHash": "5a992653e30dc3891ad46584d124e574dfe16fcef80a2bc5b8fea47008a043ff",
+  "runtimeHash": "a5a33854877200ba9b12649b2094bdeca0ca90535e6d67e89c03f143fadc8359",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

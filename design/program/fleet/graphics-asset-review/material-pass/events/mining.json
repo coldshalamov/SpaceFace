@@ -1,13 +1,25 @@
 {
   "packageKey": "mining",
-  "packageSha256": "55fe971b6da2f631c6fb9e11b8a932b275784fb2fbf10881060ef48222b3a5d6",
+  "packageSha256": "8dcc3f8d33311db3da7c8c6ccb931c07106a02ec65ab3ca1ec78101726abe51e",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view. Mining machinery and industrial structure visible.",
+  "reviewed": "The isolated mining machinery, tanks and gantries are distinct. The exact current mining body mounted on the regular Adventure berth approach at Vesta Refuel Depot with the Choir kit and Cut Claim Outpost with the Drift kit. Both retain the headframes, pilot and fitted Dock cue. Choir magenta accents and Drift amber give the two sites different identities.",
   "changes": "None.",
   "evidence": [
     ".devshots/station-base-material-review/place_station_mining_inspect.png",
-    ".devshots/station-base-material-review/_sheet_inspect.png"
+    ".devshots/station-base-material-review/_sheet_inspect.png",
+    ".devshots/graphics-review-dec04/vesta-refuel-berth/vesta-refuel-berth.png",
+    ".devshots/graphics-review-dec04/vesta-refuel-berth/report.json",
+    ".devshots/graphics-review-dec05/hyperion-claim-berth/hyperion-claim-berth.png",
+    ".devshots/graphics-review-dec05/hyperion-claim-berth/report.json"
   ],
-  "remaining": "Inspect additional sides, ordinary player-route appearance and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "Direct exterior checks remain open for Belt Outpost, Rhea Cinder and other approach angles.",
+  "performance": "45 visible station mesh leaves with the Choir kit and 47 with the Drift kit at the 50 degree Overhead berth. Frame time was unmeasured.",
+  "textureDelivery": {
+    "previousPackageSha256": "55fe971b6da2f631c6fb9e11b8a932b275784fb2fbf10881060ef48222b3a5d6",
+    "renderBytesBefore": 1511352,
+    "renderBytesAfter": 1392460,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

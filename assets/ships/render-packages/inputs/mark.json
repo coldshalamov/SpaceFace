@@ -1,0 +1,371 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "5eb890f90d16f70945624637bdc4cd5f11ee4a282f5eae929c0d29fd09abb6e7",
+      "6b07c649b317b521a5893aeb849ed7c0251e7892b8542626203c8c040a0645c7",
+      "8180e3b20cd099e64a2998b71edb3a263bbfa0fd13a014046d39c1ed8dd7f21c",
+      "919b14b149d72fa3c038e6719180cd3fc58a61c13b279c6862cf63909ea07131",
+      "be229111d7e5059db7d3a1c89d4e79f1fec535ff16d99d0c9e6019dd1e138db2",
+      "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_claim_mark",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.mark",
+    "dynamicNameIncludes": [
+      "HOOK_DRIVE",
+      "HOOK_NAV",
+      "HOOK_SECONDARY",
+      "HOOK_SENSOR",
+      "HOOK_ARMOR"
+    ],
+    "key": "mark",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/mark/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/mark",
+    "releaseAssetId": "place_claim_mark",
+    "releaseBytes": 251108,
+    "releaseSha256": "3ffc8eadcef518db1a28917093a6b5848003655121f8eee27b511a5e3afe7f52",
+    "runtimeAssetId": "SF_PLACE_CLAIM_MARK",
+    "sceneRoot": true,
+    "sharedKtx2Hashes": [
+      "5eb890f90d16f70945624637bdc4cd5f11ee4a282f5eae929c0d29fd09abb6e7",
+      "6b07c649b317b521a5893aeb849ed7c0251e7892b8542626203c8c040a0645c7",
+      "8180e3b20cd099e64a2998b71edb3a263bbfa0fd13a014046d39c1ed8dd7f21c",
+      "919b14b149d72fa3c038e6719180cd3fc58a61c13b279c6862cf63909ea07131",
+      "be229111d7e5059db7d3a1c89d4e79f1fec535ff16d99d0c9e6019dd1e138db2",
+      "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d"
+    ],
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_claim_mark.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 20,
+    "id": "place_claim_mark",
+    "kind": "part:places",
+    "ktx2Textures": 9,
+    "meshoptBufferViews": 73,
+    "release": "assets/ships/release/parts/places/place_claim_mark.glb",
+    "releaseBytes": 251108,
+    "releaseSha256": "3ffc8eadcef518db1a28917093a6b5848003655121f8eee27b511a5e3afe7f52",
+    "source": "assets/ships/parts/places/place_claim_mark.glb",
+    "sourceBytes": 1213364,
+    "sourceSha256": "7c49115da3f6db171a121e2f812cc8a48ef6b8649a58c96fede51504f820d474",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 9
+  },
+  "runtime": {
+    "assetId": "SF_PLACE_CLAIM_MARK",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_claim_mark.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.mark",
+    "collisions": [
+      {
+        "id": "sf.render.mark.collision",
+        "nodeId": "sf.render.mark.node.collision-hull",
+        "reference": "COLLISION_HULL"
+      }
+    ],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mark.node.collision-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_HULL",
+        "node": "COLLISION_HULL",
+        "parentId": "sf.render.mark.node.sf-place-claim-mark-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mark.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mark.node.lod0-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Armor",
+        "node": "LOD0_Armor",
+        "parentId": "sf.render.mark.node.sf-place-claim-mark-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mark.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mark.node.lod0-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Beacon_Amber",
+        "node": "LOD0_Beacon_Amber",
+        "parentId": "sf.render.mark.node.sf-place-claim-mark-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mark.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mark.node.lod0-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_BrushedMetal",
+        "node": "LOD0_BrushedMetal",
+        "parentId": "sf.render.mark.node.sf-place-claim-mark-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mark.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mark.node.lod0-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Hull",
+        "node": "LOD0_Hull",
+        "parentId": "sf.render.mark.node.sf-place-claim-mark-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mark.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mark.node.lod0-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Mechanical",
+        "node": "LOD0_Mechanical",
+        "parentId": "sf.render.mark.node.sf-place-claim-mark-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mark.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mark.node.lod0-stone",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Stone",
+        "node": "LOD0_Stone",
+        "parentId": "sf.render.mark.node.sf-place-claim-mark-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mark.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mark.node.lod0-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Warning",
+        "node": "LOD0_Warning",
+        "parentId": "sf.render.mark.node.sf-place-claim-mark-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mark.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mark.node.lod1-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Armor",
+        "node": "LOD1_Armor",
+        "parentId": "sf.render.mark.node.sf-place-claim-mark-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mark.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mark.node.lod1-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Beacon_Amber",
+        "node": "LOD1_Beacon_Amber",
+        "parentId": "sf.render.mark.node.sf-place-claim-mark-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mark.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mark.node.lod1-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_BrushedMetal",
+        "node": "LOD1_BrushedMetal",
+        "parentId": "sf.render.mark.node.sf-place-claim-mark-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mark.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mark.node.lod1-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Hull",
+        "node": "LOD1_Hull",
+        "parentId": "sf.render.mark.node.sf-place-claim-mark-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mark.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mark.node.lod1-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Mechanical",
+        "node": "LOD1_Mechanical",
+        "parentId": "sf.render.mark.node.sf-place-claim-mark-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mark.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mark.node.lod1-stone",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Stone",
+        "node": "LOD1_Stone",
+        "parentId": "sf.render.mark.node.sf-place-claim-mark-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mark.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mark.node.lod1-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Warning",
+        "node": "LOD1_Warning",
+        "parentId": "sf.render.mark.node.sf-place-claim-mark-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mark.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mark.node.lod2-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Armor",
+        "node": "LOD2_Armor",
+        "parentId": "sf.render.mark.node.sf-place-claim-mark-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mark.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mark.node.lod2-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Beacon_Amber",
+        "node": "LOD2_Beacon_Amber",
+        "parentId": "sf.render.mark.node.sf-place-claim-mark-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mark.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mark.node.lod2-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Hull",
+        "node": "LOD2_Hull",
+        "parentId": "sf.render.mark.node.sf-place-claim-mark-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mark.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mark.node.lod2-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Mechanical",
+        "node": "LOD2_Mechanical",
+        "parentId": "sf.render.mark.node.sf-place-claim-mark-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mark.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mark.node.lod2-stone",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Stone",
+        "node": "LOD2_Stone",
+        "parentId": "sf.render.mark.node.sf-place-claim-mark-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mark.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mark.node.lod2-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Warning",
+        "node": "LOD2_Warning",
+        "parentId": "sf.render.mark.node.sf-place-claim-mark-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mark.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mark.node.sf-place-claim-mark-root",
+        "independentlyCulled": false,
+        "mergeBoundary": "SF_PLACE_CLAIM_MARK_ROOT",
+        "node": "SF_PLACE_CLAIM_MARK_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mark.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 251108,
+    "sha256": "3ffc8eadcef518db1a28917093a6b5848003655121f8eee27b511a5e3afe7f52",
+    "uri": "assets/ships/release/parts/places/place_claim_mark.glb"
+  }
+}

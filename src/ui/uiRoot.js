@@ -1353,11 +1353,13 @@ export const ui = {
         return;
       }
       // Ledger A2 (design/overhaul/08_INTERFACE.md §2): the first boot never asks about motion —
-      // the title is the first screen, the choice lives in Settings > Access. The menu waits only
-      // for its own and New Game's registration so no player clicks a half-registered menu.
+      // the title is the first screen, the choice lives in Settings > Access. The menu waits for
+      // its own and both primary doors' (New Game + Swarm) registration so no player clicks a
+      // half-registered menu (with a fallback if crucible failed to import).
       const menuReady = this._registeredScreens &&
         this._registeredScreens.has('mainMenu') &&
-        this._registeredScreens.has('newGame');
+        this._registeredScreens.has('newGame') &&
+        (this._registeredScreens.has('crucible') || this._crucibleBootFailed === true);
       if (this.screenManager && menuReady) {
         if (!this.screenManager.top()) this.screenManager.pushScreen('mainMenu');
         this._pendingMainMenu = false;
@@ -1846,8 +1848,8 @@ export const ui = {
           try { this.screenManager.refreshTop(); } catch (e) { console.error(e); }
         }
         // If we are in menu mode and the title flow just became usable, show it. The title screen
-        // waits for its primary New Game target so players never click a half-registered menu.
-        if ((def.id === 'mainMenu' || def.id === 'newGame') &&
+        // waits for both primary door targets (New Game + Swarm) so players never click a half-registered menu.
+        if ((def.id === 'mainMenu' || def.id === 'newGame' || def.id === 'crucible') &&
           this.state.mode === 'menu' && (this._pendingMainMenu || !this.screenManager.isOpen())) {
           try { if (this._showMainMenuWhenReady) this._showMainMenuWhenReady(); }
           catch (e) { console.error(e); }
@@ -1862,7 +1864,15 @@ export const ui = {
           try { this.screenManager.pushScreen('station'); } catch (e) { console.error(e); }
         }
       })
-      .catch((err) => { console.warn(`[ui] screen module "${path}" unavailable:`, err && err.message ? err.message : err); });
+      .catch((err) => {
+        console.warn(`[ui] screen module "${path}" unavailable:`, err && err.message ? err.message : err);
+        if (name === 'crucibleScreen') {
+          this._crucibleBootFailed = true;
+          if (this.state && this.state.mode === 'menu' && (this._pendingMainMenu || !this.screenManager.isOpen())) {
+            try { if (this._showMainMenuWhenReady) this._showMainMenuWhenReady(); } catch (e) { console.error(e); }
+          }
+        }
+      });
     this._registerScreenEntry = registerOne;
 
     const boot = [];
@@ -2211,6 +2221,10 @@ export const ui = {
       const liveOverlay = !!(this.screenManager && this.screenManager.isLiveOverlay
         && this.screenManager.isLiveOverlay());
       const modalChromeOpen = syncModalChrome(modalOpen, externalModalOpen, liveOverlay);
+      if (typeof document !== 'undefined' && document.body && document.body.dataset) {
+        const nextMode = String((st && st.mode) || '');
+        if (document.body.dataset.gameMode !== nextMode) document.body.dataset.gameMode = nextMode;
+      }
       const docked = !!(st && st.ui && st.ui.docked === true);
       if (this.screenManager && typeof this.screenManager.syncHudAccessibility === 'function') {
         this.screenManager.syncHudAccessibility(modalChromeOpen || liveOverlay || docked || !st || st.mode !== 'flight');

@@ -1,13 +1,32 @@
 {
   "packageKey": "research",
-  "packageSha256": "004a2ab6d12e2142eadcd187ab17a685ad2521ffffd8ba52202055698017bc1c",
+  "packageSha256": "e7e08937a42273090410bf7a0f297c3e8cc003d9f0dd3083090694d90598fb13",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view. Array arms and central hub remain distinct at this view.",
-  "changes": "None.",
+  "reviewed": "The isolated array arms and central hub remain distinct. Veil, Haumea and Triton Wake Lab mounted the exact current research body and Frontier kit on normal Adventure berth routes. The lower Frontier belt exposes the front dish bowls, support arms and berth interior in stock Overhead.",
+  "changes": "The Veil, Haumea and Triton deployments fit the existing Frontier kit as lower-deck trim inside the research body bounds. The packages and docking geometry retain their authored content.",
   "evidence": [
     ".devshots/station-base-material-review/place_station_research_inspect.png",
-    ".devshots/station-base-material-review/_sheet_inspect.png"
+    ".devshots/station-base-material-review/_sheet_inspect.png",
+    ".devshots/graphics-review-dec04/veil-research-berth/veil-research-berth.png",
+    ".devshots/graphics-review-dec04/veil-research-berth/candidate-veil-research-berth.png",
+    ".devshots/graphics-review-dec04/veil-research-berth/candidate-report.json",
+    ".devshots/graphics-review-dec05/haumea-observatory-berth/candidate-haumea-observatory-berth.png",
+    ".devshots/graphics-review-dec05/haumea-observatory-berth/candidate-report.json",
+    ".devshots/graphics-review-dec05/triton-wake-berth/triton-wake-berth.png",
+    ".devshots/graphics-review-dec05/triton-wake-berth/candidate-triton-wake-berth.png",
+    ".devshots/graphics-review-dec05/triton-wake-berth/candidate-report.json",
+    ".devshots/graphics-review-dec05/orcus-shadow-berth/candidate-orcus-shadow-canvas.png",
+    ".devshots/graphics-review-dec05/orcus-shadow-berth/candidate-report.json"
   ],
-  "remaining": "Inspect additional sides, ordinary player-route appearance and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "archivePlacement": "At Orcus Shadow Cache the lowered Archive ring exposes both near Research dishes and the berth deck in the normal physical approach. The exact packages painted 43 mesh leaves before and after. The current route still reveals the Archive identity after the initial berth prompt.",
+  "remaining": "Other faction kit deployments and additional approach angles remain open. At the Triton stop one lower-edge ray hits the kit in front of the Kestrel. The pilot and Dock cue remain readable in the opened frame.",
+  "performance": "The before and after berth captures have the same exact package hashes and 47 visible station mesh leaves. The fit changes no per-frame logic. Frame time was unmeasured.",
+  "textureDelivery": {
+    "previousPackageSha256": "004a2ab6d12e2142eadcd187ab17a685ad2521ffffd8ba52202055698017bc1c",
+    "renderBytesBefore": 2122128,
+    "renderBytesAfter": 2003256,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

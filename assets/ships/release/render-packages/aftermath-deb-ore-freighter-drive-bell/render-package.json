@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "3ce4aa42bdf09b35e4fba8d6bc7f4db99cddf861f50f53b3f11c8c6a4cf6d554",
+  "contentHash": "e33c92f926216730cac7c2b872826913b46888033fdf5b4af80e39918c21a5e2",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -2082,14 +2082,52 @@
       "uri": "place_aftermath_deb_ore_freighter_drive_bell.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 23041,
+      "sha256": "d12ad3293f6c50b66f0f024863550ec62ed36c253911b047839c98aefa37228a",
+      "uri": "assets/ships/render-packages/inputs/aftermath-deb-ore-freighter-drive-bell.json"
     }
   },
   "render": {
-    "bytes": 187980,
-    "sha256": "e6fa8a7d7e7319ee97c4139463f023589c087629dcb9f94799e189e6725bb405",
+    "bytes": 84448,
+    "resources": [
+      {
+        "bytes": 29332,
+        "mimeType": "image/ktx2",
+        "sha256": "1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d",
+        "uri": "../_shared/images/1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d.ktx2"
+      },
+      {
+        "bytes": 10835,
+        "mimeType": "image/ktx2",
+        "sha256": "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+        "uri": "../_shared/images/26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9.ktx2"
+      },
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 22990,
+        "mimeType": "image/ktx2",
+        "sha256": "56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a",
+        "uri": "../_shared/images/56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a.ktx2"
+      },
+      {
+        "bytes": 13407,
+        "mimeType": "image/ktx2",
+        "sha256": "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+        "uri": "../_shared/images/622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0.ktx2"
+      },
+      {
+        "bytes": 21717,
+        "mimeType": "image/ktx2",
+        "sha256": "6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444",
+        "uri": "../_shared/images/6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444.ktx2"
+      }
+    ],
+    "sha256": "6fb1f4875a282a12aff1031b9f9f9ed038df75cfe6b031e6491f1a9e2a0be330",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2421,7 +2459,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_deb_ore_freighter_drive_bell.glb"
   },
-  "runtimeHash": "a9da31cebe8e39002b4fbf75e880fc7f7fe134b4a4e0c254bc394e86354ff108",
+  "runtimeHash": "05b2a63e901f7dc71c1ceb11dc37d231a57fa378f22575ad2ce60452bab5060b",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

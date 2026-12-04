@@ -1,0 +1,579 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "wholeship_scissorwake_lod1",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.scissorwake-lod1",
+    "dynamicNameIncludes": [
+      "MOTION_SCISSORWAKE_BLADE_PORT",
+      "MOTION_SCISSORWAKE_BLADE_STARBOARD",
+      "MOTION_SCISSORWAKE_SPOOL"
+    ],
+    "key": "scissorwake-lod1",
+    "kind": "ship",
+    "metadataUrl": "assets/ships/release/render-packages/scissorwake-lod1/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/scissorwake-lod1",
+    "releaseAssetId": "wholeship_scissorwake_lod1",
+    "releaseBytes": 430828,
+    "releaseSha256": "32617a8188fefca188af705af3552560560b5db3ba2fce655207dcabd1a3f9df",
+    "runtimeAssetId": "SF_SHIP_SCISSORWAKE",
+    "sceneRoot": true,
+    "sharedKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/scissorwake_lod1.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 25,
+    "id": "wholeship_scissorwake_lod1",
+    "kind": "part:wholeships",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 72,
+    "release": "assets/ships/release/parts/wholeships/scissorwake_lod1.glb",
+    "releaseBytes": 430828,
+    "releaseSha256": "32617a8188fefca188af705af3552560560b5db3ba2fce655207dcabd1a3f9df",
+    "source": "assets/ships/parts/wholeships/scissorwake_lod1.glb",
+    "sourceBytes": 553976,
+    "sourceSha256": "270d57f6af807fcc9dd0af0f473292fffce0287e3a02fe16dd3c744e26dde031",
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_SHIP_SCISSORWAKE",
+    "motionBank": {
+      "bytes": 2806,
+      "rigId": "scissorwake_controls",
+      "sha256": "2dece442f9cb2c365275d9a5743492cbd30785e3f90f05c36b2148b0c2a55177",
+      "uri": "assets/ships/motions/scissorwake.motion.json"
+    },
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/scissorwake_lod1.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.scissorwake-lod1.anchor.socket-blade-port",
+        "kind": "socket",
+        "node": "SOCKET_Blade_Port",
+        "parentNodeId": "sf.render.scissorwake-lod1.node.sf-ship-scissorwake-root"
+      },
+      {
+        "id": "sf.render.scissorwake-lod1.anchor.socket-blade-starboard",
+        "kind": "socket",
+        "node": "SOCKET_Blade_Starboard",
+        "parentNodeId": "sf.render.scissorwake-lod1.node.sf-ship-scissorwake-root"
+      },
+      {
+        "id": "sf.render.scissorwake-lod1.anchor.socket-camera-focus",
+        "kind": "socket",
+        "node": "SOCKET_Camera_Focus",
+        "parentNodeId": "sf.render.scissorwake-lod1.node.sf-ship-scissorwake-root"
+      },
+      {
+        "id": "sf.render.scissorwake-lod1.anchor.socket-engine-main",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Main",
+        "parentNodeId": "sf.render.scissorwake-lod1.node.sf-ship-scissorwake-root"
+      },
+      {
+        "id": "sf.render.scissorwake-lod1.anchor.socket-engine-port",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Port",
+        "parentNodeId": "sf.render.scissorwake-lod1.node.sf-ship-scissorwake-root"
+      },
+      {
+        "id": "sf.render.scissorwake-lod1.anchor.socket-engine-starboard",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Starboard",
+        "parentNodeId": "sf.render.scissorwake-lod1.node.sf-ship-scissorwake-root"
+      },
+      {
+        "id": "sf.render.scissorwake-lod1.anchor.socket-trail-main",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Main",
+        "parentNodeId": "sf.render.scissorwake-lod1.node.sf-ship-scissorwake-root"
+      }
+    ],
+    "assetId": "sf.render.scissorwake-lod1",
+    "collisions": [
+      {
+        "id": "sf.render.scissorwake-lod1.node.collision-scissorwake-core.collision",
+        "nodeId": "sf.render.scissorwake-lod1.node.collision-scissorwake-core",
+        "reference": "COLLISION_SCISSORWAKE_CORE"
+      }
+    ],
+    "dynamicGroups": [
+      {
+        "id": "sf.render.scissorwake-lod1.node.lod1-motion-scissorwake-blade-port-beacon-amber.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.scissorwake-lod1.node.lod1-motion-scissorwake-blade-port-beacon-amber"
+      },
+      {
+        "id": "sf.render.scissorwake-lod1.node.lod1-motion-scissorwake-blade-port-brushedmetal.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.scissorwake-lod1.node.lod1-motion-scissorwake-blade-port-brushedmetal"
+      },
+      {
+        "id": "sf.render.scissorwake-lod1.node.lod1-motion-scissorwake-blade-port-ceramic.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.scissorwake-lod1.node.lod1-motion-scissorwake-blade-port-ceramic"
+      },
+      {
+        "id": "sf.render.scissorwake-lod1.node.lod1-motion-scissorwake-blade-port-mechanicaldark.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.scissorwake-lod1.node.lod1-motion-scissorwake-blade-port-mechanicaldark"
+      },
+      {
+        "id": "sf.render.scissorwake-lod1.node.lod1-motion-scissorwake-blade-starboard-beacon-amber.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.scissorwake-lod1.node.lod1-motion-scissorwake-blade-starboard-beacon-amber"
+      },
+      {
+        "id": "sf.render.scissorwake-lod1.node.lod1-motion-scissorwake-blade-starboard-brushedmetal.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.scissorwake-lod1.node.lod1-motion-scissorwake-blade-starboard-brushedmetal"
+      },
+      {
+        "id": "sf.render.scissorwake-lod1.node.lod1-motion-scissorwake-blade-starboard-ceramic.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.scissorwake-lod1.node.lod1-motion-scissorwake-blade-starboard-ceramic"
+      },
+      {
+        "id": "sf.render.scissorwake-lod1.node.lod1-motion-scissorwake-blade-starboard-mechanicaldark.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.scissorwake-lod1.node.lod1-motion-scissorwake-blade-starboard-mechanicaldark"
+      },
+      {
+        "id": "sf.render.scissorwake-lod1.node.lod1-motion-scissorwake-spool-armor.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.scissorwake-lod1.node.lod1-motion-scissorwake-spool-armor"
+      },
+      {
+        "id": "sf.render.scissorwake-lod1.node.lod1-motion-scissorwake-spool-brushedmetal.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.scissorwake-lod1.node.lod1-motion-scissorwake-spool-brushedmetal"
+      },
+      {
+        "id": "sf.render.scissorwake-lod1.node.lod1-motion-scissorwake-spool-mechanicaldark.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.scissorwake-lod1.node.lod1-motion-scissorwake-spool-mechanicaldark"
+      },
+      {
+        "id": "sf.render.scissorwake-lod1.node.motion-scissorwake-blade-port.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.scissorwake-lod1.node.motion-scissorwake-blade-port"
+      },
+      {
+        "id": "sf.render.scissorwake-lod1.node.motion-scissorwake-blade-starboard.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.scissorwake-lod1.node.motion-scissorwake-blade-starboard"
+      },
+      {
+        "id": "sf.render.scissorwake-lod1.node.motion-scissorwake-spool.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.scissorwake-lod1.node.motion-scissorwake-spool"
+      }
+    ],
+    "hlods": [],
+    "kind": "ship",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.scissorwake-lod1.node.collision-scissorwake-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_SCISSORWAKE_CORE",
+        "node": "COLLISION_SCISSORWAKE_CORE",
+        "parentId": "sf.render.scissorwake-lod1.node.sf-ship-scissorwake-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.scissorwake-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.scissorwake-lod1.node.lod1-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_BrushedMetal",
+        "node": "LOD1_BrushedMetal",
+        "parentId": "sf.render.scissorwake-lod1.node.sf-ship-scissorwake-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.scissorwake-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.scissorwake-lod1.node.lod1-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_CANOPY",
+        "node": "LOD1_CANOPY",
+        "parentId": "sf.render.scissorwake-lod1.node.sf-ship-scissorwake-root",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.scissorwake-lod1.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.scissorwake-lod1.node.lod1-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_DRIVE_CORE",
+        "node": "LOD1_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.scissorwake-lod1.node.sf-ship-scissorwake-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.scissorwake-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.scissorwake-lod1.node.lod1-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_NAV_PORT",
+        "node": "LOD1_HOOK_NAV_PORT",
+        "parentId": "sf.render.scissorwake-lod1.node.sf-ship-scissorwake-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.scissorwake-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.scissorwake-lod1.node.lod1-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_NAV_STARBOARD",
+        "node": "LOD1_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.scissorwake-lod1.node.sf-ship-scissorwake-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.scissorwake-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.scissorwake-lod1.node.lod1-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Hull",
+        "node": "LOD1_Hull",
+        "parentId": "sf.render.scissorwake-lod1.node.sf-ship-scissorwake-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.scissorwake-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.scissorwake-lod1.node.lod1-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MechanicalDark",
+        "node": "LOD1_MechanicalDark",
+        "parentId": "sf.render.scissorwake-lod1.node.sf-ship-scissorwake-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.scissorwake-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.scissorwake-lod1.node.lod1-motion-scissorwake-blade-port-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_SCISSORWAKE_BLADE_PORT_Beacon_Amber",
+        "node": "LOD1_MOTION_SCISSORWAKE_BLADE_PORT_Beacon_Amber",
+        "parentId": "sf.render.scissorwake-lod1.node.motion-scissorwake-blade-port",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.scissorwake-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.scissorwake-lod1.node.lod1-motion-scissorwake-blade-port-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_SCISSORWAKE_BLADE_PORT_BrushedMetal",
+        "node": "LOD1_MOTION_SCISSORWAKE_BLADE_PORT_BrushedMetal",
+        "parentId": "sf.render.scissorwake-lod1.node.motion-scissorwake-blade-port",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.scissorwake-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.scissorwake-lod1.node.lod1-motion-scissorwake-blade-port-ceramic",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_SCISSORWAKE_BLADE_PORT_Ceramic",
+        "node": "LOD1_MOTION_SCISSORWAKE_BLADE_PORT_Ceramic",
+        "parentId": "sf.render.scissorwake-lod1.node.motion-scissorwake-blade-port",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.scissorwake-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.scissorwake-lod1.node.lod1-motion-scissorwake-blade-port-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_SCISSORWAKE_BLADE_PORT_MechanicalDark",
+        "node": "LOD1_MOTION_SCISSORWAKE_BLADE_PORT_MechanicalDark",
+        "parentId": "sf.render.scissorwake-lod1.node.motion-scissorwake-blade-port",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.scissorwake-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.scissorwake-lod1.node.lod1-motion-scissorwake-blade-starboard-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_SCISSORWAKE_BLADE_STARBOARD_Beacon_Amber",
+        "node": "LOD1_MOTION_SCISSORWAKE_BLADE_STARBOARD_Beacon_Amber",
+        "parentId": "sf.render.scissorwake-lod1.node.motion-scissorwake-blade-starboard",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.scissorwake-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.scissorwake-lod1.node.lod1-motion-scissorwake-blade-starboard-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_SCISSORWAKE_BLADE_STARBOARD_BrushedMetal",
+        "node": "LOD1_MOTION_SCISSORWAKE_BLADE_STARBOARD_BrushedMetal",
+        "parentId": "sf.render.scissorwake-lod1.node.motion-scissorwake-blade-starboard",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.scissorwake-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.scissorwake-lod1.node.lod1-motion-scissorwake-blade-starboard-ceramic",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_SCISSORWAKE_BLADE_STARBOARD_Ceramic",
+        "node": "LOD1_MOTION_SCISSORWAKE_BLADE_STARBOARD_Ceramic",
+        "parentId": "sf.render.scissorwake-lod1.node.motion-scissorwake-blade-starboard",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.scissorwake-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.scissorwake-lod1.node.lod1-motion-scissorwake-blade-starboard-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_SCISSORWAKE_BLADE_STARBOARD_MechanicalDark",
+        "node": "LOD1_MOTION_SCISSORWAKE_BLADE_STARBOARD_MechanicalDark",
+        "parentId": "sf.render.scissorwake-lod1.node.motion-scissorwake-blade-starboard",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.scissorwake-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.scissorwake-lod1.node.lod1-motion-scissorwake-spool-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_SCISSORWAKE_SPOOL_Armor",
+        "node": "LOD1_MOTION_SCISSORWAKE_SPOOL_Armor",
+        "parentId": "sf.render.scissorwake-lod1.node.motion-scissorwake-spool",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.scissorwake-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.scissorwake-lod1.node.lod1-motion-scissorwake-spool-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_SCISSORWAKE_SPOOL_BrushedMetal",
+        "node": "LOD1_MOTION_SCISSORWAKE_SPOOL_BrushedMetal",
+        "parentId": "sf.render.scissorwake-lod1.node.motion-scissorwake-spool",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.scissorwake-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.scissorwake-lod1.node.lod1-motion-scissorwake-spool-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_SCISSORWAKE_SPOOL_MechanicalDark",
+        "node": "LOD1_MOTION_SCISSORWAKE_SPOOL_MechanicalDark",
+        "parentId": "sf.render.scissorwake-lod1.node.motion-scissorwake-spool",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.scissorwake-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.scissorwake-lod1.node.motion-scissorwake-blade-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_SCISSORWAKE_BLADE_PORT",
+        "node": "MOTION_SCISSORWAKE_BLADE_PORT",
+        "parentId": "sf.render.scissorwake-lod1.node.sf-ship-scissorwake-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.scissorwake-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.scissorwake-lod1.node.motion-scissorwake-blade-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_SCISSORWAKE_BLADE_STARBOARD",
+        "node": "MOTION_SCISSORWAKE_BLADE_STARBOARD",
+        "parentId": "sf.render.scissorwake-lod1.node.sf-ship-scissorwake-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.scissorwake-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.scissorwake-lod1.node.motion-scissorwake-spool",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_SCISSORWAKE_SPOOL",
+        "node": "MOTION_SCISSORWAKE_SPOOL",
+        "parentId": "sf.render.scissorwake-lod1.node.sf-ship-scissorwake-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.scissorwake-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.scissorwake-lod1.node.sf-ship-scissorwake-root",
+        "independentlyCulled": false,
+        "mergeBoundary": "SF_SHIP_SCISSORWAKE_ROOT",
+        "node": "SF_SHIP_SCISSORWAKE_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.scissorwake-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.scissorwake-lod1.node.socket-blade-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Blade_Port",
+        "node": "SOCKET_Blade_Port",
+        "parentId": "sf.render.scissorwake-lod1.node.sf-ship-scissorwake-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.scissorwake-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.scissorwake-lod1.node.socket-blade-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Blade_Starboard",
+        "node": "SOCKET_Blade_Starboard",
+        "parentId": "sf.render.scissorwake-lod1.node.sf-ship-scissorwake-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.scissorwake-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.scissorwake-lod1.node.socket-camera-focus",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Camera_Focus",
+        "node": "SOCKET_Camera_Focus",
+        "parentId": "sf.render.scissorwake-lod1.node.sf-ship-scissorwake-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.scissorwake-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.scissorwake-lod1.node.socket-engine-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Engine_Main",
+        "node": "SOCKET_Engine_Main",
+        "parentId": "sf.render.scissorwake-lod1.node.sf-ship-scissorwake-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.scissorwake-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.scissorwake-lod1.node.socket-engine-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Engine_Port",
+        "node": "SOCKET_Engine_Port",
+        "parentId": "sf.render.scissorwake-lod1.node.sf-ship-scissorwake-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.scissorwake-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.scissorwake-lod1.node.socket-engine-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Engine_Starboard",
+        "node": "SOCKET_Engine_Starboard",
+        "parentId": "sf.render.scissorwake-lod1.node.sf-ship-scissorwake-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.scissorwake-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.scissorwake-lod1.node.socket-trail-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Trail_Main",
+        "node": "SOCKET_Trail_Main",
+        "parentId": "sf.render.scissorwake-lod1.node.sf-ship-scissorwake-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.scissorwake-lod1.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 430828,
+    "sha256": "32617a8188fefca188af705af3552560560b5db3ba2fce655207dcabd1a3f9df",
+    "uri": "assets/ships/release/parts/wholeships/scissorwake_lod1.glb"
+  }
+}

@@ -1,13 +1,17 @@
 {
   "packageKey": "atlas-production-v1-lod2",
-  "packageSha256": "7e5fcebe35716613affd156d85bf9360217119aad49b4c23580fff4dafe16bec",
+  "packageSha256": "152e6c48180e0883724547071af77c176d2ee524a6df54364f849e01188c277c",
   "status": "needs follow-up",
   "reviewed": "Isolated inspect view and available comparison in .devshots/ship-material-review-core. Cargo-box geometry changes significantly compared with the full model.",
   "changes": "None.",
   "evidence": [
     ".devshots/ship-material-review-core/atlas_production_v1_lod2_inspect.png",
-    ".devshots/ship-material-review-core/_sheet_inspect.png"
+    ".devshots/ship-material-review-core/_sheet_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls/atlas_production_v1_lod2_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls/atlas_production_v1_lod2_close.png"
   ],
   "remaining": "Inspect other sides and ordinary player-route presentation; assess practical rendering cost. Investigate visible LOD changes where noted.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 11 draws, close 11 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "The lateral blocks remain distinct. Panel seams simplify and the preview drops to 11 draws.",
+  "previousVerifiedSha256": "7e5fcebe35716613affd156d85bf9360217119aad49b4c23580fff4dafe16bec"
 }

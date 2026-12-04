@@ -1,12 +1,24 @@
 {
   "packageKey": "ashline-dart-choir",
-  "packageSha256": "f8de41592babb252517b7ebf30f667c79776943d6714bcaa1c1f916c32d788ce",
+  "packageSha256": "a9b71b2f9cfd58790a8b239d5dfc4daf945c8fcf16fd273a2f789738136c9abf",
   "status": "needs follow-up",
   "reviewed": "Current asset in isolated inspect view. Variant keeps the dart surface language with a distinct magenta lighting treatment.",
   "changes": "None; no obvious inconsistent material found in this view.",
   "evidence": [
-    ".devshots/ship-material-review-ashline/ashline_dart_choir_inspect.png"
+    ".devshots/ship-material-review-ashline/ashline_dart_choir_inspect.png",
+    ".devshots/graphics-review-dec02/assets/ashline_dart_choir_chase.png",
+    ".devshots/graphics-review-dec02/assets/ashline_dart_choir_close.png"
   ],
   "remaining": "Inspect other sides, LODs and normal player-route presentation before closing the review; assess practical rendering cost.",
-  "performance": "No shipping changes yet. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 8 draws, close 8 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "Magenta wing stripes and exhaust ring distinguish the faction against the orange Dart even at chase size.",
+  "previousVerifiedSha256": "f8de41592babb252517b7ebf30f667c79776943d6714bcaa1c1f916c32d788ce",
+  "textureDelivery": {
+    "previousPackageSha256": "2523b8191f52b8be3d041a676de0b033894bc3ddffa07c8b9518670e436c2412",
+    "renderBytesBefore": 858496,
+    "renderBytesAfter": 565352,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

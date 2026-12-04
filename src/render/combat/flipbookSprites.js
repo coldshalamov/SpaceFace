@@ -53,6 +53,8 @@ export function createFlipbookGeometry() {
   return new THREE.PlaneGeometry(1, 1);
 }
 
+// Interpolating progress can straddle an integer frame within a fragment derivative group.
+// A flat value keeps atlas sampling in the selected pair of cells across each instance.
 const VERT = /* glsl */`
   attribute vec3 aSpritePosition;
   attribute vec2 aSpriteScale;
@@ -64,7 +66,7 @@ const VERT = /* glsl */`
   varying vec2 vUv;
   varying vec3 vTint;
   varying float vOpacity;
-  varying vec2 vPhase;
+  flat varying vec2 vPhase;
   void main() {
     // Camera-facing quad: the effect always shows its painted face to the player.
     vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
@@ -96,7 +98,7 @@ const FRAG = /* glsl */`
   varying vec2 vUv;
   varying vec3 vTint;
   varying float vOpacity;
-  varying vec2 vPhase;
+  flat varying vec2 vPhase;
   vec4 frame(float f) {
     vec2 cell = vec2(mod(f, 4.0), 3.0 - floor(f / 4.0));
     // Inset half a texel so bilinear filtering never bleeds the neighbouring cell in.

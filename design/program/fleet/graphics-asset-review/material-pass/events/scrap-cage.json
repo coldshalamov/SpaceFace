@@ -1,14 +1,25 @@
 {
   "packageKey": "scrap-cage",
-  "packageSha256": "241c25ba0b649dca947c50bf4d7cf4d1539ff2b1691ae0d2a9cca946514ecaf6",
+  "packageSha256": "53d8ca6bb05658d42569ef7b3f9f25b34244e0eb8c3178621c644eb706952000",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Lit frame and machinery are visible, but a bright scene shape covers part of the asset. Scene-mesh-isolated draw: The lit frame and interior are unobscured; several housing surfaces look smooth.",
   "changes": "None.",
   "evidence": [
     ".devshots/world-material-review-c/place_scrap_cage_inspect.png",
     ".devshots/world-material-review-c/_sheet_inspect.png",
-    ".devshots/world-material-review-c-isolated/place_scrap_cage_inspect.png"
+    ".devshots/world-material-review-c-isolated/place_scrap_cage_inspect.png",
+    ".devshots/graphics-review-dec03/rig-workshop-route/authored-report.json",
+    ".devshots/graphics-review-dec03/rig-workshop-route/whole-yard.png"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "Check the catcher with the two real cargo bodies aboard.",
+  "performance": "No shipping changes in this inspection.",
+  "ordinaryRigWorkshop": "Yard Mule mounts the exact current low catcher with an amber rail boundary. The shorter tray shape reads distinctly beside the larger upright cargo cradle.",
+  "textureDelivery": {
+    "previousPackageSha256": "241c25ba0b649dca947c50bf4d7cf4d1539ff2b1691ae0d2a9cca946514ecaf6",
+    "renderBytesBefore": 285632,
+    "renderBytesAfter": 213100,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

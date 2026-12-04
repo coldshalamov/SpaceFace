@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "e7d84982e3a9fa1b2186c8413f83ca91310a6f53add77957dc6063d6f73e40fb",
+  "contentHash": "679310e8501c17caaf849fb3cc29c8788f49fe722d0093b2e6b8aa7a0e2ecb5c",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -1440,19 +1440,25 @@
       "uri": "weapon_lance.glb"
     },
     "sourceManifest": {
-      "bytes": 12825,
-      "sha256": "754c7d48a03712c33ff1d15ee00a7ffc056ba7174017f0fbe414e0918a9cc00f",
+      "bytes": 13269,
+      "sha256": "fe9b3ec2a6d708633114f601e528d7bb22ae5889ab929124a57dd579087971bf",
       "uri": "assets/ships/render-packages/inputs/weapon-lance.json"
     }
   },
   "render": {
-    "bytes": 121176,
+    "bytes": 50920,
     "resources": [
       {
         "bytes": 191857,
         "mimeType": "image/ktx2",
         "sha256": "22601a035528934734c6af46603b3154e15298bea3c974cb921153e2added2cf",
         "uri": "../_shared/images/22601a035528934734c6af46603b3154e15298bea3c974cb921153e2added2cf.ktx2"
+      },
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
       },
       {
         "bytes": 293414,
@@ -1471,9 +1477,21 @@
         "mimeType": "image/ktx2",
         "sha256": "9220dd5467d11daf3b3e621bcce7c905bc80db01d132f22bd2db04d6c264af0c",
         "uri": "../_shared/images/9220dd5467d11daf3b3e621bcce7c905bc80db01d132f22bd2db04d6c264af0c.ktx2"
+      },
+      {
+        "bytes": 58536,
+        "mimeType": "image/ktx2",
+        "sha256": "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+        "uri": "../_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2"
+      },
+      {
+        "bytes": 6409,
+        "mimeType": "image/ktx2",
+        "sha256": "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+        "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
       }
     ],
-    "sha256": "107562b14161c1e43156cf038e360aa788fc88d00d09d2e66cb575ff234b495e",
+    "sha256": "8aab541c11869230a18f847aeb7979f912c72ca36fd06ac998bd4f3a564f55ef",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1824,7 +1842,7 @@
     "slot": "weapon",
     "url": "assets/ships/release/parts/weapons/weapon_lance.glb"
   },
-  "runtimeHash": "2b8c8058391d0310da68ecacf66cc1c91153b4df6ef52a3f5741af398839663b",
+  "runtimeHash": "9ffe280ea271d9f9365a2b6139a2d5b8fc4b842ac9843973cea3ea28afa9ca6e",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

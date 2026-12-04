@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "ed26e6ea9e3091790f6a75ef26c4b4ca65144953d272834a3fa7abe3bf4b8f40",
+  "contentHash": "ced401d03465cdf3695bfd22ac5fc2c86fa0a55dc0e267031e59101bef3bb136",
   "dynamicGroups": [
     {
       "id": "sf.render.ironback-pitborn-junk.mesh.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -6211,14 +6211,52 @@
       "uri": "ironback_pitborn_junk.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 49378,
+      "sha256": "c219a9d547859ff04f61e43de6a26a8685e674ffa8e946d17451d4847965fdf9",
+      "uri": "assets/ships/render-packages/inputs/ironback-pitborn-junk.json"
     }
   },
   "render": {
-    "bytes": 1436280,
-    "sha256": "4efc8779fb63a5239e6bf32a20c44688a7f78faa7296b8ce492d3c19dcfd8bad",
+    "bytes": 1143052,
+    "resources": [
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 72992,
+        "mimeType": "image/ktx2",
+        "sha256": "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+        "uri": "../_shared/images/884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5.ktx2"
+      },
+      {
+        "bytes": 58536,
+        "mimeType": "image/ktx2",
+        "sha256": "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+        "uri": "../_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2"
+      },
+      {
+        "bytes": 114191,
+        "mimeType": "image/ktx2",
+        "sha256": "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+        "uri": "../_shared/images/adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3.ktx2"
+      },
+      {
+        "bytes": 6409,
+        "mimeType": "image/ktx2",
+        "sha256": "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+        "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "f8049209fd887253a654b33c35dcde430305fc7d5c036f0c59dafaa3270786f3",
     "uri": "render.glb"
   },
   "runtime": {
@@ -10154,7 +10192,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ironback_pitborn_junk.glb"
   },
-  "runtimeHash": "23259ec9774d231ce23fbdefd6c23e4bb4b56cfe7a14917d28cb8eb84ae3c303",
+  "runtimeHash": "a5d4bacc94e90981ee567d6ee68e036c1995efaa0b29e458964981e11629f555",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

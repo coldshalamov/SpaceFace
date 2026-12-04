@@ -1,0 +1,238 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "1da39c6bea02518f8b6a7f4800baede258105b23b8c2eeb787697c69b71c51ec",
+      "77b99ad5b1f75e466ea5c04392daa668d62ddd795204b4e16547f90b1c02732a"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_aftermath_wreck_ore_freighter_hopper_authored_down",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down",
+    "dynamicNameIncludes": [],
+    "key": "aftermath-wreck-ore-freighter-hopper-authored-down",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/aftermath-wreck-ore-freighter-hopper-authored-down/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/aftermath-wreck-ore-freighter-hopper-authored-down",
+    "releaseAssetId": "place_aftermath_wreck_ore_freighter_hopper_authored_down",
+    "releaseBytes": 499324,
+    "releaseSha256": "ff2173e5f5764b3f8c1dc61bcee32ce8383600a634c83b9a32b4b4231941e9ac",
+    "runtimeAssetId": "place_aftermath_wreck_ore_freighter_hopper_authored_down",
+    "sceneRoot": true,
+    "sharedKtx2Hashes": [
+      "1da39c6bea02518f8b6a7f4800baede258105b23b8c2eeb787697c69b71c51ec",
+      "77b99ad5b1f75e466ea5c04392daa668d62ddd795204b4e16547f90b1c02732a"
+    ],
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_aftermath_wreck_ore_freighter_hopper_authored_down.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 10,
+    "id": "place_aftermath_wreck_ore_freighter_hopper_authored_down",
+    "kind": "part:places",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 19,
+    "release": "assets/ships/release/parts/places/place_aftermath_wreck_ore_freighter_hopper_authored_down.glb",
+    "releaseBytes": 499324,
+    "releaseSha256": "ff2173e5f5764b3f8c1dc61bcee32ce8383600a634c83b9a32b4b4231941e9ac",
+    "source": "assets/incubator/wreck_aftermath_pack/authored_down/wreck_ore_freighter_hopper.glb",
+    "sourceBytes": 1272948,
+    "sourceSha256": "7d77caf0e6a933b71571bc0310cb3c9ef0616de4db6e882865e2277a37d04182",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "place_aftermath_wreck_ore_freighter_hopper_authored_down",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_aftermath_wreck_ore_freighter_hopper_authored_down.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.anchor.socket-salvage-ore",
+        "kind": "socket",
+        "node": "SOCKET_Salvage_Ore",
+        "parentNodeId": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.node.wreck-ore-freighter-hopper-001"
+      }
+    ],
+    "assetId": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.node.lod0-wreck-ore-freighter-hopper",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_wreck_ore_freighter_hopper",
+        "node": "LOD0_wreck_ore_freighter_hopper",
+        "parentId": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.node.wreck-ore-freighter-hopper-001",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.node.lod0-wreck-ore-freighter-hopper-material-heat",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_wreck_ore_freighter_hopper_Material_Heat",
+        "node": "LOD0_wreck_ore_freighter_hopper_Material_Heat",
+        "parentId": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.node.lod0-wreck-ore-freighter-hopper",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.node.lod0-wreck-ore-freighter-hopper-material-insulation",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_wreck_ore_freighter_hopper_Material_Insulation",
+        "node": "LOD0_wreck_ore_freighter_hopper_Material_Insulation",
+        "parentId": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.node.lod0-wreck-ore-freighter-hopper",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.node.lod1-wreck-ore-freighter-hopper",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_wreck_ore_freighter_hopper",
+        "node": "LOD1_wreck_ore_freighter_hopper",
+        "parentId": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.node.wreck-ore-freighter-hopper-001",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.node.lod1-wreck-ore-freighter-hopper-material-heat",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_wreck_ore_freighter_hopper_Material_Heat",
+        "node": "LOD1_wreck_ore_freighter_hopper_Material_Heat",
+        "parentId": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.node.lod1-wreck-ore-freighter-hopper",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.node.lod1-wreck-ore-freighter-hopper-material-insulation",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_wreck_ore_freighter_hopper_Material_Insulation",
+        "node": "LOD1_wreck_ore_freighter_hopper_Material_Insulation",
+        "parentId": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.node.lod1-wreck-ore-freighter-hopper",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.node.lod2-wreck-ore-freighter-hopper",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_wreck_ore_freighter_hopper",
+        "node": "LOD2_wreck_ore_freighter_hopper",
+        "parentId": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.node.wreck-ore-freighter-hopper-001",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.node.lod2-wreck-ore-freighter-hopper-material-heat",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_wreck_ore_freighter_hopper_Material_Heat",
+        "node": "LOD2_wreck_ore_freighter_hopper_Material_Heat",
+        "parentId": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.node.lod2-wreck-ore-freighter-hopper",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.node.lod2-wreck-ore-freighter-hopper-material-insulation",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_wreck_ore_freighter_hopper_Material_Insulation",
+        "node": "LOD2_wreck_ore_freighter_hopper_Material_Insulation",
+        "parentId": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.node.lod2-wreck-ore-freighter-hopper",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.node.socket-salvage-ore",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Salvage_Ore",
+        "node": "SOCKET_Salvage_Ore",
+        "parentId": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.node.wreck-ore-freighter-hopper-001",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.node.wreck-ore-freighter-hopper",
+        "independentlyCulled": false,
+        "mergeBoundary": "wreck_ore_freighter_hopper",
+        "node": "wreck_ore_freighter_hopper",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.node.wreck-ore-freighter-hopper-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "wreck_ore_freighter_hopper.001",
+        "node": "wreck_ore_freighter_hopper.001",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-hopper-authored-down.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 499324,
+    "sha256": "ff2173e5f5764b3f8c1dc61bcee32ce8383600a634c83b9a32b4b4231941e9ac",
+    "uri": "assets/ships/release/parts/places/place_aftermath_wreck_ore_freighter_hopper_authored_down.glb"
+  }
+}

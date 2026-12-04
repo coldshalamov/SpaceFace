@@ -12,8 +12,10 @@ import { survivalArena } from '../src/systems/survivalArena.js';
 import { FOUNDRY_ARENA_ID } from '../src/systems/swarmArena.js';
 import { runSession as runSessionProto } from '../src/systems/runSession.js';
 import { ships as shipsProto, buildSlotList, fits } from '../src/systems/ships.js';
+import { mining } from '../src/systems/mining.js';
 import { SHIPS } from '../src/data/ships.js';
 import { WEAPONS } from '../src/data/weapons.js';
+import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { swarmHeldWeaponDefId } from '../src/systems/playerModifiers.js';
 import {
@@ -378,6 +380,58 @@ test('the Round 2 Foundry till buys a fixed turret with the ordinary Round 1 pur
     assert.equal(state.entityList.find(isTurret), undefined);
   } finally {
     helpers.spawnEntity = realSpawn;
+    h.dispose();
+  }
+});
+
+test('the arcade salvage scoop leaves the tap in place and real contact still buys it', async () => {
+  const seed = 73312;
+  const wave = 5;
+  const arenaId = 'lagrange_crucible';
+  const owned = starterShip();
+  const h = await bootRealPath({
+    seed,
+    systems: [runSessionProto, shipsProto, survivalArena, mining, 'physics'],
+    hulls: [{ hullId: owned.defId, fittings: owned.fittings, isPlayer: true, pos: { x: 0, z: -600 } }],
+  });
+  const originalArcadeLoot = COMBAT_FLAGS.arcadeLoot;
+  COMBAT_FLAGS.arcadeLoot = true;
+  try {
+    const { state, bus, player } = h;
+    state.player.ownedShips = [owned];
+    state.player.activeShipIndex = 0;
+    state.run = Object.assign(createRunState({ kind: 'survival', ruleset: SWARM_RULESET, seed }),
+      { arenaId, wave, phase: 'active' });
+    bus.emit('run:wavePlanned', { wave, plan: planWave({ seed, arenaId, wave }) });
+    const tap = state.entityList.find(entity => entity.data?.swarmFloorPad?.padId === 'crucible-tap-east');
+    assert.ok(tap);
+    const sales = [], refusals = [], conversions = [];
+    bus.on('swarm:floorPadBought', row => sales.push(row));
+    bus.on('swarm:floorPadRefused', row => refusals.push(row));
+    bus.on('loot:overflowConverted', row => conversions.push(row));
+
+    player.pos.copy(tap.pos);
+    player.pos.x += player.radius + tap.radius + 8;
+    h.step(1);
+    assert.equal(tap.alive, true, 'the tap survives the padded salvage scoop before contact');
+    assert.equal(conversions.length, 0);
+
+    bus.emit(SWARM_FLOOR_ARM_REQUEST, swarmFloorPadQuote(tap));
+    player.pos.copy(tap.pos);
+    h.step(1);
+    assert.equal(refusals[0]?.padId, 'crucible-tap-east', 'true contact presents an unaffordable quote refusal');
+    assert.equal(tap.alive, true);
+
+    const price = tap.data.swarmFloorPad.price;
+    bus.emit('run:awardRequested', { credits: price, reason: 'test_stake' });
+    bus.emit(SWARM_FLOOR_ARM_REQUEST, swarmFloorPadQuote(tap));
+    h.step(1);
+    assert.equal(sales[0]?.padId, 'crucible-tap-east', 'arming the surviving fixture buys on true contact');
+    assert.equal(state.run.credits, 0);
+    assert.equal(tap.alive, true);
+    assert.equal(conversions.length, 0);
+  } finally {
+    COMBAT_FLAGS.arcadeLoot = originalArcadeLoot;
     h.dispose();
   }
 });

@@ -1,6 +1,6 @@
 {
   "packageKey": "aftermath-frag-strut-shard",
-  "packageSha256": "e190dacd004d1857c07e029eebc650fd04f568de801b45f561d805db5293468c",
+  "packageSha256": "821d45e61361c5d9d3091fc8dbd8f91b827b9cf733dda9fb31f38555da86c60f",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Long strut and loose panels have fine ribbed detail; inspect additional faces.",
   "changes": "None.",
@@ -9,5 +9,13 @@
     ".devshots/aftermath-material-review-b/_sheet_inspect.png"
   ],
   "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "e190dacd004d1857c07e029eebc650fd04f568de801b45f561d805db5293468c",
+    "renderBytesBefore": 40300,
+    "renderBytesAfter": 10756,
+    "sharedImageCountAdded": 3,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

@@ -1,12 +1,25 @@
 {
   "packageKey": "sable-patchwork-lod2",
-  "packageSha256": "bb6fe1ccbab03332b2b5cc670c85b039a8f96cb259c201e4432ce4c1aef8cb44",
+  "packageSha256": "835e601cf6c3e17f72f76e471ab92b83e050ceb6b95b4f8cf8e1c1ca9dbcc845",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged LOD2 inspect view: Three rounded hull sections and blue cross-bands remain legible. Packaged geometry has 8426 vertex references and 5518 indexed triangles; preview observed 17 draws.",
-  "changes": "None.",
+  "reviewed": "Isolated packaged LOD2 inspect view: Three rounded hull sections and blue cross-bands remain legible. Packaged geometry has 8426 vertex references and 5518 indexed triangles; preview observed 17 draws. | December 2 material pass. The port tool store reads as a blue-gray salvaged hull beside the warm office and starboard service case. The cobalt rail and stripe tie the assembly together. The replacement nose course remains subtle.",
+  "changes": "None. Rebuilt current authored GLB and exact render package for the material correction. The existing motion bank hashes now pin the rebuilt model.",
   "evidence": [
-    ".devshots/lod-material-review-c/sable_patchwork_lod2_inspect.png"
+    ".devshots/lod-material-review-c/sable_patchwork_lod2_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/sable_patchwork_lod2_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/sable_patchwork_lod2_close.png",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/crew-hull-and-cockpit-materials.json"
   ],
   "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Encoded package 443148 to 443776 bytes. Draw observation 13 / 13. Gameplay frame time is unmeasured.",
+  "december02Preview": "The three modules stay separated with a simpler frame and the same draw count.",
+  "previousVerifiedSha256": "bb6fe1ccbab03332b2b5cc670c85b039a8f96cb259c201e4432ce4c1aef8cb44",
+  "textureDelivery": {
+    "previousPackageSha256": "25ce993ffdc13e9aad6ba1e3995d4d4ffbf9dd09c8b8e15f94609008f7091d6b",
+    "renderBytesBefore": 443776,
+    "renderBytesAfter": 150592,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

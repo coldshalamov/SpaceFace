@@ -1,13 +1,30 @@
 {
   "packageKey": "breakaway-fork",
-  "packageSha256": "380d9b69b12aef3797fa1636f006808aa60d8f7d67938fd9d7983841832afaa7",
+  "packageSha256": "91df2fb540fe211d473639a9ea307dc83f07ad3cb55d10ffa3368e339dba7b4f",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Open truss and suspended ring have small detailed fittings and lights; inspect distant dark faces.",
-  "changes": "None.",
+  "reviewed": "The isolated package shows the open truss, suspended ring, fittings and lights. In Adventure, the pending Fork stand-in filled the foreground of Tethys Customs and crossed the station body. Live trace rays identified the Fork in nine of ten screen samples. The corrected ordinary Continue and berth approach show the Customs station and cues clearly, with zero hits on the Fork across those screen samples.",
+  "changes": "The presentation fixes the Fork to its authored 1:1 scale and capture-mouth origin through both the pending and loaded paths. The old 8.33× scale came from treating the gameplay visibility envelope as a model-fit request. The rendered package and capture-mouth physics are unchanged.",
   "evidence": [
     ".devshots/landmark-material-review-a/place_breakaway_fork_inspect.png",
-    ".devshots/landmark-material-review-a/_sheet_inspect.png"
+    ".devshots/landmark-material-review-a/_sheet_inspect.png",
+    ".devshots/graphics-review-dec04/tethys-customs-berth/trace-customs-approach.png",
+    ".devshots/graphics-review-dec04/tethys-customs-berth/trace-customs-berth.png",
+    ".devshots/graphics-review-dec04/tethys-customs-berth/trace-report.json",
+    ".devshots/graphics-review-dec04/tethys-customs-berth/candidate-customs-approach.png",
+    ".devshots/graphics-review-dec04/tethys-customs-berth/candidate-customs-berth.png",
+    ".devshots/graphics-review-dec04/tethys-customs-berth/candidate-report.json",
+    ".devshots/graphics-review-dec04/breakaway-fork-approach/failure.png",
+    ".devshots/graphics-review-dec04/breakaway-fork-approach/report.json",
+    "test/authored-admission-no-visible-fallback.test.mjs"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "Customs confirms the cleared sightline. The separate Third Shift Continue reached 86.45 WU outside the real mouth at full hull, and both mouth and rear projections fit the stock overhead viewport. The native observer could not bind an exact packaged Fork root. The SP-07 had drifted about 2.2 km from the pilot, leaving the recovery objective active. An exact mounted Fork view with the live delivery marker remains open.",
+  "performance": "The corrected station held 37 visible mesh leaves in the native berth frame. No extra geometry, image or per-frame controller is used for the corrected Fork transform.",
+  "textureDelivery": {
+    "previousPackageSha256": "380d9b69b12aef3797fa1636f006808aa60d8f7d67938fd9d7983841832afaa7",
+    "renderBytesBefore": 447596,
+    "renderBytesAfter": 328700,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

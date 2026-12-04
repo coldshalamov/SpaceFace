@@ -1,0 +1,132 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "fin_delta",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.fin-delta",
+    "dynamicNameIncludes": [],
+    "key": "fin-delta",
+    "kind": "part",
+    "metadataUrl": "assets/ships/release/render-packages/fin-delta/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/fin-delta",
+    "releaseAssetId": "fin_delta",
+    "releaseBytes": 452536,
+    "releaseSha256": "1498f890ea1729c637c0944bbcb126b4778d0cca788cb9b4ef5d0fafb4154865",
+    "rootNode": "fin_delta",
+    "runtimeAssetId": "SF_FIN_DELTA",
+    "sharedKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+    ],
+    "slot": "fin",
+    "sourceUrl": "assets/ships/release/parts/fins/fin_delta.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 1,
+    "id": "fin_delta",
+    "kind": "part:fins",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 12,
+    "release": "assets/ships/release/parts/fins/fin_delta.glb",
+    "releaseBytes": 452536,
+    "releaseSha256": "1498f890ea1729c637c0944bbcb126b4778d0cca788cb9b4ef5d0fafb4154865",
+    "source": "assets/ships/parts/fins/fin_delta.glb",
+    "sourceBytes": 258268,
+    "sourceSha256": "c2cab1b2b403ca237053bae415cad42276e1cb6e0a84d1ff3c4d96e8bc912207",
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_FIN_DELTA",
+    "motionBank": null,
+    "slot": "fin",
+    "sourceUrl": "assets/ships/release/parts/fins/fin_delta.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.fin-delta",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "part",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.fin-delta.mesh.delta-edge",
+        "independentlyCulled": false,
+        "mergeBoundary": "Delta_Edge",
+        "node": "Delta_Edge",
+        "parentId": "sf.render.fin-delta.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.fin-delta.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.fin-delta.mesh.delta-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "Delta_Main",
+        "node": "Delta_Main",
+        "parentId": "sf.render.fin-delta.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.fin-delta.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.fin-delta.mesh.fin-delta-material-mechanical-merged",
+        "independentlyCulled": false,
+        "mergeBoundary": "fin_delta_Material_Mechanical_Merged",
+        "node": "fin_delta_Material_Mechanical_Merged",
+        "parentId": "sf.render.fin-delta.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.fin-delta.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.fin-delta.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "fin_delta",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.fin-delta.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 452536,
+    "sha256": "1498f890ea1729c637c0944bbcb126b4778d0cca788cb9b4ef5d0fafb4154865",
+    "uri": "assets/ships/release/parts/fins/fin_delta.glb"
+  }
+}

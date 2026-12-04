@@ -1,6 +1,6 @@
 {
   "packageKey": "skid-quad",
-  "packageSha256": "8903a81e0e61b46aa1ab0407ebdc3191721e71eed8eae670471d8b3426f52e7f",
+  "packageSha256": "d9409ca404c0ec73acac60b2f92527bb7dfe7167910c64d65c2c0a4e3bbd8523",
   "status": "needs follow-up",
   "reviewed": "Isolated inspect view of modular component. Four legs and luminous hooks sit on a grid-like plate; assess when mounted. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the placeholder-map sweep, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (6 draws) through the packaged-file look harness, package sha256 8903a81e0e61.",
   "changes": "None.",
@@ -21,5 +21,13 @@
   ],
   "remaining": "Inspect mounted ordinary player-route appearance and additional sides; assess practical rendering cost.",
   "previousVerifiedSha256": "5622aa6c773a426215bfb344794b45088e1170121e1b92c6f357b27b2b608aab",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "8903a81e0e61b46aa1ab0407ebdc3191721e71eed8eae670471d8b3426f52e7f",
+    "renderBytesBefore": 312228,
+    "renderBytesAfter": 241980,
+    "sharedImageCountAdded": 3,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

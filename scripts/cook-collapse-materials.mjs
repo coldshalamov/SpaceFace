@@ -433,6 +433,10 @@ function parseNodeLod(name) {
   return m ? m[1].toUpperCase() : 'ALWAYS';
 }
 
+function parseSecondaryHookGroup(name) {
+  return /(HOOK_SECONDARY_[A-Z0-9]+(?:_\d+)?)(?:_|$)/.exec(name)?.[1] ?? null;
+}
+
 function parseHookGroup(name, mat) {
   const upper = String(name || '').toUpperCase();
   if (upper.includes('CANOPY') || /canopy|glass/i.test(mat?.getName() || '')) return 'CANOPY';
@@ -455,8 +459,8 @@ function parseHookGroup(name, mat) {
   const armorMatch = /(HOOK_ARMOR_[A-Z0-9]+)/.exec(upper);
   if (armorMatch) return armorMatch[1];
 
-  const secMatch = /(HOOK_SECONDARY_[A-Z0-9]+)/.exec(upper);
-  if (secMatch) return secMatch[1];
+  const secondary = parseSecondaryHookGroup(upper);
+  if (secondary) return secondary;
 
   return 'STATIC';
 }
@@ -688,6 +692,7 @@ export async function cookDocument(document, options = {}) {
   const buckets = new Map(); // key -> { kind, surfaceClass, materials: [] }
   for (const mat of root.listMaterials()) {
     if (!matTris.has(mat)) continue;
+    if (options.preserveMaterials?.has(mat.getName())) continue;
     const cls = classifyMaterial(document, mat, options);
     if (cls.kind === 'keep') continue;
     if (!buckets.has(cls.key)) {
@@ -831,8 +836,8 @@ export async function cookDocument(document, options = {}) {
     const parent = node.getParentNode();
     if (parent && isMicroMotionPivot(parent.getName() || '')) continue;
     const lod = parseNodeLod(node.getName() || '');
-    const m = /(HOOK_SECONDARY_[A-Z0-9]+)/.exec((node.getName() || '').toUpperCase());
-    if (m) primarySecondaryHooksByLod.add(`${lod}|${m[1]}`);
+    const secondary = parseSecondaryHookGroup((node.getName() || '').toUpperCase());
+    if (secondary) primarySecondaryHooksByLod.add(`${lod}|${secondary}`);
   }
 
   for (const node of allNodes) {
@@ -863,8 +868,10 @@ export async function cookDocument(document, options = {}) {
       const targetMat = mapped ? mapped.target : origMat;
       let hookGroup = parseHookGroup(origName, origMat);
 
-      // On distant LOD2 meshes, fold armor/secondary shed panels into static hull/mechanical.
-      if (isLod2Mesh && (hookGroup.startsWith('HOOK_ARMOR_') || hookGroup.startsWith('HOOK_SECONDARY_'))) {
+      // Distant armor and unnumbered damage panels can fold into static geometry.
+      // Numbered cargo hooks own independently removable loads at every tier.
+      const foldSecondary = hookGroup.startsWith('HOOK_SECONDARY_') && !/_\d+$/.test(hookGroup);
+      if (isLod2Mesh && (hookGroup.startsWith('HOOK_ARMOR_') || foldSecondary)) {
         hookGroup = 'STATIC';
       }
       // When baking micro-motion sub-parts, fold a duplicate secondary hook if a non-micro-motion
@@ -1167,7 +1174,7 @@ async function main() {
 
   const filesArg = argVal('files') || argVal('in');
   if (!filesArg) {
-    console.error('Usage: node scripts/cook-collapse-materials.mjs --files=a.glb,b.glb [--in-place | --out=dir] [--bake-retro] [--retro-source=lod0.glb] [--bake-micro-motion] [--merge-brushed-metal] [--no-steady-emissive] [--dry-run]');
+    console.error('Usage: node scripts/cook-collapse-materials.mjs --files=a.glb,b.glb [--in-place | --out=dir] [--bake-retro] [--retro-source=lod0.glb] [--bake-micro-motion] [--merge-brushed-metal] [--preserve-materials=name,name] [--no-steady-emissive] [--dry-run]');
     process.exit(1);
   }
   const files = filesArg.split(',').map((s) => s.trim()).filter(Boolean);
@@ -1178,6 +1185,7 @@ async function main() {
   const retroSource = argVal('retro-source');
   const bakeMicroMotion = hasFlag('bake-micro-motion');
   const mergeBrushedMetal = hasFlag('merge-brushed-metal');
+  const preserveMaterials = new Set((argVal('preserve-materials') || '').split(',').map(name => name.trim()).filter(Boolean));
   const collapseSteadyEmissive = !hasFlag('no-steady-emissive');
 
   const io = await createIo();
@@ -1197,6 +1205,7 @@ async function main() {
       retroSeatsOverride,
       bakeMicroMotion,
       mergeBrushedMetal,
+      preserveMaterials,
       collapseSteadyEmissive,
       isStandaloneLod2: /_lod2\.glb$/i.test(rel),
     });

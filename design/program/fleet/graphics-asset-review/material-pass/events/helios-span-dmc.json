@@ -1,6 +1,6 @@
 {
   "packageKey": "helios-span-dmc",
-  "packageSha256": "430ea44678dfef7ca3d368a936975524abf2b8ffe2e443ffcb3998a6fd3e6646",
+  "packageSha256": "a0854cc50c285a39fc2aa5f1fbd6f8ca369ccd7a1837e5bc0ea14ddc8d029acd",
   "status": "needs follow-up",
   "reviewed": "Packaged isolated inspect view: Orange spine distinguishes cargo ship; blocky cargo side panels look minimally detailed.",
   "changes": "None.",
@@ -8,5 +8,13 @@
     ".devshots/hulls-material-review-a/helios_span_dmc_inspect.png"
   ],
   "remaining": "Inspect the ordinary player route and closer views before deciding on surface changes and assessing rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "430ea44678dfef7ca3d368a936975524abf2b8ffe2e443ffcb3998a6fd3e6646",
+    "renderBytesBefore": 1195732,
+    "renderBytesAfter": 902544,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

@@ -1,0 +1,15 @@
+{
+  "path": "assets/ui/generated/codex/entries/cargo-navigational-data.webp",
+  "sha256": "92c297803b11469ed34b2686e5682ccbf865cd12d29b62d115898769adaa416b",
+  "bytes": 179620,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-coverage/codex-1.jpg",
+    "src/ui/screens/codex.js"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current circular plate at the reader scale. The art has an intact crop and the selected entry owns its binding.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "current contact sheet",
+  "width": 640,
+  "height": 640
+}

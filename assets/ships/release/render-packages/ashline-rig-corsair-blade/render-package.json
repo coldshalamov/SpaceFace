@@ -657,7 +657,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "1e1b46523e706a6679bd855f0b43efa7340b3984d79e2db8a31655778013727a",
+  "contentHash": "a0d8c885d7c2ffcd1b012d57cf3d8d7264275b49676ded9dfba5563962ce90e1",
   "dynamicGroups": [
     {
       "id": "sf.render.ashline-rig-corsair-blade.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -3262,14 +3262,52 @@
       "uri": "ashline_rig_corsair_blade.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "2d77362bb1d90afe3bb6fbd675b1c7213480c8c6ff78ff7891ae14002cce204b",
-      "uri": "pilots.json"
+      "bytes": 30282,
+      "sha256": "57c50c4d77d47883166e6354c126df259dd5ed17a46b1b64530a322a35efcba2",
+      "uri": "assets/ships/render-packages/inputs/ashline-rig-corsair-blade.json"
     }
   },
   "render": {
-    "bytes": 899188,
-    "sha256": "ffd98ecd8ee5a0d1123387bb247448b417b46b6f4946a90dba155f5a74b8eb44",
+    "bytes": 606048,
+    "resources": [
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 72992,
+        "mimeType": "image/ktx2",
+        "sha256": "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+        "uri": "../_shared/images/884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5.ktx2"
+      },
+      {
+        "bytes": 58536,
+        "mimeType": "image/ktx2",
+        "sha256": "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+        "uri": "../_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2"
+      },
+      {
+        "bytes": 114191,
+        "mimeType": "image/ktx2",
+        "sha256": "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+        "uri": "../_shared/images/adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3.ktx2"
+      },
+      {
+        "bytes": 6409,
+        "mimeType": "image/ktx2",
+        "sha256": "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+        "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "743b373394c76dfc06ca0118b653c941dc1d0cdadf38b7cef66c31efdf17a626",
     "uri": "render.glb"
   },
   "runtime": {
@@ -5222,7 +5260,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ashline_rig_corsair_blade.glb"
   },
-  "runtimeHash": "aad11eaac8606d639075dbb81b00180f7a1469447c70a919033b24b35bead0ba",
+  "runtimeHash": "c1433e0b9e28e6cbec328176ba1eabd6fc2875fb94ffdd580188f94d83ee3ce9",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

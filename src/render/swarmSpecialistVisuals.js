@@ -155,8 +155,16 @@ export function attachSwarmSpecialistVisual(root, entity) {
     // A demotion or retired tell must not retain an old authored subtree through the controller.
     content = null; emitter = null; pivots.length = 0; rests.length = 0;
   };
-  const update = (live, now) => {
-    const view = live?.data?.swarmSpecialist;
+  const update = (live, now, state) => {
+    let view = live?.data?.swarmSpecialist;
+    const generation = live?.occupantGeneration;
+    if (!view && Number.isSafeInteger(generation) && generation > 0) {
+      // Compact combat poses carry the static recipe. The structural mirror owns the phase.
+      const structural = state?.entities?.get(live.id);
+      if (structural?.alive && structural.type === live.type && structural.occupantGeneration === generation) {
+        view = structural.data?.swarmSpecialist;
+      }
+    }
     if (!view || view.kind !== kind) { clear(); return; }
     const next = root.userData.swarmVisualContentRoot || root;
     if (next !== content) {

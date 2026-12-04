@@ -1,25 +1,29 @@
 {
   "packageKey": "rock-crystal-pebble",
-  "packageSha256": "1c10055b095c38b97724985f73baa332c74222880222aad1560802cd497d11de",
+  "packageSha256": "17df519cd7eec5750adf889aa27afbe6b949d7c0da5206d93ff62f7c9713b4f8",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view and comparison across the three size variants. Purple crag surface and crystal spikes read consistently across the family in this view. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (6 draws) through the packaged-file look harness, package sha256 1c10055b095c.",
-  "changes": "None.",
+  "reviewed": "Dark fractured host rock and opaque polished amethyst remain visually distinct in the matched place and inspect frames.",
+  "changes": "Gave the rock and prisms distinct graded albedos at 256 pixels and one shared relief tile. All authored vertex data, transforms and collision geometry match.",
   "ruleAnswers": [
-    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
-    "R3 no 4x4 or neutral placeholder bound in a live slot",
-    "R4 tinted albedo on Material_Stone 0.06/0.05/0.08",
-    "R9 colour maps sRGB, normal and ORM linear",
-    "R13 emissive materials bind no albedo or normal",
-    "R14/15 3 materials, 6 draws at the inspect framing",
-    "R22 2 uncompressed buffer views",
-    "R5/R6 map sizes in use: 512x512"
+    "Material roles were checked against the matched game-renderer views.",
+    "Cost comparison used the pinned package and identical camera framing."
   ],
   "evidence": [
-    ".devshots/rock-material-review-a/place_rock_crystal_pebble_inspect.png",
-    ".devshots/rock-material-review-a/_sheet_inspect.png",
-    ".devshots/material-pass-capture/frames/rock-crystal-pebble-inspect.png"
+    ".devshots/graphics-review-dec02/crystal-comparison/rock-crystal-pebble-before-place.png",
+    ".devshots/graphics-review-dec02/crystal-comparison/rock-crystal-pebble-before-inspect.png",
+    ".devshots/graphics-review-dec02/crystal-final/rock-crystal-pebble-after-place.png",
+    ".devshots/graphics-review-dec02/crystal-final/rock-crystal-pebble-after-inspect.png"
   ],
-  "remaining": "Inspect other sides and normal player-route scale; assess attached flat surfaces where noted and practical rendering cost.",
-  "previousVerifiedSha256": "9ad73420589a04914662075e257a186310bcda8fc4ac64c0c2faff1b5f5b6c07",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "Check this material on the ordinary player route at nominal ore-body distance.",
+  "previousVerifiedSha256": "1c10055b095c38b97724985f73baa332c74222880222aad1560802cd497d11de",
+  "performance": "441,796 to 266,624 bytes overall. before place 4 draws, before inspect 4 draws, after place 3 draws, after inspect 3 draws. Gameplay frame time remains unmeasured.",
+  "rockTextureDelivery": {
+    "previousPackageSha256": "a4cae5352fe6657b2bd815b2d09314935c1bbe402b3df264912f3894931edecc",
+    "currentPackageSha256": "17df519cd7eec5750adf889aa27afbe6b949d7c0da5206d93ff62f7c9713b4f8",
+    "renderBytesBefore": 266624,
+    "renderBytesAfter": 130396,
+    "renderGlbBytesSaved": 136228,
+    "sharedImageCountAdded": 3,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/rock-texture-delivery.json"
+  }
 }

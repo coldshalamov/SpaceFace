@@ -75,9 +75,28 @@ test('a Swarm launch names the room it is entering; a Gauntlet names itself', ()
   }
 });
 
-test('a launch with a place never starts the boot film; the film, ring and clock stand down under it', () => {
-  assert.match(SRC, /if \(placeShown\) \{\n\s*\/\/ The film stays paused under a place/);
-  assert.match(CSS, /\[data-loading-scene\] :is\(\.boot-video, \.boot-canvas, \.boot-meta, \.boot-instrument, \.boot-wordmark, \.boot-scrim\) \{ display:none !important; \}/);
+test('a launch keeps the in-memory loading video playing with place art as fallback when video is not live', () => {
+  assert.match(SRC, /const art = artwork\(\); if \(needsStart\) art\.start\(\);/);
+  assert.doesNotMatch(SRC, /if \(placeShown\) \{\s*\/\/ The film stays paused/);
+  assert.match(CSS, /\[data-loading-scene\]\.boot-video-live \.boot-dest \{ background:transparent; \}/);
+  assert.match(CSS, /\[data-loading-scene\]\.boot-video-live \.boot-dest__art \{ display:none; \}/);
+  assert.match(CSS, /\[data-loading-scene\] :is\(\.boot-meta, \.boot-instrument, \.boot-wordmark\) \{ display:none !important; \}/);
   // A Continue before its sector is named reads as the verb the player pressed.
   assert.match(SRC, /const RESTORE_DESTINATION = 'Continue';/);
+});
+
+test('non-flight modes hide flight HUD and COMMS chrome so a blank HUD never leaks during menu or loading', () => {
+  const uiCss = readFileSync(new URL('styles/ui.css', ROOT), 'utf8');
+  assert.match(uiCss, /body:not\(\[data-game-mode="flight"\]\):not\(\[data-game-mode="paused"\]\) #hud/);
+  assert.match(uiCss, /body:not\(\[data-game-mode="flight"\]\):not\(\[data-game-mode="paused"\]\) \.sf-comm-backlog-btn/);
+});
+
+test('screenManager pushScreen aborts cleanly when mount throws instead of stranding the player on an empty screen', () => {
+  const mgrSrc = readFileSync(new URL('src/ui/screenManager.js', ROOT), 'utf8');
+  assert.match(mgrSrc, /const rec = build\(id\);\s*if \(!rec \|\| !rec\.el\) \{\s*focusStack\.pop\(\);/);
+});
+
+test('loadingPresenter hides the opening-screen loading veil when ui:screenLoadingDone arrives', () => {
+  assert.match(SRC, /bus\.on\('ui:screenLoadingDone'/);
+  assert.match(SRC, /activeStage\?\.id !== 'opening-screen'/);
 });

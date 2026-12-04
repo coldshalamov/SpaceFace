@@ -296,7 +296,6 @@ ${T} .sx-ct-commit .k-word-sub, ${T} .sx-dossier__foot .k-word-sub { font-size: 
   ${D} .sx-talk__head .sx-talk__memory { grid-column:1 / -1 !important; grid-row:3 !important; font-size:13.5px !important; line-height:1.4 !important; max-width:none !important; margin-top:8px !important; }
   ${D} .sx-talk__reply, ${D} .sx-talk__reply.is-said { font-size:14px !important; line-height:1.45 !important; max-width:none !important; margin-top:10px !important; }
   ${D} .sx-talk__head > .sx-talk__avatar { grid-column:2 !important; grid-row:1 / span 2 !important; align-self:center !important; position:relative !important; inset:auto !important; width:56px !important; height:56px !important; max-height:none !important; }
-  ${D} .sx-talk__avatar::after { display:none !important; }
 }
 /* …and under 481 two halves cut the roles and the questions: the contacts stand over the reading, each scrolling.
    The reading gets two thirds, its questions settle at the foot, and the whole reading scrolls as one. */
@@ -750,8 +749,6 @@ ${T} .sx-choice:focus-visible::before { left:2px !important; width:11px !importa
 /* the mask sits on the face: a tight oval, solid through the head and shoulders, gone before the photo's own room shows */
 ${T} .sx-talk__avatar :is(img, canvas, .sx-portrait) { -webkit-mask-image:radial-gradient(ellipse 40% 54% at 61% 47%, #000 50%, transparent 86%) !important;
   mask-image:radial-gradient(ellipse 40% 54% at 61% 47%, #000 50%, transparent 86%) !important; }
-/* the photo's own room (a lamp up and right of the face) fades on the wrapper, so the two masks nest instead of composing */
-${T} .sx-talk__avatar { -webkit-mask-image:radial-gradient(circle at 73% 36%, transparent 7%, #000 17%) !important; mask-image:radial-gradient(circle at 73% 36%, transparent 7%, #000 17%) !important; }
 /* the portrait comes in from the edge so the face meets the words; nothing pads the words away from it */
 ${T} .sx-talk__avatar { right:8% !important; }
 @media (min-width:1500px) { ${T} .sx-bar__stage .sx-talk { padding-left:0 !important; } }
@@ -1034,9 +1031,6 @@ ${T} .sx-talk__avatar::before { content:""; position:absolute; inset:-6%; z-inde
   -webkit-mask-image:radial-gradient(ellipse 50% 66% at 61% 47%, #000 40%, transparent 82%); mask-image:radial-gradient(ellipse 50% 66% at 61% 47%, #000 40%, transparent 82%); }
 ${T} .sx-talk__avatar :is(img, canvas, .sx-portrait) { position:relative; z-index:1; opacity:1 !important;
   -webkit-mask-image:radial-gradient(ellipse 40% 54% at 61% 47%, #000 44%, transparent 90%) !important; mask-image:radial-gradient(ellipse 40% 54% at 61% 47%, #000 44%, transparent 90%) !important; }
-/* the photo's own lamp (up and right of the face) goes under a shadow instead of a hole, so nothing shows through the hair */
-${T} .sx-talk__avatar::after { content:""; position:absolute; z-index:2; left:56%; top:19%; width:34%; height:34%; pointer-events:none; border-radius:50%;
-  background:radial-gradient(circle, rgb(6 8 11 / .96) 0 30%, rgb(6 8 11 / .7) 48%, rgb(6 8 11 / 0) 70%); }
 /* the words sit on the eyeline on a tall screen: the column drops so name and face share one axis */
 @media (min-width:1500px) and (min-height:900px) {
   ${T} .sx-talk__id { padding-top:clamp(0px, calc((100vh - 900px) * .85), 150px) !important; }
@@ -1065,7 +1059,6 @@ ${T} .sx-bar-row__role { font-size: 12px !important; color:rgb(${BONE} / .68) !i
 ${T} .sx-talk__reply.is-idle { font-size:13px !important; color:rgb(${BONE} / .74) !important; }
 ${T} .orr-bar-wave { height:24px !important; }
 @media (min-width:651px) and (max-height:800px), (max-height:600px) {
-  ${T} .sx-talk__avatar::after { left:56%; top:19%; }
   ${T} .sx-choice { padding:5px 18px 5px 40px !important; }
   ${T} .sx-choice::after { left:10px !important; }
   ${T} .sx-choice::before { left:27px !important; }
@@ -1131,7 +1124,6 @@ ${T} .sx-talk__avatar :is(img, canvas, .sx-portrait) { -webkit-mask-image:radial
 ${T} .sx-talk__avatar::before { inset:-10%; background:radial-gradient(ellipse 60% 76% at 56% 47%, rgb(6 8 11 / .92), rgb(6 8 11 / .82) 44%, rgb(6 8 11 / .5) 64%, rgb(6 8 11 / 0) 84%);
   -webkit-backdrop-filter:blur(8px) brightness(.38) saturate(.6); backdrop-filter:blur(8px) brightness(.38) saturate(.6);
   -webkit-mask-image:radial-gradient(ellipse 60% 76% at 56% 47%, #000 42%, transparent 84%); mask-image:radial-gradient(ellipse 60% 76% at 56% 47%, #000 42%, transparent 84%); }
-${T} .sx-talk__avatar::after { left:54%; top:16%; width:40%; height:40%; }
 /* the name in the numeral voice: thin, bright, expensive; the shell's one heavy word keeps its rank */
 ${T} .sx-talk__name { font-family:var(--dp-face-display, "Archivo") !important; font-stretch:100% !important; font-variation-settings:"wdth" 100, "wght" 250 !important; font-weight:250 !important;
   font-size:clamp(48px, 6.6vh, 70px) !important; letter-spacing:-.01em !important; line-height:.95 !important; }

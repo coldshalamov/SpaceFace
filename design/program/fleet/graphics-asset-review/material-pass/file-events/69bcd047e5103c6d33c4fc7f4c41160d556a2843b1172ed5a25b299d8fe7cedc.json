@@ -1,0 +1,14 @@
+{
+  "path": "assets/cinematics/boot-visualizer.mp4",
+  "sha256": "f9e0662d4dd0e9d1f643260733cc13e3de89b6dd47b33be18089993a3105a85c",
+  "status": "visual-sampled",
+  "views": "The dark signal grade keeps the sculptures and pale lighting clear of startup copy.",
+  "changes": "Rebaked with the current compositor and a smaller encode.",
+  "remaining": "Whole-route frame pacing remains unmeasured.",
+  "evidence": [
+    ".devshots/graphics-review-dec02/cinematics/boot-visualizer-comparison.png",
+    ".devshots/graphics-review-dec02/cinematics/boot-visualizer_compare_06.png",
+    ".devshots/graphics-review-dec02/cinematics/boot-visualizer_compare_07.png",
+    ".devshots/graphics-review-dec02/cinematics/boot-visualizer_compare_08.png"
+  ]
+}

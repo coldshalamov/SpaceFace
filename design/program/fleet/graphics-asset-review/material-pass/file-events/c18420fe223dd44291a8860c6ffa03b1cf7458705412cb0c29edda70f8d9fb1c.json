@@ -1,0 +1,11 @@
+{
+  "path": "assets/portraits/portrait_provost_march.jpg",
+  "sha256": "c831a768eb4c97c858ea8adf8a2ad50979885c86a21201b9b9ed02e64fcba92f",
+  "status": "reviewed",
+  "reviewed": "Opened the accepted portrait crop for contact_ledger_march at the People screen sizes. The current registry binds it to the named character.",
+  "changes": "Promoted the selected crop from the original ImageGen PNG into a progressive JPEG.",
+  "evidence": [
+    "assets/portraits/manifest.json",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/cast-portrait-review.json"
+  ]
+}

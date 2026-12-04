@@ -1,0 +1,16 @@
+{
+  "path": "assets/ui/generated/chart/sector_veil_nebula.webp",
+  "sha256": "4b3d8f6da20245d413439da133c1572ca87d8243ab5fe8e11a824e16b5f1f7b9",
+  "bytes": 15430,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-coverage/sector-tokens-1.jpg",
+    "src/ui/orrery/chartInstruments.js",
+    "src/ui/galaxyMap.js"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current cutout alongside the chart token family. Its silhouette and palette read at map scale against the dark ground.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "current contact sheet",
+  "width": 256,
+  "height": 256
+}

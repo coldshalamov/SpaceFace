@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "21afde72115dd5905bc753aa291a82a43265e8df54cdc856057d270caf8fa101",
+  "contentHash": "0cc12fb1a711f8728c77bd609b9d4065864494be3d332c8848b1fe5191e1de6d",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -27,7 +27,7 @@
       "id": "sf.render.engine-plasma-ring.mesh.det-corporate-polish-band.primitive.0",
       "indexCount": 972,
       "indexed": true,
-      "materialHash": "be8051b0ec93031cdc67ff4e24ffd8626d430789fe8a22cf9b0bf4a0e262836d",
+      "materialHash": "22e59ba229adad206f39b05a3ecc3585a057a35519bc087ca7b49f12118852ce",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.engine-plasma-ring.static-opaque-lane.1",
       "nodeId": "sf.render.engine-plasma-ring.mesh.det-corporate-polish-band",
@@ -77,7 +77,7 @@
       "id": "sf.render.engine-plasma-ring.mesh.hook-drive-core.primitive.0",
       "indexCount": 630,
       "indexed": true,
-      "materialHash": "be8051b0ec93031cdc67ff4e24ffd8626d430789fe8a22cf9b0bf4a0e262836d",
+      "materialHash": "22e59ba229adad206f39b05a3ecc3585a057a35519bc087ca7b49f12118852ce",
       "materialPipelineKey": "opaque",
       "meshName": "HOOK_DRIVE_CORE.001",
       "nodeId": "sf.render.engine-plasma-ring.mesh.hook-drive-core",
@@ -102,7 +102,7 @@
       "id": "sf.render.engine-plasma-ring.mesh.hook-drive-fan.primitive.0",
       "indexCount": 720,
       "indexed": true,
-      "materialHash": "be8051b0ec93031cdc67ff4e24ffd8626d430789fe8a22cf9b0bf4a0e262836d",
+      "materialHash": "22e59ba229adad206f39b05a3ecc3585a057a35519bc087ca7b49f12118852ce",
       "materialPipelineKey": "opaque",
       "meshName": "HOOK_DRIVE_FAN.001",
       "nodeId": "sf.render.engine-plasma-ring.mesh.hook-drive-fan",
@@ -127,7 +127,7 @@
       "id": "sf.render.engine-plasma-ring.mesh.hook-drive-plume.primitive.0",
       "indexCount": 144,
       "indexed": true,
-      "materialHash": "be8051b0ec93031cdc67ff4e24ffd8626d430789fe8a22cf9b0bf4a0e262836d",
+      "materialHash": "22e59ba229adad206f39b05a3ecc3585a057a35519bc087ca7b49f12118852ce",
       "materialPipelineKey": "opaque",
       "meshName": "HOOK_DRIVE_PLUME.001",
       "nodeId": "sf.render.engine-plasma-ring.mesh.hook-drive-plume",
@@ -210,8 +210,8 @@
       ]
     },
     {
-      "hash": "be8051b0ec93031cdc67ff4e24ffd8626d430789fe8a22cf9b0bf4a0e262836d",
-      "id": "material:be8051b0ec93031cdc67ff4e",
+      "hash": "22e59ba229adad206f39b05a3ecc3585a057a35519bc087ca7b49f12118852ce",
+      "id": "material:22e59ba229adad206f39b05a",
       "name": "Material_Accent",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -726,19 +726,19 @@
       "sha256": "920299ae7fa944c95c35fd4c255cd2027cec94b9ce2330f60df398e41da3f13f"
     },
     "sourceGlb": {
-      "bytes": 2460872,
-      "sha256": "0ee6eee767c59214aa42ee9c6157985c38425ef3b20f1d36b923cb528a14977c",
+      "bytes": 923552,
+      "sha256": "73d3482da011267650e22099950e7acb7c5b76fcb06c5893dd8aaebeb72de265",
       "uri": "engine_plasma_ring.glb"
     },
     "sourceManifest": {
-      "bytes": 7483,
-      "sha256": "212076b70a19b0d71a991fb1c57ef56c8f3f03728b25467813124f050f2557e0",
+      "bytes": 7480,
+      "sha256": "ead40562340e56b35519a8fd52e5e105cbdd0bfb2f7cb9841628af006c62e28b",
       "uri": "assets/ships/render-packages/inputs/engine-plasma-ring.json"
     }
   },
   "render": {
-    "bytes": 2450832,
-    "sha256": "b8a6efd8a50a159dfcaaa1bca762c7ed1f742e0df2b957c45000223b4362db1e",
+    "bytes": 913516,
+    "sha256": "3a4deb071b15587df620906f7b1713841d10a4bca929610fcd0886a3849ca0b8",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1057,7 +1057,7 @@
     "slot": "engine",
     "url": "assets/ships/release/parts/engines/engine_plasma_ring.glb"
   },
-  "runtimeHash": "42f61f9ad174ea5c7d625257f37aba09f6d45cd695bbc13d81b6ef8cd433a1b5",
+  "runtimeHash": "8caff149957509760501e69aa8504aa710b11a2de129fc4b126b71ff0188e00f",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -23,6 +23,12 @@ import {
   everydaySpaceKitFileForPlaceId,
   isEverydaySpaceKitPlaceId,
 } from '../src/data/everydaySpaceKitDressing.js';
+import {
+  LANTERN_WARD_ANCHOR,
+  LANTERN_WARD_ID,
+  LANTERN_WARD_KIT_DRESSING,
+  LANTERN_WARD_SECTOR,
+} from '../src/data/lanternWardLayout.js';
 import { OCCUPATIONAL_YARD_PLACE_IDS } from '../src/data/occupationalYardDressing.js';
 import {
   TETHYS_WATCH_OVERLOOK_ANCHOR,
@@ -89,6 +95,8 @@ function collectKit(seed, sectorId) {
     .filter((row) => !/lane_pin|tally|claim_mark|locker|ash_pin|whistle/.test(String(row.poiId || '')))
     .map((row) => ({ x: Number(row.pos.x), z: Number(row.pos.z) }));
   const placed = [];
+  const lanternWard = [];
+  const lanternAnchor = active.pois?.find((row) => row.poiId === LANTERN_WARD_ANCHOR)?.pos;
   // Kit dressing lands as dressing-table rows (insertDressingRow), not live entityList actors.
   const residents = [
     ...(sim.state.entityList || []),
@@ -96,17 +104,22 @@ function collectKit(seed, sectorId) {
   ];
   for (const ent of residents) {
     if (!ent || !ent.data || ent.data.everydaySpaceKit !== true) continue;
-    placed.push({
+    const row = {
       placeId: String(ent.data.placeId),
       file: resolvePlaceFileForEntity(ent),
       x: Number(ent.pos && ent.pos.x),
       z: Number(ent.pos && ent.pos.z),
       name: ent.data.name,
       radius: ent.radius,
-    });
+    };
+    if (ent.data.lanternWardSceneryId) {
+      lanternWard.push({ ...row, wardId: ent.data.lanternWardId, sceneryId: ent.data.lanternWardSceneryId });
+    } else {
+      placed.push(row);
+    }
   }
   sim.dispose();
-  return { placed, stations, gates, fields, wrecks };
+  return { placed, lanternWard, lanternAnchor, stations, gates, fields, wrecks };
 }
 
 test('thirty newly-legal kit identities route through the release place family', () => {
@@ -191,12 +204,27 @@ test('a handful of seeds yields distinct kit models, including the extended set'
   const byAnchor = { station: 0, lane: 0, work: 0, wreck: 0 };
   for (const seed of SEEDS) {
     for (const sectorId of ORDINARY_SECTORS) {
-      const { placed, stations, gates, fields, wrecks } = collectKit(seed, sectorId);
+      const { placed, lanternWard, lanternAnchor, stations, gates, fields, wrecks } = collectKit(seed, sectorId);
       const cap = sectorId === 'sector_helios_prime' || sectorId === 'sector_tethys_junction'
         ? EVERYDAY_SPACE_KIT_MAX_CORE_PER_SECTOR
         : EVERYDAY_SPACE_KIT_MAX_PER_SECTOR;
       assert.ok(placed.length >= 1, `${sectorId} seed ${seed} placed no kit props`);
       assert.ok(placed.length <= cap, `${sectorId} seed ${seed} exceeded sector bound`);
+      if (sectorId === LANTERN_WARD_SECTOR) {
+        assert.ok(lanternAnchor, 'Lantern Ward must have its authored anchor');
+        assert.deepEqual(lanternWard, LANTERN_WARD_KIT_DRESSING.map((row) => ({
+          wardId: LANTERN_WARD_ID,
+          sceneryId: row.id,
+          placeId: row.placeId,
+          file: EVERYDAY_SPACE_KIT_PLACE_FILE_BY_ID[row.placeId],
+          x: lanternAnchor.x + row.offset.x,
+          z: lanternAnchor.z + row.offset.z,
+          name: row.name,
+          radius: row.radius,
+        })));
+      } else {
+        assert.deepEqual(lanternWard, [], `Lantern Ward scenery leaked into ${sectorId}`);
+      }
       if (sectorId === 'sector_ceres_belt') {
         assert.equal(placed.filter((row) => row.placeId === 'place_slurry_tank').length, 0);
         assert.equal(placed.filter((row) => row.placeId === 'place_sensor_mast').length, 0);

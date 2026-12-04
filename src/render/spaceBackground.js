@@ -132,6 +132,7 @@ function stylePlanetMaterial(material) {
 // 12-vertex outline cannot depict a recognizable object at all. Structures are now authored art
 // baked once into an offscreen canvas — see `deepFieldStructureArt.js` and `_getStructureTexture`.
 const STRUCTURE_BAKE_HEIGHT = { low: 256, mid: 384, high: 512 };
+const PREPARE_JUMP_SKY = Object.freeze({ prepareOnly: true });
 
 // ----------------------------------------------------------------------------
 // Seeded PRNG (mulberry32) + string hash — ~15 lines, no deps.
@@ -3565,67 +3566,8 @@ export class SpaceBackground {
         this._paintedSkyAnchorZ = cz;
         this._paintedSkyAnchorPending = false;
       }
-      // At most one plate upload per transition, and only on a frame with room for it — AND only
-      // once the outgoing plate has faded out. Promoting mid-fade would cut from one plate's mass
-      // to another's in a single frame while every other part of the sector transition crossfades:
-      // a seam in time rather than in space, but a seam. Waiting costs nothing; the upload is
-      // still paid on a frame chosen for it.
-      // At most one plate upload per frame across BOTH sky channels — the base waits its turn
-      // behind the accent so a sector seam can never pay two GPU uploads on one presented frame.
-      let plateUploaded = false;
-      if (this.deepSkyPlates && this._paintedSkyStrength < 0.01 && this.deepSkyPlates.pump()) {
-        this._adoptActiveSkyPlate();
-        plateUploaded = true;
-      }
-      if (!plateUploaded && this.deepSkyBases && this._skyBaseStrength < 0.01
-        && this.deepSkyBases.pump()) {
-        this._adoptActiveSkyBase();
-      }
-      const skyArt = this._paintedSkyArt;
-      const skyLive = !!skyArt && this.deepSkyPlates
-        && this.deepSkyPlates.readyId === skyArt.plate;
-      this._paintedSkyReady = skyLive;
-      const skyTarget = skyLive ? skyArt.strength : 0;
-      this._paintedSkyStrength += (skyTarget - this._paintedSkyStrength) * Math.min(1, dt * 1.8);
-      // An exponential approach never actually reaches zero, so a plateless region would keep the
-      // `uPaintedSkyStrength > 0.0` branch taken forever and pay a texture fetch per sky pixel for
-      // a contribution of nothing. Snap the tail: the fringe costs exactly one fetch, as it did
-      // before plates existed.
-      if (skyTarget === 0 && this._paintedSkyStrength < 0.002) this._paintedSkyStrength = 0;
-      un.uPaintedSkyStrength.value = this._paintedSkyStrength;
-      // The baked sky base obeys the same fade law: hold at zero until its upload has landed,
-      // fade out the outgoing base on a region seam, fade the new one in after promotion.
-      const baseArt = this._skyBaseArt;
-      const baseLive = !!baseArt && this.deepSkyBases
-        && this.deepSkyBases.readyId === baseArt.plate;
-      const baseTarget = baseLive ? baseArt.strength : 0;
-      const baseNow = this._skyBaseStrength || 0;
-      this._skyBaseStrength = baseNow + (baseTarget - baseNow) * Math.min(1, dt * 1.8);
-      if (baseTarget === 0 && this._skyBaseStrength < 0.002) this._skyBaseStrength = 0;
-      // Focused fixtures hand a partial uniforms map; the key check mirrors uPaintedSkyBlend's.
-      if (un.uSkyBaseStrength) un.uSkyBaseStrength.value = this._skyBaseStrength;
-      if (un.uPaintedSkyBlend) {
-        let blend = 0;
-        const jump = this.state && this.state.jump;
-        const video = this.state && this.state.settings && this.state.settings.video;
-        const reduced = !!(video && video.motionReduce);
-        if (!reduced && jump && jump.state === 'JUMPING' && jump.blend > 0 && this.deepSkyPlates) {
-          const sectors = this.state.world && this.state.world.sectors;
-          const target = sectors && jump.targetSectorId ? sectors[jump.targetSectorId] : null;
-          const art = resolveBackgroundPaintedSky(resolveSectorVisualProfile(target));
-          if (art && art.plate && art.plate !== this.deepSkyPlates.activeId) {
-            this.deepSkyPlates.request(art.plate);
-            if (this.deepSkyPlates.pendingDecoded
-              && this.deepSkyPlates.pendingTexture
-              && this.deepSkyPlates.pendingId === art.plate) {
-              blend = jump.blend;
-              un.uPaintedSkyNext.value = this.deepSkyPlates.pendingTexture;
-            }
-          }
-        }
-        un.uPaintedSkyBlend.value = blend;
-        if (blend === 0 && un.uPaintedSky) un.uPaintedSkyNext.value = un.uPaintedSky.value;
-      }
+      this._updateSkyPlateTransition(dt, un);
+      const { _paintedSkyArt: skyArt, _skyBaseArt: baseArt } = this;
       const skyParallax = skyArt?.parallax || 0.003;
       // Cover the viewport without stretching the painted forms on wide or tall displays.
       const canvas = this.renderer?.domElement;
@@ -4034,6 +3976,64 @@ export class SpaceBackground {
       this._skyBaseArt = base;
       this.deepSkyBases.request(base ? base.plate : null);
       if (!base || this.deepSkyBases.readyId !== base.plate) this._adoptActiveSkyBase();
+    }
+  }
+
+  _updateSkyPlateTransition(dt, un) {
+    const skyArt = this._paintedSkyArt;
+    const plates = this.deepSkyPlates;
+    const jump = this.state?.jump;
+    let jumpPlate = null;
+    if (un.uPaintedSkyBlend && plates?.readyId && this._paintedSkyStrength > 0
+        && !this.state?.settings?.video?.motionReduce && jump?.state === 'JUMPING' && jump.blend > 0) {
+      const target = this.state.world?.sectors?.[jump.targetSectorId];
+      const targetPlate = target && resolveSectorVisualProfile(target).background?.paintedSky?.plate;
+      if (targetPlate && targetPlate !== plates.readyId) {
+        jumpPlate = targetPlate;
+        plates.request(jumpPlate);
+      }
+    }
+    // Preview uploads keep the outgoing plate. Ordinary promotion waits for its fade-out.
+    // The accent and base share one scheduled upload per frame.
+    let plateUploaded = false;
+    if (jumpPlate) {
+      plateUploaded = plates.pump(PREPARE_JUMP_SKY);
+    } else if (plates && this._paintedSkyStrength < 0.01 && plates.pump()) {
+      this._adoptActiveSkyPlate();
+      plateUploaded = true;
+    }
+    if (!plateUploaded && this.deepSkyBases && this._skyBaseStrength < 0.01
+      && this.deepSkyBases.pump()) {
+      this._adoptActiveSkyBase();
+    }
+    const skyLive = !!skyArt && plates?.readyId === skyArt.plate;
+    this._paintedSkyReady = skyLive;
+    const skyTarget = skyLive ? skyArt.strength : 0;
+    this._paintedSkyStrength += (skyTarget - this._paintedSkyStrength) * Math.min(1, dt * 1.8);
+    // An exponential approach never actually reaches zero, so a plateless region would keep the
+    // `uPaintedSkyStrength > 0.0` branch taken forever and pay a texture fetch per sky pixel for
+    // a contribution of nothing. Snap the tail: the fringe costs exactly one fetch, as it did
+    // before plates existed.
+    if (skyTarget === 0 && this._paintedSkyStrength < 0.002) this._paintedSkyStrength = 0;
+    un.uPaintedSkyStrength.value = this._paintedSkyStrength;
+    // The baked sky base obeys the same fade law: hold at zero until its upload has landed,
+    // fade out the outgoing base on a region seam, fade the new one in after promotion.
+    const baseArt = this._skyBaseArt;
+    const baseLive = !!baseArt && this.deepSkyBases
+      && this.deepSkyBases.readyId === baseArt.plate;
+    const baseTarget = baseLive ? baseArt.strength : 0;
+    const baseNow = this._skyBaseStrength || 0;
+    this._skyBaseStrength = baseNow + (baseTarget - baseNow) * Math.min(1, dt * 1.8);
+    if (baseTarget === 0 && this._skyBaseStrength < 0.002) this._skyBaseStrength = 0;
+    // Focused fixtures hand a partial uniforms map; the key check mirrors uPaintedSkyBlend's.
+    if (un.uSkyBaseStrength) un.uSkyBaseStrength.value = this._skyBaseStrength;
+    if (un.uPaintedSkyBlend) {
+      const incoming = jumpPlate && plates.pendingId === jumpPlate && plates.pendingUploaded
+        ? plates.pendingTexture : null;
+      un.uPaintedSkyBlend.value = incoming ? jump.blend : 0;
+      if (incoming || un.uPaintedSky) {
+        un.uPaintedSkyNext.value = incoming || un.uPaintedSky.value;
+      }
     }
   }
 

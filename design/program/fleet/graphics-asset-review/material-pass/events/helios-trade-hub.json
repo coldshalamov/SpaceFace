@@ -1,13 +1,26 @@
 {
   "packageKey": "helios-trade-hub",
   "packageSha256": "c86405b24975dc2a887d57ce9f2dc8ac3105a7440e6b8da105b620f6740cb8ca",
-  "status": "needs follow-up",
-  "reviewed": "Isolated inspect view. Detailed windows and radial station structure read well at this view.",
+  "status": "passed",
+  "reviewed": "The isolated view reads as a civic ring with a cyan central hall and repeating warm windows. The earlier Helios approach frame at 127 m shows blue and graphite cladding, readable panel seams and a green berth corridor with the Concord overlay. The current base package is confirmed at Reach Station's real Dock stop with the Free overlay. The cyan core, warm outer windows and docking cue remain readable while nearby patrol traffic is active.",
   "changes": "None.",
   "evidence": [
     ".devshots/station-base-material-review/place_station_trade_hub_inspect.png",
-    ".devshots/station-base-material-review/_sheet_inspect.png"
+    ".devshots/station-base-material-review/_sheet_inspect.png",
+    ".devshots/director/marathon/adv-harbour-verify/frames/013-t0046.png",
+    ".devshots/fleet/station-trade-hub-review/warm-material-stage/integration-receipt/receipt.json",
+    "src/render/partsLibrary.js",
+    ".devshots/graphics-review-dec05/reach-free-trade-berth/reach-free-trade-approach.png",
+    ".devshots/graphics-review-dec05/reach-free-trade-berth/reach-free-trade-berth.png",
+    ".devshots/graphics-review-dec05/reach-free-trade-berth/report.json"
   ],
-  "remaining": "Inspect additional sides, ordinary player-route appearance and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "deploymentReview": {
+    "station": "station_reach",
+    "sector": "sector_io_reach",
+    "overlayPackage": "var-station-trade-hub-free-overlay-v01",
+    "result": "The current warm-emission base and Free overlay both matched the served GLB digests and mounted content hashes during the ordinary Overhead E approach to the fitted berth. The Dock prompt and pilot stay visible alongside the base. All five near-pilot screen rays first hit the pilot. The ship reached Dock with 159.96 of 170 hull after a patrol intercept.",
+    "decision": "Retain the current lighting, body composition and berth."
+  },
+  "remaining": "The earlier Concord-dressed Helios frame does not bind both current packages. Other view angles and gameplay frame time are unmeasured.",
+  "performance": "2774128 GLB bytes and 119016 bytes of shared KTX2 resources referenced. The current render plan has 15/15/14 base primitives across LOD0/1/2. The Concord overlay adds 10 per level. These are submission candidates before visibility, batching and passes."
 }

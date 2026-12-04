@@ -1,0 +1,17 @@
+{
+  "path": "styles/fonts/instrument-sans-var.woff2",
+  "family": "Instrument Sans",
+  "weight": 600,
+  "sample": "Ceres Refinery",
+  "sha256": "2ee17598a98d8a59e4df8152d015bec9ab8e4d5672cc0ab42bef806b568e3971",
+  "bytes": 30092,
+  "status": "reviewed",
+  "reviewed": "Loaded the exact WOFF2 using its shipped CSS face and opened the rendered sample.",
+  "evidence": [
+    ".devshots/graphics-review-dec02/font-review/type.png",
+    ".devshots/graphics-review-dec02/font-review/report.json",
+    "styles/fonts.css",
+    "index.html"
+  ],
+  "performance": "Existing WOFF2 payload and font-display timing retained."
+}

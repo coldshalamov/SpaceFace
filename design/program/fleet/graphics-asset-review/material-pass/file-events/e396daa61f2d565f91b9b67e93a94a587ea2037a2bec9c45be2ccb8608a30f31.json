@@ -1,0 +1,13 @@
+{
+  "path": "assets/ui/command-deck-refit/service-bay.svg",
+  "sha256": "b8f80a28c23fa9c9408bdb0c4f28538dc4bee1cd2265b8eb89ba3c5864bb1f44",
+  "status": "source-only",
+  "reviewed": "Retained art for the Command Deck Refit fixture. It is referenced by the optional fixture stylesheet or its test/lab module. The live station imports only the independent semantic hooks.",
+  "evidence": [
+    "src/ui/commandDeckRefit.js",
+    "styles/command-deck-refit.css",
+    "src/ui/station/stationApp.js",
+    "test/command-deck-refit.test.mjs"
+  ],
+  "performance": "No ordinary route fetch established. The current retail copy still retains the fixture art."
+}

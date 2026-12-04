@@ -1,6 +1,6 @@
 {
   "packageKey": "hull-capital",
-  "packageSha256": "92770a126b67375a5f1de3167cd5e456a28699e5589f1792a12b1e238f7e9cb3",
+  "packageSha256": "5c9ed0d38f1d0d7df900b8e48de08d13e23fd12a54cf03017f83ffe4241c2fd3",
   "status": "needs follow-up",
   "reviewed": "Packaged isolated inspect view: Large angular rear body and side structures read in silhouette, but dark broad panels obscure surface detail. The preview reports 1024px base-color maps on the visible material roles, so the low apparent detail is not simply an absent-map diagnosis. | Material-pass re-capture 2026-11-29: inspect (20 draws) through the packaged-file look harness, package sha256 92770a126b67.",
   "changes": "None.",
@@ -19,5 +19,13 @@
     ".devshots/material-pass-capture/frames/hull-capital-inspect.png"
   ],
   "remaining": "Inspect as an assembled ship on the ordinary player route, including lighting and attachments, before deciding on surface changes and assessing rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "92770a126b67375a5f1de3167cd5e456a28699e5589f1792a12b1e238f7e9cb3",
+    "renderBytesBefore": 3143108,
+    "renderBytesAfter": 3107364,
+    "sharedImageCountAdded": 1,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

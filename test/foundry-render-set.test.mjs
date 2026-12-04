@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { FOUNDRY_DECK_Y, createFoundrySet, isFoundrySetEntry } from '../src/render/arenaSets/foundrySet.js';
+import { buildFoundryLevelRows } from '../src/render/arenaSets/foundryLevelArchitecture.js';
 import { arenaStageRunForEntry } from '../src/render/arenaSets/arenaStageSet.js';
 import { disposeObjectNode, render, withFoundryStowawayReserve } from '../src/render/renderer.js';
 import { planFoundryVisualReserve } from '../src/runtime/foundryVisualReservePlan.js';
@@ -63,8 +64,28 @@ test('the Foundry admits stored room light without additive pools or practical-l
   assert.equal(tiles.material.map, deck);
   assert.equal(deck.colorSpace, THREE.SRGBColorSpace);
   assert.notEqual(tiles.material.customProgramCacheKey(), machines.material.customProgramCacheKey());
+  const { blocks, billetRanges } = buildFoundryLevelRows();
+  const billetIndices = new Set();
+  for (const [first, after] of billetRanges) {
+    for (let index = first; index < after; index++) billetIndices.add(index);
+  }
+  assert.equal(billetIndices.size, 351);
+  const actualTint = new THREE.Color();
+  const expectedTint = new THREE.Color();
+  for (let index = 0; index < machines.count; index++) {
+    machines.getColorAt(index, actualTint);
+    expectedTint.setHex(billetIndices.has(index) ? blocks[index][6] : 0xffffff);
+    const expectedChannels = expectedTint.toArray();
+    assert.ok(actualTint.toArray().every((channel, i) => Math.abs(channel - expectedChannels[i]) < 1e-6),
+      `machinery row ${index} retains the authored billet tint or a neutral response`);
+  }
+  const machineryShader = { ...THREE.ShaderLib.basic, uniforms: {} };
+  machines.material.onBeforeCompile(machineryShader);
+  assert.match(machineryShader.fragmentShader,
+    /#if !defined\(USE_COLOR\) && !defined\(USE_COLOR_ALPHA\)\s+diffuseColor\.rgb \*= foundryInstanceTint;/);
   const shader = { ...THREE.ShaderLib.basic, uniforms: {} };
   tiles.material.onBeforeCompile(shader);
+  assert.doesNotMatch(shader.fragmentShader, /foundryInstanceTint/);
   assert.equal(shader.uniforms.foundryLayers.value, warmed[0]);
   assert.deepEqual([warmed[0].image.width, warmed[0].image.height], [1040, 800]);
   assert.match(shader.fragmentShader, /foundryDeckXZ \+ sheenOffset/);

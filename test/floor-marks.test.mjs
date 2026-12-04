@@ -14,16 +14,19 @@ import {
   FLOOR_MARK_DENT_MAX_SIZE_WU,
   FLOOR_MARK_DENT_MIN_MOMENTUM,
   FLOOR_MARK_DENT_MIN_SIZE_WU,
+  FLOOR_MARK_GLOW_MIN_LOAD,
   FLOOR_MARK_GLOW_TRAIL_S,
   FLOOR_MARK_KIND,
   FLOOR_MARK_KIND_COUNT,
   FLOOR_MARK_PRESS_FILL,
   FLOOR_MARK_PRESS_GLOW_S,
   FLOOR_MARK_RETIRE_FADE_S,
+  FLOOR_MARK_SCORCH_FILL,
   FLOOR_MARK_SLAG_FILL,
   FLOOR_MARK_SLAG_SIZE_WU,
   FLOOR_MARK_SLAG_COOL_S,
   FLOOR_MARK_SHADOW_COLOR_HEX,
+  FLOOR_MARK_SHADOW_EDGE_TIP_WU,
   FLOOR_MARK_SHADOW_MAX_DARKNESS,
   FLOOR_MARK_SHADOW_MAX_LEN_MULT,
   FLOOR_MARK_SHADOW_MAX_SHEAR,
@@ -135,15 +138,28 @@ function makeStubBaker(slotCount = 63) {
 
 function decodeInstance(arr, i) {
   const o = i * 16;
+  const extX = 1 + Math.abs(arr[o + 4]) + 2 * arr[o + 7];
+  const extZ = 1 + Math.abs(arr[o + 5]) + 2 * arr[o + 7];
+  const bx = [arr[o], arr[o + 2]];   // the tile's x axis: the quad's whole extent along it
+  const bz = [arr[o + 8], arr[o + 10]];
+  const sweep = [arr[o + 4], arr[o + 5]];
+  // What one tile unit of the footprint is drawn at, in WU (the quad spans `ext` of them).
+  const tileX = Math.hypot(bx[0], bx[1]) / extX;
+  const tileZ = Math.hypot(bz[0], bz[1]) / extZ;
+  // The sweep in WU, and where the body itself sits: the quad centre less half the sweep.
+  const worldSweep = [
+    (sweep[0] * bx[0] + sweep[1] * bz[0]) / extX,
+    (sweep[0] * bx[1] + sweep[1] * bz[1]) / extZ,
+  ];
+  const t = [arr[o + 12], arr[o + 14]];
   return {
-    bx: [arr[o], arr[o + 2]], bz: [arr[o + 8], arr[o + 10]],
-    sweep: [arr[o + 4], arr[o + 5]],
-    squash: [arr[o + 3], arr[o + 13]],
+    bx, bz, tileX, tileZ, sweep, worldSweep, t,
+    body: [t[0] - worldSweep[0] / 2, t[1] - worldSweep[1] / 2],
     throwDir: [arr[o + 9], arr[o + 1]],
     stretch: arr[o + 6],
     strength: arr[o + 11],
-    t: [arr[o + 12], arr[o + 14]],
     margin: arr[o + 7],
+    spanWu: arr[o + 15],
   };
 }
 
@@ -185,24 +201,26 @@ test('the 6x6 mark atlas bakes deterministically, and each kind reads as what it
     assert.ok(new Set(sums).size >= 5, `kind ${kind} produces distinct shape variants`);
   }
 
-  // Scorch: a filled burn, never an asterisk. Solid in its heart, lobed and ragged at the edge.
+  // Scorch: a filled burn, never an asterisk and never a stamped star. Dense and dark in its
+  // heart, ragged and asymmetric at the edge, as wide on the deck as the table says, and cold:
+  // nothing it lays may outshine the lamp pool (only slag, the glow trail and the press rim may).
   for (let variant = 0; variant < FLOOR_MARK_SHAPES_PER_KIND; variant++) {
     let heartAlpha = 0;
     let heartR = 0;
     let n = 0;
     for (let i = 0; i < 400; i++) {
       const ang = i * 2.39996;
-      const dist = 0.36 * Math.sqrt((i % 20) / 20);
+      const dist = 0.14 * Math.sqrt((i % 20) / 20);
       const [r, , , al] = tilePixel(d, FLOOR_MARK_KIND.scorch, variant, Math.cos(ang) * dist, Math.sin(ang) * dist);
       heartAlpha += al;
       heartR += r;
       n += 1;
     }
-    assert.ok(heartAlpha / n > 0.96, `scorch ${variant} heart is filled (${(heartAlpha / n).toFixed(3)})`);
-    assert.ok(heartR / n > 0.5, `scorch ${variant} heart is dark (${(heartR / n).toFixed(3)})`);
+    assert.ok(heartAlpha / n > 0.98, `scorch ${variant} heart is filled (${(heartAlpha / n).toFixed(3)})`);
+    assert.ok(heartR / n > 0.85, `scorch ${variant} heart is dense and dark (${(heartR / n).toFixed(3)})`);
     const radii = [];
-    for (let k = 0; k < 12; k++) {
-      const ang = (k / 12) * Math.PI * 2;
+    for (let k = 0; k < 24; k++) {
+      const ang = (k / 24) * Math.PI * 2;
       let edge = 0;
       for (let s = 1; s <= 100; s++) {
         const dist = s / 100;
@@ -210,8 +228,17 @@ test('the 6x6 mark atlas bakes deterministically, and each kind reads as what it
       }
       radii.push(edge);
     }
-    assert.ok(Math.max(...radii) - Math.min(...radii) > 0.12, `scorch ${variant} edge is irregular`);
-    assert.ok(Math.max(...radii) > 0.55 && Math.min(...radii) < 0.85, `scorch ${variant} sits inside its nominal size`);
+    const mean = radii.reduce((a, b) => a + b, 0) / radii.length;
+    assert.ok(Math.max(...radii) - Math.min(...radii) > 0.18, `scorch ${variant} edge is ragged (${(Math.max(...radii) - Math.min(...radii)).toFixed(3)})`);
+    assert.ok(mean / FLOOR_MARK_SCORCH_FILL > 0.9 && mean / FLOOR_MARK_SCORCH_FILL < 1.1,
+      `scorch ${variant} burns as wide as blast radius x 0.8 (${(mean / FLOOR_MARK_SCORCH_FILL).toFixed(2)})`);
+    let hot = 0;
+    for (let py = 0; py < TILE; py++) {
+      for (let px = 0; px < TILE; px++) {
+        hot += tilePixel(d, FLOOR_MARK_KIND.scorch, variant, (px + 0.5) / TILE * 2 - 1, (py + 0.5) / TILE * 2 - 1)[2];
+      }
+    }
+    assert.equal(hot, 0, `scorch ${variant} carries no heat: a burn is soot, never lit`);
   }
 
   // Scrape: thin bare-steel lines in a faint haze, never a solid bar.
@@ -237,6 +264,29 @@ test('the 6x6 mark atlas bakes deterministically, and each kind reads as what it
     assert.ok(runWidth / runs / (TILE / 2) <= 0.24, `scrape ${variant} scratches are thin`);
   }
   assert.ok(tilePixel(d, FLOOR_MARK_KIND.scrape, 0, 0, 0)[3] > 0, 'scrape has coverage where a scratch runs');
+  // ...and straight: each mark is one segment of a body's path along the deck.
+  for (let variant = 0; variant < FLOOR_MARK_SHAPES_PER_KIND; variant++) {
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (let px = 13; px < TILE - 13; px++) {
+      const dx = ((px + 0.5) / TILE) * 2 - 1;
+      // Where the middle scratch's steel sits in this column (its centre of weight).
+      let weight = 0;
+      let moment = 0;
+      for (let py = 22; py < 42; py++) {
+        const dy = ((py + 0.5) / TILE) * 2 - 1;
+        const s = tilePixel(d, FLOOR_MARK_KIND.scrape, variant, dx, dy)[1];
+        weight += s;
+        moment += s * dy;
+      }
+      // A scratch is interrupted: where it is worn through, there is no line to follow.
+      if (weight < 0.45 * 255) continue;
+      const centre = moment / weight;
+      lo = Math.min(lo, centre);
+      hi = Math.max(hi, centre);
+    }
+    assert.ok(hi - lo < 0.09, `scrape ${variant} runs straight (${(hi - lo).toFixed(3)})`);
+  }
 
   // Dent: dark on the side toward the light (local -45 degrees), one bright lip away from it.
   const dentToward = tilePixel(d, FLOOR_MARK_KIND.dent, 0, -0.4, -0.4);
@@ -388,6 +438,13 @@ test('mark cooling timelines and the dent momentum scale match the CX-182 and CX
   assert.equal(vis.active, true);
   assert.equal(vis.heat, 0, 'press print glow finishes by 2 s');
 
+  // Scorch: soot from the first frame. However hot the event that laid it, it never glows: only
+  // slag, the glow trail and the press rim may outshine a lamp pool.
+  const cSlot = ring.add('scorch', -40, -40, 40, 0, 1.0);
+  ring.computeSlotVisual(cSlot, vis);
+  assert.equal(vis.heat, 0, 'a scorch carries no heat when laid');
+  assert.equal(ring.step(0.5), false, 'and a scorch never changes its look, so it never re-syncs the ring');
+
   assert.equal(dentSizeForMomentum(5999), 0);
   assert.equal(dentSizeForMomentum(FLOOR_MARK_DENT_MIN_MOMENTUM), FLOOR_MARK_DENT_MIN_SIZE_WU);
   assert.equal(dentSizeForMomentum(FLOOR_MARK_DENT_MASSIVE_MOMENTUM), FLOOR_MARK_DENT_MAX_SIZE_WU);
@@ -456,6 +513,21 @@ test('light seam: the stored field decides direction and strength, a low fire de
   assert.ok(Math.abs(light.strength - 0.5) < 1e-6, 'strength from the field');
   assert.ok(light.shear > FLOOR_MARK_SHADOW_MIN_SHEAR + 2, 'reach from the low fire');
   assert.ok(light.lamp > 0.3 && light.lamp <= 1, 'an owned sample also learns how lit the floor is');
+  // ...and with the field answering, no flood is visited any more: it has had its say. The fires
+  // still are, because only they know how far a shadow should be laid.
+  let floodVisits = 0;
+  let fireVisits = 0;
+  const countedLamps = FOUNDRY_FLOOR_LAMPS.map(lamp => ({
+    ...lamp,
+    get x() { if (lamp.fire) fireVisits += 1; else floodVisits += 1; return lamp.x; },
+  }));
+  const fireCount = FOUNDRY_FLOOR_LAMPS.filter(lamp => lamp.fire).length;
+  sampleLightDirectionField(hearthField, 120, 0, KEY_LIGHT, light, countedLamps);
+  assert.equal(floodVisits, 0, 'the stored field answers: no flood is visited');
+  assert.equal(fireVisits, fireCount, 'every fire is visited, for reach');
+  floodVisits = 0;
+  sampleLightDirectionField(null, 120, 0, KEY_LIGHT, light, countedLamps);
+  assert.equal(floodVisits, FOUNDRY_FLOOR_LAMPS.length - fireCount, 'with no field the floods decide again');
 });
 
 test('footprint bakes preserve canvas and offscreen rectangles at fractional DPR, including a failed draw', () => {
@@ -623,7 +695,8 @@ test('laid shadows: who casts, the footprint from the body own mesh, one draw pe
   const poolBox = shadowBoxForGeometry(detached);
   assert.ok(poolBox && Math.abs(poolBox.span - 11) < 1e-6 && poolBox.minY === -3, 'pool geometry boxes come from the bounding box');
 
-  // One quad per body: the sweep runs from under the body to hover x shear, capped at 3x its length.
+  // One quad per body: the footprint is laid at the body's own size, and the sweep runs from under
+  // the body to hover x shear, capped at 3x its length.
   const flat = { span: 14 * 1.1, cx: 0, cz: 0, minY: -2 };
   const still = new THREE.Matrix4().makeTranslation(300, 0, 200);
   const out = new Float32Array(16);
@@ -632,16 +705,21 @@ test('laid shadows: who casts, the footprint from the body own mesh, one draw pe
   const hover = 22;
   const reach = hover * 1.2;
   const d = decodeInstance(out, 0);
+  assert.ok(Math.abs(d.body[0] - 300) < 1e-4 && Math.abs(d.body[1] - 200) < 1e-4, 'the footprint sits under the body');
+  assert.ok(Math.abs(Math.hypot(...d.worldSweep) - reach) < 1e-4, 'the sweep is hover height x shear, in world units');
+  assert.ok(Math.abs(d.worldSweep[0] - reach * light.awayX) < 1e-4 && Math.abs(d.worldSweep[1] - reach * light.awayZ) < 1e-4,
+    'and it runs away from the light');
   assert.ok(Math.abs(Math.hypot(d.t[0] - 300, d.t[1] - 200) - reach / 2) < 1e-4, 'the quad is centred on the swept shadow');
-  assert.ok(d.t[0] > 300 && d.t[1] > 200, 'and it runs away from the light');
-  assert.deepEqual(d.squash, [1, 1], 'an upright hull is not foreshortened');
+  assert.ok(Math.abs(d.tileX - flat.span) < 1e-6 && Math.abs(d.tileZ - flat.span) < 1e-6,
+    'the footprint tile is laid at the body\'s own size on the deck');
+  assert.ok(Math.abs(d.margin * d.spanWu - FLOOR_MARK_SHADOW_EDGE_TIP_WU) < 1e-6, 'the soft margin beyond the shape is 8 WU');
   assert.equal(d.stretch, 0, 'a resting body does not stretch');
   assert.equal(d.strength, 1);
   // Long reach is capped by the body's own length.
   const lowFire = { awayX: 0.6, awayZ: 0.8, shear: 6, strength: 1 };
   computeShadowInstance(still.elements, flat, 0, 0, lowFire, FOUNDRY_FLOOR_TOP_Y, out);
   const far = decodeInstance(out, 0);
-  assert.ok(Math.abs(Math.hypot(far.t[0] - 300, far.t[1] - 200) * 2 - 14 * 1.1 * FLOOR_MARK_SHADOW_MAX_LEN_MULT) < 1e-4,
+  assert.ok(Math.abs(Math.hypot(...far.worldSweep) - flat.span * FLOOR_MARK_SHADOW_MAX_LEN_MULT) < 1e-4,
     'no shadow is laid longer than three times its body');
   // A thrown body stretches up to +40% along its throw, at full strength from 440 WU/s.
   computeShadowInstance(still.elements, flat, 0, 500, light, FOUNDRY_FLOOR_TOP_Y, out);
@@ -650,12 +728,14 @@ test('laid shadows: who casts, the footprint from the body own mesh, one draw pe
   assert.ok(Math.abs(thrown.throwDir[0]) < 1e-6 && Math.abs(Math.abs(thrown.throwDir[1]) - 1) < 1e-6, 'along the throw');
   computeShadowInstance(still.elements, flat, 100, 0, light, FOUNDRY_FLOOR_TOP_Y, out);
   assert.equal(decodeInstance(out, 0).stretch, 0, 'a drift under 110 WU/s does not stretch');
-  // A nearly edge-on hull still submits a thin footprint and the full world-space sweep.
+  // A hull seen edge-on lays a sliver of its footprint, still at its full length, and the full sweep.
   const edgeOn = new THREE.Matrix4().makeRotationZ(Math.PI / 2 - 0.0001).setPosition(0, 0, 200);
   assert.equal(computeShadowInstance(edgeOn.elements, flat, 0, 0, light, FOUNDRY_FLOOR_TOP_Y, out), true);
   const edge = decodeInstance(out, 0);
-  assert.ok(edge.squash[0] > 0 && edge.squash[0] < 0.001 && Math.abs(edge.squash[1] - 1) < 1e-6, 'the hull plan shortens to a sliver across its pitch');
-  assert.ok(Math.abs(edge.t[0] - reach * light.awayX / 2) < 1e-4 && Math.abs(edge.t[1] - (200 + reach * light.awayZ / 2)) < 1e-4, 'the sweep still runs away from the light');
+  assert.ok(edge.tileX > 0 && edge.tileX <= 0.08 * flat.span + 1e-6, `the hull plan shortens to a sliver across its pitch (${edge.tileX.toFixed(3)} WU)`);
+  assert.ok(Math.abs(edge.tileZ - flat.span) < 1e-6, 'and keeps its length along it');
+  assert.ok(Math.abs(edge.body[0]) < 1e-4 && Math.abs(edge.body[1] - 200) < 1e-4
+    && Math.abs(Math.hypot(...edge.worldSweep) - reach) < 1e-4, 'the sweep still runs from under the hull, away from the light');
 });
 
 test('laid shadows in the system: ships of one kind share one footprint and one draw, the pool casts too, the opening plan stays complete', () => {
@@ -663,6 +743,7 @@ test('laid shadows in the system: ships of one kind share one footprint and one 
   const baker = makeStubBaker(4);
   const fm = createFloorMarksSystem(scene, { footprintBaker: baker });
   const warm = fm.shadowMaterial;
+  assert.doesNotMatch(warm.vertexShader, /\b\d+\.\d+\.\d+\b/, 'the warm shader emits valid decimal literals');
   assert.equal(warm.depthTest, true);
   assert.equal(warm.depthWrite, false);
   assert.equal(warm.blending, THREE.MultiplyBlending);
@@ -746,25 +827,33 @@ test('laid shadows in the system: ships of one kind share one footprint and one 
   assert.ok(waspBucket.mesh.renderOrder > fm.marksMesh.renderOrder, 'marks first, then shadows over them');
   assert.equal(waspBucket.mesh.instanceMatrix.usage, THREE.DynamicDrawUsage);
 
-  // Instance 0 is the tumbling, thrown Wasp: foreshortened by its real rotation, stretched +40%.
+  // Instance 0 is the tumbling, thrown Wasp: its footprint keeps the share of each hull axis the
+  // deck sees, at the hull's own size, and it is stretched +40%.
   const arr = waspBucket.mesh.instanceMatrix.array;
   const tumbling = decodeInstance(arr, 0);
   const resting = decodeInstance(arr, 1);
-  assert.ok(Math.abs(tumbling.squash[0] - 0.678) < 0.01 && Math.abs(tumbling.squash[1] - 0.825) < 0.01,
-    `the footprint follows the hull real pitch and roll (${tumbling.squash.map(v => v.toFixed(3))})`);
+  const pose = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.6, 0, 1.1));
+  const planShare = (i0, i1, i2) => Math.hypot(pose.elements[i0], pose.elements[i2])
+    / Math.hypot(pose.elements[i0], pose.elements[i1], pose.elements[i2]);
+  const shareX = planShare(0, 1, 2);
+  const shareZ = planShare(8, 9, 10);
+  assert.ok(Math.abs(tumbling.tileX - shareX * 14 * 1.1) < 1e-4 && Math.abs(tumbling.tileZ - shareZ * 14 * 1.1) < 1e-4,
+    `the footprint keeps only the share of each hull axis the deck sees (${shareX.toFixed(3)}, ${shareZ.toFixed(3)})`);
   assert.ok(Math.abs(tumbling.stretch - FLOOR_MARK_SHADOW_MAX_VEL_STRETCH) < 1e-6, 'thrown at 500 WU/s: +40%');
   assert.equal(resting.stretch, 0);
-  assert.deepEqual(resting.squash, [1, 1]);
+  assert.ok(Math.abs(resting.tileX - 14 * 1.1) < 1e-4 && Math.abs(resting.tileZ - 14 * 1.1) < 1e-4,
+    'a resting hull\'s footprint is its own size on the deck');
   // The hull's own axes on the deck are rotated by its real pose (not axis-aligned any more).
   const bxLen = Math.hypot(...tumbling.bx);
   assert.ok(Math.abs(tumbling.bx[1] / bxLen - 0.743) < 0.01, 'the shadow outline turns with the hull');
-  const restingSpan = Math.hypot(...resting.bx) * 2 / (1 + Math.abs(resting.sweep[0]) + 2 * resting.margin);
-  assert.ok(Math.abs(restingSpan - 14 * 1.1) < 1e-4, 'the padded sweep preserves the resting hull footprint');
 
-  // The pool's rock casts from the pool matrix, at the rock's own position.
+  // The pool's rock casts from the pool matrix, with its footprint under the rock itself.
   const poolShadow = fm.bucketList.find(bucket => bucket.key.startsWith('pool#')).mesh.instanceMatrix.array;
-  assert.ok(Math.abs(decodeInstance(poolShadow, 0).t[0] - 700) < 20 && Math.abs(decodeInstance(poolShadow, 0).t[1] - 300) < 20,
-    'the rock shadow sits under the pooled rock');
+  const rockShadow = decodeInstance(poolShadow, 0);
+  assert.ok(Math.abs(rockShadow.body[0] - 700) < 1e-4 && Math.abs(rockShadow.body[1] - 300) < 1e-4,
+    'the rock\'s footprint sits under the pooled rock');
+  assert.ok(Math.abs(rockShadow.tileX - fm.bucketList.find(bucket => bucket.key.startsWith('pool#')).box.span) < 1e-4,
+    'at the rock geometry\'s own size');
 
   // A new run has empty marks. Their shader warms, and only the live shadows enter the draw plan.
   const subjects = fm.getCompileSubjects().filter(mesh => mesh.visible);
@@ -786,6 +875,11 @@ test('laid shadows in the system: ships of one kind share one footprint and one 
   assert.equal(opening.complete, true, 'live floor leaves have verified owners in the opening plan');
 
   fm.add(FLOOR_MARK_KIND.scrape, 100, 220, 40, 0, 0, 8);
+  // The game paints the atlas in idle slices long before any deck appears; a test finishes it now.
+  // Until it is painted a mark waits (nothing bakes inside a presented frame).
+  fm.update(1 / 60, ctx);
+  assert.equal(fm.marksMesh.visible, false, 'no mark draws before its atlas is painted');
+  fm.ensureAtlas();
   fm.update(1 / 60, ctx);
   assert.equal(fm.marksMesh.visible, true, 'a new scrape appears after opening');
   assert.equal(fm.stats.marksDraws, 1);
@@ -860,6 +954,99 @@ test('stored light preserves the mark state buffer and skips all lamp visits', (
   }
 });
 
+test('a frame of laid shadows under the stored field visits only the hall\u2019s fires', (t) => {
+  const scene = new THREE.Scene();
+  const fm = createFloorMarksSystem(scene, { footprintBaker: makeStubBaker() });
+  t.after(() => fm.dispose());
+  fm.setActive(true);
+  fm.setLightDirectionField(createFoundryStoredLightDirection({
+    direction: new Uint8Array([196, 236, 175, 255]), directionWidth: 1, directionHeight: 1,
+    minX: -2600, maxX: 2600, minZ: -2000, maxZ: 2000,
+  }));
+  const visits = { floods: 0, fires: 0 };
+  const countedLamps = FOUNDRY_FLOOR_LAMPS.map(lamp => ({
+    ...lamp,
+    get x() { if (lamp.fire) visits.fires += 1; else visits.floods += 1; return lamp.x; },
+  }));
+  const fireCount = FOUNDRY_FLOOR_LAMPS.filter(lamp => lamp.fire).length;
+  const records = [];
+  for (let i = 0; i < 3; i++) {
+    const mesh = makeShipMesh('wasp');
+    mesh.position.set(200 + i * 60, 0, 150);
+    scene.add(mesh);
+    records.push({ visible: true, viewCulled: false, entity: { id: i + 1, alive: true, type: 'ship', shipId: 'wasp', radius: 10, pos: mesh.position, vel: { x: 0, z: 0 } }, mesh });
+  }
+  const ctx = { active: true, floorY: FOUNDRY_FLOOR_TOP_Y, entityFrame: { records }, keyLightOffset: KEY_LIGHT };
+  fm.update(1 / 60, ctx);
+  // Each mesh here has its own geometry, so each bakes its own footprint: two per flush.
+  for (let i = 0; i < 4 && fm.stats.shadowPending > 0; i++) fm.flushPendingFootprints();
+  fm.update(1 / 60, ctx);
+  assert.equal(fm.stats.shadowBodies, 3);
+
+  visits.floods = 0;
+  visits.fires = 0;
+  fm.setLamps(countedLamps);
+  fm.update(1 / 60, ctx);
+  assert.equal(visits.floods, 0, 'the field answers: no flood is visited for any body');
+  assert.equal(visits.fires, 3 * fireCount, 'each body still visits every fire, for the reach of a low one');
+
+  // Without the field the floods decide the direction again, so they are back in the walk.
+  fm.setLightDirectionField(null);
+  visits.floods = 0;
+  visits.fires = 0;
+  fm.update(1 / 60, ctx);
+  assert.equal(visits.floods, 3 * (FOUNDRY_FLOOR_LAMPS.length - fireCount), 'with no field every flood is visited');
+});
+
+test('a floor of marks costs its newest mark per frame: only changed slots are rewritten', (t) => {
+  const fm = createFloorMarksSystem(new THREE.Scene());
+  t.after(() => fm.dispose());
+  fm.setActive(true);
+  fm.ensureAtlas();
+  const params = fm.marksMesh.geometry.getAttribute('aMarkParams').array;
+  const state = fm.marksMesh.geometry.getAttribute('aMarkState').array;
+  const stepFrame = () => fm.update(1 / 60, { active: true, lamps: [] });
+
+  for (let i = 0; i < 40; i++) fm.add(FLOOR_MARK_KIND.scorch, i * 30, 0, 20, 0, 0);
+  stepFrame();
+  assert.equal(fm.stats.marksActive, 40);
+  assert.equal(fm.stats.marksDraws, 1, 'still one draw');
+  let written = 0;
+  for (let i = 0; i < FLOOR_MARK_CAPACITY; i++) if (params[i * 4 + 3] > 0) written += 1;
+  assert.equal(written, 40, 'instance i is ring slot i: exactly the live marks are written');
+
+  // A cold floor is left alone. Lay one more mark: only its own slot is written. (The sentinels
+  // are exact in Float32, so what comes back is compared as written.)
+  params[5 * 4 + 3] = 0.75;
+  fm.add(FLOOR_MARK_KIND.scrape, 500, 500, 40, 0, 0, 8);
+  stepFrame();
+  assert.equal(params[5 * 4 + 3], 0.75, 'a cold mark keeps the instance it already has');
+  assert.equal(params[40 * 4 + 3], 1, 'the new mark is written into its own slot');
+  assert.equal(fm.stats.marksActive, 41);
+  assert.equal(fm.stats.marksDraws, 1);
+
+  // A hot mark is rewritten while it cools, and its neighbours are not.
+  const slag = fm.add(FLOOR_MARK_KIND.slagSplash, -500, 500, 60, 0, 1.0);
+  stepFrame();
+  assert.ok(state[slag * 3] > 0.5 && state[slag * 3] < 1, `the slag cools on the GPU buffer (${state[slag * 3].toFixed(3)})`);
+  params[5 * 4 + 3] = 0.5;
+  stepFrame();
+  assert.equal(params[5 * 4 + 3], 0.5, 'cooling one mark leaves the cold ones alone');
+  for (let i = 0; i < 300; i++) stepFrame();
+  assert.equal(state[slag * 3], 0, 'cold at last');
+
+  // Nothing changing: no slot is visited at all.
+  params[slag * 4 + 3] = 0.25;
+  stepFrame();
+  assert.equal(params[slag * 4 + 3], 0.25, 'a floor where nothing changes is not rewritten');
+
+  // From outside, `dirty` still asks for every slot to be written (tools scrub ages by hand).
+  fm.ring.dirty = true;
+  stepFrame();
+  assert.equal(params[slag * 4 + 3], 1, 'a full sync rewrites every slot');
+  assert.equal(params[5 * 4 + 3], 1, 'including the ones that were planted');
+});
+
 test('pooled rocks cast from their own submitted matrices', (t) => {
   const scene = new THREE.Scene();
   const fm = createFloorMarksSystem(scene, { footprintBaker: makeStubBaker() });
@@ -889,8 +1076,202 @@ test('pooled rocks cast from their own submitted matrices', (t) => {
   assert.equal(fm.stats.shadowDraws, 1);
   assert.equal(fm.stats.shadowBodies, 2);
   const instances = fm.bucketList[0].mesh.instanceMatrix.array;
-  assert.equal(decodeInstance(instances, 0).t[0], 100);
-  assert.equal(decodeInstance(instances, 1).t[0], 700);
+  assert.ok(Math.abs(decodeInstance(instances, 0).body[0] - 100) < 1e-6 && Math.abs(decodeInstance(instances, 0).body[1] - 200) < 1e-6,
+    'the first rock\'s footprint sits under the rock');
+  assert.ok(Math.abs(decodeInstance(instances, 1).body[0] - 700) < 1e-6 && Math.abs(decodeInstance(instances, 1).body[1] - 320) < 1e-6,
+    'and the second\'s under it');
+});
+
+test('a kind is measured between frames, never on the frame it first appears', async () => {
+  const scene = new THREE.Scene();
+  const baker = makeStubBaker(4);
+  const fm = createFloorMarksSystem(scene, { footprintBaker: baker });
+  const makeCaster = (id, shipId, variant) => {
+    const mesh = cloneShipMesh(makeShipMesh(shipId, variant));
+    scene.add(mesh);
+    return { visible: true, viewCulled: false, entity: { id, alive: true, type: 'ship', shipId, radius: 10, pos: mesh.position }, mesh };
+  };
+  const records = [makeCaster(1, 'wasp', 0), makeCaster(2, 'bruiser', 1)];
+  const ctx = { active: true, floorY: FOUNDRY_FLOOR_TOP_Y, entityFrame: { records }, keyLightOffset: KEY_LIGHT };
+
+  // Measuring a model is the first read of its leaves' bounds. Count those reads.
+  let measured = 0;
+  const countReads = (record) => record.mesh.userData.hull.traverse((node) => {
+    const geometry = node.geometry;
+    if (!geometry) return;
+    geometry.boundingBox = null;
+    const compute = geometry.computeBoundingBox;
+    geometry.computeBoundingBox = function counted(...args) { measured += 1; return compute.apply(this, args); };
+  });
+  records.forEach(countReads);
+
+  fm.update(1 / 60, ctx);
+  assert.equal(measured, 0, 'nothing is measured on the frame a kind first appears');
+  assert.equal(fm.stats.shadowPending, 2, 'both kinds wait for the slice between frames');
+  assert.equal(baker.baked.length, 0);
+
+  // The slice the game runs between frames: it measures, then bakes what it measured.
+  await new Promise(resolve => setTimeout(resolve, 15));
+  assert.ok(measured >= 1, 'the slice between frames read the bounds');
+  assert.equal(baker.baked.length, 2, 'and baked both footprints');
+  assert.equal(fm.stats.shadowPending, 0);
+  fm.update(1 / 60, ctx);
+  assert.equal(fm.stats.shadowBodies, 2, 'from then on every body of the kind casts');
+
+  // A third kind, then a flush (tools, tests, the opening): measured and baked in one call.
+  const third = makeCaster(3, 'bruiser', 2);
+  countReads(third);
+  records.push(third);
+  const readsBefore = measured;
+  fm.update(1 / 60, ctx);
+  assert.equal(measured, readsBefore, 'the new kind is still not measured on its first frame');
+  assert.equal(fm.stats.shadowPending, 1);
+  fm.flushPendingFootprints();
+  assert.equal(measured, readsBefore + 1, 'the flush read the new kind bounds once');
+  assert.equal(fm.stats.shadowPending, 0, 'a flush leaves nothing waiting');
+  assert.equal(baker.baked.length, 3);
+  fm.update(1 / 60, ctx);
+  assert.equal(fm.stats.shadowBodies, 3);
+  fm.dispose();
+});
+
+test('a big model is bound to the bake program one leaf per draw, between frames, and drawn whole at the end', async (t) => {
+  const draws = [];
+  const free = [3, 2, 1, 0];
+  // Five of the fifty parts are heavy to bind (3 ms each), as one of a ship's big parts is. The
+  // clock is the real one, so each draw is charged what it really took.
+  const heavy = new Set([0, 1, 2, 3, 4]);
+  const HEAVY_MS = 3;
+  const baker = {
+    texture: null, slotCount: 4, released: [],
+    acquireSlot() { return free.pop() ?? -1; },
+    releaseSlot(slot) { free.push(slot); },
+    slotUniform(slot) { return [(slot % 8) / 8, Math.floor(slot / 8) / 8, 0.1, 0.1]; },
+    bake(box, slot, first = 0, count = box.leaves.length) {
+      const started = performance.now();
+      draws.push({ slot, first, count, leaves: box.leaves.length, slice: fm.stats.idleSlices });
+      for (let i = first; i < first + count; i++) {
+        if (heavy.has(i)) while (performance.now() - started < HEAVY_MS * (i - first + 1));
+      }
+      return true;
+    },
+    warm() {}, dispose() {},
+  };
+  const scene = new THREE.Scene();
+  const fm = createFloorMarksSystem(scene, { footprintBaker: baker });
+  t.after(() => fm.dispose());
+  fm.setActive(true);
+  // One ship with fifty opaque parts, like a real hull: the first binding of each of its
+  // geometries to the bake program is the costly step, and it must not land in one frame.
+  const mesh = makeShipMesh('big');
+  const hull = mesh.userData.hull;
+  const parts = [hull.children.find((child) => child.name === 'HullBody')];
+  for (let i = 0; i < 49; i++) {
+    const part = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5 + (i % 7) * 0.1), new THREE.MeshLambertMaterial());
+    part.position.set((i % 10) * 0.4 - 2, 0.3, Math.floor(i / 10) * 0.4 - 1);
+    hull.add(part);
+    parts.push(part);
+  }
+  mesh.position.set(300, 0, 200);
+  scene.add(mesh);
+  const records = [{ visible: true, viewCulled: false, entity: { id: 7, alive: true, type: 'ship', shipId: 'big', radius: 12, pos: mesh.position, vel: { x: 0, z: 0 } }, mesh }];
+  const ctx = { active: true, floorY: FOUNDRY_FLOOR_TOP_Y, entityFrame: { records }, keyLightOffset: KEY_LIGHT, lamps: [] };
+  fm.update(1 / 60, ctx);
+  assert.equal(draws.length, 0, 'nothing is drawn on the frame the kind appears');
+
+  // The idle slices come one at a time.
+  for (let i = 0; i < 40 && fm.stats.shadowPending > 0; i++) await new Promise((resolve) => setTimeout(resolve, 20));
+  const leaves = draws.length ? draws[0].leaves : 0;
+  assert.equal(leaves, 50, 'every opaque part is a leaf');
+  const binding = draws.slice(0, -1);
+  assert.deepEqual(binding.map((draw) => draw.count), binding.map(() => 1), 'one leaf per draw');
+  assert.deepEqual(binding.map((draw) => draw.first), binding.map((_, i) => i), 'each draw takes the next leaf');
+  // The five heavy leaves are spread so that no slice holds more than two of them (the 4 ms budget
+  // ends a slice at the second), which takes at least three slices.
+  const slices = new Map();
+  for (const draw of binding) if (heavy.has(draw.first)) slices.set(draw.slice, (slices.get(draw.slice) || 0) + 1);
+  assert.ok(slices.size >= 3, `the heavy leaves were spread over ${slices.size} slices`);
+  assert.ok([...slices.values()].every((n) => n <= 2), `heavy leaves per slice: ${[...slices.values()]}`);
+  assert.ok(fm.stats.maxDrawMs >= HEAVY_MS, 'the heaviest single leaf draw is on record');
+  const heaviest = /^ship:big#[^#]+#(\d+)$/.exec(fm.stats.maxDrawKey);
+  assert.ok(heaviest && heavy.has(Number(heaviest[1])), `the heaviest leaf draw is one of the heavy ones: ${fm.stats.maxDrawKey}`);
+  const last = draws[draws.length - 1];
+  assert.equal(last.first, 0, 'the whole footprint is drawn from the first leaf');
+  assert.equal(last.count, leaves, 'to the last');
+  assert.equal(fm.stats.shadowPending, 0);
+  assert.equal(fm.stats.shadowKinds, 1);
+  assert.equal(new Set(draws.map((draw) => draw.slot)).size, 1, 'all of it into one atlas slot');
+
+  // Every leaf is drawn through a view that holds positions only and shares the game's own
+  // buffer, so every kind's bake is one and the same program (no normals, no morphs, no fog).
+  const positions = new Set(parts.map((part) => part.geometry.getAttribute('position')));
+  const box = fm.bucketList[0].box;
+  assert.equal(box.leaves.length, 50);
+  for (const leaf of box.leaves) {
+    assert.deepEqual(Object.keys(leaf.geometry.attributes), ['position'], 'a footprint view carries positions only');
+    assert.ok(positions.has(leaf.geometry.getAttribute('position')), 'and it is the part\u2019s own buffer');
+    assert.notEqual(leaf.geometry, parts[box.leaves.indexOf(leaf)].geometry, 'the part\u2019s geometry itself is left as it was');
+  }
+  fm.update(1 / 60, ctx);
+  assert.equal(fm.stats.shadowBodies, 1, 'and the body casts from it');
+});
+
+test('a bake never spends the last of a frame\u2019s idle time: the slice ends when the next frame is nearly due', async (t) => {
+  // A frame that has idle time when the slice begins and none left after its first draw.
+  let spare = 6;
+  const nativeIdle = globalThis.requestIdleCallback;
+  globalThis.requestIdleCallback = (fn) => setTimeout(() => {
+    spare = 6;
+    fn({ timeRemaining: () => spare, didTimeout: false });
+  }, 0);
+  t.after(() => {
+    if (nativeIdle) globalThis.requestIdleCallback = nativeIdle;
+    else delete globalThis.requestIdleCallback;
+  });
+  const draws = [];
+  const free = [1, 0];
+  const baker = {
+    texture: null, slotCount: 2, released: [],
+    acquireSlot() { return free.pop() ?? -1; },
+    releaseSlot(slot) { free.push(slot); },
+    slotUniform() { return [0, 0, 0.1, 0.1]; },
+    bake(box, slot, first = 0, count = box.leaves.length) {
+      draws.push({ slot, first, count, leaves: box.leaves.length, slice: fm.stats.idleSlices });
+      spare = 0.4;
+      return true;
+    },
+    warm() {}, dispose() {},
+  };
+  const scene = new THREE.Scene();
+  const fm = createFloorMarksSystem(scene, { footprintBaker: baker });
+  t.after(() => fm.dispose());
+  fm.setActive(true);
+  const mesh = makeShipMesh('big');
+  const hull = mesh.userData.hull;
+  for (let i = 0; i < 19; i++) {
+    const part = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), new THREE.MeshLambertMaterial());
+    part.position.set((i % 10) * 0.4 - 2, 0.3, Math.floor(i / 10) * 0.4 - 1);
+    hull.add(part);
+  }
+  mesh.position.set(300, 0, 200);
+  scene.add(mesh);
+  const records = [{ visible: true, viewCulled: false, entity: { id: 7, alive: true, type: 'ship', shipId: 'big', radius: 12, pos: mesh.position, vel: { x: 0, z: 0 } }, mesh }];
+  const ctx = { active: true, floorY: FOUNDRY_FLOOR_TOP_Y, entityFrame: { records }, keyLightOffset: KEY_LIGHT, lamps: [] };
+  fm.update(1 / 60, ctx);
+
+  // The idle slices come one at a time.
+  for (let i = 0; i < 300 && fm.stats.shadowPending > 0; i++) await new Promise((resolve) => setTimeout(resolve, 1));
+  assert.equal(fm.stats.shadowPending, 0);
+  assert.equal(draws[0].leaves, 20);
+  const binding = draws.slice(0, -1);
+  assert.equal(binding.length, 20, 'every leaf is drawn once on its own');
+  // The first ten for certain (a kind that has waited 300 ms is baked whatever the frame has left,
+  // and a loaded machine can take that long to run ten idle callbacks).
+  assert.equal(new Set(binding.slice(0, 10).map((draw) => draw.slice)).size, 10, 'one leaf per slice: each draw used up the frame\u2019s idle time');
+  const last = draws[draws.length - 1];
+  assert.equal(last.count, 20, 'and the whole footprint is drawn in the last slice');
+  fm.update(1 / 60, ctx);
+  assert.equal(fm.stats.shadowBodies, 1, 'and the body casts from it');
 });
 
 test('event wiring lays real marks at real positions and clears on run start', () => {
@@ -916,9 +1297,10 @@ test('event wiring lays real marks at real positions and clears on run start', (
   // 4) A room kill by fire -> a 60 WU slag splash.
   bus.emit('stageKiller:kill', { killerId: 'smelter', damageType: 'fire', pos: { x: -80, z: 40 } });
   // 5) A press kill -> the press throat's own rectangle (CX-181 §1: the start press is at
-  // hall-local (0, 430), so the body is crushed at that throat).
+  // hall-local (0, 430), so the body is crushed at that throat). This one crushed a body that
+  // did not die in the same instant as the ship above.
   const throat = FOUNDRY_FLOOR_THROATS.find(t => t.id === 'foundry_start_press');
-  bus.emit('combat:crushed', { victimId: 10, pos: { x: throat.x, z: throat.z } });
+  bus.emit('combat:crushed', { victimId: 11, pos: { x: throat.x, z: throat.z } });
   // 6) A throw leaving the Line -> a scrape.
   bus.emit('massline:throw', { payloadId: 10, payloadSpeed: 220, exitAngle: 0 });
   // 7) A blast -> a scorch of its radius x 0.8.
@@ -939,7 +1321,7 @@ test('event wiring lays real marks at real positions and clears on run start', (
     && Math.abs(fm.ring.sizeZ[3] * FLOOR_MARK_PRESS_FILL - throat.hz * 2) < 1e-3, 'and is exactly the throat rectangle');
   assert.equal(fm.ring.kind[4], FLOOR_MARK_KIND.scrape);
   assert.equal(fm.ring.kind[5], FLOOR_MARK_KIND.scorch);
-  assert.ok(Math.abs(fm.ring.sizeX[5] * 0.76 - 50 * 0.8 * 2) < 1e-3, 'a scorch is the blast radius x 0.8');
+  assert.ok(Math.abs(fm.ring.sizeX[5] * FLOOR_MARK_SCORCH_FILL - 50 * 0.8 * 2) < 1e-3, 'a scorch is the blast radius x 0.8');
   assert.ok(FOUNDRY_FLOOR_OBSTACLES.length > 200, 'the deck solid feet are known for the towed-body scrape');
 
   // 8) A tumbling body over 60 WU/s lays a scrape every 40 WU; a loaded swing lays a glow trail.
@@ -953,8 +1335,55 @@ test('event wiring lays real marks at real positions and clears on run start', (
     if (fm.ring.kind[i] === FLOOR_MARK_KIND.glowTrail) sawGlow = true;
     if (fm.ring.kind[i] === FLOOR_MARK_KIND.scrape) scrapeCount += 1;
   }
-  assert.equal(sawGlow, true, 'a loaded swing (load >= 0.6) lays a glow trail');
+  assert.equal(sawGlow, true, 'a loaded swing (load at the Line\u2019s amber, 0.55 or more) lays a glow trail');
   assert.ok(scrapeCount >= 2, 'a tumbling fast body lays a scrape segment every 40 WU');
+
+  // 8b) The glow trail begins exactly where the Line turns amber. Just under it, a towed body
+  //     moving the same way lays nothing hot.
+  const countKind = (kind) => {
+    let n = 0;
+    for (let i = 0; i < fm.ring.capacity; i++) if (fm.ring.active[i] === 1 && fm.ring.kind[i] === kind) n += 1;
+    return n;
+  };
+  assert.equal(FLOOR_MARK_GLOW_MIN_LOAD, 0.55);
+  state.player.tether.load = 0.54;
+  const glowUnderAmber = countKind(FLOOR_MARK_KIND.glowTrail);
+  wasp.pos.x += 40;
+  fm.update(1 / 60, { active: true, state, lamps: [] });
+  wasp.pos.x += 40;
+  fm.update(1 / 60, { active: true, state, lamps: [] });
+  assert.equal(countKind(FLOOR_MARK_KIND.glowTrail), glowUnderAmber, 'under the Line\u2019s amber the towed body lays no glow trail');
+  state.player.tether.load = 0.55;
+  wasp.pos.x += 40;
+  fm.update(1 / 60, { active: true, state, lamps: [] });
+  wasp.pos.x += 40;
+  fm.update(1 / 60, { active: true, state, lamps: [] });
+  assert.ok(countKind(FLOOR_MARK_KIND.glowTrail) > glowUnderAmber, 'at load 0.55 the glow trail begins');
+
+  // 10) A body the jaws close on is crushed, not burned: it leaves the press print and no scorch.
+  state.run = { arenaId: 'helios_core' };
+  const throat2 = FOUNDRY_FLOOR_THROATS[1] || throat;
+  // a) The room takes the credit itself (no pilot's shove): the death lays nothing.
+  const scorchBefore = countKind(FLOOR_MARK_KIND.scorch);
+  const pressBefore = countKind(FLOOR_MARK_KIND.pressPrint);
+  bus.emit('entity:killed', { id: 21, type: 'ship', killerId: 'helios_core', pos: { x: throat2.x, z: throat2.z } });
+  assert.equal(countKind(FLOOR_MARK_KIND.scorch), scorchBefore, 'a kill the room credits to itself lays no scorch');
+  bus.emit('combat:crushed', { victimId: 21, pos: { x: throat2.x, z: throat2.z } });
+  // b) The pilot's shove gets the credit: the death lays its scorch, and the crush event that
+  //    follows at once takes it back.
+  bus.emit('entity:killed', { id: 22, type: 'ship', killerId: 1, pos: { x: throat2.x, z: throat2.z } });
+  assert.equal(countKind(FLOOR_MARK_KIND.scorch), scorchBefore + 1, 'a pilot-credited death lays its scorch first');
+  const activeAtDeath = fm.ring.activeCount;
+  bus.emit('combat:crushed', { victimId: 22, pos: { x: throat2.x, z: throat2.z } });
+  assert.equal(countKind(FLOOR_MARK_KIND.scorch), scorchBefore, 'the crush takes it back: nothing burned');
+  assert.equal(fm.ring.activeCount, activeAtDeath - 1 + 1, 'one scorch out, one print in');
+  assert.equal(countKind(FLOOR_MARK_KIND.pressPrint), pressBefore + 2, 'each crush leaves its press print');
+  // c) A death from an earlier instant keeps its scorch: a later crush is not what killed it.
+  bus.emit('entity:killed', { id: 23, type: 'ship', killerId: 1, pos: { x: 130, z: 70 } });
+  fm.update(1 / 60, { active: true, state, lamps: [] });
+  bus.emit('combat:crushed', { victimId: 23, pos: { x: 140, z: 70 } });
+  assert.equal(countKind(FLOOR_MARK_KIND.scorch), scorchBefore + 1, 'an older death keeps its scorch');
+  assert.equal(fm.ring.release(0), false, 'a mark that has been shown is never taken back');
 
   // 9) Marks persist until a run boundary, then clear cleanly.
   bus.emit('run:started', {});

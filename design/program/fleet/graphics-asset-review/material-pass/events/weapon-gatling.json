@@ -12,5 +12,17 @@
     "test/weapon-housing-surface.test.mjs"
   ],
   "remaining": "Inspect other sides and mounted ordinary player-route appearance; measure gameplay cost.",
-  "performance": "Packed primitive count unchanged; all six reuse one 293414-byte compressed image. Gameplay frame-time and GPU-memory impact unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Packed primitive count unchanged; all six reuse one 293414-byte compressed image. Gameplay frame-time and GPU-memory impact unmeasured.",
+  "deploymentReview": {
+    "date": "2026-12-03",
+    "method": "Source and package check with the live selectors. The existing byte-identical externalizer ran in memory. No game boot or texture rebuild.",
+    "roster": "All 15 playable ship definitions resolved complete ship bodies with a fitted M Heavy Autocannon. The stock authored preload plans requested this modular weapon zero times.",
+    "npcSample": "All 427 inputs resolved complete ship bodies with zero requests for this modular weapon. The sample used 35 enemy definitions at entity IDs 1 through 12 and seven opening flyby NPCs.",
+    "turntables": "Shipworks and New Game use the whole-ship-only preview configuration. The developer fleet inspector can open the modular package directly.",
+    "legacyKit": "The synthetic unregistered-kit ship with a front M Ironsong AC selected the standalone Gatling through the weapon's Heavy Autocannon base ID. Turret and large-hardpoint selection take precedence. At a centered 12-WU entity radius, the fitted +X length projects to about 22 px at the default 144 WU camera distance and 70 px at 45 WU, using a 720 px viewport and 50 degree vertical FOV. Standalone inspection can show several hundred pixels.",
+    "renderGlbBytes": 3118800,
+    "textureCost": "The three mechanical 1024-square images total 3026043 bytes and have no byte-identical copies in 422 current render GLBs or 45 shared KTX2 files. The ceramic housing albedo already uses shared delivery. The in-memory externalization of six remaining 32-square duplicate groups removed 4376 bytes from Gatling and 23928 bytes across the six modular weapons. The six new files would total 3221 bytes, for 20707 bytes net across the six packages.",
+    "decision": "Retain the current texture encodes for inspection and legacy assembly. The small bank-wide saving would add up to six requests and remove about 0.14 percent from the Gatling GLB. The sampled ordinary routes give no performance case for changing this package. Gameplay frame time remains unmeasured.",
+    "reproduction": "Import SHIPS from src/data/ships.js, ENEMY_TYPES from src/data/enemies.js, and authoredPreloadPlanForEntity, wholeShipVisualForEntity, OPENING_FLYBY_NPC_SLOTS and openingFlybyNpcEntity from src/render/partsLibrary.js. Use live ship inputs with each roster id as data.defId and a fitted front M Heavy Autocannon. For each enemy use its shipId, id and silhouette as data.defId, data.lootTableId and data.silhouette, its collisionRadius and factionId, and its authored weapons. Map opening slots with openingFlybyNpcEntity. Compare selected files and search each plan for weapons/weapon_gatling.glb. The synthetic input uses id '3', type 'ship', alive true, data.defId 'unregistered-kit' and data.weapons [{defId:'unique_ironsong_ac',size:'M',facing:'front'}]. For the byte trial, SHA-256 each embedded image bufferView and shared KTX2 payload, then pass the six matching small-image digests to externalizeRenderPackageKtx2 from scripts/lib/renderPackageStorage.mjs."
+  }
 }

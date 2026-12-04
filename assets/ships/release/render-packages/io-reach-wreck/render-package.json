@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "6ff88be30e2f37c35645a4b264564b697a4bf284edddfef0814e852967ec0e54",
+  "contentHash": "c5882551c3137f64e33b830bb2235cac5a4bcf9f7c99ce2a72f124f256f3dc33",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,11 +23,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b26e4a8c35707d3d26265d75bd06fb4355f04e7b39b0774c39ef6d2b95568885",
+      "geometryHash": "aae25979c2767ae2bce5deef7a416d0a343ac078f004d292b64f9a34ccea3c5b",
       "id": "sf.render.io-reach-wreck.mesh.brokennave.primitive.0",
       "indexCount": 144,
       "indexed": true,
-      "materialHash": "81075b6a6a218f1d973fc686b497fdf03141f305aa12dadf1d7d1a3517716846",
+      "materialHash": "fde3389b4dfc23447d4522eda3f3cf1b2e503807166a511a3c9d74a3c343bb34",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.io-reach-wreck.static-opaque-lane.1",
       "nodeId": "sf.render.io-reach-wreck.mesh.brokennave",
@@ -48,11 +48,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a5f7a4dab2cea954935df783db895bdf50c612656996b44942fe6ecd727595d7",
+      "geometryHash": "2ccff32c11d2487540b3a0cdf7fb9a0df96186d7fe40df7a04e316f05ba17f0f",
       "id": "sf.render.io-reach-wreck.mesh.brokennave.primitive.1",
       "indexCount": 72,
       "indexed": true,
-      "materialHash": "ce354b89cce8dd02b95c5bef0af6fbf0dcd03df592dc7d6a4d7530017753425c",
+      "materialHash": "179b8628bb4842711f609e2df98545a553418d1c2ddf6fa3e8866ddd8b7830fd",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.io-reach-wreck.static-opaque-lane.1",
       "nodeId": "sf.render.io-reach-wreck.mesh.brokennave",
@@ -65,40 +65,40 @@
   "lods": [],
   "materials": [
     {
-      "hash": "81075b6a6a218f1d973fc686b497fdf03141f305aa12dadf1d7d1a3517716846",
-      "id": "material:81075b6a6a218f1d973fc686",
-      "name": "NaveHull",
+      "hash": "179b8628bb4842711f609e2df98545a553418d1c2ddf6fa3e8866ddd8b7830fd",
+      "id": "material:179b8628bb4842711f609e2d",
+      "name": "TranseptStub",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "authority_panels",
+          "name": "io_reach_salvaged_alloy",
           "slot": "baseColor",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "relief_c1ce5606df",
+          "name": "io_reach_structural_relief",
           "slot": "normal",
           "uri": null
         }
       ]
     },
     {
-      "hash": "ce354b89cce8dd02b95c5bef0af6fbf0dcd03df592dc7d6a4d7530017753425c",
-      "id": "material:ce354b89cce8dd02b95c5bef",
-      "name": "TranseptStub",
+      "hash": "fde3389b4dfc23447d4522eda3f3cf1b2e503807166a511a3c9d74a3c343bb34",
+      "id": "material:fde3389b4dfc23447d4522ed",
+      "name": "NaveHull",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "authority_panels",
+          "name": "io_reach_salvaged_alloy",
           "slot": "baseColor",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "relief_c1ce5606df",
+          "name": "io_reach_structural_relief",
           "slot": "normal",
           "uri": null
         }
@@ -258,27 +258,19 @@
       "sha256": "a2dcd668a229faa3f44af2e726978d3daec62ab9a0c37cd0fc2ae7b8b94132a4"
     },
     "sourceGlb": {
-      "bytes": 373616,
-      "sha256": "9772e9e2ab28ec19b336dff171c3499f728f31b577a1b8289c686a3550039f7d",
+      "bytes": 136220,
+      "sha256": "ba262945a2cfb41a0bc8528622aa213250acfc6f4d555bd6ed53bc0b0e09e68f",
       "uri": "place_io_reach_wreck.glb"
     },
     "sourceManifest": {
-      "bytes": 4499,
-      "sha256": "6cf20b0cb32339ebf322b9663a2e4c533628150b89071df6487cf31ab1d99e09",
+      "bytes": 4318,
+      "sha256": "0f310b8a23843a5337d9b9ec4d895cbbc2ba6b846b637dce87b0b29358148d5b",
       "uri": "assets/ships/render-packages/inputs/io-reach-wreck.json"
     }
   },
   "render": {
-    "bytes": 321556,
-    "resources": [
-      {
-        "bytes": 52019,
-        "mimeType": "image/ktx2",
-        "sha256": "0d665c61b51e5745d8df296201689f0531e1326168cf1a273093b1b481e9b9f6",
-        "uri": "../_shared/images/0d665c61b51e5745d8df296201689f0531e1326168cf1a273093b1b481e9b9f6.ktx2"
-      }
-    ],
-    "sha256": "dcda2c6408680c965902ff143deb8a06bd3b89be081b03f6a5812e56b542a9dc",
+    "bytes": 136180,
+    "sha256": "07e6254fbe3a13d76be3b5594df79f436f36d56ce7f78fce45aba259330d7f26",
     "uri": "render.glb"
   },
   "runtime": {
@@ -384,7 +376,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_io_reach_wreck.glb"
   },
-  "runtimeHash": "ca59a355c9e00866dc0ea2a87655a5780a7b8409e665b4aca5bf4701967d5ab6",
+  "runtimeHash": "7230dff68eb1957708e2384b84363971eeb78785d94efbd57b05dce52f84db14",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

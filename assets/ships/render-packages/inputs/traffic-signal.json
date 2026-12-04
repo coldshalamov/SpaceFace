@@ -5,8 +5,12 @@
     "schema": "spaceface.renderPackagePilots.v1"
   },
   "compiler": {
-    "externalizeKtx2": false,
-    "externalizeKtx2Hashes": null,
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "0d665c61b51e5745d8df296201689f0531e1326168cf1a273093b1b481e9b9f6",
+      "4741fc6a1bd5da1857857646f06bf6ffa0f459ac2f137251a73de2880a115c0e",
+      "e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce"
+    ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
     "sourceAssetId": "place_traffic_signal",
@@ -30,6 +34,11 @@
     "releaseSha256": "b6b41920661c95e578e2055135ec3f7d0def7980a483abd86d6f3b677996ddfc",
     "rootNode": "traffic_signal",
     "runtimeAssetId": "place_traffic_signal",
+    "sharedKtx2Hashes": [
+      "0d665c61b51e5745d8df296201689f0531e1326168cf1a273093b1b481e9b9f6",
+      "4741fc6a1bd5da1857857646f06bf6ffa0f459ac2f137251a73de2880a115c0e",
+      "e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce"
+    ],
     "slot": "place",
     "sourceUrl": "assets/ships/release/parts/places/place_traffic_signal.glb"
   },

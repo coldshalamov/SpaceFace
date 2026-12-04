@@ -62,6 +62,34 @@ test('jackal wake reaches salvo points through transformed parents', () => {
   disposeDetachedObject(root);
 });
 
+test('Jackal mounted on the compact pose reads its same-life structural phase', () => {
+  const pose = { id: 17, type: 'ship', alive: true, occupantGeneration: 7,
+    pos: { x: 10, z: 0 }, data: { lootTableId: 'mine_layer_jackal' } };
+  const active = { kind: 'jackal', phase: 'active',
+    salvoPoints: [{ x: 25, z: -5 }, { x: 35, z: 0 }, { x: 25, z: 5 }] };
+  const structural = { ...pose, pos: { x: 30, z: 0 }, data: { swarmSpecialist: active } };
+  const state = { entities: new Map([[pose.id, structural]]) };
+  const root = new THREE.Group();
+  const pivot = new THREE.Group();
+  pivot.name = 'MOTION_JACKAL_GATE_PORT';
+  root.add(pivot);
+  assert.equal(attachSwarmSpecialistVisual(root, pose), true);
+
+  const { update } = root.userData.swarmSpecialistVisual;
+  update(pose, 1, state);
+  const wake = root.getObjectByName('SF_SWARM_JACKAL_MINE_WAKE');
+  assert.equal(wake?.visible, true);
+  assert.ok(Math.abs(pivot.quaternion.w) < .999);
+  const points = wake.geometry.attributes.position;
+  assert.equal((points.getX(2) + points.getX(3)) / 2, 15);
+
+  state.entities.set(pose.id, { ...structural, occupantGeneration: 8 });
+  update(pose, 1, state);
+  assert.equal(wake.visible, false);
+  assert.equal(pivot.quaternion.w, 1);
+  disposeDetachedObject(root);
+});
+
 test('production worker transports changing tells into existing rendered specialist ships', async (t) => {
   const lane = createSimHost();
   t.after(() => lane.shutdown());

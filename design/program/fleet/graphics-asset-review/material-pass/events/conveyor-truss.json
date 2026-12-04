@@ -1,17 +1,43 @@
 {
   "packageKey": "conveyor-truss",
-  "packageSha256": "dcb6e4c62a21db8e9f059b71ab2181af4db51b60d2a6bb763cee5deeb69c491e",
-  "status": "needs follow-up",
-  "reviewed": "Isolated inspect view. Truss structure and conveyor belt are distinct in this view. The Foundry set selects the authored LOD1 when available. A development runtime inspection found mapped, UV-bearing cargo and merged static props on this integrated-GPU path; the normal Round 1 capture shows their gameplay-scale surroundings. The runtime material inspection does not identify each merged source individually.",
-  "changes": "None yet.",
+  "packageSha256": "39848b5c84290741f2b43c431916d3bccca66c38699077f71857ecbed45ef77e",
+  "status": "passed",
+  "reviewed": "Isolated inspect view. Truss structure and conveyor belt are distinct in this view. The Foundry set selects the authored LOD1 when available. A development runtime inspection found mapped, UV-bearing cargo and merged static props on this integrated-GPU path; the normal Round 1 capture shows their gameplay-scale surroundings. The runtime material inspection does not identify each merged source individually. Public Swarm Cinder Round 1 loaded the exact 6-primitive authored tier on 2 placements. The occupied stage and matched close cameras used the recorded current package. The long truss remains legible beside the solid machinery through its open diagonal bracing, raised belt and amber service lights.",
+  "changes": "References the six byte-identical shared KTX2 files already in the bank.",
   "evidence": [
     ".devshots/place-material-review-industrial/place_conveyor_truss_inspect.png",
     ".devshots/place-material-review-industrial/_sheet_inspect.png",
     ".devshots/inspect-foundry-uv.mjs",
     ".devshots/foundry-prop-map-runtime/report.json",
     ".devshots/foundry-prop-map-runtime/frame.png",
-    ".devshots/foundry-macro-integrated-route/frames/01-17-results.png"
+    ".devshots/foundry-macro-integrated-route/frames/01-17-results.png",
+    ".devshots/graphics-review-cinder-plant/stock-conveyor.png",
+    ".devshots/graphics-review-cinder-plant/candidate-conveyor.png",
+    ".devshots/graphics-review-cinder-plant/candidate-flight.png",
+    ".devshots/graphics-review-cinder-plant/native-comparison.json"
   ],
-  "remaining": "Check the individual asset at other player-route angles and distances; determine whether apparent smoothness warrants a targeted change and measure practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The installed Cinder tier passed. Alternate authored tiers share the same texture roles and structure.",
+  "performance": "The native render GLB is 118896 bytes smaller. Texture count, dimensions, samplers, mesh structure, collision and anchors are preserved. The exact LOD1 primitive count stays 6 per placement. Frame time was unmeasured.",
+  "previousVerifiedSha256": "dcb6e4c62a21db8e9f059b71ab2181af4db51b60d2a6bb763cee5deeb69c491e",
+  "cinderPlacementReview": {
+    "status": "passed",
+    "arena": "cinder_sluice",
+    "sourcePath": "src/render/arenaSets/arenaStageSet.js",
+    "stockSourceSha256": "08bd01399b9ee499f951457512d9a77d80a3754d5f1b381ee6e43330621b6afe",
+    "installedSourceSha256": "474f2d7e6ac6eac792db6d086a50f6fb9593d41509fb5014f8bd0c213e7619b9",
+    "packageSha256": "39848b5c84290741f2b43c431916d3bccca66c38699077f71857ecbed45ef77e",
+    "stockXZ": [[-340, -155], [340, 155]],
+    "installedXZ": [[-365, -215], [365, 215]],
+    "playerView": "The east truss clears the Slurry Tap silhouette and exposes the floor grate. The west truss clears the furnace-side fixtures and gives the truss, grate and baffle separate silhouettes.",
+    "verification": "The stock Swarm menu reached active Cinder Round 1. At live tick 161, the fixed east and west cameras captured each position with the same scene. The comparison translated all six primitives per truss through their existing merged geometry. The installed render-only rows apply those exact translations with their original yaw, fit and height cap.",
+    "performance": "Both compared cameras submitted 10 draws and 56,874 triangles in each variant. The same two instances use the same package, materials and batch path. Frame time was unmeasured.",
+    "evidence": [
+      ".devshots/graphics-review-cinder-conveyors/public-opening.png",
+      ".devshots/graphics-review-cinder-conveyors/east-stock.png",
+      ".devshots/graphics-review-cinder-conveyors/east-candidate.png",
+      ".devshots/graphics-review-cinder-conveyors/west-stock.png",
+      ".devshots/graphics-review-cinder-conveyors/west-candidate.png",
+      ".devshots/graphics-review-cinder-conveyors/native-comparison.json"
+    ]
+  }
 }

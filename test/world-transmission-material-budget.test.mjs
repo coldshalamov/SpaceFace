@@ -34,17 +34,10 @@ const body = (typeId, opticMaterial = null) => {
   assert.ok(root?.userData?.asteroidBody, 'actual factory built the world body');
   return { entity, root, material: root.userData.asteroidBody.material };
 };
-const params = material => ({ transmission: material.transmission, opacity: material.opacity,
+const params = material => ({ transmission: material.transmission ?? 0, opacity: material.opacity,
   transparent: material.transparent, depthWrite: material.depthWrite });
-const assertBudget = (material, family, opacity, transmission, transparent = false) => {
-  assert.equal(material.isMeshPhysicalMaterial, true);
-  assert.deepEqual(params(material), { transmission: 0, opacity, transparent: true, depthWrite: false });
-  assert.deepEqual(material.userData.spacefaceTransmissionBudget, { family, strategy: 'environment-alpha',
-    original: { transmission, opacity: 1, transparent, depthWrite: !transparent } });
-  assert.ok(material.userData.spacefaceProgramFamily.includes('no-transmission'), 'ABI sees final candidate features');
-};
 
-test('real factory ice and gas keep their material identity and optical surface response', () => {
+test('real factory ice and volatile rocks keep their identity on opaque surfaces', () => {
   // LOOK-04 (owner 2026-11-13, "why do they wash out white"): ordinary ice is no longer a see-through clear-coated
   // glass body — it is an opaque, satin, cool-blue stone in the terrain value band. It leaves the alpha budget.
   const ice = body('ast_icy').material;
@@ -56,14 +49,12 @@ test('real factory ice and gas keep their material identity and optical surface 
   assert.ok(ice.emissiveIntensity <= 0.1, 'a faint cold glow, not a light source');
   assert.equal(ice.userData.spacefaceTransmissionBudget, undefined);
 
-  const gasRoot = body('ast_gas_cloud').root;
-  const gas = gasRoot.children.find(node => node.material?.userData?.spacefaceTransmissionBudget?.family === 'ordinary-gas')?.material;
-  assert.ok(gas, 'actual gas shell uses its scoped family');
-  assertBudget(gas, 'ordinary-gas', 0.16, 0.88, true);
-  assert.equal(gas.color.getHex(), 0x275f4c);
-  assert.equal(gas.roughness, 0.85);
-  assert.equal(gas.emissiveIntensity, 0.14);
-  assert.equal(gas.side, THREE.FrontSide);
+  const gas = body('ast_gas_cloud');
+  assert.deepEqual(gas.root.children.filter(node => node.isMesh), [gas.root.userData.asteroidBody]);
+  assert.equal(gas.material.userData.spacefaceTriplanarRock, 'gas');
+  assert.equal(gas.material.transparent, false);
+  assert.equal(gas.material.depthWrite, true);
+  assert.equal(gas.material.userData.spacefaceTransmissionBudget, undefined);
 });
 
 test('pool warm resources bind the ice and live/spent optic materials', () => {
@@ -76,16 +67,16 @@ test('pool warm resources bind the ice and live/spent optic materials', () => {
   }
 });
 
-test('alpha body leaves remain visible on the ordinary mesh path, outside the opaque instance pool', () => {
+test('live and spent prisms enter their own instance buckets with the authored materials', () => {
   const scene = new THREE.Scene();
   const pool = createAsteroidInstancePool(scene);
-  // Opaque ice now joins the instance pool like any rock (LOOK-04); the optic crystals stay alpha.
-  for (const [typeId, kind] of [['ast_crystalline', 'diamond'], ['ast_crystalline', 'spent']]) {
-    const { entity, root } = body(typeId, kind);
+  for (const kind of ['diamond', 'spent']) {
+    const { entity, root, material } = body('ast_crystalline', kind);
     scene.add(root);
-    assert.equal(registerAsteroidBaseLeaf(pool, entity, root), false);
-    assert.equal(root.userData.asteroidBody.visible, true);
-    assert.equal(root.parent, scene);
+    assert.equal(registerAsteroidBaseLeaf(pool, entity, root), true);
+    const { bucket, record } = pool.byEntity.get(entity.id);
+    assert.equal(record.leaf, root.userData.asteroidBody);
+    assert.equal(bucket.mesh.material, material);
   }
 });
 
@@ -93,19 +84,16 @@ test('spend and rekindle preserve body geometry, shared materials, facets and ch
   const { entity, root, material: live } = body('ast_crystalline', 'diamond');
   const mesh = root.userData.asteroidBody, geometry = mesh.geometry;
   const details = root.userData[OPTIC_DETAILS_USERDATA_KEY];
-  assertBudget(live, 'optic-diamond', 0.70, 0.85);
+  assert.ok(live.isMeshPhysicalMaterial && live.transmission >= 0.5);
+  assert.equal(live.transparent, false);
+  assert.equal(live.depthWrite, true);
   assert.ok(details.length >= 3 && details.every(node => node.parent === mesh));
   const liveDetail = details[0].material;
-  assert.equal(live.color.getHex(), 0xecfaff);
-  assert.equal(live.iridescence, 0.32);
-  assert.equal(live.specularIntensity, 1);
   entity.data.opticMaterial = 'spent';
   assert.equal(syncOpticCellSkin(entity, root), true);
   const spent = mesh.material;
-  assertBudget(spent, 'optic-spent', 0.88, 0.26);
+  assert.deepEqual(params(spent), { transmission: 0, opacity: 1, transparent: false, depthWrite: true });
   assert.equal(mesh.geometry, geometry);
-  assert.equal(spent.color.getHex(), 0x222c37);
-  assert.equal(spent.iridescence, 0);
   assert.ok(spent.emissiveIntensity < live.emissiveIntensity / 2);
   assert.notEqual(details[0].material, liveDetail);
   assert.ok(details[0].material.emissiveIntensity < liveDetail.emissiveIntensity);
@@ -116,24 +104,12 @@ test('spend and rekindle preserve body geometry, shared materials, facets and ch
   assert.equal(syncOpticCellSkin(entity, root), false, 'steady-state sync remains idle');
 });
 
-test('three-family provenance (gas, live and spent optics) allows exact scalar restore with finally and preserves hooks/maps', () => {
-  const gasRoot = body('ast_gas_cloud').root;
-  const gas = gasRoot.children.find(node => node.material?.userData?.spacefaceTransmissionBudget?.family === 'ordinary-gas').material;
-  for (const material of [gas,
-    opticCellBodyMaterial('diamond'), opticCellBodyMaterial('spent')]) {
-    const candidate = params(material), hook = material.onBeforeCompile, key = material.customProgramCacheKey;
-    const map = material.map, normalMap = material.normalMap;
-    try {
-      Object.assign(material, material.userData.spacefaceTransmissionBudget.original);
-      assert.ok(material.transmission > 0, 'comparison restores real source refraction');
-      assert.equal(material.onBeforeCompile, hook);
-      assert.equal(material.customProgramCacheKey, key);
-      assert.equal(material.map, map);
-      assert.equal(material.normalMap, normalMap);
-    } finally {
-      Object.assign(material, candidate);
-    }
-    assert.deepEqual(params(material), candidate);
+test('optic provenance records the effective live refraction and spent opaque settings', () => {
+  for (const [kind, strategy] of [['diamond', 'transmission-refraction'], ['spent', 'opaque-soot']]) {
+    const material = opticCellBodyMaterial(kind);
+    assert.deepEqual(material.userData.spacefaceTransmissionBudget, {
+      family: `optic-${kind}`, strategy, original: params(material),
+    });
   }
 });
 

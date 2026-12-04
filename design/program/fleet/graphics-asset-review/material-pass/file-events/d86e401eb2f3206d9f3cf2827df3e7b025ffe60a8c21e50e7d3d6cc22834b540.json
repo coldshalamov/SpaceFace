@@ -1,0 +1,16 @@
+{
+  "path": "assets/ui/generated/chart/sector_tethys_junction.webp",
+  "sha256": "d9f4e438b8e15465c143c9c7a7672da2e47ba97d06ebb4b4414f9b78531e94a0",
+  "bytes": 17322,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-coverage/sector-tokens-1.jpg",
+    "src/ui/orrery/chartInstruments.js",
+    "src/ui/galaxyMap.js"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current cutout alongside the chart token family. Its silhouette and palette read at map scale against the dark ground.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "current contact sheet",
+  "width": 256,
+  "height": 256
+}

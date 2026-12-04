@@ -1,0 +1,278 @@
+{
+  "schema": "spaceface.rockTextureDeliveryReview.v1",
+  "date": "2026-12-03",
+  "change": "Share repeat KTX2 payloads verbatim across authored rocks and their size variants.",
+  "verification": "The normal compiler rebuilt all 28 packages. The matched comparison verified exact mesh buffers, scene structure, image payloads, samplers, material assignments, anchors, collisions and runtime data. Direct model review includes the metallic ore and reef metal material cues across all six sizes.",
+  "evidence": [
+    ".devshots/graphics-review-dec04/rock-shared-images/comparison.json",
+    ".devshots/graphics-review-dec04/rock-shared-images/native-report.json",
+    ".devshots/graphics-review-dec04/rock-shared-images/stock-flight.png",
+    ".devshots/graphics-review-dec04/rock-shared-images/candidate-flight.png"
+  ],
+  "appearance": "The opened ore and reef size triplets read differently. Metallic ore keeps the dark slate facets and small cool-white lodes. Reef metal stays orange-brown with a turquoise seam. The smallest metallic ore accent stays subtle. Both stock flight frames kept the same mixed metallic ore and silicate field.",
+  "native": {
+    "arena": "asteroid_mill",
+    "seed": 73316,
+    "wave": 1,
+    "method": "Stock title and Swarm picker in two independent cold browser contexts. Ordinary flight camera.",
+    "stock": {
+      "scopedResponseBytes": 19277685,
+      "responses": 68,
+      "sharedRequests": 15,
+      "distinctSharedFiles": 15,
+      "newlySharedFiles": 0,
+      "visibleRockFamilies": {
+        "metallic_ore": 4,
+        "silicate": 3
+      }
+    },
+    "candidate": {
+      "scopedResponseBytes": 11832570,
+      "responses": 77,
+      "sharedRequests": 24,
+      "distinctSharedFiles": 24,
+      "newlySharedFiles": 9,
+      "visibleRockFamilies": {
+        "metallic_ore": 4,
+        "silicate": 3
+      }
+    },
+    "scopedResponseBytesSaved": 7445115,
+    "matchedPackageResponses": 53,
+    "warmedPackageCount": 20
+  },
+  "performance": {
+    "renderGlbBytesSaved": 7024208,
+    "newFiles": 10,
+    "newFileBytes": 670716,
+    "netPayloadBytesSaved": 6353492,
+    "embeddedCopiesMoved": 63
+  },
+  "packages": {
+    "helios-rock-a": {
+      "previousPackageSha256": "8010ae2c9f4c7ce8607ffe9709759e9091ad5b8d8e717e05bd2f0e0bdc32e071",
+      "currentPackageSha256": "30185ba7fa49b74efcdc35116efe7d9486a77eeea1671be9196387733ccd9757",
+      "renderBytesBefore": 767984,
+      "renderBytesAfter": 427188,
+      "renderGlbBytesSaved": 340796,
+      "sharedImageCountAdded": 3
+    },
+    "helios-rock-b": {
+      "previousPackageSha256": "df84e3a69b5751dc555d83bab738caadababd752004a66a06c0ad6caa15a3d08",
+      "currentPackageSha256": "c4982cf2eeaa1a93b145adf1ce6bf202bc7c0d3b5bb33624de5550e03c181330",
+      "renderBytesBefore": 744828,
+      "renderBytesAfter": 404028,
+      "renderGlbBytesSaved": 340800,
+      "sharedImageCountAdded": 3
+    },
+    "helios-rock-c": {
+      "previousPackageSha256": "a6acd9784fef408537cdd33b52bbda8b16dafa991e120573b8597af5c28f2c7b",
+      "currentPackageSha256": "9ac059f45cfe52d5879d1bbe76a3c77c36b765bcb37fa582dd20f4919f1f734b",
+      "renderBytesBefore": 655028,
+      "renderBytesAfter": 314224,
+      "renderGlbBytesSaved": 340804,
+      "sharedImageCountAdded": 3
+    },
+    "seamed-asteroid": {
+      "previousPackageSha256": "967e71b3cdae231c96b62b269f515538716c137020a139fd7421ed5a4a5360c0",
+      "currentPackageSha256": "67a55f893eea2ff4c84bd9765606d44bc9a9d1b916c0975218008774faf86901",
+      "renderBytesBefore": 766540,
+      "renderBytesAfter": 425744,
+      "renderGlbBytesSaved": 340796,
+      "sharedImageCountAdded": 3
+    },
+    "rock-cooked-rock-boulder": {
+      "previousPackageSha256": "a62912232a8a8f1a6c9d1a334fa6ecd809cc6e70295dd2a74bf24a7253b2dad7",
+      "currentPackageSha256": "455f0921966ba3467a362a27f2aa5e91ab98ba9326d12859177a4123d18fd4a0",
+      "renderBytesBefore": 590968,
+      "renderBytesAfter": 279516,
+      "renderGlbBytesSaved": 311452,
+      "sharedImageCountAdded": 2
+    },
+    "rock-cooked-rock-monolith": {
+      "previousPackageSha256": "ea2c497df4e9c66e8c991c339f3c0e4369858da562e2b43d37b1f80df3dd7bf2",
+      "currentPackageSha256": "c36929c7a874e02b89f39f722c7a5e3cdbc47b0848c951be36868bca8cd8e115",
+      "renderBytesBefore": 677984,
+      "renderBytesAfter": 366536,
+      "renderGlbBytesSaved": 311448,
+      "sharedImageCountAdded": 2
+    },
+    "rock-cooked-rock-pebble": {
+      "previousPackageSha256": "36994dc08632715b383bfd0e3edf568cdbc34f5dcf52ee3b3e7f3736ec6a4d83",
+      "currentPackageSha256": "202377c70f64d0918ada3b35e5fe79b5fc21db8c9d3da340e48c5495657019e5",
+      "renderBytesBefore": 439020,
+      "renderBytesAfter": 127560,
+      "renderGlbBytesSaved": 311460,
+      "sharedImageCountAdded": 2
+    },
+    "rock-crystal-boulder": {
+      "previousPackageSha256": "3c9a60c14aea994ff2701febb5bb3a2884cec065b0aff2a74bd8ff459d3c6091",
+      "currentPackageSha256": "d13f01840e6a1c980dfe89c5c1a32a6a85270d01e0e299ffdacebfc00f73d6b1",
+      "renderBytesBefore": 423200,
+      "renderBytesAfter": 286988,
+      "renderGlbBytesSaved": 136212,
+      "sharedImageCountAdded": 3
+    },
+    "rock-crystal-monolith": {
+      "previousPackageSha256": "47996628bcd3bd5f29dc27b0410812505a2f82167f00a10d80619796539a9012",
+      "currentPackageSha256": "46bd727e1a1eeed14fc07b19b2afb3e2a4909b38bb05e1a2b42342c10fb9a523",
+      "renderBytesBefore": 510368,
+      "renderBytesAfter": 374172,
+      "renderGlbBytesSaved": 136196,
+      "sharedImageCountAdded": 3
+    },
+    "rock-crystal-pebble": {
+      "previousPackageSha256": "a4cae5352fe6657b2bd815b2d09314935c1bbe402b3df264912f3894931edecc",
+      "currentPackageSha256": "17df519cd7eec5750adf889aa27afbe6b949d7c0da5206d93ff62f7c9713b4f8",
+      "renderBytesBefore": 266624,
+      "renderBytesAfter": 130396,
+      "renderGlbBytesSaved": 136228,
+      "sharedImageCountAdded": 3
+    },
+    "rock-ice-boulder": {
+      "previousPackageSha256": "d8b4a2b0aa1b67872dbd8c845582d0b5cf1c22ed0fc37c620bfbee07478a0019",
+      "currentPackageSha256": "1c2b6f6a6fd4e94b54e75c7dbcdc92d1131b5eaaf64f58a397287e946c238847",
+      "renderBytesBefore": 420028,
+      "renderBytesAfter": 310756,
+      "renderGlbBytesSaved": 109272,
+      "sharedImageCountAdded": 2
+    },
+    "rock-ice-monolith": {
+      "previousPackageSha256": "59878c36670bd3a9ddb9d0b8220d48f4bfacb15642db2a376de1ca1202d4217c",
+      "currentPackageSha256": "f7a86c279353382edd93c2012b3bbd38fe8d217797b62c17a5c27887af6b627b",
+      "renderBytesBefore": 501376,
+      "renderBytesAfter": 392108,
+      "renderGlbBytesSaved": 109268,
+      "sharedImageCountAdded": 2
+    },
+    "rock-ice-pebble": {
+      "previousPackageSha256": "ec15f0f208045aa50a1de3c5035f21aa3f230940989182019e2acea1b80e0578",
+      "currentPackageSha256": "f976aabab333db9fcd4be5bd9ff399f18177ac9bb651ecda9e1fa746c59ff21b",
+      "renderBytesBefore": 263400,
+      "renderBytesAfter": 154104,
+      "renderGlbBytesSaved": 109296,
+      "sharedImageCountAdded": 2
+    },
+    "rock-junk-boulder": {
+      "previousPackageSha256": "73bb8f405352230be54ad0abb9515a94b2e168f086a5121c7c176c5e0d3780de",
+      "currentPackageSha256": "8d572f363eacac51339fe30ce4e7c22ddb34e6c4ed2e03b8a5cd4600ff8850df",
+      "renderBytesBefore": 642556,
+      "renderBytesAfter": 331108,
+      "renderGlbBytesSaved": 311448,
+      "sharedImageCountAdded": 2
+    },
+    "rock-junk-monolith": {
+      "previousPackageSha256": "180d680152a5ae6bf860a549b9106c0c28f691de738aa106212abf39f1255061",
+      "currentPackageSha256": "d0242b1eba11e96aefcc7d7c8b1afd96f691841ec549e45987df186c57999fc3",
+      "renderBytesBefore": 713580,
+      "renderBytesAfter": 402132,
+      "renderGlbBytesSaved": 311448,
+      "sharedImageCountAdded": 2
+    },
+    "rock-junk-pebble": {
+      "previousPackageSha256": "445ea83f8936a0131d9cc72575146dd82e1b9b7d8d59f480b2a7b259db37fc45",
+      "currentPackageSha256": "b58d753278ea2d146524979cf71fc3a6f21ecdbef7cf912a2240158f864b588b",
+      "renderBytesBefore": 274144,
+      "renderBytesAfter": 189884,
+      "renderGlbBytesSaved": 84260,
+      "sharedImageCountAdded": 2
+    },
+    "rock-metallic-ore-boulder": {
+      "previousPackageSha256": "d8fee911729bc0e0a0e81d8c3be8a43dff3fc51b0ae6b122bf6a57fd6ff64446",
+      "currentPackageSha256": "a38376cd40a7d857ad14ac8b2b70ea4d26ef7b40d0b68efc148d286d32720112",
+      "renderBytesBefore": 638980,
+      "renderBytesAfter": 327532,
+      "renderGlbBytesSaved": 311448,
+      "sharedImageCountAdded": 2
+    },
+    "rock-metallic-ore-monolith": {
+      "previousPackageSha256": "0a6cbf3e77cc7225f8361a01455992d2a2a04904ad300f9dab9ace000da13f6b",
+      "currentPackageSha256": "1a60e4919131f97ae3315ed51ad1e3c78dbdf63c6378e25854f571c1bd83ff65",
+      "renderBytesBefore": 717996,
+      "renderBytesAfter": 406552,
+      "renderGlbBytesSaved": 311444,
+      "sharedImageCountAdded": 2
+    },
+    "rock-metallic-ore-pebble": {
+      "previousPackageSha256": "25bcfb8b6ef708caa822e705dc625d25461507afbdba73a83f8c9d7028e5f86c",
+      "currentPackageSha256": "fd312cb5389f48af635997138c718077a2cbce093ddd721c30f3bc6773c33395",
+      "renderBytesBefore": 255260,
+      "renderBytesAfter": 171008,
+      "renderGlbBytesSaved": 84252,
+      "sharedImageCountAdded": 2
+    },
+    "rock-reef-metal-boulder": {
+      "previousPackageSha256": "ebccd741fee7de52cc6a7d7254148adcddea086ff91caddab2bc1716750896c8",
+      "currentPackageSha256": "34437c0ae495011c145f0a9bf51a1139c4da763feccd615f7fbdeb77c17b0282",
+      "renderBytesBefore": 636392,
+      "renderBytesAfter": 324944,
+      "renderGlbBytesSaved": 311448,
+      "sharedImageCountAdded": 2
+    },
+    "rock-reef-metal-monolith": {
+      "previousPackageSha256": "f2dce09da167ea2ae88bbf6c1c8dcfeae35f46eb98177b52ce29746bd2180a1f",
+      "currentPackageSha256": "ad544b4e61ed8ddce058b1f99f487e150c32c81dd3b0844c673b4891ebcbf01f",
+      "renderBytesBefore": 718568,
+      "renderBytesAfter": 407128,
+      "renderGlbBytesSaved": 311440,
+      "sharedImageCountAdded": 2
+    },
+    "rock-reef-metal-pebble": {
+      "previousPackageSha256": "892cd8dc407b91d26bf7bb36a9029c10bb0a02af914c31d9c2d598e81ad80ce8",
+      "currentPackageSha256": "fd5fba14c8e2b7ce5599269a6121c563735c56289ebcc7bd0a2fdf68b1b069ed",
+      "renderBytesBefore": 256448,
+      "renderBytesAfter": 172200,
+      "renderGlbBytesSaved": 84248,
+      "sharedImageCountAdded": 2
+    },
+    "rock-silicate-boulder": {
+      "previousPackageSha256": "4084f68067224da370403fcd88f432fa431321c0c47c289cf466e4789dd4213f",
+      "currentPackageSha256": "b24689b91e19fd70b9a9ecbf3693b34f52fd8f9b8c7019768b0698dbc4c65a77",
+      "renderBytesBefore": 593136,
+      "renderBytesAfter": 281688,
+      "renderGlbBytesSaved": 311448,
+      "sharedImageCountAdded": 2
+    },
+    "rock-silicate-monolith": {
+      "previousPackageSha256": "3485b6d95bc24af0e61d5ea330f90de7665d29c204423cc5fa81753a12e325f9",
+      "currentPackageSha256": "3d2e0019accbf06acdb73871d52db708872a7b0e562294f9130acf6fad165ac8",
+      "renderBytesBefore": 665108,
+      "renderBytesAfter": 353668,
+      "renderGlbBytesSaved": 311440,
+      "sharedImageCountAdded": 2
+    },
+    "rock-silicate-pebble": {
+      "previousPackageSha256": "3c0da983a49cf9d652cc5d4d3a9851da2eed4fbe447aee44479de24876f366bb",
+      "currentPackageSha256": "fcc05ec1dea7b5f0bcf6e27150a2c4d809aa40ef5cd802ee345b3531902a346a",
+      "renderBytesBefore": 447612,
+      "renderBytesAfter": 136156,
+      "renderGlbBytesSaved": 311456,
+      "sharedImageCountAdded": 2
+    },
+    "rock-slag-boulder": {
+      "previousPackageSha256": "bf56ec0f106aca1cda685d1c121764fef775717d3bdda807b270cbb341bd6103",
+      "currentPackageSha256": "ea528c5da8f91b72ec1f68c2959ac1bf7c7adc16695bd039b4433df199502fa8",
+      "renderBytesBefore": 624084,
+      "renderBytesAfter": 312624,
+      "renderGlbBytesSaved": 311460,
+      "sharedImageCountAdded": 2
+    },
+    "rock-slag-monolith": {
+      "previousPackageSha256": "0170cb5ca4e4c12396ba1fff42969c1779a1f476362b4169a8cca5028b367069",
+      "currentPackageSha256": "dcce5547c6a0eaa75c8d0d26476512d79a6572f692e78657766aa6b497412c10",
+      "renderBytesBefore": 707488,
+      "renderBytesAfter": 396036,
+      "renderGlbBytesSaved": 311452,
+      "sharedImageCountAdded": 2
+    },
+    "rock-slag-pebble": {
+      "previousPackageSha256": "c6b9276e863472d85c6ec932271342274d0e06bfbbf623ec56579bf96a62f8c1",
+      "currentPackageSha256": "1d029fba7e8e765d953e54a515458f9e77f12d2212e12feff65965367b08baaf",
+      "renderBytesBefore": 472012,
+      "renderBytesAfter": 160524,
+      "renderGlbBytesSaved": 311488,
+      "sharedImageCountAdded": 2
+    }
+  },
+  "remaining": "Mixed-field render, transfer and request sharing verified. Sustained frame time was unmeasured."
+}

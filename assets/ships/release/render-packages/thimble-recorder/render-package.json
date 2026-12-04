@@ -105,7 +105,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "a890ec1276f05382e46e2321b8d6e4b35b569f67210830a87d01dc33629a07c5",
+  "contentHash": "001947571b76dc42c1ec76e48067192b195e25d57a2de40b13ab7621a2f5f0ac",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -745,14 +745,52 @@
       "uri": "thimble_recorder.glb"
     },
     "sourceManifest": {
-      "bytes": 7130,
-      "sha256": "04edc8f8789ad4d6d7262c846e90e8b57bb76fdda710b8b90ffc5a45a94c2904",
+      "bytes": 8051,
+      "sha256": "15e0a49700702d57eb5f4862752b4f08d7b37eeb4a749f7299a83d46aff89a36",
       "uri": "assets/ships/render-packages/inputs/thimble-recorder.json"
     }
   },
   "render": {
-    "bytes": 341836,
-    "sha256": "50c4f59f93cca1dcf1a203172909b6ba3c49a8a18b65b74e83eb54cd8148a596",
+    "bytes": 48696,
+    "resources": [
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 72992,
+        "mimeType": "image/ktx2",
+        "sha256": "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+        "uri": "../_shared/images/884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5.ktx2"
+      },
+      {
+        "bytes": 58536,
+        "mimeType": "image/ktx2",
+        "sha256": "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+        "uri": "../_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2"
+      },
+      {
+        "bytes": 114191,
+        "mimeType": "image/ktx2",
+        "sha256": "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+        "uri": "../_shared/images/adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3.ktx2"
+      },
+      {
+        "bytes": 6409,
+        "mimeType": "image/ktx2",
+        "sha256": "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+        "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "cbaa9a89416127ab476418c0d5e29f48e66376589d46ffb2baed96fc19a1f7ec",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1030,7 +1068,7 @@
     "slot": "pod",
     "url": "assets/ships/release/parts/wholeships/thimble_recorder.glb"
   },
-  "runtimeHash": "708a496f30de08aba2a317174792eaa694034842754b97d6912e9ca70a6d6b56",
+  "runtimeHash": "e76ebb437b2c662d254ab041dd3d051b2dfbc2894a14d0aba9455eb448908be6",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

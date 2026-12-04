@@ -15,6 +15,8 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
+import { swarmJuice } from '../src/systems/swarmJuice.js';
+import { swarmRoundPreview } from '../src/data/swarmLadder.js';
 import {
   MAX_LINES_PER_WAVE,
   survivalAnnounce,
@@ -32,7 +34,7 @@ const ARENA = 'helios_core';
 const SEED = 7;
 const LINE_EVENTS = new Set(['voice:say', 'alert']);
 
-function boot() {
+function boot(arenaId = ARENA) {
   const state = createGameState(SEED);
   const raw = createBus();
   const emitted = [];
@@ -46,7 +48,7 @@ function boot() {
     },
   };
   const run = createRunState({ kind: 'survival', ruleset: SWARM_RULESET, seed: SEED });
-  run.arenaId = ARENA;
+  run.arenaId = arenaId;
   run.phase = 'active';
   state.run = run;
   survivalAnnounce.init({ state, bus, helpers: {} });
@@ -62,8 +64,8 @@ function boot() {
   };
 }
 
-function planFor(wave) {
-  const plan = planWave({ seed: SEED, arenaId: ARENA, wave, ruleset: SWARM_RULESET });
+function planFor(wave, arenaId = ARENA) {
+  const plan = planWave({ seed: SEED, arenaId, wave, ruleset: SWARM_RULESET });
   assert.ok(!plan.error, `wave ${wave} plans`);
   return plan;
 }
@@ -137,6 +139,34 @@ test('wave 2 names the wave-5 champion once — label, target wave and authored 
   assert.equal(say.payload.channel, 'objective');
   assert.ok(Number.isFinite(say.payload.ttl) && say.payload.ttl > 0);
   survivalAnnounce.destroy();
+});
+
+test('the local dreadnought is named consistently in the preview, radio and boss card', () => {
+  for (const [arenaId, localName] of [
+    ['lagrange_crucible', 'Tidal Engine'],
+    ['cryo_drift', 'Manifold Warden'],
+  ]) {
+    const h = boot(arenaId);
+    swarmJuice.init({ state: h.state, bus: h.bus, helpers: {} });
+    try {
+      openWave(h, 2, planFor(2, arenaId));
+      assert.match(h.previewTexts()[0], new RegExp(`${localName} waits at wave 5`));
+      const opening = openWave(h, 5, planFor(5, arenaId));
+      assert.equal(opening.swarm.bossEnemyId, 'dreadnought_boss');
+      assert.equal(opening.swarm.bossScoreId, 'capital_boss_hulk');
+      assert.equal(swarmRoundPreview({ arenaId, wave: 5, seed: SEED }).boss.label, localName);
+      assert.equal(swarmCourseFor(5, arenaId).name, localName);
+      assert.ok(h.texts().some(text => text.startsWith(`ROUND 5 — ${localName}.`)));
+      const later = openWave(h, 10, planFor(10, arenaId));
+      assert.equal(later.swarm.bossLabel, 'Corsair Wing');
+      assert.ok(later.schedule.some(row => row.champion && row.enemyId === 'corsair_raider'));
+      assert.deepEqual(h.emitted.filter(row => row.event === 'swarm:bossIntro').map(row => row.payload.name),
+        [localName, 'Corsair Wing']);
+    } finally {
+      swarmJuice.destroy();
+      survivalAnnounce.destroy();
+    }
+  }
 });
 
 // Retired with C01-01 (see test/RETIRED_SWARM_ENDLESS.md):

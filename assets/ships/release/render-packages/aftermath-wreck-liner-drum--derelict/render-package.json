@@ -145,7 +145,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "2f2a31ecd4aa2f1bb6a5466f4fb76dbf6989779358d647248ab41e3148fae9ae",
+  "contentHash": "46f7b6e93b9dc4259dfc8b2f1de23d4f3c88c6e3e9ccc2a84eae62181c1d330a",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -4328,14 +4328,52 @@
       "uri": "place_aftermath_wreck_liner_drum__derelict.glb"
     },
     "sourceManifest": {
-      "bytes": 46980,
-      "sha256": "14ecc55c49e5de7c07717bf83bf190b561fcfe57e22a1d3060b80ba42c9f4fa9",
+      "bytes": 47901,
+      "sha256": "b8771ac11a75a6c3574de4b45bb018b6b84c77f90725ac159b790b29cf5dcdd6",
       "uri": "assets/ships/render-packages/inputs/aftermath-wreck-liner-drum--derelict.json"
     }
   },
   "render": {
-    "bytes": 276240,
-    "sha256": "d95c5632b8c0ab7a8f94df9faf6d3cc221793be95077d4f0ad572e1a33baf001",
+    "bytes": 172720,
+    "resources": [
+      {
+        "bytes": 29332,
+        "mimeType": "image/ktx2",
+        "sha256": "1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d",
+        "uri": "../_shared/images/1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d.ktx2"
+      },
+      {
+        "bytes": 10835,
+        "mimeType": "image/ktx2",
+        "sha256": "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+        "uri": "../_shared/images/26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9.ktx2"
+      },
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 22990,
+        "mimeType": "image/ktx2",
+        "sha256": "56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a",
+        "uri": "../_shared/images/56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a.ktx2"
+      },
+      {
+        "bytes": 13407,
+        "mimeType": "image/ktx2",
+        "sha256": "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+        "uri": "../_shared/images/622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0.ktx2"
+      },
+      {
+        "bytes": 21717,
+        "mimeType": "image/ktx2",
+        "sha256": "6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444",
+        "uri": "../_shared/images/6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444.ktx2"
+      }
+    ],
+    "sha256": "3feba0da177a35a5f3a44438f2735a5bdf3b385f4e28ccf20d85367c490ac28d",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4779,7 +4817,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_wreck_liner_drum__derelict.glb"
   },
-  "runtimeHash": "23223dc68bd7fc37ef0b6f6028042d738bee93232f386d3c7e5428eb50011973",
+  "runtimeHash": "970fa9824bd68391cc9bb0bb369f3b9d7d68a54d0941e7723421c9c5974b20e4",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

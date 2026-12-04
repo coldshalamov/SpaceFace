@@ -1,6 +1,6 @@
 {
   "packageKey": "proteus-funnel",
-  "packageSha256": "26736039d664868a162239a5194867b3d77d4ffd9b53e5f4f3a00a1dadf38ca4",
+  "packageSha256": "4b737fdf5bce9573cf9c1d7feadbb088485175fe4c3f50dc5418760bbf167285",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Long housing has illuminated strips and a panelled top; inspect its dark side surfaces. Temporary sixfold brightness comparisons for the two dark hull materials did not visibly resolve the broad wall; the source design calls for a near-black cut interior. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (24 draws) through the packaged-file look harness, package sha256 26736039d664.",
   "changes": "None.",
@@ -24,5 +24,22 @@
   ],
   "remaining": "Inspect in the Adventure sector and develop a legible treatment that preserves the dark cut interior.",
   "previousVerifiedSha256": "4a4d6b6403cde652299f13a4845051dd3b84d47620fa195766dba48dd7824778",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "26736039d664868a162239a5194867b3d77d4ffd9b53e5f4f3a00a1dadf38ca4",
+    "renderBytesBefore": 702344,
+    "renderBytesAfter": 583488,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "borrowedVoiceTextureDelivery": {
+    "previousPackageSha256": "f1c352105654f22fe2444689030faca3f08d4f15a5cf81d3e0675c0cb7d0585a",
+    "currentPackageSha256": "4b737fdf5bce9573cf9c1d7feadbb088485175fe4c3f50dc5418760bbf167285",
+    "renderBytesBefore": 583488,
+    "renderBytesAfter": 242624,
+    "renderGlbBytesSaved": 340864,
+    "sharedImageCountAdded": 3,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/borrowed-voice-texture-delivery.json"
+  }
 }

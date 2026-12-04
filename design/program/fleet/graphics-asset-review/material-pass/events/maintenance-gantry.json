@@ -1,6 +1,6 @@
 {
   "packageKey": "maintenance-gantry",
-  "packageSha256": "bd9f9f4809b7124d5c18621d797b51e73110f5a7db663dbb59f02bd62ffa9d2e",
+  "packageSha256": "4f1a2a536f49eb8118707479138ea2d0e98d138833cf0d5f74ee04186ed9000e",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Gantry has lit rails and structural detail; inspect dark or thin supports at gameplay scale. The Foundry set selects the authored LOD1 when available. A development runtime inspection found mapped, UV-bearing cargo and merged static props on this integrated-GPU path; the normal Round 1 capture shows their gameplay-scale surroundings. The runtime material inspection does not identify each merged source individually.",
   "changes": "None.",
@@ -10,8 +10,19 @@
     ".devshots/inspect-foundry-uv.mjs",
     ".devshots/foundry-prop-map-runtime/report.json",
     ".devshots/foundry-prop-map-runtime/frame.png",
-    ".devshots/foundry-macro-integrated-route/frames/01-17-results.png"
+    ".devshots/foundry-macro-integrated-route/frames/01-17-results.png",
+    ".devshots/graphics-review-dec03/rig-workshop-route/authored-report.json",
+    ".devshots/graphics-review-dec03/rig-workshop-route/whole-yard.png"
   ],
-  "remaining": "Check the individual asset at other player-route angles and distances; determine whether apparent smoothness warrants a targeted change and measure practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "Open a second normal framing that keeps both ends of the gantry inside the picture.",
+  "performance": "No shipping changes in this inspection.",
+  "ordinaryRigWorkshop": "The native Ratchet bench fetched and mounted the exact current gantry. Its warm service rails are recognizable from the approach.",
+  "textureDelivery": {
+    "previousPackageSha256": "bd9f9f4809b7124d5c18621d797b51e73110f5a7db663dbb59f02bd62ffa9d2e",
+    "renderBytesBefore": 381796,
+    "renderBytesAfter": 262916,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

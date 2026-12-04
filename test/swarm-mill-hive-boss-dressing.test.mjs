@@ -209,13 +209,19 @@ test('the Hive first champion materializes wearing queen_warden through the real
   assert.deepEqual(boss.data.bossDressing, { kind: 'queen_warden', law: HIVE_ARENA_ID });
 });
 
-test('the four original law arenas still stamp their authored dressings live', () => {
-  // One full run per arena would be slow; the lookup and one live materialization prove the
-  // shared path is undisturbed — the other three are pinned by the table test above.
-  const h = boot(FIRST_CHAMPION_WAVE, LAGRANGE_ARENA_ID);
-  startWave(h, FIRST_CHAMPION_WAVE, LAGRANGE_ARENA_ID);
-  const boss = firstChampionBoss(h);
-  assert.deepEqual(boss.data.bossDressing, { kind: 'tidal_engine', law: LAGRANGE_ARENA_ID });
+test('the Rift and Cryo champions carry their planned names on the dressed hull', () => {
+  for (const [arenaId, kind, name] of [
+    [LAGRANGE_ARENA_ID, 'tidal_engine', 'Tidal Engine'],
+    [CRYO_ARENA_ID, 'manifold_warden', 'Manifold Warden'],
+  ]) {
+    const h = boot(FIRST_CHAMPION_WAVE, arenaId);
+    const plan = startWave(h, FIRST_CHAMPION_WAVE, arenaId);
+    const boss = firstChampionBoss(h);
+    assert.deepEqual(boss.data.bossDressing, { kind, law: arenaId });
+    assert.equal(plan.swarm.bossLabel, name);
+    assert.equal(boss.data.arenaBossName, name);
+    assert.equal(boss.data.scanLabel, name);
+  }
 });
 
 test('chaff inside a law arena never wears the boss dressing', () => {

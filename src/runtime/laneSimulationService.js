@@ -302,7 +302,7 @@ const VITAL_FIELDS = [
 const VITAL_ROT_INDEX = VITAL_FIELDS.indexOf('rot');
 const SWARM_SHADOW_INDEX = VITAL_FIELDS.length + 7;
 const RIDER_SHADOW_INDEX = SWARM_SHADOW_INDEX + 1;
-const AUTHORED_MOTION_FRAME_FIELDS = Object.freeze(['palletJackMotionFrame', 'kilnbackMotionFrame']);
+const AUTHORED_MOTION_FRAME_FIELDS = Object.freeze(['palletJackMotionFrame', 'kilnbackMotionFrame', 'ilexArkMotionFrame']);
 const SURVEYOR_SCAN_DEPLOY_AT = (machineKindById('surveyor_prism')?.scanPeriodS || 14) * 0.55;
 
 // These are presentation selectors, not simulation state. Send only changes;
@@ -2155,7 +2155,14 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
         return origPresentation(type, payload);
       };
       bus.emit = (type, payload) => {
-        if (capturable(type)) recordBridgeEvent(type, payload);
+        if (!capturable(type)) return origEmit(type, payload);
+        if (type === 'save:restoreCommitted') {
+          // Capture the held Continue picture after native presentation owners settle their restore state.
+          const result = origEmit(type, payload);
+          recordBridgeEvent(type, payload);
+          return result;
+        }
+        recordBridgeEvent(type, payload);
         return origEmit(type, payload);
       };
       // Same bypass class as the main→worker forwarder: bus.queue() defers to

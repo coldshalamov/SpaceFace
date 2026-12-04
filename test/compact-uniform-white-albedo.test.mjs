@@ -2,21 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
 import { runInThisContext } from 'node:vm';
-import { Document, NodeIO } from '@gltf-transform/core';
-import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { MeshoptDecoder } from 'meshoptimizer';
+import { Document } from '@gltf-transform/core';
 import { compactUniformWhiteAlbedoTextures } from '../scripts/lib/compactUniformWhiteAlbedo.mjs';
 
-let legacyBytes;
-test.before(async () => {
-  await MeshoptDecoder.ready;
-  const path = new URL('../assets/ships/release/parts/engines/engine_plasma_ring.glb', import.meta.url);
-  const doc = await new NodeIO().registerExtensions(ALL_EXTENSIONS)
-    .registerDependencies({ 'meshopt.decoder': MeshoptDecoder }).read(fileURLToPath(path));
-  legacyBytes = doc.getRoot().listTextures().find((t) => t.getName() === 'spaceface_neutral_baseColor_1024').getImage();
-});
+// Legacy engine accent payload. Current engine art no longer carries this image.
+const legacyBytes = new Uint8Array(await readFile(new URL('./fixtures/compact-white-legacy.ktx2', import.meta.url)));
 
 function fixture({ mixed = false, modified = false, used = true } = {}) {
   const doc = new Document(), image = legacyBytes.slice();

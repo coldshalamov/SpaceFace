@@ -1,0 +1,15 @@
+{
+  "path": "assets/ui/generated/codex/entries/character-kurtz.webp",
+  "sha256": "2047f3d803f68abe876c5a12a50b1df0eb5ddde84711dc7e78374e4a6bf5ed72",
+  "bytes": 99990,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-coverage/codex-kurtz.png",
+    "src/ui/screens/codex.js"
+  ],
+  "status": "reviewed",
+  "reviewed": "Opened the Codex plate and checked the anonymity requirement. A small figure faces away across a dark bay, with a broken ring visible beyond the window. The station contact uses the generic glyph.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "anonymous figure viewed from behind",
+  "width": 640,
+  "height": 640
+}

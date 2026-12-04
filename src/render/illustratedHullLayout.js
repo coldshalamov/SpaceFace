@@ -8,6 +8,7 @@ const identity = new Matrix4();
 
 export function hullLayoutForAsset(assetId = '') {
   const id = String(assetId).toLowerCase();
+  if (id === 'place_habitat_pod_derelict') return { kind: 9, strength: 0.65, accent: '#cbaa79' };
   if (/aftermath|dead_hulk|debris_chunk/.test(id)) return { kind: 8, strength: 0.96, accent: '#b69b72' };
   if (/weapon_/.test(id)) return { kind: 5, strength: 0.85, accent: '#efba68' };
   if (/gate_jump/.test(id)) return { kind: 7, strength: 0.9, accent: '#ddb878' };
@@ -146,6 +147,10 @@ export const HULL_LAYOUT_GLSL = /* glsl */`
     float sfServiceBlock = (1.0 - smoothstep(-0.13, -0.08, sfLong)) * smoothstep(-0.18, -0.12, sfP.z);
     sfUndercoat = 0.72 + sfPanel * 0.16 - sfServiceBlock * 0.36;
     sfMark = sfAccess * sfDeck * 0.65 + sfNoseBand * sfShoulder;
+  } else if (sfLayoutKind > 8.5) {
+    // Pressure shells retain the broad panel seams over their authored finish.
+    sfUndercoat = 0.86 + sfPanel * 0.12;
+    sfMark = 0.0;
   } else if (sfLayoutKind > 7.5) {
     // Wrecks: carbonized fracture ends and irregular surviving paint islands. Clean generic
     // service stripes would make salvage look like freshly manufactured traffic.

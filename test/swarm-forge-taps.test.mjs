@@ -18,7 +18,7 @@ import { bombs as bombsProto } from '../src/systems/bombs.js';
 import { BOMB_DEFS } from '../src/data/bombs.js';
 import { powerPreviewPlan } from '../src/data/powerPreview.js';
 import { mines as minesProto } from '../src/systems/mines.js';
-import { playerPickupMagnetRange } from '../src/systems/mining.js';
+import { MAGNET_RANGE, playerPickupMagnetRange } from '../src/systems/mining.js';
 import { resolvePropulsionProfile } from '../src/core/flight/propulsionCatalog.js';
 import { SHIPS } from '../src/data/ships.js';
 import { WEAPONS } from '../src/data/weapons.js';
@@ -418,7 +418,7 @@ const MOD_EXPECTATIONS = {
   },
   magnet_hull(h) {
     assert.equal(swarmMagnetPickupBonus(h.state), 260, 'the scrap reach grant');
-    assert.ok(Math.abs(playerPickupMagnetRange(h.state, h.pilot) - (800 + 260)) < 1e-9,
+    assert.ok(Math.abs(playerPickupMagnetRange(h.state, h.pilot) - (MAGNET_RANGE + 260)) < 1e-9,
       'pickups within 260 extra WU drift to you');
     assert.equal(swarmMineMagnetRange(h.state), 260, 'enemy mines within 260 WU drift too');
   },

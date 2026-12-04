@@ -1,0 +1,287 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4741fc6a1bd5da1857857646f06bf6ffa0f459ac2f137251a73de2880a115c0e",
+      "e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_container_rack_abandoned",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.container-rack-abandoned",
+    "dynamicNameIncludes": [],
+    "key": "container-rack-abandoned",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/container-rack-abandoned/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/container-rack-abandoned",
+    "releaseAssetId": "place_container_rack_abandoned",
+    "releaseBytes": 400824,
+    "releaseSha256": "c602c75e21a73e5c74deb2136b788e891ffdef7f1b8757bae610932585725ae0",
+    "rootNode": "container_rack_abandoned",
+    "runtimeAssetId": "place_container_rack_abandoned",
+    "sharedKtx2Hashes": [
+      "4741fc6a1bd5da1857857646f06bf6ffa0f459ac2f137251a73de2880a115c0e",
+      "e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce"
+    ],
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_container_rack_abandoned.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 0,
+    "id": "place_container_rack_abandoned",
+    "kind": "part:places",
+    "ktx2Textures": 2,
+    "meshoptBufferViews": 23,
+    "release": "assets/ships/release/parts/places/place_container_rack_abandoned.glb",
+    "releaseBytes": 400824,
+    "releaseSha256": "c602c75e21a73e5c74deb2136b788e891ffdef7f1b8757bae610932585725ae0",
+    "source": "assets/incubator/everyday_space_kit/source/container_rack_abandoned.glb",
+    "sourceBytes": 1402848,
+    "sourceSha256": "46cedd3c38dd0e963de5f2429232ec117b45a6a8b128144f48c1a6867974b295",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 2
+  },
+  "runtime": {
+    "assetId": "place_container_rack_abandoned",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_container_rack_abandoned.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.container-rack-abandoned",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.container-rack-abandoned.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.container-rack-abandoned.mesh.leg-ap-hi",
+          "sf.render.container-rack-abandoned.mesh.leg-ap-lo",
+          "sf.render.container-rack-abandoned.mesh.leg-as",
+          "sf.render.container-rack-abandoned.mesh.leg-fp",
+          "sf.render.container-rack-abandoned.mesh.leg-fs",
+          "sf.render.container-rack-abandoned.mesh.plate",
+          "sf.render.container-rack-abandoned.mesh.rail-fallen",
+          "sf.render.container-rack-abandoned.mesh.rail-p-3",
+          "sf.render.container-rack-abandoned.mesh.rail-p0",
+          "sf.render.container-rack-abandoned.mesh.rail-s-3",
+          "sf.render.container-rack-abandoned.mesh.rail-s-crown",
+          "sf.render.container-rack-abandoned.mesh.rail-s-top",
+          "sf.render.container-rack-abandoned.mesh.rail-s0",
+          "sf.render.container-rack-abandoned.mesh.scorch"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.container-rack-abandoned.mesh.leg-ap-hi",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "leg_ap_hi",
+        "parentId": "sf.render.container-rack-abandoned.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.container-rack-abandoned.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.container-rack-abandoned.mesh.leg-ap-lo",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "leg_ap_lo",
+        "parentId": "sf.render.container-rack-abandoned.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.container-rack-abandoned.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.container-rack-abandoned.mesh.leg-as",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "leg_as",
+        "parentId": "sf.render.container-rack-abandoned.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.container-rack-abandoned.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.container-rack-abandoned.mesh.leg-fp",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "leg_fp",
+        "parentId": "sf.render.container-rack-abandoned.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.container-rack-abandoned.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.container-rack-abandoned.mesh.leg-fs",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "leg_fs",
+        "parentId": "sf.render.container-rack-abandoned.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.container-rack-abandoned.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.container-rack-abandoned.mesh.plate",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "plate",
+        "parentId": "sf.render.container-rack-abandoned.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.container-rack-abandoned.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.container-rack-abandoned.mesh.rail-fallen",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "rail_fallen",
+        "parentId": "sf.render.container-rack-abandoned.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.container-rack-abandoned.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.container-rack-abandoned.mesh.rail-p-3",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "rail_p-3",
+        "parentId": "sf.render.container-rack-abandoned.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.container-rack-abandoned.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.container-rack-abandoned.mesh.rail-p0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "rail_p0",
+        "parentId": "sf.render.container-rack-abandoned.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.container-rack-abandoned.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.container-rack-abandoned.mesh.rail-s-3",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "rail_s-3",
+        "parentId": "sf.render.container-rack-abandoned.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.container-rack-abandoned.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.container-rack-abandoned.mesh.rail-s-crown",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "rail_s_crown",
+        "parentId": "sf.render.container-rack-abandoned.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.container-rack-abandoned.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.container-rack-abandoned.mesh.rail-s-top",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "rail_s_top",
+        "parentId": "sf.render.container-rack-abandoned.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.container-rack-abandoned.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.container-rack-abandoned.mesh.rail-s0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "rail_s0",
+        "parentId": "sf.render.container-rack-abandoned.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.container-rack-abandoned.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.container-rack-abandoned.mesh.scorch",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "scorch",
+        "parentId": "sf.render.container-rack-abandoned.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.container-rack-abandoned.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.container-rack-abandoned.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "container_rack_abandoned",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.container-rack-abandoned.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 400824,
+    "sha256": "c602c75e21a73e5c74deb2136b788e891ffdef7f1b8757bae610932585725ae0",
+    "uri": "assets/ships/release/parts/places/place_container_rack_abandoned.glb"
+  }
+}

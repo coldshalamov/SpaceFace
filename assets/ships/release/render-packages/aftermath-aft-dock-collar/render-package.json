@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "f4e3694009a586720b6c3b40604845b0c7ea654b8d6de17f1bb1fdf541654fb1",
+  "contentHash": "d7b2bfc2dd4b7756f1ec422d077070a3e28d5e02c5587df3c35e5fdc0ca128f7",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -1182,14 +1182,52 @@
       "uri": "place_aftermath_aft_dock_collar.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 12206,
+      "sha256": "262565d33fb9a713ff14592763674ee2d2087eb73ae13637b49f446ff75d9090",
+      "uri": "assets/ships/render-packages/inputs/aftermath-aft-dock-collar.json"
     }
   },
   "render": {
-    "bytes": 142456,
-    "sha256": "f2ccd51cc7456f2c1a67f6bbebf088007fe0b2757a75c712655299a69e49160e",
+    "bytes": 38924,
+    "resources": [
+      {
+        "bytes": 29332,
+        "mimeType": "image/ktx2",
+        "sha256": "1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d",
+        "uri": "../_shared/images/1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d.ktx2"
+      },
+      {
+        "bytes": 10835,
+        "mimeType": "image/ktx2",
+        "sha256": "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+        "uri": "../_shared/images/26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9.ktx2"
+      },
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 22990,
+        "mimeType": "image/ktx2",
+        "sha256": "56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a",
+        "uri": "../_shared/images/56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a.ktx2"
+      },
+      {
+        "bytes": 13407,
+        "mimeType": "image/ktx2",
+        "sha256": "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+        "uri": "../_shared/images/622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0.ktx2"
+      },
+      {
+        "bytes": 21717,
+        "mimeType": "image/ktx2",
+        "sha256": "6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444",
+        "uri": "../_shared/images/6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444.ktx2"
+      }
+    ],
+    "sha256": "22429d11d3c1026be65f8ebeb47dd54bb2e3f068daea3b60e75a88de7e0f3813",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1495,7 +1533,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_aft_dock_collar.glb"
   },
-  "runtimeHash": "b23e11c89adadd22f0d4391fccfeaa507c9490e93f688ae75508a56bf33f3d89",
+  "runtimeHash": "4d4c1bd57b64f494da4063c1cc7fe85de4d9852a461149dcdd0aafd52a7fbab0",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -1,13 +1,16 @@
 {
   "path": "assets/ui/arsenal/mod_gravity_tag.svg",
-  "sha256": "19c2c88f6b754358d3fc76d12d1ec343421512ecee86d51a2dbf60bf4a08f87b",
-  "status": "needs follow-up",
-  "reviewed": "Inspected in the 142-icon arsenal family contact sheets at 48px. The family has consistent line weight and recognisable silhouettes; variants share visual motifs. The sheet is a source-art view, not a runtime interface or legibility check.",
-  "changes": "None.",
+  "sha256": "6aabbd9a6398d929bd97648ce4508b5e8b9e9ee46ee9d0c862d32cb71ece5470",
+  "status": "reviewed",
+  "reviewed": "The component mark keeps its silhouette at the compact size. Small add-ons define installed tiers where applicable. Opened the exact current SVG at 24 and 38 pixels. It matches the runtime inline glyph bytes.",
+  "changes": "Reviewed the current instrument redraw and the flame-cone addition.",
   "evidence": [
-    ".devshots/arsenal-inventory/page-1.png",
-    "src/ui/orrery/arsenalGlyphs.js"
+    ".devshots/graphics-review-dec02/arsenal-current/marks-2.png",
+    "src/ui/orrery/arsenalGlyphs.js",
+    "src/ui/orrery/arsenalMarks.js",
+    "test/arsenal-identity.test.mjs",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/arsenal-art.json"
   ],
-  "remaining": "Trace whether this individual SVG is served or is an authoring reference; the UI also contains inline arsenal glyphs. Verify any live use at actual display size.",
-  "performance": "No shipping changes; runtime usage not established."
+  "remaining": "Game layout and the equipped combination are evaluated in the live HUD and fitting views.",
+  "performance": "The exact artwork ships as inline vector markup. The Gyre also has a reachable CSS mask export."
 }

@@ -5,8 +5,13 @@
     "schema": "spaceface.renderPackagePilots.v1"
   },
   "compiler": {
-    "externalizeKtx2": false,
-    "externalizeKtx2Hashes": null,
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "6b07c649b317b521a5893aeb849ed7c0251e7892b8542626203c8c040a0645c7",
+      "919b14b149d72fa3c038e6719180cd3fc58a61c13b279c6862cf63909ea07131",
+      "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+      "ef9d61e9ea96df0f838afe39b42c085a21df3d0aa1e0df4d1661514c816ba55e"
+    ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
     "sourceAssetId": "place_aftermath_frag_plate_curl",
@@ -30,6 +35,12 @@
     "releaseSha256": "d131eaf0c03361a8e6bc69741514870c2b694333c8123ba08ccd5bc773d4124d",
     "rootNode": "frag_plate_curl",
     "runtimeAssetId": "place_aftermath_frag_plate_curl",
+    "sharedKtx2Hashes": [
+      "6b07c649b317b521a5893aeb849ed7c0251e7892b8542626203c8c040a0645c7",
+      "919b14b149d72fa3c038e6719180cd3fc58a61c13b279c6862cf63909ea07131",
+      "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+      "ef9d61e9ea96df0f838afe39b42c085a21df3d0aa1e0df4d1661514c816ba55e"
+    ],
     "slot": "place",
     "sourceUrl": "assets/ships/release/parts/places/place_aftermath_frag_plate_curl.glb"
   },

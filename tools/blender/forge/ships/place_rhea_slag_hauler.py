@@ -33,10 +33,10 @@ import forge as F  # noqa: E402
 
 SHIP_ID = 'place_rhea_slag_hauler'
 COLORS = {
-    'deadmetal': '#0f0e0c',       # scorched pot shells and deck gear — stays dark under env wash
-    'deadmetal.deep': '#101318',  # charcoal keel girder, gantry, drive block
+    'deadmetal': '#332820',       # scorched pot shells and deck gear — stays dark under env wash
+    'deadmetal.deep': '#2a3037',  # charcoal keel girder, gantry, drive block
     'deadmetal.faded': '#4a4438', # faded ivory work-fleet paint patches
-    'deadmetal.rust': '#4e3423',  # rust primer where the burn stripped paint first
+    'deadmetal.rust': '#633b2a',  # rust primer where the burn stripped paint first
     'stripe': '#6b5416',          # faded hazard-ochre company band fragments
     'gunmetal': '#23282e',
     'dark': '#0b0d10',            # pot interiors, window sockets, throats

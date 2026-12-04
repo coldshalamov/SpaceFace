@@ -26,5 +26,5 @@
   ],
   "remaining": "Assess the landmark from a normal approach and greater distance; decide whether its colored lighting and edge convey an absence convincingly without compromising the intended void.",
   "previousVerifiedSha256": "b215391b0becd85af53e9ebcf03c6ebb73305465321459980fd787a2572a9b52",
-  "performance": "No shipping change. Loaded view uses an untextured material; frame-time effect has not been measured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping change. Loaded view uses an untextured material; frame-time effect has not been measured."
 }

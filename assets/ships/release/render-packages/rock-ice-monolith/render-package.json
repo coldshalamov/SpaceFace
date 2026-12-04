@@ -24,7 +24,7 @@
       "nodeName": "SOCKET_Camera_Focus",
       "nodePath": [
         0,
-        16
+        13
       ],
       "parentNodeId": "sf.render.rock-ice-monolith.root",
       "worldTransform": [
@@ -70,7 +70,7 @@
       "nodeName": "SOCKET_Cargo_Ventral",
       "nodePath": [
         0,
-        17
+        14
       ],
       "parentNodeId": "sf.render.rock-ice-monolith.root",
       "worldTransform": [
@@ -116,7 +116,7 @@
       "nodeName": "SOCKET_Engine_Main",
       "nodePath": [
         0,
-        18
+        15
       ],
       "parentNodeId": "sf.render.rock-ice-monolith.root",
       "worldTransform": [
@@ -162,7 +162,7 @@
       "nodeName": "SOCKET_Mining_Front",
       "nodePath": [
         0,
-        19
+        16
       ],
       "parentNodeId": "sf.render.rock-ice-monolith.root",
       "worldTransform": [
@@ -208,7 +208,7 @@
       "nodeName": "SOCKET_RCS_Port",
       "nodePath": [
         0,
-        20
+        17
       ],
       "parentNodeId": "sf.render.rock-ice-monolith.root",
       "worldTransform": [
@@ -254,7 +254,7 @@
       "nodeName": "SOCKET_RCS_Starboard",
       "nodePath": [
         0,
-        21
+        18
       ],
       "parentNodeId": "sf.render.rock-ice-monolith.root",
       "worldTransform": [
@@ -300,7 +300,7 @@
       "nodeName": "SOCKET_Tether_Massline",
       "nodePath": [
         0,
-        22
+        19
       ],
       "parentNodeId": "sf.render.rock-ice-monolith.root",
       "worldTransform": [
@@ -346,7 +346,7 @@
       "nodeName": "SOCKET_Trail_Main",
       "nodePath": [
         0,
-        23
+        20
       ],
       "parentNodeId": "sf.render.rock-ice-monolith.root",
       "worldTransform": [
@@ -392,7 +392,7 @@
       "nodeName": "SOCKET_Trail_Port",
       "nodePath": [
         0,
-        24
+        21
       ],
       "parentNodeId": "sf.render.rock-ice-monolith.root",
       "worldTransform": [
@@ -438,7 +438,7 @@
       "nodeName": "SOCKET_Trail_Starboard",
       "nodePath": [
         0,
-        25
+        22
       ],
       "parentNodeId": "sf.render.rock-ice-monolith.root",
       "worldTransform": [
@@ -484,7 +484,7 @@
       "nodeName": "SOCKET_Utility_Dorsal",
       "nodePath": [
         0,
-        26
+        23
       ],
       "parentNodeId": "sf.render.rock-ice-monolith.root",
       "worldTransform": [
@@ -530,7 +530,7 @@
       "nodeName": "SOCKET_Weapon_Front",
       "nodePath": [
         0,
-        27
+        24
       ],
       "parentNodeId": "sf.render.rock-ice-monolith.root",
       "worldTransform": [
@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "79e9635b70ac9618c119d94cf10e2fddad149030bd77a483b3b520af2d08dc2c",
+  "contentHash": "2f97cd9db3bbbc8c8b3a8d50aae36a3854b7cdc6982bd6cd0a50912c02bc20d7",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -608,40 +608,15 @@
       },
       "drawMode": 4,
       "geometryHash": "8a8f57ca7c61e1f5c6044ad9311d040165a4faeee547f46aeb6612739b6c50ab",
-      "id": "sf.render.rock-ice-monolith.mesh.lod0-canopy.primitive.0",
+      "id": "sf.render.rock-ice-monolith.mesh.lod0-frozenice.primitive.0",
       "indexCount": 3600,
       "indexed": true,
-      "materialHash": "88376496eeb3b746e34adfda578731a54d9c655d82e730f636d2b5b729a7975c",
-      "materialPipelineKey": "blend",
+      "materialHash": "308d87fd1ac2cec6452cc5911f2c604fa27e64055369f5ae8afb2afb124e7120",
+      "materialPipelineKey": "opaque",
       "meshName": "LOD0_CANOPY",
-      "nodeId": "sf.render.rock-ice-monolith.mesh.lod0-canopy",
+      "nodeId": "sf.render.rock-ice-monolith.mesh.lod0-frozenice",
       "primitiveIndex": 0,
       "vertexCount": 1164
-    },
-    {
-      "bounds": {
-        "max": [
-          4.912143230438232,
-          6.5433680752313474,
-          2.456642547030508
-        ],
-        "min": [
-          -4.257111549377441,
-          5.904231812616553,
-          -4.256526866335928
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "df3691c47d79c9f27f89bbb8a786f12ec500c2e681e011087f2856dab039835a",
-      "id": "sf.render.rock-ice-monolith.mesh.lod0-ceramic-ice.primitive.0",
-      "indexCount": 2088,
-      "indexed": true,
-      "materialHash": "cacd824ab7cc6c4bc407c6f49131e4b2925d46d23eaf75134c92045427a8c4bb",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD0_Ceramic_ice",
-      "nodeId": "sf.render.rock-ice-monolith.mesh.lod0-ceramic-ice",
-      "primitiveIndex": 0,
-      "vertexCount": 598
     },
     {
       "bounds": {
@@ -661,7 +636,7 @@
       "id": "sf.render.rock-ice-monolith.mesh.lod0-stone-deep.primitive.0",
       "indexCount": 11520,
       "indexed": true,
-      "materialHash": "5103f335f860714b82ad2dcee7a0b60dca8e1fe39102fc30cba86ba551493879",
+      "materialHash": "bf291d29e6c51b340fa9d63f77b3dd3aaf82b3ed21d276bb082f3597603d130f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Stone_deep",
       "nodeId": "sf.render.rock-ice-monolith.mesh.lod0-stone-deep",
@@ -686,7 +661,7 @@
       "id": "sf.render.rock-ice-monolith.mesh.lod0-stone-strata.primitive.0",
       "indexCount": 780,
       "indexed": true,
-      "materialHash": "44127779e7100df0391918e118e1a0508a7020f91129ffd7d7eccace7cfbe80c",
+      "materialHash": "fc6a0fcdc2c60b66d365d5c00a4c11a8a30f63374c8397c799d9f769df52a927",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Stone_strata",
       "nodeId": "sf.render.rock-ice-monolith.mesh.lod0-stone-strata",
@@ -711,7 +686,7 @@
       "id": "sf.render.rock-ice-monolith.mesh.lod0-stone.primitive.0",
       "indexCount": 4092,
       "indexed": true,
-      "materialHash": "0a2ff92e21baa69084d982e1d06bd73e96792e78a90d14ee9dfbf1cda4544c89",
+      "materialHash": "d3c0b0425ce10dd027a5878d9a8879b61dc40ce7c5a42a82d3e0c06c1e525990",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Stone",
       "nodeId": "sf.render.rock-ice-monolith.mesh.lod0-stone",
@@ -733,40 +708,15 @@
       },
       "drawMode": 4,
       "geometryHash": "c4e6e166dac6782311f4299863d2fb2ab8dd5d77bae40cf62207f235fe4b457b",
-      "id": "sf.render.rock-ice-monolith.mesh.lod1-canopy.primitive.0",
+      "id": "sf.render.rock-ice-monolith.mesh.lod1-frozenice.primitive.0",
       "indexCount": 342,
       "indexed": true,
-      "materialHash": "88376496eeb3b746e34adfda578731a54d9c655d82e730f636d2b5b729a7975c",
-      "materialPipelineKey": "blend",
+      "materialHash": "308d87fd1ac2cec6452cc5911f2c604fa27e64055369f5ae8afb2afb124e7120",
+      "materialPipelineKey": "opaque",
       "meshName": "LOD1_CANOPY",
-      "nodeId": "sf.render.rock-ice-monolith.mesh.lod1-canopy",
+      "nodeId": "sf.render.rock-ice-monolith.mesh.lod1-frozenice",
       "primitiveIndex": 0,
       "vertexCount": 226
-    },
-    {
-      "bounds": {
-        "max": [
-          4.910671234130859,
-          6.540507723960826,
-          2.4522735304430374
-        ],
-        "min": [
-          -4.254228591918945,
-          5.911744187202504,
-          -4.254351062257612
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "d88413f5f2f8beaece03dcfebddf1d129416fda22d2696e8964096898f6870bb",
-      "id": "sf.render.rock-ice-monolith.mesh.lod1-ceramic-ice.primitive.0",
-      "indexCount": 162,
-      "indexed": true,
-      "materialHash": "cacd824ab7cc6c4bc407c6f49131e4b2925d46d23eaf75134c92045427a8c4bb",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD1_Ceramic_ice",
-      "nodeId": "sf.render.rock-ice-monolith.mesh.lod1-ceramic-ice",
-      "primitiveIndex": 0,
-      "vertexCount": 69
     },
     {
       "bounds": {
@@ -786,7 +736,7 @@
       "id": "sf.render.rock-ice-monolith.mesh.lod1-stone-deep.primitive.0",
       "indexCount": 5058,
       "indexed": true,
-      "materialHash": "5103f335f860714b82ad2dcee7a0b60dca8e1fe39102fc30cba86ba551493879",
+      "materialHash": "bf291d29e6c51b340fa9d63f77b3dd3aaf82b3ed21d276bb082f3597603d130f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Stone_deep",
       "nodeId": "sf.render.rock-ice-monolith.mesh.lod1-stone-deep",
@@ -811,7 +761,7 @@
       "id": "sf.render.rock-ice-monolith.mesh.lod1-stone-strata.primitive.0",
       "indexCount": 210,
       "indexed": true,
-      "materialHash": "44127779e7100df0391918e118e1a0508a7020f91129ffd7d7eccace7cfbe80c",
+      "materialHash": "fc6a0fcdc2c60b66d365d5c00a4c11a8a30f63374c8397c799d9f769df52a927",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Stone_strata",
       "nodeId": "sf.render.rock-ice-monolith.mesh.lod1-stone-strata",
@@ -836,7 +786,7 @@
       "id": "sf.render.rock-ice-monolith.mesh.lod1-stone.primitive.0",
       "indexCount": 3060,
       "indexed": true,
-      "materialHash": "0a2ff92e21baa69084d982e1d06bd73e96792e78a90d14ee9dfbf1cda4544c89",
+      "materialHash": "d3c0b0425ce10dd027a5878d9a8879b61dc40ce7c5a42a82d3e0c06c1e525990",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Stone",
       "nodeId": "sf.render.rock-ice-monolith.mesh.lod1-stone",
@@ -858,40 +808,15 @@
       },
       "drawMode": 4,
       "geometryHash": "83ebaaf4579afe2741d96a21b71c0bddbe10ed3cc16339d3d75339e5f3c3c120",
-      "id": "sf.render.rock-ice-monolith.mesh.lod2-canopy.primitive.0",
+      "id": "sf.render.rock-ice-monolith.mesh.lod2-frozenice.primitive.0",
       "indexCount": 138,
       "indexed": true,
-      "materialHash": "88376496eeb3b746e34adfda578731a54d9c655d82e730f636d2b5b729a7975c",
-      "materialPipelineKey": "blend",
+      "materialHash": "308d87fd1ac2cec6452cc5911f2c604fa27e64055369f5ae8afb2afb124e7120",
+      "materialPipelineKey": "opaque",
       "meshName": "LOD2_CANOPY",
-      "nodeId": "sf.render.rock-ice-monolith.mesh.lod2-canopy",
+      "nodeId": "sf.render.rock-ice-monolith.mesh.lod2-frozenice",
       "primitiveIndex": 0,
       "vertexCount": 114
-    },
-    {
-      "bounds": {
-        "max": [
-          4.944633483886719,
-          6.5401280842080025,
-          2.4516788481443617
-        ],
-        "min": [
-          -4.282924175262451,
-          5.911571649526128,
-          -4.28727970111067
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "18d62796e3fe399c7425d84d945bbca9c365b91a3794d7cb2cf69d057249420f",
-      "id": "sf.render.rock-ice-monolith.mesh.lod2-ceramic-ice.primitive.0",
-      "indexCount": 60,
-      "indexed": true,
-      "materialHash": "cacd824ab7cc6c4bc407c6f49131e4b2925d46d23eaf75134c92045427a8c4bb",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD2_Ceramic_ice",
-      "nodeId": "sf.render.rock-ice-monolith.mesh.lod2-ceramic-ice",
-      "primitiveIndex": 0,
-      "vertexCount": 30
     },
     {
       "bounds": {
@@ -911,7 +836,7 @@
       "id": "sf.render.rock-ice-monolith.mesh.lod2-stone-deep.primitive.0",
       "indexCount": 2124,
       "indexed": true,
-      "materialHash": "5103f335f860714b82ad2dcee7a0b60dca8e1fe39102fc30cba86ba551493879",
+      "materialHash": "bf291d29e6c51b340fa9d63f77b3dd3aaf82b3ed21d276bb082f3597603d130f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Stone_deep",
       "nodeId": "sf.render.rock-ice-monolith.mesh.lod2-stone-deep",
@@ -936,7 +861,7 @@
       "id": "sf.render.rock-ice-monolith.mesh.lod2-stone-strata.primitive.0",
       "indexCount": 123,
       "indexed": true,
-      "materialHash": "44127779e7100df0391918e118e1a0508a7020f91129ffd7d7eccace7cfbe80c",
+      "materialHash": "fc6a0fcdc2c60b66d365d5c00a4c11a8a30f63374c8397c799d9f769df52a927",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Stone_strata",
       "nodeId": "sf.render.rock-ice-monolith.mesh.lod2-stone-strata",
@@ -961,7 +886,7 @@
       "id": "sf.render.rock-ice-monolith.mesh.lod2-stone.primitive.0",
       "indexCount": 1527,
       "indexed": true,
-      "materialHash": "0a2ff92e21baa69084d982e1d06bd73e96792e78a90d14ee9dfbf1cda4544c89",
+      "materialHash": "d3c0b0425ce10dd027a5878d9a8879b61dc40ce7c5a42a82d3e0c06c1e525990",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Stone",
       "nodeId": "sf.render.rock-ice-monolith.mesh.lod2-stone",
@@ -974,100 +899,81 @@
   "lods": [],
   "materials": [
     {
-      "hash": "0a2ff92e21baa69084d982e1d06bd73e96792e78a90d14ee9dfbf1cda4544c89",
-      "id": "material:0a2ff92e21baa69084d982e1",
-      "name": "Material_Stone",
+      "hash": "308d87fd1ac2cec6452cc5911f2c604fa27e64055369f5ae8afb2afb124e7120",
+      "id": "material:308d87fd1ac2cec6452cc591",
+      "name": "Material_FrozenIce",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "forge_stone_albedo",
+          "name": "throwable_ice_albedo",
           "slot": "baseColor",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "forge_stone_normal",
+          "name": "throwable_ice_normal",
           "slot": "normal",
           "uri": null
         }
       ]
     },
     {
-      "hash": "44127779e7100df0391918e118e1a0508a7020f91129ffd7d7eccace7cfbe80c",
-      "id": "material:44127779e7100df0391918e1",
-      "name": "Material_Stone_strata",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_stone_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_stone_normal",
-          "slot": "normal",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "5103f335f860714b82ad2dcee7a0b60dca8e1fe39102fc30cba86ba551493879",
-      "id": "material:5103f335f860714b82ad2dce",
+      "hash": "bf291d29e6c51b340fa9d63f77b3dd3aaf82b3ed21d276bb082f3597603d130f",
+      "id": "material:bf291d29e6c51b340fa9d63f",
       "name": "Material_Stone_deep",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "forge_stone_albedo",
+          "name": "throwable_ice_albedo",
           "slot": "baseColor",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "forge_stone_normal",
+          "name": "throwable_ice_normal",
           "slot": "normal",
           "uri": null
         }
       ]
     },
     {
-      "hash": "88376496eeb3b746e34adfda578731a54d9c655d82e730f636d2b5b729a7975c",
-      "id": "material:88376496eeb3b746e34adfda",
-      "name": "Material_Canopy",
-      "pipelineKey": "opaque:double",
-      "textures": []
-    },
-    {
-      "hash": "cacd824ab7cc6c4bc407c6f49131e4b2925d46d23eaf75134c92045427a8c4bb",
-      "id": "material:cacd824ab7cc6c4bc407c6f4",
-      "name": "Material_Ceramic_ice",
+      "hash": "d3c0b0425ce10dd027a5878d9a8879b61dc40ce7c5a42a82d3e0c06c1e525990",
+      "id": "material:d3c0b0425ce10dd027a5878d",
+      "name": "Material_Stone",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "forge_machinery_albedo",
+          "name": "throwable_ice_albedo",
           "slot": "baseColor",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_normal",
+          "name": "throwable_ice_normal",
           "slot": "normal",
           "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "fc6a0fcdc2c60b66d365d5c00a4c11a8a30f63374c8397c799d9f769df52a927",
+      "id": "material:fc6a0fcdc2c60b66d365d5c0",
+      "name": "Material_Stone_strata",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "throwable_ice_albedo",
+          "slot": "baseColor",
+          "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "occlusion",
+          "name": "throwable_ice_normal",
+          "slot": "normal",
           "uri": null
         }
       ]
@@ -1124,7 +1030,7 @@
       ]
     },
     {
-      "id": "sf.render.rock-ice-monolith.mesh.lod0-canopy",
+      "id": "sf.render.rock-ice-monolith.mesh.lod0-frozenice",
       "localTransform": [
         6.8540568351745605,
         0,
@@ -1141,83 +1047,34 @@
         -0.0009491443634033203,
         2.8789106607437134,
         0.21920442581176758,
-        1
-      ],
-      "materialPipelineKey": "blend",
-      "mergeBoundary": "LOD0_CANOPY",
-      "nodeName": "LOD0_CANOPY",
-      "nodePath": [
-        0,
-        1
-      ],
-      "parentId": "sf.render.rock-ice-monolith.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.rock-ice-monolith.body",
-      "worldTransform": [
-        6.8540568351745605,
-        0,
-        0,
-        0,
-        0,
-        6.8540568351745605,
-        0,
-        0,
-        0,
-        0,
-        6.8540568351745605,
-        0,
-        -0.0009491443634033203,
-        2.8789106607437134,
-        0.21920442581176758,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.rock-ice-monolith.mesh.lod0-ceramic-ice",
-      "localTransform": [
-        4.584627389907837,
-        0,
-        0,
-        0,
-        0,
-        4.584627389907837,
-        0,
-        0,
-        0,
-        0,
-        4.584627389907837,
-        0,
-        0.3275158405303955,
-        6.22379994392395,
-        -0.89994215965271,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_Ceramic_ice",
-      "nodeName": "LOD0_Ceramic_ice",
+      "mergeBoundary": "LOD0_FrozenIce",
+      "nodeName": "LOD0_FrozenIce",
       "nodePath": [
         0,
-        2
+        1
       ],
       "parentId": "sf.render.rock-ice-monolith.root",
       "role": "immutable",
       "spatialClusterId": "sf.render.rock-ice-monolith.body",
       "worldTransform": [
-        4.584627389907837,
+        6.8540568351745605,
         0,
         0,
         0,
         0,
-        4.584627389907837,
+        6.8540568351745605,
         0,
         0,
         0,
         0,
-        4.584627389907837,
+        6.8540568351745605,
         0,
-        0.3275158405303955,
-        6.22379994392395,
-        -0.89994215965271,
+        -0.0009491443634033203,
+        2.8789106607437134,
+        0.21920442581176758,
         1
       ]
     },
@@ -1246,7 +1103,7 @@
       "nodeName": "LOD0_Stone",
       "nodePath": [
         0,
-        3
+        2
       ],
       "parentId": "sf.render.rock-ice-monolith.root",
       "role": "immutable",
@@ -1295,7 +1152,7 @@
       "nodeName": "LOD0_Stone_deep",
       "nodePath": [
         0,
-        4
+        3
       ],
       "parentId": "sf.render.rock-ice-monolith.root",
       "role": "immutable",
@@ -1344,7 +1201,7 @@
       "nodeName": "LOD0_Stone_strata",
       "nodePath": [
         0,
-        5
+        4
       ],
       "parentId": "sf.render.rock-ice-monolith.root",
       "role": "immutable",
@@ -1369,7 +1226,7 @@
       ]
     },
     {
-      "id": "sf.render.rock-ice-monolith.mesh.lod1-canopy",
+      "id": "sf.render.rock-ice-monolith.mesh.lod1-frozenice",
       "localTransform": [
         6.854098558425903,
         0,
@@ -1386,83 +1243,34 @@
         -0.0018422603607177734,
         2.8876795768737793,
         0.21927618980407715,
-        1
-      ],
-      "materialPipelineKey": "blend",
-      "mergeBoundary": "LOD1_CANOPY",
-      "nodeName": "LOD1_CANOPY",
-      "nodePath": [
-        0,
-        6
-      ],
-      "parentId": "sf.render.rock-ice-monolith.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.rock-ice-monolith.body",
-      "worldTransform": [
-        6.854098558425903,
-        0,
-        0,
-        0,
-        0,
-        6.854098558425903,
-        0,
-        0,
-        0,
-        0,
-        6.854098558425903,
-        0,
-        -0.0018422603607177734,
-        2.8876795768737793,
-        0.21927618980407715,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.rock-ice-monolith.mesh.lod1-ceramic-ice",
-      "localTransform": [
-        4.582449913024902,
-        0,
-        0,
-        0,
-        0,
-        4.582449913024902,
-        0,
-        0,
-        0,
-        0,
-        4.582449913024902,
-        0,
-        0.32822132110595703,
-        6.226125955581665,
-        -0.9010387659072876,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_Ceramic_ice",
-      "nodeName": "LOD1_Ceramic_ice",
+      "mergeBoundary": "LOD1_FrozenIce",
+      "nodeName": "LOD1_FrozenIce",
       "nodePath": [
         0,
-        7
+        5
       ],
       "parentId": "sf.render.rock-ice-monolith.root",
       "role": "immutable",
       "spatialClusterId": "sf.render.rock-ice-monolith.body",
       "worldTransform": [
-        4.582449913024902,
+        6.854098558425903,
         0,
         0,
         0,
         0,
-        4.582449913024902,
+        6.854098558425903,
         0,
         0,
         0,
         0,
-        4.582449913024902,
+        6.854098558425903,
         0,
-        0.32822132110595703,
-        6.226125955581665,
-        -0.9010387659072876,
+        -0.0018422603607177734,
+        2.8876795768737793,
+        0.21927618980407715,
         1
       ]
     },
@@ -1491,7 +1299,7 @@
       "nodeName": "LOD1_Stone",
       "nodePath": [
         0,
-        8
+        6
       ],
       "parentId": "sf.render.rock-ice-monolith.root",
       "role": "immutable",
@@ -1540,7 +1348,7 @@
       "nodeName": "LOD1_Stone_deep",
       "nodePath": [
         0,
-        9
+        7
       ],
       "parentId": "sf.render.rock-ice-monolith.root",
       "role": "immutable",
@@ -1589,7 +1397,7 @@
       "nodeName": "LOD1_Stone_strata",
       "nodePath": [
         0,
-        10
+        8
       ],
       "parentId": "sf.render.rock-ice-monolith.root",
       "role": "immutable",
@@ -1614,7 +1422,7 @@
       ]
     },
     {
-      "id": "sf.render.rock-ice-monolith.mesh.lod2-canopy",
+      "id": "sf.render.rock-ice-monolith.mesh.lod2-frozenice",
       "localTransform": [
         6.8535943031311035,
         0,
@@ -1631,83 +1439,34 @@
         0.024290084838867188,
         2.879823327064514,
         0.21978044509887695,
-        1
-      ],
-      "materialPipelineKey": "blend",
-      "mergeBoundary": "LOD2_CANOPY",
-      "nodeName": "LOD2_CANOPY",
-      "nodePath": [
-        0,
-        11
-      ],
-      "parentId": "sf.render.rock-ice-monolith.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.rock-ice-monolith.body",
-      "worldTransform": [
-        6.8535943031311035,
-        0,
-        0,
-        0,
-        0,
-        6.8535943031311035,
-        0,
-        0,
-        0,
-        0,
-        6.8535943031311035,
-        0,
-        0.024290084838867188,
-        2.879823327064514,
-        0.21978044509887695,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.rock-ice-monolith.mesh.lod2-ceramic-ice",
-      "localTransform": [
-        4.613778829574585,
-        0,
-        0,
-        0,
-        0,
-        4.613778829574585,
-        0,
-        0,
-        0,
-        0,
-        4.613778829574585,
-        0,
-        0.3308546543121338,
-        6.225849866867065,
-        -0.9178004264831543,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD2_Ceramic_ice",
-      "nodeName": "LOD2_Ceramic_ice",
+      "mergeBoundary": "LOD2_FrozenIce",
+      "nodeName": "LOD2_FrozenIce",
       "nodePath": [
         0,
-        12
+        9
       ],
       "parentId": "sf.render.rock-ice-monolith.root",
       "role": "immutable",
       "spatialClusterId": "sf.render.rock-ice-monolith.body",
       "worldTransform": [
-        4.613778829574585,
+        6.8535943031311035,
         0,
         0,
         0,
         0,
-        4.613778829574585,
+        6.8535943031311035,
         0,
         0,
         0,
         0,
-        4.613778829574585,
+        6.8535943031311035,
         0,
-        0.3308546543121338,
-        6.225849866867065,
-        -0.9178004264831543,
+        0.024290084838867188,
+        2.879823327064514,
+        0.21978044509887695,
         1
       ]
     },
@@ -1736,7 +1495,7 @@
       "nodeName": "LOD2_Stone",
       "nodePath": [
         0,
-        13
+        10
       ],
       "parentId": "sf.render.rock-ice-monolith.root",
       "role": "immutable",
@@ -1785,7 +1544,7 @@
       "nodeName": "LOD2_Stone_deep",
       "nodePath": [
         0,
-        14
+        11
       ],
       "parentId": "sf.render.rock-ice-monolith.root",
       "role": "immutable",
@@ -1834,7 +1593,7 @@
       "nodeName": "LOD2_Stone_strata",
       "nodePath": [
         0,
-        15
+        12
       ],
       "parentId": "sf.render.rock-ice-monolith.root",
       "role": "immutable",
@@ -1909,22 +1668,36 @@
   ],
   "provenance": {
     "semantics": {
-      "sha256": "56d7e48725f2f7413928761ac645a1636873d0488b695bb77f7ed43b1621c293"
+      "sha256": "2346b4f982e0a555c6f71fada5d9e795d4da9b13d307e6ec6da2bb3a806aa051"
     },
     "sourceGlb": {
-      "bytes": 747468,
-      "sha256": "f1e0854d7f47b937ca3a477ef8ff618744fbaaabceab3889507a0cae62975dfa",
+      "bytes": 497152,
+      "sha256": "c8fb871d045f298fd30017dd7bdd11ae7f7074c268f50c76c41eeccb579fa369",
       "uri": "place_rock_ice_monolith.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 12276,
+      "sha256": "4e3ee1e881ad8046d1a69bf1a6493029060146b718e5798290b38cd77b2dafd4",
+      "uri": "assets/ships/render-packages/inputs/rock-ice-monolith.json"
     }
   },
   "render": {
-    "bytes": 752260,
-    "sha256": "dd97199c7d158179c231a196746d9db75e07ab817325f95ca92616562feafbca",
+    "bytes": 392108,
+    "resources": [
+      {
+        "bytes": 24930,
+        "mimeType": "image/ktx2",
+        "sha256": "3639dd9a48deb862388a0775c8b0a1d49a2648e3fc955dce471fbcbb352e3d93",
+        "uri": "../_shared/images/3639dd9a48deb862388a0775c8b0a1d49a2648e3fc955dce471fbcbb352e3d93.ktx2"
+      },
+      {
+        "bytes": 84383,
+        "mimeType": "image/ktx2",
+        "sha256": "a07be91bcc79ed8840a0320429f420ee7e4436583528ae061cefa266a501a6d4",
+        "uri": "../_shared/images/a07be91bcc79ed8840a0320429f420ee7e4436583528ae061cefa266a501a6d4.ktx2"
+      }
+    ],
+    "sha256": "f7a86c279353382edd93c2012b3bbd38fe8d217797b62c17a5c27887af6b627b",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1975,7 +1748,7 @@
           1
         ],
         "name": "SOCKET_Camera_Focus",
-        "planIndex": 18,
+        "planIndex": 15,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -2026,7 +1799,7 @@
           1
         ],
         "name": "SOCKET_Cargo_Ventral",
-        "planIndex": 19,
+        "planIndex": 16,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -2077,7 +1850,7 @@
           1
         ],
         "name": "SOCKET_Engine_Main",
-        "planIndex": 20,
+        "planIndex": 17,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -2128,7 +1901,7 @@
           1
         ],
         "name": "SOCKET_Mining_Front",
-        "planIndex": 21,
+        "planIndex": 18,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -2179,7 +1952,7 @@
           1
         ],
         "name": "SOCKET_RCS_Port",
-        "planIndex": 22,
+        "planIndex": 19,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -2230,7 +2003,7 @@
           1
         ],
         "name": "SOCKET_RCS_Starboard",
-        "planIndex": 23,
+        "planIndex": 20,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -2281,7 +2054,7 @@
           1
         ],
         "name": "SOCKET_Tether_Massline",
-        "planIndex": 24,
+        "planIndex": 21,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -2332,7 +2105,7 @@
           1
         ],
         "name": "SOCKET_Trail_Main",
-        "planIndex": 25,
+        "planIndex": 22,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -2383,7 +2156,7 @@
           1
         ],
         "name": "SOCKET_Trail_Port",
-        "planIndex": 26,
+        "planIndex": 23,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -2434,7 +2207,7 @@
           1
         ],
         "name": "SOCKET_Trail_Starboard",
-        "planIndex": 27,
+        "planIndex": 24,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -2485,7 +2258,7 @@
           1
         ],
         "name": "SOCKET_Utility_Dorsal",
-        "planIndex": 28,
+        "planIndex": 25,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -2536,7 +2309,7 @@
           1
         ],
         "name": "SOCKET_Weapon_Front",
-        "planIndex": 29,
+        "planIndex": 26,
         "tags": {
           "socket": true,
           "socketForward": [
@@ -2569,9 +2342,7 @@
       }
     ],
     "materialProfileRoles": {
-      "ceramic": 3,
-      "geology": 10,
-      "glass": 3
+      "geology": 13
     },
     "materialProfiles": [
       {
@@ -2582,12 +2353,12 @@
       {
         "allowTextures": true,
         "planIndex": 3,
-        "role": "glass"
+        "role": "geology"
       },
       {
         "allowTextures": true,
         "planIndex": 4,
-        "role": "ceramic"
+        "role": "geology"
       },
       {
         "allowTextures": true,
@@ -2607,12 +2378,12 @@
       {
         "allowTextures": true,
         "planIndex": 8,
-        "role": "glass"
+        "role": "geology"
       },
       {
         "allowTextures": true,
         "planIndex": 9,
-        "role": "ceramic"
+        "role": "geology"
       },
       {
         "allowTextures": true,
@@ -2632,33 +2403,18 @@
       {
         "allowTextures": true,
         "planIndex": 13,
-        "role": "glass"
+        "role": "geology"
       },
       {
         "allowTextures": true,
         "planIndex": 14,
-        "role": "ceramic"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 15,
-        "role": "geology"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 16,
-        "role": "geology"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 17,
         "role": "geology"
       }
     ],
-    "nodeCount": 30,
+    "nodeCount": 27,
     "primitives": [
       {
-        "canopy": true,
+        "canopy": false,
         "matrix": [
           6.8540568351745605,
           0,
@@ -2677,35 +2433,8 @@
           0.21920442581176758,
           1
         ],
-        "name": "LOD0_CANOPY",
+        "name": "LOD0_FrozenIce",
         "planIndex": 3,
-        "tags": {
-          "canopy": true,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          4.584627389907837,
-          0,
-          0,
-          0,
-          0,
-          4.584627389907837,
-          0,
-          0,
-          0,
-          0,
-          4.584627389907837,
-          0,
-          0.3275158405303955,
-          6.22379994392395,
-          -0.89994215965271,
-          1
-        ],
-        "name": "LOD0_Ceramic_ice",
-        "planIndex": 4,
         "tags": {
           "canopy": false,
           "lod": "lod0"
@@ -2732,7 +2461,7 @@
           1
         ],
         "name": "LOD0_Stone",
-        "planIndex": 5,
+        "planIndex": 4,
         "tags": {
           "canopy": false,
           "lod": "lod0"
@@ -2759,7 +2488,7 @@
           1
         ],
         "name": "LOD0_Stone_deep",
-        "planIndex": 6,
+        "planIndex": 5,
         "tags": {
           "canopy": false,
           "lod": "lod0"
@@ -2786,14 +2515,14 @@
           1
         ],
         "name": "LOD0_Stone_strata",
-        "planIndex": 7,
+        "planIndex": 6,
         "tags": {
           "canopy": false,
           "lod": "lod0"
         }
       },
       {
-        "canopy": true,
+        "canopy": false,
         "matrix": [
           6.854098558425903,
           0,
@@ -2812,35 +2541,8 @@
           0.21927618980407715,
           1
         ],
-        "name": "LOD1_CANOPY",
-        "planIndex": 8,
-        "tags": {
-          "canopy": true,
-          "lod": "lod1"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          4.582449913024902,
-          0,
-          0,
-          0,
-          0,
-          4.582449913024902,
-          0,
-          0,
-          0,
-          0,
-          4.582449913024902,
-          0,
-          0.32822132110595703,
-          6.226125955581665,
-          -0.9010387659072876,
-          1
-        ],
-        "name": "LOD1_Ceramic_ice",
-        "planIndex": 9,
+        "name": "LOD1_FrozenIce",
+        "planIndex": 7,
         "tags": {
           "canopy": false,
           "lod": "lod1"
@@ -2867,7 +2569,7 @@
           1
         ],
         "name": "LOD1_Stone",
-        "planIndex": 10,
+        "planIndex": 8,
         "tags": {
           "canopy": false,
           "lod": "lod1"
@@ -2894,7 +2596,7 @@
           1
         ],
         "name": "LOD1_Stone_deep",
-        "planIndex": 11,
+        "planIndex": 9,
         "tags": {
           "canopy": false,
           "lod": "lod1"
@@ -2921,14 +2623,14 @@
           1
         ],
         "name": "LOD1_Stone_strata",
-        "planIndex": 12,
+        "planIndex": 10,
         "tags": {
           "canopy": false,
           "lod": "lod1"
         }
       },
       {
-        "canopy": true,
+        "canopy": false,
         "matrix": [
           6.8535943031311035,
           0,
@@ -2947,35 +2649,8 @@
           0.21978044509887695,
           1
         ],
-        "name": "LOD2_CANOPY",
-        "planIndex": 13,
-        "tags": {
-          "canopy": true,
-          "lod": "lod2"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          4.613778829574585,
-          0,
-          0,
-          0,
-          0,
-          4.613778829574585,
-          0,
-          0,
-          0,
-          0,
-          4.613778829574585,
-          0,
-          0.3308546543121338,
-          6.225849866867065,
-          -0.9178004264831543,
-          1
-        ],
-        "name": "LOD2_Ceramic_ice",
-        "planIndex": 14,
+        "name": "LOD2_FrozenIce",
+        "planIndex": 11,
         "tags": {
           "canopy": false,
           "lod": "lod2"
@@ -3002,7 +2677,7 @@
           1
         ],
         "name": "LOD2_Stone",
-        "planIndex": 15,
+        "planIndex": 12,
         "tags": {
           "canopy": false,
           "lod": "lod2"
@@ -3029,7 +2704,7 @@
           1
         ],
         "name": "LOD2_Stone_deep",
-        "planIndex": 16,
+        "planIndex": 13,
         "tags": {
           "canopy": false,
           "lod": "lod2"
@@ -3056,7 +2731,7 @@
           1
         ],
         "name": "LOD2_Stone_strata",
-        "planIndex": 17,
+        "planIndex": 14,
         "tags": {
           "canopy": false,
           "lod": "lod2"
@@ -3067,7 +2742,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_rock_ice_monolith.glb"
   },
-  "runtimeHash": "8d64509ad9271a51a6751a2f1dfca94fad0f9ef9815d823dcd75ea3bddc26924",
+  "runtimeHash": "dd6a8dc0b502d9d325623f2bd8f895c9905e85eb4c43215adcb8443b00055159",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
@@ -3086,18 +2761,15 @@
       "id": "sf.render.rock-ice-monolith.body",
       "nodeIds": [
         "sf.render.rock-ice-monolith.mesh.collision-hull",
-        "sf.render.rock-ice-monolith.mesh.lod0-canopy",
-        "sf.render.rock-ice-monolith.mesh.lod0-ceramic-ice",
+        "sf.render.rock-ice-monolith.mesh.lod0-frozenice",
         "sf.render.rock-ice-monolith.mesh.lod0-stone",
         "sf.render.rock-ice-monolith.mesh.lod0-stone-deep",
         "sf.render.rock-ice-monolith.mesh.lod0-stone-strata",
-        "sf.render.rock-ice-monolith.mesh.lod1-canopy",
-        "sf.render.rock-ice-monolith.mesh.lod1-ceramic-ice",
+        "sf.render.rock-ice-monolith.mesh.lod1-frozenice",
         "sf.render.rock-ice-monolith.mesh.lod1-stone",
         "sf.render.rock-ice-monolith.mesh.lod1-stone-deep",
         "sf.render.rock-ice-monolith.mesh.lod1-stone-strata",
-        "sf.render.rock-ice-monolith.mesh.lod2-canopy",
-        "sf.render.rock-ice-monolith.mesh.lod2-ceramic-ice",
+        "sf.render.rock-ice-monolith.mesh.lod2-frozenice",
         "sf.render.rock-ice-monolith.mesh.lod2-stone",
         "sf.render.rock-ice-monolith.mesh.lod2-stone-deep",
         "sf.render.rock-ice-monolith.mesh.lod2-stone-strata",

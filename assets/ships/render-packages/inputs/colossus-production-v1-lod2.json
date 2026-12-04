@@ -1,0 +1,500 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "wholeship_colossus_production_v1_lod2",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.colossus-production-v1-lod2",
+    "dynamicNameIncludes": [
+      "HOOK_DRIVE",
+      "HOOK_NAV",
+      "HOOK_SECONDARY",
+      "HOOK_SENSOR",
+      "HOOK_ARMOR"
+    ],
+    "key": "colossus-production-v1-lod2",
+    "kind": "ship",
+    "metadataUrl": "assets/ships/release/render-packages/colossus-production-v1-lod2/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/colossus-production-v1-lod2",
+    "releaseAssetId": "wholeship_colossus_production_v1_lod2",
+    "releaseBytes": 552708,
+    "releaseSha256": "21dab8420f0b939384d7e035afbaa9400a7d5b92d7f28748b71055ff8e4cfc8f",
+    "rootNode": "COLOSSUS_LOD2_ROOT",
+    "runtimeAssetId": "SF_COLOSSUS_PRODUCTION_V1",
+    "sharedKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/colossus_production_v1_lod2.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 31,
+    "id": "wholeship_colossus_production_v1_lod2",
+    "kind": "part:wholeships",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 77,
+    "release": "assets/ships/release/parts/wholeships/colossus_production_v1_lod2.glb",
+    "releaseBytes": 552708,
+    "releaseSha256": "21dab8420f0b939384d7e035afbaa9400a7d5b92d7f28748b71055ff8e4cfc8f",
+    "source": "assets/ships/parts/wholeships/colossus_production_v1_lod2.glb",
+    "sourceBytes": 962884,
+    "sourceSha256": "d0284169f4d489123926e6b0d4a964efe760b262a463f79443b2785cab8671b7",
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_COLOSSUS_PRODUCTION_V1",
+    "motionBank": {
+      "bytes": 7162,
+      "rigId": "hull",
+      "sha256": "69d0621a61b93ccd849dc544201c362a290a4ea05fcfcfbba03eb3bfe1c3de0c",
+      "uri": "assets/ships/motions/colossus-production-v1.motion.json"
+    },
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/colossus_production_v1_lod2.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.colossus-production-v1-lod2.anchor.socket-camera-focus",
+        "kind": "socket",
+        "node": "SOCKET_Camera_Focus",
+        "parentNodeId": "sf.render.colossus-production-v1-lod2.root"
+      },
+      {
+        "id": "sf.render.colossus-production-v1-lod2.anchor.socket-cargo-ventral",
+        "kind": "socket",
+        "node": "SOCKET_Cargo_Ventral",
+        "parentNodeId": "sf.render.colossus-production-v1-lod2.root"
+      },
+      {
+        "id": "sf.render.colossus-production-v1-lod2.anchor.socket-engine-main",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Main",
+        "parentNodeId": "sf.render.colossus-production-v1-lod2.root"
+      },
+      {
+        "id": "sf.render.colossus-production-v1-lod2.anchor.socket-mining-front",
+        "kind": "socket",
+        "node": "SOCKET_Mining_Front",
+        "parentNodeId": "sf.render.colossus-production-v1-lod2.root"
+      },
+      {
+        "id": "sf.render.colossus-production-v1-lod2.anchor.socket-rcs-port",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Port",
+        "parentNodeId": "sf.render.colossus-production-v1-lod2.root"
+      },
+      {
+        "id": "sf.render.colossus-production-v1-lod2.anchor.socket-rcs-starboard",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Starboard",
+        "parentNodeId": "sf.render.colossus-production-v1-lod2.root"
+      },
+      {
+        "id": "sf.render.colossus-production-v1-lod2.anchor.socket-tether-massline",
+        "kind": "socket",
+        "node": "SOCKET_Tether_Massline",
+        "parentNodeId": "sf.render.colossus-production-v1-lod2.root"
+      },
+      {
+        "id": "sf.render.colossus-production-v1-lod2.anchor.socket-trail-main",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Main",
+        "parentNodeId": "sf.render.colossus-production-v1-lod2.root"
+      },
+      {
+        "id": "sf.render.colossus-production-v1-lod2.anchor.socket-trail-port",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Port",
+        "parentNodeId": "sf.render.colossus-production-v1-lod2.root"
+      },
+      {
+        "id": "sf.render.colossus-production-v1-lod2.anchor.socket-trail-starboard",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Starboard",
+        "parentNodeId": "sf.render.colossus-production-v1-lod2.root"
+      },
+      {
+        "id": "sf.render.colossus-production-v1-lod2.anchor.socket-utility-dorsal",
+        "kind": "socket",
+        "node": "SOCKET_Utility_Dorsal",
+        "parentNodeId": "sf.render.colossus-production-v1-lod2.root"
+      },
+      {
+        "id": "sf.render.colossus-production-v1-lod2.anchor.socket-weapon-front",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Front",
+        "parentNodeId": "sf.render.colossus-production-v1-lod2.root"
+      }
+    ],
+    "assetId": "sf.render.colossus-production-v1-lod2",
+    "collisions": [
+      {
+        "id": "sf.render.colossus-production-v1-lod2.collision",
+        "nodeId": "sf.render.colossus-production-v1-lod2.mesh.collision-hull",
+        "reference": "COLLISION_HULL"
+      }
+    ],
+    "dynamicGroups": [
+      {
+        "id": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-hook-armor-port-armor.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-hook-armor-port-armor"
+      },
+      {
+        "id": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-hook-drive-core.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-hook-drive-core"
+      },
+      {
+        "id": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-hook-nav-port"
+      },
+      {
+        "id": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-hook-nav-starboard.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-turret-armor.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-turret-armor"
+      },
+      {
+        "id": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-turret-livery.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-turret-livery"
+      },
+      {
+        "id": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-turret-mechanical.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-turret-mechanical"
+      },
+      {
+        "id": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-turret-mechanicaldark.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-turret-mechanicaldark"
+      },
+      {
+        "id": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-hook-sensor-mast-armor.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-hook-sensor-mast-armor"
+      },
+      {
+        "id": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-hook-sensor-mast-glow-red.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-hook-sensor-mast-glow-red"
+      },
+      {
+        "id": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-hook-sensor-mast-mechanical.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-hook-sensor-mast-mechanical"
+      }
+    ],
+    "hlods": [],
+    "kind": "ship",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.colossus-production-v1-lod2.mesh.collision-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_HULL",
+        "node": "COLLISION_HULL",
+        "parentId": "sf.render.colossus-production-v1-lod2.root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.colossus-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Armor",
+        "node": "LOD0_MOTION_HULL_CORE_Armor",
+        "parentId": "sf.render.colossus-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.colossus-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-beacon-amber-beacon",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Beacon_Amber_beacon",
+        "node": "LOD0_MOTION_HULL_CORE_Beacon_Amber_beacon",
+        "parentId": "sf.render.colossus-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.colossus-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-hook-armor-port-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_ARMOR_PORT_Armor",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_ARMOR_PORT_Armor",
+        "parentId": "sf.render.colossus-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.colossus-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.colossus-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.colossus-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_NAV_PORT",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_NAV_PORT",
+        "parentId": "sf.render.colossus-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.colossus-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.colossus-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.colossus-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-turret-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Armor",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Armor",
+        "parentId": "sf.render.colossus-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.colossus-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-turret-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Livery",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Livery",
+        "parentId": "sf.render.colossus-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.colossus-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-turret-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Mechanical",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Mechanical",
+        "parentId": "sf.render.colossus-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.colossus-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-turret-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_MechanicalDark",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_MechanicalDark",
+        "parentId": "sf.render.colossus-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.colossus-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-hook-sensor-mast-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_MAST_Armor",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_MAST_Armor",
+        "parentId": "sf.render.colossus-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.colossus-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-hook-sensor-mast-glow-red",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_MAST_glow_red",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_MAST_glow_red",
+        "parentId": "sf.render.colossus-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.colossus-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-hook-sensor-mast-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_MAST_Mechanical",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_MAST_Mechanical",
+        "parentId": "sf.render.colossus-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.colossus-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Hull",
+        "node": "LOD0_MOTION_HULL_CORE_Hull",
+        "parentId": "sf.render.colossus-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.colossus-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-lights-cyan-crimson",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Lights_Cyan_crimson",
+        "node": "LOD0_MOTION_HULL_CORE_Lights_Cyan_crimson",
+        "parentId": "sf.render.colossus-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.colossus-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Lights_Warm",
+        "node": "LOD0_MOTION_HULL_CORE_Lights_Warm",
+        "parentId": "sf.render.colossus-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.colossus-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Livery",
+        "node": "LOD0_MOTION_HULL_CORE_Livery",
+        "parentId": "sf.render.colossus-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.colossus-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Mechanical",
+        "node": "LOD0_MOTION_HULL_CORE_Mechanical",
+        "parentId": "sf.render.colossus-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.colossus-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.colossus-production-v1-lod2.mesh.lod0-motion-hull-core-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_MechanicalDark",
+        "node": "LOD0_MOTION_HULL_CORE_MechanicalDark",
+        "parentId": "sf.render.colossus-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.colossus-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.colossus-production-v1-lod2.mesh.motion-hull-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_HULL_CORE",
+        "node": "MOTION_HULL_CORE",
+        "parentId": "sf.render.colossus-production-v1-lod2.root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.colossus-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.colossus-production-v1-lod2.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "COLOSSUS_LOD2_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.colossus-production-v1-lod2.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 552708,
+    "sha256": "21dab8420f0b939384d7e035afbaa9400a7d5b92d7f28748b71055ff8e4cfc8f",
+    "uri": "assets/ships/release/parts/wholeships/colossus_production_v1_lod2.glb"
+  }
+}

@@ -412,6 +412,7 @@ export function createSwarmFloorDirector(ctx) {
         // The generic pipeline requires a positive amount to publish a collectible event at
         // all; the pad's acceptance stamp is always zero, so the amount never leaves.
         amount: 1,
+        anchored: true, // Physics contact owns the till. The salvage scoop skips this fixture.
         playerCollectOnly: true,
         swarmFloorPad: rec,
         nocturne: swarmPadNocturne(rec.kind),

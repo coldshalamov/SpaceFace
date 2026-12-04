@@ -1,6 +1,6 @@
 # Graphics and texture work: continuation guide
 
-Updated 2026-11-28, second continuation. The goal is a consistent, higher-quality look across the
+The goal is a consistent, higher-quality look across the
 whole game — especially where smooth or generic surfaces sit beside detailed parts of the same
 object — while keeping gameplay readable and performance intact. The work is **not complete**.
 
@@ -8,16 +8,19 @@ Read [`TEXTURE_QUALITY_CHECKLIST.md`](./TEXTURE_QUALITY_CHECKLIST.md) for the st
 judged against, and [`texture_library/manifest.json`](../../assets/incubator/texture_library/manifest.json)
 for the reusable source textures.
 
-## What changed in this continuation
+The [December 2 review](../../design/program/fleet/graphics-asset-review/material-pass/DECEMBER_02_REVIEW.md)
+records current asset observations and live texture assignments. The earlier continuation below
+describes the state on November 28.
+
+## November 28 changes
 
 The previous session generated 53 purpose-written textures and lost most of them: only 8 ever reached
 the repository. All 53 are now recovered, catalogued and reusable.
 
-- **Texture library recovered.** `assets/incubator/texture_library/` holds 53 generated textures in
-  16 families, each with its original generation prompt, hash and purpose. 8 are already in use
-  elsewhere; **45 are available source candidates that nothing has used yet.** Rebuild the catalog
-  with `node scripts/recover-texture-library.mjs` (dry-run supported) and annotate live usage with
-  `node scripts/annotate-texture-library.mjs`.
+- **Texture library recovered.** The November 28 library contained 53 generated textures in 16
+  families, each with its original prompt, hash and purpose. `node scripts/annotate-texture-library.mjs`
+  locates exact source copies. Trace cropped or compressed derivatives through the builder and
+  live material binding. A source copy by itself does not establish whether the texture ships.
 - **Everyday space kit treated as a family.** This was the biggest texture gap in the game: 29 bodies
   had no UVs on most of their primitives, so their surfaces could never carry a texture. All 46
   source bodies now get world-locked triplanar UVs plus one shared paint-wear albedo on structural,
@@ -35,16 +38,16 @@ the repository. All 53 are now recovered, catalogued and reusable.
 
 - `design/program/fleet/graphics-asset-review/material-pass/README.md` explains the live review
   inventory. Refresh with `node scripts/fleet/refresh-material-inventory.mjs` (~80 s).
-- 422 render packages. **30 currently show `stale`**: that is the everyday-kit family, whose old
-  per-asset events were written before this pass. The family event above supersedes them; refresh
-  each one to a current event as it is re-reviewed so the ledger stops reporting stale.
+- All 422 current render packages have a review event that matches their file hash, including
+  the 30 everyday-kit packages that needed a fresh record in November. The [December 2 review](../../design/program/fleet/graphics-asset-review/material-pass/DECEMBER_02_REVIEW.md)
+  links the per-package follow-up, current in-game views, and release readiness.
 - Only one game instance at a time: prefix any capture with `node scripts/fleet/game-lock.mjs run --`.
   The lock aborts when Windows commit headroom falls under 4,096 MiB. Concurrent agent sessions with
   headless browsers routinely caused that during this pass, so budget retries and use a quiet
   machine. My captures committed ~3.4 GB of the 8 GB allowed, so the failure is host-wide pressure,
   not this work.
 
-## Where the coverage gaps are
+## November 28 material observations
 
 Measured across 422 packages and 312 distinct material names.
 
@@ -54,22 +57,9 @@ Measured across 422 packages and 312 distinct material names.
 | Everyday space kit (`esk_*`) | **Treated this pass.** Flat slots 101 → 18. Remaining flat slots are glass, lights, solar, ore and grate by design. |
 | Rock and stone (`Material_Stone*`) | Still thin: several asteroid bodies carry 4 flat stone slots with no relief. The library has `rock_igneous_granular`, `rock_silicate_low_contrast`, `rock_fractured_slate`. |
 | Foundry decks and floors | Procedural/system-level; library has nine `deck` tiles untried. See `systems/foundry-deck.json`. |
-| Wreck / Aftermath pieces | Partially treated and **currently blocked**: 8 wreck-pack sources drifted from their recorded identity, so a full pack build fails. See below. |
+| Wreck / Aftermath pieces | Eight source files had drifted from their recorded identities in the November snapshot. All 37 donors match the current source report's byte counts and hashes. |
 | Station atlases | Library has three atlas-edit candidates (`atlas_edit_*`) made for specific atlas layouts. |
 | Emissive materials | ~1,143 slots with no maps — correct by design. |
-
-The highest-value next jobs, in order:
-
-1. **Look at the everyday-kit result in a frame.** It is integrated and structurally verified but no
-   after-frame exists yet. Run the capture, compare against
-   `.devshots/zcode-esk/frames/`, and only then decide whether 3 m per tile is the right scale or
-   whether any role reads too dark.
-2. **Rock and stone relief.** ~4 flat slots per asteroid body, and the library already holds suitable
-   rock albedo.
-3. **Wreck pack drift.** Decide what the 8 modified wreck sources should be, re-record with the same
-   deliberate pattern, and rebuild that family.
-4. **Foundry decks.** Nine deck tiles unused; the current deck work is one texture on an instanced
-   plane.
 
 ## Reusing the library instead of generating again
 

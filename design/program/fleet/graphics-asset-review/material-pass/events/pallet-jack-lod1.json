@@ -1,12 +1,24 @@
 {
   "packageKey": "pallet-jack-lod1",
-  "packageSha256": "abb05e0d25a3cbafbc54e394869999fde3d9857abeabd750886aed402e062907",
+  "packageSha256": "b714c28fbe28f82b4299c16b8856c613747af32d13e6c990dd08698e2f17badc",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged LOD1 inspect view: Fork arms and compact body remain recognizable; large surfaces look relatively smooth. Packaged geometry has 6234 vertex references and 4774 indexed triangles; preview observed 25 draws.",
   "changes": "None.",
   "evidence": [
-    ".devshots/lod-material-review-b/pallet_jack_lod1_inspect.png"
+    ".devshots/lod-material-review-b/pallet_jack_lod1_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/pallet_jack_lod1_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/pallet_jack_lod1_close.png"
   ],
   "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 11 draws, close 11 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "The fork shape and yellow bar hold. Fine paint lines simplify without a draw reduction.",
+  "previousVerifiedSha256": "abb05e0d25a3cbafbc54e394869999fde3d9857abeabd750886aed402e062907",
+  "textureDelivery": {
+    "previousPackageSha256": "98ced6ac6959bd82e3526a7894d5289b1a674db635072d3c4567e350608d9e84",
+    "renderBytesBefore": 407784,
+    "renderBytesAfter": 114612,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

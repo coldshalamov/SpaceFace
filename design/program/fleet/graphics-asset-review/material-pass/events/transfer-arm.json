@@ -1,6 +1,6 @@
 {
   "packageKey": "transfer-arm",
-  "packageSha256": "ed81782e520c8a1f207f10823668e64f02f821b1155c30014d39ad23de760ef4",
+  "packageSha256": "0bc7943a971c555e860b2c46f1351fc7c0e11ca61963404e5eede673e525c4f2",
   "status": "needs follow-up",
   "reviewed": "Isolated inspect view. Exposed truss, lights and actuator read distinctly. Two more isolated inspect headings (90 and 180 degrees) were captured. The opposite angles show the truss and pivot housings; the larger block housings read as smooth painted surfaces at this scale. The underside is not shown.",
   "changes": "None yet.",
@@ -11,5 +11,13 @@
     ".devshots/industrial-reverse-review/place_transfer_arm-180.png"
   ],
   "remaining": "Inspect the underside and ordinary player-route presentation; assess the smooth surfaces at actual player scale and practical rendering cost before selecting a treatment.",
-  "performance": "No shipping changes in this inspection. The freight-platform capture showed inconsistent draw observations between views, so they are not used as a cost measurement. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection. The freight-platform capture showed inconsistent draw observations between views, so they are not used as a cost measurement.",
+  "textureDelivery": {
+    "previousPackageSha256": "ed81782e520c8a1f207f10823668e64f02f821b1155c30014d39ad23de760ef4",
+    "renderBytesBefore": 361200,
+    "renderBytesAfter": 242292,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

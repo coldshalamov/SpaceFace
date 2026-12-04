@@ -222,6 +222,40 @@ test('an unavailable cargo pod fails closed without revealing the procedural cyl
   assert.equal(visibleRenderables(boundary), 0);
 });
 
+test('prepared on-camera cargo publishes during the post-picture graph hold', async () => {
+  const entity = capsuleEntity();
+  const fallbackRoot = createVisualFactory().build(entity);
+  const boundary = partsLibrary.buildAuthoredCargoCapsule(entity, { releaseMode: true, fallbackRoot });
+  const scene = new THREE.Scene();
+  scene.add(boundary);
+  const player = { id: 1, pos: { x: 0, z: 0 } };
+  entity.pos.x = 42;
+  let waited = false;
+  const state = {
+    mode: 'flight', playerId: player.id, entities: new Map([[player.id, player], [entity.id, entity]]),
+    camera: { zoom: 144 }, render: {
+      firstPlayableFrameAt: 1000, openingGraphPublicationFrozen: true,
+      waitForOpeningGraphPublicationRelease() {
+        waited = true;
+        state.render.openingGraphPublicationFrozen = false;
+        return Promise.resolve();
+      },
+    },
+  };
+
+  const upgraded = await partsLibrary.upgradeAuthoredCargoCapsuleBoundaryForProbe(
+    boundary, fallbackRoot, entity, {}, scene, {
+      releaseMode: true,
+      loadAuthoredPart: async () => fixtureRecord(),
+      getAuthoredRuntimeState: () => state,
+    },
+  );
+  assert.equal(waited, false, 'cargo passes its live owner to the deadline-glass gate');
+  assert.equal(upgraded, true);
+  assert.equal(boundary.userData.authoredVisualRoot, 'authored-root');
+  assert.equal(state.render.openingGraphPublicationFrozen, true, 'background publication stays held');
+});
+
 test('pipeline rejection disposes the detached authored composition and preserves the hidden substrate', async () => {
   const entity = capsuleEntity('cargo_capsule_pipeline_rejected');
   const factory = installVisualOverrides(createVisualFactory(), { releaseMode: true });

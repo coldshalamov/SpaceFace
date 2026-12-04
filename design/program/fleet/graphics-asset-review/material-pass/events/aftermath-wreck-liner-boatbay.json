@@ -1,6 +1,6 @@
 {
   "packageKey": "aftermath-wreck-liner-boatbay",
-  "packageSha256": "87422d15ba35bae488f86b583817f79c82d82523ac373bb80d0f08b711354484",
+  "packageSha256": "89ae1cca401df4726fc4a2e9b040b113211c31144532a8e35c10f49fdf86954d",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Panelled hull and lit windows contrast with a broad smooth exposed cut face. Temporary brightness comparisons of scorched, dark and torn materials did not resolve the broad smooth-looking face; source geometry has UV-mapped scorch caps. A temporary emissive diagnostic confirmed the broad face uses the scorch material. Scaling the main Drum scorch UVs to 0.15 and lifting its color gave only faint lines; scaling them further to 0.05 produced wavy, cloth-like bands rather than convincing damaged metal. Both trials were rejected. Reusing the complete existing panel map set also left the face nearly blank. A generated damaged-metal albedo, with the conflicting directional normal map removed, gives the cut face a visibly broken surface in the matched isolated package view while preserving the exterior. | Material-pass re-capture 2026-11-29: inspect (30 draws) through the packaged-file look harness, package sha256 87422d15ba35.",
   "changes": "Added a 256px compressed generated damage albedo to the scorch material, removed its directional normal map, and scaled the main cut-face UVs. Existing geometry and normals are unchanged. The authoring export reapplies this treatment.",
@@ -34,8 +34,36 @@
     "tools/blender/build_wreck_aftermath_pack.py",
     ".devshots/check-liner-boatbay-builder.mjs",
     "src/data/worldOneOffs.js",
-    ".devshots/material-pass-capture/frames/aftermath-wreck-liner-boatbay-inspect.png"
+    ".devshots/material-pass-capture/frames/aftermath-wreck-liner-boatbay-inspect.png",
+    ".devshots/graphics-review-dec04/aftermath-oneoff-layout/proteus-visual-layout.json",
+    ".devshots/graphics-review-dec04/aftermath-oneoff-layout/proteus-materialized.json",
+    ".devshots/graphics-review-dec04/aftermath-oneoff-layout/proteus-native.json",
+    ".devshots/graphics-review-dec04/aftermath-oneoff-layout/double-take-stock-flight.png"
   ],
-  "remaining": "Inspect the ordinary Adventure route and compare nearby authored-down variants. The export hook reproduced the current map and UVs on a disposable file, but a full Blender rebuild was not run. Gameplay frame time and GPU residency are unmeasured.",
-  "performance": "Matched isolated views report 15 draws before and after. Adds one 256px KTX2 image (24433 bytes); release GLB grows from 421312 to 459340 bytes and meshopt buffer views increase from 258 to 259. Actual GPU residency and frame-time impact are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "proteusDoubleTake": {
+    "placement": "Moved only the boatbay to the Den side of the stash rack. It now sits at sector-local x -18 m, z 794 m and uses the original yaw and place radius. The Den-to-rack line crosses the actual bay triangles in plan view. The two sampled flank sightlines stay clear.",
+    "clearance": "Released silhouettes leave at least 25.5 m convex separation to the rack, 19.1 m to the ore container and 72.0 m to the cold locker. These are planar visual gaps. The boatbay remains non-solid dressing.",
+    "ordinaryAdmission": "The production Adventure sector creates all four named dressing rows and resolves the current 229,836-byte original boatbay in the generic place slot. The northwest station cue still matches the rack bearing.",
+    "ordinaryFlight": "Public Adventure Continue at the Proteus flank mounted the exact current boatbay and rack through the stock camera capture at ticks 361–396. The bay's bright hull panels and textured cut face read as the foreground landmark. The smaller open rack stays distinguishable beside it. Both package response digests match and no zoom input was needed.",
+    "variantDecision": "The authored-down boatbay already serves generated Adventure wreck fields. Its measured body is useful there. It would raise this placement from 12,208 to 20,499 triangles and from 229,836 to 558,360 package bytes. This placement uses the already-materialed original with no added geometry, materials or body."
+  },
+  "remaining": "The Proteus flank is reviewed in ordinary flight. The Ledger placement at Ashfall and comparative flight views of the generated authored-down variant remain open. The export hook reproduced the current map and UVs on a disposable file. Full Blender rebuild, gameplay frame time and GPU residency are unmeasured.",
+  "performance": "Matched isolated views report 15 draws before and after. Adds one 256px KTX2 image (24433 bytes); release GLB grows from 421312 to 459340 bytes and meshopt buffer views increase from 258 to 259. Actual GPU residency and frame-time impact are unmeasured.",
+  "textureDelivery": {
+    "previousPackageSha256": "87422d15ba35bae488f86b583817f79c82d82523ac373bb80d0f08b711354484",
+    "renderBytesBefore": 613652,
+    "renderBytesAfter": 510156,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "wreckSurfaceTextureDelivery": {
+    "previousPackageSha256": "7e36fdf3ddbb4085bdcf24ac5ef5a5aee63228f47f9c16a0f1541f707b116ec1",
+    "currentPackageSha256": "89ae1cca401df4726fc4a2e9b040b113211c31144532a8e35c10f49fdf86954d",
+    "renderBytesBefore": 510156,
+    "renderBytesAfter": 229836,
+    "renderGlbBytesSaved": 280320,
+    "sharedImageCountAdded": 2,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+  }
 }

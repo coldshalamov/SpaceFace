@@ -1,0 +1,13 @@
+{
+  "path": "assets/ui/generated/stations/station_io_merc.webp",
+  "sha256": "9b23b75e64c4834ad28181bd969268ae2f22081e0fb878d3421b98225d357d26",
+  "status": "reviewed",
+  "reviewed": "Opened the exact image in the skiff escort Mission Log. The Quiet station's faceted shell and amber berth identify the Outpost beside the Reach Station trade ring.",
+  "changes": "Encoded the original ImageGen station scene in the existing station WebP family.",
+  "evidence": [
+    "assets/ui/generated/stations/manifest.json",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/ui-art-remainder.json",
+    ".devshots/graphics-review-dec03/mercenary-outpost-art/mission-log-report.json",
+    ".devshots/graphics-review-dec03/mercenary-outpost-art/current-destination-crop.png"
+  ]
+}

@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "1558fb54598d67dce40c80017e8d9ea08458a140c9daaeb3ef23015e660a256f",
+  "contentHash": "c2df8c8d990c91ef8282936340c52ff108a8d9ec433825b9f1c243bb4afd7d20",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -1917,14 +1917,46 @@
       "uri": "place_rock_reef_metal_boulder.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 14658,
+      "sha256": "b5024542dd402af279958d09a4b9297dd2801c052ce7ab8a3947ab21a340e11f",
+      "uri": "assets/ships/render-packages/inputs/rock-reef-metal-boulder.json"
     }
   },
   "render": {
-    "bytes": 679316,
-    "sha256": "29b5017774f22ca61475499765779868ed5f0c9e0b6c689fad3c177b87ebbafa",
+    "bytes": 324944,
+    "resources": [
+      {
+        "bytes": 18369,
+        "mimeType": "image/ktx2",
+        "sha256": "08153a496fa8dcf107c0897df0a552f043e5b6dc3d79d3eac527308f9c55159b",
+        "uri": "../_shared/images/08153a496fa8dcf107c0897df0a552f043e5b6dc3d79d3eac527308f9c55159b.ktx2"
+      },
+      {
+        "bytes": 10556,
+        "mimeType": "image/ktx2",
+        "sha256": "6de8052659abf15109f5f6de1a260e4a22fd9357b05c8648d48893ad681c3ae0",
+        "uri": "../_shared/images/6de8052659abf15109f5f6de1a260e4a22fd9357b05c8648d48893ad681c3ae0.ktx2"
+      },
+      {
+        "bytes": 11482,
+        "mimeType": "image/ktx2",
+        "sha256": "b7ebf7b3da6f9e157bee85673016ad0ffcb9735934551bee2c67866935f5f4cc",
+        "uri": "../_shared/images/b7ebf7b3da6f9e157bee85673016ad0ffcb9735934551bee2c67866935f5f4cc.ktx2"
+      },
+      {
+        "bytes": 20967,
+        "mimeType": "image/ktx2",
+        "sha256": "e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5",
+        "uri": "../_shared/images/e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5.ktx2"
+      },
+      {
+        "bytes": 293114,
+        "mimeType": "image/ktx2",
+        "sha256": "fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35",
+        "uri": "../_shared/images/fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35.ktx2"
+      }
+    ],
+    "sha256": "34437c0ae495011c145f0a9bf51a1139c4da763feccd615f7fbdeb77c17b0282",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3067,7 +3099,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_rock_reef_metal_boulder.glb"
   },
-  "runtimeHash": "cc72b062b0c3f83c219f54917e4dfd6b86b2de60b949ea613e1bca6ae785a4f8",
+  "runtimeHash": "9b21a4b14e40e3d0bf249020de02e2012e0acf135599eb117fe82e37d3604859",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

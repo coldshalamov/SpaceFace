@@ -1,0 +1,356 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "08153a496fa8dcf107c0897df0a552f043e5b6dc3d79d3eac527308f9c55159b",
+      "fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_rock_slag_pebble",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.rock-slag-pebble",
+    "dynamicNameIncludes": [
+      "HOOK_DRIVE",
+      "HOOK_NAV",
+      "HOOK_SECONDARY",
+      "HOOK_SENSOR",
+      "HOOK_ARMOR"
+    ],
+    "key": "rock-slag-pebble",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/rock-slag-pebble/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/rock-slag-pebble",
+    "releaseAssetId": "place_rock_slag_pebble",
+    "releaseBytes": 467372,
+    "releaseSha256": "27c067538758980f656291681c6b72fe4cf790d7d01055f8a0ed79e9d0810995",
+    "rootNode": "SF_PLACE_ROCK_SLAG_PEBBLE_ROOT",
+    "runtimeAssetId": "SF_PLACE_ROCK_SLAG_PEBBLE",
+    "sharedKtx2Hashes": [
+      "08153a496fa8dcf107c0897df0a552f043e5b6dc3d79d3eac527308f9c55159b",
+      "fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35"
+    ],
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_rock_slag_pebble.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 24,
+    "id": "place_rock_slag_pebble",
+    "kind": "part:places",
+    "ktx2Textures": 2,
+    "meshoptBufferViews": 51,
+    "release": "assets/ships/release/parts/places/place_rock_slag_pebble.glb",
+    "releaseBytes": 467372,
+    "releaseSha256": "27c067538758980f656291681c6b72fe4cf790d7d01055f8a0ed79e9d0810995",
+    "source": "assets/ships/parts/places/place_rock_slag_pebble.glb",
+    "sourceBytes": 928496,
+    "sourceSha256": "21b674740a75c96456360c248f8c767456d99289c495015261c3aadec8ed3f49",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 2
+  },
+  "runtime": {
+    "assetId": "SF_PLACE_ROCK_SLAG_PEBBLE",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_rock_slag_pebble.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.rock-slag-pebble.anchor.socket-camera-focus",
+        "kind": "socket",
+        "node": "SOCKET_Camera_Focus",
+        "parentNodeId": "sf.render.rock-slag-pebble.root"
+      },
+      {
+        "id": "sf.render.rock-slag-pebble.anchor.socket-cargo-ventral",
+        "kind": "socket",
+        "node": "SOCKET_Cargo_Ventral",
+        "parentNodeId": "sf.render.rock-slag-pebble.root"
+      },
+      {
+        "id": "sf.render.rock-slag-pebble.anchor.socket-engine-main",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Main",
+        "parentNodeId": "sf.render.rock-slag-pebble.root"
+      },
+      {
+        "id": "sf.render.rock-slag-pebble.anchor.socket-mining-front",
+        "kind": "socket",
+        "node": "SOCKET_Mining_Front",
+        "parentNodeId": "sf.render.rock-slag-pebble.root"
+      },
+      {
+        "id": "sf.render.rock-slag-pebble.anchor.socket-rcs-port",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Port",
+        "parentNodeId": "sf.render.rock-slag-pebble.root"
+      },
+      {
+        "id": "sf.render.rock-slag-pebble.anchor.socket-rcs-starboard",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Starboard",
+        "parentNodeId": "sf.render.rock-slag-pebble.root"
+      },
+      {
+        "id": "sf.render.rock-slag-pebble.anchor.socket-tether-massline",
+        "kind": "socket",
+        "node": "SOCKET_Tether_Massline",
+        "parentNodeId": "sf.render.rock-slag-pebble.root"
+      },
+      {
+        "id": "sf.render.rock-slag-pebble.anchor.socket-trail-main",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Main",
+        "parentNodeId": "sf.render.rock-slag-pebble.root"
+      },
+      {
+        "id": "sf.render.rock-slag-pebble.anchor.socket-trail-port",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Port",
+        "parentNodeId": "sf.render.rock-slag-pebble.root"
+      },
+      {
+        "id": "sf.render.rock-slag-pebble.anchor.socket-trail-starboard",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Starboard",
+        "parentNodeId": "sf.render.rock-slag-pebble.root"
+      },
+      {
+        "id": "sf.render.rock-slag-pebble.anchor.socket-utility-dorsal",
+        "kind": "socket",
+        "node": "SOCKET_Utility_Dorsal",
+        "parentNodeId": "sf.render.rock-slag-pebble.root"
+      },
+      {
+        "id": "sf.render.rock-slag-pebble.anchor.socket-weapon-front",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Front",
+        "parentNodeId": "sf.render.rock-slag-pebble.root"
+      }
+    ],
+    "assetId": "sf.render.rock-slag-pebble",
+    "collisions": [
+      {
+        "id": "sf.render.rock-slag-pebble.collision",
+        "nodeId": "sf.render.rock-slag-pebble.mesh.collision-hull",
+        "reference": "COLLISION_HULL"
+      }
+    ],
+    "dynamicGroups": [
+      {
+        "id": "sf.render.rock-slag-pebble.mesh.lod0-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.rock-slag-pebble.mesh.lod0-hook-nav-port"
+      },
+      {
+        "id": "sf.render.rock-slag-pebble.mesh.lod1-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.rock-slag-pebble.mesh.lod1-hook-nav-port"
+      },
+      {
+        "id": "sf.render.rock-slag-pebble.mesh.lod2-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.rock-slag-pebble.mesh.lod2-hook-nav-port"
+      }
+    ],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-slag-pebble.mesh.collision-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_HULL",
+        "node": "COLLISION_HULL",
+        "parentId": "sf.render.rock-slag-pebble.root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-slag-pebble.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-slag-pebble.mesh.lod0-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Beacon_Amber",
+        "node": "LOD0_Beacon_Amber",
+        "parentId": "sf.render.rock-slag-pebble.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-slag-pebble.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-slag-pebble.mesh.lod0-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_NAV_PORT",
+        "node": "LOD0_HOOK_NAV_PORT",
+        "parentId": "sf.render.rock-slag-pebble.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.rock-slag-pebble.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-slag-pebble.mesh.lod0-stone",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Stone",
+        "node": "LOD0_Stone",
+        "parentId": "sf.render.rock-slag-pebble.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-slag-pebble.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-slag-pebble.mesh.lod0-stone-strata",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Stone_strata",
+        "node": "LOD0_Stone_strata",
+        "parentId": "sf.render.rock-slag-pebble.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-slag-pebble.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-slag-pebble.mesh.lod1-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Beacon_Amber",
+        "node": "LOD1_Beacon_Amber",
+        "parentId": "sf.render.rock-slag-pebble.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-slag-pebble.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-slag-pebble.mesh.lod1-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_NAV_PORT",
+        "node": "LOD1_HOOK_NAV_PORT",
+        "parentId": "sf.render.rock-slag-pebble.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.rock-slag-pebble.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-slag-pebble.mesh.lod1-stone",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Stone",
+        "node": "LOD1_Stone",
+        "parentId": "sf.render.rock-slag-pebble.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-slag-pebble.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-slag-pebble.mesh.lod1-stone-strata",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Stone_strata",
+        "node": "LOD1_Stone_strata",
+        "parentId": "sf.render.rock-slag-pebble.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-slag-pebble.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-slag-pebble.mesh.lod2-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Beacon_Amber",
+        "node": "LOD2_Beacon_Amber",
+        "parentId": "sf.render.rock-slag-pebble.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-slag-pebble.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-slag-pebble.mesh.lod2-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_NAV_PORT",
+        "node": "LOD2_HOOK_NAV_PORT",
+        "parentId": "sf.render.rock-slag-pebble.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.rock-slag-pebble.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-slag-pebble.mesh.lod2-stone",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Stone",
+        "node": "LOD2_Stone",
+        "parentId": "sf.render.rock-slag-pebble.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-slag-pebble.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-slag-pebble.mesh.lod2-stone-strata",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Stone_strata",
+        "node": "LOD2_Stone_strata",
+        "parentId": "sf.render.rock-slag-pebble.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-slag-pebble.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-slag-pebble.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "SF_PLACE_ROCK_SLAG_PEBBLE_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-slag-pebble.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 467372,
+    "sha256": "27c067538758980f656291681c6b72fe4cf790d7d01055f8a0ed79e9d0810995",
+    "uri": "assets/ships/release/parts/places/place_rock_slag_pebble.glb"
+  }
+}

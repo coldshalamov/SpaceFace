@@ -298,7 +298,7 @@ test('PowerVisuals emits finite, ring-free three-beat force sheets for all five 
     entities: new Map([[1, me], [5, rock], [9, charge]]),
     entityList: [me, rock, charge],
     fields: {
-      active: [{ id: 'c1', kind: 'cone', center: { x: 0, z: 0 }, dir: { x: 1, z: 0 }, radius: 260, halfAngleRad: 0.56 }],
+      active: [{ id: 'c1', ownerId: 1, kind: 'cone', center: { x: 0, z: 0 }, dir: { x: 1, z: 0 }, radius: 260, halfAngleRad: 0.56 }],
       plow: { held: [{ id: 5, f: 80, l: 12 }] },
     },
     massSeedStakes: { list: [{ targetId: 5, pos: { x: 120, z: 45 }, started: true }] },
@@ -356,7 +356,7 @@ test('PowerVisuals render Pin receipts, a Bomb lamp and authoritative Plow captu
     entities: new Map([[1, me], [5, rock], [9, charge]]),
     entityList: [me, rock, charge],
     fields: {
-      active: [{ id: 'cone', kind: 'cone', center: { x: 0, z: 0 }, dir: { x: 1, z: 0 }, radius: 260, halfAngleRad: 0.56 }],
+      active: [{ id: 'cone', ownerId: 1, kind: 'cone', center: { x: 0, z: 0 }, dir: { x: 1, z: 0 }, radius: 260, halfAngleRad: 0.56 }],
       plow: { held: [{ id: 5, f: 75, l: 10 }] }, // authoritative captured ids from the simulation owner
     },
     massSeedStakes: { list: [] }, // empty on main thread in worker mode

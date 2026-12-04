@@ -3,11 +3,15 @@
   "packageSha256": "133e80ce7e9697ac4e8e90256475f00fb9ed1cff80c6bdb726242ef0feffc356",
   "status": "needs follow-up",
   "reviewed": "Isolated inspect view. Cyan ring lights and structural segments read distinctly.",
-  "changes": "None.",
+  "changes": "The Veil scanner marker no longer requests a second ring at the Ashfall gate location. The existing gate keeps this package and its articulated emitters.",
   "evidence": [
     ".devshots/station-base-material-review/place_gate_jump_ring_inspect.png",
-    ".devshots/station-base-material-review/_sheet_inspect.png"
+    ".devshots/station-base-material-review/_sheet_inspect.png",
+    ".devshots/graphics-review-dec04/veil-wormhole/exterior-ring.png",
+    ".devshots/graphics-review-dec04/veil-wormhole/exterior-report.json",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/station-and-gate-deployment.json"
   ],
-  "remaining": "Inspect additional sides, ordinary player-route appearance and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "placement": "The manually flown Veil approach mounts the exact ring once. Its cyan ribs and amber service lights remain visible in the stock overhead view, and scanner state identifies the separate wormhole discovery contact.",
+  "remaining": "Check the aperture from the transit bearing and verify other authored gate uses and departure pulses under normal controls.",
+  "performance": "The Veil placement requests one ring where two were previously resolved. The sampled single gate had 42 visible meshes at zoom 330. Package geometry and texture payload are unchanged."
 }

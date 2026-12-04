@@ -82,7 +82,7 @@ export function createFoundryStoredLight(bake, own) {
   return lighting;
 }
 
-export function makeFoundryStoredLightMaterial(source, lighting, { floor = false, wornSteel = null, floorLightResponse = 1 } = {}) {
+export function makeFoundryStoredLightMaterial(source, lighting, { floor = false, wornSteel = null, floorLightResponse = 1, instanceTint = false } = {}) {
   const material = new THREE.MeshBasicMaterial({
     color: source.color, map: source.map, vertexColors: source.vertexColors,
     side: source.side, fog: source.fog, name: source.name, toneMapped: source.toneMapped,
@@ -106,8 +106,10 @@ export function makeFoundryStoredLightMaterial(source, lighting, { floor = false
           diffuseColor.rgb = diffuseColor.rgb * floorLight + gloss * smoothness * 0.036 * foundryFloorLightResponse;
         `);
     } else {
+      // The shape fallback can omit Three.js fragment color for instanced meshes.
+      const tintVarying = instanceTint ? 'varying vec3 foundryInstanceTint;\n' : '';
       shader.vertexShader = `${lightUniforms}\n${transformUniform}\nvarying vec3 foundrySurfaceLight;\n
-        varying vec2 foundrySteelUv;\n${shader.vertexShader}`
+        varying vec2 foundrySteelUv;\n${tintVarying}${shader.vertexShader}`
         .replace('#include <project_vertex>', /* glsl */`${vertexPosition}
           vec3 face = normal;
           #ifdef USE_INSTANCING
@@ -118,18 +120,27 @@ export function makeFoundryStoredLightMaterial(source, lighting, { floor = false
           foundrySurfaceLight = (vec3(0.095) + 0.34 * foundryLightAt(foundryHallXZ))
             * mix(0.72, 1.0, faceUp) * height;
           foundrySteelUv = (abs(face.y) > 0.5 ? foundryHallXZ
-            : vec2(abs(face.x) > 0.5 ? foundryHallXZ.y : foundryHallXZ.x, foundryHallPosition.y)) / 130.0;
+            : vec2(abs(face.x) > 0.5 ? foundryHallXZ.y : foundryHallXZ.x, foundryHallPosition.y)) / 130.0;${instanceTint ? /* glsl */`
+            #ifdef USE_INSTANCING_COLOR
+              foundryInstanceTint = instanceColor;
+            #else
+              foundryInstanceTint = vec3(1.0);
+            #endif` : ''}
         `);
       shader.uniforms.foundrySteel = { value: wornSteel };
       shader.fragmentShader = `varying vec3 foundrySurfaceLight; varying vec2 foundrySteelUv;\n
-        ${wornSteel ? 'uniform sampler2D foundrySteel;' : ''}\n${shader.fragmentShader}`
-        .replace('#include <color_fragment>', `#include <color_fragment>
+        ${tintVarying}${wornSteel ? 'uniform sampler2D foundrySteel;' : ''}\n${shader.fragmentShader}`
+        .replace('#include <color_fragment>', `#include <color_fragment>${instanceTint ? /* glsl */`
+            #if !defined(USE_COLOR) && !defined(USE_COLOR_ALPHA)
+              diffuseColor.rgb *= foundryInstanceTint;
+            #endif` : ''}
           diffuseColor.rgb *= foundrySurfaceLight;
           ${wornSteel ? 'diffuseColor.rgb *= mix(vec3(0.66), vec3(1.22), texture2D(foundrySteel, fract(foundrySteelUv)).rgb);' : ''}
         `);
     }
   };
-  material.customProgramCacheKey = () => floor ? 'foundry-stored-floor' : `foundry-stored-structure/${!!wornSteel}`;
+  material.customProgramCacheKey = () => floor ? 'foundry-stored-floor'
+    : `foundry-stored-structure/${!!wornSteel}${instanceTint ? '/instance-tint' : ''}`;
   return material;
 }
 

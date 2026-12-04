@@ -202,7 +202,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "11efc37a62cfd85f7cc2fbb52f1f6e16d13d09e9b37b8360b7f7fc878d50d904",
+  "contentHash": "8d442f855f7cfa83575b76b4e60b8ff8738b6fb9ef748ee905b3c4917781835d",
   "dynamicGroups": [
     {
       "id": "sf.render.towline-kit.node.lod0-motion-towline-acknowledge-hull.dynamic",
@@ -315,11 +315,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0bc7aecd83ae29f5d9afd98f9e5ed7d5d5556064c97fd49b48b2d2b5764e637a",
+      "geometryHash": "953802ba8069b31b6e0208511839bff41b681321efde5a58b8c4f33bd48824f1",
       "id": "sf.render.towline-kit.node.lod0-hull.primitive.0",
       "indexCount": 10539,
       "indexed": true,
-      "materialHash": "0740d2925488579e9aa930927a05e554f33e137c6d389b07926f22b5c08b1909",
+      "materialHash": "ac366b87ba7795980a4768bb6c6b7683fbcc27b320090c910d0b1078f92979a0",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.towline-kit.node.lod0-hull",
@@ -390,11 +390,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "986e43c11786e2a4a374a0835969c3c452e90844a718d4c70192caba003b8736",
+      "geometryHash": "9a4255f35ad59adc839a992942b326f65d1fc1d2eea16fed7401fdfa216c6730",
       "id": "sf.render.towline-kit.node.lod0-motion-towline-acknowledge-hull.primitive.0",
       "indexCount": 564,
       "indexed": true,
-      "materialHash": "0740d2925488579e9aa930927a05e554f33e137c6d389b07926f22b5c08b1909",
+      "materialHash": "ac366b87ba7795980a4768bb6c6b7683fbcc27b320090c910d0b1078f92979a0",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_TOWLINE_ACKNOWLEDGE_Hull",
       "nodeId": "sf.render.towline-kit.node.lod0-motion-towline-acknowledge-hull",
@@ -457,8 +457,22 @@
   "lods": [],
   "materials": [
     {
-      "hash": "0740d2925488579e9aa930927a05e554f33e137c6d389b07926f22b5c08b1909",
-      "id": "material:0740d2925488579e9aa93092",
+      "hash": "57389ed4946f5598885af1092a1cb82c83ff7d828b986fd0447ec327312cfbe8",
+      "id": "material:57389ed4946f5598885af109",
+      "name": "Material_Thruster",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "6ffa1c89a2535b9be6b18ae340dfee7debe1a4f9d7c12731b07c276cb7389b27",
+      "id": "material:6ffa1c89a2535b9be6b18ae3",
+      "name": "Material_Emissive_Warm",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "ac366b87ba7795980a4768bb6c6b7683fbcc27b320090c910d0b1078f92979a0",
+      "id": "material:ac366b87ba7795980a4768bb",
       "name": "Material_Hull",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -487,20 +501,6 @@
           "uri": null
         }
       ]
-    },
-    {
-      "hash": "57389ed4946f5598885af1092a1cb82c83ff7d828b986fd0447ec327312cfbe8",
-      "id": "material:57389ed4946f5598885af109",
-      "name": "Material_Thruster",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "6ffa1c89a2535b9be6b18ae340dfee7debe1a4f9d7c12731b07c276cb7389b27",
-      "id": "material:6ffa1c89a2535b9be6b18ae3",
-      "name": "Material_Emissive_Warm",
-      "pipelineKey": "opaque:front",
-      "textures": []
     },
     {
       "hash": "d7a05d855847234bf2b143b195780b9965ca1bf22bd4cb09fa196ab723b0847f",
@@ -1279,19 +1279,57 @@
       "sha256": "7d3a954e9d8028d1b546726ace2883f08c0423b7daef5c1c78c98f6d6c89929e"
     },
     "sourceGlb": {
-      "bytes": 415884,
-      "sha256": "7a2fbf1f53e10dd5fef421f71c5099e7ad40f167a83a8c6b2edad71d6003c44a",
+      "bytes": 415892,
+      "sha256": "7bd0cecf42cb8a478e591773fd5858089d565dee3daca5342c29d3c76783cf03",
       "uri": "towline_kit.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "5c57aa9efc20e2c8d1b73d6570179b2931be895fed793b9391be61791cdf8cd0",
-      "uri": "pilots.json"
+      "bytes": 13057,
+      "sha256": "cb019b6c64a9382c1e8eb8768c09e959fac2edeb7617cdfe421c2c97e80eaee0",
+      "uri": "assets/ships/render-packages/inputs/towline-kit.json"
     }
   },
   "render": {
-    "bytes": 418420,
-    "sha256": "7170b4c0111dfef3afeac452d4721b2017ad17354ccbf3b1b323cec85d7e4b53",
+    "bytes": 125268,
+    "resources": [
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 72992,
+        "mimeType": "image/ktx2",
+        "sha256": "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+        "uri": "../_shared/images/884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5.ktx2"
+      },
+      {
+        "bytes": 58536,
+        "mimeType": "image/ktx2",
+        "sha256": "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+        "uri": "../_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2"
+      },
+      {
+        "bytes": 114191,
+        "mimeType": "image/ktx2",
+        "sha256": "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+        "uri": "../_shared/images/adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3.ktx2"
+      },
+      {
+        "bytes": 6409,
+        "mimeType": "image/ktx2",
+        "sha256": "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+        "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "5bb2041daf11b4f262c423d9b0e57cf04e13155ba40a4af5ab459e6e15d12057",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1768,7 +1806,7 @@
     "motionBank": {
       "bytes": 1229,
       "rigId": "towline_kit_controls",
-      "sha256": "089a8eccb749b03e5a19bb9e2420c563f77e4ff96a928465d98522ced0f75410",
+      "sha256": "09d8e13ecf932961970b3b11a7e9d94a354b860700d2a9e6afb7da943a555f91",
       "uri": "assets/ships/motions/towline-kit.motion.json"
     },
     "nodeCount": 19,
@@ -1992,7 +2030,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/towline_kit.glb"
   },
-  "runtimeHash": "675034d8857721849a43bc316837900272a4b83dc787e1aa6bce239ae87618a9",
+  "runtimeHash": "3c12b894f454f4823c5cf17f907c471cae1a08c8b1e806743ba2e91027949641",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

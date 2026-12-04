@@ -18,6 +18,8 @@ from concept_export import export_family
 
 COLORS = {'paint': '#647369', 'paint2': '#a7b777', 'dark': '#252e2a',
           'glass': '#354f42', 'glow_drive': '#73c9d2', 'glow_warm': '#c6a569'}
+VAULT_COLLAR_CENTER = 3.45
+VAULT_COLLAR_WIDTH = .30
 PREFLIGHT = {
     'idea': 'A seed bank with six separable futures', 'tier': 'B',
     'authority': ['design/program/world-depth-2026-10-02/TWENTY_CONCEPT_AMENDMENT.md',
@@ -71,8 +73,8 @@ def pod(ship, label, x, y, hull_material='paint2'):
     F.beams(ship,label+'OpaqueFoliageBeds',foliage,.10,h=.026,material='dark',bevel=.004)
     F.boxes(ship,label+'WarmCultivationBands', [((x,y+s*1.15,1.93),(4.5,.045,.035)) for s in (-1,1)],
             material='glow_warm', bevel=.004)
-    for dx in (-3.45,3.45):
-        F.band(ship,label+'SealedVault',(x+dx,y,0),(1,0,0),.30,'dark')
+    for dx in (-VAULT_COLLAR_CENTER, VAULT_COLLAR_CENTER):
+        F.band(ship,label+'SealedVault',(x+dx,y,0),(1,0,0),VAULT_COLLAR_WIDTH,'dark')
     return hull
 
 
@@ -136,15 +138,25 @@ def build_vault():
     ship.socket('SOCKET_Camera_Focus',(0,0,.7))
     ship.socket_names=list(ship.sockets)
     ship.finish()
+    # Protect both painted collars and their adjacent bevels in the loose vault tiers.
+    collar_margin = VAULT_COLLAR_WIDTH / 2 + .025
+    collar_vertices = [v.index for v in hull.data.vertices
+                       if abs(abs((hull.matrix_world @ v.co).x) - VAULT_COLLAR_CENTER) <= collar_margin]
+    collar_group = hull.vertex_groups.new(name='ForgeLodKeep')
+    collar_group.add(collar_vertices, 1.0, 'REPLACE')
+    ship.lod_ratios = {1: .385, 2: .163}
     return ship,{'vault':[hull]},{},{}
 
 
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--live',action='store_true')
+    parser.add_argument('--family', choices=('ilex_ark','ilex_vault'))
     args=parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
     for family,asset,builder in [('ilex_ark','SF_SHIP_ILEX_ARK',build_ark),
                                  ('ilex_vault','SF_PROP_ILEX_VAULT',build_vault)]:
+        if args.family and family != args.family:
+            continue
         ship,components,pivots,groups=builder()
         out=ROOT/'.devshots'/('ilex-source-'+family)
         paths,contract=export_family(ship,out,family=family,asset_id=asset,recipe=__file__,

@@ -1,0 +1,16 @@
+{
+  "path": "assets/ui/arsenal/wpn_flamethrower_s.svg",
+  "sha256": "e15d0281e194d720dad6f013e06a31b9d30702c148233da0f0dbe7631033a13c",
+  "status": "reviewed",
+  "reviewed": "The weapon mark retains its firing-family silhouette at 24 pixels. Opened the exact current SVG at 24 and 38 pixels. It matches the runtime inline glyph bytes.",
+  "changes": "Reviewed the current instrument redraw and the flame-cone addition.",
+  "evidence": [
+    ".devshots/graphics-review-dec02/arsenal-current/marks-4.png",
+    "src/ui/orrery/arsenalGlyphs.js",
+    "src/ui/orrery/arsenalMarks.js",
+    "test/arsenal-identity.test.mjs",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/arsenal-art.json"
+  ],
+  "remaining": "Game layout and the equipped combination are evaluated in the live HUD and fitting views.",
+  "performance": "The exact artwork ships as inline vector markup. The Gyre also has a reachable CSS mask export."
+}

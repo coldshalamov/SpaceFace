@@ -7,7 +7,10 @@
   "compiler": {
     "externalizeKtx2": true,
     "externalizeKtx2Hashes": [
-      "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc"
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
     ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
@@ -33,7 +36,10 @@
     "runtimeAssetId": "SF_WEAPON_RAILGUN",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
-      "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc"
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
     ],
     "slot": "weapon",
     "sourceUrl": "assets/ships/release/parts/weapons/weapon_railgun.glb"

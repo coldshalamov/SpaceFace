@@ -1,6 +1,6 @@
 import { ILEX_ARK as C, ILEX_VAULT_IDS, ILEX_START, ILEX_RECEIVER, ILEX_ROUTE,
   freshIlexArk, normalizeIlexArk, ilexOutcomeText, ilexActiveVoyageText, ilexReleasePose, validIlexOutcome } from '../data/ilexArk.js';
-import { ILEX_ARK_RADIUS, ILEX_ARK_VISUAL_RADIUS, ILEX_VAULT_RADIUS, ilexArkPhysicalBody, ilexVaultPhysicalBody, ilexVaultSocket } from '../data/ilexArkBody.js';
+import { ILEX_ARK_RADIUS, ILEX_ARK_VISUAL_RADIUS, ILEX_VAULT_RADIUS, isIlexArkEntity, ilexArkPhysicalBody, ilexVaultPhysicalBody, ilexVaultSocket } from '../data/ilexArkBody.js';
 import { makeShipEntitySpec } from './ships.js';
 import { ManeuverPlanner } from '../ai/maneuver.js';
 import { ManeuverKind } from '../ai/contracts.js';
@@ -23,6 +23,8 @@ const dist=(a,b)=>a&&b?Math.hypot(a.x-b.x,a.z-b.z):Infinity;
 const pose=e=>({x:e.pos.x,z:e.pos.z,vx:e.vel.x,vz:e.vel.z,rot:e.rot||0,spin:e.angVel||0});
 const clone=v=>structuredClone(v);
 const owners=new WeakMap();
+const nativeVaultMotionRevisions = new WeakMap();
+const mirroredVaultMotion = new WeakMap();
 const key=id=>`${C.id}:${id}`;
 
 // Six source records; existing flight, native physics, attachment, missions and stock owners
@@ -45,6 +47,7 @@ export const ilexArk={name:'ilexArk',init(ctx){
   on('tether:broken',p=>{if(this._row.phase==='active'&&this.state.entities.get(p?.targetId)?.data?.ilexVaultId)
     this._say('The vault is free of your line. Its original body is still recoverable.');});
   on('save:restoring',()=>{this._restoring=true;this._bindings.clear();});
+  on('save:restoreCommitted', () => this._publishCarrierVaultMotion(this._find('carrier'), this._attached()));
   on('save:loaded',()=>this.afterContinue());on('sector:enter',()=>{this._offerKey=null;this._scanVersion=-1;this._scanFound=null;this._scanDuplicate=null;});
 },
 _attached(){return ILEX_VAULT_IDS.filter(id=>this._row.vaults[id].status==='attached');},
@@ -122,12 +125,35 @@ _spawnCarrier(){
   if(!e||!budget.bindEntity(e.id,C.actorId)){if(e)this.helpers.removeEntity(e.id);budget.release(C.actorId);return;}
   this._bindings.set('carrier',{entity:e,life:e.occupantGeneration});
 },
-_syncCarrier(e){if(!e)return;const body=ilexArkPhysicalBody(this._attached(),this._row.revision);
+_syncCarrier(e){if(!e)return;const attached=this._attached(),body=ilexArkPhysicalBody(attached,this._row.revision);
   if(e.physicsBody?.collisionProxyManifest?.id!==body.collisionProxyManifest.id||e.physicsBody?.revision!==body.revision){
     e.physicsBody=body;e.mass=body.mass;
     if(e.flightModel){e.flightModel.mass=body.mass;e.flightModel.inertia=body.inertiaY;}
     if(e.data?.derived?.flightModel){e.data.derived.flightModel.mass=body.mass;e.data.derived.flightModel.inertia=body.inertiaY;}
   }
+  this._publishCarrierVaultMotion(e, attached);
+},
+// Publish only the occupancy of the native compound that actually owns this life.
+_publishCarrierVaultMotion(e, attached) {
+  if (!e) return;
+  const body = e.physicsBody;
+  const native = this._native(e);
+  if (!native || native.proxyId !== body?.collisionProxyManifest?.id || native.revision !== body.revision
+    || nativeVaultMotionRevisions.get(e) === body.revision) return;
+  const mask = ILEX_VAULT_IDS.reduce((bits, id, index) => attached.includes(id) ? bits | (1 << index) : bits, 0);
+  e.ilexArkMotionFrame = `${e.id}:${e.occupantGeneration}:${mask}`;
+  nativeVaultMotionRevisions.set(e, body.revision);
+},
+readRestoredCarrierVaultMotionFrame() {
+  const carrier = this._find('carrier');
+  if (!carrier || carrier.ilexArkMotionFrame) return carrier?.ilexArkMotionFrame;
+  // A cold Continue can stage its frozen picture before the native backend is awake.
+  // Use the exact restored compound, rather than inferring physical state from the quest row.
+  const parts = carrier.physicsBody?.collisionProxyManifest?.convexParts;
+  if (!parts?.some(part => part.id === 'core')) return undefined;
+  const mask = ILEX_VAULT_IDS.reduce((bits, id, index) =>
+    parts.some(part => part.id === id) ? bits | (1 << index) : bits, 0);
+  return `${carrier.id}:${carrier.occupantGeneration}:${mask}`;
 },
 _releaseReady(){const carrier=this._find('carrier');
   if(this.state.settings?.gameplay?.physicsBackend!=='rapier-dynamic')return true;
@@ -306,7 +332,27 @@ newGame(){this._removeBodies();this.deserialize(null);this._restoring=false;},
 destroy(){for(const off of this._subs||[])off();owners.delete(this.state);this._planner.byEntity.clear();this._bindings.clear();},
 };
 
-export function ilexArkPresentation(state,entity){const owner=owners.get(state);if(!owner||entity!==owner._find('carrier'))return null;
+export function ilexArkPresentation(state,entity){const owner=owners.get(state);
+  if (!owner) return readIlexVaultMotion(state, entity);
+  if(entity!==owner._find('carrier'))return null;
   const native=owner._native(entity);
   return {attachedVaultIds:owner._attached(),phase:owner._row.phase,revision:owner._row.revision,
     nativeBodyReady:!!native&&native.proxyId===entity.physicsBody.collisionProxyManifest.id&&native.revision===entity.physicsBody.revision};}
+
+function readIlexVaultMotion(state, entity) {
+  if (!isIlexArkEntity(entity) || entity.alive === false || state?.entities?.get(entity.id) !== entity) return null;
+  const restore = state.render?.continueAdmission;
+  const raw = entity.ilexArkMotionFrame ?? (restore?.admission === state.render?.admissionRunGeneration
+    ? restore?.picture?.ilexArkMotionFrame : undefined);
+  if (typeof raw !== 'string') return null;
+  let motion = mirroredVaultMotion.get(entity);
+  if (motion?.raw !== raw) {
+    const match = /^(\d+):(\d+):(\d+)$/.exec(raw);
+    if (!match || Number(match[3]) >= (1 << ILEX_VAULT_IDS.length)) return null;
+    const mask = Number(match[3]);
+    motion = { raw, id: Number(match[1]), life: Number(match[2]), frame: { nativeBodyReady: true,
+      attachedVaultIds: ILEX_VAULT_IDS.filter((_id, index) => (mask & (1 << index)) !== 0) } };
+    mirroredVaultMotion.set(entity, motion);
+  }
+  return motion.id === entity.id && motion.life === entity.occupantGeneration ? motion.frame : null;
+}

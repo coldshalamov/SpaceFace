@@ -52,8 +52,8 @@
     "releaseBytes": 516872,
     "releaseSha256": "0da3f50ba5edbae7a9f51c420262eece9b97dedae8404c5bb05ffcfe775285bd",
     "source": "assets/ships/parts/works/place_works_conduit_power_cross.glb",
-    "sourceBytes": 479628,
-    "sourceSha256": "3fb2750332ab6f958a39596a9c53fc36576497a93f8c21c4ae4025fff6b64a69",
+    "sourceBytes": 477148,
+    "sourceSha256": "6233cedad8caf584841e176df10149ad521a50b9cfb362a4eb97c895fed90923",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",

@@ -5,8 +5,15 @@
     "schema": "spaceface.renderPackagePilots.v1"
   },
   "compiler": {
-    "externalizeKtx2": false,
-    "externalizeKtx2Hashes": null,
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d",
+      "56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a",
+      "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+      "6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444",
+      "ef9d61e9ea96df0f838afe39b42c085a21df3d0aa1e0df4d1661514c816ba55e",
+      "fa43e2263fe3edcb456a9ff3481a22596a449351f247af36f96370f8999104ce"
+    ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
     "sourceAssetId": "place_aftermath_deb_ore_freighter_ring_span",
@@ -30,6 +37,14 @@
     "releaseSha256": "7ffc8f122605be44956b7a3b8f6df0770f1c403f7dbf15ca77bfb0ed9c856b7b",
     "rootNode": "deb_ore_freighter_ring_span",
     "runtimeAssetId": "place_aftermath_deb_ore_freighter_ring_span",
+    "sharedKtx2Hashes": [
+      "1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d",
+      "56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a",
+      "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+      "6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444",
+      "ef9d61e9ea96df0f838afe39b42c085a21df3d0aa1e0df4d1661514c816ba55e",
+      "fa43e2263fe3edcb456a9ff3481a22596a449351f247af36f96370f8999104ce"
+    ],
     "slot": "place",
     "sourceUrl": "assets/ships/release/parts/places/place_aftermath_deb_ore_freighter_ring_span.glb"
   },

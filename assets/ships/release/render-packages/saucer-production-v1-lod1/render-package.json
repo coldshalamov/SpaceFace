@@ -657,7 +657,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "57fa155a0f2374a25f5098d672edb7fe429769d0779680019daa941ae775145a",
+  "contentHash": "504b68d650a04f8c0a92c771a607ceb003a6d1dff0461fd32e8fcf0d3c88b711",
   "dynamicGroups": [
     {
       "id": "sf.render.saucer-production-v1-lod1.node.lod0-motion-hull-core-hook-drive-core-mesh-lights-cyan.dynamic",
@@ -2900,14 +2900,52 @@
       "uri": "saucer_production_v1_lod1.glb"
     },
     "sourceManifest": {
-      "bytes": 25011,
-      "sha256": "e8cfb101df4929d128d8dd14cda82096a6b4adffaacb9b63903458f79b8d0726",
+      "bytes": 25932,
+      "sha256": "91a1a4d99d436140ec56e29017c37d11e7cf75f39e80372c9fe7d64747dfbf51",
       "uri": "assets/ships/render-packages/inputs/saucer-production-v1-lod1.json"
     }
   },
   "render": {
-    "bytes": 736928,
-    "sha256": "7ac3ae0126f2076558fa3f7886ed62a25c717e672d24936e7a53042bc0df13bf",
+    "bytes": 443780,
+    "resources": [
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 72992,
+        "mimeType": "image/ktx2",
+        "sha256": "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+        "uri": "../_shared/images/884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5.ktx2"
+      },
+      {
+        "bytes": 58536,
+        "mimeType": "image/ktx2",
+        "sha256": "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+        "uri": "../_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2"
+      },
+      {
+        "bytes": 114191,
+        "mimeType": "image/ktx2",
+        "sha256": "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+        "uri": "../_shared/images/adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3.ktx2"
+      },
+      {
+        "bytes": 6409,
+        "mimeType": "image/ktx2",
+        "sha256": "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+        "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "f55416909370a71c67511a401ee13d439292b583227b54a4895a3fb8d906abfa",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4495,7 +4533,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/saucer_production_v1_lod1.glb"
   },
-  "runtimeHash": "263c4fc0bbddc59fcc8478cd15552d0255e25ee759cedca6ffd3b34aa636cab4",
+  "runtimeHash": "1b2f7a9f548cd197a49b73cb1c472fc4fc561ff463f0d88aa2ce5f6496635a3c",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -1,6 +1,6 @@
 {
   "packageKey": "red-kite",
-  "packageSha256": "340006036a8760138939a14da372b4f5e48c2ccf4328f44196c3e88e39b1397f",
+  "packageSha256": "15862d7b7cacd4956f149bdb58ba05aa73852615634b332cd81db5031c27fd02",
   "status": "needs follow-up",
   "reviewed": "Packaged isolated inspect view: Red triangular wings and dark canopy have clean silhouette; broad wings look comparatively flat. Closer visual examination of the existing view shows a dense pattern of panel seams across the red wings, so their apparent flatness at small scale is not a missing-texture diagnosis.",
   "changes": "None.",
@@ -8,5 +8,13 @@
     ".devshots/wholeships-material-review-c/red_kite_inspect.png"
   ],
   "remaining": "Inspect the ship at ordinary gameplay scale and across LOD transitions; determine whether existing wing detail remains legible before changing it, and assess rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "340006036a8760138939a14da372b4f5e48c2ccf4328f44196c3e88e39b1397f",
+    "renderBytesBefore": 560192,
+    "renderBytesAfter": 267040,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

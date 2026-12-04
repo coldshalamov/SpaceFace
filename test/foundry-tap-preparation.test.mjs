@@ -241,3 +241,19 @@ test('each fresh Tap must submit its own complete attached draw, with one normal
   assert.equal(await proveFoundryTapReuse(f.next, options), false);
   assert.deepEqual(calls, ['draw']);
 });
+
+test('reuse decline diagnostics name the first exact gate', (t) => {
+  const f = fixture(t);
+  const missing = {};
+  assert.equal(foundryTapPreparationFor(f.next, f.owner, missing), null);
+  assert.equal(missing.reason, 'no-remembered-proof');
+
+  assert.equal(rememberFoundryTapPreparation(f.old, f.owner, f.receipt(f.old)), true);
+  f.state.render.openingResourceContext = () => 'env:shadow:graph';
+  const scope = {};
+  assert.equal(foundryTapPreparationFor(f.next, f.owner, scope), null);
+  assert.equal(scope.reason, 'scope-mismatch');
+  assert.equal(scope.targetSame, false);
+  assert.equal(scope.recordSame, true);
+});
+

@@ -7,6 +7,7 @@
 import { materialBatchProgramKey } from './materialBatchKey.js';
 import { hasAttestedIllustratedPlowRimHook, ILLUSTRATED_SURFACE_KEY } from './illustratedSurface.js';
 import { isPlowRimMarked } from './forceLanguage/plowRim.js';
+import { FOUNDRY_BODY_LIGHT_PROGRAM, retainedFoundryBodyLightOwnerKey } from './arenaSets/foundryStoredLightMaterial.js';
 
 // Material program families intentionally ignore per-ship pigment because ordinary material
 // admission compiles one shader family for many livery colours. A BatchedMesh cannot carry the
@@ -193,6 +194,10 @@ export function rigidOpaqueMaterialProgramKey(material, plowRimHandback = false)
   } catch (_) {
     return null;
   }
+  // The GLSL family is common across halls, but a retained material can bind only one hall's
+  // light texture, transform and live dial cells. Only the installed hook can attest that owner.
+  const foundryLightOwner = retainedFoundryBodyLightOwnerKey(material.onBeforeCompile);
+  if (customKey.includes(FOUNDRY_BODY_LIGHT_PROGRAM) !== (foundryLightOwner !== undefined)) return null;
   const data = material.userData || {};
   const illustrated = data.spacefaceIllustratedSurface === ILLUSTRATED_SURFACE_KEY
     && typeof material.onBeforeCompile === 'function';
@@ -404,7 +409,10 @@ export function planRigidOpaqueBatchGroups(roots, options = {}) {
         : (object.castShadow === true ? 'cast' : 'nocast');
       const lane = laneValue == null ? 'unknown' : String(laneValue);
       const key = `${materialKey}|${geometryKey}|${lane}`;
-      let group = groupsByKey.get(key);
+      const foundryLightOwner = retainedFoundryBodyLightOwnerKey(object.material.onBeforeCompile);
+      // Cohorts split by uniform owner. The program key used by prewarm stays shared.
+      const drawGroupKey = foundryLightOwner === undefined ? key : `${key}|foundry-light:${foundryLightOwner}`;
+      let group = groupsByKey.get(drawGroupKey);
       if (!group) {
         group = {
           key,
@@ -413,7 +421,7 @@ export function planRigidOpaqueBatchGroups(roots, options = {}) {
           lane,
           surfaces: [],
         };
-        groupsByKey.set(key, group);
+        groupsByKey.set(drawGroupKey, group);
       }
       group.surfaces.push(object);
       eligibleMeshes += 1;

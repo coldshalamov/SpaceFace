@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "a47386787608d8cd3726dbcca9482c229cc03f7f76e887209193383d32d54af8",
+  "contentHash": "e7fd81605b1a609faf0cd32a138f160e379f99098ef52a6449244c2266a22838",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -989,14 +989,64 @@
       "uri": "place_aftermath_deb_corvette_armor_belt.glb"
     },
     "sourceManifest": {
-      "bytes": 11458,
-      "sha256": "7a8c08bd6ba7f3a0fbe4fa62e5a89cc462d21c4a4751778e92b68703bd2c8f02",
+      "bytes": 12675,
+      "sha256": "e246ff276c38cc9e5bd4d76dcc5cdb3e5a413317612fb6d4ebc133240a59fb85",
       "uri": "assets/ships/render-packages/inputs/aftermath-deb-corvette-armor-belt.json"
     }
   },
   "render": {
-    "bytes": 484060,
-    "sha256": "d4bf007ce5e616ea67a9f633f3e5c7855fb58d527d872de4bf1fb57fab28bbed",
+    "bytes": 100256,
+    "resources": [
+      {
+        "bytes": 29332,
+        "mimeType": "image/ktx2",
+        "sha256": "1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d",
+        "uri": "../_shared/images/1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d.ktx2"
+      },
+      {
+        "bytes": 10835,
+        "mimeType": "image/ktx2",
+        "sha256": "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+        "uri": "../_shared/images/26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9.ktx2"
+      },
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 22990,
+        "mimeType": "image/ktx2",
+        "sha256": "56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a",
+        "uri": "../_shared/images/56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a.ktx2"
+      },
+      {
+        "bytes": 13407,
+        "mimeType": "image/ktx2",
+        "sha256": "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+        "uri": "../_shared/images/622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0.ktx2"
+      },
+      {
+        "bytes": 21717,
+        "mimeType": "image/ktx2",
+        "sha256": "6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444",
+        "uri": "../_shared/images/6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444.ktx2"
+      },
+      {
+        "bytes": 24433,
+        "mimeType": "image/ktx2",
+        "sha256": "ef9d61e9ea96df0f838afe39b42c085a21df3d0aa1e0df4d1661514c816ba55e",
+        "uri": "../_shared/images/ef9d61e9ea96df0f838afe39b42c085a21df3d0aa1e0df4d1661514c816ba55e.ktx2"
+      },
+      {
+        "bytes": 255910,
+        "mimeType": "image/ktx2",
+        "sha256": "fa43e2263fe3edcb456a9ff3481a22596a449351f247af36f96370f8999104ce",
+        "uri": "../_shared/images/fa43e2263fe3edcb456a9ff3481a22596a449351f247af36f96370f8999104ce.ktx2"
+      }
+    ],
+    "sha256": "0f0b38f1eae8c890a0bb84b5a6e0609d03d652237468a712bfd3c400cee0d111",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1167,7 +1217,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_deb_corvette_armor_belt.glb"
   },
-  "runtimeHash": "6f6e6473aa5ba65ab23e243c8d88ad8d313f869fa8a0be353400e044d010aadb",
+  "runtimeHash": "3c0d09435fef38307ffade2442cdffa74ae23b493acc2a8c6cb811c360a6accc",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

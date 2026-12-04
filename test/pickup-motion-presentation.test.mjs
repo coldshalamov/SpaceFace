@@ -118,7 +118,9 @@ test('renderer reduced-motion setting controls pickup motion and overrides the l
   assert.equal(mesh.userData.pickupHalo.rotation.x, calmHalo);
   update(3.15, { reducedMotion: false, motionReduce: true });
   assert.notEqual(mesh.userData.gem.rotation.x, calmPitch);
-  assert.notEqual(mesh.userData.pickupHalo.rotation.x, calmHalo);
+  // CX-093: no drawn rims or rings on pickups; legacy pickupHalo stays hidden/unposed.
+  assert.equal(mesh.userData.pickupHalo.visible, false);
+  assert.equal(mesh.userData.pickupHalo.material.opacity, 0);
   assert.ok(mesh.userData.gem.position.x !== 0 || mesh.userData.gem.position.z !== 0);
 });
 
@@ -151,28 +153,18 @@ test('pickup halo: reduced motion holds the plane and softens the flash', () => 
   assert.ok(calm.kick <= moving.kick, 'flash softened under motionReduce');
 });
 
-test('pickup halo: tracker poses the ring and composes its base scale', () => {
+test('CX-093 pickup halo: tracker suppresses any legacy ring/halo so 0 rims/rings draw on pickups', () => {
   const tracker = createPickupMotionTracker();
   const halo = createMockHalo(2.2);
+  halo.visible = true;
+  halo.material.opacity = 0.8;
   const mesh = createMockPickupMesh();
   mesh.userData.pickupHalo = halo;
   const pickup = { id: 506, pos: { x: 500, z: 500 } };
 
   tracker.updatePickupMotion(pickup, mesh, 1.0, 0.016, null);
-  assert.ok(Number.isFinite(halo.rotation.x) && Number.isFinite(halo.rotation.y), 'precession pose applied');
-  assert.ok(halo.scale.val > 2.19 && halo.scale.val < 2.21, `idle scale composes baseScale: ${halo.scale.val}`);
-  assert.ok(halo.material.opacity > 0 && halo.material.opacity <= 1, `glow applied: ${halo.material.opacity}`);
-
-  // Inside the scoop the ring rides the body's compression instead of staying behind.
-  const player = { pos: { x: 0, z: 0 } };
-  const close = { id: 507, pos: { x: 5, z: 5 } };
-  const meshClose = createMockPickupMesh();
-  const haloClose = createMockHalo(2.2);
-  meshClose.userData.pickupHalo = haloClose;
-  for (let i = 0; i < 20; i++) {
-    tracker.updatePickupMotion(close, meshClose, 2.0 + i * 0.016, 0.016, player);
-  }
-  assert.ok(haloClose.scale.val < 2.2, `ring compresses into the scoop: ${haloClose.scale.val}`);
+  assert.equal(halo.visible, false, 'legacy halo ring is hidden');
+  assert.equal(halo.material.opacity, 0, 'legacy halo opacity stays zero');
 });
 
 test('pickup halo: meshes without a ring keep the old pose path', () => {

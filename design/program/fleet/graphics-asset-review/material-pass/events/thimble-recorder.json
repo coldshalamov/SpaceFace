@@ -1,6 +1,6 @@
 {
   "packageKey": "thimble-recorder",
-  "packageSha256": "50c4f59f93cca1dcf1a203172909b6ba3c49a8a18b65b74e83eb54cd8148a596",
+  "packageSha256": "cbaa9a89416127ab476418c0d5e29f48e66376589d46ffb2baed96fc19a1f7ec",
   "status": "needs follow-up",
   "reviewed": "Packaged isolated inspect view: Ring attachment and lid fasteners stand out, while the large dark box sides look plain. Follow-up matched isolated package previews showed that rescaling the existing armor UVs adds visible panel seams to the top plate, while the side casing remains dark and plain. The source and released model retain identical position, normal and node-transform values. The prior brushed-metal mapping candidate affected the ring and was not used. A developer relocation to the Ceres Last Shift site found the recorder entity and reached flight, but the screenshot does not clearly identify the recorder or demonstrate its texture; the in-world visual remains unverified.",
   "changes": "Rescaled existing armor UVs on the top plate in the authoring and release GLBs and rebuilt the runtime package; reused the same textures and material.",
@@ -12,8 +12,20 @@
     ".devshots/verify-thimble-geometry.mjs",
     "test/last-shift-recorder-visual.test.mjs",
     ".devshots/thimble-ceres-world-fixture/report.json",
-    ".devshots/thimble-ceres-world-fixture/integrated.png"
+    ".devshots/thimble-ceres-world-fixture/integrated.png",
+    ".devshots/graphics-review-dec04/last-shift-clues/entry.png",
+    ".devshots/graphics-review-dec04/last-shift-clues/wide.png",
+    ".devshots/graphics-review-dec04/last-shift-clues/report.json"
   ],
-  "remaining": "Inspect ordinary player-route presentation and decide whether the dark side casing needs an affordable treatment; measure gameplay performance and texture residency.",
-  "performance": "Matched isolated previews used four draws each with the same texture set. Release GLB grew from 339,968 to 345,396 bytes; frame time and GPU residency not measured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "placement": "Adventure Continue from within the Last Shift discovery range shows the exact four-mesh recorder on the side opposite the large rack. Its gold lid and latch prompt stay legible at stock and wider overhead zoom. The served GLB matches this record.",
+  "remaining": "Check the dark side casing during the ordinary latch and tow from this site. Its large top panel already reads at the witnessed approach.",
+  "performance": "Matched isolated previews used four draws each with the same texture set. Release GLB grew from 339,968 to 345,396 bytes; frame time and GPU residency not measured.",
+  "textureDelivery": {
+    "previousPackageSha256": "50c4f59f93cca1dcf1a203172909b6ba3c49a8a18b65b74e83eb54cd8148a596",
+    "renderBytesBefore": 341836,
+    "renderBytesAfter": 48696,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

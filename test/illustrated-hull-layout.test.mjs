@@ -98,6 +98,14 @@ test('habitat, rectangular dock and upright gate have different layout grammars'
   assert.equal(hullLayoutForAsset('unknown_custom_asset'), null);
 });
 
+test('the derelict habitat pairs its authored finish with a pressure-shell layout', () => {
+  assert.deepEqual(hullLayoutForAsset('place_habitat_pod_derelict'), {
+    kind: 9, strength: 0.65, accent: '#cbaa79',
+  });
+  assert.equal(hullLayoutForAsset('place_habitat_pod'), null);
+  assert.equal(hullLayoutForAsset('place_cargo_pod_standard')?.kind, 2);
+});
+
 test('cloned ship material retains its own bounds and layout without covering optics or stencils', () => {
   const bounds = { center: [3, 4, 5], size: [22, 6, 9] };
   const options = { assetId: 'SF_BASTION_PRODUCTION_V1', bounds, allowTextures: false };

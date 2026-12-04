@@ -1,0 +1,262 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d",
+      "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a",
+      "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+      "6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_aftermath_aft_pressure_tank",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": true
+  },
+  "pilot": {
+    "assetId": "sf.render.aftermath-aft-pressure-tank",
+    "dynamicNameIncludes": [],
+    "key": "aftermath-aft-pressure-tank",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/aftermath-aft-pressure-tank/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/aftermath-aft-pressure-tank",
+    "releaseAssetId": "place_aftermath_aft_pressure_tank",
+    "releaseBytes": 152904,
+    "releaseSha256": "9c2026c4dcc47ad4924eb2276194938d8ae48bc2cd85e4ba78a23348b9665aa7",
+    "runtimeAssetId": "place_aftermath_aft_pressure_tank",
+    "sceneRoot": true,
+    "sharedKtx2Hashes": [
+      "1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d",
+      "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a",
+      "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+      "6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444"
+    ],
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_aftermath_aft_pressure_tank.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 1,
+    "id": "place_aftermath_aft_pressure_tank",
+    "kind": "part:places",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 34,
+    "release": "assets/ships/release/parts/places/place_aftermath_aft_pressure_tank.glb",
+    "releaseBytes": 152904,
+    "releaseSha256": "9c2026c4dcc47ad4924eb2276194938d8ae48bc2cd85e4ba78a23348b9665aa7",
+    "source": "assets/incubator/wreck_aftermath_pack/source/aft_pressure_tank.glb",
+    "sourceBytes": 261576,
+    "sourceSha256": "376e5b98388ee847135bd08fe3d0462d8663167934e69dc15c70163a273e9580",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "place_aftermath_aft_pressure_tank",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_aftermath_aft_pressure_tank.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.aftermath-aft-pressure-tank.anchor.socket-hazard-volatile",
+        "kind": "socket",
+        "node": "SOCKET_Hazard_Volatile",
+        "parentNodeId": "sf.render.aftermath-aft-pressure-tank.node.aft-pressure-tank"
+      }
+    ],
+    "assetId": "sf.render.aftermath-aft-pressure-tank",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.aftermath-aft-pressure-tank.flight-static-lane.1",
+        "nodeIds": [
+          "sf.render.aftermath-aft-pressure-tank.node.tankbody",
+          "sf.render.aftermath-aft-pressure-tank.node.tankdome0",
+          "sf.render.aftermath-aft-pressure-tank.node.tankpetals-tear0",
+          "sf.render.aftermath-aft-pressure-tank.node.tankpetals-tear1",
+          "sf.render.aftermath-aft-pressure-tank.node.tankpetals-tear2",
+          "sf.render.aftermath-aft-pressure-tank.node.tankpetals-tear3",
+          "sf.render.aftermath-aft-pressure-tank.node.tankpetals-tear4",
+          "sf.render.aftermath-aft-pressure-tank.node.tankpetals-tear5",
+          "sf.render.aftermath-aft-pressure-tank.node.tankpetals-tear6",
+          "sf.render.aftermath-aft-pressure-tank.node.tankvalve"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-pressure-tank.node.aft-pressure-tank",
+        "independentlyCulled": false,
+        "mergeBoundary": "aft_pressure_tank",
+        "node": "aft_pressure_tank",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-pressure-tank.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-pressure-tank.node.socket-hazard-volatile",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Hazard_Volatile",
+        "node": "SOCKET_Hazard_Volatile",
+        "parentId": "sf.render.aftermath-aft-pressure-tank.node.aft-pressure-tank",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-pressure-tank.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-pressure-tank.node.tankbody",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "TankBody",
+        "parentId": "sf.render.aftermath-aft-pressure-tank.node.aft-pressure-tank",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-pressure-tank.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-pressure-tank.node.tankdome0",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "TankDome0",
+        "parentId": "sf.render.aftermath-aft-pressure-tank.node.aft-pressure-tank",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-pressure-tank.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-pressure-tank.node.tankpetals-tear0",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "tankPetals_tear0",
+        "parentId": "sf.render.aftermath-aft-pressure-tank.node.aft-pressure-tank",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-pressure-tank.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-pressure-tank.node.tankpetals-tear1",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "tankPetals_tear1",
+        "parentId": "sf.render.aftermath-aft-pressure-tank.node.aft-pressure-tank",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-pressure-tank.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-pressure-tank.node.tankpetals-tear2",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "tankPetals_tear2",
+        "parentId": "sf.render.aftermath-aft-pressure-tank.node.aft-pressure-tank",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-pressure-tank.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-pressure-tank.node.tankpetals-tear3",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "tankPetals_tear3",
+        "parentId": "sf.render.aftermath-aft-pressure-tank.node.aft-pressure-tank",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-pressure-tank.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-pressure-tank.node.tankpetals-tear4",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "tankPetals_tear4",
+        "parentId": "sf.render.aftermath-aft-pressure-tank.node.aft-pressure-tank",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-pressure-tank.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-pressure-tank.node.tankpetals-tear5",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "tankPetals_tear5",
+        "parentId": "sf.render.aftermath-aft-pressure-tank.node.aft-pressure-tank",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-pressure-tank.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-pressure-tank.node.tankpetals-tear6",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "tankPetals_tear6",
+        "parentId": "sf.render.aftermath-aft-pressure-tank.node.aft-pressure-tank",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-pressure-tank.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-pressure-tank.node.tankvalve",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "TankValve",
+        "parentId": "sf.render.aftermath-aft-pressure-tank.node.aft-pressure-tank",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-pressure-tank.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 152904,
+    "sha256": "9c2026c4dcc47ad4924eb2276194938d8ae48bc2cd85e4ba78a23348b9665aa7",
+    "uri": "assets/ships/release/parts/places/place_aftermath_aft_pressure_tank.glb"
+  }
+}

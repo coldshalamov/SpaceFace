@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "a42ed62d94f01636f21338b59b12c921220db94bba1bdab7a6e6b51e83463edd",
+  "contentHash": "e6992cac8a60a65b93d016ad8f869109b359fbd50d223688f81280d69763c24d",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -1078,14 +1078,22 @@
       "uri": "hull_frigate.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 8444,
+      "sha256": "5d01e1c09e341a4925826f06f01c49b6a0d148a0331dda725300c498ffcf114b",
+      "uri": "assets/ships/render-packages/inputs/hull-frigate.json"
     }
   },
   "render": {
-    "bytes": 3253788,
-    "sha256": "c632ed7d544d59839202e81d8fc3ee9e0b1c372f05711a2efb34758034da3ae7",
+    "bytes": 3218040,
+    "resources": [
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "c46fdcc3a67f91c892a22a5aec01d4fac7a31c097053291cadf02eaf267380fa",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1734,7 +1742,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/hulls/hull_frigate.glb"
   },
-  "runtimeHash": "0e0040f1e6e974ca40b31cac991581779b18ef84c09f57c228999725175618ea",
+  "runtimeHash": "1743a59c717433c90efcbdc0e1ef7928144b6a081da23aac3037a8e04f58b74f",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

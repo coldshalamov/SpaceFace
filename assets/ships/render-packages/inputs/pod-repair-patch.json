@@ -1,0 +1,132 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "pod_repair_patch",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.pod-repair-patch",
+    "dynamicNameIncludes": [],
+    "key": "pod-repair-patch",
+    "kind": "part",
+    "metadataUrl": "assets/ships/release/render-packages/pod-repair-patch/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/pod-repair-patch",
+    "releaseAssetId": "pod_repair_patch",
+    "releaseBytes": 397804,
+    "releaseSha256": "717c0a07775937f582852e8729eae2c57f2cf1fc5203f3622651a08f9e5af426",
+    "rootNode": "pod_repair_patch",
+    "runtimeAssetId": "SF_POD_REPAIR_PATCH",
+    "sharedKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+    ],
+    "slot": "pod",
+    "sourceUrl": "assets/ships/release/parts/pods/pod_repair_patch.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 0,
+    "id": "pod_repair_patch",
+    "kind": "part:pods",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 10,
+    "release": "assets/ships/release/parts/pods/pod_repair_patch.glb",
+    "releaseBytes": 397804,
+    "releaseSha256": "717c0a07775937f582852e8729eae2c57f2cf1fc5203f3622651a08f9e5af426",
+    "source": "assets/ships/parts/pods/pod_repair_patch.glb",
+    "sourceBytes": 733624,
+    "sourceSha256": "c0d331e52a1148dd80d9ba9a63ee08333839d5b932d1c49c8f1093f6dd36983f",
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_POD_REPAIR_PATCH",
+    "motionBank": null,
+    "slot": "pod",
+    "sourceUrl": "assets/ships/release/parts/pods/pod_repair_patch.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.pod-repair-patch",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "part",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pod-repair-patch.mesh.pod-repair-patch-material-accent-merged",
+        "independentlyCulled": false,
+        "mergeBoundary": "pod_repair_patch_Material_Accent_Merged",
+        "node": "pod_repair_patch_Material_Accent_Merged",
+        "parentId": "sf.render.pod-repair-patch.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pod-repair-patch.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pod-repair-patch.mesh.pod-repair-patch-material-mechanical-merged",
+        "independentlyCulled": false,
+        "mergeBoundary": "pod_repair_patch_Material_Mechanical_Merged",
+        "node": "pod_repair_patch_Material_Mechanical_Merged",
+        "parentId": "sf.render.pod-repair-patch.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pod-repair-patch.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pod-repair-patch.mesh.repair-patch",
+        "independentlyCulled": false,
+        "mergeBoundary": "Repair_Patch",
+        "node": "Repair_Patch",
+        "parentId": "sf.render.pod-repair-patch.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pod-repair-patch.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pod-repair-patch.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "pod_repair_patch",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pod-repair-patch.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 397804,
+    "sha256": "717c0a07775937f582852e8729eae2c57f2cf1fc5203f3622651a08f9e5af426",
+    "uri": "assets/ships/release/parts/pods/pod_repair_patch.glb"
+  }
+}

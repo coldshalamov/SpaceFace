@@ -1,6 +1,6 @@
 {
   "packageKey": "ceres-section-cradle",
-  "packageSha256": "a68ae7f66b2ed8e56ce93a57910534b46bed8ea1e6952a3cb2f92a5179ca83b2",
+  "packageSha256": "8310d0ed2f4f78f2d544260cd2cdf5fef5131c1b836c2e999f8ab2d2ef8af8f2",
   "status": "needs follow-up",
   "reviewed": "Isolated inspect view. Exposed truss reads as structured; several dark mechanical primitives lack mapped UVs. The missing-UV warning was traced to packaged COLLISION_* nodes explicitly marked nonRender; it does not identify a visible unmapped material.",
   "changes": "None.",
@@ -11,5 +11,13 @@
     "src/render/assetLoader.js"
   ],
   "remaining": "Inspect other sides and ordinary player-route or mounted appearance; assess practical rendering cost and surface concerns noted.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "a68ae7f66b2ed8e56ce93a57910534b46bed8ea1e6952a3cb2f92a5179ca83b2",
+    "renderBytesBefore": 1043036,
+    "renderBytesAfter": 924128,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

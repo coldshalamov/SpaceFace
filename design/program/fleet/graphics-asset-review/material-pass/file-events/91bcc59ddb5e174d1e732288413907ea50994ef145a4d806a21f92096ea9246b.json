@@ -1,0 +1,15 @@
+{
+  "path": "assets/ui/generated/achievements/medal-berth-assigned.webp",
+  "sha256": "6d94ae836c87c0da466e11fa369b38f2e57ddb73fb50913b8d48751e7cc67aaa",
+  "bytes": 45812,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-coverage/medals-1.jpg",
+    "src/ui/screens/achievements.js"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current raster medallion beside the other achievement treatments. Its bone-white stamp and alpha edge are usable in the current selector.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "current contact sheet",
+  "width": 256,
+  "height": 256
+}

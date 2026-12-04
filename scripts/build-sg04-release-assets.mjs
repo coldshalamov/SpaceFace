@@ -133,6 +133,10 @@ const PLACE_OWNED_CATEGORIES = new Set(['places', 'works']);
 // resolution. The edge rides inside the ktx2 options so the shared encode cache can never serve
 // one budget's output to another.
 const SG04_TEXTURE_EDGE_BUDGET = Object.freeze({
+  // The soot tile repeats on narrow accent rings. Its 1254px source is the only
+  // image above 512 on either engine, including the dedicated geometry relief.
+  engine_plasma_ring: 512,
+  engine_resonator: 512,
   pod_47a_evidence_spindle: 512,
   pod_cargo_container: 512,
 });

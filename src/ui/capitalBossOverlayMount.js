@@ -169,6 +169,7 @@ export function mountCapitalBossOverlay({ root, bus, state, helpers }) {
     const record = fights && fights[String(fightId)];
     return record && Number.isFinite(record.clock) ? record.clock : 0;
   };
+  const simulationTick = () => state?.tick ?? 0;
 
   let reducedMotion = reducedMotionOf(state);
   const mouthAperture = {};
@@ -177,6 +178,7 @@ export function mountCapitalBossOverlay({ root, bus, state, helpers }) {
     bus,
     worldToScreen: project,
     clockForFight,
+    simulationTick,
     reducedMotion,
   });
   // uiRoot imports this module asynchronously — the first telegraph may already be behind us,
@@ -765,6 +767,7 @@ export function mountCapitalBossOverlay({ root, bus, state, helpers }) {
           bus,
           worldToScreen: project,
           clockForFight,
+          simulationTick,
           reducedMotion,
         });
         const fights = (st && st.capitalBossEncounters && st.capitalBossEncounters.fights) || {};

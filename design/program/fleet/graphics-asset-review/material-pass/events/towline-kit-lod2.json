@@ -1,12 +1,25 @@
 {
   "packageKey": "towline-kit-lod2",
-  "packageSha256": "b7d5a7e8b2a68e576333ad3e1d8d6c667f704964216c71e5fb60946a09f67612",
+  "packageSha256": "2ff10ad7e67cd7da056ed2a2ed6381a59aec7c8b3440f45bddfee538a73ea779",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged LOD2 inspect view: Broad platform and top fittings remain recognizable with visible tiled divisions. Packaged geometry has 3625 vertex references and 1588 indexed triangles; preview observed 9 draws.",
-  "changes": "None.",
+  "reviewed": "Isolated packaged LOD2 inspect view: Broad platform and top fittings remain recognizable with visible tiled divisions. Packaged geometry has 3625 vertex references and 1588 indexed triangles; preview observed 9 draws. | December 2 material pass. Amber enamel picks out both empty rescue cradles. Larger teal deck plates give the hull a calmer surface behind the berth edges and the cabin.",
+  "changes": "None. Rebuilt current authored GLB and exact render package for the material correction. The existing motion bank hashes now pin the rebuilt model.",
   "evidence": [
-    ".devshots/lod-material-review-c/towline_kit_lod2_inspect.png"
+    ".devshots/lod-material-review-c/towline_kit_lod2_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/towline_kit_lod2_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/towline_kit_lod2_close.png",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/crew-hull-and-cockpit-materials.json"
   ],
   "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Encoded package 360708 to 358844 bytes. Draw observation 7 / 7. Gameplay frame time is unmeasured.",
+  "december02Preview": "The two bays and streak along the nose carry through. The preview still has seven draws.",
+  "previousVerifiedSha256": "b7d5a7e8b2a68e576333ad3e1d8d6c667f704964216c71e5fb60946a09f67612",
+  "textureDelivery": {
+    "previousPackageSha256": "cc48b6238e3ff1b80b3fb5c3575cea50b6c9f015146dcf7812f4dd91473cbda9",
+    "renderBytesBefore": 358844,
+    "renderBytesAfter": 65676,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

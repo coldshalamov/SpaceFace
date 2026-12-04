@@ -1,0 +1,129 @@
+{
+  "date": "2026-12-02",
+  "scope": "Remaining Orbital and Orrery still images, selected-hull posters and dynamic Mission Log destination art",
+  "baseline": [
+    ".devshots/graphics-review-dec02/raster-review/inventory.json",
+    "design/program/fleet/graphics-asset-review/material-pass/visual-files.jsonl",
+    "scripts/check-asset-reachability.mjs"
+  ],
+  "stationArtwork": {
+    "owner": "src/ui/screens/missionLog.js",
+    "provenance": "assets/ui/generated/stations/manifest.json",
+    "originalSources": "assets/concept/station-establishing-sources-2026-12-02/",
+    "findings": "Forge Outlying Yard and the Swallowed Rib each had missing destination art. Mercenary Outpost used Reach Station's trade ring. All three now have dedicated images. The Outpost image follows the compact Blackmarket station and Quiet overlay, with the warm docking opening centered in the route crop.",
+    "totalWebpBytes": 597182,
+    "stations": [
+      {
+        "id": "station_vesta_outlying_yard",
+        "hero": {
+          "path": "assets/ui/generated/stations/station_vesta_outlying_yard.webp",
+          "width": 1536,
+          "height": 1024,
+          "bytes": 157504
+        },
+        "thumbnail": {
+          "path": "assets/ui/generated/stations/station_vesta_outlying_yard.thumb.webp",
+          "width": 768,
+          "height": 512,
+          "bytes": 37706
+        },
+        "openedFixture": ".devshots/graphics-review-dec02/ui-art-remainder/mission-log-station_vesta_outlying_yard.png"
+      },
+      {
+        "id": "station_bolus_rib",
+        "hero": {
+          "path": "assets/ui/generated/stations/station_bolus_rib.webp",
+          "width": 1536,
+          "height": 1024,
+          "bytes": 224150
+        },
+        "thumbnail": {
+          "path": "assets/ui/generated/stations/station_bolus_rib.thumb.webp",
+          "width": 768,
+          "height": 512,
+          "bytes": 59030
+        },
+        "openedFixture": ".devshots/graphics-review-dec02/ui-art-remainder/mission-log-station_bolus_rib.png"
+      },
+      {
+        "id": "station_io_merc",
+        "originalSource": "assets/concept/station-establishing-sources-2026-12-03/station_io_merc.png",
+        "hero": {
+          "path": "assets/ui/generated/stations/station_io_merc.webp",
+          "width": 1536,
+          "height": 1024,
+          "bytes": 95866
+        },
+        "thumbnail": {
+          "path": "assets/ui/generated/stations/station_io_merc.thumb.webp",
+          "width": 768,
+          "height": 512,
+          "bytes": 22926
+        },
+        "openedFixture": ".devshots/graphics-review-dec03/mercenary-outpost-art/current-mission-log.png",
+        "routeReceipt": ".devshots/graphics-review-dec03/mercenary-outpost-art/mission-log-report.json"
+      }
+    ],
+    "currentCoverage": "35 named station images across 35 current Mission Log station entries.",
+    "runtime": "The actual Mission Log rendered the two prepared destinations and the authored skiff escort from Reach Station to the Outpost. All three selected heroes returned HTTP 200 and decoded at their declared sizes. The Outpost hero's compact structures and amber bay read in the cropped route circle beside the origin trade ring. The browser checked the Outpost thumbnail at 768 px wide separately. The Mission Log requests the dedicated hero on selection.",
+    "evidence": [
+      ".devshots/graphics-review-dec02/ui-art-remainder/station-art-sizes.png",
+      ".devshots/graphics-review-dec02/ui-art-remainder/mission-log-report.json",
+      ".devshots/graphics-review-dec03/mercenary-outpost-art/previous-destination-crop.png",
+      ".devshots/graphics-review-dec03/mercenary-outpost-art/current-destination-crop.png"
+    ]
+  },
+  "posterArtwork": {
+    "registry": "src/ui/hullPosters.js",
+    "provenance": "assets/ui/renders/hulls/manifest.json",
+    "reachablePosterFiles": 91,
+    "shapeReview": "All six registered views for 15 hulls and the Hornet Customs Cutter HUD resolve to retained files. 76 pictures match their prior visual review by hash. All 15 newer holo images were opened together and show distinct, legible silhouettes and intact alpha.",
+    "sourceProvenance": {
+      "currentHashMatches": 8,
+      "sameGeometryAfterCook": [
+        "ship_hornet",
+        "ship_drifter",
+        "ship_hawser",
+        "ship_bastion",
+        "ship_atlas",
+        "ship_ranger"
+      ],
+      "sameGeometryMethod": "All transformed visible triangle sets match at 0.001 model-unit precision. The cook changed primitive and material organization. The manifests continue to name the original render sources.",
+      "wasp": {
+        "sourceTriangles": 39484,
+        "currentTriangles": 28100,
+        "note": "Wasp also received geometry simplification. At 220 px its top and side outlines coincide with the manifest-bound source. The oblique view differs at five boundary pixels. The existing poster still reads as the right hull."
+      }
+    },
+    "evidence": [
+      ".devshots/graphics-review-dec02/ui-art-remainder/poster-routes-normalized.json",
+      ".devshots/graphics-review-dec02/ui-art-remainder/poster-art-review.json",
+      ".devshots/graphics-review-dec02/ui-art-remainder/current-poster-revisions.png",
+      ".devshots/graphics-review-dec02/ui-art-remainder/poster-source-comparison.json",
+      ".devshots/graphics-review-dec02/ui-art-remainder/wasp-shape-comparison.png"
+    ]
+  },
+  "modularArtwork": {
+    "priorCurrentFiles": [
+      "assets/ui/orbital/brand.svg",
+      "assets/ui/orrery/clearance-marks.svg"
+    ],
+    "commandDeckSprite": "Opened all 33 rendered fragments of assets/ui/command-deck-refit/instruments.svg. Each exported symbol contains visible geometry and the icons match their labels.",
+    "legacyFilesWithZeroStaticRuntimeReferences": [
+      "assets/ui/orbital/orbit-plate.svg",
+      "assets/ui/orrery/crucible-equipment.svg"
+    ],
+    "evidence": ".devshots/graphics-review-dec02/ui-art-remainder/command-deck-svg-fragments.png"
+  },
+  "delivery": {
+    "duplicateCheck": "Compared SHA-256 across 870 retained non-launch UI still images, including the four new WebPs. Zero byte-identical groups.",
+    "focusedTests": {
+      "passed": 14,
+      "files": [
+        "test/mission-log-truthful-47a.test.mjs",
+        "test/asset-reachability-dynamic-assets.test.mjs"
+      ],
+      "regression": "Every current STATION_INFO destination with a station plate resolves to an existing file. The Mercenary Outpost exception remains explicit."
+    }
+  }
+}

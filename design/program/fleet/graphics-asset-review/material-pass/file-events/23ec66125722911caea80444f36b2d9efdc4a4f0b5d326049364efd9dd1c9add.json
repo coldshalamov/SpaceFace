@@ -1,0 +1,13 @@
+{
+  "path": "assets/ui/generated/help/hulls/ship_hawser.hero.webp",
+  "sha256": "e57691e91bc256dd531a2ba795411ca34fac6780c089dfa5714eddc60543b42a",
+  "bytes": 35828,
+  "status": "source-only",
+  "reviewed": "The shared hero poster resolves before the legacy Help fallback.",
+  "changes": "Excluded this unused alternate from the retail UI projection and retained the authoring file.",
+  "evidence": [
+    "src/ui/orrery/helpInstruments.js",
+    "scripts/lib/releasePackaging.mjs",
+    "test/m6-packaging-parity.test.mjs"
+  ]
+}

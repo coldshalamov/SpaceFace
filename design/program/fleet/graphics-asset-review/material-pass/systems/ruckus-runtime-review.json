@@ -1,0 +1,111 @@
+{
+  "date": "2026-12-02",
+  "scope": "The four standalone Ruckus GLBs referenced by the runtime mesh registry.",
+  "route": "Adventure streams the Ruckus body and pressure core into the Open Work Order yard in Ceres Belt. The matched 1280 × 720 Intel D3D11 checkpoints repositioned the player at the same yard coordinates and waited for the live encounter to mount. A private copy of the flight camera inspected those mounted objects. Each asset response returned HTTP 200 and matched the stored digest.",
+  "owners": ["src/systems/ruckus.js", "src/render/characters/ruckusModel.js", "src/render/characters/ruckusMeshData.js"],
+  "assets": [
+    {
+      "path": "assets/characters/ruckus/ruckus-lod0.glb",
+      "sha256": "a22f94bfb707158ad4fb5176ff138eb94fb4688544d46d1c96253a2af151914e",
+      "bytes": 1351752,
+      "selectedAtWu": 190,
+      "selectedByStockCameraAroundWu": 135,
+      "submissions": 41,
+      "triangles": 28256,
+      "frame": ".devshots/graphics-review-dec02/procedural/ruckus-context/body-190wu.png",
+      "observation": "Amber jaws, dark paw housings and a cyan dorsal drum distinguish the demolition retriever from the pilot's ship and blue ore. The four legs and tail remain visible at the nearer camera."
+    },
+    {
+      "path": "assets/characters/ruckus/ruckus-lod1.glb",
+      "sha256": "46fcdcbee15d8b3896fd25b280c900b096fb80153efca2c48e18885333d98a52",
+      "bytes": 577752,
+      "selectedAtWu": 360,
+      "submissions": 41,
+      "triangles": 11280,
+      "frame": ".devshots/graphics-review-dec02/procedural/ruckus-context/body-360wu.png",
+      "observation": "The paired jaws, cyan face and yellow work-body silhouette read clearly as the hull gets smaller."
+    },
+    {
+      "path": "assets/characters/ruckus/ruckus-lod2.glb",
+      "sha256": "e5e79301fd981ad737bb8a8e29c2f54592b474aa15a9c1f34396659ef88b869d",
+      "bytes": 284764,
+      "selectedAtWu": 715,
+      "submissions": 41,
+      "triangles": 5067,
+      "frame": ".devshots/graphics-review-dec02/procedural/ruckus-context/body-715wu.png",
+      "observation": "The distant body keeps its shape and amber paint. The earlier close enlargement shows dark streaks across the paw finish. This tier also supplies the memorial body."
+    },
+    {
+      "path": "assets/characters/ruckus/pressure-core.glb",
+      "sha256": "cc9b9cc86a4677334f825aa63d0c2296d5f15d5f1885f7f55b511ee2017c5b80",
+      "bytes": 350032,
+      "submissions": 5,
+      "triangles": 6568,
+      "frame": ".devshots/graphics-review-dec02/procedural/ruckus-context-fixed/core-at-play-scale.png",
+      "observation": "The core is a rounded turquoise pressure drum in a yellow protective cage. Its shape and finish identify the throw toy at play scale."
+    }
+  ],
+  "coreRepair": {
+    "source": "src/render/visualOverrides.js",
+    "before": ".devshots/graphics-review-dec02/procedural/ruckus-context/core-at-play-scale.png",
+    "after": ".devshots/graphics-review-dec02/procedural/ruckus-context-fixed/core-at-play-scale.png",
+    "detail": ".devshots/graphics-review-dec02/procedural/ruckus-context-fixed/core-detail.png",
+    "observation": "The live core used to acquire the generic cargo-pod recipe after its own asset loaded. The exact authored core now passes through that resolver and keeps its original mesh and fuse indicators. Submitted core materials are RU7_bare, RU7_glow_cyan, RU7_gunmetal, RU7_paint2 and RU7_stripe.",
+    "workload": "The matched uncharged core keeps five submissions and reduces triangles from 7,720 to 6,568. It submits with zero base-colour maps after the repair. The former cargo body used five base-colour map bindings."
+  },
+  "workerContinue": {
+    "preparation": "Public Continue loaded an isolated Adventure save from Ceres. For the core run, the only edited save data was Ruckus memory with two earlier retrievals and two visits. A same-sector relocation set the approach, then ordinary input drove the scan and Line attempt.",
+    "before": ".devshots/graphics-review-dec02/procedural/ruckus-encounter/report.json",
+    "after": ".devshots/graphics-review-dec02/procedural/ruckus-encounter-fixed/report.json",
+    "observation": "The earlier worker restore reported the live encounter phase and welcome dialogue after a stock C scan. Its display rows kept the spawn-time sleep pose, and the cold body, core and memorial roots contained no geometry or GLB requests. The repaired core run mounted RU7_body and RU7_core with the four exact GLBs delivered successfully. C then advanced both browser poses to offer.",
+    "changes": "The Ruckus builder fills its cold roots from the existing sliced warm promise and preserves root identity and occupant generation. The worker's existing vitals transfer now carries the matching rig controls, displayed fuse segments and pulse origin. The render clock advances motion between control changes.",
+    "workload": "One successful request per GLB supplies concurrent cold Ruckus roots. Warm roots make zero new asset requests. The focused mirror check emits zero rows for steady clock movement inside the same visible fuse segment. Draw count and runtime LOD thresholds are unchanged."
+  },
+  "chargedCore": {
+    "mount": ".devshots/graphics-review-dec02/procedural/ruckus-encounter-fixed/charge-stopped.png",
+    "preparedBefore": ".devshots/graphics-review-dec02/procedural/ruckus-encounter-fixed/charged-core-workshop-pose.png",
+    "liveFrame": ".devshots/graphics-review-dec02/procedural/ruckus-encounter-east-retry/charged-core-live.png",
+    "livePlayScale": ".devshots/graphics-review-dec02/procedural/ruckus-encounter-east-retry/charged-core-live-at-play-scale.png",
+    "planarComparison": {
+      "before": ".devshots/graphics-review-dec02/procedural/ruckus-plane/previous-payload-turn.png",
+      "after": ".devshots/graphics-review-dec02/procedural/ruckus-plane/native-plane-at-play-scale.png",
+      "perimeter": ".devshots/graphics-review-dec02/procedural/ruckus-plane/native-plane-perimeter.png",
+      "report": ".devshots/graphics-review-dec02/procedural/ruckus-plane/report.json"
+    },
+    "preparation": "The public C scan advanced the live encounter to offer. F over the named core at 61 world units returned a no-target denial. The charged art view used a real third retrieval from the production Rapier workshop. The resulting pose was applied once to the already mounted core in the Adventure renderer.",
+    "observation": "The turquoise core and protective amber cage remain identifiable through the charged glow. The first charged Adventure view showed the safety boundary and fuse marks edge-on because the generic payload motion tilted the complete core root. The matched workshop frames replayed the same charged pose and lens through both motion branches. The updated root reads as an amber segmented dial at 181 WU and a full boundary at 350 WU. Its plane normal is [0, 1, 0] and its native position and yaw remain intact.",
+    "workload": "The active fuse sample submitted nine meshes and 9,128 triangles with zero texture maps. The warning and its three fuse marks account for four of those submissions. The planar correction adds no meshes, maps or per-frame tracker state."
+  },
+  "memorial": {
+    "preparation": "Public Continue restored the Ceres save with destroyed Ruckus memory and zero hull. The public C scan after the prepared yard approach returned the memorial line. The stock camera had the memorial beyond the glass at that approach. A private camera inspected the mounted production root at 156 and 82 WU.",
+    "frames": [".devshots/graphics-review-dec02/procedural/ruckus-encounter-final/memorial-at-play-scale.png", ".devshots/graphics-review-dec02/procedural/ruckus-encounter-final/memorial-detail.png"],
+    "report": ".devshots/graphics-review-dec02/procedural/ruckus-encounter-final/report.json",
+    "observation": "The dark drive drum, open jaws, dropped tail and surviving yellow hazard paint read as the silent retriever. The active glow was zero at both shot distances. A Ceres boulder hid part of the lower silhouette in these photos.",
+    "workload": "The stable memorial mounts only body tier two with 41 submissions, 5,067 triangles and zero texture maps at both checks."
+  },
+  "yardClearance": {
+    "before": ".devshots/graphics-review-dec02/procedural/ruckus-encounter-final/yard-rock-clearance.json",
+    "after": ".devshots/graphics-review-dec02/procedural/ruckus-encounter-final/yard-rock-clearance-fixed.json",
+    "observation": "Production Ceres station and field generation from seed 612 placed ladder_f_ceres_3_4_2 48.62 WU from the anchor with a 56.17-WU collider. The anchor was 7.55 WU inside it. Late ladder rocks now respect the existing Open Work Order 480-WU clearance. The same rung keeps its identity and radius and its collider edge sits 485.00 WU from the anchor. All 162 asteroid rows and 72 unique ladder rungs remain. Saved deployed or worked body poses keep using the existing restore path.",
+    "verification": "The exact-seed regression checks the full ladder reserve. The mounted memorial photos predate the yard placement correction."
+  },
+  "publicLineFollowup": {
+    "preparation": "Two real Rapier workshop retrievals supplied Ruckus memory for an isolated Ceres Adventure save. Public Continue restored it. Same-sector position setup placed the Kestrel 61 WU from the core on the corrected yard. The scan, aim, latch, reverse tow, throw and brake used stock controls.",
+    "report": ".devshots/graphics-review-dec02/procedural/ruckus-encounter-live-line/report.json",
+    "frames": [".devshots/graphics-review-dec02/procedural/ruckus-encounter-live-line/core-before-line.png", ".devshots/graphics-review-dec02/procedural/ruckus-encounter-live-line/core-line-latched.png"],
+    "observation": "The displayed ready marker and worker acquisition named the actual pressure-core occupant. Public F latched it with previewMatched true and the live Ruckus held pose changed. Reverse thrust built native momentum. The second F emitted the matching snap-manual throw at 61.05 WU/s. Ruckus began chasing, then retreated and called hurt before the catch. The core subsequently left the yard and reset.",
+    "eastRetry": {
+      "report": ".devshots/graphics-review-dec02/procedural/ruckus-encounter-east-retry/report.json",
+      "preparation": "The same two-return save loaded through public Continue. The prepared approach began 37 WU east and 26 WU north of the core. After public F latched, reverse thrust built the release and public strafe cleared the core's travel path before braking.",
+      "observation": "The ready marker and latch agreed on the same core and generation. Native F release registered 64.69 WU/s. RU-7 advanced through chase and carry, then recorded the third retrieval over 216.73 WU. The worker displayed its three fuse segments and planar amber boundary. The 125-WU discharge event affected one body, and the core's fuse and warning cleared. This attempt recorded no Ruckus damage.",
+      "frames": [".devshots/graphics-review-dec02/procedural/ruckus-encounter-east-retry/charged-core-live.png", ".devshots/graphics-review-dec02/procedural/ruckus-encounter-east-retry/charged-core-live-at-play-scale.png", ".devshots/graphics-review-dec02/procedural/ruckus-encounter-east-retry/core-live-discharge.png"]
+    },
+    "limits": "The earlier no-target sample predates the yard repair and has no submitted-marker trace. The westward follow-up's hurt event identifies its interruption without naming the source. The completed eastward route used two prepared historical returns. The stock discharge frame clips the core above the glass, so the burst animation has limited framing."
+  },
+  "verification": {
+    "beforeReport": ".devshots/graphics-review-dec02/procedural/ruckus-context/report.json",
+    "afterReport": ".devshots/graphics-review-dec02/procedural/ruckus-context-fixed/report.json",
+    "tests": "The 27 focused Ruckus model, ordnance motion and Lantern Ward native-pose checks passed. The Ceres mirror tests passed during the pose repair. An earlier encounter suite passed 23 of 24 tests, with a stale Ceres discovery-plate wording expectation for Massline versus Line.",
+    "limits": "The live third return and pulse used a prepared two-return Ceres save and stock flight controls. The stock view clips the burst while the focused charged view shows the complete cue. The individual assets and effects use deterministic submission counts. Native frame time remains unmeasured."
+  }
+}

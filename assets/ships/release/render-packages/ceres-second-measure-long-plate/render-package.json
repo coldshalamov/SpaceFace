@@ -191,7 +191,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "74a7c60a4e214e63499bb10e7c2c4055bfae5d400f74f287814fd0f1e18d0a2a",
+  "contentHash": "ab628655590893175a1d75b0cfe81c754ae999e5bffe566b4f469a264ba99e4b",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -1530,14 +1530,52 @@
       "uri": "place_ceres_second_measure_long_plate.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 12640,
+      "sha256": "e2c2a09b403769f86ec4769c2977e68a75d648ffd2ae1f853b8cf12c40b13a6c",
+      "uri": "assets/ships/render-packages/inputs/ceres-second-measure-long-plate.json"
     }
   },
   "render": {
-    "bytes": 370940,
-    "sha256": "c16a043a8672713fa1ad6890b94905d74a5feaff22de4336efdd99a7711132b4",
+    "bytes": 252072,
+    "resources": [
+      {
+        "bytes": 10835,
+        "mimeType": "image/ktx2",
+        "sha256": "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+        "uri": "../_shared/images/26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9.ktx2"
+      },
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 13407,
+        "mimeType": "image/ktx2",
+        "sha256": "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+        "uri": "../_shared/images/622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0.ktx2"
+      },
+      {
+        "bytes": 23880,
+        "mimeType": "image/ktx2",
+        "sha256": "81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161",
+        "uri": "../_shared/images/81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161.ktx2"
+      },
+      {
+        "bytes": 29743,
+        "mimeType": "image/ktx2",
+        "sha256": "b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a",
+        "uri": "../_shared/images/b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "72e56bd334b11bae5a3dabb8b8d4b1f08d4117ede1498f764172f033c6be1e74",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2265,7 +2303,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_ceres_second_measure_long_plate.glb"
   },
-  "runtimeHash": "08d4e22a289e7685d9eb35cb4cf9d99e0aba9b65abf24a5c622b1c822290bb23",
+  "runtimeHash": "07e4a2dd16eca94c1c0322bf5fb7e99d0734ac641bcc530239f6ea4acdc5d684",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

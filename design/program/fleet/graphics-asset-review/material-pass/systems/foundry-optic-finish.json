@@ -1,0 +1,25 @@
+{
+  "key": "foundry-optic-prism",
+  "status": "matched isolation and ordinary-route appearance verified",
+  "reviewed": "The pale Foundry rocks seen on the ordinary route were optical lattice prisms. The nearby ordinary ice and authored ice monoliths have different materials. In the matched prism previews, layered growth reads through the finish at chase and inspection size. The spent surface stays matte and unlit.",
+  "changes": "The depth-writing prism retains real transmission, the fitted interior facets and the charge pulse. Its object-space bands add detail in the existing surface. Removed the clearcoat and iridescence lobes, and kept the same texture count and geometry.",
+  "performance": "All four matched captured views submitted eleven target draws. The two surface variants both keep the existing transmission pass. The new variant uses fewer physical shading features. Frame time is unmeasured.",
+  "evidence": [
+    ".devshots/play-route/graphics-dec02-foundry-materials/rock-materials.json",
+    ".devshots/graphics-review-dec02/optic-final-match/report.json",
+    ".devshots/graphics-review-dec02/optic-final-match/prism-before-place.png",
+    ".devshots/graphics-review-dec02/optic-final-match/prism-after-place.png",
+    ".devshots/graphics-review-dec02/optic-final-match/prism-after-chase.png",
+    ".devshots/play-route/graphics-dec02-foundry-prisms-retry/rock-materials.json",
+    ".devshots/play-route/graphics-dec02-foundry-prism-play/03-foundry-prism-play.json",
+    ".devshots/play-route/graphics-dec02-foundry-prism-play/03-foundry-prism-play.png",
+    ".devshots/play-route/graphics-dec02-foundry-prism-close/report.json",
+    ".devshots/play-route/graphics-dec02-foundry-prism-close/03-foundry-prism-play.json",
+    ".devshots/play-route/graphics-dec02-foundry-prism-close/03-foundry-prism-play.png",
+    ".devshots/play-route/cx181-foundry-producer-fixed/report.json",
+    "test/optic-look-1.test.mjs",
+    "test/optic-materials.test.mjs",
+    "test/world-transmission-material-budget.test.mjs"
+  ],
+  "route": "The ordinary Foundry launch reached flight after the shared opening submission repair. Its scene contained four live prisms with the new material. The first approach showed the gatehouse covering the tracked prism. A second public launch followed by helm-assist steering and braking reached it at 28 WU. The opened 1024×576 frame shows the blue striations and faceted silhouette beside dark rock and the warm deck, with three prism instances submitted and no browser errors."
+}

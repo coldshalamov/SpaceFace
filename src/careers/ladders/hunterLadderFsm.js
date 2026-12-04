@@ -108,14 +108,10 @@ function getPlayer(state) {
 }
 
 function activeLeaf(laddersSys, state) {
-  if (!laddersSys || !state) return null;
-  const progress = laddersSys.getProgress
-    ? laddersSys.getProgress(HUNTER_LADDER_CAREER_ID)
-    : null;
-  const leaf = state.careers
-    && state.careers.ladders
-    && state.careers.ladders[HUNTER_LADDER_CAREER_ID];
-  return leaf || null;
+  if (!laddersSys) return null;
+  // The ladder owner prepares this leaf on registration, new game, and restore.
+  // Combat events read the live leaf without building the progress view for every career.
+  return state?.careers?.ladders?.[HUNTER_LADDER_CAREER_ID] ?? null;
 }
 
 function ensurePayload(leaf) {

@@ -1,5 +1,5 @@
 /** RUCKUS is the Blender-authored mesh, not a procedural substitute.
- * Its generated GLB buffers are fetched and decoded before flight, then shared thereafter.
+ * Its generated GLBs are decoded into shared templates. Cold restored roots join the same warm.
  * This deliberately supports only the validated rigid, texture-free GLB subset emitted by
  * tools/ruckus/pack-model.mjs. Unsupported assets fail loudly at build/test time.
  */
@@ -7,6 +7,8 @@ import * as THREE from 'three';
 import { RUCKUS_MESH_KEYS, RUCKUS_MESH_ASSETS } from './ruckusMeshData.js';
 import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
 import { RUCKUS as C } from '../../data/ruckus.js';
+import { canonicalizeObjectSurfaceProgramKeys } from '../illustratedSurface.js';
+import { primeDrawnCullStamps } from '../visualCullRadius.js';
 import { getWorldFrame } from '../worldFrame.js';
 const templates = new Map();
 // Keep parsed documents deferred from module evaluation and populate them only inside the warm.
@@ -14,8 +16,8 @@ const parsedDocs = new Map();
 // Authored GLB JSON/BIN chunks arrive only through explicit warm demand; Node tests can read the
 // same checked-in files synchronously without requiring browser HTTP.
 const meshData = new Map();
-// Node-only cold path keeps model/unit tooling independent of a browser server. Production
-// browser callers await the asset warm on New Game/Continue before any authored entity appears.
+// Node-only cold path keeps model/unit tooling independent of a browser server. Browser roots
+// use the asset warm before reading a template.
 function coldEntry(key) {
   const nodeProcess = globalThis.process;
   const nodeModule = import.meta.url.startsWith('file:') && nodeProcess?.versions?.node
@@ -33,7 +35,7 @@ function coldEntry(key) {
   }
   throw new Error(
     `RU-7 asset "${key}" template was read before its GLB was fetched. This is unreachable `
-    + 'in production (warmRuckusModel() is awaited before Ceres spawns); await the warm first.',
+    + 'when the authored root has completed warmRuckusModel().',
   );
 }
 const GLB_MAGIC = 0x46546c67;
@@ -183,6 +185,47 @@ export function buildRuckusVisual(entity) {
   const root = new THREE.Group(); root.name = `RU7_${part}`;
   Object.assign(root.userData, { kind: entity.type, animated: true, authoredAssetState: 'authored', authoredVisualRoot: 'authored-root',
     visualLanguage: 'ruckus-forge-demolition-retriever', ruckus: true });
+  root.userData.disposeRuckus = () => disposeRuckusVisual(root);
+  if (typeof window === 'undefined' || ruckusTemplatesReady(part)) {
+    populateRuckusVisual(root, entity, part);
+    return root;
+  }
+
+  // Worker restores and late arrivals can bind the actor before the browser has warmed its
+  // rigid templates. Keep that actor's root leased across the same shared, sliced load.
+  const generation = entity.occupantGeneration;
+  let retired = false;
+  root.userData.releaseAuthoredAssetResidency = () => { retired = true; };
+  root.userData.authoredAssetState = 'loading';
+  root.userData.authoredVisualRoot = 'none-pending-admission';
+  const current = () => !retired && !root.userData.ruckusDisposed && entity.alive !== false
+    && entity.occupantGeneration === generation && (root.userData.presentationOccupantGeneration ?? generation) === generation;
+  root.userData.authoredUpgradePromise = warmRuckusModel().then(() => {
+    if (!current()) return false;
+    populateRuckusVisual(root, entity, part);
+    canonicalizeObjectSurfaceProgramKeys(root);
+    primeDrawnCullStamps(root);
+    root.userData.authoredAssetState = 'authored';
+    root.userData.authoredVisualRoot = 'authored-root';
+    return true;
+  }).catch(() => {
+    if (current()) {
+      root.userData.authoredAssetState = 'unavailable';
+      root.userData.authoredVisualRoot = 'none-unavailable';
+    }
+    return false;
+  });
+  return root;
+}
+
+function ruckusTemplatesReady(part) {
+  if (part === 'pulse') return true;
+  if (part === 'memorial') return templates.has('body2');
+  if (part === 'core') return templates.has('core');
+  return templates.has('body0') && templates.has('body1') && templates.has('body2');
+}
+
+function populateRuckusVisual(root, entity, part) {
   const rigs = [], levels = new THREE.LOD(), stance = new THREE.Group(); stance.userData.animated = true;
   root.add(stance);
   let warning = null, dial = null, sparks = null;
@@ -206,7 +249,7 @@ export function buildRuckusVisual(entity) {
     if (p.workerClock) {
       const frame = getWorldFrame();
       if (frame.frame > 0) t = frame.t;
-      else if (Number.isFinite(state?.simTime)) t = state.simTime;
+      else if (Number.isFinite(state?.simTime)) t = state.simTime; // one-clock: fallback only before the WorldFrame's first frame
     }
     const reduced = !!a11y.reducedMotion, flash = !!a11y.reducedFlash;
     const dead = part === 'memorial', sleep = p.phase === 'sleep' || dead, excited = ['chase','carry','present'].includes(p.phase);
@@ -246,8 +289,6 @@ export function buildRuckusVisual(entity) {
     }
   };
   root.userData.updateAuthoredMotion(entity, 0);
-  root.userData.disposeRuckus = () => disposeRuckusVisual(root);
-  return root;
 }
 export function disposeRuckusVisual(root) {
   if (!root || root.userData.ruckusDisposed) return;
@@ -257,8 +298,8 @@ export function disposeRuckusVisual(root) {
   for (const g of geometries) g.dispose(); for (const m of materials) m.dispose(); root.removeFromParent();
 }
 // Demand warm: the four authored GLBs stay off standalone Crucible's initial request path.
-// Adventure and Continue await this promise; it resolves only after every fetched GLB has been
-// decoded into its shared template, so no first-use JSON/base64/geometry decode remains in flight.
+// New Adventure and local Continue can await this promise up front. It resolves after the
+// fetched GLBs have been decoded into the shared templates used by resident roots.
 let ruckusWarmPromise = null;
 export function warmRuckusModel() {
   if (typeof window === 'undefined') return Promise.resolve();

@@ -1,0 +1,13 @@
+{
+  "path": "assets/ui/generated/achievements/medal-signed-and-delivered.webp",
+  "sha256": "d8c18c94bb0f911e90675aef11443da78cf44145f36eae1ebbab496b43051b4a",
+  "bytes": 41636,
+  "status": "source-only",
+  "reviewed": "The live medal draws its emblem over the shared raster medallion.",
+  "changes": "Excluded this unused alternate from the retail UI projection and retained the authoring file.",
+  "evidence": [
+    "src/ui/screens/achievements.js",
+    "scripts/lib/releasePackaging.mjs",
+    "test/m6-packaging-parity.test.mjs"
+  ]
+}

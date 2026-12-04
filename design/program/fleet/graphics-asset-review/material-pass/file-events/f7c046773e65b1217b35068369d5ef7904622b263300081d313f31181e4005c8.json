@@ -1,0 +1,16 @@
+{
+  "path": "assets/ui/kit/assets/tiles/tile.etch.hairline.png",
+  "sha256": "51186372e3f1ac8180590f193b266e80874ab13972a2ec599fe8255edac4e68c",
+  "bytes": 1032,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-coverage/standalone-1.jpg",
+    "src/ui/screens/newGame.js",
+    "src/ui/screens/range.js"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current image at its relevant crop. The listed source owns its player-facing selection or presentation.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "current contact sheet",
+  "width": 256,
+  "height": 4
+}

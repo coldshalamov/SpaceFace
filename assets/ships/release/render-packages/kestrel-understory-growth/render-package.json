@@ -427,7 +427,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "11377d0be8792e8efe9af2456c5ee86485c66a3b4f39172d51dac6f98ba7c4a7",
+  "contentHash": "bd3ebf11afd84a7a350a096b99382bcce1a022ae8f39cf179de85ba7496138b4",
   "dynamicGroups": [
     {
       "id": "sf.render.kestrel-understory-growth.mesh.lod0-hook-drive-core.dynamic",
@@ -10622,14 +10622,70 @@
       "uri": "kestrel_understory_growth.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 85492,
+      "sha256": "a0fa6f0e51c4e88d503c5c64f23fc2da8f95180c0eaa27e3cfdb1af5860e5115",
+      "uri": "assets/ships/render-packages/inputs/kestrel-understory-growth.json"
     }
   },
   "render": {
-    "bytes": 2076708,
-    "sha256": "219b43284e675ce05dbe1c8f5443b62e422ec98fbdb93c78beec24d4d90505f5",
+    "bytes": 1169156,
+    "resources": [
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 180748,
+        "mimeType": "image/ktx2",
+        "sha256": "65994efd66366370492d49f227c16cf142f4d0b8d4c2f6841f82ab686a2e3b69",
+        "uri": "../_shared/images/65994efd66366370492d49f227c16cf142f4d0b8d4c2f6841f82ab686a2e3b69.ktx2"
+      },
+      {
+        "bytes": 72992,
+        "mimeType": "image/ktx2",
+        "sha256": "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+        "uri": "../_shared/images/884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5.ktx2"
+      },
+      {
+        "bytes": 58536,
+        "mimeType": "image/ktx2",
+        "sha256": "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+        "uri": "../_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2"
+      },
+      {
+        "bytes": 114191,
+        "mimeType": "image/ktx2",
+        "sha256": "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+        "uri": "../_shared/images/adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3.ktx2"
+      },
+      {
+        "bytes": 140210,
+        "mimeType": "image/ktx2",
+        "sha256": "d316e8a56acaeff032a08e3ac5a9caed413606d6e9a86d9e6cffed939db213f7",
+        "uri": "../_shared/images/d316e8a56acaeff032a08e3ac5a9caed413606d6e9a86d9e6cffed939db213f7.ktx2"
+      },
+      {
+        "bytes": 6409,
+        "mimeType": "image/ktx2",
+        "sha256": "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+        "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      },
+      {
+        "bytes": 293114,
+        "mimeType": "image/ktx2",
+        "sha256": "fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35",
+        "uri": "../_shared/images/fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35.ktx2"
+      }
+    ],
+    "sha256": "b10a964476dbc482bf3b00d507e231c79004de1253993a6ac41dfa94bb6745e6",
     "uri": "render.glb"
   },
   "runtime": {
@@ -17361,7 +17417,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/kestrel_understory_growth.glb"
   },
-  "runtimeHash": "95ee567aaee8d89573d6d3b27dd2bc59653814ddb2ef643574e5710af5169535",
+  "runtimeHash": "8b9ba2e31c7d09c2cdfae103a76c8976e0bc9f4c59808b0b084413b68f79068e",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

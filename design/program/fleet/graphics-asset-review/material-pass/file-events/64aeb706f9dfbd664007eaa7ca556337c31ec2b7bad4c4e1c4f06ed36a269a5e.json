@@ -1,0 +1,16 @@
+{
+  "path": "assets/ui/generated/chart/sector_sker_haven.webp",
+  "sha256": "2497b8f5a343d32587563fb411368a8680a64438b9f384026e6d7e54f683c782",
+  "bytes": 9938,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-coverage/sector-tokens-1.jpg",
+    "src/ui/orrery/chartInstruments.js",
+    "src/ui/galaxyMap.js"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current cutout alongside the chart token family. Its silhouette and palette read at map scale against the dark ground.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "current contact sheet",
+  "width": 256,
+  "height": 256
+}

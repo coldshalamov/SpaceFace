@@ -17,22 +17,10 @@ export const CANONICAL_PORTRAITS = Object.freeze({
   slate: 'portrait_slate.jpg',
   drift: 'portrait_drift.jpg',
   quinn: 'portrait_quinn.jpg',
-});
-
-/**
- * Canon portraits whose art has NOT shipped yet (W-FACES, row 543: 18 faces). They are deliberately
- * kept OUT of CANONICAL_PORTRAITS: a key that points at a missing file draws a 404 and a placeholder
- * where the role-pool face used to be. When a file lands under assets/portraits/, move its key into
- * CANONICAL_PORTRAITS — test/portrait-registry.test.mjs fails the moment a pending file exists.
- */
-export const PENDING_CANONICAL_PORTRAITS = Object.freeze({
-  // W-FACES (row 543): the rest of the canon cast. The Witness stays terminal-register only,
-  // Elroy is memory only, and Vale is never shown (05 §6) — no portrait keys exist for them.
   sula_dree: 'portrait_sula_dree.jpg',
   callum: 'portrait_callum.jpg',
   wex: 'portrait_wex.jpg',
   sump: 'portrait_sump.jpg',
-  // Row 543: the eleven new faces of 03 §4.2, given stations in barContacts CANONICAL_CONTACTS.
   ma_sprocket: 'portrait_ma_sprocket.jpg',
   clatter: 'portrait_clatter.jpg',
   moss_keeps_moss: 'portrait_moss_keeps_moss.jpg',
@@ -44,12 +32,17 @@ export const PENDING_CANONICAL_PORTRAITS = Object.freeze({
   nine_finger_abe: 'portrait_nine_finger_abe.jpg',
   tamsin: 'portrait_tamsin.jpg',
   clerk_0003: 'portrait_clerk_0003.jpg',
-  // Row 543: authored recurring contacts that already held canonical keys but owned no face.
-  // Kurtz is deliberately absent — he is the Witness, shown only in the terminal register.
   sallow: 'portrait_sallow.jpg',
   ferrow: 'portrait_ferrow.jpg',
   next_run_courier: 'portrait_next_run_courier.jpg',
+  sommelier: 'portrait_sommelier.jpg',
+  rets: 'portrait_rets.jpg',
+  painter: 'portrait_painter.jpg',
+  nessa_venn: 'portrait_nessa_venn.jpg',
 });
+
+/** Catalog of planned portraits whose files are awaiting delivery. */
+export const PENDING_CANONICAL_PORTRAITS = Object.freeze({});
 
 /** @type {Readonly<Record<string, string>>} */
 export const NAMED_CONTACT_PORTRAITS = Object.freeze({
@@ -68,19 +61,18 @@ export const NAMED_CONTACT_PORTRAITS = Object.freeze({
   contact_wraith_kell: 'portrait_wraith_kell.jpg',
   contact_halev_doss: 'portrait_halev_doss.jpg',
   contact_maera_vols: 'portrait_maera_vols.jpg',
+  contact_concord_docket_officer: 'portrait_concord_docket_officer.jpg',
+  contact_ledger_march: 'portrait_provost_march.jpg',
 });
 
 /**
  * Resolve the portrait image URL for a bar/contact record.
- * @param {{ canonicalKey?: string } | null | undefined} contact
+ * @param {{ canonicalKey?: string, portraitKey?: string } | null | undefined} contact
  * @returns {string | null}
  */
 export function portraitAssetForContact(contact) {
-  if (!contact) return null;
-  const portrait = contact.canonicalKey && (
-    CANONICAL_PORTRAITS[contact.canonicalKey]
-    || NAMED_CONTACT_PORTRAITS[contact.canonicalKey]
-  );
+  const key = contact?.portraitKey || contact?.canonicalKey;
+  const portrait = key && (CANONICAL_PORTRAITS[key] || NAMED_CONTACT_PORTRAITS[key]);
   if (portrait) return PORTRAIT_ASSET_ROOT + portrait;
   return null;
 }

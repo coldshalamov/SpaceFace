@@ -1,6 +1,6 @@
 {
   "packageKey": "power-skid-patched",
-  "packageSha256": "42d981071128132e80be10c114281598a528f2d7ebd63ebfbea0a4268d2f1cb5",
+  "packageSha256": "e6021c297dac10027a68a9ef1e23a455334f5d67f68131138c96cdbc8aaa2a6f",
   "status": "needs follow-up",
   "reviewed": "Isolated inspect view and material structure. Large cabinet and tank look generic; radiator is an overbright solid panel compared with the standard skid. Tested the staged packaged wear candidate and an unchanged control rebuilt with the current pipeline. A new candidate starts from existing release geometry rather than re-exporting the tank. The isolated compressed preview shows panel seams on the cabinet, patch, and cylindrical tank; the tank remains smooth and the radiator is less clipped while still glowing. Both previews used eight draws. A development Haumea-sector jump reached a skid placement, but the skid is not distinguishable in the captured frame. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the everyday-kit relief-normal pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (9 draws) through the packaged-file look harness, package sha256 42d981071128.",
   "changes": "Mapped the standard skid’s shared compressed panel texture onto cabinet, patch and tank; lowered the radiator emissive strength from 2.2 to 0.6; preserved release positions, normals and transforms.",
@@ -23,9 +23,29 @@
     ".devshots/patched-skid-cylinder-isolated/package-visual/power-skid-patched-candidate-inspect.png",
     ".devshots/patched-skid-haumea-fixture/report.json",
     ".devshots/patched-skid-haumea-fixture/integrated.png",
-    ".devshots/material-pass-capture/frames/power-skid-patched-inspect.png"
+    ".devshots/material-pass-capture/frames/power-skid-patched-inspect.png",
+    ".devshots/graphics-review-dec03/rig-workshop-route/authored-report.json",
+    ".devshots/graphics-review-dec03/rig-workshop-route/whole-yard.png"
   ],
-  "remaining": "Inspect the fully loaded skid at normal travel scale and verify GPU residency and gameplay performance. The kit-placement suite has an unrelated sector-cap assertion failure in sector_helios_prime seed 47.",
+  "remaining": "Review the fully loaded skid and its protective role during ordinary movement.",
   "previousVerifiedSha256": "ff5dc8c2b1efd2741ddb6786b418fd58ac5c47ad84a009b6bd68b8a3454d681c",
-  "performance": "Eight draws before and after in the isolated preview; release grows from 25,568 to 42,800 bytes and uses the standard skid’s existing 5,550-byte KTX2 base-color image. Actual runtime sharing and gameplay cost remain unmeasured. Release positions, normals and node matrices match the original exactly. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Eight draws before and after in the isolated preview; release grows from 25,568 to 42,800 bytes and uses the standard skid’s existing 5,550-byte KTX2 base-color image. Actual runtime sharing and gameplay cost remain unmeasured. Release positions, normals and node matrices match the original exactly.",
+  "ordinaryRigWorkshop": "Tin Hand mounts the exact current patched skid as its offset guard. The dense warm equipment contrasts with the open keel and cradle.",
+  "textureDelivery": {
+    "previousPackageSha256": "42d981071128132e80be10c114281598a528f2d7ebd63ebfbea0a4268d2f1cb5",
+    "renderBytesBefore": 253028,
+    "renderBytesAfter": 198912,
+    "sharedImageCountAdded": 1,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "kitWearTextureDelivery": {
+    "previousPackageSha256": "998af1360192e9f127abfa41af100e299599e73f2aa5329f0dc799baf8bce780",
+    "currentPackageSha256": "e6021c297dac10027a68a9ef1e23a455334f5d67f68131138c96cdbc8aaa2a6f",
+    "renderBytesBefore": 198912,
+    "renderBytesAfter": 37248,
+    "renderGlbBytesSaved": 161664,
+    "sharedImageCountAdded": 1,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+  }
 }

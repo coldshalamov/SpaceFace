@@ -10,6 +10,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { access } from 'node:fs/promises';
 
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
@@ -24,10 +25,16 @@ import {
   objectiveText,
   recommendedActions,
 } from '../src/ui/screens/missionLog.js';
+import { STATION_INFO } from '../src/ui/sim/missionRecap.js';
 import { applyMapOpenIntentToView, resolveMapOpenTarget } from '../src/ui/galaxyMap.js';
 import { mapHandoffAction, normalizeMapOpenIntent, setMapOpenIntent, takeMapOpenIntent } from '../src/ui/mapAuthority.js';
 
 const TAG = 'campaign47a:b0:recovery';
+
+test('the Mission Log has destination art for every registered station', async () => {
+  await Promise.all([...STATION_INFO.keys()].map(id =>
+    access(new URL(`../assets/ui/generated/stations/${id}.webp`, import.meta.url))));
+});
 
 /** The fixture the bench mounts: fresh 4242 state plus the game's own installer. */
 function fixture() {

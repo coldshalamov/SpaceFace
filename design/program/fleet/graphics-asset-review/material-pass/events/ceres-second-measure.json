@@ -1,13 +1,31 @@
 {
   "packageKey": "ceres-second-measure",
-  "packageSha256": "a8060825c2d2b75c0e86548b63052c3e3448230bf84457b1642d68de597a9cdb",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Three detached hull sections contain panels and structure; inspect at closer gameplay scale.",
+  "packageSha256": "96a10888d7adf6c40119c5c4677f02a60afd6feb515b738c59f6730ecfafa9c1",
+  "status": "passed",
+  "reviewed": "The stock Ceres chart led to the authored Second Measure approach on both flights. The scale-2 shell shows a readable blue-grey panel system, braces, open support channels and distinct amber hardware. A wider stock camera and 110 m lateral input framed its three structural islands more fully. The three individually authored sections all mounted stowed in the first run. The later run showed the keel and empty long-plate and crossbeam slots. On December 3 the prepared Cathedral Continue followed the Ceres Chart target and used normal flight controls to reach the settled lateral view. All three installed sections were visible with their authored surfaces.",
   "changes": "None.",
+  "sourceProvenance": "The current authored file from d3da4017e9 has the same decoded nodes and materials as the previous pinned source. The owning release builder produced the exact existing release GLB. The release manifest now records the current source SHA and byte length.",
   "evidence": [
     ".devshots/landmark-material-review-a/place_ceres_second_measure_inspect.png",
-    ".devshots/landmark-material-review-a/_sheet_inspect.png"
+    ".devshots/landmark-material-review-a/_sheet_inspect.png",
+    ".devshots/graphics-review-dec02/adventure-crew/ceres-landmarks/second-measure-approach.png",
+    ".devshots/graphics-review-dec02/adventure-crew/ceres-landmarks/report.json",
+    ".devshots/graphics-review-dec02/adventure-crew/ceres-landmarks-pruned/second-measure-lateral.png",
+    ".devshots/graphics-review-dec02/adventure-crew/ceres-landmarks-pruned/report.json",
+    ".devshots/graphics-review-dec02/ceres-source-reconcile/publication.json",
+    ".devshots/graphics-review-dec02/adventure-crew/ceres-landmarks-late-verified/report.json",
+    ".devshots/graphics-review-dec03/ceres-after-opening-batch/report.json",
+    ".devshots/graphics-review-dec03/ceres-after-opening-batch/second-measure-settled.png"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The installed structure now has direct late-approach coverage. The detached stage was outside this capture.",
+  "performance": "The 2,900,108-byte package matched this SHA in both flights and encodes 24 primitives, 138,628 triangles and 6 images across its tiers. The lateral sample submitted 8 shell-package draws and 88,190 triangles, plus three 168-triangle runtime status lamps. The sections are counted in their own events. The settled chart approach submitted 11 draws and 88,694 triangles for this visible row, including any runtime status lamps.",
+  "postFixApproach": "Settled at tick 1867, 3.95 WU/s and stock overhead zoom 330. All three sections were stowed and their live roots ready. The exact package body matched its recorded SHA.",
+  "textureDelivery": {
+    "previousPackageSha256": "a8060825c2d2b75c0e86548b63052c3e3448230bf84457b1642d68de597a9cdb",
+    "renderBytesBefore": 2900108,
+    "renderBytesAfter": 2781256,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

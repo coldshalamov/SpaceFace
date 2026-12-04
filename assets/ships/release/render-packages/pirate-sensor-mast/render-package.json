@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "ed5e0e1aca9dc694b0d2045b43922353686ad6e3d41bb745d20c1aad811d8013",
+  "contentHash": "43dc6b76dce75cfd31297ec76219169fc815feb31a62d8bf0600682a309a78d8",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -1501,14 +1501,28 @@
       "uri": "place_pirate_sensor_mast.glb"
     },
     "sourceManifest": {
-      "bytes": 13509,
-      "sha256": "8cfcb01478406dcd8ad8f38869faf12cb1c427c1edd83c0ec7d444c281065a67",
+      "bytes": 13838,
+      "sha256": "a2e0a2f753834281141149534003f02cbbb5b0a5225876651e24890e70976ea1",
       "uri": "assets/ships/render-packages/inputs/pirate-sensor-mast.json"
     }
   },
   "render": {
-    "bytes": 261564,
-    "sha256": "c1210ea480677aeb217b132a55b852d390e49e89de5d5ff5d67b7071c165fb0e",
+    "bytes": 45788,
+    "resources": [
+      {
+        "bytes": 161643,
+        "mimeType": "image/ktx2",
+        "sha256": "4741fc6a1bd5da1857857646f06bf6ffa0f459ac2f137251a73de2880a115c0e",
+        "uri": "../_shared/images/4741fc6a1bd5da1857857646f06bf6ffa0f459ac2f137251a73de2880a115c0e.ktx2"
+      },
+      {
+        "bytes": 54142,
+        "mimeType": "image/ktx2",
+        "sha256": "e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce",
+        "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
+      }
+    ],
+    "sha256": "79b2acbd3fd3a05a58d58b0c972ff9f0c686bdff24a625a29fe3a2072711863a",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1910,7 +1924,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_pirate_sensor_mast.glb"
   },
-  "runtimeHash": "078adb250b35a36c247238d6f9c2b8b3e057356596811d9847821bec9ac9b7ae",
+  "runtimeHash": "fc8c9957c96c7a60320d3df8767a2c9e72629fd9a1be47e4ddaf9feb7de9e39d",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

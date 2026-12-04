@@ -45367,7 +45367,7 @@
           4.100452
         ]
       },
-      "bytes": 337068,
+      "bytes": 218144,
       "collider": {
         "coverageWu": 0.044942,
         "gapWu": 0.044942,
@@ -45730,7 +45730,7 @@
           "legacyQueryPrimitiveCount": 30,
           "nativePartCount": 17,
           "sourceGlbPath": "assets/ships/release/render-packages/last-shift-fairlead/render.glb",
-          "sourceGlbSha256": "1cb9529a616b6fb0f8fbe8aa75e7ea653c297b03b9ed75c0fa6251e1ebb7e9d0"
+          "sourceGlbSha256": "7c78ce58748ef914dd5b66bc6aaf99319dd1a502f8e61ff622d259e64f7344ed"
         },
         "stickWu": null,
         "throatSealed": false,

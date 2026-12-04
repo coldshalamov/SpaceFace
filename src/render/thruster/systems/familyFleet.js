@@ -103,11 +103,11 @@ export class FamilyProductionFleet {
         distortionEnabled: false,
       });
       plume.group.visible = false;
-      // Fixed per-family RCS system. Live fire/update is player-only (signed actuator
-      // telemetry is player-owned); systems stay constructed so family switches are free.
+      // Fixed per-family RCS system. Shared across the player and visible enemy hulls of this
+      // family so corner RCS quads render with the same CX-051 cone language everywhere.
       const rcs = new RcsImpulseSystem(THREE, pack.rcs, {
         textures: this.textures,
-        maxImpulses: 12,
+        maxImpulses: 28,
       });
       rcs.group.visible = false;
       const entry = {
@@ -669,6 +669,11 @@ export class FamilyProductionFleet {
   familyPlume(profileId) {
     const e = this._familyByProfile[profileId];
     return e ? e.plume : null;
+  }
+
+  familyRcs(profileId) {
+    const e = this._familyByProfile[profileId];
+    return e ? e.rcs : null;
   }
 
   reset() {

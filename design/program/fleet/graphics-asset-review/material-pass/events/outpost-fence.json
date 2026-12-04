@@ -1,13 +1,30 @@
 {
   "packageKey": "outpost-fence",
-  "packageSha256": "01a5b92edb61fd3c1137c447d9f6181c598a566f9ec4274305eefef2f017b439",
+  "packageSha256": "2b76d16897e7c2a325ed79c50d87975ed7c332fac0086ca68b237c72d4909392",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Outpost trusses and illuminated outline are legible; inspect central dark faces.",
-  "changes": "None.",
+  "changes": "The offline compiler removed 1297 zero-area triangles and kept the visible surfaces, maps, sockets, and collision data.",
   "evidence": [
     ".devshots/world-material-review-b/place_claim_outpost_fence_inspect.png",
-    ".devshots/world-material-review-b/_sheet_inspect.png"
+    ".devshots/world-material-review-b/_sheet_inspect.png",
+    ".devshots/graphics-review-dec05/heist-nav-zero-area/equivalence.json"
   ],
   "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Current GLB is 983300 bytes, 15048 bytes smaller after geometry cleanup. The visible tier groups and texture bindings remain the same. Flight frame time was unmeasured.",
+  "textureDelivery": {
+    "previousPackageSha256": "01a5b92edb61fd3c1137c447d9f6181c598a566f9ec4274305eefef2f017b439",
+    "renderBytesBefore": 1117232,
+    "renderBytesAfter": 998348,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "geometryCleanup": {
+    "previousPackageSha256": "dfbaefa099b4aebba27b70f65963a1a0628fafbb6e1f2afbf7373c1bcac5138c",
+    "removedZeroAreaTriangles": 1297,
+    "glbBytesBefore": 998348,
+    "glbBytesAfter": 983300,
+    "deployedRole": "Tethys Junction Quiet Fence Receiver. The heistFacilities system mounts the alternate delivery structure and keeps its approach socket beside the Black Market Contact.",
+    "equivalence": "Visible oriented triangles and attributes, bounds, transforms, materials, maps, sockets and collision geometry match the prior build."
+  }
 }

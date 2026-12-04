@@ -1,0 +1,15 @@
+{
+  "path": "assets/ui/kit/assets/tiles/tile.mode.swarm@2x.png",
+  "sha256": "d11eec81ce79fa684f3bd995c1f1b1322795a76831fa4fc43d75716e3a712643",
+  "bytes": 623106,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-review/tiles-1.jpg",
+    "src/ui/orrery/titleDoorsLayouts.js"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current image at its relevant crop. The listed source owns its player-facing selection or presentation.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "exact bytes in earlier visual review",
+  "width": 640,
+  "height": 640
+}

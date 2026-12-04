@@ -1,0 +1,11 @@
+{
+  "path": "assets/cinematics/boot-visualizer.jpg",
+  "sha256": "72afa63123a2c740cecedeec1c0a7feefad9aca535785e2e5b03ded2710ade60",
+  "status": "visual-sampled",
+  "views": "The quiet film grade remains legible behind the loading title.",
+  "changes": "Refreshed from the accepted quiet movie at four seconds.",
+  "remaining": "",
+  "evidence": [
+    ".devshots/graphics-review-dec02/cinematics/rebake-fit/boot-visualizer.jpg"
+  ]
+}

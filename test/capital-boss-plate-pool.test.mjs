@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCapitalBossFight } from '../src/combat/capitalBossScore.js';
+import { createBus } from '../src/core/eventBus.js';
 import { requireCapitalBossEncounter } from '../src/data/encounters/capital-boss.js';
-import { capitalBossReadouts, createCapitalBossOverlay } from '../src/presentation/capitalBossPresentation.js';
+import {
+  capitalBossReadouts, createCapitalBossOverlay, MAW_DEATH_SEAM_TICKS, MAW_SEAM_FIRE_TICKS,
+} from '../src/presentation/capitalBossPresentation.js';
 
 test('plate readouts reuse live cells and trim torn or absent plates', () => {
   const fight = createCapitalBossFight({
@@ -85,11 +88,12 @@ test('a broken plate ledger falls back to the hull readout — a corrupted fight
 
 test('mouthAperture draws open caliper brackets, never a closed circle (no rings around things, owner 2026-11-23)', () => {
   const ops = [];
+  const path = [];
   const ctx = {
     clearRect() {}, save() {}, restore() {},
     beginPath() { ops.push('begin'); },
-    moveTo() { ops.push('move'); },
-    lineTo() { ops.push('line'); },
+    moveTo(x, y) { ops.push('move'); path.push([x, y]); },
+    lineTo(x, y) { ops.push('line'); path.push([x, y]); },
     closePath() { ops.push('close'); },
     fill() { ops.push('fill'); },
     stroke() { ops.push('stroke'); },
@@ -97,13 +101,60 @@ test('mouthAperture draws open caliper brackets, never a closed circle (no rings
   };
   const canvas = { width: 800, height: 600, getContext: () => ctx };
   const bus = { on: () => () => {} };
+  const projection = { x: 0, y: 0 };
   const overlay = createCapitalBossOverlay({
-    canvas, bus, worldToScreen: (p) => ({ x: 400 + p.x, y: 300 + p.z }), clockForFight: () => 0,
+    canvas, bus, worldToScreen(point) {
+      projection.x = 400 + 2 * point.x;
+      projection.y = 300 + 2 * point.z;
+      return projection;
+    }, clockForFight: () => 0,
   });
   overlay.mouthAperture({ x: 10, z: 20, radius: 18 });
   overlay.draw();
   assert.equal(ops.includes('close'), false, 'no closed circle around Iron Maw mouth (no rings around things, owner 2026-11-23)');
   assert.equal(ops.includes('fill'), false, 'no filled disc around Iron Maw mouth');
   assert.ok(ops.includes('stroke') && ops.filter((o) => o === 'move').length >= 4, 'open twin jaw calipers + center crosshair ticks drawn');
+  assert.deepEqual(path.slice(-4), [[415, 340], [425, 340], [420, 335], [420, 345]],
+    'the center cross stays on the projected mouth when the projection result is reused');
+  const xs = path.map(([x]) => x);
+  assert.deepEqual([Math.min(...xs), Math.max(...xs)], [384, 456], 'the calipers enclose the projected 36 px radius');
+  overlay.destroy();
+});
+
+test('Maw intake and death fire expire when the terminal fight clock stops', () => {
+  let simulationTick = 1600;
+  let clears = 0;
+  const strokes = [];
+  const ctx = {
+    clearRect() { clears++; }, save() {}, restore() {}, beginPath() {}, moveTo() {}, lineTo() {},
+    stroke() { strokes.push(this.lineWidth); },
+  };
+  const bus = createBus();
+  const overlay = createCapitalBossOverlay({
+    canvas: { width: 800, height: 600, getContext: () => ctx }, bus,
+    worldToScreen: point => ({ x: point.x, y: point.z }),
+    clockForFight: () => 800, simulationTick: () => simulationTick,
+  });
+  const pos = { x: 400, z: 300 };
+  bus.emit('capitalBoss:mawDeath', { fightId: 'swarm:w5', pos });
+  bus.emit('capitalBoss:mawSwallowed', { fightId: 'swarm:w5', pos, bossPos: { x: 330, z: 300 } });
+  simulationTick = 1600 + MAW_SEAM_FIRE_TICKS - 1;
+  overlay.draw();
+  assert(strokes.includes(2.4) && strokes.includes(3.2));
+
+  strokes.length = 0;
+  simulationTick++;
+  overlay.draw();
+  assert(!strokes.includes(2.4), 'intake fire ends after 24 simulation ticks');
+  assert(strokes.includes(3.2), 'the death seam remains through its longer lifetime');
+
+  strokes.length = 0;
+  simulationTick = 1600 + MAW_DEATH_SEAM_TICKS;
+  assert.equal(overlay.hasActiveCues(), false);
+  const beforeClear = clears;
+  overlay.draw();
+  overlay.draw();
+  assert.deepEqual(strokes, []);
+  assert.equal(clears, beforeClear + 1, 'the final clear returns the overlay to its idle state');
   overlay.destroy();
 });

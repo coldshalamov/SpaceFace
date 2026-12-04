@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "5debe47b3672f2f4fc1b6e7a82fa621e366f7103f0e2cfca95e710765f8fc9b2",
+  "contentHash": "6c4da35c963a560a9d039c93224802a407cb6b104c8e9c1a0c457add58ed37a0",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -527,14 +527,22 @@
       "uri": "place_aftermath_deb_ore_freighter_hopper_lid_authored_down.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 8640,
+      "sha256": "786a8bc971b493206c639986c1d7885d6b4ca967b5f8d0389f2da05e9c5e768d",
+      "uri": "assets/ships/render-packages/inputs/aftermath-deb-ore-freighter-hopper-lid-authored-down.json"
     }
   },
   "render": {
-    "bytes": 306704,
-    "sha256": "faed2284a55aa37976c7dabad6cb99fb1f9d08b3a7ad11224869447372581713",
+    "bytes": 227972,
+    "resources": [
+      {
+        "bytes": 78754,
+        "mimeType": "image/ktx2",
+        "sha256": "77b99ad5b1f75e466ea5c04392daa668d62ddd795204b4e16547f90b1c02732a",
+        "uri": "../_shared/images/77b99ad5b1f75e466ea5c04392daa668d62ddd795204b4e16547f90b1c02732a.ktx2"
+      }
+    ],
+    "sha256": "c595e30a67ba0fb5c2c10b1bd83acf048cff093568dc55ad9297a1afd44625cf",
     "uri": "render.glb"
   },
   "runtime": {
@@ -671,7 +679,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_deb_ore_freighter_hopper_lid_authored_down.glb"
   },
-  "runtimeHash": "5a880db58ce59815606371126c76d1ff5a5d515494e60c4d312eab94cb38e352",
+  "runtimeHash": "6d079e72b43bb656ccc5da46cee991caa8ee3d3461823865d0f133af3f1fd01b",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

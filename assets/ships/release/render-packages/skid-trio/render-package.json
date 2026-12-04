@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "f008d3f0410cd5c4ab11ea651aa707d49f8e4e60e73335dcdfe864a42b0d9350",
+  "contentHash": "2e000d1ab0fdcd56dc9603543cddc3c18f4e8c511efabdbd11468c974ada0927",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -362,14 +362,34 @@
       "uri": "skid_trio.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 4609,
+      "sha256": "274764f60192988b56bbe636e2202baea6a31d2c94e0b297014dcb03c0a1e933",
+      "uri": "assets/ships/render-packages/inputs/skid-trio.json"
     }
   },
   "render": {
-    "bytes": 302304,
-    "sha256": "58a544f31f9d79c51145150a0d8aed66916bf4bc1d43d0bcdfb783d536b47f6e",
+    "bytes": 232060,
+    "resources": [
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 58536,
+        "mimeType": "image/ktx2",
+        "sha256": "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+        "uri": "../_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2"
+      },
+      {
+        "bytes": 6409,
+        "mimeType": "image/ktx2",
+        "sha256": "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+        "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
+      }
+    ],
+    "sha256": "f9c7e0de6ad1a316e6b3f8d3608118565eab2fa9f8f22d3bebb327561fc3635f",
     "uri": "render.glb"
   },
   "runtime": {
@@ -505,7 +525,7 @@
     "slot": "gear",
     "url": "assets/ships/release/parts/gear/skid_trio.glb"
   },
-  "runtimeHash": "c45e7185c16216943aed97b8a36a36da7fdc6fd495a415a67557f65349a7f6ea",
+  "runtimeHash": "55c53b2fe82d65be18ca382be2001234fc18bfdcbe422c99a826a7fb217973b1",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

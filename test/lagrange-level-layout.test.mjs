@@ -1,7 +1,7 @@
 // Lagrange Rift's room geometry, fixed field law and shared stage graph, without a browser.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Color, Group, Matrix4, Vector3 } from 'three';
+import { Group, Matrix4, Vector3 } from 'three';
 
 import { auditSpaceLevel } from '../src/contracts/spaceLevelAudit.js';
 import { fieldRawAcceleration, normalizeField } from '../src/core/fields/fieldKernel.js';
@@ -433,16 +433,39 @@ test('the shared stage mounts the shelf, vortex, gate approaches and four statio
     assert.equal(stage.root.parent, scene);
     const body = stage.root.getObjectByName('space-arena-planet-body');
     assert.ok(body);
-    assert.deepEqual(body.position.toArray(), [2150, -640, 180]);
+    assert.deepEqual([body.position.x, body.position.z], [2150, 180]);
     assert.deepEqual(body.scale.toArray(), [980, 980, 980]);
+    assert.equal(body.position.y + body.scale.y, -60, 'the scorched shelf stays below flight across the east lane');
+    assert.deepEqual(body.parent.children, [body], 'the planet shades its rim in its single opaque mesh');
+    assert.equal(body.material.transparent, false);
+    assert.equal(body.frustumCulled, true);
     const core = stage.root.getObjectByName('space-arena-singularity');
     assert.deepEqual(core.position.toArray(), [-1050, 0, 0]);
     const tiers = core.children.filter((child) => child.name.startsWith('space-arena-singularity-tier-'));
     assert.equal(tiers.length, 3);
-    for (const tier of tiers) {
-      assert.ok(tier.children[0].material.color.equals(new Color(0x6ad4ff).multiplyScalar(1.7)),
-        'every vortex tier uses the authored cyan emission');
+    const profiles = new Set();
+    const finishes = new Set();
+    const shardMaterial = tiers[0].children[0].material;
+    const matrixVersions = [];
+    for (const [index, tier] of tiers.entries()) {
+      assert.equal(tier.children.length, 1, 'each orbit uses one instanced submission');
+      const shards = tier.children[0];
+      const positions = shards.geometry.getAttribute('position');
+      const colours = shards.geometry.getAttribute('color');
+      assert.equal(shards.isInstancedMesh, true);
+      assert.equal(shards.count, [14, 23, 32][index]);
+      assert.equal(positions.count, 12, 'each shard has four triangles');
+      assert.equal(shards.material, shardMaterial);
+      assert.ok(Math.max(...colours.array) < 0.6, 'mineral highlights stay below the luminous guide colour');
+      profiles.add(positions.array.join(','));
+      finishes.add(colours.array.join(','));
+      matrixVersions.push(shards.instanceMatrix.version);
     }
+    assert.equal(shardMaterial.transparent, false);
+    assert.equal(shardMaterial.vertexColors, true);
+    assert.equal(shardMaterial.map, null);
+    assert.equal(profiles.size, 3, 'each orbit has a different shard profile');
+    assert.equal(finishes.size, 3, 'each profile has its own facet colours');
     const geometryKinds = new Set();
     stage.root.traverse((node) => { if (node.geometry) geometryKinds.add(node.geometry.type); });
     for (const kind of geometryKinds) {
@@ -466,6 +489,10 @@ test('the shared stage mounts the shelf, vortex, gate approaches and four statio
     stage.center.z = -140;
     stage.frame(1 / 60, { motionReduce: true, flashReduce: true });
     assert.deepEqual(stage.root.position.toArray(), [90, 0, -140]);
+    for (const [index, tier] of tiers.entries()) {
+      near(tier.rotation.y, [0.16, -0.23, 0.30][index] / 240, 'reduced motion still rotates each orbit', 1e-7);
+      assert.equal(tier.children[0].instanceMatrix.version, matrixVersions[index], 'orbit motion needs no instance upload');
+    }
     assert.equal(lights[0].position.x, -960, 'light and visible core follow the same room root');
     assert.equal(lights[0].position.z, -140);
   } finally {

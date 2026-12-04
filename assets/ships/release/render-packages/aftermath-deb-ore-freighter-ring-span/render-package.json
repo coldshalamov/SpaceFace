@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "7305abfbfbef63daccc95fafbacbdac1a72aebf2ed5c13e54a97c51c0c3df86a",
+  "contentHash": "f4bfc9ef46d57fc4eabf9837bdcb2ec3b07f49bb6cabe5bceaf64c1820db7128",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -581,14 +581,52 @@
       "uri": "place_aftermath_deb_ore_freighter_ring_span.glb"
     },
     "sourceManifest": {
-      "bytes": 8318,
-      "sha256": "27fcd83146f2df77848e95f86365a8fe112b9557e27a93277f416887ce890fe2",
+      "bytes": 9239,
+      "sha256": "80891d0bec16b411e8f425be95e6fd0e552505b1d9228e5369880840f056840c",
       "uri": "assets/ships/render-packages/inputs/aftermath-deb-ore-freighter-ring-span.json"
     }
   },
   "render": {
-    "bytes": 385612,
-    "sha256": "c3b0589be2f63ef68df536f3a0e43e6d1780e5496b7014ef7d01a3380e76d9d0",
+    "bytes": 17968,
+    "resources": [
+      {
+        "bytes": 29332,
+        "mimeType": "image/ktx2",
+        "sha256": "1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d",
+        "uri": "../_shared/images/1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d.ktx2"
+      },
+      {
+        "bytes": 22990,
+        "mimeType": "image/ktx2",
+        "sha256": "56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a",
+        "uri": "../_shared/images/56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a.ktx2"
+      },
+      {
+        "bytes": 13407,
+        "mimeType": "image/ktx2",
+        "sha256": "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+        "uri": "../_shared/images/622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0.ktx2"
+      },
+      {
+        "bytes": 21717,
+        "mimeType": "image/ktx2",
+        "sha256": "6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444",
+        "uri": "../_shared/images/6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444.ktx2"
+      },
+      {
+        "bytes": 24433,
+        "mimeType": "image/ktx2",
+        "sha256": "ef9d61e9ea96df0f838afe39b42c085a21df3d0aa1e0df4d1661514c816ba55e",
+        "uri": "../_shared/images/ef9d61e9ea96df0f838afe39b42c085a21df3d0aa1e0df4d1661514c816ba55e.ktx2"
+      },
+      {
+        "bytes": 255910,
+        "mimeType": "image/ktx2",
+        "sha256": "fa43e2263fe3edcb456a9ff3481a22596a449351f247af36f96370f8999104ce",
+        "uri": "../_shared/images/fa43e2263fe3edcb456a9ff3481a22596a449351f247af36f96370f8999104ce.ktx2"
+      }
+    ],
+    "sha256": "c9ba907b5b57ae745942031ee2b2f0c0ae6a754259b58954f90af0eba7643cfb",
     "uri": "render.glb"
   },
   "runtime": {
@@ -693,7 +731,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_deb_ore_freighter_ring_span.glb"
   },
-  "runtimeHash": "6823a5da320c23bc21f12e2f643114e182e203a374ab2700a449152843195ebb",
+  "runtimeHash": "65a6e6055937262db8a2ca20e1ae7d50a10954ea209202611b47ddd8d7ad9d96",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

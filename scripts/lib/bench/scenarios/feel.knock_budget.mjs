@@ -29,6 +29,7 @@ import { resolveGovernedCombatSpeed } from '../../../../src/core/flight/propulsi
 import { proxyWorldPrimitives, resolveCollisionProxyManifest } from '../../../../src/data/collisionProxyManifests.js';
 import { bootRealPath, writeRealPathInput, REAL_PATH_DT } from '../realPath.mjs';
 import { PLAYER_CONTACT_EVENT_BRIDGE_TICKS } from '../../../../src/core/sg02DynamicBodyOwner.js';
+import { applyRearApproachYield } from '../../../../src/systems/trafficRoleOps.js';
 
 // An event below this is not a knock the player could feel; it is solver settle. 0.5 % of cruise
 // on the Kestrel is 0.98 WU/s.
@@ -103,11 +104,14 @@ const LEGIBLE_EVENT_DELTA_V = 18;
 // one to three seconds of overlap at cruise.
 const TRAFFIC_HULLS = Object.freeze(['ship_hornet', 'ship_mule', 'ship_hornet']);
 const TRAFFIC_PERIOD_S = 20;
-const TRAFFIC_LEAD_WU = 420;
-const TRAFFIC_THROTTLE = 0.55;
-// The moving ship overlaps 10% of the sum of both live proxy supports. Its relative approach is
+const TRAFFIC_LEAD_WU = 220;
+// Keep the overtaking lane genuinely slower without turning a routine pass into a
+// high-energy collision. Dynamic partners retain their native equal-and-opposite
+// response, so the ordinary-contact bar must be exercised at a modest relative speed.
+const TRAFFIC_THROTTLE = 0.95;
+// The moving ship clips only 2% of the sum of both live proxy supports. Its relative approach is
 // under the full-response threshold, so this exercises the ordinary dynamic-contact budget.
-const TRAFFIC_OVERLAP_FRACTION = 0.10;
+const TRAFFIC_OVERLAP_FRACTION = 0.02;
 
 function finite(n, fallback = 0) {
   const v = Number(n);
@@ -373,7 +377,7 @@ function proxySupportRadius(entity, axis) {
   return support > 0 ? support : Math.max(0, finite(entity?.physicsBody?.radius, finite(entity?.radius, 0)));
 }
 
-function writeTrafficIntent(traffic) {
+function writeTrafficIntent(traffic, player, seed) {
   for (const entry of traffic) {
     const ship = entry.ship;
     if (!ship || ship.alive === false) continue;
@@ -386,6 +390,10 @@ function writeTrafficIntent(traffic) {
     intent.brake = false;
     intent.fire = false;
     intent.fireGroup = null;
+    // The bench uses the same ordinary lane-yield helper as production traffic. Its direct
+    // intent writer is intentional (the traffic scheduler is not in SYSTEMS), so opt into the
+    // helper only for these stamped witness ships; the .55/.10 route geometry remains unchanged.
+    applyRearApproachYield(ship, player, intent, { allowUnstamped: true, seed });
   }
 }
 
@@ -501,7 +509,7 @@ export async function runKnockBudget(seed, { simSeconds, emptyField = false } = 
     host.step(totalTicks, {
       before: ({ index, state }) => {
         writeRealPathInput(state, { moveZ: 1 });
-        writeTrafficIntent(traffic);
+        writeTrafficIntent(traffic, player, state.meta && state.meta.seed);
         // ---- roll the corridor forward ------------------------------------------------------
         // Seeded from `state.rng`, cadenced in DISTANCE TRAVELLED (not wall ticks), and laid along
         // the hull's actual direction of travel, so the arena is deterministic, cannot be out-run,

@@ -1,0 +1,276 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "08153a496fa8dcf107c0897df0a552f043e5b6dc3d79d3eac527308f9c55159b",
+      "1040a93f9ef998c15784fb344de58e474350aee5f06c431707d35afb99fcaac4",
+      "fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_asteroid_rock_a",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.helios-rock-a",
+    "dynamicNameIncludes": [
+      "HOOK_DRIVE",
+      "HOOK_NAV",
+      "HOOK_SECONDARY",
+      "HOOK_SENSOR",
+      "HOOK_ARMOR"
+    ],
+    "key": "helios-rock-a",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/helios-rock-a/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/helios-rock-a",
+    "releaseAssetId": "place_asteroid_rock_a",
+    "releaseBytes": 766164,
+    "releaseSha256": "63b7eb69680c4e14f83be2d360cf6baaaad8f098ac2a60723d756b7245439bf3",
+    "rootNode": "SF_M4_HELIOS_ROCK_A_ROOT",
+    "runtimeAssetId": "SF_PLACE_HELIOS_ROCK_A",
+    "sharedKtx2Hashes": [
+      "08153a496fa8dcf107c0897df0a552f043e5b6dc3d79d3eac527308f9c55159b",
+      "1040a93f9ef998c15784fb344de58e474350aee5f06c431707d35afb99fcaac4",
+      "fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35"
+    ],
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_asteroid_rock_a.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 13,
+    "id": "place_asteroid_rock_a",
+    "kind": "part:places",
+    "ktx2Textures": 3,
+    "meshoptBufferViews": 51,
+    "release": "assets/ships/release/parts/places/place_asteroid_rock_a.glb",
+    "releaseBytes": 766164,
+    "releaseSha256": "63b7eb69680c4e14f83be2d360cf6baaaad8f098ac2a60723d756b7245439bf3",
+    "source": "assets/ships/parts/places/place_asteroid_rock_a.glb",
+    "sourceBytes": 1954676,
+    "sourceSha256": "fe6ce7a0a77e99ee65a044ad6b2ffc62af0c357e4216dc31f153aef50a133738",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 3
+  },
+  "runtime": {
+    "assetId": "SF_PLACE_HELIOS_ROCK_A",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_asteroid_rock_a.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.helios-rock-a.anchor.socket-structure-core",
+        "kind": "socket",
+        "node": "SOCKET_Structure_Core",
+        "parentNodeId": "sf.render.helios-rock-a.root"
+      }
+    ],
+    "assetId": "sf.render.helios-rock-a",
+    "collisions": [
+      {
+        "id": "sf.render.helios-rock-a.collision",
+        "nodeId": "sf.render.helios-rock-a.mesh.collision-hull",
+        "reference": "COLLISION_HULL"
+      }
+    ],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-rock-a.mesh.collision-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_HULL",
+        "node": "COLLISION_HULL",
+        "parentId": "sf.render.helios-rock-a.root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-rock-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-rock-a.mesh.lod0-stone",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Stone",
+        "node": "LOD0_Stone",
+        "parentId": "sf.render.helios-rock-a.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-rock-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-rock-a.mesh.lod0-stone-deep",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Stone_deep",
+        "node": "LOD0_Stone_deep",
+        "parentId": "sf.render.helios-rock-a.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-rock-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-rock-a.mesh.lod0-stone-quarry",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Stone_quarry",
+        "node": "LOD0_Stone_quarry",
+        "parentId": "sf.render.helios-rock-a.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-rock-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-rock-a.mesh.lod0-stone-strata",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Stone_strata",
+        "node": "LOD0_Stone_strata",
+        "parentId": "sf.render.helios-rock-a.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-rock-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-rock-a.mesh.lod1-stone",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Stone",
+        "node": "LOD1_Stone",
+        "parentId": "sf.render.helios-rock-a.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-rock-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-rock-a.mesh.lod1-stone-deep",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Stone_deep",
+        "node": "LOD1_Stone_deep",
+        "parentId": "sf.render.helios-rock-a.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-rock-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-rock-a.mesh.lod1-stone-quarry",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Stone_quarry",
+        "node": "LOD1_Stone_quarry",
+        "parentId": "sf.render.helios-rock-a.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-rock-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-rock-a.mesh.lod1-stone-strata",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Stone_strata",
+        "node": "LOD1_Stone_strata",
+        "parentId": "sf.render.helios-rock-a.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-rock-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-rock-a.mesh.lod2-stone",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Stone",
+        "node": "LOD2_Stone",
+        "parentId": "sf.render.helios-rock-a.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-rock-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-rock-a.mesh.lod2-stone-deep",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Stone_deep",
+        "node": "LOD2_Stone_deep",
+        "parentId": "sf.render.helios-rock-a.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-rock-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-rock-a.mesh.lod2-stone-quarry",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Stone_quarry",
+        "node": "LOD2_Stone_quarry",
+        "parentId": "sf.render.helios-rock-a.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-rock-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-rock-a.mesh.lod2-stone-strata",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Stone_strata",
+        "node": "LOD2_Stone_strata",
+        "parentId": "sf.render.helios-rock-a.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-rock-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-rock-a.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "SF_M4_HELIOS_ROCK_A_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-rock-a.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 766164,
+    "sha256": "63b7eb69680c4e14f83be2d360cf6baaaad8f098ac2a60723d756b7245439bf3",
+    "uri": "assets/ships/release/parts/places/place_asteroid_rock_a.glb"
+  }
+}

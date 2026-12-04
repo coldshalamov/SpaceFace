@@ -1,6 +1,6 @@
 {
   "packageKey": "scissorwake",
-  "packageSha256": "14bd8e92bdcd1794dad7fe900d290a2477fce2c7efdd2e6ea69e953bc2cad5f7",
+  "packageSha256": "2c495202fa83bdf3e39a445dab192c035e95a95d531981eb60746ed95e8b41ca",
   "status": "needs follow-up",
   "reviewed": "Packaged isolated inspect view: Long open forked arms and warm light strips are distinct; large arm faces appear smooth at this scale.",
   "changes": "None.",
@@ -8,5 +8,13 @@
     ".devshots/wholeships-material-review-d/scissorwake_inspect.png"
   ],
   "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "14bd8e92bdcd1794dad7fe900d290a2477fce2c7efdd2e6ea69e953bc2cad5f7",
+    "renderBytesBefore": 542700,
+    "renderBytesAfter": 249540,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

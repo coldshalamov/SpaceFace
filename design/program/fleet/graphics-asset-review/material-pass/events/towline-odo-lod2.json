@@ -1,12 +1,24 @@
 {
   "packageKey": "towline-odo-lod2",
-  "packageSha256": "620cee19c3ab0caf695cb50800895a35e7536a9230d81a2750735cfe8deda4f7",
+  "packageSha256": "039bc5a620746176370a21f1084211c9d682476642d09fd2fab8ec42539b8d6a",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged LOD2 inspect view: Teal hull and orange drum remain recognizable. Packaged geometry has 2398 vertex references and 1356 indexed triangles; preview observed 9 draws.",
   "changes": "None.",
   "evidence": [
-    ".devshots/lod-material-review-c/towline_odo_lod2_inspect.png"
+    ".devshots/lod-material-review-c/towline_odo_lod2_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/towline_odo_lod2_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/towline_odo_lod2_close.png"
   ],
   "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 6 draws, close 6 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "The rear ring silhouette and forward marker lights remain apparent. The preview still takes six draws.",
+  "previousVerifiedSha256": "620cee19c3ab0caf695cb50800895a35e7536a9230d81a2750735cfe8deda4f7",
+  "textureDelivery": {
+    "previousPackageSha256": "34cca25220a61465b7c63c230c93709aa0a9c44a0cdf5fb1440d5f2a0c08761f",
+    "renderBytesBefore": 345184,
+    "renderBytesAfter": 52020,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

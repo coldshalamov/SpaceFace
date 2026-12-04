@@ -1,13 +1,32 @@
 {
   "packageKey": "candle-fleet",
-  "packageSha256": "935a19645130f3230637de96c2059935650ed9887667bca3e5de81701713843b",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Ring of illuminated repeated fixtures is legible; small underlying surfaces need closer framing.",
-  "changes": "None.",
+  "packageSha256": "fc4ba12700ba9e9ad99edea75272634578575954e34315ee5c52f1518b37d7af",
+  "status": "passed",
+  "reviewed": "Ordinary Adventure Continue confirmed the installed Candle Fleet in Helios Prime. On the east-flank flyby the full amber ring, unlit plinth, three spokes and central plate read against the Helios sky. The smaller sample pod and adjacent Lantern Ward scenery give the memorial scale.",
+  "changes": "Removed 1,069 zero-area triangles from the highest-detail packaged geometry. The decoded comparison matched all visible triangle attributes, materials and texture payloads.",
   "evidence": [
     ".devshots/landmark-material-review-a/place_landmark_candle_fleet_inspect.png",
-    ".devshots/landmark-material-review-a/_sheet_inspect.png"
+    ".devshots/landmark-material-review-a/_sheet_inspect.png",
+    ".devshots/graphics-review-dec05/candle-fleet-flight/report.json",
+    ".devshots/graphics-review-dec05/candle-fleet-flight/flank-full-canvas.png",
+    ".devshots/graphics-review-dec05/candle-fleet-flight/flank-flight-hud.png",
+    ".devshots/graphics-review-dec05/candle-fleet-flight/flank-report.json",
+    ".devshots/graphics-review-dec05/hero-landmark-zero-area/equivalence.json"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The optional Ratchet workshop prompt overlaps part of the ring in the full-screen HUD reference. The stock world canvas underneath retains the whole memorial.",
+  "performance": "The deployed GLB fell from 2,481,172 to 2,475,500 bytes. Highest-detail geometry fell from 76,558 to 75,489 triangles across 14 primitives. The flight observer recorded 12 boundary meshes with prior paint receipts and 60,136 triangles in the full view. Gameplay frame time was unmeasured.",
+  "ordinaryFlight": {
+    "route": "Public Adventure Continue from a private production slot on the east flank of Helios Prime's memorial. Pilot controls held a westward line 45 WU south of the landmark. Six wheel inputs took the stock camera to its 330 WU base-zoom ceiling. The pilot then braked with full hull health.",
+    "firstExactPaint": "Tick 140, Candle Fleet actor 168, life 11, published the current authored boundary. The initial camera crop is preserved in the report.",
+    "fullPaint": "Tick 1557, moving at 47.6 WU/s 158.2 WU from the memorial center. The exact package silhouette fits in the normal 1280 by 720 world canvas. The live sample pod and Ash Pin also held authored roots in view.",
+    "verification": "The normal world canvas and full HUD capture were opened. The installed GLB, descriptor and six referenced shared KTX2 bodies matched the expected digests. The first southwest route used the earlier equivalent package and ended with a crop."
+  },
+  "textureDelivery": {
+    "previousPackageSha256": "935a19645130f3230637de96c2059935650ed9887667bca3e5de81701713843b",
+    "renderBytesBefore": 2600040,
+    "renderBytesAfter": 2481172,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

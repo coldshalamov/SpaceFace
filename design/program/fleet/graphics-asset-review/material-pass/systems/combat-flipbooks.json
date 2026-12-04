@@ -1,0 +1,91 @@
+{
+  "scope": "The five authored combat flipbooks, including the repacked fire burst, shock ring and smoke billow",
+  "status": "Lossless repack verified. Flight-scale overlap reviewed and the frame-edge seam corrected.",
+  "findings": "Fire, shock and smoke remain distinct on the inspected source sheets. The three atlases keep their 1024 x 1024 RGBA format, PNG metadata, frame order and pixel values. The game uses the same paths and texture configuration. The combined cold payload drops from 2,329,772 to 1,875,913 bytes.",
+  "assets": [
+    {
+      "path": "assets/fx/sprites/fire_burst_sheet.png",
+      "bytes": 523774,
+      "sha256": "b2bd0bc527f9e08e89ce9e3726a75477694e7ba7231e3bdbb992b60205232dbc",
+      "pixelsSha256": "f46b2701ac4efaaab38c491920a75cb72a1cb06a7fd0d13aec5e954269be9088"
+    },
+    {
+      "path": "assets/fx/sprites/shock_ring_sheet.png",
+      "bytes": 693244,
+      "sha256": "77d33700db5f4e9c5940163840ac942733103f1178338c9db52e473a5a8b86a2",
+      "pixelsSha256": "eb0152ecb8522b393714330190f037c88ec878fa26841756febcdf6ea2da25ef"
+    },
+    {
+      "path": "assets/fx/sprites/smoke_billow_sheet.png",
+      "bytes": 658895,
+      "sha256": "9976cceefaa0323b85c76315afe8f69504455a7045ec8aa19e59a9485939d024",
+      "pixelsSha256": "c3dd86915a6e904abe8135a37c467370085f2700c12192c43629dbafcaa5c0c8"
+    }
+  ],
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-review/effects-1.jpg",
+    ".devshots/graphics-review-dec02/flipbook-compression/receipt.json",
+    "src/render/combat/flipbookSprites.js"
+  ],
+  "flightScale": {
+    "fixture": "A locked 900 × 510 software WebGL view uses the production sprite pool and material, two Kestrel models, the Foundry deck texture and a fixed 60-degree chase angle. Camera, lights, positions and atlas phases are held fixed in the comparison.",
+    "isolatedOverlap": "The fire keeps its amber center and cools through smoke at flight size. The pale ring expands separately. Both hulls retain readable edges. The spark reads as a short warm burst and the wisp as a narrow cool cable accent.",
+    "textures": {
+      "liveAtlases": 5,
+      "encodedBytes": 2361598,
+      "verified": "All five responses returned HTTP 200 and matched their current repository bytes.",
+      "additionalSheets": [
+        {
+          "path": "assets/fx/sprites/spark_ember_sheet.png",
+          "bytes": 191966,
+          "sha256": "1bce5f7ba299d8db9e98a991f180882fca3d028928dd60e7a14451b8aba02dc5"
+        },
+        {
+          "path": "assets/fx/sprites/energy_wisp_sheet.png",
+          "bytes": 293719,
+          "sha256": "1da99ecb2f6dd673c77abd63002f5ba8b42183b64535120bd8122857d333d126"
+        }
+      ]
+    },
+    "submissions": {
+      "hullsAndFloor": { "draws": 49, "triangles": 4578 },
+      "ignitionBefore": { "draws": 52, "triangles": 4588, "sprites": 5 },
+      "ignitionFixed": { "draws": 52, "triangles": 4588, "sprites": 5 },
+      "residue": { "draws": 52, "triangles": 4586, "sprites": 4 },
+      "sparkAndCableAccent": { "draws": 51, "triangles": 4582, "sprites": 2 }
+    },
+    "evidence": [
+      ".devshots/graphics-review-dec02/flipbook-flight-scale/report.json",
+      ".devshots/graphics-review-dec02/flipbook-flight-scale/spread-overlap.png",
+      ".devshots/graphics-review-dec02/flipbook-flight-scale/residue.png",
+      ".devshots/graphics-review-dec02/flipbook-flight-scale/spark-and-cable.png"
+    ]
+  },
+  "frameBoundary": {
+    "issue": "At progress 0.20, the ring displayed straight breaks along otherwise continuous light. The effect reproduced over the floor alone. Direct source cells and isolated smoke displayed cleanly.",
+    "change": "Pass instance progress as a flat varying in the vertex and fragment shader. The frame selector now supplies stable atlas coordinates at integer frames and retains the existing crossfade and filters.",
+    "source": "src/render/combat/flipbookSprites.js",
+    "shaderSourceSha256": "abc0280b08074144a2d3aa1a655b393111830bbc0eeab8eedd8358eadad162df",
+    "exactPhase": 0.2,
+    "atlasFrame": 3,
+    "referencePhase": 0.2001,
+    "observed": "The corrected 0.20 image removes the seams and matches the 0.2001 reference within three 8-bit levels per channel across the inspected crop. Both phases achieve the same submission totals.",
+    "sourceCells": ".devshots/graphics-review-dec02/flipbook-flight-scale/overlap-source-tiles.png",
+    "renderCrop": ".devshots/graphics-review-dec02/flipbook-flight-scale/isolation/phase-edge-comparison.png",
+    "evidence": [
+      ".devshots/graphics-review-dec02/flipbook-flight-scale/isolation/ring-on-floor.png",
+      ".devshots/graphics-review-dec02/flipbook-flight-scale/isolation/flat-ring-phase.png",
+      ".devshots/graphics-review-dec02/flipbook-flight-scale/isolation/report.json",
+      ".devshots/graphics-review-dec02/flipbook-flight-scale/isolation/comparison.json"
+    ],
+    "test": "node --test --test-name-pattern='flipbook frame selection stays constant' test/vfx-clouds-readability.test.mjs"
+  },
+  "readabilityFixtures": {
+    "command": "node --test test/vfx-clouds-readability.test.mjs",
+    "passed": 4,
+    "baseline": "A Node probe of the rupture and painted-explosion owners reproduced both sibling failures independently of the flipbook shader. The mineral fixture used the hot-family limits and the ignition receiver lacked the returned light-beat method.",
+    "rupture": "Fixtures verify the denser mineral cleavage and the shorter armor, reactor and fuel bodies under the translucent shader cap. The seeded mineral record used 0.56 input alpha and lifetimes from 0.807 to 0.920 seconds. The reduced-flash attribute submits 30 percent of authored coverage.",
+    "ignition": "The receiver now installs the same presentation mixin as the runtime. The ordinary 14 WU hull event produces a local 0.11-second flash that reaches 19.93 WU, with six cinders and separate fading smoke below the hull. Reduced flash lowers the emitted opacity and uses three cinders."
+  },
+  "remaining": "The controlled overlap uses the shipped sprite renderer and omits the full game bloom pass. Ordinary-fight bloom and gameplay frame time remain outside this capture."
+}

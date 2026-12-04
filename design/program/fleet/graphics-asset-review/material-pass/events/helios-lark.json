@@ -1,11 +1,13 @@
 {
   "packageKey": "helios-lark",
-  "packageSha256": "2bd473d83866c83e6d0e9b9cde22bef98c0e7522368d1118297a15e69e8596f2",
+  "packageSha256": "8276d498cd57494180d1b4a10e01d5392a142baa7294dcd25218bdfbb259442e",
   "status": "needs follow-up",
   "reviewed": "Packaged isolated inspect view: Teal engine rings and long hull silhouette read clearly; large hull panels look relatively smooth at this scale.",
   "changes": "None.",
   "evidence": [
-    ".devshots/wholeships-material-review-a/helios_lark_inspect.png"
+    ".devshots/wholeships-material-review-a/helios_lark_inspect.png",
+    ".devshots/graphics-review-dec02/assets/helios_lark_chase.png",
+    ".devshots/graphics-review-dec02/assets/helios_lark_close.png"
   ],
   "remaining": "Inspect the ordinary player route and closer views before deciding whether to adjust surface materials; assess practical rendering cost.",
   "followUp": {
@@ -52,5 +54,15 @@
     ],
     "coherentStagingReceipt": ".devshots/zcode-lark/RECEIPT.md"
   },
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 9 draws, close 9 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "White panels, sea-green trim, and twin outriggers carry its identity. The seams already resolve up close. Keep the current panel relief.",
+  "previousVerifiedSha256": "2bd473d83866c83e6d0e9b9cde22bef98c0e7522368d1118297a15e69e8596f2",
+  "textureDelivery": {
+    "previousPackageSha256": "15f27c7564ca574da95508f64d50bae1ddcd7168decf3244476298cdda17454a",
+    "renderBytesBefore": 620828,
+    "renderBytesAfter": 400644,
+    "sharedImageCountAdded": 5,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

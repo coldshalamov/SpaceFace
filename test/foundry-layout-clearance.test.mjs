@@ -15,7 +15,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {
-  FOUNDRY_GATEHOUSE, FOUNDRY_HALL_START, FOUNDRY_OBSTACLE_KINDS,
+  FOUNDRY_GATEHOUSE, FOUNDRY_HALL_START, FOUNDRY_OBSTACLE_KINDS, FOUNDRY_START_PRESS_ID,
   foundryHallFieldSpot, planFoundryHall,
 } from '../src/data/foundryHall.js';
 import { asteroidColliderRadius } from '../src/data/asteroidColliders.js';
@@ -92,7 +92,7 @@ test('the first screen puts loose ammunition beside five pallets around the gate
 test('each press draws two 16 by 76 WU solids around a 92 WU unobstructed throat', () => {
   const hall = FOUNDRY_LEVEL_PLAN;
   const { blocks, paint } = buildFoundryLevelRows(hall);
-  const startPress = hall.presses.find(press => press.id === 'foundry_start_press');
+  const startPress = hall.presses.find(press => press.id === FOUNDRY_START_PRESS_ID);
   assert.deepEqual(startPress.local, { x: 0, z: 430 });
   assert.equal(startPress.yaw, 0);
   assert.ok(hall.presses.some(press => press.yaw % 2), 'quarter-turn presses exercise both axes');
@@ -111,8 +111,11 @@ test('each press draws two 16 by 76 WU solids around a 92 WU unobstructed throat
       assert.ok(blocks.some(row => row[0] === x && row[2] === z && row[3] === hx * 2
         && row[5] === hz * 2 && row[6] === LEVEL_COLORS.pressBase));
     }
-    assert.ok(paint.some(row => row[0] === press.local.x && row[2] === press.local.z
-      && row[3] === press.halfX * 2 && row[5] === press.halfZ * 2 && row[6] === LEVEL_COLORS.grate));
+    const isBed = row => row[0] === press.local.x && row[2] === press.local.z
+      && row[3] === press.halfX * 2 && row[5] === press.halfZ * 2 && row[6] === LEVEL_COLORS.grate;
+    const [bedRows, otherRows] = press.id === FOUNDRY_START_PRESS_ID ? [blocks, paint] : [paint, blocks];
+    assert.equal(bedRows.filter(isBed).length, 1, `${press.id} has one die bed in its intended batch`);
+    assert.equal(otherRows.some(isBed), false, `${press.id} has no duplicate die bed`);
   }
 });
 

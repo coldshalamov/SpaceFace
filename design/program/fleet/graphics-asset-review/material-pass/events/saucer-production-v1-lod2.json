@@ -1,6 +1,6 @@
 {
   "packageKey": "saucer-production-v1-lod2",
-  "packageSha256": "502a8321c317a1a680b621b9ffb13fb39047c5749b9f63b4df82a9ba7ad28129",
+  "packageSha256": "480b6cd4aeb6873b2a66d961b66abd6452b8622c2740c942aeede252cf15cd90",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged LOD2 inspect view: Circular silhouette and cyan lights remain, but the top exhibits strong radial pinched shading in both LOD previews; compare with the smoother close-detail package in play. Packaged geometry has 13668 vertex references and 10572 indexed triangles; preview observed 15 draws. The integrated package was visually inspected after transferring smoothed close-detail shell normals; the exaggerated radial pinching is substantially reduced.",
   "changes": "Repaired existing shell vertex normals using the close-detail shell as reference; positions, indices, materials and textures remain unchanged.",
@@ -9,5 +9,13 @@
     ".devshots/saucer-lod-repair/integrated/saucer_production_v1_lod2_inspect.png"
   ],
   "remaining": "Inspect actual player-route LOD transitions and practical gameplay performance.",
-  "performance": "No additional geometry, texture or draw was introduced by the normal repair. Gameplay frame time remains unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No additional geometry, texture or draw was introduced by the normal repair. Gameplay frame time remains unmeasured.",
+  "textureDelivery": {
+    "previousPackageSha256": "502a8321c317a1a680b621b9ffb13fb39047c5749b9f63b4df82a9ba7ad28129",
+    "renderBytesBefore": 531760,
+    "renderBytesAfter": 238604,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

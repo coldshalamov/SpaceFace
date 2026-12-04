@@ -104,9 +104,10 @@ export function stageCombatPictureSource(port, identity, descriptor, now, initia
   if (!descriptor) {
     port.onmessage = ({ data }) => {
       if (!active || !inFlightSequence || data?.kind !== 'combatDrawCredit' || data.epoch !== identity.epoch
-        || data.sequence !== inFlightSequence || !(data.buffer instanceof ArrayBuffer)
-        || data.buffer.byteLength !== inFlightBytes) return;
-      recycled = data.buffer;
+        || data.sequence !== inFlightSequence || !(data.buffer instanceof ArrayBuffer)) return;
+      // Matching credit confirms delivery even when the returned buffer cannot be the next copy
+      // target. A non-recyclable return must not strand the lease on its last complete picture.
+      recycled = data.buffer.byteLength === inFlightBytes ? data.buffer : undefined;
       inFlightSequence = 0;
     };
   }

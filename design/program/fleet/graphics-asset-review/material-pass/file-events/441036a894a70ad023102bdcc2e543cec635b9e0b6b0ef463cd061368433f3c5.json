@@ -1,0 +1,11 @@
+{
+  "path": "assets/characters/ruckus/ruckus-lod0.glb",
+  "sha256": "a22f94bfb707158ad4fb5176ff138eb94fb4688544d46d1c96253a2af151914e",
+  "bytes": 1351752,
+  "status": "reviewed",
+  "basis": "Exact standalone GLB digest received by the Ceres Adventure checkpoint.",
+  "reviewed": "Opened the mounted Ruckus body with its near tier selected at 190 WU. Amber jaws, teal lights and the articulated silhouette read against the Ceres rock field. The stock camera also selected this tier around 135 WU.",
+  "changes": "Recorded its live selection and authored finish.",
+  "evidence": [".devshots/graphics-review-dec02/procedural/ruckus-context/body-190wu.png", ".devshots/graphics-review-dec02/procedural/ruckus-context-fixed/report.json"],
+  "performance": "41 submissions, 28,256 triangles and zero texture maps at the checked tier."
+}

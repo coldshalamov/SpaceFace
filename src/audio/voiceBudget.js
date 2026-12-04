@@ -9,12 +9,16 @@
 // Pure except for the pitch draw, which takes an injectable random so tests are deterministic.
 // Audio is presentation; Math.random is legal here (see src/audio/AGENTS.md).
 
+/** CX-066 simultaneous voice ceiling across one-shot and continuous voices. */
+export const CX066_MAX_SIMULTANEOUS_VOICES = 24;
+
 /** One-shot concurrency caps by voice class. Loops are owned by the global cap instead. */
 export const VOICE_CAPS = Object.freeze({
   fire: 6,       // a gun's report, however many guns are firing
   hit: 5,        // a projectile chip / impact layer on one surface
   kill: 3,       // a hull coming apart
   explosion: 3,  // a blast body (kills often layer a confirm on top)
+  tick: 4,       // bomb countdown blink ticks
 });
 
 /** ±4% in frequency is ±68 cents; a repeated shot must not be the same waveform twice. */
@@ -37,6 +41,7 @@ function hasToken(id, tokens) {
 export function voiceClassFor(recipeId, recipe) {
   const id = String(recipeId || '');
   const category = recipe && recipe.category;
+  if (id.toLowerCase().includes('blink_tick')) return 'tick';
   if (hasToken(id, KILL_TOKENS)) return 'kill';
   if (category === 'explosion' || id.includes('explosion') || id.includes('detonate')) return 'explosion';
   // A hit is named by what it lands on, whatever bus/category the recipe was filed under:
@@ -110,6 +115,7 @@ export function pitchSpreadCents(random = Math.random) {
 /** Should this play take the repeated-SFX spread? */
 export function takesPitchSpread(recipeId, recipe, opts = {}, isLoop = false) {
   if (isLoop || opts.lockRate === true || opts.detune != null) return false;
+  if (opts.forcePitchSpread === true) return true;
   if (recipe && recipe.pitchRange) return false;
   const bus = opts.busName || null;
   if (bus === 'ui' || bus === 'comms') return false;

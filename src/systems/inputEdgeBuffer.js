@@ -3,6 +3,10 @@
 // This buffer remembers the press for a short, honest window and replays it the first tick
 // flight owns input again. Deterministic: the only clock is the caller's simTime; no wall
 // time, no randomness, nothing written to sim state.
+//
+// Presses keep their own slot and their physical order. A second press of the same verb is a
+// second intent — two cruise taps cancel out, two bombs are two throws — so it must never
+// replace or re-time the first one.
 
 export const INPUT_EDGE_BUFFER_WINDOW_S = 0.15;
 
@@ -13,52 +17,49 @@ export const BUFFERED_FLIGHT_VERBS = Object.freeze([
 const VERB_SET = new Set(BUFFERED_FLIGHT_VERBS);
 
 export function createInputEdgeBuffer({ windowS = INPUT_EDGE_BUFFER_WINDOW_S, maxQueued = 4 } = {}) {
-  // action -> { at, code } — one outstanding press per verb; a re-press re-times it.
-  const entries = new Map();
+  // Oldest-first presses: { action, at, code }. Repeats stay distinct entries; the cap drops the
+  // oldest press, never the newest.
+  const entries = [];
 
   function record(action, nowS, code = null) {
     if (!VERB_SET.has(action) || !Number.isFinite(nowS)) return false;
-    if (entries.has(action)) entries.delete(action); // re-insert at the tail as the newest
-    entries.set(action, { at: nowS, code });
-    while (entries.size > maxQueued) {
-      // evict the oldest outstanding press, not the newest
-      entries.delete(entries.keys().next().value);
-    }
+    entries.push({ action, at: nowS, code });
+    while (entries.length > maxQueued) entries.shift();
     return true;
   }
 
   function purgeExpired(nowS) {
-    for (const [action, entry] of entries) {
-      if (nowS - entry.at > windowS || nowS < entry.at) entries.delete(action);
+    let write = 0;
+    for (const entry of entries) {
+      if (nowS - entry.at > windowS || nowS < entry.at) continue;
+      entries[write++] = entry;
     }
+    entries.length = write;
   }
 
   /**
-   * Drain the presses still inside their window. Each action returns at most once — consumed
-   * entries are cleared, so a press can never double-fire. `activeSet` skips verbs already
-   * firing on this tick (those entries are consumed too: the press DID land).
+   * Drain the presses still inside their window, oldest first. Each entry returns at most once —
+   * consumed entries are cleared, so a press can never double-fire. `activeSet` skips verbs
+   * already firing on this tick (those entries are consumed too: the press DID land).
    */
   function consumeDue(nowS, activeSet = null) {
     if (!Number.isFinite(nowS)) return [];
     purgeExpired(nowS);
     const out = [];
-    for (const [action, entry] of entries) {
-      if (activeSet && activeSet.has(action)) {
-        entries.delete(action);
-        continue;
-      }
-      out.push({ action, code: entry.code });
-      entries.delete(action);
+    for (const entry of entries) {
+      if (activeSet && activeSet.has(entry.action)) continue;
+      out.push({ action: entry.action, code: entry.code });
     }
+    entries.length = 0;
     return out;
   }
 
   function clear() {
-    entries.clear();
+    entries.length = 0;
   }
 
   function size() {
-    return entries.size;
+    return entries.length;
   }
 
   return { record, consumeDue, clear, size };

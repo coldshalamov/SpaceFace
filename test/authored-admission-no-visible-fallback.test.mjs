@@ -12,6 +12,7 @@ import {
   authoredCriticalVisualReadiness,
   buildAuthoredPlaceProp,
   buildAuthoredStationArchetype,
+  buildPlacePropRootSteps,
   asteroidFirstFlightCookKey,
   collectFirstFlightCookEntities,
   collectFirstFlightCookEntitiesSteps,
@@ -54,6 +55,32 @@ import {
   createAsteroidInstancePool,
   registerAsteroidBaseLeaf,
 } from '../src/render/asteroidInstancePool.js';
+
+test('the Breakaway Fork keeps its mouth origin and unit scale during and after admission', async () => {
+  const meta = JSON.parse(await readFile(new URL('../assets/ships/release/render-packages/breakaway-fork/render-package.json', import.meta.url)));
+  const { center, size } = meta.runtime.bounds;
+  const geometry = new THREE.BoxGeometry(...size).translate(...center);
+  const record = {
+    slot: 'place', assetId: 'place_breakaway_fork', bounds: meta.runtime.bounds,
+    url: 'assets/ships/release/parts/places/place_breakaway_fork.glb', markers: [],
+    primitives: [{ key: 'lod0:fork', geometry, material: new THREE.MeshStandardMaterial(),
+      matrix: new THREE.Matrix4(), tags: { lod: 'lod0' } }],
+  };
+  const entity = {
+    id: 616, type: 'fx', radius: 100, pos: { x: 0, z: 0 },
+    data: { placeId: 'place_breakaway_fork', placeScale: 1, placeRadius: 100, worldDressing: true },
+  };
+  const boundary = buildAuthoredPlaceProp(entity, { releaseMode: true, fallbackRoot: new THREE.Group() });
+  assert.equal(boundary.userData.boundaryResolvingStandInScale, 1);
+  assert.equal(boundary.userData.boundaryResolvingStandInRecenter, undefined);
+  const steps = buildPlacePropRootSteps(entity, record, new THREE.Scene(), boundary);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+
+  const box = new THREE.Box3().setFromObject(step.value.root);
+  assert.ok(Math.abs(box.getCenter(new THREE.Vector3()).x - center[0]) < 1e-4);
+  assert.ok(Math.abs(box.getSize(new THREE.Vector3()).x - size[0]) < 1e-4);
+});
 
 function fallback(name) {
   const root = new THREE.Group();

@@ -1,6 +1,6 @@
 {
   "packageKey": "aftermath-frag-plate-curl",
-  "packageSha256": "2da439cf72bb6731bc00173fc679b858f83624d87870aa07c4d5fceb94f500b3",
+  "packageSha256": "61b6a6eaafd8e316f3475c8eade34684848c18099c6aefd9502534e4b815692c",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Bent plate shows ribbed panels and rivets with a dark plain fragment alongside. A candidate reused the generated damaged-bulkhead image in the scorch material. The matched packaged preview showed that this material covers the already detailed main plate rather than the plain neighboring shard; the swap obscured its ribs and rivets, so it was rejected. A second candidate applied the existing generated damaged-bulkhead image to the separate torn material. In matched isolated views the side pieces gained wear while the ribbed main plate retained its detail; the broad floating shard remains dark and subdued. The authoring helper reproduced the staged image and material. | Material-pass re-capture 2026-11-29: inspect (2 draws) through the packaged-file look harness, package sha256 2da439cf72bb.",
   "changes": "Replaced the torn material base-color image with the generated damaged surface in its existing texture slot, removed the mismatched old normal map, and added the treatment to the Blender export hook.",
@@ -27,5 +27,22 @@
     ".devshots/material-pass-capture/frames/aftermath-frag-plate-curl-inspect.png"
   ],
   "remaining": "Inspect the floating shard and the integrated fragment in ordinary gameplay; evaluate whether the muted surface needs a lighting-aware treatment and measure gameplay cost.",
-  "performance": "Both isolated views use two draws. Release texture count falls from six to five after removing the torn normal texture; release GLB grows from 46172 to 65044 bytes. Source and release positions, normals and transforms are unchanged. GPU residency and gameplay frame time are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Both isolated views use two draws. Release texture count falls from six to five after removing the torn normal texture; release GLB grows from 46172 to 65044 bytes. Source and release positions, normals and transforms are unchanged. GPU residency and gameplay frame time are unmeasured.",
+  "textureDelivery": {
+    "previousPackageSha256": "2da439cf72bb6731bc00173fc679b858f83624d87870aa07c4d5fceb94f500b3",
+    "renderBytesBefore": 119048,
+    "renderBytesAfter": 106768,
+    "sharedImageCountAdded": 3,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "wreckSurfaceTextureDelivery": {
+    "previousPackageSha256": "2ee04a0c7eeffa7aa1b4b5288990f018ff67824a99e74f90e811504d3a6e8091",
+    "currentPackageSha256": "61b6a6eaafd8e316f3475c8eade34684848c18099c6aefd9502534e4b815692c",
+    "renderBytesBefore": 106768,
+    "renderBytesAfter": 82364,
+    "renderGlbBytesSaved": 24404,
+    "sharedImageCountAdded": 1,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+  }
 }

@@ -214,7 +214,7 @@ test('scoped swarm hull selection is exact: selected primary and the policy-reac
     enemyIds: swarmEligibleEnemyIds(1),
   });
   const files = [...warmHullFilesForSpecs(waveOne.concat({
-    id: 'scoped:player', type: 'ship', alive: true,
+    id: 'scoped:player', type: 'ship', team: 0, isPlayer: true, alive: true,
     data: { defId: 'ship_mule' },
   }))].sort();
   const expected = [
@@ -224,12 +224,12 @@ test('scoped swarm hull selection is exact: selected primary and the policy-reac
     'wholeships/mule_production_v1_lod2.glb',
   ];
   if (WHOLE_SHIP_LOD_RUNTIME_DEMOTION === true) {
-    expected.push('wholeships/ashline_dart_lod1.glb', 'wholeships/mule_production_v1_lod1.glb');
+    expected.push('wholeships/ashline_dart_lod1.glb');
   }
   assert.deepEqual(files, expected.sort(),
     'the scoped warm retains the selected wave body, the player stand-in family, and only the LOD siblings the runtime policy can select');
   assert.equal(files.some((file) => file.includes('_lod1.')), WHOLE_SHIP_LOD_RUNTIME_DEMOTION === true,
-    'LOD1 warms exactly when runtime demotion can select it');
+    'only the hostile hull warms LOD1 when runtime demotion can select it');
 });
 
 test('the reserve warm fires on the armory dwell and covers a draft that never opened', () => {

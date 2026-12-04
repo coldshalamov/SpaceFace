@@ -1,0 +1,215 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "bb031c9f35917242dea3f67c747dd2d03f59a1b159ae06660895f745eb6d2be0",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5",
+      "e5ab332c6d49e4bc2f4015b3595cac854f962477c764be63537393a8a6788cfb"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "pod_cargo_container",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.pod-cargo-container",
+    "dynamicNameIncludes": [
+      "HOOK_DRIVE",
+      "HOOK_NAV",
+      "HOOK_SECONDARY",
+      "HOOK_SENSOR",
+      "HOOK_ARMOR"
+    ],
+    "key": "pod-cargo-container",
+    "kind": "part",
+    "metadataUrl": "assets/ships/release/render-packages/pod-cargo-container/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/pod-cargo-container",
+    "releaseAssetId": "pod_cargo_container",
+    "releaseBytes": 301676,
+    "releaseSha256": "766d86c9ed80d497e9f6d534c29544d8df6550f45b8251809d90ac229c3209e7",
+    "runtimeAssetId": "SF_POD_CARGO_CONTAINER",
+    "sceneRoot": true,
+    "sharedKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "bb031c9f35917242dea3f67c747dd2d03f59a1b159ae06660895f745eb6d2be0",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5",
+      "e5ab332c6d49e4bc2f4015b3595cac854f962477c764be63537393a8a6788cfb"
+    ],
+    "slot": "pod",
+    "sourceUrl": "assets/ships/release/parts/pods/pod_cargo_container.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 5,
+    "id": "pod_cargo_container",
+    "kind": "part:pods",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 23,
+    "release": "assets/ships/release/parts/pods/pod_cargo_container.glb",
+    "releaseBytes": 301676,
+    "releaseSha256": "766d86c9ed80d497e9f6d534c29544d8df6550f45b8251809d90ac229c3209e7",
+    "source": "assets/ships/parts/pods/pod_cargo_container.glb",
+    "sourceBytes": 644700,
+    "sourceSha256": "0583ac08492c54477e176e1b28572993e3bb4a589728c6f32e876cf7392b6aa5",
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_POD_CARGO_CONTAINER",
+    "motionBank": {
+      "bytes": 6262,
+      "rigId": "survivor_pod",
+      "sha256": "a0a1ca8eca5d3a23d0c19f61daea3a9619eb2fcf68e39b25fbe0758bb084df12",
+      "uri": "assets/ships/motions/pod-cargo-container.motion.json"
+    },
+    "slot": "pod",
+    "sourceUrl": "assets/ships/release/parts/pods/pod_cargo_container.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.pod-cargo-container",
+    "collisions": [
+      {
+        "id": "sf.render.pod-cargo-container.collision",
+        "nodeId": "sf.render.pod-cargo-container.node.collision-hull",
+        "reference": "COLLISION_HULL"
+      }
+    ],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "part",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pod-cargo-container.node.collision-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_HULL",
+        "node": "COLLISION_HULL",
+        "parentId": "sf.render.pod-cargo-container.node.sf-pod-cargo-container-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pod-cargo-container.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pod-cargo-container.node.lod0-motion-pod-ping-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_POD_PING_Lights_Cyan",
+        "node": "LOD0_MOTION_POD_PING_Lights_Cyan",
+        "parentId": "sf.render.pod-cargo-container.node.motion-pod-ping",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pod-cargo-container.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pod-cargo-container.node.lod0-motion-pod-shell-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_POD_SHELL_Hull",
+        "node": "LOD0_MOTION_POD_SHELL_Hull",
+        "parentId": "sf.render.pod-cargo-container.node.motion-pod-shell",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pod-cargo-container.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pod-cargo-container.node.lod0-motion-pod-shell-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_POD_SHELL_Livery",
+        "node": "LOD0_MOTION_POD_SHELL_Livery",
+        "parentId": "sf.render.pod-cargo-container.node.motion-pod-shell",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pod-cargo-container.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pod-cargo-container.node.lod0-motion-pod-shell-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_POD_SHELL_Mechanical",
+        "node": "LOD0_MOTION_POD_SHELL_Mechanical",
+        "parentId": "sf.render.pod-cargo-container.node.motion-pod-shell",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pod-cargo-container.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pod-cargo-container.node.lod0-motion-pod-shell-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_POD_SHELL_MechanicalDark",
+        "node": "LOD0_MOTION_POD_SHELL_MechanicalDark",
+        "parentId": "sf.render.pod-cargo-container.node.motion-pod-shell",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pod-cargo-container.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pod-cargo-container.node.motion-pod-ping",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_POD_PING",
+        "node": "MOTION_POD_PING",
+        "parentId": "sf.render.pod-cargo-container.node.sf-pod-cargo-container-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pod-cargo-container.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pod-cargo-container.node.motion-pod-shell",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_POD_SHELL",
+        "node": "MOTION_POD_SHELL",
+        "parentId": "sf.render.pod-cargo-container.node.sf-pod-cargo-container-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pod-cargo-container.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pod-cargo-container.node.sf-pod-cargo-container-root",
+        "independentlyCulled": false,
+        "mergeBoundary": "SF_POD_CARGO_CONTAINER_ROOT",
+        "node": "SF_POD_CARGO_CONTAINER_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pod-cargo-container.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 301676,
+    "sha256": "766d86c9ed80d497e9f6d534c29544d8df6550f45b8251809d90ac229c3209e7",
+    "uri": "assets/ships/release/parts/pods/pod_cargo_container.glb"
+  }
+}

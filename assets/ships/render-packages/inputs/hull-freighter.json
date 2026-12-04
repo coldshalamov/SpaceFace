@@ -1,0 +1,237 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "hull_freighter",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.hull-freighter",
+    "dynamicNameIncludes": [],
+    "key": "hull-freighter",
+    "kind": "part",
+    "metadataUrl": "assets/ships/release/render-packages/hull-freighter/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/hull-freighter",
+    "releaseAssetId": "hull_freighter",
+    "releaseBytes": 3216656,
+    "releaseSha256": "ebfd1ef69eb04428580a610eb5812e79455f144b6be9a43fd59712ab4360b6f6",
+    "rootNode": "HULL_FREIGHTER_ROOT",
+    "runtimeAssetId": "SF_HULL_FREIGHTER",
+    "sharedKtx2Hashes": [
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/hulls/hull_freighter.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 18,
+    "id": "hull_freighter",
+    "kind": "part:hulls",
+    "ktx2Textures": 5,
+    "meshoptBufferViews": 34,
+    "release": "assets/ships/release/parts/hulls/hull_freighter.glb",
+    "releaseBytes": 3216656,
+    "releaseSha256": "ebfd1ef69eb04428580a610eb5812e79455f144b6be9a43fd59712ab4360b6f6",
+    "source": "assets/ships/parts/hulls/hull_freighter.glb",
+    "sourceBytes": 3242892,
+    "sourceSha256": "eb4043034fc6a45e1b72d2313a08a1263600cdec2b9765b3ca3c0b619146efd5",
+    "textures": 5
+  },
+  "runtime": {
+    "assetId": "SF_HULL_FREIGHTER",
+    "motionBank": null,
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/hulls/hull_freighter.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.hull-freighter.anchor.socket-trail-main",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Main",
+        "parentNodeId": "sf.render.hull-freighter.root"
+      },
+      {
+        "id": "sf.render.hull-freighter.anchor.socket-weapon-front",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Front",
+        "parentNodeId": "sf.render.hull-freighter.root"
+      }
+    ],
+    "assetId": "sf.render.hull-freighter",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "part",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-freighter.mesh.lod0-det-cargo-bay-rim",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_cargo_bay_rim",
+        "node": "LOD0_DET_cargo_bay_rim",
+        "parentId": "sf.render.hull-freighter.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-freighter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-freighter.mesh.lod0-det-container-latch",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_container_latch",
+        "node": "LOD0_DET_container_latch",
+        "parentId": "sf.render.hull-freighter.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-freighter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-freighter.mesh.lod0-det-dock-scrape",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_dock_scrape",
+        "node": "LOD0_DET_dock_scrape",
+        "parentId": "sf.render.hull-freighter.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-freighter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-freighter.mesh.lod0-det-exhaust-soot",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_exhaust_soot",
+        "node": "LOD0_DET_exhaust_soot",
+        "parentId": "sf.render.hull-freighter.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-freighter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-freighter.mesh.lod0-det-field-weld",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_field_weld",
+        "node": "LOD0_DET_field_weld",
+        "parentId": "sf.render.hull-freighter.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-freighter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-freighter.mesh.lod0-det-manifest-stencil",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_manifest_stencil",
+        "node": "LOD0_DET_manifest_stencil",
+        "parentId": "sf.render.hull-freighter.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-freighter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-freighter.mesh.lod0-det-rust-stripe",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_rust_stripe",
+        "node": "LOD0_DET_rust_stripe",
+        "parentId": "sf.render.hull-freighter.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-freighter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-freighter.mesh.lod0-det-superstructure-rib",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_superstructure_rib",
+        "node": "LOD0_DET_superstructure_rib",
+        "parentId": "sf.render.hull-freighter.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-freighter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-freighter.mesh.lod0-hull-freighter-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HULL_FREIGHTER_MAIN",
+        "node": "LOD0_HULL_FREIGHTER_MAIN",
+        "parentId": "sf.render.hull-freighter.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-freighter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-freighter.mesh.lod1-hull-freighter-silhouette",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HULL_FREIGHTER_SILHOUETTE",
+        "node": "LOD1_HULL_FREIGHTER_SILHOUETTE",
+        "parentId": "sf.render.hull-freighter.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-freighter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-freighter.mesh.lod2-hull-freighter-silhouette",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HULL_FREIGHTER_SILHOUETTE",
+        "node": "LOD2_HULL_FREIGHTER_SILHOUETTE",
+        "parentId": "sf.render.hull-freighter.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-freighter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-freighter.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "HULL_FREIGHTER_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-freighter.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 3216656,
+    "sha256": "ebfd1ef69eb04428580a610eb5812e79455f144b6be9a43fd59712ab4360b6f6",
+    "uri": "assets/ships/release/parts/hulls/hull_freighter.glb"
+  }
+}

@@ -19,6 +19,10 @@ import {
   NAMED_CONTACT_PORTRAITS,
   PORTRAIT_ASSET_ROOT,
 } from '../src/data/portraits.js';
+import {
+  CULTURE_FACES_SHIPPED, CULTURE_PORTRAIT_POOL, CULTURE_PORTRAIT_ROOT,
+  LOCAL_PORTRAIT_POOL, LOCAL_PORTRAIT_ROOT,
+} from '../src/data/localPortraits.js';
 import { WRECK_CATHEDRAL_EVIDENCE_CATALOG } from '../src/data/wreckCathedralEvidenceCatalog.js';
 import { renderPackagePilotForSourceUrl } from '../src/render/renderPackageManifest.js';
 import { FLIPBOOK_SHEETS, flipbookSheetPath } from '../src/render/combat/flipbookSprites.js';
@@ -51,7 +55,7 @@ const NON_RUNTIME_SCAN_FILES = new Set([
   'src/contracts/assetValidation.js',
 ]);
 // Match a relative assets/... path with a media extension (the leading ../ or ./ falls outside).
-const ASSET_RE = /assets\/[A-Za-z0-9_./-]+\.(?:jpg|jpeg|png|webp|gif|mp4|webm|ogg|wav|mp3|aac|m4a|flac|opus|glb|gltf|ktx2|svg|json)/g;
+const ASSET_RE = /assets\/[A-Za-z0-9_./@-]+\.(?:jpg|jpeg|png|webp|gif|mp4|webm|ogg|wav|mp3|aac|m4a|flac|opus|glb|gltf|ktx2|svg|json)/g;
 
 function walk(dir, out = []) {
   if (!existsSync(dir)) return out;
@@ -101,6 +105,8 @@ for (const dir of SCAN_DIRS) {
 const thrusterManifestPath = 'assets/fx/thruster/manifest.json';
 const thrusterManifest = JSON.parse(readFileSync(join(ROOT, thrusterManifestPath), 'utf8'));
 const modelTruthCensus = JSON.parse(readFileSync(join(ROOT, 'src/data/modelTruthCensus.json'), 'utf8'));
+const portraitPoolPaths = (root, pool) => Object.entries(pool).flatMap(([group, count]) =>
+  Array.from({ length: count }, (_, index) => `${root}${group}_${String(index + 1).padStart(2, '0')}.jpg`));
 const dynamicRegistries = Object.freeze({
   modelTruthRuntime: Object.freeze(modelTruthCensus.rows
     .map(row => row.url).filter(url => typeof url === 'string' && url.startsWith('assets/'))),
@@ -108,6 +114,10 @@ const dynamicRegistries = Object.freeze({
     [...Object.values(CANONICAL_PORTRAITS), ...Object.values(NAMED_CONTACT_PORTRAITS)]
       .map((file) => `${PORTRAIT_ASSET_ROOT}${file}`),
   ),
+  localPortraits: Object.freeze([
+    ...portraitPoolPaths(LOCAL_PORTRAIT_ROOT, LOCAL_PORTRAIT_POOL),
+    ...(CULTURE_FACES_SHIPPED ? portraitPoolPaths(CULTURE_PORTRAIT_ROOT, CULTURE_PORTRAIT_POOL) : []),
+  ]),
   wreckCathedralEvidence: Object.freeze(
     Object.values(WRECK_CATHEDRAL_EVIDENCE_CATALOG).map((entry) => entry.media.path),
   ),
@@ -123,6 +133,9 @@ for (const asset of dynamicRegistries.modelTruthRuntime) {
 
 for (const asset of dynamicRegistries.portraits) {
   addReference(asset, 'src/data/portraits.js#registry');
+}
+for (const asset of dynamicRegistries.localPortraits) {
+  addReference(asset, 'src/data/localPortraits.js#pools');
 }
 for (const asset of dynamicRegistries.wreckCathedralEvidence) {
   addReference(asset, 'src/data/wreckCathedralEvidenceCatalog.js#registry');
@@ -239,7 +252,16 @@ const report = {
 };
 
 if (process.argv.includes('--json')) {
-  console.log(JSON.stringify(report, null, 2));
+  const references = [...referenced.keys()].sort().map((asset) => {
+    const pilot = packageRouteFor(asset);
+    return {
+      path: asset,
+      owners: referenced.get(asset).sort(),
+      physicallyBundled: physicallyBundled(asset),
+      ...(pilot ? { packageMetadata: pilot.metadataUrl } : {}),
+    };
+  });
+  console.log(JSON.stringify({ ...report, references }, null, 2));
 } else if (issues.length) {
   console.error('asset reachability FAILED:\n' + issues.map((i) => '  - ' + i).join('\n'));
 } else {

@@ -1,13 +1,22 @@
 {
   "packageKey": "aftermath-wreck-ore-freighter-bow--fresh",
-  "packageSha256": "774d8db2e433e03833f14a32a153d85d0534ef5d01f0de4f07593c07cf5efc17",
+  "packageSha256": "a2aebcc2748dbace2ff0bb03a9b44a9b880e38bc8e535b27fe7e36f064d7bf29",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Fresh bow has lit details and panels; inspect its dark framework.",
   "changes": "None.",
   "evidence": [
     ".devshots/aftermath-material-review-d-retry/place_aftermath_wreck_ore_freighter_bow__fresh_inspect.png",
-    ".devshots/aftermath-material-review-d-retry/_sheet_inspect.png"
+    ".devshots/aftermath-material-review-d-retry/_sheet_inspect.png",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-bank-deployment.json"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "Retained as an authored variant without a production placement. If selected for a set piece, check the fresh cuts and dark framework at that scene's flight distance.",
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "774d8db2e433e03833f14a32a153d85d0534ef5d01f0de4f07593c07cf5efc17",
+    "renderBytesBefore": 420472,
+    "renderBytesAfter": 316960,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

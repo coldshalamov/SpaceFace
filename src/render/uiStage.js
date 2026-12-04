@@ -20,9 +20,9 @@
 // THE BERTH PREWARM (demo ledger D67, 2026-09-30). The berth stage used to be built on the first
 // docked frame: three props and the player's hull decoded, compiled, uploaded and shadow-baked on
 // the main thread exactly when the station screen opened, and on the owner's Intel iGPU the first
-// click after docking waited 2–15 s behind it. The approach window that precedes every dock —
-// physics' `dock:range`, published by input.js as `state.ui.dockInRange` — is seconds long and the
-// hull and prop set are already known then, so the stage is now built during the approach:
+// click after docking waited 2–15 s behind it. Physics' `dock:range` event supplies the station ID
+// seconds before docking. For stations that show a live berth, the hull and props can be prepared
+// during the approach:
 // `tickUiStagePrewarm()` starts it from the flight branch, its uploads ride the renderer's
 // present-sliced residency lane, and the docked request adopts the prepared stage in
 // `presentUiStage()`. Its first visible draw also bakes the shadow map. A request the prewarm does
@@ -32,6 +32,7 @@
 import * as THREE from 'three';
 import { createStationBayTraffic } from './stationBayTraffic.js';
 import { stationLifeClockFor } from '../presentation/stationLifeClock.js';
+import { stationArrivalDestination, stationBerthStage } from '../presentation/stationBerthStage.js';
 import { canvasIsProtectedDuringFreeze } from '../core/presentationFreeze.js';
 import { startupPictureRetired } from '../core/bootShellPacing.js';
 import { activeOwnedShip } from '../data/hullIdentity.js';
@@ -123,15 +124,13 @@ const SCENES = Object.freeze({
   },
 
   // The berth: the player's own hull in the dock interior, seen from the bay while docked.
-  // A berth is a ROOM with a ship in it, and most of it is seen around the panels rather than behind
-  // a clear centre — so it is lit to read from any window onto it: bright bay practicals, the hull
-  // broadside across the middle distance, and the dock shell wide enough to fill the edges.
+  // The Concourse frames the ship broadside between the header and the work doors.
   berth: {
     sky: { zenith: 0x060910, horizon: 0x14203a, ground: 0x080b14, horizonSoftness: 0.4, stars: 0.4, starSeed: 6110 },
     fog: { color: 0x0c1830, density: 0.0055 },
     lights: {
-      key: { color: 0xffd9b0, intensity: 2.6, dir: [-0.5, 0.95, 0.62], shadow: true },
-      rim: { color: 0x69cde0, intensity: 1.5, dir: [0.78, 0.3, -0.55] },
+      key: { color: 0xffd8b6, intensity: 3.8, dir: [-0.62, 0.35, 0.73], shadow: true },
+      rim: { color: 0xaad7ff, intensity: 2.1, dir: [0.38, 0.22, 0.9] },
       hemi: { sky: 0xb9d8df, ground: 0x24170f, intensity: 0.58 },
       ambient: { color: 0x607087, intensity: 0.44 },
       practicals: [
@@ -384,6 +383,7 @@ export function uiStageRequestFor(state) {
   if (!request || typeof request !== 'object') return null;
   const scene = typeof request.scene === 'string' ? request.scene : null;
   if (!scene || (!(scene in SCENES) && scene !== 'replay-theater')) return null;
+  if (scene === BERTH_SCENE && request.berthCovered === true) return null;
   if (SCENES[scene] === null) return null; // held-world: the frozen picture is already correct.
   return request;
 }
@@ -456,6 +456,11 @@ export function presentUiStage({ render, state, frameDt = 0 } = {}) {
   if (logbookCapture || state?.ui?.logbookStillRequest) presentLogbookCapture(rendererFrom(render, state), state);
   if (!request) {
     if (resident && ++idleFrames > IDLE_RELEASE_FRAMES) releaseUiStage('idle');
+    const berth = state?.ui?.stageRequest;
+    if (berth?.scene === BERTH_SCENE && berth.berthCovered === true) {
+      if (prewarm) releaseUiStagePrewarm('covered-berth');
+      publishStatus(berth, 'plate');
+    }
     return false;
   }
   idleFrames = 0;
@@ -720,6 +725,12 @@ export function tickUiStagePrewarm({ render, state } = {}) {
     if (prewarm && ++prewarmIdleFrames > PREWARM_RELEASE_FRAMES) releaseUiStagePrewarm('approach-ended');
     return false;
   }
+  const stationId = ui.dockInRangeStationId;
+  const berth = stationBerthStage(stationId, stationArrivalDestination(state, stationId));
+  if (!berth) {
+    if (prewarm) releaseUiStagePrewarm('painted-berth');
+    return false;
+  }
   prewarmIdleFrames = 0;
   const renderer = rendererFrom(render, state);
   if (!renderer || contextLostRenderers.has(renderer)) return false;
@@ -729,7 +740,7 @@ export function tickUiStagePrewarm({ render, state } = {}) {
   }
   if (prewarm && prewarm.renderer !== renderer) releaseUiStagePrewarm('renderer-swap');
   if (prewarm || stage) return false;
-  const wanted = { scene: BERTH_SCENE, hullDefId, hullFile: null };
+  const wanted = { ...berth, hullDefId, hullFile: null };
   try {
     prewarm = buildStage(wanted.scene, renderer, wanted, hullFileForRequest(wanted), {
       prewarm: true,

@@ -1,0 +1,1357 @@
+{
+  "scope": "Alphabetical rows 46 through 84 of needs-follow-up whole-ship package keys with slot hull at inventory time, Ironback Production V1 through Red Kite. Swarm Warden, Jackal and Anchor were excluded.",
+  "method": "Opened game-renderer inspect contact sheets for every keyed subject and joined each inspected view to its current on-disk full GLB SHA-256 where the capture reported one. Triangle and primitive totals omit package-declared non-render geometry. Tags describe the GLB node label, so some independently packaged LOD1 and LOD2 tiers use an in-file lod0 root. Preview draws measure the isolated render route.",
+  "coverage": {
+    "total": 39,
+    "exactCurrent": 39,
+    "legacyOrUnattested": 0
+  },
+  "findings": [
+    "The exact matched Kilnback views show the broad red furnace collar only at full detail. The exact GLB retains Material_Accent at the same base factor in all three levels while the livery triangles go from 896 to 278 and 112. Preserve the broad stripe from the existing band in tools/blender/forge/ships/kilnback.py on the lower livery geometry.",
+    "Mothlight LOD2 holds the triangular silhouette and copper bowls but develops visible angular highlights at both bowl rims and near a trailing edge. Keep the bowls and existing materials. Review reduced-face normals and support edges first in tools/blender/forge/ships/mothlight.py. The lower tier of 4,084 triangles still submits the same 27 isolated draws as the main hull.",
+    "Kestrel and its Understory variant submitted 77 and 81 isolated draws, respectively, although their current highest authored levels have 39 and 41 primitives. These are the cohort outliers. A pass-aware check should precede any change that could strip shadows or motion from these hulls. Kilnback stays at 42 preview draws and Leviathan at 23 across separate tiers while their triangle counts fall."
+  ],
+  "reuse": {
+    "textureEntries": 242,
+    "uniqueImagePayloads": 13,
+    "totalImageBytesReferenced": 12054124,
+    "texturePayloadBytesByUniqueSha": 909088,
+    "alreadyPublishedSharedImageHashes": [
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+    ],
+    "embeddedBytesMatchingPublishedSharedHashes": 10264765,
+    "candidate": "Use the existing sharedKtx2Hashes compiler route for byte-identical panel and machinery textures already available at their shared URIs. This is a package transfer and storage candidate. The runtime already deduplicates eligible decoded embedded textures, and the actual savings depend on the packages and URI cache hit in play."
+  },
+  "limitations": "Isolated visual results cover silhouette and surface finish at inspect scale. Ordinary route, live animation tells, LOD handoffs, and whole-game cadence are separate evidence. No runtime or asset changes were made in this cohort.",
+  "entries": {
+    "ironback-production-v1": {
+      "package": "assets/ships/release/render-packages/ironback-production-v1/render.glb",
+      "packageSha256": "60753655fb45e2da6d680d43a2487c920a9f1ea3fca2a4ba145a4fa9766a1079",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/ironback-production-v1-inspect-60753655fb45e2da.png",
+        "pictureSha256": "4dca2d08d4b3f966e9e5c51a248976c70217c7a376cff66a62c1ff125374fc86",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Stacked rounded armor belts, stern edge wear and exposed front clamp establish a heavy work hull. The narrow orange rail follows the stacked metal.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 18,
+            "triangles": 44396
+          }
+        },
+        "visiblePrimitivesInPackage": 18,
+        "visibleTrianglesInPackage": 44396,
+        "nativePreviewDrawCalls": 19,
+        "packageBytes": 928236,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "ironback-production-v1-lod1": {
+      "package": "assets/ships/release/render-packages/ironback-production-v1-lod1/render.glb",
+      "packageSha256": "54bbae09288e1784d27ece9aba9cc2e27bbbf48752074e0d09184181282d98fd",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/ironback-production-v1-lod1-inspect-54bbae09288e1784.png",
+        "pictureSha256": "2844d3be975e44a3415a260b5de2c8ad6dcea23f218c7ba2e3722d4d962e52d3",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Keeps the segmented curved armor, foreclamp and orange roof line. Narrower windows remain clear.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 18,
+            "triangles": 17758
+          }
+        },
+        "visiblePrimitivesInPackage": 18,
+        "visibleTrianglesInPackage": 17758,
+        "nativePreviewDrawCalls": 19,
+        "packageBytes": 619220,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "ironback-production-v1-lod2": {
+      "package": "assets/ships/release/render-packages/ironback-production-v1-lod2/render.glb",
+      "packageSha256": "22871bebb1c82fdf2866e92b078ca1a2ee92beb28b200fe4091f01bef08a7e61",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/ironback-production-v1-lod2-inspect-22871bebb1c82fdf.png",
+        "pictureSha256": "24334ef192ba58ccc95ac76224d24917fc46cc336571eb87a127a1cda98c76c2",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The clamp opening and successive rounded armor sections survive. Fewer face segments keep the recognizable workboat outline.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 17,
+            "triangles": 7391
+          }
+        },
+        "visiblePrimitivesInPackage": 17,
+        "visibleTrianglesInPackage": 7391,
+        "nativePreviewDrawCalls": 18,
+        "packageBytes": 475500,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "kestrel": {
+      "package": "assets/ships/release/render-packages/kestrel/render.glb",
+      "packageSha256": "58bf4cafb5cffa2337afd17a25ac803e140f475ff9e911ae173eb963f896cf1c",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/kestrel-inspect-58bf4cafb5cffa23.png",
+        "pictureSha256": "04aae169c2988f7326546431f75acdbb615c0aee51f5f65b23e940430f706a8c",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Tapered prong ahead of a cylindrical blue work hull and shallow side shelves give this survey ship a clean shape. The cyan bar reads through the dark paint.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 39,
+            "triangles": 39214
+          }
+        },
+        "visiblePrimitivesInPackage": 39,
+        "visibleTrianglesInPackage": 39214,
+        "nativePreviewDrawCalls": 77,
+        "packageBytes": 934260,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "kestrel-lod1": {
+      "package": "assets/ships/release/render-packages/kestrel-lod1/render.glb",
+      "packageSha256": "dea17bce7f673a82c71e2ee1a56a3f005d9b590dca82f1fd23b0ad9c55c01ae2",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/kestrel-lod1-inspect-dea17bce7f673a82.png",
+        "pictureSha256": "d8164944e8c7ce67e2e539705353cc90336d0884c7f45882a54c780484f9ca22",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The wide blue pressure tube, long thin forward prong and side shelves read clearly. Smaller deck fittings merge visually into the supports.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod1": {
+            "primitives": 37,
+            "triangles": 14506
+          }
+        },
+        "visiblePrimitivesInPackage": 37,
+        "visibleTrianglesInPackage": 14506,
+        "nativePreviewDrawCalls": 38,
+        "packageBytes": 615844,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "kestrel-lod2": {
+      "package": "assets/ships/release/render-packages/kestrel-lod2/render.glb",
+      "packageSha256": "14b0100ebd408b9dd4c2b982f783d864dd773b6c014cb368b0663a98a66cc6b2",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/kestrel-lod2-inspect-14b0100ebd408b9d.png",
+        "pictureSha256": "f8657cdee22ce69e281b52f581df3c3cc579b7713f0967c22c55f831dc78107f",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Cyan spine and round aft collar retain the silhouette. Broad surfaces smooth out without erasing the forebody gap or cargo shelves.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod2": {
+            "primitives": 33,
+            "triangles": 5412
+          }
+        },
+        "visiblePrimitivesInPackage": 33,
+        "visibleTrianglesInPackage": 5412,
+        "nativePreviewDrawCalls": 34,
+        "packageBytes": 192688,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 0
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "kestrel-understory-growth": {
+      "package": "assets/ships/release/render-packages/kestrel-understory-growth/render.glb",
+      "packageSha256": "219b43284e675ce05dbe1c8f5443b62e422ec98fbdb93c78beec24d4d90505f5",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/kestrel-understory-growth-inspect-219b43284e675ce0.png",
+        "pictureSha256": "c54ab8cab2e8e950a36a072dd2b0358eecee48bcc1ef774150cf6fc344e33a08",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Yellow-green spine and greenish decking identify the Understory treatment on top of the recognizable Kestrel body. Small organic patches mainly shift the finish and color in this view.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 41,
+            "triangles": 41667
+          },
+          "lod1": {
+            "primitives": 39,
+            "triangles": 15352
+          },
+          "lod2": {
+            "primitives": 35,
+            "triangles": 5673
+          }
+        },
+        "visiblePrimitivesInPackage": 115,
+        "visibleTrianglesInPackage": 62692,
+        "nativePreviewDrawCalls": 81,
+        "packageBytes": 2076708,
+        "images": 9,
+        "imageBytes": 907351,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 6
+        },
+        "embeddedImageBytes": 907351
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "kilnback": {
+      "package": "assets/ships/release/render-packages/kilnback/render.glb",
+      "packageSha256": "bca6e5370b67d751659f9eee42e983d24d3644d7641767b721577a0f9e14a51a",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/kilnback-inspect-bca6e5370b67d751.png",
+        "pictureSha256": "3833e9d7fce6e757d15de83e1d2bb5d76dbab39236beff8b58f9c5c19d56260a",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Rounded brown pressure body, roof heat slats and a broad red livery collar communicate an industrial fire vessel. The small dark cab and separate engines are balanced.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 41,
+            "triangles": 25188
+          }
+        },
+        "visiblePrimitivesInPackage": 41,
+        "visibleTrianglesInPackage": 25188,
+        "nativePreviewDrawCalls": 42,
+        "packageBytes": 708864,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "kilnback-lod1": {
+      "package": "assets/ships/release/render-packages/kilnback-lod1/render.glb",
+      "packageSha256": "57fb1bacffe0fe0be932445d2561b0992c3897f9ad48ffac6a732a87dced8de5",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/kilnback-lod1-inspect-57fb1bacffe0fe0b.png",
+        "pictureSha256": "8aaf64655e8f71dc2a6acb8339bcd9aa6c26f4b62403f1033ab9caa9e0c90f45",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The rounded furnace and warm roof slats remain. The broad red collar on the current full-detail hull disappears even at an identical angle.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod1": {
+            "primitives": 41,
+            "triangles": 10064
+          }
+        },
+        "visiblePrimitivesInPackage": 41,
+        "visibleTrianglesInPackage": 10064,
+        "nativePreviewDrawCalls": 42,
+        "packageBytes": 585876,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "visible lower-tier finish follow-up",
+      "visibleFollowUp": "Restore the wide furnace stripe in the existing LOD1 livery primitive, using the LOD0 material and a broad shape that remains legible after simplification."
+    },
+    "kilnback-lod2": {
+      "package": "assets/ships/release/render-packages/kilnback-lod2/render.glb",
+      "packageSha256": "7e1259c5039233d2686d8e539db7d2323b67daffadbc3aacafc53fa7045d895b",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/kilnback-lod2-inspect-7e1259c5039233d2.png",
+        "pictureSha256": "64a2433597e401df9283f595ef8e9567b9fdace72aeef2c9ea784f4fd2d9c8cd",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Roof slats and paired engines retain the role, while the missing red collar makes the same furnace body read much plainer than the full-detail package.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod2": {
+            "primitives": 41,
+            "triangles": 4524
+          }
+        },
+        "visiblePrimitivesInPackage": 41,
+        "visibleTrianglesInPackage": 4524,
+        "nativePreviewDrawCalls": 42,
+        "packageBytes": 516816,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "visible lower-tier finish follow-up",
+      "visibleFollowUp": "Restore the wide furnace stripe in the existing LOD2 livery primitive. Keep the current material slot and split count."
+    },
+    "last_argument": {
+      "package": "assets/ships/release/render-packages/last_argument/render.glb",
+      "packageSha256": "56b297a2dc074169e32be2cf3d1101515b536e25ec06f21e96b31aa997836e63",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/last_argument-inspect-56b297a2dc074169.png",
+        "pictureSha256": "4397dd8d74893cb13b47dacd752e8076e8684b49091dfc8f5e03bcdb3668edce",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Long armored wedge, layered bridge and orderly gun rows read as a distinct battlecruiser. The subdued bronze lighting preserves a dark military finish.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "untagged": {
+            "primitives": 120,
+            "triangles": 10144
+          },
+          "lod0": {
+            "primitives": 5,
+            "triangles": 10504
+          },
+          "lod1": {
+            "primitives": 5,
+            "triangles": 4792
+          },
+          "lod2": {
+            "primitives": 5,
+            "triangles": 2212
+          }
+        },
+        "visiblePrimitivesInPackage": 135,
+        "visibleTrianglesInPackage": 27652,
+        "nativePreviewDrawCalls": 47,
+        "packageBytes": 757436,
+        "images": 7,
+        "imageBytes": 293713,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3,
+          "16x8": 1
+        },
+        "embeddedImageBytes": 293713
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "leviathan-production-v1": {
+      "package": "assets/ships/release/render-packages/leviathan-production-v1/render.glb",
+      "packageSha256": "f23ddaf6164133b3ae1aa026ea66bd8c233aa35d7a12e3320e21a010d5585c87",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/leviathan-production-v1-inspect-f23ddaf6164133b3.png",
+        "pictureSha256": "7fe78b845a257f32ac909cd71dc6473e0fcbdec8862b6e01c78589358ff32096",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Broad rounded hull, three solid longitudinal sections and cyan bow windows give the carrier a clear outline.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 22,
+            "triangles": 44237
+          }
+        },
+        "visiblePrimitivesInPackage": 22,
+        "visibleTrianglesInPackage": 44237,
+        "nativePreviewDrawCalls": 23,
+        "packageBytes": 1041896,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "leviathan-production-v1-lod1": {
+      "package": "assets/ships/release/render-packages/leviathan-production-v1-lod1/render.glb",
+      "packageSha256": "61af3037e5bdda5c0db545bd9f87d3db35e9675519122e2de0f52aa51f0322ce",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/leviathan-production-v1-lod1-inspect-61af3037e5bdda5c.png",
+        "pictureSha256": "3e1fc99297e9dbc10425cde4a9184d45172427258a71b8f29806d211b5b59fa6",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The blue bow center and wide three-part stern remain readable. The larger rail markings hold the same proportions after decimation.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 22,
+            "triangles": 21212
+          }
+        },
+        "visiblePrimitivesInPackage": 22,
+        "visibleTrianglesInPackage": 21212,
+        "nativePreviewDrawCalls": 23,
+        "packageBytes": 784040,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "leviathan-production-v1-lod2": {
+      "package": "assets/ships/release/render-packages/leviathan-production-v1-lod2/render.glb",
+      "packageSha256": "39e7cd09a6eaf9097a688743adeb8a5b7acd234c6eb075dfebcf2a0aa49d7ac6",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/leviathan-production-v1-lod2-inspect-39e7cd09a6eaf909.png",
+        "pictureSha256": "a018d971847778158a0e3563d055408bc728d3eb7e9477c71467ea812ca16400",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Keeps the cyan window row and broad stern through coarser ridges, so the distant carrier still reads.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 22,
+            "triangles": 9050
+          }
+        },
+        "visiblePrimitivesInPackage": 22,
+        "visibleTrianglesInPackage": 9050,
+        "nativePreviewDrawCalls": 23,
+        "packageBytes": 574712,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "massline-express-liner-v1": {
+      "package": "assets/ships/release/render-packages/massline-express-liner-v1/render.glb",
+      "packageSha256": "5660deeafb963212dd8bb5a9e31fed4161777742a3fff224d7bf008e4ae18fc9",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/massline-express-liner-v1-inspect-5660deeafb963212.png",
+        "pictureSha256": "960f81a0e4cec7817319516d814974b38e166fbe37262eaff6e1cfe54ae84610",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "A rounded passenger shell, repeated warm window bands and dark green collars make the liner distinct from angular freight hulls.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 13,
+            "triangles": 35092
+          }
+        },
+        "visiblePrimitivesInPackage": 13,
+        "visibleTrianglesInPackage": 35092,
+        "nativePreviewDrawCalls": 14,
+        "packageBytes": 834788,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "massline-express-liner-v1-lod1": {
+      "package": "assets/ships/release/render-packages/massline-express-liner-v1-lod1/render.glb",
+      "packageSha256": "f7c266762df6ccd16e452443b662745eb8e5e01c57dab6b99a172240f1d54321",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/massline-express-liner-v1-lod1-inspect-f7c266762df6ccd1.png",
+        "pictureSha256": "b68a67bfaf581d5336d95e49f3a0b7e3419c69de7802c73ea49f4ccfb4ed5e23",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Rounded cab, bright window bands and wide green stripes survive. The reduced seams retain a tidy civilian finish.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 13,
+            "triangles": 13172
+          }
+        },
+        "visiblePrimitivesInPackage": 13,
+        "visibleTrianglesInPackage": 13172,
+        "nativePreviewDrawCalls": 14,
+        "packageBytes": 557756,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "massline-express-liner-v1-lod2": {
+      "package": "assets/ships/release/render-packages/massline-express-liner-v1-lod2/render.glb",
+      "packageSha256": "9dcacb1e722379aa3d4749139f87dfc37552cb6a39fdb93e29657c89008010fb",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/massline-express-liner-v1-lod2-inspect-9dcacb1e722379aa.png",
+        "pictureSha256": "0ad6bc0eb671a4a4f8601c1b0623417690bcb4639fd28eb95bd7e6b650dfedab",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The wide striped shell and narrow glazed front still read as the same carrier. Smaller window rows compress cleanly.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 12,
+            "triangles": 5266
+          }
+        },
+        "visiblePrimitivesInPackage": 12,
+        "visibleTrianglesInPackage": 5266,
+        "nativePreviewDrawCalls": 13,
+        "packageBytes": 439700,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "mothlight": {
+      "package": "assets/ships/release/render-packages/mothlight/render.glb",
+      "packageSha256": "c283de16bdd2c44e06df213681b281b83d482cf62df8592889da58a7682b3eee",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/mothlight-inspect-c283de16bdd2c44e.png",
+        "pictureSha256": "f06d9f14408ca2b93bba7adf1cd8af3eb9b64f2bf24848700a11e674ce2a7340",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Black triangular wing and twin copper bowls give the tender an unusual recognizable shape. The large smooth copper highlights contrast coherently with the textured deck.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 26,
+            "triangles": 22720
+          }
+        },
+        "visiblePrimitivesInPackage": 26,
+        "visibleTrianglesInPackage": 22720,
+        "nativePreviewDrawCalls": 27,
+        "packageBytes": 647112,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "mothlight-lod1": {
+      "package": "assets/ships/release/render-packages/mothlight-lod1/render.glb",
+      "packageSha256": "853d0225e1448b69bcb60882a36fec395cf05daf8bcf46ba840a47cde504b7ce",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/mothlight-lod1-inspect-853d0225e1448b69.png",
+        "pictureSha256": "eb7f4f32017fd4edc1a1f0890375fb1954808dad5af6e08c75d0b5cdeb985d75",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Open triangular planform, paired copper bowls and small forward iris survive. The bowl highlights remain broadly smooth.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod1": {
+            "primitives": 26,
+            "triangles": 9078
+          }
+        },
+        "visiblePrimitivesInPackage": 26,
+        "visibleTrianglesInPackage": 9078,
+        "nativePreviewDrawCalls": 27,
+        "packageBytes": 505716,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "mothlight-lod2": {
+      "package": "assets/ships/release/render-packages/mothlight-lod2/render.glb",
+      "packageSha256": "e34872e94710d988730c3e6ce6f2bb7022429c2eb386837a12f555e1abb62935",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/mothlight-lod2-inspect-e34872e94710d988.png",
+        "pictureSha256": "2ae40b6130213323dc1874dc60ad012d70a911e1d447e84a9dc6c62643399d51",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The original three circular forms survive. At the same angle as LOD0, angular bright and dark dents appear around both copper bowl rims and a bright triangular specular patch appears near the wing's trailing edge.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod2": {
+            "primitives": 26,
+            "triangles": 4084
+          }
+        },
+        "visiblePrimitivesInPackage": 26,
+        "visibleTrianglesInPackage": 4084,
+        "nativePreviewDrawCalls": 27,
+        "packageBytes": 447668,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "visible lower-tier finish follow-up",
+      "visibleFollowUp": "Compare the existing reduced bowl and wing normals against the authored smooth surfaces. Retain the current material and face budget if a normals-only correction removes the angular reflection breaks."
+    },
+    "mule-fulfillment-hauler": {
+      "package": "assets/ships/release/render-packages/mule-fulfillment-hauler/render.glb",
+      "packageSha256": "9391a1714b1a604abbdc49ea862e83f20b2d046e27b07267d17d94e8be94d1dd",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/mule-fulfillment-hauler-inspect-9391a1714b1a604a.png",
+        "pictureSha256": "b7b62dd49509567a8916f8ca51e80e53a30e2a75a7941d2b45e299fbf2ad5b4f",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Bright pale center rail and orange end indicators separate the contractor treatment. Squared cargo banks and protruding cab keep the utility shape.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 24,
+            "triangles": 40324
+          },
+          "lod1": {
+            "primitives": 23,
+            "triangles": 15404
+          },
+          "lod2": {
+            "primitives": 18,
+            "triangles": 6534
+          }
+        },
+        "visiblePrimitivesInPackage": 65,
+        "visibleTrianglesInPackage": 62262,
+        "nativePreviewDrawCalls": 25,
+        "packageBytes": 1067472,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "512x512": 3,
+          "1024x1024": 3
+        },
+        "embeddedImageBytes": 0
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "mule-pitborn-junk": {
+      "package": "assets/ships/release/render-packages/mule-pitborn-junk/render.glb",
+      "packageSha256": "f184e97c6a1a0bf95e2c21c2459c794dc45af550ddb3a651c5085b6411d4fc00",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/mule-pitborn-junk-inspect-f184e97c6a1a0bf9.png",
+        "pictureSha256": "5089311270e6410b7489e33374f1b724100a843ab36052f07ce56caf761ff999",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Warmer engine lights and irregular luminous details give the Pitborn cargo carrier a rougher finish while the cargo boxes stay coherent.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 27,
+            "triangles": 28788
+          },
+          "lod1": {
+            "primitives": 26,
+            "triangles": 10790
+          },
+          "lod2": {
+            "primitives": 21,
+            "triangles": 4456
+          }
+        },
+        "visiblePrimitivesInPackage": 74,
+        "visibleTrianglesInPackage": 44034,
+        "nativePreviewDrawCalls": 28,
+        "packageBytes": 1116436,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "mule-production-v1": {
+      "package": "assets/ships/release/render-packages/mule-production-v1/render.glb",
+      "packageSha256": "86c58525e30fc8d854aa77c4ea60ac48a049d7d89e6322031f4d8f246fd111dc",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/mule-production-v1-inspect-86c58525e30fc8d8.png",
+        "pictureSha256": "3775622f707d98d4de062fc3e346d9b6d6e1a075e8e1db25234de1456ca36931",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Dark box banks flank a modest warm center rail and blocky short cab. The work silhouette reads before fine surface markings.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 22,
+            "triangles": 26412
+          }
+        },
+        "visiblePrimitivesInPackage": 22,
+        "visibleTrianglesInPackage": 26412,
+        "nativePreviewDrawCalls": 23,
+        "packageBytes": 721100,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "mule-production-v1-lod1": {
+      "package": "assets/ships/release/render-packages/mule-production-v1-lod1/render.glb",
+      "packageSha256": "eb9f1ca264cf751de1a9399b20abacf943893f12bcc1d2226d04816bdbd2888e",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/mule-production-v1-lod1-inspect-eb9f1ca264cf751d.png",
+        "pictureSha256": "44553a107645a448d8b1b1d5cd11c68ffdc27535b23210bac3ba907b61fc4e2e",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Cab windows and cargo block rhythm remain after removing small panels. Sparse gold trim stays legible on the dark mass.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 21,
+            "triangles": 9840
+          }
+        },
+        "visiblePrimitivesInPackage": 21,
+        "visibleTrianglesInPackage": 9840,
+        "nativePreviewDrawCalls": 22,
+        "packageBytes": 515548,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "mule-production-v1-lod2": {
+      "package": "assets/ships/release/render-packages/mule-production-v1-lod2/render.glb",
+      "packageSha256": "af853a221d412880a27ab0a5e6860e1db2e52b9bca686f43335b9f6ab318ab0b",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/mule-production-v1-lod2-inspect-af853a221d412880.png",
+        "pictureSha256": "ebb9763450e3ac6da72a149cd2d78a12aba872a86b26769ee37894286be52463",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Big cargo boxes and the projecting rounded cab remain distinct. Removing small partitions cleans up the far silhouette.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 16,
+            "triangles": 4030
+          }
+        },
+        "visiblePrimitivesInPackage": 16,
+        "visibleTrianglesInPackage": 4030,
+        "nativePreviewDrawCalls": 17,
+        "packageBytes": 135248,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 0
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "ore-barge": {
+      "package": "assets/ships/release/render-packages/ore-barge/render.glb",
+      "packageSha256": "54fa7af6be24253423ad2613c9a973c100e2cf75d749c8eee7f841eeeab8902b",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/ore-barge-inspect-54fa7af6be242534.png",
+        "pictureSha256": "fee564028a5436352631cd8bdd43e87aaaaf1f0ec818de9d310630abac693a29",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Long low tray, three open cargo bays and warm safety rails convey a barge unlike enclosed freighters.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 23,
+            "triangles": 40050
+          },
+          "lod1": {
+            "primitives": 23,
+            "triangles": 16036
+          },
+          "lod2": {
+            "primitives": 19,
+            "triangles": 6206
+          }
+        },
+        "visiblePrimitivesInPackage": 65,
+        "visibleTrianglesInPackage": 62292,
+        "nativePreviewDrawCalls": 24,
+        "packageBytes": 1277064,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "pallet-jack": {
+      "package": "assets/ships/release/render-packages/pallet-jack/render.glb",
+      "packageSha256": "ff735a52e67a0aded21c19f5ff51fa25a81f6de82557b5554fc07ff045e2f821",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/pallet-jack-inspect-ff735a52e67a0ade.png",
+        "pictureSha256": "0af7060282cbde9c487c7b35587d8a04f4406c7be49184c533c96349bc968396",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Simple open fork, yellow hazard beam and short rounded power box identify a compact loading tool.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 10,
+            "triangles": 9902
+          }
+        },
+        "visiblePrimitivesInPackage": 10,
+        "visibleTrianglesInPackage": 9902,
+        "nativePreviewDrawCalls": 11,
+        "packageBytes": 478668,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "pallet-jack-lod1": {
+      "package": "assets/ships/release/render-packages/pallet-jack-lod1/render.glb",
+      "packageSha256": "98ced6ac6959bd82e3526a7894d5289b1a674db635072d3c4567e350608d9e84",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/pallet-jack-lod1-inspect-98ced6ac6959bd82.png",
+        "pictureSha256": "fdc951f2611a24fd780ac5b132438160bf648cc5d84d4a4d09ffafe473157188",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The fork gap, hazard beam and rounded seat remain clear through simplification.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod1": {
+            "primitives": 10,
+            "triangles": 3962
+          }
+        },
+        "visiblePrimitivesInPackage": 10,
+        "visibleTrianglesInPackage": 3962,
+        "nativePreviewDrawCalls": 11,
+        "packageBytes": 407784,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "pallet-jack-lod2": {
+      "package": "assets/ships/release/render-packages/pallet-jack-lod2/render.glb",
+      "packageSha256": "dec557fd2bcc7b7dd20a5efb601ac5428671a70a8187be92a686e44370812170",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/pallet-jack-lod2-inspect-dec557fd2bcc7b7d.png",
+        "pictureSha256": "dd7f77a84d8599eec2af7b6ca81918bfc46dd3f73e96c2b738db8d5e4bc0e8e6",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The far hull still reads as a fork in front of a compact box. Yellow touches mark the crossbar without adding visual noise.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod2": {
+            "primitives": 10,
+            "triangles": 1788
+          }
+        },
+        "visiblePrimitivesInPackage": 10,
+        "visibleTrianglesInPackage": 1788,
+        "nativePreviewDrawCalls": 11,
+        "packageBytes": 378388,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "pelican-production-v1": {
+      "package": "assets/ships/release/render-packages/pelican-production-v1/render.glb",
+      "packageSha256": "07c6116659aa851a77730e6a7b06fd0676f8ce01599d10aaebcdff9f58e44849",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/pelican-production-v1-inspect-07c6116659aa851a.png",
+        "pictureSha256": "83f366b8e3b72522007ecf8ba5a3aed12a0da6e25f0cecb04fa5cc271fe0ca21",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Warm orange open scoop, gray rounded cabin and separate engine pods make the utility ship instantly recognizable.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 20,
+            "triangles": 25430
+          }
+        },
+        "visiblePrimitivesInPackage": 20,
+        "visibleTrianglesInPackage": 25430,
+        "nativePreviewDrawCalls": 21,
+        "packageBytes": 710096,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "pelican-production-v1-lod1": {
+      "package": "assets/ships/release/render-packages/pelican-production-v1-lod1/render.glb",
+      "packageSha256": "3eb38af7edba43319f9d50db91509f4b43d3c24dd316dd3941a223e5f1cb463e",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/pelican-production-v1-lod1-inspect-3eb38af7edba4331.png",
+        "pictureSha256": "23ac62074453b1a6cb62157c2abc2fdfd7eed535578b670f21eed0d584411cfe",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The orange scoop retains its concavity and shows distinct shape against the gray cabin and cylinders.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 20,
+            "triangles": 9374
+          }
+        },
+        "visiblePrimitivesInPackage": 20,
+        "visibleTrianglesInPackage": 9374,
+        "nativePreviewDrawCalls": 21,
+        "packageBytes": 498700,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "pelican-production-v1-lod2": {
+      "package": "assets/ships/release/render-packages/pelican-production-v1-lod2/render.glb",
+      "packageSha256": "5d50476dafc790b8070b1206dd1aecf87c0b420feb4f432b6d7cbac5fcf561e9",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/pelican-production-v1-lod2-inspect-5d50476dafc790b8.png",
+        "pictureSha256": "805827147200a006be8356abd67626285a6aecc309663a499c80049ee7d7d6ee",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The simplified hollow scoop remains readable as the same mouth, framed by amber edge light.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 15,
+            "triangles": 3740
+          }
+        },
+        "visiblePrimitivesInPackage": 15,
+        "visibleTrianglesInPackage": 3740,
+        "nativePreviewDrawCalls": 16,
+        "packageBytes": 414336,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "prospector-skiff": {
+      "package": "assets/ships/release/render-packages/prospector-skiff/render.glb",
+      "packageSha256": "7db3c9fd627f5393fd60c1136bc7af6a427166a62eeb7be84278373a202c291e",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/prospector-skiff-inspect-7db3c9fd627f5393.png",
+        "pictureSha256": "89ce038594569254e8b314cda8a3b16156d147bafe192933ff13547df3280e75",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Slim work hull and small forward tool give the miner a task-specific outline. Warm rails keep its narrow sides visible.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 16,
+            "triangles": 24462
+          },
+          "lod1": {
+            "primitives": 16,
+            "triangles": 9792
+          },
+          "lod2": {
+            "primitives": 15,
+            "triangles": 4098
+          }
+        },
+        "visiblePrimitivesInPackage": 47,
+        "visibleTrianglesInPackage": 38352,
+        "nativePreviewDrawCalls": 17,
+        "packageBytes": 636176,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 0
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "ranger-archive-censor": {
+      "package": "assets/ships/release/render-packages/ranger-archive-censor/render.glb",
+      "packageSha256": "c68df7b59a5d49534a260552cd2c851a921c0b9f72b142181d77f13ea8173211",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/ranger-archive-censor-inspect-c68df7b59a5d4953.png",
+        "pictureSha256": "08fbeddc7fef2ee494cd7ed87b007e5f5bf7da077f74f921c22d61063624dd52",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Violet forward segments and slim twin pods distinguish this Ranger from the stock turquoise treatment.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 11,
+            "triangles": 32758
+          },
+          "lod1": {
+            "primitives": 11,
+            "triangles": 10990
+          },
+          "lod2": {
+            "primitives": 9,
+            "triangles": 4550
+          }
+        },
+        "visiblePrimitivesInPackage": 31,
+        "visibleTrianglesInPackage": 48298,
+        "nativePreviewDrawCalls": 12,
+        "packageBytes": 1051132,
+        "images": 7,
+        "imageBytes": 293713,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3,
+          "16x8": 1
+        },
+        "embeddedImageBytes": 293713
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "ranger-production-v1": {
+      "package": "assets/ships/release/render-packages/ranger-production-v1/render.glb",
+      "packageSha256": "47deedb4d59d1371c9a5bdee5c194b812f7381fbb5bb0c977d4468e86446bc05",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/ranger-production-v1-inspect-47deedb4d59d1371.png",
+        "pictureSha256": "718df81be4572e41f8bc2a42b86af78cf024fc478918f2c88c6ba90379465a3e",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Tapered central survey prow and two outrigger engines stay legible. Cyan nose and dorsal indicators tie the forms together.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 11,
+            "triangles": 32758
+          }
+        },
+        "visiblePrimitivesInPackage": 11,
+        "visibleTrianglesInPackage": 32758,
+        "nativePreviewDrawCalls": 12,
+        "packageBytes": 783092,
+        "images": 7,
+        "imageBytes": 293713,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3,
+          "16x8": 1
+        },
+        "embeddedImageBytes": 293713
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "ranger-production-v1-lod1": {
+      "package": "assets/ships/release/render-packages/ranger-production-v1-lod1/render.glb",
+      "packageSha256": "a8b088be734b99660c790f94de5a46cd79aff7f7e27430bfc8304689190c38ae",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/ranger-production-v1-lod1-inspect-a8b088be734b9966.png",
+        "pictureSha256": "673948af0a3bf94e28fac26f6152a6cc3a53cd780c332db55e561fc67a0c22af",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The lit lance and split engines keep the base Ranger profile with fewer small surface breaks.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 11,
+            "triangles": 10990
+          }
+        },
+        "visiblePrimitivesInPackage": 11,
+        "visibleTrianglesInPackage": 10990,
+        "nativePreviewDrawCalls": 12,
+        "packageBytes": 491904,
+        "images": 7,
+        "imageBytes": 293713,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3,
+          "16x8": 1
+        },
+        "embeddedImageBytes": 293713
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "ranger-production-v1-lod2": {
+      "package": "assets/ships/release/render-packages/ranger-production-v1-lod2/render.glb",
+      "packageSha256": "446b5747092fff8384f84e5602dc1a9e8674910ad4b9d8ebf08d2e7d4fea75d8",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/ranger-production-v1-lod2-inspect-446b5747092fff83.png",
+        "pictureSha256": "a338f5981d46ac60578fb80488dc531d42e302d7f4fd326bb41268594cccb6c5",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Cyan prow marker and pair of outer engines preserve the recognizably long silhouette.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 9,
+            "triangles": 4550
+          }
+        },
+        "visiblePrimitivesInPackage": 9,
+        "visibleTrianglesInPackage": 4550,
+        "nativePreviewDrawCalls": 10,
+        "packageBytes": 411148,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "ranger-verge-surveyor": {
+      "package": "assets/ships/release/render-packages/ranger-verge-surveyor/render.glb",
+      "packageSha256": "34f3c238d015cc5c8e022e35c907e245aa2f56296a5f85500f225d34a10787d9",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/ranger-verge-surveyor-inspect-34f3c238d015cc5c.png",
+        "pictureSha256": "61d7eb3282147aa5e765fd6d3069196e7b1b089a6810c121e2acc32d95a210eb",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The bright ivory-violet foreprobe and lavender accents establish the surveyor variant on the same split Ranger body.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 12,
+            "triangles": 33894
+          },
+          "lod1": {
+            "primitives": 12,
+            "triangles": 11444
+          },
+          "lod2": {
+            "primitives": 10,
+            "triangles": 4754
+          }
+        },
+        "visiblePrimitivesInPackage": 34,
+        "visibleTrianglesInPackage": 50092,
+        "nativePreviewDrawCalls": 13,
+        "packageBytes": 1085164,
+        "images": 7,
+        "imageBytes": 293714,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3,
+          "16x8": 1
+        },
+        "embeddedImageBytes": 293714
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "red-kite": {
+      "package": "assets/ships/release/render-packages/red-kite/render.glb",
+      "packageSha256": "340006036a8760138939a14da372b4f5e48c2ccf4328f44196c3e88e39b1397f",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/red-kite-inspect-340006036a876013.png",
+        "pictureSha256": "2c594e83a26985750ee3a2aa33ba27ff51894186a4641aebdffdc196ff4824bc",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Large swept red triangle, dark inset nose and thin pale strip form a clear race craft. The matte broad panels make its livery readable against dark space.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 10,
+            "triangles": 13732
+          }
+        },
+        "visiblePrimitivesInPackage": 10,
+        "visibleTrianglesInPackage": 13732,
+        "nativePreviewDrawCalls": 11,
+        "packageBytes": 560192,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    }
+  }
+}

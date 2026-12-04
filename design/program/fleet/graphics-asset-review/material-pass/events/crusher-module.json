@@ -1,6 +1,6 @@
 {
   "packageKey": "crusher-module",
-  "packageSha256": "667f7da2cae0918b34796d13716738bbe85476330b8f112f0e1dcdf97a23ac56",
+  "packageSha256": "b87af646052457450a25be0fdecf7af4b68aaac88711aaa949bcdd32d50aaec5",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Large ochre housing and hopper are flat colored; broad grey cheek is also plain. Candidate development-source preview inspected; packaged model rebuilt. Final packaged inspect view checked. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the everyday-kit relief-normal pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (18 draws) through the packaged-file look harness, package sha256 667f7da2cae0.",
   "changes": "Added mapped panel detail to the painted industrial housing and armor plates using the existing shared panel texture.",
@@ -20,9 +20,38 @@
     ".devshots/civic-candidate-crusher_module/__codex_crusher_module_inspect.png",
     "test/industrial-surfaces.test.mjs",
     ".devshots/industrial-civic-packaged-final/place_crusher_module_inspect.png",
-    ".devshots/material-pass-capture/frames/crusher-module-inspect.png"
+    ".devshots/material-pass-capture/frames/crusher-module-inspect.png",
+    ".devshots/graphics-review-dec02/assets/place_crusher_module_chase.png",
+    ".devshots/graphics-review-dec02/assets/place_crusher_module_close.png"
   ],
   "remaining": "Inspect ordinary player-route appearance and assess frame-time and GPU-memory impact.",
   "previousVerifiedSha256": "f4a96e11e2edd41e67ab878ba9726661af66944c822b948da4e8d62e1e555680",
-  "performance": "Packed primitive count remains 9; the panel image is shared with existing packages. Gameplay performance and GPU residency are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 7 draws, close 9 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "Painted safety rim and angular raw stone read as separate substances. The stone slot uses dedicated stone maps. The funnel silhouette reads square from the chase pose.",
+  "textureDelivery": {
+    "previousPackageSha256": "667f7da2cae0918b34796d13716738bbe85476330b8f112f0e1dcdf97a23ac56",
+    "renderBytesBefore": 599476,
+    "renderBytesAfter": 545360,
+    "sharedImageCountAdded": 1,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "kitWearTextureDelivery": {
+    "previousPackageSha256": "693762d5bd005d83a4d8fb51acd7008c2608394b695fa157ea91bf5e35b94e35",
+    "currentPackageSha256": "4dfa67a11517cdc4729739e78b4583f4ca597a0ad0e2d7f68948805ea319a346",
+    "renderBytesBefore": 545360,
+    "renderBytesAfter": 383740,
+    "renderGlbBytesSaved": 161620,
+    "sharedImageCountAdded": 1,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+  },
+  "borrowedVoiceTextureDelivery": {
+    "previousPackageSha256": "4dfa67a11517cdc4729739e78b4583f4ca597a0ad0e2d7f68948805ea319a346",
+    "currentPackageSha256": "b87af646052457450a25be0fdecf7af4b68aaac88711aaa949bcdd32d50aaec5",
+    "renderBytesBefore": 383740,
+    "renderBytesAfter": 42908,
+    "renderGlbBytesSaved": 340832,
+    "sharedImageCountAdded": 3,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/borrowed-voice-texture-delivery.json"
+  }
 }

@@ -1,13 +1,18 @@
 {
   "packageKey": "claim-outpost-base",
-  "packageSha256": "a0a73fa9d318c38bc65969c7d6bfa7a631cfe881bcb5784c9e88c479ced875b3",
+  "packageSha256": "d49c80a7a0f3a12c2dae9e404995e6c157ce13c74b3b00789d62f5eda79ec6e7",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Open truss structure and illuminated panels read clearly; small central housings look smooth at this distance.",
-  "changes": "None.",
+  "reviewed": "Isolated packaged inspect view. Open truss structure and illuminated panels read clearly; small central housings look smooth at this distance. | Current claim-family comparison from the opened isolated frame. The open truss, warm berth head and ivory ops box give the unexpanded claim a clear utility profile. The four almost black grates recede behind their amber edges. | Opened the matched native shared-image candidate and stock view. The active pose, visible finish and finer pad ridges carry through. The isolated lighting reveals the pad ridges that sit in shadow in the original reference.",
+  "changes": "The current native bake references six existing shared KTX2 sidecars. The same image bytes, material and sampler bindings, Forge sources, and release model carry the finish.",
   "evidence": [
     ".devshots/rock-outpost-material-review/place_claim_outpost_base_inspect.png",
-    ".devshots/rock-outpost-material-review/_sheet_inspect.png"
+    ".devshots/rock-outpost-material-review/_sheet_inspect.png",
+    ".devshots/graphics-review-dec04/claim-outpost-family/shared-build.json",
+    ".devshots/graphics-review-dec04/claim-outpost-family/shared-capture.json",
+    ".devshots/graphics-review-dec04/claim-outpost-family/claim-outpost-base-stock.png",
+    ".devshots/graphics-review-dec04/claim-outpost-family/claim-outpost-base-candidate.png"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "Nereid Claim Platform also directly selects the base outpost. The native viewer resolved the exact shared textures and kept the same draws. The normal mounted route was outside this gallery check. The package transport passed the isolated comparison.",
+  "performance": "The current native GLB is 718244 bytes after sharing 118872 bytes of embedded delivery. Both current gallery views used 11 draws. The renderer resolved all six exact sidecars. Flight frame time was unmeasured.",
+  "previousVerifiedSha256": "a0a73fa9d318c38bc65969c7d6bfa7a631cfe881bcb5784c9e88c479ced875b3"
 }

@@ -59,7 +59,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "e685d92fcf6d3ae643152ff5213848e868e2ead4b57b8a47d3cc8e91b15d0cf7",
+  "contentHash": "7554e09c7e74f8d5b5389ed8f3ff95e7abac898afa095f91a2de1524b96c4208",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -1447,14 +1447,52 @@
       "uri": "place_asteroid_rock_c.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 11633,
+      "sha256": "a7e1f2544007116a2a072d536cb5b4a54a17651b242aca47605b3ae02ee46dd4",
+      "uri": "assets/ships/render-packages/inputs/helios-rock-c.json"
     }
   },
   "render": {
-    "bytes": 684568,
-    "sha256": "b2d52a6174d47dbb1a739cd7c7ea65184e6b70da175ba4275607b07304e1ea82",
+    "bytes": 314224,
+    "resources": [
+      {
+        "bytes": 18369,
+        "mimeType": "image/ktx2",
+        "sha256": "08153a496fa8dcf107c0897df0a552f043e5b6dc3d79d3eac527308f9c55159b",
+        "uri": "../_shared/images/08153a496fa8dcf107c0897df0a552f043e5b6dc3d79d3eac527308f9c55159b.ktx2"
+      },
+      {
+        "bytes": 29381,
+        "mimeType": "image/ktx2",
+        "sha256": "1040a93f9ef998c15784fb344de58e474350aee5f06c431707d35afb99fcaac4",
+        "uri": "../_shared/images/1040a93f9ef998c15784fb344de58e474350aee5f06c431707d35afb99fcaac4.ktx2"
+      },
+      {
+        "bytes": 10835,
+        "mimeType": "image/ktx2",
+        "sha256": "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+        "uri": "../_shared/images/26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9.ktx2"
+      },
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 13407,
+        "mimeType": "image/ktx2",
+        "sha256": "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+        "uri": "../_shared/images/622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0.ktx2"
+      },
+      {
+        "bytes": 293114,
+        "mimeType": "image/ktx2",
+        "sha256": "fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35",
+        "uri": "../_shared/images/fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35.ktx2"
+      }
+    ],
+    "sha256": "9ac059f45cfe52d5879d1bbe76a3c77c36b765bcb37fa582dd20f4919f1f734b",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2042,7 +2080,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_asteroid_rock_c.glb"
   },
-  "runtimeHash": "fb171b9919d5a395b46b92c83afa3b3ac54d0091c896711cce650c78f78492a7",
+  "runtimeHash": "ce3937adc86eeafdf7b5f90d1adc6ed2b328466b621feafe565e41caf7dd50b8",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

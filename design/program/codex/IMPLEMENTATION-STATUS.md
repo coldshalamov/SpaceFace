@@ -1,4 +1,9 @@
-# Current build plans — implementation status (2026-12-03)
+# Current build plans - implementation status (2026-12-03)
+
+> **2026-12-04 restart point:** both Codex threads ended on the usage limit at 01:11 ET.
+> [`HANDOFF-2026-12-04.md`](HANDOFF-2026-12-04.md) records the exact stopping point, the two
+> validated but uncommitted fixes, the 29 unreviewed VM PRs, the uncommitted graphics bank and
+> the next-owner briefs. Read it before taking work.
 
 > **NOT DONE. REQUIRES FURTHER REVIEW BY ANOTHER AGENT.** Three independent adversarial reviewers
 > each returned **9 FAIL / 1 PASS** across the ten landed plans. The one pass is **CX-144**. Every

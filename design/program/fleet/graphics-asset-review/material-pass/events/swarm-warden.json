@@ -1,13 +1,44 @@
 {
   "packageKey": "swarm-warden",
-  "packageSha256": "aa8532b2d76da75239e57944d1206369f53e9c0788e463f074a43d5398d48949",
-  "status": "needs follow-up",
-  "reviewed": "Isolated inspect view and available comparison in .devshots/ship-material-review-core. Light armor and dark central surfaces show panel details in this view.",
+  "packageSha256": "22fa9e6d4cc9eb3da94baf34a956f81661ee49988e1e3bf2de485a7169abca0a",
+  "status": "passed",
+  "reviewed": "In the opened stock-camera Round 28 Foundry frame at 176 WU, broad swept shield panels and cyan bars frame the pale pointed bow above a dark mechanical channel. The outline and restrained lights remain readable against the Foundry deck under fire. The public Swarm Resume route stepped from a prepared private interruption record into Black Friday. The visible authored boundary and served render GLB, descriptor, and motion-bank bytes match the current Warden package. Armor, hull, and accent bind the panel family, the recessed mechanics bind the machinery family, and the opaque signal surfaces use emissive factors.",
   "changes": "None.",
   "evidence": [
-    ".devshots/ship-material-review-core/swarm_warden_inspect.png",
-    ".devshots/ship-material-review-core/_sheet_inspect.png"
+    ".devshots/graphics-review-dec03/swarm-specialist-native/stock-warden.png",
+    ".devshots/graphics-review-dec03/swarm-specialist-native/native-report.json",
+    ".devshots/fleet/graphics-overhaul-asset-review-current/rt-ships-named-npc-20261116/named-2/swarm_warden_chase.png",
+    ".devshots/fleet/graphics-overhaul-asset-review-current/rt-ships-named-npc-20261116/named-2/report.json",
+    ".devshots/asset-cook-2/before/batch4b/swarm_warden_close.png",
+    ".devshots/graphics-review-dec04/warden-anchor-flight/guard-link-ordinary-flight.png",
+    ".devshots/graphics-review-dec04/warden-anchor-flight/warden-active-paint-report.json"
   ],
-  "remaining": "Inspect other sides and ordinary player-route presentation; assess practical rendering cost. Investigate visible LOD changes where noted.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The Warden and its live guard link pass in the ordinary Round 28 camera with player zoom. Gameplay frame time remains unmeasured.",
+  "performance": "The stock-camera scene submitted 12 boundary meshes and 5,628 boundary triangles at the captured pose. Current authored package levels contain 16 primitives and 5,736 triangles at LOD0, 16 and 2,232 at LOD1, and 15 and 946 at LOD2, excluding the collider. Eight LOD0 primitives belong to the moving shield panels. Six KTX2 images supply 1024-square panel and 512-square machinery albedo, normal, and ORM. The combined ORM is reused for occlusion.",
+  "textureDelivery": {
+    "previousPackageSha256": "aa8532b2d76da75239e57944d1206369f53e9c0788e463f074a43d5398d48949",
+    "renderBytesBefore": 540880,
+    "renderBytesAfter": 247636,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "foundryDeploymentReview": {
+    "route": "Public Swarm Resume Round 28, Black Friday, from a private interruption record. Ordinary Pilot controls and the stock chase camera.",
+    "activeBinding": "Passed. At tick 571 the exact authored Warden and its structural phase shared the same actor life. The two shield pivots reached plus and minus 35 degrees. The existing 96-triangle guard link was visible in the scene and tied to ally 383, with 92 guard energy.",
+    "playerView": "The Warden's origin was outside the camera's left edge during the active sample. At tick 613 the opened flight image shows the pale swept hull and cyan bars at 227 WU. Guard energy had reached zero and the Warden had entered recovery, so the link was correctly hidden. The run ended at tick 892 before a clear active pair entered the stock frame.",
+    "cost": "The recovery frame submitted 12 hull meshes and 5628 hull triangles. The active link reuses the existing effect geometry. Gameplay frame time remains unmeasured.",
+    "verification": "All eight recorded asset and source response digests matched disk, including the GLB, descriptor and motion bank for each specialist and both sources that bind the phase. The image was opened for visual inspection. This receipt verifies role binding and hull appearance, with active link readability still open.",
+    "evidence": [
+      ".devshots/graphics-review-dec04/warden-anchor-flight/stock-warden.png",
+      ".devshots/graphics-review-dec04/warden-anchor-flight/public-finish.png",
+      ".devshots/graphics-review-dec04/warden-anchor-flight/native-report.json"
+    ],
+    "guardLinkFlight": {
+      "route": "The same public Round 28 Resume. The pilot took the open side, then aimed for the Warden and its current ally using normal movement and mouse-wheel zoom. The wheel reached base zoom 330 and the active chase settled at a displayed 383.66 for the captured frame.",
+      "picture": "The canvas was read immediately after the normal shipping world submission at tick 1012, at guard activation. The pale Warden hull, deployed cyan shield surfaces, smaller guarded Wasp, and continuous teal line are all visible against the Foundry floor under fire.",
+      "binding": "The exact authored Warden life 365 targeted the live Wasp id 352, life 353. Both matched their combat mirrors. The 96-triangle link aimed within 0.75 WU of the current Wasp position at full 92 guard energy. All eight tracked Warden, Anchor, and binding response digests matched.",
+      "comparison": "An earlier diagnostic redraw used the live camera and showed the line while only the endpoint lamps were legible. The ordinary frame contains the full connected pair. No production material, placement, or renderer edits were needed."
+    }
+  }
 }

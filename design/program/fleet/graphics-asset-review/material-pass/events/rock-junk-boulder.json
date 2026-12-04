@@ -1,6 +1,6 @@
 {
   "packageKey": "rock-junk-boulder",
-  "packageSha256": "85e98c36b3c6a420ae2580b1f42b04b12092970ddf630427e454750f6ae23dd8",
+  "packageSha256": "8d572f363eacac51339fe30ce4e7c22ddb34e6c4ed2e03b8a5cd4600ff8850df",
   "status": "needs follow-up",
   "reviewed": "Isolated inspect view and comparison across the three size variants. Rough dark rock and orange scrap bands are distinct; block-like scrap pieces remain fairly plain. The metal and warning surfaces use a shared panel base-color map; the rock material is assigned a runtime triplanar profile. A matched 3x UV-scale trial produced finer lines without a clear improvement. A detailed dark metal sheet made the orange scrap too dark, and brighter material factors did not restore its contrast. A generated pale panel sheet kept the color but its fine details were not visibly clearer at this framing. All candidates were rejected. Source UV analysis found 728 of 1,316 close-detail brushed-metal triangles with near-zero UV area, but these triangles represent approximately 0.015% of that mesh’s geometric surface area. The warning-band UVs are not similarly collapsed. Repairing those tiny triangles alone is unlikely to resolve the visible smooth band. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (12 draws) through the packaged-file look harness, package sha256 85e98c36b3c6.",
   "changes": "None.",
@@ -32,5 +32,22 @@
   ],
   "remaining": "Inspect the boulder in ordinary player context at gameplay scale and investigate whether the warning-band surface is worth changing; independently review the other size variants.",
   "previousVerifiedSha256": "1980bc65cfff5030c9107f1090a81cccbe6f2f15b1357c2036f3496baf50dba0",
-  "performance": "No production change. Each matched isolated comparison reported six draws. The generated trial replaces a 512px color map with a 256px compressed map, but runtime sharing, image residency and gameplay frame time were not measured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No production change. Each matched isolated comparison reported six draws. The generated trial replaces a 512px color map with a 256px compressed map, but runtime sharing, image residency and gameplay frame time were not measured.",
+  "textureDelivery": {
+    "previousPackageSha256": "85e98c36b3c6a420ae2580b1f42b04b12092970ddf630427e454750f6ae23dd8",
+    "renderBytesBefore": 715016,
+    "renderBytesAfter": 642556,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "rockTextureDelivery": {
+    "previousPackageSha256": "73bb8f405352230be54ad0abb9515a94b2e168f086a5121c7c176c5e0d3780de",
+    "currentPackageSha256": "8d572f363eacac51339fe30ce4e7c22ddb34e6c4ed2e03b8a5cd4600ff8850df",
+    "renderBytesBefore": 642556,
+    "renderBytesAfter": 331108,
+    "renderGlbBytesSaved": 311448,
+    "sharedImageCountAdded": 2,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/rock-texture-delivery.json"
+  }
 }

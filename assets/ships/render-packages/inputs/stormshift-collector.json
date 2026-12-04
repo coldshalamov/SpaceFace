@@ -1,0 +1,2158 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "wholeship_ship_stormshift_collector_v01",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.stormshift-collector",
+    "dynamicNameIncludes": [
+      "HOOK_DRIVE",
+      "HOOK_NAV",
+      "HOOK_SECONDARY",
+      "HOOK_SENSOR",
+      "HOOK_ARMOR"
+    ],
+    "key": "stormshift-collector",
+    "kind": "ship",
+    "metadataUrl": "assets/ships/release/render-packages/stormshift-collector/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/stormshift-collector",
+    "releaseAssetId": "wholeship_ship_stormshift_collector_v01",
+    "releaseBytes": 1064648,
+    "releaseSha256": "d54fa5ec64a292eb68cc04abb66c9b619c3f285144401bbb691ee44c89b5fbc7",
+    "runtimeAssetId": "SF_STORMSHIFT_COLLECTOR_V01",
+    "sceneRoot": true,
+    "sharedKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/ship_stormshift_collector_v01.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 137,
+    "id": "wholeship_ship_stormshift_collector_v01",
+    "kind": "part:wholeships",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 428,
+    "release": "assets/ships/release/parts/wholeships/ship_stormshift_collector_v01.glb",
+    "releaseBytes": 1064648,
+    "releaseSha256": "d54fa5ec64a292eb68cc04abb66c9b619c3f285144401bbb691ee44c89b5fbc7",
+    "source": "assets/ships/parts/wholeships/ship_stormshift_collector_v01.glb",
+    "sourceBytes": 2374808,
+    "sourceSha256": "8033c1c45a2818ef0f1edfb62d041a20a9f1f548645e0e431ac0ffc7fc579fa5",
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_STORMSHIFT_COLLECTOR_V01",
+    "motionBank": {
+      "bytes": 143474,
+      "rigId": "stormshift_collector",
+      "sha256": "ded489b9c088133b54def1be884cdcfb433f38a62bd15ca8e0f567ad83ed1f1e",
+      "uri": "assets/ships/motions/stormshift-collector.motion.json"
+    },
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/ship_stormshift_collector_v01.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.stormshift-collector.anchor.socket-camera-focus",
+        "kind": "socket",
+        "node": "SOCKET_Camera_Focus",
+        "parentNodeId": "sf.render.stormshift-collector.node.stormshift-collector-root"
+      },
+      {
+        "id": "sf.render.stormshift-collector.anchor.socket-cargo-ventral",
+        "kind": "socket",
+        "node": "SOCKET_Cargo_Ventral",
+        "parentNodeId": "sf.render.stormshift-collector.node.stormshift-collector-root"
+      },
+      {
+        "id": "sf.render.stormshift-collector.anchor.socket-collector",
+        "kind": "socket",
+        "node": "SOCKET_Collector",
+        "parentNodeId": "sf.render.stormshift-collector.node.stormshift-collector-root"
+      },
+      {
+        "id": "sf.render.stormshift-collector.anchor.socket-engine-main",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Main",
+        "parentNodeId": "sf.render.stormshift-collector.node.stormshift-collector-root"
+      },
+      {
+        "id": "sf.render.stormshift-collector.anchor.socket-load-0",
+        "kind": "socket",
+        "node": "SOCKET_Load_0",
+        "parentNodeId": "sf.render.stormshift-collector.node.stormshift-collector-root"
+      },
+      {
+        "id": "sf.render.stormshift-collector.anchor.socket-load-1",
+        "kind": "socket",
+        "node": "SOCKET_Load_1",
+        "parentNodeId": "sf.render.stormshift-collector.node.stormshift-collector-root"
+      },
+      {
+        "id": "sf.render.stormshift-collector.anchor.socket-load-2",
+        "kind": "socket",
+        "node": "SOCKET_Load_2",
+        "parentNodeId": "sf.render.stormshift-collector.node.stormshift-collector-root"
+      },
+      {
+        "id": "sf.render.stormshift-collector.anchor.socket-load-3",
+        "kind": "socket",
+        "node": "SOCKET_Load_3",
+        "parentNodeId": "sf.render.stormshift-collector.node.stormshift-collector-root"
+      },
+      {
+        "id": "sf.render.stormshift-collector.anchor.socket-mining-front",
+        "kind": "socket",
+        "node": "SOCKET_Mining_Front",
+        "parentNodeId": "sf.render.stormshift-collector.node.stormshift-collector-root"
+      },
+      {
+        "id": "sf.render.stormshift-collector.anchor.socket-nozzle-port",
+        "kind": "socket",
+        "node": "SOCKET_Nozzle_Port",
+        "parentNodeId": "sf.render.stormshift-collector.node.stormshift-collector-root"
+      },
+      {
+        "id": "sf.render.stormshift-collector.anchor.socket-nozzle-starboard",
+        "kind": "socket",
+        "node": "SOCKET_Nozzle_Starboard",
+        "parentNodeId": "sf.render.stormshift-collector.node.stormshift-collector-root"
+      },
+      {
+        "id": "sf.render.stormshift-collector.anchor.socket-rcs-port",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Port",
+        "parentNodeId": "sf.render.stormshift-collector.node.stormshift-collector-root"
+      },
+      {
+        "id": "sf.render.stormshift-collector.anchor.socket-rcs-starboard",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Starboard",
+        "parentNodeId": "sf.render.stormshift-collector.node.stormshift-collector-root"
+      },
+      {
+        "id": "sf.render.stormshift-collector.anchor.socket-tether-massline",
+        "kind": "socket",
+        "node": "SOCKET_Tether_Massline",
+        "parentNodeId": "sf.render.stormshift-collector.node.stormshift-collector-root"
+      },
+      {
+        "id": "sf.render.stormshift-collector.anchor.socket-trail-main",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Main",
+        "parentNodeId": "sf.render.stormshift-collector.node.stormshift-collector-root"
+      },
+      {
+        "id": "sf.render.stormshift-collector.anchor.socket-trail-port",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Port",
+        "parentNodeId": "sf.render.stormshift-collector.node.stormshift-collector-root"
+      },
+      {
+        "id": "sf.render.stormshift-collector.anchor.socket-trail-starboard",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Starboard",
+        "parentNodeId": "sf.render.stormshift-collector.node.stormshift-collector-root"
+      },
+      {
+        "id": "sf.render.stormshift-collector.anchor.socket-transfer",
+        "kind": "socket",
+        "node": "SOCKET_Transfer",
+        "parentNodeId": "sf.render.stormshift-collector.node.stormshift-collector-root"
+      },
+      {
+        "id": "sf.render.stormshift-collector.anchor.socket-utility-dorsal",
+        "kind": "socket",
+        "node": "SOCKET_Utility_Dorsal",
+        "parentNodeId": "sf.render.stormshift-collector.node.stormshift-collector-root"
+      },
+      {
+        "id": "sf.render.stormshift-collector.anchor.socket-weapon-front",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Front",
+        "parentNodeId": "sf.render.stormshift-collector.node.stormshift-collector-root"
+      }
+    ],
+    "assetId": "sf.render.stormshift-collector",
+    "collisions": [
+      {
+        "id": "sf.render.stormshift-collector.collision",
+        "nodeId": "sf.render.stormshift-collector.node.collision-hull",
+        "reference": "COLLISION_HULL"
+      }
+    ],
+    "dynamicGroups": [
+      {
+        "id": "sf.render.stormshift-collector.node.lod0-hook-drive-core.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.stormshift-collector.node.lod0-hook-drive-core"
+      },
+      {
+        "id": "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-0-hull.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-0-hull"
+      },
+      {
+        "id": "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-0-mechanical.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-0-mechanical"
+      },
+      {
+        "id": "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-1-hull.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-1-hull"
+      },
+      {
+        "id": "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-1-mechanical.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-1-mechanical"
+      },
+      {
+        "id": "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-2-hull.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-2-hull"
+      },
+      {
+        "id": "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-2-mechanical.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-2-mechanical"
+      },
+      {
+        "id": "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-3-hull.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-3-hull"
+      },
+      {
+        "id": "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-3-mechanical.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-3-mechanical"
+      },
+      {
+        "id": "sf.render.stormshift-collector.node.lod0-motion-stormshift-cheek-port-hook-nav-port.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.stormshift-collector.node.lod0-motion-stormshift-cheek-port-hook-nav-port"
+      },
+      {
+        "id": "sf.render.stormshift-collector.node.lod0-motion-stormshift-cheek-starboard-hook-nav-starboard.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.stormshift-collector.node.lod0-motion-stormshift-cheek-starboard-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.stormshift-collector.node.lod1-hook-drive-core.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.stormshift-collector.node.lod1-hook-drive-core"
+      },
+      {
+        "id": "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-0-hull.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-0-hull"
+      },
+      {
+        "id": "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-0-mechanical.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-0-mechanical"
+      },
+      {
+        "id": "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-1-hull.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-1-hull"
+      },
+      {
+        "id": "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-1-mechanical.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-1-mechanical"
+      },
+      {
+        "id": "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-2-hull.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-2-hull"
+      },
+      {
+        "id": "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-2-mechanical.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-2-mechanical"
+      },
+      {
+        "id": "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-3-hull.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-3-hull"
+      },
+      {
+        "id": "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-3-mechanical.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-3-mechanical"
+      },
+      {
+        "id": "sf.render.stormshift-collector.node.lod1-motion-stormshift-cheek-port-hook-nav-port.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.stormshift-collector.node.lod1-motion-stormshift-cheek-port-hook-nav-port"
+      },
+      {
+        "id": "sf.render.stormshift-collector.node.lod1-motion-stormshift-cheek-starboard-hook-nav-starboard.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.stormshift-collector.node.lod1-motion-stormshift-cheek-starboard-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.stormshift-collector.node.lod2-hook-drive-core.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.stormshift-collector.node.lod2-hook-drive-core"
+      },
+      {
+        "id": "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-0-hull.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-0-hull"
+      },
+      {
+        "id": "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-0-mechanical.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-0-mechanical"
+      },
+      {
+        "id": "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-1-hull.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-1-hull"
+      },
+      {
+        "id": "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-1-mechanical.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-1-mechanical"
+      },
+      {
+        "id": "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-2-hull.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-2-hull"
+      },
+      {
+        "id": "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-2-mechanical.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-2-mechanical"
+      },
+      {
+        "id": "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-3-hull.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-3-hull"
+      },
+      {
+        "id": "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-3-mechanical.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-3-mechanical"
+      },
+      {
+        "id": "sf.render.stormshift-collector.node.lod2-motion-stormshift-cheek-port-hook-nav-port.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.stormshift-collector.node.lod2-motion-stormshift-cheek-port-hook-nav-port"
+      },
+      {
+        "id": "sf.render.stormshift-collector.node.lod2-motion-stormshift-cheek-starboard-hook-nav-starboard.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.stormshift-collector.node.lod2-motion-stormshift-cheek-starboard-hook-nav-starboard"
+      }
+    ],
+    "hlods": [],
+    "kind": "ship",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.collision-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_HULL",
+        "node": "COLLISION_HULL",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_CANOPY",
+        "node": "LOD0_CANOPY",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-ceramic",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Ceramic",
+        "node": "LOD0_Ceramic",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_DRIVE_CORE",
+        "node": "LOD0_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-0-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_SECONDARY_CANISTER_0_Hull",
+        "node": "LOD0_HOOK_SECONDARY_CANISTER_0_Hull",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-0-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_SECONDARY_CANISTER_0_Mechanical",
+        "node": "LOD0_HOOK_SECONDARY_CANISTER_0_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-1-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_SECONDARY_CANISTER_1_Hull",
+        "node": "LOD0_HOOK_SECONDARY_CANISTER_1_Hull",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-1-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_SECONDARY_CANISTER_1_Mechanical",
+        "node": "LOD0_HOOK_SECONDARY_CANISTER_1_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-2-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_SECONDARY_CANISTER_2_Hull",
+        "node": "LOD0_HOOK_SECONDARY_CANISTER_2_Hull",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-2-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_SECONDARY_CANISTER_2_Mechanical",
+        "node": "LOD0_HOOK_SECONDARY_CANISTER_2_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-3-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_SECONDARY_CANISTER_3_Hull",
+        "node": "LOD0_HOOK_SECONDARY_CANISTER_3_Hull",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-hook-secondary-canister-3-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_SECONDARY_CANISTER_3_Mechanical",
+        "node": "LOD0_HOOK_SECONDARY_CANISTER_3_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Hull",
+        "node": "LOD0_Hull",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-lights-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Lights_Amber",
+        "node": "LOD0_Lights_Amber",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Mechanical",
+        "node": "LOD0_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MechanicalDark",
+        "node": "LOD0_MechanicalDark",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-motion-stormshift-cheek-port-ceramic",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_STORMSHIFT_CHEEK_PORT_Ceramic",
+        "node": "LOD0_MOTION_STORMSHIFT_CHEEK_PORT_Ceramic",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-cheek-port",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-motion-stormshift-cheek-port-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_STORMSHIFT_CHEEK_PORT_HOOK_NAV_PORT",
+        "node": "LOD0_MOTION_STORMSHIFT_CHEEK_PORT_HOOK_NAV_PORT",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-cheek-port",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-motion-stormshift-cheek-port-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_STORMSHIFT_CHEEK_PORT_Hull",
+        "node": "LOD0_MOTION_STORMSHIFT_CHEEK_PORT_Hull",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-cheek-port",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-motion-stormshift-cheek-port-lights-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_STORMSHIFT_CHEEK_PORT_Lights_Amber",
+        "node": "LOD0_MOTION_STORMSHIFT_CHEEK_PORT_Lights_Amber",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-cheek-port",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-motion-stormshift-cheek-port-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_STORMSHIFT_CHEEK_PORT_Mechanical",
+        "node": "LOD0_MOTION_STORMSHIFT_CHEEK_PORT_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-cheek-port",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-motion-stormshift-cheek-port-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_STORMSHIFT_CHEEK_PORT_MechanicalDark",
+        "node": "LOD0_MOTION_STORMSHIFT_CHEEK_PORT_MechanicalDark",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-cheek-port",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-motion-stormshift-cheek-starboard-ceramic",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_STORMSHIFT_CHEEK_STARBOARD_Ceramic",
+        "node": "LOD0_MOTION_STORMSHIFT_CHEEK_STARBOARD_Ceramic",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-cheek-starboard",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-motion-stormshift-cheek-starboard-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_STORMSHIFT_CHEEK_STARBOARD_HOOK_NAV_STARBOARD",
+        "node": "LOD0_MOTION_STORMSHIFT_CHEEK_STARBOARD_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-cheek-starboard",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-motion-stormshift-cheek-starboard-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_STORMSHIFT_CHEEK_STARBOARD_Hull",
+        "node": "LOD0_MOTION_STORMSHIFT_CHEEK_STARBOARD_Hull",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-cheek-starboard",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-motion-stormshift-cheek-starboard-lights-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_STORMSHIFT_CHEEK_STARBOARD_Lights_Amber",
+        "node": "LOD0_MOTION_STORMSHIFT_CHEEK_STARBOARD_Lights_Amber",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-cheek-starboard",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-motion-stormshift-cheek-starboard-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_STORMSHIFT_CHEEK_STARBOARD_Mechanical",
+        "node": "LOD0_MOTION_STORMSHIFT_CHEEK_STARBOARD_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-cheek-starboard",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-motion-stormshift-cheek-starboard-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_STORMSHIFT_CHEEK_STARBOARD_MechanicalDark",
+        "node": "LOD0_MOTION_STORMSHIFT_CHEEK_STARBOARD_MechanicalDark",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-cheek-starboard",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-motion-stormshift-fan-port-0-ceramic",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_STORMSHIFT_FAN_PORT_0_Ceramic",
+        "node": "LOD0_MOTION_STORMSHIFT_FAN_PORT_0_Ceramic",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-fan-port-0",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-motion-stormshift-fan-port-0-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_STORMSHIFT_FAN_PORT_0_Mechanical",
+        "node": "LOD0_MOTION_STORMSHIFT_FAN_PORT_0_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-fan-port-0",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-motion-stormshift-fan-port-1-ceramic",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_STORMSHIFT_FAN_PORT_1_Ceramic",
+        "node": "LOD0_MOTION_STORMSHIFT_FAN_PORT_1_Ceramic",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-fan-port-1",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-motion-stormshift-fan-port-1-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_STORMSHIFT_FAN_PORT_1_Mechanical",
+        "node": "LOD0_MOTION_STORMSHIFT_FAN_PORT_1_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-fan-port-1",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-motion-stormshift-fan-port-2-ceramic",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_STORMSHIFT_FAN_PORT_2_Ceramic",
+        "node": "LOD0_MOTION_STORMSHIFT_FAN_PORT_2_Ceramic",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-fan-port-2",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-motion-stormshift-fan-port-2-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_STORMSHIFT_FAN_PORT_2_Mechanical",
+        "node": "LOD0_MOTION_STORMSHIFT_FAN_PORT_2_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-fan-port-2",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-motion-stormshift-fan-starboard-0-ceramic",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_STORMSHIFT_FAN_STARBOARD_0_Ceramic",
+        "node": "LOD0_MOTION_STORMSHIFT_FAN_STARBOARD_0_Ceramic",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-fan-starboard-0",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-motion-stormshift-fan-starboard-0-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_STORMSHIFT_FAN_STARBOARD_0_Mechanical",
+        "node": "LOD0_MOTION_STORMSHIFT_FAN_STARBOARD_0_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-fan-starboard-0",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-motion-stormshift-fan-starboard-1-ceramic",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_STORMSHIFT_FAN_STARBOARD_1_Ceramic",
+        "node": "LOD0_MOTION_STORMSHIFT_FAN_STARBOARD_1_Ceramic",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-fan-starboard-1",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-motion-stormshift-fan-starboard-1-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_STORMSHIFT_FAN_STARBOARD_1_Mechanical",
+        "node": "LOD0_MOTION_STORMSHIFT_FAN_STARBOARD_1_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-fan-starboard-1",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-motion-stormshift-fan-starboard-2-ceramic",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_STORMSHIFT_FAN_STARBOARD_2_Ceramic",
+        "node": "LOD0_MOTION_STORMSHIFT_FAN_STARBOARD_2_Ceramic",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-fan-starboard-2",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod0-motion-stormshift-fan-starboard-2-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_STORMSHIFT_FAN_STARBOARD_2_Mechanical",
+        "node": "LOD0_MOTION_STORMSHIFT_FAN_STARBOARD_2_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-fan-starboard-2",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_CANOPY",
+        "node": "LOD1_CANOPY",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-ceramic",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Ceramic",
+        "node": "LOD1_Ceramic",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_DRIVE_CORE",
+        "node": "LOD1_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-0-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_SECONDARY_CANISTER_0_Hull",
+        "node": "LOD1_HOOK_SECONDARY_CANISTER_0_Hull",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-0-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_SECONDARY_CANISTER_0_Mechanical",
+        "node": "LOD1_HOOK_SECONDARY_CANISTER_0_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-1-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_SECONDARY_CANISTER_1_Hull",
+        "node": "LOD1_HOOK_SECONDARY_CANISTER_1_Hull",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-1-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_SECONDARY_CANISTER_1_Mechanical",
+        "node": "LOD1_HOOK_SECONDARY_CANISTER_1_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-2-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_SECONDARY_CANISTER_2_Hull",
+        "node": "LOD1_HOOK_SECONDARY_CANISTER_2_Hull",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-2-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_SECONDARY_CANISTER_2_Mechanical",
+        "node": "LOD1_HOOK_SECONDARY_CANISTER_2_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-3-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_SECONDARY_CANISTER_3_Hull",
+        "node": "LOD1_HOOK_SECONDARY_CANISTER_3_Hull",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-hook-secondary-canister-3-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_SECONDARY_CANISTER_3_Mechanical",
+        "node": "LOD1_HOOK_SECONDARY_CANISTER_3_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Hull",
+        "node": "LOD1_Hull",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-lights-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Lights_Amber",
+        "node": "LOD1_Lights_Amber",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Mechanical",
+        "node": "LOD1_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MechanicalDark",
+        "node": "LOD1_MechanicalDark",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-motion-stormshift-cheek-port-ceramic",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_STORMSHIFT_CHEEK_PORT_Ceramic",
+        "node": "LOD1_MOTION_STORMSHIFT_CHEEK_PORT_Ceramic",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-cheek-port",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-motion-stormshift-cheek-port-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_STORMSHIFT_CHEEK_PORT_HOOK_NAV_PORT",
+        "node": "LOD1_MOTION_STORMSHIFT_CHEEK_PORT_HOOK_NAV_PORT",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-cheek-port",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-motion-stormshift-cheek-port-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_STORMSHIFT_CHEEK_PORT_Hull",
+        "node": "LOD1_MOTION_STORMSHIFT_CHEEK_PORT_Hull",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-cheek-port",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-motion-stormshift-cheek-port-lights-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_STORMSHIFT_CHEEK_PORT_Lights_Amber",
+        "node": "LOD1_MOTION_STORMSHIFT_CHEEK_PORT_Lights_Amber",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-cheek-port",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-motion-stormshift-cheek-port-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_STORMSHIFT_CHEEK_PORT_Mechanical",
+        "node": "LOD1_MOTION_STORMSHIFT_CHEEK_PORT_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-cheek-port",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-motion-stormshift-cheek-port-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_STORMSHIFT_CHEEK_PORT_MechanicalDark",
+        "node": "LOD1_MOTION_STORMSHIFT_CHEEK_PORT_MechanicalDark",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-cheek-port",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-motion-stormshift-cheek-starboard-ceramic",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_STORMSHIFT_CHEEK_STARBOARD_Ceramic",
+        "node": "LOD1_MOTION_STORMSHIFT_CHEEK_STARBOARD_Ceramic",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-cheek-starboard",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-motion-stormshift-cheek-starboard-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_STORMSHIFT_CHEEK_STARBOARD_HOOK_NAV_STARBOARD",
+        "node": "LOD1_MOTION_STORMSHIFT_CHEEK_STARBOARD_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-cheek-starboard",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-motion-stormshift-cheek-starboard-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_STORMSHIFT_CHEEK_STARBOARD_Hull",
+        "node": "LOD1_MOTION_STORMSHIFT_CHEEK_STARBOARD_Hull",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-cheek-starboard",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-motion-stormshift-cheek-starboard-lights-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_STORMSHIFT_CHEEK_STARBOARD_Lights_Amber",
+        "node": "LOD1_MOTION_STORMSHIFT_CHEEK_STARBOARD_Lights_Amber",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-cheek-starboard",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-motion-stormshift-cheek-starboard-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_STORMSHIFT_CHEEK_STARBOARD_Mechanical",
+        "node": "LOD1_MOTION_STORMSHIFT_CHEEK_STARBOARD_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-cheek-starboard",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-motion-stormshift-cheek-starboard-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_STORMSHIFT_CHEEK_STARBOARD_MechanicalDark",
+        "node": "LOD1_MOTION_STORMSHIFT_CHEEK_STARBOARD_MechanicalDark",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-cheek-starboard",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-motion-stormshift-fan-port-0-ceramic",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_STORMSHIFT_FAN_PORT_0_Ceramic",
+        "node": "LOD1_MOTION_STORMSHIFT_FAN_PORT_0_Ceramic",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-fan-port-0",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-motion-stormshift-fan-port-0-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_STORMSHIFT_FAN_PORT_0_Mechanical",
+        "node": "LOD1_MOTION_STORMSHIFT_FAN_PORT_0_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-fan-port-0",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-motion-stormshift-fan-port-1-ceramic",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_STORMSHIFT_FAN_PORT_1_Ceramic",
+        "node": "LOD1_MOTION_STORMSHIFT_FAN_PORT_1_Ceramic",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-fan-port-1",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-motion-stormshift-fan-port-1-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_STORMSHIFT_FAN_PORT_1_Mechanical",
+        "node": "LOD1_MOTION_STORMSHIFT_FAN_PORT_1_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-fan-port-1",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-motion-stormshift-fan-port-2-ceramic",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_STORMSHIFT_FAN_PORT_2_Ceramic",
+        "node": "LOD1_MOTION_STORMSHIFT_FAN_PORT_2_Ceramic",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-fan-port-2",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-motion-stormshift-fan-port-2-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_STORMSHIFT_FAN_PORT_2_Mechanical",
+        "node": "LOD1_MOTION_STORMSHIFT_FAN_PORT_2_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-fan-port-2",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-motion-stormshift-fan-starboard-0-ceramic",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_STORMSHIFT_FAN_STARBOARD_0_Ceramic",
+        "node": "LOD1_MOTION_STORMSHIFT_FAN_STARBOARD_0_Ceramic",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-fan-starboard-0",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-motion-stormshift-fan-starboard-0-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_STORMSHIFT_FAN_STARBOARD_0_Mechanical",
+        "node": "LOD1_MOTION_STORMSHIFT_FAN_STARBOARD_0_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-fan-starboard-0",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-motion-stormshift-fan-starboard-1-ceramic",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_STORMSHIFT_FAN_STARBOARD_1_Ceramic",
+        "node": "LOD1_MOTION_STORMSHIFT_FAN_STARBOARD_1_Ceramic",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-fan-starboard-1",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-motion-stormshift-fan-starboard-1-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_STORMSHIFT_FAN_STARBOARD_1_Mechanical",
+        "node": "LOD1_MOTION_STORMSHIFT_FAN_STARBOARD_1_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-fan-starboard-1",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-motion-stormshift-fan-starboard-2-ceramic",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_STORMSHIFT_FAN_STARBOARD_2_Ceramic",
+        "node": "LOD1_MOTION_STORMSHIFT_FAN_STARBOARD_2_Ceramic",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-fan-starboard-2",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod1-motion-stormshift-fan-starboard-2-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_STORMSHIFT_FAN_STARBOARD_2_Mechanical",
+        "node": "LOD1_MOTION_STORMSHIFT_FAN_STARBOARD_2_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-fan-starboard-2",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_CANOPY",
+        "node": "LOD2_CANOPY",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-ceramic",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Ceramic",
+        "node": "LOD2_Ceramic",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_DRIVE_CORE",
+        "node": "LOD2_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-0-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_SECONDARY_CANISTER_0_Hull",
+        "node": "LOD2_HOOK_SECONDARY_CANISTER_0_Hull",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-0-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_SECONDARY_CANISTER_0_Mechanical",
+        "node": "LOD2_HOOK_SECONDARY_CANISTER_0_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-1-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_SECONDARY_CANISTER_1_Hull",
+        "node": "LOD2_HOOK_SECONDARY_CANISTER_1_Hull",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-1-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_SECONDARY_CANISTER_1_Mechanical",
+        "node": "LOD2_HOOK_SECONDARY_CANISTER_1_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-2-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_SECONDARY_CANISTER_2_Hull",
+        "node": "LOD2_HOOK_SECONDARY_CANISTER_2_Hull",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-2-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_SECONDARY_CANISTER_2_Mechanical",
+        "node": "LOD2_HOOK_SECONDARY_CANISTER_2_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-3-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_SECONDARY_CANISTER_3_Hull",
+        "node": "LOD2_HOOK_SECONDARY_CANISTER_3_Hull",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-hook-secondary-canister-3-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_SECONDARY_CANISTER_3_Mechanical",
+        "node": "LOD2_HOOK_SECONDARY_CANISTER_3_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Hull",
+        "node": "LOD2_Hull",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-lights-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Lights_Amber",
+        "node": "LOD2_Lights_Amber",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Mechanical",
+        "node": "LOD2_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MechanicalDark",
+        "node": "LOD2_MechanicalDark",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-motion-stormshift-cheek-port-ceramic",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_STORMSHIFT_CHEEK_PORT_Ceramic",
+        "node": "LOD2_MOTION_STORMSHIFT_CHEEK_PORT_Ceramic",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-cheek-port",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-motion-stormshift-cheek-port-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_STORMSHIFT_CHEEK_PORT_HOOK_NAV_PORT",
+        "node": "LOD2_MOTION_STORMSHIFT_CHEEK_PORT_HOOK_NAV_PORT",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-cheek-port",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-motion-stormshift-cheek-port-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_STORMSHIFT_CHEEK_PORT_Hull",
+        "node": "LOD2_MOTION_STORMSHIFT_CHEEK_PORT_Hull",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-cheek-port",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-motion-stormshift-cheek-port-lights-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_STORMSHIFT_CHEEK_PORT_Lights_Amber",
+        "node": "LOD2_MOTION_STORMSHIFT_CHEEK_PORT_Lights_Amber",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-cheek-port",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-motion-stormshift-cheek-port-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_STORMSHIFT_CHEEK_PORT_Mechanical",
+        "node": "LOD2_MOTION_STORMSHIFT_CHEEK_PORT_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-cheek-port",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-motion-stormshift-cheek-port-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_STORMSHIFT_CHEEK_PORT_MechanicalDark",
+        "node": "LOD2_MOTION_STORMSHIFT_CHEEK_PORT_MechanicalDark",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-cheek-port",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-motion-stormshift-cheek-starboard-ceramic",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_STORMSHIFT_CHEEK_STARBOARD_Ceramic",
+        "node": "LOD2_MOTION_STORMSHIFT_CHEEK_STARBOARD_Ceramic",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-cheek-starboard",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-motion-stormshift-cheek-starboard-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_STORMSHIFT_CHEEK_STARBOARD_HOOK_NAV_STARBOARD",
+        "node": "LOD2_MOTION_STORMSHIFT_CHEEK_STARBOARD_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-cheek-starboard",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-motion-stormshift-cheek-starboard-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_STORMSHIFT_CHEEK_STARBOARD_Hull",
+        "node": "LOD2_MOTION_STORMSHIFT_CHEEK_STARBOARD_Hull",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-cheek-starboard",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-motion-stormshift-cheek-starboard-lights-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_STORMSHIFT_CHEEK_STARBOARD_Lights_Amber",
+        "node": "LOD2_MOTION_STORMSHIFT_CHEEK_STARBOARD_Lights_Amber",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-cheek-starboard",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-motion-stormshift-cheek-starboard-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_STORMSHIFT_CHEEK_STARBOARD_Mechanical",
+        "node": "LOD2_MOTION_STORMSHIFT_CHEEK_STARBOARD_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-cheek-starboard",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-motion-stormshift-cheek-starboard-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_STORMSHIFT_CHEEK_STARBOARD_MechanicalDark",
+        "node": "LOD2_MOTION_STORMSHIFT_CHEEK_STARBOARD_MechanicalDark",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-cheek-starboard",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-motion-stormshift-fan-port-0-ceramic",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_STORMSHIFT_FAN_PORT_0_Ceramic",
+        "node": "LOD2_MOTION_STORMSHIFT_FAN_PORT_0_Ceramic",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-fan-port-0",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-motion-stormshift-fan-port-0-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_STORMSHIFT_FAN_PORT_0_Mechanical",
+        "node": "LOD2_MOTION_STORMSHIFT_FAN_PORT_0_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-fan-port-0",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-motion-stormshift-fan-port-1-ceramic",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_STORMSHIFT_FAN_PORT_1_Ceramic",
+        "node": "LOD2_MOTION_STORMSHIFT_FAN_PORT_1_Ceramic",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-fan-port-1",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-motion-stormshift-fan-port-1-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_STORMSHIFT_FAN_PORT_1_Mechanical",
+        "node": "LOD2_MOTION_STORMSHIFT_FAN_PORT_1_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-fan-port-1",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-motion-stormshift-fan-port-2-ceramic",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_STORMSHIFT_FAN_PORT_2_Ceramic",
+        "node": "LOD2_MOTION_STORMSHIFT_FAN_PORT_2_Ceramic",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-fan-port-2",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-motion-stormshift-fan-port-2-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_STORMSHIFT_FAN_PORT_2_Mechanical",
+        "node": "LOD2_MOTION_STORMSHIFT_FAN_PORT_2_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-fan-port-2",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-motion-stormshift-fan-starboard-0-ceramic",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_STORMSHIFT_FAN_STARBOARD_0_Ceramic",
+        "node": "LOD2_MOTION_STORMSHIFT_FAN_STARBOARD_0_Ceramic",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-fan-starboard-0",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-motion-stormshift-fan-starboard-0-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_STORMSHIFT_FAN_STARBOARD_0_Mechanical",
+        "node": "LOD2_MOTION_STORMSHIFT_FAN_STARBOARD_0_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-fan-starboard-0",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-motion-stormshift-fan-starboard-1-ceramic",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_STORMSHIFT_FAN_STARBOARD_1_Ceramic",
+        "node": "LOD2_MOTION_STORMSHIFT_FAN_STARBOARD_1_Ceramic",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-fan-starboard-1",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-motion-stormshift-fan-starboard-1-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_STORMSHIFT_FAN_STARBOARD_1_Mechanical",
+        "node": "LOD2_MOTION_STORMSHIFT_FAN_STARBOARD_1_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-fan-starboard-1",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-motion-stormshift-fan-starboard-2-ceramic",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_STORMSHIFT_FAN_STARBOARD_2_Ceramic",
+        "node": "LOD2_MOTION_STORMSHIFT_FAN_STARBOARD_2_Ceramic",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-fan-starboard-2",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.lod2-motion-stormshift-fan-starboard-2-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_STORMSHIFT_FAN_STARBOARD_2_Mechanical",
+        "node": "LOD2_MOTION_STORMSHIFT_FAN_STARBOARD_2_Mechanical",
+        "parentId": "sf.render.stormshift-collector.node.motion-stormshift-fan-starboard-2",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.motion-stormshift-cheek-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_STORMSHIFT_CHEEK_PORT",
+        "node": "MOTION_STORMSHIFT_CHEEK_PORT",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.motion-stormshift-cheek-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_STORMSHIFT_CHEEK_STARBOARD",
+        "node": "MOTION_STORMSHIFT_CHEEK_STARBOARD",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.motion-stormshift-fan-port-0",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_STORMSHIFT_FAN_PORT_0",
+        "node": "MOTION_STORMSHIFT_FAN_PORT_0",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.motion-stormshift-fan-port-1",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_STORMSHIFT_FAN_PORT_1",
+        "node": "MOTION_STORMSHIFT_FAN_PORT_1",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.motion-stormshift-fan-port-2",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_STORMSHIFT_FAN_PORT_2",
+        "node": "MOTION_STORMSHIFT_FAN_PORT_2",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.motion-stormshift-fan-starboard-0",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_STORMSHIFT_FAN_STARBOARD_0",
+        "node": "MOTION_STORMSHIFT_FAN_STARBOARD_0",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.motion-stormshift-fan-starboard-1",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_STORMSHIFT_FAN_STARBOARD_1",
+        "node": "MOTION_STORMSHIFT_FAN_STARBOARD_1",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.motion-stormshift-fan-starboard-2",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_STORMSHIFT_FAN_STARBOARD_2",
+        "node": "MOTION_STORMSHIFT_FAN_STARBOARD_2",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.socket-camera-focus",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Camera_Focus",
+        "node": "SOCKET_Camera_Focus",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.socket-cargo-ventral",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Cargo_Ventral",
+        "node": "SOCKET_Cargo_Ventral",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.socket-collector",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Collector",
+        "node": "SOCKET_Collector",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.socket-engine-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Engine_Main",
+        "node": "SOCKET_Engine_Main",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.socket-load-0",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Load_0",
+        "node": "SOCKET_Load_0",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.socket-load-1",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Load_1",
+        "node": "SOCKET_Load_1",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.socket-load-2",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Load_2",
+        "node": "SOCKET_Load_2",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.socket-load-3",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Load_3",
+        "node": "SOCKET_Load_3",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.socket-mining-front",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Mining_Front",
+        "node": "SOCKET_Mining_Front",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.socket-nozzle-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Nozzle_Port",
+        "node": "SOCKET_Nozzle_Port",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.socket-nozzle-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Nozzle_Starboard",
+        "node": "SOCKET_Nozzle_Starboard",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.socket-rcs-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_RCS_Port",
+        "node": "SOCKET_RCS_Port",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.socket-rcs-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_RCS_Starboard",
+        "node": "SOCKET_RCS_Starboard",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.socket-tether-massline",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Tether_Massline",
+        "node": "SOCKET_Tether_Massline",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.socket-trail-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Trail_Main",
+        "node": "SOCKET_Trail_Main",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.socket-trail-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Trail_Port",
+        "node": "SOCKET_Trail_Port",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.socket-trail-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Trail_Starboard",
+        "node": "SOCKET_Trail_Starboard",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.socket-transfer",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Transfer",
+        "node": "SOCKET_Transfer",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.socket-utility-dorsal",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Utility_Dorsal",
+        "node": "SOCKET_Utility_Dorsal",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.socket-weapon-front",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Weapon_Front",
+        "node": "SOCKET_Weapon_Front",
+        "parentId": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.stormshift-collector.node.stormshift-collector-root",
+        "independentlyCulled": false,
+        "mergeBoundary": "STORMSHIFT_COLLECTOR_ROOT",
+        "node": "STORMSHIFT_COLLECTOR_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.stormshift-collector.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 1064648,
+    "sha256": "d54fa5ec64a292eb68cc04abb66c9b619c3f285144401bbb691ee44c89b5fbc7",
+    "uri": "assets/ships/release/parts/wholeships/ship_stormshift_collector_v01.glb"
+  }
+}

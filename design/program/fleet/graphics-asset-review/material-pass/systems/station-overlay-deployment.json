@@ -1,0 +1,250 @@
+{
+  "title": "Adventure faction station overlay deployment",
+  "scope": "All fixed catalog stations from real native sector entry and both released Borrowed Sun open berth specifications. Overlay package bindings, the renderer fit stage and existing pictures answer distinct questions.",
+  "supportingRecords": [
+    "design/program/fleet/graphics-asset-review/material-pass/systems/station-and-gate-deployment.json",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  ],
+  "counts": {
+    "sectors": 25,
+    "fixedCatalogStations": 35,
+    "fixedOverlayStations": 33,
+    "borrowedSunOpenBerths": 2,
+    "declaredOverlayPackages": 17,
+    "overlayPackagesWithTargets": 13,
+    "retainedOverlayPackagesWithoutTargets": 4,
+    "currentPackageNativeLocationWitnesses": 11,
+    "visuallyExactPriorPairWitnesses": 2,
+    "compositionOnlyWitnesses": 1,
+    "overlayLocationsWithoutNativePairWitness": 22
+  },
+  "verification": {
+    "owners": [
+      "src/systems/world.js",
+      "src/systems/catalogStationSpawnSpec.js",
+      "src/data/sectors.js",
+      "src/data/borrowedSun.js",
+      "src/render/partsLibrary.js",
+      "src/render/renderPackageManifest.js"
+    ],
+    "reproduction": "Use createSimulation with world, enter each SECTORS id, and read live entities from the sector station table. Use makeBorrowedSunStationSpawnSpec over BORROWED_SUN_BERTHS for the rotating market. Query resolvePlaceFileForEntity and stationOverlayFileForEntity and compare to authoredPrewarmRequestsForEntities in release mode. Run buildPlacePropRootSteps for both records with their released runtime.bounds and the resolved base stem on the boundary. The scratch check omits triangle payloads and texture decode.",
+    "localTrace": ".devshots/graphics-review-dec04/station-overlay-deployment/trace.json",
+    "result": "Each live station table matched its registered count. Every active base and selected overlay appeared in the release prewarm plan. All 26 installed GLB SHA-256s matched current metadata and the material journals. Manifest content hashes also matched metadata. All 35 overlay placements mounted the intended fit parent in the deterministic composer check. The eight authored trade-hub cases used the common root and existing approach yaw. The remaining 27 used the canonical shell fit including Veil’s specific lowered band.",
+    "stamp": "Before commit the existing generic envelope stamp is 105% of base bounds per axis. Veil, Haumea and Triton use a lower overlay inside the base height, so the stamp extends 2.5% of base height beyond each vertical end at those stations. Their horizontal fit retains the standard margin. The original trace predates the Haumea and Triton fit corrections.",
+    "cost": "One optional overlay load when a chosen station is assembled. Generic fitting is a one-time group transform. The current overlays contain six to eleven authored LOD0 primitives and share six packaged image resources with the station bank. These are package counts, not live renderer draws or frame timings. The four generic kits with no target are absent from these station prewarm plans."
+  },
+  "packages": [
+    {"key":"var-station-trade-hub-free-overlay-v01","renderSha256":"22c77afc16717e6288f31afc546673449de471691683288ba91db84d6680695b","contentHash":"f3c222ae9a439f751899163bfecc2083aef8a16ffa218de06269806966f161f9","bytes":491580,"resources":6,"lod0Primitives":11,"review":"design/program/fleet/graphics-asset-review/material-pass/events/var-station-trade-hub-free-overlay-v01.json","status":"passed"},
+    {"key":"var-station-trade-hub-mts-overlay-v01","renderSha256":"03e5a9aacba125b4344c0f7fdf97562e4ea4cda28a400d072693ee0e0cbb8717","contentHash":"74a001eecb07a04cc91d69c50195a4982dacfead5328890afa992d5426b27901","bytes":473908,"resources":6,"lod0Primitives":8,"review":"design/program/fleet/graphics-asset-review/material-pass/events/var-station-trade-hub-mts-overlay-v01.json","status":"passed"},
+    {"key":"var-station-trade-hub-scn-overlay-v01","renderSha256":"1c7a7893469279a5d90fc6602de63f3fbe455ad4e271055dafcc7c6f454092f8","contentHash":"1cfc0c842de9187fda24c22d4e35cb791f954380ed99a2e73c9543e8a06cc88a","bytes":797352,"resources":6,"lod0Primitives":10,"review":"design/program/fleet/graphics-asset-review/material-pass/events/var-station-trade-hub-scn-overlay-v01.json","status":"needs follow-up"},
+    {"key":"var-station-kit-concord-v01","renderSha256":"e2102b8fc83e7aead2ab3e2d55dd74e647146f88672290cd0f3ef2b0d4f1f41c","contentHash":"dd580e7c5dc3b39167d43252a7a6ff848d492f2d3d90d326c8f10c2048760d0d","bytes":925872,"resources":6,"lod0Primitives":6,"review":"design/program/fleet/graphics-asset-review/material-pass/events/var-station-kit-concord-v01.json","status":"needs follow-up"},
+    {"key":"var-station-kit-meridian-v01","renderSha256":"da7fb297c1a494d21f0918f9b9119ac576869db523baa1efbb6502f4a6400b0e","contentHash":"1a9aca7323e38c8a4762cc0491b12b71a6ff97ad06ab60177f7376aafbff0ecd","bytes":916780,"resources":6,"lod0Primitives":7,"review":"design/program/fleet/graphics-asset-review/material-pass/events/var-station-kit-meridian-v01.json","status":"needs follow-up"},
+    {"key":"var-station-kit-drift-v01","renderSha256":"d2a471ea41463d91fab875d73ab4da0d9f120e458d8c13ad30bc1ea16ce142d7","contentHash":"6957a149ac1ff3199efa2542f5737fde7dbd2cf61fa72fabdca39d2b3e5b56b6","bytes":1036820,"resources":6,"lod0Primitives":7,"review":"design/program/fleet/graphics-asset-review/material-pass/events/var-station-kit-drift-v01.json","status":"needs follow-up"},
+    {"key":"var-station-kit-reach-v01","renderSha256":"73d16f13072812c1200d4a104d70f98bfec4e25b542a3445d4412bf1db5b55ef","contentHash":"9abf9a078b7bbb0274d56930f848e9f8a56f35e39bd0221dfb0501f39015a90c","bytes":923004,"resources":6,"lod0Primitives":7,"review":"design/program/fleet/graphics-asset-review/material-pass/events/var-station-kit-reach-v01.json","status":"needs follow-up"},
+    {"key":"var-station-kit-quiet-v01","renderSha256":"c2761b3f90600032ef1e37270775df41e845acfdfd27b475254f87870714bf24","contentHash":"68b02420f71d8590f89e897730db7be1ecc7b548b4df9f0c38392fc605487e03","bytes":777812,"resources":6,"lod0Primitives":6,"review":"design/program/fleet/graphics-asset-review/material-pass/events/var-station-kit-quiet-v01.json","status":"needs follow-up"},
+    {"key":"var-station-kit-vael-v01","renderSha256":"3ac10fc52d9150ec6569a2b7682b557581c02a978bad0bb55de289f03424b866","contentHash":"49e6fd41d5bac8b1da2c079732813254cfca22c2420cc41df5c30ebee3b5e640","bytes":919112,"resources":6,"lod0Primitives":7,"review":"design/program/fleet/graphics-asset-review/material-pass/events/var-station-kit-vael-v01.json","status":"needs follow-up"},
+    {"key":"var-station-kit-frontier-v01","renderSha256":"dbd9ab6918f54a04ad29ef201482d947bc71d512bd0b338c7a4db386fa6aafa6","contentHash":"1904aec1751ad0a19d6719283eb34f04f2fe15c92fe2801b28338d14fa79ba87","bytes":961868,"resources":6,"lod0Primitives":9,"review":"design/program/fleet/graphics-asset-review/material-pass/events/var-station-kit-frontier-v01.json","status":"needs follow-up"},
+    {"key":"var-station-kit-choir-v01","renderSha256":"b15b7e43fd3ca49450d495bcdea26f1662087ac473709e22ed250ab7d72007fb","contentHash":"d2988e2596343d5e2f42f14f9a17a837eecb9798b33a320d4a4b69f0a08fa92a","bytes":904712,"resources":6,"lod0Primitives":7,"review":"design/program/fleet/graphics-asset-review/material-pass/events/var-station-kit-choir-v01.json","status":"needs follow-up"},
+    {"key":"var-station-kit-helix-v01","renderSha256":"4450eea7b07e5cf8c5d2a4a0bb346d8d847d41f1d9c31ce856bc1adfb7b3b197","contentHash":"0b891da1cf6c9b31e2a23056de337734f98a47424e256539ceadeb4a8749d554","bytes":1040596,"resources":6,"lod0Primitives":8,"review":"design/program/fleet/graphics-asset-review/material-pass/events/var-station-kit-helix-v01.json","status":"needs follow-up"},
+    {"key":"var-station-kit-understory-v01","renderSha256":"46be4705d7f34a87ddd9b03d425ded01107e3da428125966affeea7e72b1968b","contentHash":"6629b950b1dde8d2df81f804442ce8755c88473f97a22dc02decd9547132786c","bytes":954284,"resources":6,"lod0Primitives":9,"review":"design/program/fleet/graphics-asset-review/material-pass/events/var-station-kit-understory-v01.json","status":"passed"},
+    {"key":"var-station-kit-fulfillment-v01","renderSha256":"c735d535eccb6f7041d2fe73cbe882d838a45a026d88903fa6fe00a63d3bea75","contentHash":"ae2f99269d2aacae8be8c8edfeaa2d2d3c613d20302e857d8f0e382e03006ce8","bytes":1097528,"resources":6,"lod0Primitives":6,"review":"design/program/fleet/graphics-asset-review/material-pass/events/var-station-kit-fulfillment-v01.json","status":"needs follow-up"},
+    {"key":"var-station-kit-archive-v01","renderSha256":"5a1bd2b024f5812cd2162ff871b821dae3b5059b9d47cd8c531502b45405975d","contentHash":"67cde406cee013e54c26813c347d05dc37401117ac9a55ad24821f4bff01ef67","bytes":1283888,"resources":6,"lod0Primitives":8,"review":"design/program/fleet/graphics-asset-review/material-pass/events/var-station-kit-archive-v01.json","status":"needs follow-up"},
+    {"key":"var-station-kit-pitborn-v01","renderSha256":"36c30b0f195c98eab5c539723529c0800f7311e22fb5f53d03cf350a7d16c61f","contentHash":"c866dfae1393cc2b90da10ebd7ed40ff8e3ee789225e751a3d98877a591f2d9a","bytes":1045468,"resources":6,"lod0Primitives":9,"review":"design/program/fleet/graphics-asset-review/material-pass/events/var-station-kit-pitborn-v01.json","status":"needs follow-up"},
+    {"key":"var-station-kit-verge-v01","renderSha256":"a8b9df32750296606d6f6823522189ca5fa5a62ca959d664581eda7c82583085","contentHash":"eaa5bc3fa61f178ad1fa3359067fb5f378618a4a272ce34a31e9fa47e1cb32b7","bytes":970328,"resources":6,"lod0Primitives":8,"review":"design/program/fleet/graphics-asset-review/material-pass/events/var-station-kit-verge-v01.json","status":"needs follow-up"},
+    {"key":"helios-trade-hub","renderSha256":"c86405b24975dc2a887d57ce9f2dc8ac3105a7440e6b8da105b620f6740cb8ca","contentHash":"248e8261da44eef173dac286a87a6389715494f62f8fac67c2f2f02a4bb24d3c","bytes":2774128,"resources":6,"lod0Primitives":15,"review":"design/program/fleet/graphics-asset-review/material-pass/events/helios-trade-hub.json","status":"needs follow-up"},
+    {"key":"military","renderSha256":"12d781e69ebd58b7222b05abbe6b7098a4fa8f05f37de4c8f453d7d445032e4d","contentHash":"c296e176f27790322dfdbc3e816b7ac0b7c709103e4da919588703a31c9cc3f1","bytes":1561316,"resources":6,"lod0Primitives":23,"review":"design/program/fleet/graphics-asset-review/material-pass/events/military.json","status":"needs follow-up"},
+    {"key":"ceres-refinery","renderSha256":"595971edbf355c8e71cb3f3d128b52ced1ce62ff0c48bc8ebfbfb2d3cd710148","contentHash":"3129057d7b8983fa63fa22b1a4be7c8b1b31f934d1d0019a73da480da068879d","bytes":1834132,"resources":6,"lod0Primitives":22,"review":"design/program/fleet/graphics-asset-review/material-pass/events/ceres-refinery.json","status":"needs follow-up"},
+    {"key":"mining","renderSha256":"8dcc3f8d33311db3da7c8c6ccb931c07106a02ec65ab3ca1ec78101726abe51e","contentHash":"001bc7cbfde448029dded8c9775990fea8e952de1ca59e62821a8670df0d5f54","bytes":1392460,"resources":6,"lod0Primitives":27,"review":"design/program/fleet/graphics-asset-review/material-pass/events/mining.json","status":"needs follow-up"},
+    {"key":"fab","renderSha256":"2be3c763cf576a63e66d5daf608c496f1ddeaffcfdab2313dae8a23a03834346","contentHash":"c15de48d31a69c6bbd535fa408d2496482b25f0b08556381bc5c57f86d0d6d45","bytes":1572672,"resources":6,"lod0Primitives":24,"review":"design/program/fleet/graphics-asset-review/material-pass/events/fab.json","status":"needs follow-up"},
+    {"key":"blackmarket","renderSha256":"fb7d3c965bdcba2dda0048f01604802909a83d506d958860a49679fd92f1e454","contentHash":"9933a20cdf6b0619b4876ea9ffe9fa4ae12fc464691a00fb5912d48b029fa8d7","bytes":1869540,"resources":6,"lod0Primitives":25,"review":"design/program/fleet/graphics-asset-review/material-pass/events/blackmarket.json","status":"needs follow-up"},
+    {"key":"research","renderSha256":"e7e08937a42273090410bf7a0f297c3e8cc003d9f0dd3083090694d90598fb13","contentHash":"379eede2aa5aaf68e845258cc5a7c3bf8d2caad8b14f24129ec3f515bf9d1ffb","bytes":2003256,"resources":6,"lod0Primitives":27,"review":"design/program/fleet/graphics-asset-review/material-pass/events/research.json","status":"needs follow-up"},
+    {"key":"nyx-false-gate","renderSha256":"22900dc40e3afccd2f881961b76364f1e2eef232aa32d1da8a34226cb8f0ae44","contentHash":"6eb4f88e6bfb19a6587a9fc54b2b529d28e9ba4015772078041c5ab82c0058c7","bytes":165940,"resources":1,"lod0Primitives":2,"review":"design/program/fleet/graphics-asset-review/material-pass/events/nyx-false-gate.json","status":"needs follow-up"},
+    {"key":"claim-outpost-base","renderSha256":"d49c80a7a0f3a12c2dae9e404995e6c157ce13c74b3b00789d62f5eda79ec6e7","contentHash":"0f71974bd61f34dc00c7dd0ad01f30e21933e3698e782e81a022d9042dc3c0f7","bytes":718244,"resources":6,"lod0Primitives":11,"review":"design/program/fleet/graphics-asset-review/material-pass/events/claim-outpost-base.json","status":"needs follow-up"}
+  ],
+  "retainedOverlays": [
+    "var-station-kit-meridian-v01",
+    "var-station-kit-fulfillment-v01",
+    "var-station-kit-pitborn-v01",
+    "var-station-kit-verge-v01"
+  ],
+  "retainedNotes": "Meridian trade uses the dedicated authored MTS overlay. The generic Meridian kit and the Fulfillment, Pitborn and Verge kits have no fixed station or Borrowed Sun target. Dynamic faction shrine, bell, homestead and gate scaffold actors have their own visual selection. Nyx Fence and Shoal Claim have dedicated station bases. Transit gates and claimed outpost stages are separate from this catalog audit.",
+  "stations": [
+    {"id":"station_helios","sector":"sector_helios_prime","name":"Helios Station","faction":"faction_scn","stationType":"trade_hub","services":["trade","shipyard","refuel","repair","missions"],"base":"helios-trade-hub","overlay":"var-station-trade-hub-scn-overlay-v01","appearance":"selector and composer only"},
+    {"id":"station_coalition","sector":"sector_helios_prime","name":"Coalition HQ","faction":"faction_scn","stationType":"military","services":["missions","repair","refuel"],"base":"military","overlay":"var-station-kit-concord-v01","appearance":"selector and composer only"},
+    {"id":"station_ceres","sector":"sector_ceres_belt","name":"Ceres Refinery","faction":"faction_dmc","stationType":"refinery","services":["trade","refuel","repair","ore_buy","refine","missions"],"base":"ceres-refinery","overlay":"var-station-kit-drift-v01","appearance":"exact pair at the actual berth after cancelled load recovery; the near wall obscures much of the pilot"},
+    {"id":"station_beltout","sector":"sector_ceres_belt","name":"Belt Outpost","faction":"faction_dmc","stationType":"mining","services":["trade","missions","ore_buy"],"base":"mining","overlay":"var-station-kit-drift-v01","appearance":"selector and composer only"},
+    {"id":"station_tethys","sector":"sector_tethys_junction","name":"Tethys Trade Hub","faction":"faction_mts","stationType":"trade_hub","services":["trade","shipyard","refuel","repair","missions"],"base":"helios-trade-hub","overlay":"var-station-trade-hub-mts-overlay-v01","appearance":"visually exact prior package pair"},
+    {"id":"station_customs","sector":"sector_tethys_junction","name":"Customs Gate","faction":"faction_scn","stationType":"military","services":["toll","scan","refuel"],"base":"military","overlay":"var-station-kit-concord-v01","appearance":"current-package native Overhead"},
+    {"id":"station_forge","sector":"sector_vesta_forge","name":"Forge Foundry","faction":"faction_dmc","stationType":"fab","services":["trade","shipyard","repair","refine","module_craft"],"base":"fab","overlay":"var-station-kit-drift-v01","appearance":"current-package native Overhead"},
+    {"id":"station_vesta_outlying_yard","sector":"sector_vesta_forge","name":"Forge Outlying Yard","faction":"faction_dmc","stationType":"fab","services":["repair","refine"],"base":"fab","overlay":"var-station-kit-drift-v01","appearance":"current-package native Overhead"},
+    {"id":"station_depot3","sector":"sector_vesta_forge","name":"Refuel Depot","faction":"faction_choir","stationType":"mining","services":["refuel","missions"],"base":"mining","overlay":"var-station-kit-choir-v01","appearance":"current-package native Overhead"},
+    {"id":"station_drift","sector":"sector_pallas_drift","name":"Drift Market","faction":"faction_mts","stationType":"trade_hub","services":["trade","refuel","repair","missions"],"base":"helios-trade-hub","overlay":"var-station-trade-hub-mts-overlay-v01","appearance":"selector and composer only"},
+    {"id":"station_smuggler","sector":"sector_pallas_drift","name":"Smuggler Den","faction":"faction_quiet","stationType":"blackmarket","services":["black_market","missions","refuel"],"base":"blackmarket","overlay":"var-station-kit-quiet-v01","appearance":"selector and composer only"},
+    {"id":"station_reach","sector":"sector_io_reach","name":"Reach Station","faction":"faction_free","stationType":"trade_hub","services":["trade","repair","refuel","missions"],"base":"helios-trade-hub","overlay":"var-station-trade-hub-free-overlay-v01","appearance":"current-package native Overhead"},
+    {"id":"station_io_merc","sector":"sector_io_reach","name":"Mercenary Outpost","faction":"faction_quiet","stationType":"blackmarket","services":["black_market","missions","repair","refuel"],"base":"blackmarket","overlay":"var-station-kit-quiet-v01","appearance":"selector and composer only"},
+    {"id":"station_expanse","sector":"sector_charon_expanse","name":"Expanse Refinery","faction":"faction_dmc","stationType":"refinery","services":["ore_buy","refuel","repair","refine","missions","scan_tech"],"base":"ceres-refinery","overlay":"var-station-kit-drift-v01","appearance":"selector and composer only"},
+    {"id":"station_sker","sector":"sector_sker_haven","name":"Sker Bazaar","faction":"faction_reach","stationType":"blackmarket","services":["black_market","repair","refuel","missions"],"base":"blackmarket","overlay":"var-station-kit-reach-v01","appearance":"selector and composer only"},
+    {"id":"station_veil","sector":"sector_veil_nebula","name":"Research Station Veil","faction":"faction_free","stationType":"research","services":["scan_tech","missions","repair","refuel"],"base":"research","overlay":"var-station-kit-frontier-v01","appearance":"current-package native Overhead"},
+    {"id":"station_ashcache","sector":"sector_ashfall_reach","name":"Ruined Cache Station","faction":"faction_vael","stationType":"blackmarket","services":["black_market","repair","refuel","missions"],"base":"blackmarket","overlay":"var-station-kit-vael-v01","appearance":"selector and composer only"},
+    {"id":"station_nyx_march","sector":"sector_nyx_march","name":"Nyx Fence","faction":"faction_quiet","stationType":"blackmarket","services":["black_market","trade","refuel","repair","missions"],"base":"nyx-false-gate","overlay":null,"appearance":"dedicated base"},
+    {"id":"station_hyperion_cut","sector":"sector_hyperion_cut","name":"Cut Refinery","faction":"faction_dmc","stationType":"refinery","services":["ore_buy","refine","trade","refuel","repair"],"base":"ceres-refinery","overlay":"var-station-kit-drift-v01","appearance":"selector and composer only"},
+    {"id":"station_hyperion_claim","sector":"sector_hyperion_cut","name":"Cut Claim Outpost","faction":"faction_dmc","stationType":"mining","services":["trade","ore_buy","missions"],"base":"mining","overlay":"var-station-kit-drift-v01","appearance":"current-package native Overhead"},
+    {"id":"station_kepler_scar","sector":"sector_kepler_scar","name":"Scar Bazaar","faction":"faction_reach","stationType":"blackmarket","services":["black_market","repair","refuel","missions"],"base":"blackmarket","overlay":"var-station-kit-reach-v01","appearance":"composition only"},
+    {"id":"station_orcus_shadow","sector":"sector_orcus_shadow","name":"Shadow Cache","faction":"faction_archive","stationType":"research","services":["scan_tech","repair","refuel","missions"],"base":"research","overlay":"var-station-kit-archive-v01","appearance":"current-package native Overhead"},
+    {"id":"station_rhea_cinder","sector":"sector_rhea_cinder","name":"Cinder Claim","faction":"faction_dmc","stationType":"mining","services":["trade","ore_buy","refuel","repair","missions"],"base":"mining","overlay":"var-station-kit-drift-v01","appearance":"selector and composer only"},
+    {"id":"station_haumea_rift","sector":"sector_haumea_rift","name":"Rift Observatory","faction":"faction_free","stationType":"research","services":["scan_tech","missions","repair","refuel"],"base":"research","overlay":"var-station-kit-frontier-v01","appearance":"current-package native Overhead"},
+    {"id":"station_eris_margin","sector":"sector_eris_margin","name":"Margin Fence","faction":"faction_quiet","stationType":"blackmarket","services":["black_market","repair","refuel","missions"],"base":"blackmarket","overlay":"var-station-kit-quiet-v01","appearance":"selector and composer only"},
+    {"id":"station_phoebe_echo","sector":"sector_phoebe_echo","name":"Echo Shrine","faction":"faction_vael","stationType":"research","services":["scan_tech","missions","repair","refuel"],"base":"research","overlay":"var-station-kit-vael-v01","appearance":"selector and composer only"},
+    {"id":"station_nereid","sector":"sector_nereid_shoal","name":"Nereid Waystation","faction":"faction_free","stationType":"trade_hub","services":["trade","repair","refuel","missions"],"base":"helios-trade-hub","overlay":"var-station-trade-hub-free-overlay-v01","appearance":"selector and composer only"},
+    {"id":"station_nereid_claim","sector":"sector_nereid_shoal","name":"Shoal Claim","faction":"faction_dmc","stationType":"mining","services":["trade","ore_buy","refuel"],"base":"claim-outpost-base","overlay":null,"appearance":"dedicated base"},
+    {"id":"station_proteus","sector":"sector_proteus_well","name":"Proteus Den","faction":"faction_quiet","stationType":"blackmarket","services":["black_market","repair","refuel","missions"],"base":"blackmarket","overlay":"var-station-kit-quiet-v01","appearance":"selector and composer only"},
+    {"id":"station_triton","sector":"sector_triton_wake","name":"Triton Wake Lab","faction":"faction_free","stationType":"research","services":["scan_tech","missions","repair","refuel"],"base":"research","overlay":"var-station-kit-frontier-v01","appearance":"current-package native Overhead"},
+    {"id":"station_eunomia","sector":"sector_eunomia_gulf","name":"Eunomia Fence","faction":"faction_understory","stationType":"blackmarket","services":["black_market","repair"],"base":"blackmarket","overlay":"var-station-kit-understory-v01","appearance":"visually exact prior package pair"},
+    {"id":"station_sedna","sector":"sector_sedna_dark","name":"Sedna Survey Post","faction":"faction_helix","stationType":"research","services":["scan_tech","repair"],"base":"research","overlay":"var-station-kit-helix-v01","appearance":"selector and composer only"},
+    {"id":"station_dione","sector":"sector_dione_lane","name":"Dione Exchange","faction":"faction_mts","stationType":"trade_hub","services":["trade","refuel","missions"],"base":"helios-trade-hub","overlay":"var-station-trade-hub-mts-overlay-v01","appearance":"selector and composer only"},
+    {"id":"station_dione_customs","sector":"sector_dione_lane","name":"Dione Customs","faction":"faction_scn","stationType":"military","services":["toll","scan","refuel"],"base":"military","overlay":"var-station-kit-concord-v01","appearance":"selector and composer only"},
+    {"id":"station_bolus_rib","sector":"sector_the_bolus","name":"The Swallowed Rib","faction":"faction_free","stationType":"research","services":["repair","refuel"],"base":"research","overlay":"var-station-kit-frontier-v01","appearance":"selector and composer only"},
+    {"id":"station_borrowed_sun","sector":"sector_tethys_junction","name":"The Borrowed Sun","faction":"faction_mts","stationType":"trade_hub","services":["trade","refuel","repair"],"base":"helios-trade-hub","overlay":"var-station-trade-hub-mts-overlay-v01","openBerth":"alternating market berth","appearance":"selector and composer only"},
+    {"id":"station_borrowed_sun","sector":"sector_ceres_belt","name":"The Borrowed Sun","faction":"faction_mts","stationType":"trade_hub","services":["trade","refuel","repair"],"base":"helios-trade-hub","overlay":"var-station-trade-hub-mts-overlay-v01","openBerth":"alternating market berth","appearance":"selector and composer only"}
+  ],
+  "appearanceEvidence": {
+    "station_customs": {
+      "basis": "current-package native Overhead",
+      "frame": ".devshots/graphics-review-dec04/tethys-customs-berth/candidate-customs-berth.png",
+      "receipt": ".devshots/graphics-review-dec04/tethys-customs-berth/candidate-report.json"
+    },
+    "station_forge": {
+      "basis": "current-package native Overhead",
+      "frame": ".devshots/graphics-review-dec05/vesta-foundry-berth/vesta-foundry-berth.png",
+      "receipt": ".devshots/graphics-review-dec05/vesta-foundry-berth/report.json"
+    },
+    "station_vesta_outlying_yard": {
+      "basis": "current-package native Overhead",
+      "frame": ".devshots/graphics-review-dec04/vesta-yard-comparison/outlying-berth.png",
+      "receipt": ".devshots/graphics-review-dec04/vesta-yard-comparison/berth-report.json"
+    },
+    "station_depot3": {
+      "basis": "current-package native Overhead",
+      "frame": ".devshots/graphics-review-dec04/vesta-refuel-berth/vesta-refuel-berth.png",
+      "receipt": ".devshots/graphics-review-dec04/vesta-refuel-berth/report.json"
+    },
+    "station_hyperion_claim": {
+      "basis": "current-package native Overhead",
+      "frame": ".devshots/graphics-review-dec05/hyperion-claim-berth/hyperion-claim-berth.png",
+      "receipt": ".devshots/graphics-review-dec05/hyperion-claim-berth/report.json"
+    },
+    "station_veil": {
+      "basis": "current-package native Overhead",
+      "frame": ".devshots/graphics-review-dec04/veil-research-berth/candidate-veil-research-berth.png",
+      "receipt": ".devshots/graphics-review-dec04/veil-research-berth/candidate-report.json"
+    },
+    "station_haumea_rift": {
+      "basis": "current-package native Overhead",
+      "stockFrame": ".devshots/graphics-review-dec05/haumea-observatory-berth/haumea-observatory-berth.png",
+      "stockReceipt": ".devshots/graphics-review-dec05/haumea-observatory-berth/report.json",
+      "frame": ".devshots/graphics-review-dec05/haumea-observatory-berth/candidate-haumea-observatory-berth.png",
+      "receipt": ".devshots/graphics-review-dec05/haumea-observatory-berth/candidate-report.json",
+      "scope": "The native 50 degree Overhead route reached the actual Dock prompt at full hull in both runs. The stops differ by 6.20 WU. Lowering the Frontier belt reveals both foreground dishes and the berth interior. Five near-pilot rays hit the pilot first in both captures. Package hashes, 47 visible station mesh leaves, horizontal fit and the 217.5 degree docking passage match."
+    },
+    "station_orcus_shadow": {
+      "basis": "current-package native Overhead",
+      "stockFrame": ".devshots/graphics-review-dec05/orcus-shadow-berth/paint-orcus-shadow-canvas.png",
+      "stockReceipt": ".devshots/graphics-review-dec05/orcus-shadow-berth/paint-report.json",
+      "frame": ".devshots/graphics-review-dec05/orcus-shadow-berth/candidate-orcus-shadow-canvas.png",
+      "receipt": ".devshots/graphics-review-dec05/orcus-shadow-berth/candidate-report.json",
+      "scope": "Same seeded Continue path and 50 degree FOV at 284.23 WU zoom. Physical berth samples differ by 14.04 WU. Moving the Archive ring to 64 percent height with the existing 16 percent downward body offset exposes both near dishes and the berth deck. The exact package pair paints 43 mesh leaves in both runs. All five candidate rays hit the Kestrel first. The neutral pilot remains subject to the Archive standing floor and active radiation. Initial Fly to berth pictures still precede exact Archive publication."
+    },
+    "station_triton": {
+      "basis": "current-package native Overhead",
+      "stockFrame": ".devshots/graphics-review-dec05/triton-wake-berth/triton-wake-berth.png",
+      "stockReceipt": ".devshots/graphics-review-dec05/triton-wake-berth/report.json",
+      "frame": ".devshots/graphics-review-dec05/triton-wake-berth/candidate-triton-wake-berth.png",
+      "receipt": ".devshots/graphics-review-dec05/triton-wake-berth/candidate-report.json",
+      "scope": "The same seeded Continue route reached the real Dock prompt at full hull in both runs. The berth samples differ by 6.26 WU at the same 50 degree FOV and 284.23 WU zoom. Lowering the cyan-edged Frontier belt reveals both front dishes and the berth deck. The Kestrel remains visible, with an edge overlap in one of five candidate rays. Both GLBs and their descriptors matched in both runs. Visible station meshes held at 47 and the 217.5 degree passage and horizontal fit matched."
+    },
+    "station_reach": {
+      "basis": "current-package native Overhead",
+      "frame": ".devshots/graphics-review-dec05/reach-free-trade-berth/reach-free-trade-berth.png",
+      "receipt": ".devshots/graphics-review-dec05/reach-free-trade-berth/report.json",
+      "scope": "Both exact packages mounted at the 50 degree Dock prompt with 46 visible station meshes. The ochre panels, cyan center ring, berth cue and pilot remain visible during a patrol intercept."
+    },
+    "station_tethys": {
+      "basis": "visually exact prior package pair",
+      "frame": ".devshots/graphics-review-dec03/tethys-approach/candidate-berth-range.png",
+      "receipt": ".devshots/graphics-review-dec03/tethys-approach/candidate-report.json",
+      "scope": "Matched ordinary helm approach with adjusted racing-camera height/look-ahead. The installed Meridian board art uses exact shared image relocation since this receipt."
+    },
+    "station_eunomia": {
+      "basis": "visually exact prior package pair",
+      "frame": ".devshots/graphics-review-dec03/understory-station-finish/flyby-candidate-near.png",
+      "receipt": ".devshots/graphics-review-dec03/understory-station-finish/eunomia-flyby-comparison.json",
+      "scope": "Continue and Overhead flyby show the root mat, lamps and moss patches. A high crown is cropped. Exact shared image relocation followed on both packages."
+    },
+    "station_ceres": {
+      "basis": "current-package native Overhead",
+      "frame": ".devshots/graphics-review-dec05/ceres-refinery-readmission/diagnostic-ceres-refinery-berth.png",
+      "receipt": ".devshots/graphics-review-dec05/ceres-refinery-readmission/diagnostic-report.json",
+      "scope": "Stock exterior Continue and W/X/E reached the actual Dock cue with both exact packages and 42 submitted station leaves. The near Drift wall obscures much of the pilot at this camera angle."
+    },
+    "station_kepler_scar": {
+      "basis": "composition only",
+      "frame": ".devshots/graphics-review-dec03/scar-bazaar-bow/corrected-composition.png",
+      "receipt": ".devshots/graphics-review-dec03/scar-bazaar-bow/corrected-report.json",
+      "scope": "Prior base render bytes authenticated and linked to current exact delivery. The wreck-focused receipt did not authenticate the Reach overlay."
+    }
+  },
+  "highestValueOpenLocations": [
+    {
+      "ids": [
+        "station_bolus_rib"
+      ],
+      "reason": "The smaller Swallowed Rib retains standard Frontier height and has a different berth framing from Veil, Haumea and Triton."
+    },
+    {
+      "ids": [
+        "station_phoebe_echo",
+        "station_sedna"
+      ],
+      "reason": "Vael and Helix are distinct fits on the research host and have isolated appearance only. Echo Shrine and the Ruined Cache let Vael be checked on both research and blackmarket bases."
+    },
+    {
+      "ids": [
+        "station_helios",
+        "station_nereid",
+        "station_borrowed_sun"
+      ],
+      "reason": "The Concord trade overlay and the Free overlay at Nereid need their own player frames. The Borrowed Sun uses the Meridian art at its distinct large market scale and two open berths, still missing a current market-specific frame."
+    },
+    {
+      "ids": [
+        "station_smuggler",
+        "station_io_merc",
+        "station_eris_margin",
+        "station_proteus",
+        "station_sker",
+        "station_kepler_scar",
+        "station_ashcache"
+      ],
+      "reason": "Current Quiet, Reach and Vael blackmarket fits remain unbound to a native stop. Eunomia covers only Understory. Kepler Scar has an exterior composition frame beside the wreck. This is a useful distinct accompaniment or alternative to the closest Quiet stop."
+    },
+    {
+      "ids": [
+        "station_expanse",
+        "station_hyperion_cut",
+        "station_beltout",
+        "station_rhea_cinder",
+        "station_coalition",
+        "station_dione_customs",
+        "station_drift",
+        "station_dione"
+      ],
+      "reason": "These active placements reuse art witnessed on a different base or at another location. Their approach and sight lines carry separate context. The Ceres Drift refinery pairing has a current native witness and its berth sight line follow-up is recorded above."
+    }
+  ],
+  "frontierFitComparison": [
+    {"id":"station_veil","radius":34,"dockRadius":72,"mouthDeg":217.5,"stationScale":1.415156,"verticalEnvelopeRatio":0.4725,"verticalCenterOffsetFromBase":-0.16},
+    {"id":"station_haumea_rift","radius":34,"dockRadius":72,"mouthDeg":217.5,"stationScale":1.415156,"verticalEnvelopeRatio":0.4725,"verticalCenterOffsetFromBase":-0.16},
+    {"id":"station_triton","radius":34,"dockRadius":72,"mouthDeg":217.5,"stationScale":1.415156,"verticalEnvelopeRatio":0.4725,"verticalCenterOffsetFromBase":-0.16},
+    {"id":"station_bolus_rib","radius":26,"dockRadius":60,"mouthDeg":217.5,"stationScale":1.179297,"verticalEnvelopeRatio":1.05,"verticalCenterOffsetFromBase":0}
+  ]
+}

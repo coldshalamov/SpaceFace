@@ -398,10 +398,11 @@ def role_maps(role, rgb, size):
         metal = np.clip(0.62 + edge * 0.10 + chip * 0.12, 0.0, 1.0)
     elif role == "cradle":
         grind = (np.mod(y, np.uint32(3)) == 0).astype(np.float32)
+        wear = np.clip(1.0 / 3.0 + (gf2 - 0.5) * 0.5, 0.0, 1.0)
         polish = np.clip(0.55 + gf * 0.45, 0, 1)
-        r = np.clip(br * (0.82 + polish * 0.28) - dirt * 0.10 + grind * 0.03, 0, 1)
-        g = np.clip(bg * (0.82 + polish * 0.24) - dirt * 0.09 + grind * 0.025, 0, 1)
-        b = np.clip(bb * (0.80 + polish * 0.20) - dirt * 0.08 + grind * 0.02, 0, 1)
+        r = np.clip(br * (0.82 + polish * 0.28) - dirt * 0.10 + wear * 0.03, 0, 1)
+        g = np.clip(bg * (0.82 + polish * 0.24) - dirt * 0.09 + wear * 0.025, 0, 1)
+        b = np.clip(bb * (0.80 + polish * 0.20) - dirt * 0.08 + wear * 0.02, 0, 1)
         rough = np.clip(0.34 + dirt * 0.14 - polish * 0.08, 0.04, 0.95)
         metal = np.clip(0.82 - dirt * 0.10 + grind * 0.04, 0.0, 1.0)
     elif role == "crate":

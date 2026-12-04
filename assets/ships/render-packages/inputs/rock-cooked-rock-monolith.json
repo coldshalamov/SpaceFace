@@ -1,0 +1,320 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "08153a496fa8dcf107c0897df0a552f043e5b6dc3d79d3eac527308f9c55159b",
+      "fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_rock_cooked_rock_monolith",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.rock-cooked-rock-monolith",
+    "dynamicNameIncludes": [
+      "HOOK_DRIVE",
+      "HOOK_NAV",
+      "HOOK_SECONDARY",
+      "HOOK_SENSOR",
+      "HOOK_ARMOR"
+    ],
+    "key": "rock-cooked-rock-monolith",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/rock-cooked-rock-monolith/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/rock-cooked-rock-monolith",
+    "releaseAssetId": "place_rock_cooked_rock_monolith",
+    "releaseBytes": 673916,
+    "releaseSha256": "59239788e8e3390ac4fc397deb47695b15c3251cc1629a637e465282ee428b63",
+    "rootNode": "SF_PLACE_ROCK_COOKED_ROCK_MONOLITH_ROOT",
+    "runtimeAssetId": "SF_PLACE_ROCK_COOKED_ROCK_MONOLITH",
+    "sharedKtx2Hashes": [
+      "08153a496fa8dcf107c0897df0a552f043e5b6dc3d79d3eac527308f9c55159b",
+      "fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35"
+    ],
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_rock_cooked_rock_monolith.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 21,
+    "id": "place_rock_cooked_rock_monolith",
+    "kind": "part:places",
+    "ktx2Textures": 2,
+    "meshoptBufferViews": 39,
+    "release": "assets/ships/release/parts/places/place_rock_cooked_rock_monolith.glb",
+    "releaseBytes": 673916,
+    "releaseSha256": "59239788e8e3390ac4fc397deb47695b15c3251cc1629a637e465282ee428b63",
+    "source": "assets/ships/parts/places/place_rock_cooked_rock_monolith.glb",
+    "sourceBytes": 1594040,
+    "sourceSha256": "8e7185541179a3eaedc683e8a4f40ebc50bd970083dbbef2eadea01a2ab5a37a",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 2
+  },
+  "runtime": {
+    "assetId": "SF_PLACE_ROCK_COOKED_ROCK_MONOLITH",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_rock_cooked_rock_monolith.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.rock-cooked-rock-monolith.anchor.socket-camera-focus",
+        "kind": "socket",
+        "node": "SOCKET_Camera_Focus",
+        "parentNodeId": "sf.render.rock-cooked-rock-monolith.root"
+      },
+      {
+        "id": "sf.render.rock-cooked-rock-monolith.anchor.socket-cargo-ventral",
+        "kind": "socket",
+        "node": "SOCKET_Cargo_Ventral",
+        "parentNodeId": "sf.render.rock-cooked-rock-monolith.root"
+      },
+      {
+        "id": "sf.render.rock-cooked-rock-monolith.anchor.socket-engine-main",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Main",
+        "parentNodeId": "sf.render.rock-cooked-rock-monolith.root"
+      },
+      {
+        "id": "sf.render.rock-cooked-rock-monolith.anchor.socket-mining-front",
+        "kind": "socket",
+        "node": "SOCKET_Mining_Front",
+        "parentNodeId": "sf.render.rock-cooked-rock-monolith.root"
+      },
+      {
+        "id": "sf.render.rock-cooked-rock-monolith.anchor.socket-rcs-port",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Port",
+        "parentNodeId": "sf.render.rock-cooked-rock-monolith.root"
+      },
+      {
+        "id": "sf.render.rock-cooked-rock-monolith.anchor.socket-rcs-starboard",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Starboard",
+        "parentNodeId": "sf.render.rock-cooked-rock-monolith.root"
+      },
+      {
+        "id": "sf.render.rock-cooked-rock-monolith.anchor.socket-tether-massline",
+        "kind": "socket",
+        "node": "SOCKET_Tether_Massline",
+        "parentNodeId": "sf.render.rock-cooked-rock-monolith.root"
+      },
+      {
+        "id": "sf.render.rock-cooked-rock-monolith.anchor.socket-trail-main",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Main",
+        "parentNodeId": "sf.render.rock-cooked-rock-monolith.root"
+      },
+      {
+        "id": "sf.render.rock-cooked-rock-monolith.anchor.socket-trail-port",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Port",
+        "parentNodeId": "sf.render.rock-cooked-rock-monolith.root"
+      },
+      {
+        "id": "sf.render.rock-cooked-rock-monolith.anchor.socket-trail-starboard",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Starboard",
+        "parentNodeId": "sf.render.rock-cooked-rock-monolith.root"
+      },
+      {
+        "id": "sf.render.rock-cooked-rock-monolith.anchor.socket-utility-dorsal",
+        "kind": "socket",
+        "node": "SOCKET_Utility_Dorsal",
+        "parentNodeId": "sf.render.rock-cooked-rock-monolith.root"
+      },
+      {
+        "id": "sf.render.rock-cooked-rock-monolith.anchor.socket-weapon-front",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Front",
+        "parentNodeId": "sf.render.rock-cooked-rock-monolith.root"
+      }
+    ],
+    "assetId": "sf.render.rock-cooked-rock-monolith",
+    "collisions": [
+      {
+        "id": "sf.render.rock-cooked-rock-monolith.collision",
+        "nodeId": "sf.render.rock-cooked-rock-monolith.mesh.collision-hull",
+        "reference": "COLLISION_HULL"
+      }
+    ],
+    "dynamicGroups": [
+      {
+        "id": "sf.render.rock-cooked-rock-monolith.mesh.lod0-hook-nav-starboard.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.rock-cooked-rock-monolith.mesh.lod0-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.rock-cooked-rock-monolith.mesh.lod1-hook-nav-starboard.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.rock-cooked-rock-monolith.mesh.lod1-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.rock-cooked-rock-monolith.mesh.lod2-hook-nav-starboard.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.rock-cooked-rock-monolith.mesh.lod2-hook-nav-starboard"
+      }
+    ],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-cooked-rock-monolith.mesh.collision-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_HULL",
+        "node": "COLLISION_HULL",
+        "parentId": "sf.render.rock-cooked-rock-monolith.root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-cooked-rock-monolith.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-cooked-rock-monolith.mesh.lod0-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_NAV_STARBOARD",
+        "node": "LOD0_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.rock-cooked-rock-monolith.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.rock-cooked-rock-monolith.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-cooked-rock-monolith.mesh.lod0-stone",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Stone",
+        "node": "LOD0_Stone",
+        "parentId": "sf.render.rock-cooked-rock-monolith.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-cooked-rock-monolith.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-cooked-rock-monolith.mesh.lod0-stone-deep",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Stone_deep",
+        "node": "LOD0_Stone_deep",
+        "parentId": "sf.render.rock-cooked-rock-monolith.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-cooked-rock-monolith.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-cooked-rock-monolith.mesh.lod1-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_NAV_STARBOARD",
+        "node": "LOD1_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.rock-cooked-rock-monolith.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.rock-cooked-rock-monolith.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-cooked-rock-monolith.mesh.lod1-stone",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Stone",
+        "node": "LOD1_Stone",
+        "parentId": "sf.render.rock-cooked-rock-monolith.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-cooked-rock-monolith.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-cooked-rock-monolith.mesh.lod1-stone-deep",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Stone_deep",
+        "node": "LOD1_Stone_deep",
+        "parentId": "sf.render.rock-cooked-rock-monolith.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-cooked-rock-monolith.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-cooked-rock-monolith.mesh.lod2-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_NAV_STARBOARD",
+        "node": "LOD2_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.rock-cooked-rock-monolith.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.rock-cooked-rock-monolith.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-cooked-rock-monolith.mesh.lod2-stone",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Stone",
+        "node": "LOD2_Stone",
+        "parentId": "sf.render.rock-cooked-rock-monolith.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-cooked-rock-monolith.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-cooked-rock-monolith.mesh.lod2-stone-deep",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Stone_deep",
+        "node": "LOD2_Stone_deep",
+        "parentId": "sf.render.rock-cooked-rock-monolith.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-cooked-rock-monolith.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-cooked-rock-monolith.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "SF_PLACE_ROCK_COOKED_ROCK_MONOLITH_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-cooked-rock-monolith.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 673916,
+    "sha256": "59239788e8e3390ac4fc397deb47695b15c3251cc1629a637e465282ee428b63",
+    "uri": "assets/ships/release/parts/places/place_rock_cooked_rock_monolith.glb"
+  }
+}

@@ -1,0 +1,237 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "hull_corvette",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.hull-corvette",
+    "dynamicNameIncludes": [],
+    "key": "hull-corvette",
+    "kind": "part",
+    "metadataUrl": "assets/ships/release/render-packages/hull-corvette/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/hull-corvette",
+    "releaseAssetId": "hull_corvette",
+    "releaseBytes": 3404424,
+    "releaseSha256": "86dd06cc15b252b03e40479e66a5ea7ca2e2e40a228e40dc3de9ad0176ee8499",
+    "rootNode": "HULL_CORVETTE_ROOT",
+    "runtimeAssetId": "SF_HULL_CORVETTE",
+    "sharedKtx2Hashes": [
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/hulls/hull_corvette.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 18,
+    "id": "hull_corvette",
+    "kind": "part:hulls",
+    "ktx2Textures": 5,
+    "meshoptBufferViews": 34,
+    "release": "assets/ships/release/parts/hulls/hull_corvette.glb",
+    "releaseBytes": 3404424,
+    "releaseSha256": "86dd06cc15b252b03e40479e66a5ea7ca2e2e40a228e40dc3de9ad0176ee8499",
+    "source": "assets/ships/parts/hulls/hull_corvette.glb",
+    "sourceBytes": 3289720,
+    "sourceSha256": "571cff712ed8d8314aa7dfd3669dcd3fb22a1df86b2b5155cab727798e9e2262",
+    "textures": 5
+  },
+  "runtime": {
+    "assetId": "SF_HULL_CORVETTE",
+    "motionBank": null,
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/hulls/hull_corvette.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.hull-corvette.anchor.socket-trail-main",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Main",
+        "parentNodeId": "sf.render.hull-corvette.root"
+      },
+      {
+        "id": "sf.render.hull-corvette.anchor.socket-weapon-front",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Front",
+        "parentNodeId": "sf.render.hull-corvette.root"
+      }
+    ],
+    "assetId": "sf.render.hull-corvette",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "part",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-corvette.mesh.lod0-det-bridge-super",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_bridge_super",
+        "node": "LOD0_DET_bridge_super",
+        "parentId": "sf.render.hull-corvette.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-corvette.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-corvette.mesh.lod0-det-corporate-stencil",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_corporate_stencil",
+        "node": "LOD0_DET_corporate_stencil",
+        "parentId": "sf.render.hull-corvette.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-corvette.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-corvette.mesh.lod0-det-dock-wear",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_dock_wear",
+        "node": "LOD0_DET_dock_wear",
+        "parentId": "sf.render.hull-corvette.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-corvette.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-corvette.mesh.lod0-det-engine-vent",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_engine_vent",
+        "node": "LOD0_DET_engine_vent",
+        "parentId": "sf.render.hull-corvette.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-corvette.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-corvette.mesh.lod0-det-escort-nav-stripe",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_escort_nav_stripe",
+        "node": "LOD0_DET_escort_nav_stripe",
+        "parentId": "sf.render.hull-corvette.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-corvette.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-corvette.mesh.lod0-det-field-patch",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_field_patch",
+        "node": "LOD0_DET_field_patch",
+        "parentId": "sf.render.hull-corvette.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-corvette.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-corvette.mesh.lod0-det-sensor-array",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_sensor_array",
+        "node": "LOD0_DET_sensor_array",
+        "parentId": "sf.render.hull-corvette.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-corvette.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-corvette.mesh.lod0-det-turret-collar",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_turret_collar",
+        "node": "LOD0_DET_turret_collar",
+        "parentId": "sf.render.hull-corvette.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-corvette.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-corvette.mesh.lod0-hull-corvette-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HULL_CORVETTE_MAIN",
+        "node": "LOD0_HULL_CORVETTE_MAIN",
+        "parentId": "sf.render.hull-corvette.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-corvette.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-corvette.mesh.lod1-hull-corvette-silhouette",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HULL_CORVETTE_SILHOUETTE",
+        "node": "LOD1_HULL_CORVETTE_SILHOUETTE",
+        "parentId": "sf.render.hull-corvette.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-corvette.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-corvette.mesh.lod2-hull-corvette-silhouette",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HULL_CORVETTE_SILHOUETTE",
+        "node": "LOD2_HULL_CORVETTE_SILHOUETTE",
+        "parentId": "sf.render.hull-corvette.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-corvette.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-corvette.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "HULL_CORVETTE_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-corvette.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 3404424,
+    "sha256": "86dd06cc15b252b03e40479e66a5ea7ca2e2e40a228e40dc3de9ad0176ee8499",
+    "uri": "assets/ships/release/parts/hulls/hull_corvette.glb"
+  }
+}

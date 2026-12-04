@@ -1,6 +1,6 @@
 {
   "packageKey": "cargo-pod-standard",
-  "packageSha256": "7018991769708f8d9d254d85ff7dd915091cb7756e57cfb4cf59aed7e2b88e98",
+  "packageSha256": "9ca8000a53d742a026bf0c8691f3bd437903b950d88bede170d44692f9c54164",
   "status": "needs follow-up",
   "reviewed": "Current packaged asset in isolated inspect view. Detailed ribbed container with authored material maps; use as the benchmark for its damaged variant. The Foundry set selects the authored LOD1 when available. A development runtime inspection found mapped, UV-bearing cargo and merged static props on this integrated-GPU path; the normal Round 1 capture shows their gameplay-scale surroundings. The runtime material inspection does not identify each merged source individually.",
   "changes": "None yet.",
@@ -12,5 +12,13 @@
     ".devshots/foundry-macro-integrated-route/frames/01-17-results.png"
   ],
   "remaining": "Check the individual asset at other player-route angles and distances; determine whether apparent smoothness warrants a targeted change and measure practical rendering cost.",
-  "performance": "No shipping changes yet. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes yet.",
+  "textureDelivery": {
+    "previousPackageSha256": "7018991769708f8d9d254d85ff7dd915091cb7756e57cfb4cf59aed7e2b88e98",
+    "renderBytesBefore": 462808,
+    "renderBytesAfter": 429076,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

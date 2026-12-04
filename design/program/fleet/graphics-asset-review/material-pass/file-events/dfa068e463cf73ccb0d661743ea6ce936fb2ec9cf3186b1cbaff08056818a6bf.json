@@ -1,0 +1,11 @@
+{
+  "path": "assets/portraits/portrait_sommelier.jpg",
+  "sha256": "1093d17b8d7549480585790b8e35a1ff37d52d982a5ae93ded3a9fba37334dce",
+  "status": "reviewed",
+  "reviewed": "Opened the accepted portrait crop for sommelier at the People screen sizes. The current registry binds it to the named character.",
+  "changes": "Promoted the selected crop from the original ImageGen PNG into a progressive JPEG.",
+  "evidence": [
+    "assets/portraits/manifest.json",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/cast-portrait-review.json"
+  ]
+}

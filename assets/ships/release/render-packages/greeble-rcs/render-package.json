@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "2ebd8ebf7ca68c6bacb867eaada127c8806e633a9f9794e27270edc98c5a3f8d",
+  "contentHash": "732496e7ed8b4b84790fec8879148c3172f6917dfb4ab8957310f9dc5031fc88",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -362,19 +362,31 @@
       "uri": "greeble_rcs.glb"
     },
     "sourceManifest": {
-      "bytes": 4674,
-      "sha256": "163b8bcbef0cc7c0074d45b1f9c1d093253685423adb7fe17b4f61969cb04037",
+      "bytes": 5118,
+      "sha256": "1e7c3b810861f29385a27925200c2ce370bfce0c09fbaf7b0f5b3f0cfd031a31",
       "uri": "assets/ships/render-packages/inputs/greeble-rcs.json"
     }
   },
   "render": {
-    "bytes": 92448,
+    "bytes": 22200,
     "resources": [
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
       {
         "bytes": 209600,
         "mimeType": "image/ktx2",
         "sha256": "830f03af281802085a1ccabfb9abdb7cb736c593a0bafb0ac595d153613867dd",
         "uri": "../_shared/images/830f03af281802085a1ccabfb9abdb7cb736c593a0bafb0ac595d153613867dd.ktx2"
+      },
+      {
+        "bytes": 58536,
+        "mimeType": "image/ktx2",
+        "sha256": "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+        "uri": "../_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2"
       },
       {
         "bytes": 178960,
@@ -387,9 +399,15 @@
         "mimeType": "image/ktx2",
         "sha256": "c83d93e155a49edddc5c3ffccba87aff7963f04502375c743fa8d5acd464ebba",
         "uri": "../_shared/images/c83d93e155a49edddc5c3ffccba87aff7963f04502375c743fa8d5acd464ebba.ktx2"
+      },
+      {
+        "bytes": 6409,
+        "mimeType": "image/ktx2",
+        "sha256": "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+        "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
       }
     ],
-    "sha256": "5882c925a79d187557d4d9efe1372fa936eac89aae44643b6efec8a738e19dc2",
+    "sha256": "3bfcc8629799df1aba83b0e128377ad56a244baad59cafa5c6cd0802fbd96165",
     "uri": "render.glb"
   },
   "runtime": {
@@ -553,7 +571,7 @@
     "slot": "greeble",
     "url": "assets/ships/release/parts/greebles/greeble_rcs.glb"
   },
-  "runtimeHash": "e72827345e8a095b8bfb5b4949130d3006814ecb49377cf8dc9eb0c1057e51d1",
+  "runtimeHash": "236092ad8ef5f35dff228110141fc885a853c001dc7f64b837adc23bb146a495",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

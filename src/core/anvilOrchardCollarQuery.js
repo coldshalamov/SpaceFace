@@ -1,7 +1,8 @@
 import { ORCHARD_GEOMETRY as G } from '../data/anvilOrchardBody.js';
-// Native observation support for the exact Orchard adapter. The default shared loader seals
-// these installed-library dispatch identities before returning its runtime. Custom importers
-// remain ordinary physics runtimes, but do not receive this adapter's trusted observation lane.
+// Native observation support for the exact Orchard adapter. The default shared loader installs
+// this mutator dispatch once, captures its exact identities in the trusted baseline, then restores
+// ordinary native dispatch until a live Orchard lease needs observation. Custom importers remain
+// ordinary physics runtimes, but do not receive this adapter's trusted observation lane.
 const SET_TYPES = Object.freeze({ bodies: 'RigidBodySet', colliders: 'ColliderSet', impulseJoints: 'ImpulseJointSet', multibodyJoints: 'MultibodyJointSet' });
 const CLASS_NAMES = Object.freeze(['World', 'RigidBody', 'Collider', 'RigidBodySet', 'ColliderSet',
   'ImpulseJointSet', 'MultibodyJointSet', 'ImpulseJoint', 'UnitImpulseJoint', 'RevoluteImpulseJoint',
@@ -51,11 +52,24 @@ const signatures = objects => Object.freeze([...new Set(objects)].map(object => 
   for (const key of Reflect.ownKeys(descriptors)) Object.freeze(descriptors[key]);
   return Object.freeze({ object, prototype: Object.getPrototypeOf(object), descriptors: Object.freeze(descriptors) });
 }));
-function unchanged(rows) {
+function mutationIndex(mutations) {
+  const index = new WeakMap();
+  for (const mutation of mutations || []) {
+    const names = index.get(mutation.prototype) || new Set();
+    names.add(mutation.name); index.set(mutation.prototype, names);
+  }
+  return index;
+}
+function unchanged(rows, skipped = null) {
   return rows.every(row => Object.getPrototypeOf(row.object) === row.prototype
     && Reflect.ownKeys(row.object).length === Reflect.ownKeys(row.descriptors).length
-    && Reflect.ownKeys(row.descriptors).every(key => sameDescriptor(own(row.object, key), row.descriptors[key])));
+    && Reflect.ownKeys(row.descriptors).every(key => skipped?.get(row.object)?.has(key)
+      || sameDescriptor(own(row.object, key), row.descriptors[key])));
 }
+// The mutator dispatch is either the captured wrapper or the captured native
+// descriptor. A third function at the same name is foreign dispatch and refuses.
+const mutationDispatchCurrent = (mutations, installed) => mutations.every(mutation =>
+  sameDescriptor(own(mutation.prototype, mutation.name), installed ? mutation.installed : mutation.descriptor));
 function chain(object) {
   const out = [];
   for (let p = object; p && p !== Object.prototype && p !== Function.prototype; p = Object.getPrototypeOf(p)) out.push(p);
@@ -106,13 +120,19 @@ export function captureOrchardRapierBaseline(R) {
     const matrixElements=method(matrixPrototype,'elements'),matrixFree=method(matrixPrototype,'free');
     const vectorIntoRaw=method(R.VectorOps,'intoRaw');
     const rows = signatures(objects);
+    const mutations = Object.freeze((mutatorInstallations.get(R) || []).map(row => Object.freeze({
+      prototype: row.prototype, name: row.name,
+      descriptor: Object.freeze({ ...row.descriptor }),
+      installed: Object.freeze({ ...row.installed }),
+    })));
+    const mutationSkip = mutationIndex(mutations);
     const rawMethods = Object.fromEntries(Object.entries(raw).map(([key, prototype]) => [key,
       Object.fromEntries(Reflect.ownKeys(prototype).filter(name => typeof own(prototype, name).value === 'function')
         .map(name => [name, own(prototype, name).value]))]));
     const vectorReads = Object.fromEntries(['x', 'y', 'z'].map(key => [key, own(vectorPrototype, key).get]));
     const rotationReads = Object.fromEntries(['x', 'y', 'z', 'w'].map(key => [key, own(rotationPrototype, key).get]));
     for (const methods of Object.values(rawMethods)) Object.freeze(methods);
-    return Object.freeze({ observationEnabled:!!mutatorInstallations.get(R)?.every(row=>sameDescriptor(own(row.prototype,row.name),row.installed)), runtime, rows, raw: Object.freeze(raw), rawMethods: Object.freeze(rawMethods), maps: Object.freeze(maps),
+    return Object.freeze({ observationEnabled:mutations.length > 0 && mutations.every(row=>sameDescriptor(own(row.prototype,row.name),row.installed)), runtime, rows, mutations, mutationSkip, raw: Object.freeze(raw), rawMethods: Object.freeze(rawMethods), maps: Object.freeze(maps),
       constants: Object.freeze({ ShapeType: Object.freeze({ ...R.ShapeType }), RigidBodyType: Object.freeze({ ...R.RigidBodyType }), ActiveCollisionTypes: Object.freeze({ ...R.ActiveCollisionTypes }), CoefficientCombineRule: Object.freeze({ ...R.CoefficientCombineRule }) }),
       vectorPrototype, rotationPrototype, vectorReads: Object.freeze(vectorReads), rotationReads: Object.freeze(rotationReads),
       vectorFree: method(vectorPrototype, 'free'), rotationFree: method(rotationPrototype, 'free'),
@@ -136,7 +156,10 @@ export function createOrchardNativeLane(R, world, baseline) {
       sets[key] = { set, raw, map, data: value(map, 'data'), pointer: value(raw, '__wbg_ptr') };
     }
     const verify = () => {
-      if (!baseline.runtime.every(([name, , descriptor]) => sameDescriptor(own(R, name), descriptor)) || !unchanged(baseline.rows)
+      const installed = mutationInstallStates.get(R)?.installed === true;
+      if (!baseline.runtime.every(([name, , descriptor]) => sameDescriptor(own(R, name), descriptor))
+        || !unchanged(baseline.rows, baseline.mutationSkip)
+        || !mutationDispatchCurrent(baseline.mutations || [], installed)
         || !instanceSurface(world, R.World.prototype)) return false;
       return Object.entries(sets).every(([key, row]) => value(world, key) === row.set
         && instanceSurface(row.set, R[SET_TYPES[key]].prototype)
@@ -193,7 +216,9 @@ export function createOrchardNativeLane(R, world, baseline) {
       fconv[0] = handle;
       return own(sets[key].data, String(uconv[0]))?.value === object;
     };
-    return Object.freeze({ world, observationEnabled:baseline.observationEnabled, verify, rawRead, converted, convertedMatrix, pointVelocity, matchesObject, constants: baseline.constants, sets });
+    const lane = Object.freeze({ world, observationEnabled:baseline.observationEnabled, verify, rawRead, converted, convertedMatrix, pointVelocity, matchesObject, constants: baseline.constants, sets });
+    laneRuntimes.set(lane, R);
+    return lane;
   } catch (_) { return null; }
 }
 
@@ -526,74 +551,128 @@ export const ORCHARD_PUBLIC_MUTATORS = Object.freeze({
     'setMassProperties','setTranslation','setTranslationWrtParent','setRotation','setRotationWrtParent','setHalfExtents',
     'setRadius','setRoundRadius','setHalfHeight','setVoxel','propagateVoxelChange','combineVoxelStates']),
 });
-const observedObjects=new WeakMap(),mutatorInstallations=new WeakMap(),worldGates=new WeakMap();
+const observedObjects=new WeakMap(),mutatorInstallations=new WeakMap(),mutationInstallStates=new WeakMap(),
+  laneRuntimes=new WeakMap(),worldGates=new WeakMap();
 let activeObservedCount=0,activeWorldGateCount=0;
+const mutationRowsNative = state => state.rows.every(row =>
+  sameDescriptor(own(row.prototype,row.name),row.descriptor));
+function installMutationRows(state) {
+  if(state.installed)return true;
+  let written=0;
+  try {
+    for(const row of state.rows) { Object.defineProperty(row.prototype,row.name,row.installed);written++; }
+    state.installed=true;return true;
+  }catch(error){
+    for(let i=written-1;i>=0;i--)Object.defineProperty(state.rows[i].prototype,state.rows[i].name,state.rows[i].descriptor);
+    state.installed=false;return false;
+  }
+}
+function uninstallMutationRows(state) {
+  let exact=true;
+  for(const row of state.rows) {
+    const current=own(row.prototype,row.name);
+    if(sameDescriptor(current,row.installed)) {
+      try{Object.defineProperty(row.prototype,row.name,row.descriptor);}
+      catch(_){exact=false;}
+    }
+    else if(!sameDescriptor(current,row.descriptor))exact=false;
+  }
+  state.installed=false;return exact;
+}
+function retainMutationObservation(lane) {
+  const state=mutationInstallStates.get(laneRuntimes.get(lane));
+  if(!state || (!state.installed && !mutationRowsNative(state)))return false;
+  if(!state.installed && !installMutationRows(state))return false;
+  state.holders++;return true;
+}
+function releaseMutationObservation(lane) {
+  const state=mutationInstallStates.get(laneRuntimes.get(lane));
+  if(!state || state.holders===0)return;
+  state.holders--;
+  if(state.holders===0 && !state.seeded && activeObservedCount===0 && activeWorldGateCount===0)
+    uninstallMutationRows(state);
+}
 /** Bootstrap-only observation. The default loader calls this before publishing its runtime.
  * Original receiver, arguments, return and exception flow are preserved. Unregistered objects
- * have no observer, and no observer runs user callbacks. Private raw-WASM writes are unsupported. */
+ * have no observer, and no observer runs user callbacks. Private raw-WASM writes are unsupported.
+ * The loader quiesces this after capturing provenance; live leases install the exact same
+ * dispatch wrappers again, so ordinary physics never pays a forwarding helper. */
 export function installOrchardMutationObservation(R) {
-  const existing=mutatorInstallations.get(R);
-  if(existing) return existing.every(row=>sameDescriptor(own(row.prototype,row.name),row.installed));
+  const state=mutationInstallStates.get(R);
+  if(state) {
+    if(state.installed) {
+      if(!state.rows.every(row=>sameDescriptor(own(row.prototype,row.name),row.installed)))return false;
+      if(state.holders===0)state.seeded=true;return true;
+    }
+    if(!mutationRowsNative(state))return false;
+    if(state.holders===0)state.seeded=true;return installMutationRows(state);
+  }
   const rows=[];
   for(const [className,names] of Object.entries(ORCHARD_PUBLIC_MUTATORS)) for(const name of names) {
     const prototype=R[className]?.prototype,descriptor=prototype && own(prototype,name);
     if(!descriptor || typeof descriptor.value!=='function' || !descriptor.configurable) return false;
     rows.push({prototype,name,descriptor,className});
   }
-  let written=0;
-  try {
-    for(const row of rows) {
-      const original=row.descriptor.value;
-      const isWorld=row.className==='World';
-      const wrapper=function(a,b,c,d) {
-        if(isWorld && activeWorldGateCount>0) {
-          const gate=worldGates.get(this);
-          if(gate?.active && gate.enabled) {
-            if(gate.phase==='solve' && gate.permit)gate.permit=false;
-            else if(gate.phase==='idle')gate.serial++;
-            else {gate.serial++;return undefined;}
-          }
+  for(const row of rows) {
+    const original=row.descriptor.value;
+    const isWorld=row.className==='World';
+    const wrapper=function(a,b,c,d) {
+      if(isWorld && activeWorldGateCount>0) {
+        const gate=worldGates.get(this);
+        if(gate?.active && gate.enabled) {
+          if(gate.phase==='solve' && gate.permit)gate.permit=false;
+          else if(gate.phase==='idle')gate.serial++;
+          else {gate.serial++;return undefined;}
         }
-        if(activeObservedCount>0) {
-          const observer=observedObjects.get(this);
-          if(observer?.active) {
-            observer.serial++;
-            try{return Reflect.apply(original,this,arguments);}
-            finally{if(observer.active)observer.serial++;}
-          }
+      }
+      if(activeObservedCount>0) {
+        const observer=observedObjects.get(this);
+        if(observer?.active) {
+          observer.serial++;
+          try{return Reflect.apply(original,this,arguments);}
+          finally{if(observer.active)observer.serial++;}
         }
-        // Keep cached wrappers observable after a lease starts. Ordinary short calls go
-        // straight to the original with the exact number of supplied arguments.
-        switch(arguments.length) {
-          case 0:return original.call(this);
-          case 1:return original.call(this,a);
-          case 2:return original.call(this,a,b);
-          case 3:return original.call(this,a,b,c);
-          case 4:return original.call(this,a,b,c,d);
-          default:return Reflect.apply(original,this,arguments);
-        }
-      };
-      Object.defineProperty(wrapper,'name',{value:original.name,configurable:true});
-      Object.defineProperty(wrapper,'length',{value:original.length,configurable:true});
-      row.installed={...row.descriptor,value:wrapper};
-      Object.defineProperty(row.prototype,row.name,row.installed);written++;
-    }
-    mutatorInstallations.set(R,rows);return true;
-  }catch(error){
-    for(let i=written-1;i>=0;i--)Object.defineProperty(rows[i].prototype,rows[i].name,rows[i].descriptor);
-    return false;
+      }
+      // A cached wrapper stays callable after its lease retires. Forward with the exact
+      // number of supplied arguments without allocating an arguments array.
+      switch(arguments.length) {
+        case 0:return original.call(this);
+        case 1:return original.call(this,a);
+        case 2:return original.call(this,a,b);
+        case 3:return original.call(this,a,b,c);
+        case 4:return original.call(this,a,b,c,d);
+        default:return Reflect.apply(original,this,arguments);
+      }
+    };
+    Object.defineProperty(wrapper,'name',{value:original.name,configurable:true});
+    Object.defineProperty(wrapper,'length',{value:original.length,configurable:true});
+    row.installed={...row.descriptor,value:wrapper};
   }
+  const next={rows,installed:false,holders:0,seeded:true};
+  mutationInstallStates.set(R,next);mutatorInstallations.set(R,rows);
+  if(installMutationRows(next))return true;
+  mutationInstallStates.delete(R);mutatorInstallations.delete(R);return false;
+}
+/** The default loader drops its bootstrap seed after capturing provenance. With no live
+ * lease, ordinary Rapier dispatch returns to the exact native prototype methods. */
+export function quiesceOrchardMutationObservation(R) {
+  const state=mutationInstallStates.get(R);
+  if(!state)return false;
+  state.seeded=false;
+  return state.holders===0?uninstallMutationRows(state):true;
 }
 /** A new private subscription cannot replace or retrieve another lease's observer. Its
  * returned retirement capability is retained only by the subscribing source lease. */
 export function observeOrchardNativeObjects(lane,objects) {
   if(!lane?.observationEnabled || !lane.verify() || !Array.isArray(objects) || !objects.length || objects.some(object=>observedObjects.has(object)))return null;
+  if(!retainMutationObservation(lane))return null;
+  if(!lane.verify()){releaseMutationObservation(lane);return null;}
   const state={active:true,serial:0},members=[...objects];
   for(const object of members)observedObjects.set(object,state);
   activeObservedCount++;
   return Object.freeze({
     serial:()=>state.active?state.serial:null,
-    retire(){if(!state.active)return false;state.active=false;activeObservedCount--;for(const object of members)if(observedObjects.get(object)===state)observedObjects.delete(object);return true;},
+    retire(){if(!state.active)return false;state.active=false;activeObservedCount--;for(const object of members)if(observedObjects.get(object)===state)observedObjects.delete(object);releaseMutationObservation(lane);return true;},
   });
 }
 
@@ -603,11 +682,21 @@ export function observeOrchardWorld(lane) {
  if(!lane?.observationEnabled || !lane.verify() || worldGates.has(lane.world))return null;
  const gate={active:true,enabled:false,phase:'idle',permit:false,serial:0};worldGates.set(lane.world,gate);
  return Object.freeze({
-  enable(value=true){if(gate.active){const next=value===true;if(next!==gate.enabled){gate.enabled=next;activeWorldGateCount+=next?1:-1;}}},
+  enable(value=true){
+    if(!gate.active)return;
+    const next=value===true;
+    if(next===gate.enabled)return;
+    if(next){
+      if(!retainMutationObservation(lane))return;
+      if(!lane.verify()){releaseMutationObservation(lane);return;}
+      gate.enabled=true;activeWorldGateCount++;
+    }
+    else {gate.enabled=false;activeWorldGateCount--;releaseMutationObservation(lane);}
+  },
   phase(value){if(gate.active){gate.phase=value;gate.permit=false;}},
   permit(){if(!gate.active || gate.phase!=='solve')return false;gate.permit=true;return true;},
   serial:()=>gate.serial,
-  retire(){if(!gate.active)return false;if(gate.enabled){gate.enabled=false;activeWorldGateCount--;}gate.active=false;if(worldGates.get(lane.world)===gate)worldGates.delete(lane.world);return true;},
+  retire(){if(!gate.active)return false;if(gate.enabled){gate.enabled=false;activeWorldGateCount--;releaseMutationObservation(lane);}gate.active=false;if(worldGates.get(lane.world)===gate)worldGates.delete(lane.world);return true;},
  });
 }
 

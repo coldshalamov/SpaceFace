@@ -1,6 +1,6 @@
 {
   "packageKey": "rock-junk-pebble",
-  "packageSha256": "92a69306a301843d96c131db07799dd4f68f94a5466bd4c87e4d899395a4f223",
+  "packageSha256": "b58d753278ea2d146524979cf71fc3a6f21ecdbef7cf912a2240158f864b588b",
   "status": "needs follow-up",
   "reviewed": "Isolated inspect view and comparison across the three size variants. Rough dark rock and orange scrap bands are distinct; block-like scrap pieces remain fairly plain. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (10 draws) through the packaged-file look harness, package sha256 92a69306a301.",
   "changes": "None.",
@@ -21,5 +21,22 @@
   ],
   "remaining": "Inspect other sides and normal player-route scale; assess attached flat surfaces where noted and practical rendering cost.",
   "previousVerifiedSha256": "017ba1ca24e9744da5297fd6697c5aca3b1cd23d14be9ad274b9c06f699d9671",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "92a69306a301843d96c131db07799dd4f68f94a5466bd4c87e4d899395a4f223",
+    "renderBytesBefore": 307872,
+    "renderBytesAfter": 274144,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "rockTextureDelivery": {
+    "previousPackageSha256": "445ea83f8936a0131d9cc72575146dd82e1b9b7d8d59f480b2a7b259db37fc45",
+    "currentPackageSha256": "b58d753278ea2d146524979cf71fc3a6f21ecdbef7cf912a2240158f864b588b",
+    "renderBytesBefore": 274144,
+    "renderBytesAfter": 189884,
+    "renderGlbBytesSaved": 84260,
+    "sharedImageCountAdded": 2,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/rock-texture-delivery.json"
+  }
 }

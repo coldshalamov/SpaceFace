@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "8ee891269b9c179149e8cf2cbc1577f20db08d0990f6dede10b6b26958cd792f",
+  "contentHash": "a077f4d2d9d3f1d6f97d7c45bd0cb5d517cb18e1c57c10aea4288995bdcb8f60",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -563,14 +563,22 @@
       "uri": "engine_vector.glb"
     },
     "sourceManifest": {
-      "bytes": 5770,
-      "sha256": "e6f3af51f97b3446ddeb09d54570ba1d22acbf380b8e35f53c73f5f6192ea6fc",
+      "bytes": 5951,
+      "sha256": "b5edb13bb087651027f8cf4da541bb4412b6db0bff1e1233ca3e6b038b64276e",
       "uri": "assets/ships/render-packages/inputs/engine-vector.json"
     }
   },
   "render": {
-    "bytes": 563084,
-    "sha256": "5ec523a4cd79a3eac7a28d01b966b764b17c8484f3c1dff7037d3de3b1eaf82d",
+    "bytes": 269696,
+    "resources": [
+      {
+        "bytes": 293414,
+        "mimeType": "image/ktx2",
+        "sha256": "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc",
+        "uri": "../_shared/images/5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc.ktx2"
+      }
+    ],
+    "sha256": "c12fb8d2d960421e1a5f4810d281de21734a62c86587b8f2455826c6aabb7303",
     "uri": "render.glb"
   },
   "runtime": {
@@ -989,7 +997,7 @@
     "slot": "engine",
     "url": "assets/ships/release/parts/engines/engine_vector.glb"
   },
-  "runtimeHash": "2fb18c83f6c6865453cc532f4b1b8ea9f11765b1bd8ee0911655f1aa5e7b4c3f",
+  "runtimeHash": "75f1f9171b7978dcd41e9f198f4590c70cb89a81c389889376f68015380287f9",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

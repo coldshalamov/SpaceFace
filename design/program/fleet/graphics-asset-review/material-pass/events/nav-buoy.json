@@ -1,13 +1,32 @@
 {
   "packageKey": "nav-buoy",
-  "packageSha256": "562dd629725f3c3ee0715bda0982aad66e59fab6089920d919afc5def6b6f1fd",
+  "packageSha256": "1c55167afd59322862bcd8d64de92feaa219cfb4324d4c7d0cc8dd830d966a3d",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view. Cyan light, gold structure and small hardware read distinctly.",
-  "changes": "None.",
+  "reviewed": "The isolated inspect view shows distinct cyan light, gold structure and small hardware. In the stock Tethys flight view, Queue Head #127 and Queue Inner #128 each show a cyan lamp and warm support at their separate approach positions. The pilot reached this view from a prepared Continue slot using stock zoom, thrust and braking.",
+  "changes": "The existing offline compiler now omits 347 exact zero-area LOD0 triangles. The visible surfaces, their vertex attributes and materials match the prior build.",
   "evidence": [
     ".devshots/station-base-material-review/place_nav_buoy_inspect.png",
-    ".devshots/station-base-material-review/_sheet_inspect.png"
+    ".devshots/station-base-material-review/_sheet_inspect.png",
+    ".devshots/graphics-review-dec05/heist-nav-zero-area/equivalence.json",
+    ".devshots/graphics-review-dec05/tethys-buoys-catcher/report.json",
+    ".devshots/graphics-review-dec05/tethys-buoys-catcher/failure.png"
   ],
-  "remaining": "Inspect additional sides, ordinary player-route appearance and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The flight package receipt timed out while both visible dressing owners still reported loading. Their mounted package identity and closer player framing remain open.",
+  "performance": "Both independent buoy roots drew 13 leaves and 2,680 triangles at settled overhead distance, matching the encoded lower tier. The installed GLB is 3,992 bytes smaller after offline cleanup.",
+  "textureDelivery": {
+    "previousPackageSha256": "562dd629725f3c3ee0715bda0982aad66e59fab6089920d919afc5def6b6f1fd",
+    "renderBytesBefore": 501308,
+    "renderBytesAfter": 467564,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "geometryCleanup": {
+    "previousPackageSha256": "75b1c6c68e4f8f7c68048a00d8f7e64bac9124688a9037d01022a7b0668a719b",
+    "removedZeroAreaTriangles": 347,
+    "glbBytesBefore": 467564,
+    "glbBytesAfter": 463572,
+    "deployedRole": "31 fixed Adventure locations. Tethys has six, including the Queue Head and Queue Inner approach buoys about 190 world units apart. The atlas also uses it for beacon, cache, anomaly and colony markers.",
+    "equivalence": "Visible oriented triangles and attributes, bounds, transforms, materials, maps, sockets and collision geometry match the prior build."
+  }
 }

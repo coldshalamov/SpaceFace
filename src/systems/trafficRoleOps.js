@@ -36,6 +36,94 @@ function isPlayerTowingRescuePod(state, pod) {
   return tether?.active === true && tether.targetId === pod.id;
 }
 
+// Ordinary traffic owns the first chance to leave a lane. The physics owner may answer a real
+// contact, but it cannot both cap the player's response and manufacture a separating impulse after
+// the solver has already settled two hulls onto one another. Keep this small, deterministic helper
+// in the traffic owner so the live route and the B13 lane witness use the same intent correction.
+const REAR_APPROACH_YIELD_LOOKAHEAD_WU = 300;
+const REAR_APPROACH_YIELD_MIN_CLOSING_WU_S = 6;
+const REAR_APPROACH_YIELD_LATERAL_MARGIN_WU = 28;
+const REAR_APPROACH_YIELD_MIN_STRAFE = 0.65;
+const REAR_APPROACH_YIELD_MAX_STRAFE = 1;
+
+function trafficFinite(value, fallback = 0) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function trafficRadius(entity) {
+  return Math.max(0, trafficFinite(entity && (entity.radius || entity.physicsBody?.radius), 0));
+}
+
+function ordinaryTrafficYieldCandidate(entity, allowUnstamped) {
+  if (!entity || entity.alive === false || (entity.type !== 'ship' && entity.type !== 'drone')) return false;
+  if (entity.isPlayer === true) return false;
+  const data = entity.data || {};
+  if (!allowUnstamped && typeof data.trafficRole !== 'string') return false;
+  // Jobs, authored pocket actors and durable service routes already have a controller. Their
+  // intent is not an ambient lane decision and must never be borrowed here.
+  if (data.jobId || data.itinerary || data.claimDepotId || data.activityActorSlotId) return false;
+  if (data.ai?.combatant === true || data.ai?.spawnContext === 'hostile') return false;
+  return true;
+}
+
+/**
+ * Give ordinary traffic an early, bounded shoulder when a faster player/ally closes from behind.
+ * This writes only the existing flight intent; it never teleports a hull or edits velocity. The
+ * side is geometry-first and hash-tied only for a perfectly centred approach, so replay order does
+ * not choose a different lane. Returns true when the intent was changed.
+ */
+export function applyRearApproachYield(entity, approacher, intent, options = {}) {
+  if (!intent || typeof intent !== 'object' || !entity?.pos || !approacher?.pos
+    || entity === approacher || approacher.alive === false
+    || (approacher.type !== 'ship' && approacher.type !== 'drone')) return false;
+  if (!ordinaryTrafficYieldCandidate(entity, options.allowUnstamped === true)) return false;
+  if (approacher.isPlayer !== true && approacher.team !== entity.team) return false;
+
+  const rot = trafficFinite(entity.rot, 0);
+  const fx = Math.cos(rot), fz = Math.sin(rot);
+  const rx = -fz, rz = fx;
+  const dx = trafficFinite(approacher.pos.x) - trafficFinite(entity.pos.x);
+  const dz = trafficFinite(approacher.pos.z) - trafficFinite(entity.pos.z);
+  const ahead = dx * fx + dz * fz;
+  const lateral = dx * rx + dz * rz;
+  const distance = Math.hypot(dx, dz);
+  const combinedRadius = trafficRadius(entity) + trafficRadius(approacher);
+  const rearDistance = -ahead;
+  if (!(rearDistance > Math.max(4, combinedRadius * 0.15))
+    || !(distance <= REAR_APPROACH_YIELD_LOOKAHEAD_WU)
+    || Math.abs(lateral) > combinedRadius + REAR_APPROACH_YIELD_LATERAL_MARGIN_WU) return false;
+
+  const entityVelocity = entity.vel || {};
+  const approacherVelocity = approacher.vel || {};
+  const entityForwardSpeed = trafficFinite(entityVelocity.x) * fx + trafficFinite(entityVelocity.z) * fz;
+  const approacherForwardSpeed = trafficFinite(approacherVelocity.x) * fx
+    + trafficFinite(approacherVelocity.z) * fz;
+  const closing = approacherForwardSpeed - entityForwardSpeed;
+  if (!(closing > REAR_APPROACH_YIELD_MIN_CLOSING_WU_S)) return false;
+
+  let side;
+  if (Math.abs(lateral) > 1e-3) {
+    // The approacher's current shoulder is positive/negative in the traffic hull's right basis;
+    // take the opposite shoulder rather than crossing through the faster hull.
+    side = lateral > 0 ? -1 : 1;
+  } else {
+    const seed = Number.isSafeInteger(options.seed) ? options.seed : 1;
+    const low = Math.min(Number(entity.id) || 0, Number(approacher.id) || 0);
+    const high = Math.max(Number(entity.id) || 0, Number(approacher.id) || 0);
+    side = (hash32(seed, 'traffic-rear-yield', low, high) >>> 0) % 2 === 0 ? -1 : 1;
+  }
+  const strength = Math.max(REAR_APPROACH_YIELD_MIN_STRAFE,
+    Math.min(REAR_APPROACH_YIELD_MAX_STRAFE,
+      REAR_APPROACH_YIELD_MIN_STRAFE + (closing - REAR_APPROACH_YIELD_MIN_CLOSING_WU_S) / 80));
+  const currentMoveX = trafficFinite(intent.moveX);
+  // An existing evasive controller owns a deliberate opposite shoulder; do not fight it. A
+  // neutral or same-side ambient route can borrow only the greater of its current and yield axes.
+  if (Math.abs(currentMoveX) > 0.05 && Math.sign(currentMoveX) !== side) return false;
+  intent.moveX = side * Math.max(Math.abs(currentMoveX), strength);
+  return true;
+}
+
 export const trafficRoleOps = {
   // ── Role behaviors (spec §12.1) ────────────────────────────────────────────────────────────
   _ensureCivilianViolenceRing() {
@@ -1498,6 +1586,8 @@ export const trafficRoleOps = {
   _syncTrafficRecordToData(e, rec) {
     if (!e || !e.data || !rec) return;
     const d = e.data;
+    const player = this.state?.entities?.get?.(this.state.playerId);
+    applyRearApproachYield(e, player, d.intent, { seed: this.state?.meta?.seed });
     d.carrying = !!rec.carrying;
     d.fleeingWithLoad = !!rec.fleeingWithLoad;
     d.scenicBodyId = rec.scenicBodyId || null;

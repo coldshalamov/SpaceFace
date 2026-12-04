@@ -1,12 +1,22 @@
 {
   "packageKey": "wreck-cathedral",
-  "packageSha256": "59d10b23d743b98731eb5d0ee7b8f9d1528aabef7b71ca58ac646df261d06cfc",
-  "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Large skeletal wreck has visible structural layering, but the wide framing makes fine material consistency hard to assess.",
-  "changes": "None.",
+  "packageSha256": "33a63afae964b02ead501b2ddca2f9bbee4934f5e3384a36254311e3ade46d36",
+  "status": "passed",
+  "reviewed": "The published Concord Vigilant package drew in Ceres Adventure at scale 1. Public Continue restored the same prepared broadside save used with the previous package. The overhead and stern samples retained the lower armor edge, blue ribs, broken interior openings and warm connector recesses. The matched full packaged views retained the silhouette and finish. The flight frames cover the initial dark stage. In the mounted Cryo stage at the authored 520-WU fit, cold exterior light and the open interior remained distinct.",
+  "changes": "The package compiler removed exact zero-area triangles and vertices used exclusively by them in all three tiers. Every oriented nonzero triangle, associated vertex attribute and primitive bound was preserved. The 26 maps, authoring and release payloads, and contact geometry are unchanged.",
   "evidence": [
-    ".devshots/works-material-review-d/place_landmark_wreck_cathedral_inspect.png"
+    ".devshots/works-material-review-d/place_landmark_wreck_cathedral_inspect.png",
+    ".devshots/graphics-review-dec02/adventure-crew/ceres-landmarks/wreck-cathedral-overhead.png",
+    ".devshots/graphics-review-dec02/adventure-crew/ceres-landmarks/wreck-cathedral-stern.png",
+    ".devshots/graphics-review-dec02/adventure-crew/ceres-landmarks/report.json",
+    ".devshots/graphics-review-dec02/cathedral-zero-area/geometry.json",
+    ".devshots/graphics-review-dec02/cathedral-zero-area/views/report.json",
+    ".devshots/graphics-review-dec02/adventure-crew/ceres-landmarks-pruned/wreck-cathedral-overhead.png",
+    ".devshots/graphics-review-dec02/adventure-crew/ceres-landmarks-pruned/wreck-cathedral-stern.png",
+    ".devshots/graphics-review-dec02/adventure-crew/ceres-landmarks-pruned/report.json",
+    ".devshots/graphics-review-dec02/cathedral-zero-area/cryo-mounted/current.png",
+    ".devshots/graphics-review-dec02/cathedral-zero-area/cryo-mounted/current.json"
   ],
-  "remaining": "Inspect closer and assembled ordinary player-route views before adjusting surface materials; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The four Cathedral story stages share the exact hull package and change the fixture presentation independently. The broadside flight captures show the visible lower structure and the packaged comparison shows the full hull.",
+  "performance": "The served package matched this SHA. Encoded size fell from 5,136,928 to 4,359,736 bytes. Encoded triangles fell from 258,746 to 191,018 across the same 24 primitives. Both main-camera flight samples held at 7 package draws and fell from 164,736 to 120,441 submitted triangles."
 }

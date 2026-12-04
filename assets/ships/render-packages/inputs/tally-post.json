@@ -64,8 +64,8 @@
     "releaseBytes": 228032,
     "releaseSha256": "a7bd305bdf663bdcb2b69a58340e38f6811dea068f71d2c46c9c78e65b4798f2",
     "source": "assets/ships/parts/places/place_tally_post.glb",
-    "sourceBytes": 628176,
-    "sourceSha256": "b2c8a55e3432a114975069a7da935da4e2e0075f12dd1db4a786d5019b333ee1",
+    "sourceBytes": 622392,
+    "sourceSha256": "50dba763412da90e86db13f6bdc98c5f3cee3946dcd3d5363cd90738d3bb43b5",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",

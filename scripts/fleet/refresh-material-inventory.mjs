@@ -13,6 +13,7 @@ const extensions = new Set([
   '.glb', '.gltf', '.fbx', '.obj', '.mtl', '.dae', '.stl', '.blend',
   '.png', '.jpg', '.jpeg', '.webp', '.ktx2', '.ktx', '.basis', '.hdr', '.exr',
   '.svg', '.tga', '.tif', '.tiff', '.bmp', '.avif', '.gif',
+  '.mp4', '.webm', '.woff2',
 ]);
 const slash = (path) => path.split(sep).join('/');
 
@@ -71,26 +72,34 @@ for (const pilot of pilots) {
 packageRows.sort((a, b) => a.key.localeCompare(b.key));
 
 const packageByPath = new Map(packageRows.map((row) => [row.package, row]));
+const packageBySourcePath = new Map(packageRows.map((row) => [row.source, row]));
 const visualRows = [];
-for (const path of (await walk(resolve(root, 'assets'))).sort()) {
+const visualFiles = await walk(resolve(root, 'assets'));
+await walk(resolve(root, 'styles/fonts'), visualFiles);
+for (const path of visualFiles.sort()) {
   const rel = slash(relative(root, path));
   // Temporary previews are not game assets and do not enter the work list.
-  if (rel.split('/').some((part) => part.startsWith('__codex_'))) continue;
+  if (rel.startsWith('assets/ships/forge/preview/')
+    || rel.split('/').some((part) => part.startsWith('__codex_'))) continue;
   const info = await stat(path);
   let scope = 'source-or-runtime-unresolved';
   if (rel.startsWith('assets/third_party/')) scope = 'third-party-reference';
   else if (rel.startsWith('assets/ships/release/')) scope = 'release';
+  else if (rel.startsWith('styles/fonts/')) scope = 'font';
   const packageRow = packageByPath.get(rel);
+  const packageInput = packageBySourcePath.get(rel);
+  if (packageInput) scope = 'render-package-input';
   const eventPath = resolve(fileEvents, `${createHash('sha256').update(rel).digest('hex')}.json`);
   let fileReview = null;
   try { fileReview = JSON.parse(await readFile(eventPath, 'utf8')); }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
-  let status = packageRow?.status || 'unreviewed-file';
+  let status = packageRow?.status || (packageInput ? 'package-input' : 'unreviewed-file');
   if (fileReview) {
     const sha256 = createHash('sha256').update(await readFile(path)).digest('hex');
     status = fileReview.path === rel && fileReview.sha256 === sha256 ? fileReview.status : 'stale';
   }
   visualRows.push({ path: rel, scope, bytes: info.size, status,
+    ...(packageInput ? { renderPackage: packageInput.package } : {}),
     ...(fileReview ? { reviewEvent: slash(relative(root, eventPath)) } :
       packageRow?.reviewEvent ? { reviewEvent: packageRow.reviewEvent } : {}) });
 }

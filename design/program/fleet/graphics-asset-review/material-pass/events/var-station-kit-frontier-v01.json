@@ -1,16 +1,35 @@
 {
   "packageKey": "var-station-kit-frontier-v01",
-  "packageSha256": "1a23dd7c3353c304beecf83c5292f9bcc4d07ea5eefe742a5d2600caf0fcd146",
+  "packageSha256": "dbd9ab6918f54a04ad29ef201482d947bc71d512bd0b338c7a4db386fa6aafa6",
   "status": "needs follow-up",
-  "reviewed": "Baseline and final packed isolated inspect views of frontier; representative light and dark variants staged for comparison.",
+  "reviewed": "Baseline and final packed isolated inspect views of Frontier. At Research Station Veil, Haumea Rift Observatory and Triton Wake Lab the identical kit mounted as a lower-deck belt. The front dishes, arms and berth interior read in stock Adventure flight.",
   "changes": "Adjusted shell UV repeat and paint values so the existing panel texture reads at normal preview scale; retained faction accents and maps.",
   "evidence": [
     ".devshots/station-kit-final-look/var_station_kit_frontier_v01_inspect.png",
     ".devshots/station-kit-final-look/_sheet_inspect.png",
     ".devshots/station-kit-material-review-retry/var_station_kit_frontier_v01_inspect.png",
     ".devshots/station-kit-material-review-retry/_sheet_inspect.png",
-    "test/station-kit-surface.test.mjs"
+    "test/station-kit-surface.test.mjs",
+    ".devshots/graphics-review-dec04/veil-research-berth/veil-research-berth.png",
+    ".devshots/graphics-review-dec04/veil-research-berth/candidate-veil-research-berth.png",
+    ".devshots/graphics-review-dec04/veil-research-berth/candidate-report.json",
+    ".devshots/graphics-review-dec05/haumea-observatory-berth/haumea-observatory-berth.png",
+    ".devshots/graphics-review-dec05/haumea-observatory-berth/candidate-haumea-observatory-berth.png",
+    ".devshots/graphics-review-dec05/haumea-observatory-berth/candidate-report.json",
+    ".devshots/graphics-review-dec05/triton-wake-berth/triton-wake-berth.png",
+    ".devshots/graphics-review-dec05/triton-wake-berth/candidate-triton-wake-berth.png",
+    ".devshots/graphics-review-dec05/triton-wake-berth/candidate-report.json",
+    "test/station-depth-prepass.test.mjs"
   ],
-  "remaining": "Inspect additional sides, ordinary player-route appearance and gameplay performance.",
-  "performance": "9 observed preview draws before and after; packed primitive and image counts unchanged. Gameplay frame time is unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "placement": "At Veil, Haumea and Triton, the kit uses 45 percent of its former vertical stretch and sits 16 percent of the research body height lower. The fitted kit sits inside the existing vertical hull bounds. The matched berth witnesses mount the two exact packages with 47 visible station meshes.",
+  "remaining": "Additional angles and the smaller Swallowed Rib deployment remain open. The candidate Triton berth retains a small kit overlap at the pilot's lower edge.",
+  "performance": "9 observed preview draws before and after; packed primitive and image counts unchanged. Gameplay frame time is unmeasured.",
+  "textureDelivery": {
+    "previousPackageSha256": "1a23dd7c3353c304beecf83c5292f9bcc4d07ea5eefe742a5d2600caf0fcd146",
+    "renderBytesBefore": 1080728,
+    "renderBytesAfter": 961868,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

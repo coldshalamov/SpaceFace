@@ -1,6 +1,6 @@
 {
   "packageKey": "borrowed-voice-b-lod2",
-  "packageSha256": "9875306efcd1d4c0269b62ebce9c2659ac25b8f789f378eaf3edc0266e24d6bb",
+  "packageSha256": "b01449ec7ee4810ee6a5785e498790bf347aa7039ae9c4b471951a6f8f5181fc",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged LOD2 inspect view: Fork antenna and cyan indicator persist; pale fungal organ and housing remain smooth. Packaged geometry has 1487 vertex references and 1146 indexed triangles; preview observed 7 draws. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (14 draws) through the packaged-file look harness, package sha256 9875306efcd1.",
   "changes": "None.",
@@ -20,5 +20,22 @@
   ],
   "remaining": "Inspect real distance transitions and ordinary player-route appearance; assess texture and rendering cost at actual screen size.",
   "previousVerifiedSha256": "a8f28b09d50748688ea7693509885fe5d295fb41351ab27fc4e51bf9ea2993bc",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance.",
+  "textureDelivery": {
+    "previousPackageSha256": "9875306efcd1d4c0269b62ebce9c2659ac25b8f789f378eaf3edc0266e24d6bb",
+    "renderBytesBefore": 952168,
+    "renderBytesAfter": 659048,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "borrowedVoiceTextureDelivery": {
+    "previousPackageSha256": "1168c4b9230244e32880ec6378d98eb9317e0ffad4ffd48d3d1d8433ea09fab9",
+    "currentPackageSha256": "b01449ec7ee4810ee6a5785e498790bf347aa7039ae9c4b471951a6f8f5181fc",
+    "renderBytesBefore": 659048,
+    "renderBytesAfter": 45004,
+    "renderGlbBytesSaved": 614044,
+    "sharedImageCountAdded": 3,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/borrowed-voice-texture-delivery.json"
+  }
 }

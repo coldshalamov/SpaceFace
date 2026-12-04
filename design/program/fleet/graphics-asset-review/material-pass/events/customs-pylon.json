@@ -1,7 +1,7 @@
 {
   "packageKey": "customs-pylon",
-  "packageSha256": "0ac4b493f308f2019457f21040f507324195c860cbf79d4455c94e67d071767a",
-  "status": "needs follow-up",
+  "packageSha256": "3270bf04870c6008cc93567a0f8c352cc85c450ebf9330f0b8e6354919857e83",
+  "status": "passed",
   "reviewed": "Baseline, staged, and final packed isolated views; current package material structure. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the everyday-kit relief-normal pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (10 draws) through the packaged-file look harness, package sha256 0ac4b493f308.",
   "changes": "Added shared generated painted-panel detail to navy authority surfaces; retained lights and markings.",
   "ruleAnswers": [
@@ -20,9 +20,32 @@
     ".devshots/authority-panel-packed-preview/place_customs_pylon_inspect.png",
     ".devshots/authority-panel-grid-preview/place_customs_pylon_inspect.png",
     "test/authority-panel-surface.test.mjs",
-    ".devshots/material-pass-capture/frames/customs-pylon-inspect.png"
+    ".devshots/material-pass-capture/frames/customs-pylon-inspect.png",
+    ".devshots/graphics-review-dec05/white-side-approach/followup-white-side-three.png",
+    ".devshots/graphics-review-dec05/white-side-approach/followup-report.json",
+    ".devshots/graphics-review-dec05/white-side-approach/admission-active-report.json",
+    ".devshots/graphics-review-dec05/white-side-approach/admission-candidate-report.json",
+    ".devshots/graphics-review-dec05/white-side-approach/admission-candidate-white-side-three.png"
   ],
-  "remaining": "Inspect ordinary player-route appearance and measure gameplay cost.",
+  "whiteSideRoute": "On the Adventure Continue approach at stock 50 degree Overhead, the original White Side Lane Marker stayed queued through the 12 second observation while the pipeline progressed and newly off-screen dressing retained its earlier visible priority. Steady-flight Everyday dressing now ranks by the current camera. On the same approach, actor 220 entered compilation by the 4 second sample after the adjacent mounts and submitted all five exact leaves by the 8 second sample. The opened frame shows the blue upper housing and amber foot beside the Registry Walk and Passenger Berth. The GLB, metadata and shared KTX2 responses matched their file digests.",
+  "remaining": "Frame-time effect at White Side remains unmeasured.",
   "previousVerifiedSha256": "770e37153ea7d6a4bd26e975c8f2e6011d415abe66d09ec1ec98ba78187d60a7",
-  "performance": "5 packed primitives before and after; shared panel image is 52 KB compressed. Actual gameplay frame-time effect remains unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "5 packed primitives before and after; shared panel image is 52 KB compressed. Actual gameplay frame-time effect remains unmeasured.",
+  "textureDelivery": {
+    "previousPackageSha256": "0ac4b493f308f2019457f21040f507324195c860cbf79d4455c94e67d071767a",
+    "renderBytesBefore": 235772,
+    "renderBytesAfter": 181656,
+    "sharedImageCountAdded": 1,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "kitWearTextureDelivery": {
+    "previousPackageSha256": "ff49f9290d72e23bed8162f0e53aec86a6772d6cebd4f3345052d742a76df42d",
+    "currentPackageSha256": "3270bf04870c6008cc93567a0f8c352cc85c450ebf9330f0b8e6354919857e83",
+    "renderBytesBefore": 181656,
+    "renderBytesAfter": 20008,
+    "renderGlbBytesSaved": 161648,
+    "sharedImageCountAdded": 1,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+  }
 }

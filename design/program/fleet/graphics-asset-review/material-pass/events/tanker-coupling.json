@@ -1,7 +1,7 @@
 {
   "packageKey": "tanker-coupling",
-  "packageSha256": "95cf51c451260d5fc6b206457c67fcf21d04ef30a850c2d0c4bd1ba2499b4227",
-  "status": "needs follow-up",
+  "packageSha256": "bb9c12bcdff7d8b17da6db30d7eeb87620e89bea0a3924ece13ecf85715bc400",
+  "status": "passed",
   "reviewed": "Baseline, staged and final packed isolated views; current package structure checked. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the everyday-kit relief-normal pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (18 draws) through the packaged-file look harness, package sha256 95cf51c45126.",
   "changes": "Added shared grating to the maintenance deck; retained hazard band and lights.",
   "ruleAnswers": [
@@ -19,9 +19,34 @@
     ".devshots/cargo-service-review-retry/place_tanker_coupling_inspect.png",
     ".devshots/tanker-drone-packed-preview/place_tanker_coupling_inspect.png",
     "test/tanker-drone-surface.test.mjs",
-    ".devshots/material-pass-capture/frames/tanker-coupling-inspect.png"
+    ".devshots/material-pass-capture/frames/tanker-coupling-inspect.png",
+    ".devshots/graphics-review-dec02/engine-comparison/tanker-coupling-before-place.png",
+    ".devshots/graphics-review-dec02/engine-comparison/tanker-coupling-before-inspect.png",
+    ".devshots/graphics-review-dec02/engine-comparison/tanker-coupling-after-place.png",
+    ".devshots/graphics-review-dec02/engine-comparison/tanker-coupling-after-inspect.png",
+    ".devshots/graphics-review-dec03/rig-workshop-route/authored-report.json",
+    ".devshots/graphics-review-dec03/rig-workshop-route/whole-yard.png"
   ],
-  "remaining": "Inspect ordinary player-route appearance and measure gameplay cost.",
+  "remaining": "Current unloaded mounting and the accepted isolated finish are verified. Routine GPU wall-time remains unmeasured.",
   "previousVerifiedSha256": "c2ee88bbf95f9273d9a7000ba6bd486da9346f2ed1e6fcea7151fd6a602b3829",
-  "performance": "9 packed primitives before and after; reuses an existing shared compressed image. Gameplay frame-time effect is unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "The woven candidate added 24,884 encoded bytes and kept the existing preview draws. The current package was retained.",
+  "december02Preview": "The amber wraps inherit chipped paint. Woven fiberglass suits the close view. Its texture only showed a subtle difference at play scale.",
+  "ordinaryRigWorkshop": "Both starter rigs mount the exact current coupling. The pipe arms, open frame and orange safety edges stay distinct against the pale keel.",
+  "textureDelivery": {
+    "previousPackageSha256": "95cf51c451260d5fc6b206457c67fcf21d04ef30a850c2d0c4bd1ba2499b4227",
+    "renderBytesBefore": 311732,
+    "renderBytesAfter": 200112,
+    "sharedImageCountAdded": 2,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "kitWearTextureDelivery": {
+    "previousPackageSha256": "2759cd8fd3f55d821fad1af19775faec4db756f9dfcc313c6c9d208f2f1642cb",
+    "currentPackageSha256": "bb9c12bcdff7d8b17da6db30d7eeb87620e89bea0a3924ece13ecf85715bc400",
+    "renderBytesBefore": 200112,
+    "renderBytesAfter": 38448,
+    "renderGlbBytesSaved": 161664,
+    "sharedImageCountAdded": 1,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+  }
 }

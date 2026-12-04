@@ -1,0 +1,1302 @@
+{
+  "ok": true,
+  "runtime": "chromium",
+  "chromiumSoftware": false,
+  "chromiumHardware": true,
+  "desktopGraphics": null,
+  "webRoot": "C:\\Users\\Administrator\\repos\\spaceface-current",
+  "sourceRoot": true,
+  "frames": [
+    "01-title.png",
+    "02-swarm-flight-a.png",
+    "03-swarm-flight-b.png",
+    "04-swarm-pause.png",
+    "04b-swarm-run-over.png",
+    "05-adventure-flight-a.png",
+    "06-adventure-flight-b.png",
+    "07-adventure-pause.png"
+  ],
+  "resolutionEvidence": {
+    "requestedViewportCss": {
+      "width": 1280,
+      "height": 720
+    },
+    "viewportOverride": null,
+    "captures": {
+      "01-title.png": {
+        "png": {
+          "width": 1280,
+          "height": 720
+        },
+        "observedAtMs": 16274.644999995828,
+        "viewportCss": {
+          "width": 1280,
+          "height": 720
+        },
+        "devicePixelRatio": 1,
+        "canvasCss": {
+          "width": 1280,
+          "height": 720
+        },
+        "canvasBacking": {
+          "width": 1280,
+          "height": 720
+        },
+        "webglDrawingBuffer": {
+          "width": 1280,
+          "height": 720
+        },
+        "worldRaster": null,
+        "activePath": null,
+        "effectiveSceneScale": null,
+        "resolutionSetting": 720,
+        "configuredRenderScale": 1,
+        "pixelRatioCap": 2,
+        "renderScaleOverride": null,
+        "debugSubRectScale": null,
+        "gpu": {
+          "tier": "discrete",
+          "renderer": "ANGLE (NVIDIA, NVIDIA Tesla T4 (0x00001EB8) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "software": false
+        },
+        "postError": null
+      },
+      "02-swarm-flight-a.png": {
+        "png": {
+          "width": 1280,
+          "height": 720
+        },
+        "observedAtMs": 64016.814999997616,
+        "viewportCss": {
+          "width": 1280,
+          "height": 720
+        },
+        "devicePixelRatio": 1,
+        "canvasCss": {
+          "width": 1280,
+          "height": 720
+        },
+        "canvasBacking": {
+          "width": 1280,
+          "height": 720
+        },
+        "webglDrawingBuffer": {
+          "width": 1280,
+          "height": 720
+        },
+        "worldRaster": {
+          "width": 1280,
+          "height": 720
+        },
+        "activePath": "bloom",
+        "effectiveSceneScale": null,
+        "resolutionSetting": 720,
+        "configuredRenderScale": 1,
+        "pixelRatioCap": 2,
+        "renderScaleOverride": null,
+        "debugSubRectScale": null,
+        "gpu": {
+          "tier": "discrete",
+          "renderer": "ANGLE (NVIDIA, NVIDIA Tesla T4 (0x00001EB8) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "software": false
+        },
+        "postError": null
+      },
+      "03-swarm-flight-b.png": {
+        "png": {
+          "width": 1280,
+          "height": 720
+        },
+        "observedAtMs": 66388.68500000238,
+        "viewportCss": {
+          "width": 1280,
+          "height": 720
+        },
+        "devicePixelRatio": 1,
+        "canvasCss": {
+          "width": 1280,
+          "height": 720
+        },
+        "canvasBacking": {
+          "width": 1280,
+          "height": 720
+        },
+        "webglDrawingBuffer": {
+          "width": 1280,
+          "height": 720
+        },
+        "worldRaster": {
+          "width": 1280,
+          "height": 720
+        },
+        "activePath": "bloom",
+        "effectiveSceneScale": null,
+        "resolutionSetting": 720,
+        "configuredRenderScale": 1,
+        "pixelRatioCap": 2,
+        "renderScaleOverride": null,
+        "debugSubRectScale": null,
+        "gpu": {
+          "tier": "discrete",
+          "renderer": "ANGLE (NVIDIA, NVIDIA Tesla T4 (0x00001EB8) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "software": false
+        },
+        "postError": null
+      },
+      "04-swarm-pause.png": {
+        "png": {
+          "width": 1280,
+          "height": 720
+        },
+        "observedAtMs": 67196.64999999851,
+        "viewportCss": {
+          "width": 1280,
+          "height": 720
+        },
+        "devicePixelRatio": 1,
+        "canvasCss": {
+          "width": 1280,
+          "height": 720
+        },
+        "canvasBacking": {
+          "width": 1280,
+          "height": 720
+        },
+        "webglDrawingBuffer": {
+          "width": 1280,
+          "height": 720
+        },
+        "worldRaster": {
+          "width": 1280,
+          "height": 720
+        },
+        "activePath": "bloom",
+        "effectiveSceneScale": null,
+        "resolutionSetting": 720,
+        "configuredRenderScale": 1,
+        "pixelRatioCap": 2,
+        "renderScaleOverride": null,
+        "debugSubRectScale": null,
+        "gpu": {
+          "tier": "discrete",
+          "renderer": "ANGLE (NVIDIA, NVIDIA Tesla T4 (0x00001EB8) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "software": false
+        },
+        "postError": null
+      },
+      "04b-swarm-run-over.png": {
+        "png": {
+          "width": 1280,
+          "height": 720
+        },
+        "observedAtMs": 68188.61500000209,
+        "viewportCss": {
+          "width": 1280,
+          "height": 720
+        },
+        "devicePixelRatio": 1,
+        "canvasCss": {
+          "width": 1280,
+          "height": 720
+        },
+        "canvasBacking": {
+          "width": 1280,
+          "height": 720
+        },
+        "webglDrawingBuffer": {
+          "width": 1280,
+          "height": 720
+        },
+        "worldRaster": {
+          "width": 1280,
+          "height": 720
+        },
+        "activePath": "bloom",
+        "effectiveSceneScale": null,
+        "resolutionSetting": 720,
+        "configuredRenderScale": 1,
+        "pixelRatioCap": 2,
+        "renderScaleOverride": null,
+        "debugSubRectScale": null,
+        "gpu": {
+          "tier": "discrete",
+          "renderer": "ANGLE (NVIDIA, NVIDIA Tesla T4 (0x00001EB8) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "software": false
+        },
+        "postError": null
+      },
+      "05-adventure-flight-a.png": {
+        "png": {
+          "width": 1280,
+          "height": 720
+        },
+        "observedAtMs": 141510.29999999702,
+        "viewportCss": {
+          "width": 1280,
+          "height": 720
+        },
+        "devicePixelRatio": 1,
+        "canvasCss": {
+          "width": 1280,
+          "height": 720
+        },
+        "canvasBacking": {
+          "width": 1280,
+          "height": 720
+        },
+        "webglDrawingBuffer": {
+          "width": 1280,
+          "height": 720
+        },
+        "worldRaster": {
+          "width": 1280,
+          "height": 720
+        },
+        "activePath": "bloom",
+        "effectiveSceneScale": null,
+        "resolutionSetting": 720,
+        "configuredRenderScale": 1,
+        "pixelRatioCap": 2,
+        "renderScaleOverride": null,
+        "debugSubRectScale": null,
+        "gpu": {
+          "tier": "discrete",
+          "renderer": "ANGLE (NVIDIA, NVIDIA Tesla T4 (0x00001EB8) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "software": false
+        },
+        "postError": null
+      },
+      "06-adventure-flight-b.png": {
+        "png": {
+          "width": 1280,
+          "height": 720
+        },
+        "observedAtMs": 145168.375,
+        "viewportCss": {
+          "width": 1280,
+          "height": 720
+        },
+        "devicePixelRatio": 1,
+        "canvasCss": {
+          "width": 1280,
+          "height": 720
+        },
+        "canvasBacking": {
+          "width": 1280,
+          "height": 720
+        },
+        "webglDrawingBuffer": {
+          "width": 1280,
+          "height": 720
+        },
+        "worldRaster": {
+          "width": 1280,
+          "height": 720
+        },
+        "activePath": "bloom",
+        "effectiveSceneScale": null,
+        "resolutionSetting": 720,
+        "configuredRenderScale": 1,
+        "pixelRatioCap": 2,
+        "renderScaleOverride": null,
+        "debugSubRectScale": null,
+        "gpu": {
+          "tier": "discrete",
+          "renderer": "ANGLE (NVIDIA, NVIDIA Tesla T4 (0x00001EB8) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "software": false
+        },
+        "postError": null
+      },
+      "07-adventure-pause.png": {
+        "png": {
+          "width": 1280,
+          "height": 720
+        },
+        "observedAtMs": 145931.60499999672,
+        "viewportCss": {
+          "width": 1280,
+          "height": 720
+        },
+        "devicePixelRatio": 1,
+        "canvasCss": {
+          "width": 1280,
+          "height": 720
+        },
+        "canvasBacking": {
+          "width": 1280,
+          "height": 720
+        },
+        "webglDrawingBuffer": {
+          "width": 1280,
+          "height": 720
+        },
+        "worldRaster": {
+          "width": 1280,
+          "height": 720
+        },
+        "activePath": "bloom",
+        "effectiveSceneScale": null,
+        "resolutionSetting": 720,
+        "configuredRenderScale": 1,
+        "pixelRatioCap": 2,
+        "renderScaleOverride": null,
+        "debugSubRectScale": null,
+        "gpu": {
+          "tier": "discrete",
+          "renderer": "ANGLE (NVIDIA, NVIDIA Tesla T4 (0x00001EB8) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "software": false
+        },
+        "postError": null
+      }
+    }
+  },
+  "openingEvidence": {
+    "SWARM": {
+      "flightVeilWaitMs": 20892,
+      "browserTiming": {
+        "timeOriginMs": 1796383051295.16,
+        "observedAtMs": 41971.0700000003,
+        "beforeLaunchAtMs": 20370.789999999106,
+        "openingCookStartedAtMs": 22233.765000000596,
+        "flightEnteredAtMs": 40072.009999997914,
+        "firstFlightFrameAtMs": 40347.564999997616,
+        "firstDrawSubmittedAtMs": null,
+        "firstPlayableFrameAtMs": 40435.51999999583,
+        "veilShownAtMs": 20934,
+        "veilLiftAtMs": 41915,
+        "veilHideStartedAtMs": 41915,
+        "flightDomReadyAtMs": 41939.609999999404
+      },
+      "openingCookLedger": [
+        {
+          "step": "begin",
+          "ms": 0,
+          "outcome": "resolved",
+          "t": 0,
+          "kind": "implicit",
+          "wallMs": 1796383073528,
+          "startedAt": 22233.765000000596
+        },
+        {
+          "step": "exact.mesh-staging",
+          "ms": 1,
+          "outcome": "resolved",
+          "t": 0,
+          "budgetMs": 180000
+        },
+        {
+          "step": "live.openingComposition",
+          "ms": 4001,
+          "outcome": "resolved",
+          "t": 4255,
+          "pending": 0
+        },
+        {
+          "step": "live.upgradeQueueIdle",
+          "ms": 4001,
+          "outcome": "deferred",
+          "t": 4255,
+          "reason": "survival-boundary-settle"
+        },
+        {
+          "step": "live.sectorCastBank",
+          "ms": 4,
+          "outcome": "resolved",
+          "t": 4259,
+          "mode": "background-pinned"
+        },
+        {
+          "step": "live.rocksAndLeftoverMeshes",
+          "ms": 3,
+          "outcome": "resolved",
+          "t": 4262,
+          "firstFlightEntities": 17
+        },
+        {
+          "step": "live.pendingPipelines",
+          "ms": 1629,
+          "outcome": "error",
+          "t": 5888,
+          "overlapped": true,
+          "error": "authored pipeline admission owner became inactive"
+        },
+        {
+          "step": "live.swarmFirstPictureUpgradeIdle",
+          "ms": 6504,
+          "outcome": "resolved",
+          "t": 10773,
+          "pending": 0,
+          "inFlight": 0
+        },
+        {
+          "step": "live.swarmFirstPictureAdmit",
+          "ms": 1045,
+          "outcome": "resolved",
+          "t": 11819,
+          "roots": 16,
+          "unembodied": 1
+        },
+        {
+          "step": "live.swarmFirstPictureRockPools",
+          "ms": 73,
+          "outcome": "resolved",
+          "t": 11892,
+          "variants": 4,
+          "keys": 5,
+          "chunks": 5
+        },
+        {
+          "step": "live.foundryFlightReserve",
+          "ms": 13410,
+          "outcome": "resolved",
+          "t": 13668,
+          "wave": 1,
+          "target": 41,
+          "staged": 41,
+          "missing": 0,
+          "shipTarget": 12,
+          "shipStaged": 12,
+          "shipMissing": 0,
+          "retained": 0
+        },
+        {
+          "step": "opening.residency",
+          "ms": 137,
+          "outcome": "resolved",
+          "t": 17346,
+          "subjects": 101,
+          "textureRefs": 26,
+          "textures": 43
+        },
+        {
+          "step": "opening.postResources",
+          "ms": 460,
+          "outcome": "resolved",
+          "t": 17805,
+          "route": "bloom"
+        },
+        {
+          "step": "opening.receipt",
+          "ms": 4,
+          "outcome": "resolved",
+          "t": 17809
+        },
+        {
+          "step": "exact.current-sector",
+          "ms": 17810,
+          "outcome": "resolved",
+          "t": 17810,
+          "budgetMs": 360000
+        },
+        {
+          "step": "live.swarmFirstPicture",
+          "ms": 13541,
+          "outcome": "resolved",
+          "t": 17810,
+          "drawLeaves": 101,
+          "materials": 210
+        },
+        {
+          "step": "exact.residency",
+          "ms": 0,
+          "outcome": "resolved",
+          "t": 17810,
+          "budgetMs": 180000
+        },
+        {
+          "step": "live.openingComposition",
+          "ms": 1177,
+          "outcome": "resolved",
+          "t": 19384,
+          "pending": 0
+        },
+        {
+          "step": "live.upgradeQueueIdle",
+          "ms": 1177,
+          "outcome": "deferred",
+          "t": 19384,
+          "reason": "survival-boundary-settle"
+        },
+        {
+          "step": "live.cook",
+          "ms": 3,
+          "outcome": "resolved",
+          "t": 19389
+        }
+      ],
+      "openingStageMarks": [
+        {
+          "name": "stage:preparing-run",
+          "t": 20939.144999995828,
+          "detail": "Preparing flight systems"
+        },
+        {
+          "name": "stage:authored-library",
+          "t": 21536.070000000298,
+          "detail": "Loading the ships"
+        },
+        {
+          "name": "gate:authored-library",
+          "t": 21952.609999999404,
+          "detail": "0ms"
+        },
+        {
+          "name": "stage:authored-visuals",
+          "t": 21952.69999999553,
+          "detail": "Building the opening scene"
+        },
+        {
+          "name": "gate:authored-visuals",
+          "t": 22097.310000002384,
+          "detail": "2ms"
+        },
+        {
+          "name": "stage:render-pipelines",
+          "t": 22097.414999999106,
+          "detail": "Preparing the visuals"
+        },
+        {
+          "name": "gate:render-pipelines",
+          "t": 40044.25,
+          "detail": "17813ms"
+        },
+        {
+          "name": "stage:gpu-resources",
+          "t": 40044.39499999583,
+          "detail": "Preparing the opening route"
+        },
+        {
+          "name": "gate:gpu-resources",
+          "t": 40069.710000000894,
+          "detail": "0ms"
+        },
+        {
+          "name": "stage:physics-authority",
+          "t": 40069.814999997616,
+          "detail": "Preparing flight dynamics"
+        },
+        {
+          "name": "gate:physics-authority",
+          "t": 40070.615000002086,
+          "detail": "0ms"
+        },
+        {
+          "name": "stage:entering-flight",
+          "t": 40070.67000000179,
+          "detail": "Handing over flight control"
+        }
+      ],
+      "openingPaintMarks": [
+        {
+          "name": "opening-paint-armed",
+          "t": 40279.8200000003,
+          "detail": null
+        },
+        {
+          "name": "opening-paint-release",
+          "t": 40435.240000002086,
+          "detail": "flight"
+        }
+      ],
+      "openingFirstPicturePhase": {
+        "stage": "residency",
+        "startedAt": 40043.74499999732,
+        "budgetMs": 180000,
+        "outcome": "resolved",
+        "ms": 0
+      },
+      "openingPlanCaptureFailure": null,
+      "openingLongWork": [
+        {
+          "kind": "long-animation-frame",
+          "startMs": 40433.52499999851,
+          "durationMs": 858.7299999967217,
+          "overlapMs": 858.7299999967217,
+          "scripts": [
+            {
+              "duration": 5.225000001490116,
+              "invoker": "TimerHandler:setTimeout",
+              "sourceURL": "http://127.0.0.1:8377/src/core/bootShellPacing.js"
+            },
+            {
+              "duration": 315.3999999985099,
+              "invoker": "TimerHandler:setTimeout",
+              "sourceURL": "http://127.0.0.1:8377/src/ui/loadingPresenter.js"
+            },
+            {
+              "duration": 531.1899999976158,
+              "invoker": "FrameRequestCallback",
+              "sourceURL": "http://127.0.0.1:8377/src/core/presentationRunner.js"
+            }
+          ]
+        },
+        {
+          "kind": "longtask",
+          "startMs": 40758.60499999672,
+          "durationMs": 535,
+          "overlapMs": 535,
+          "scripts": []
+        },
+        {
+          "kind": "longtask",
+          "startMs": 40443,
+          "durationMs": 315,
+          "overlapMs": 315,
+          "scripts": []
+        },
+        {
+          "kind": "long-animation-frame",
+          "startMs": 41645.11999999732,
+          "durationMs": 130.30000000447035,
+          "overlapMs": 130.30000000447035,
+          "scripts": [
+            {
+              "duration": 23.58500000089407,
+              "invoker": "FrameRequestCallback",
+              "sourceURL": "http://127.0.0.1:8377/src/core/presentationRunner.js"
+            }
+          ]
+        },
+        {
+          "kind": "longtask",
+          "startMs": 41377.685000002384,
+          "durationMs": 99,
+          "overlapMs": 99,
+          "scripts": []
+        }
+      ],
+      "veilLiftReason": "first-draw",
+      "veilPreroll": {
+        "smoothRun": 4,
+        "framesSeen": 13,
+        "worstMs": 926,
+        "waitedMs": 623,
+        "capped": false
+      },
+      "openingSubmissionPreSubmitValidation": {
+        "ok": true,
+        "reason": null,
+        "pendingAdmissionHandles": null,
+        "refusedFrames": null
+      }
+    },
+    "ADVENTURE": {
+      "flightVeilWaitMs": 28161,
+      "error": "Opening evidence did not respond"
+    }
+  },
+  "flightCadenceEvidence": {
+    "SWARM": {
+      "status": "captured",
+      "evidence": "accepted world submissions, display scanout unmeasured",
+      "requestedMs": 20000,
+      "startedAtMs": 43383.409999996424,
+      "endedAtMs": 63383.409999996424,
+      "measuredMs": 20000,
+      "timeOriginMs": 1796383051295.16,
+      "startSettings": {
+        "resolution": 720,
+        "qualityPreset": "medium",
+        "qualityMode": "manual",
+        "frameCap": 60,
+        "worldRaster": {
+          "width": 1280,
+          "height": 720,
+          "path": "bloom"
+        }
+      },
+      "endSettings": {
+        "resolution": 720,
+        "qualityPreset": "medium",
+        "qualityMode": "manual",
+        "frameCap": 60,
+        "worldRaster": {
+          "width": 1280,
+          "height": 720,
+          "path": "bloom"
+        }
+      },
+      "sameFlight": true,
+      "fixed720Balanced": true,
+      "overflow": false,
+      "witnessReplaced": false,
+      "submits": 1041,
+      "intervalMs": {
+        "count": 1040,
+        "p50": 16.950000002980232,
+        "p95": 30.32999999821186,
+        "p99": 70.2149999961257,
+        "max": 149.375
+      },
+      "pictureAgeAtSubmitMs": {
+        "count": 1035,
+        "p50": 14.724824219942093,
+        "p95": 69.20982421934605,
+        "p99": 141.5398242175579,
+        "max": 208.35982421785593
+      },
+      "leadingWaitMs": 16.450000002980232,
+      "trailingWaitMs": 10.104999996721745,
+      "frameTruthAvailable": true,
+      "attributionTruncated": {
+        "frames": false,
+        "replies": false
+      },
+      "browserCallback": {
+        "count": 1041,
+        "p50": 16.974999999998545,
+        "p95": 33.0199999999968,
+        "p99": 67.01499999999942,
+        "max": 163.90999999999622
+      },
+      "callbackWork": {
+        "count": 1041,
+        "p50": 11.365000002086163,
+        "p95": 19.450000002980232,
+        "p99": 41.84000000357628,
+        "max": 66.05499999970198
+      },
+      "frameGroups": [
+        {
+          "group": "renderDrawMs",
+          "count": 1041,
+          "p50": 5.510000005364418,
+          "p95": 10.325000002980232,
+          "p99": 23.475000001490116,
+          "max": 56.97000000625849
+        },
+        {
+          "group": "renderPrepareMs",
+          "count": 1041,
+          "p50": 2.655000001192093,
+          "p95": 4.244999997317791,
+          "p99": 7.135000005364418,
+          "max": 13.245000004768372
+        },
+        {
+          "group": "uiMs",
+          "count": 1041,
+          "p50": 0.9350000023841858,
+          "p95": 2.3250000029802322,
+          "p99": 5.25,
+          "max": 31.470000006258488
+        },
+        {
+          "group": "vfxMs",
+          "count": 1041,
+          "p50": 1.094999998807907,
+          "p95": 1.7599999979138374,
+          "p99": 3.4499999955296516,
+          "max": 32.36500000208616
+        },
+        {
+          "group": "feelMs",
+          "count": 1041,
+          "p50": 0.020000003278255463,
+          "p95": 0.034999996423721313,
+          "p99": 0.06000000238418579,
+          "max": 0.42000000178813934
+        }
+      ],
+      "workerReplyGroups": {
+        "stepsMs": {
+          "count": 1177,
+          "p50": 3.735,
+          "p95": 7.52,
+          "p99": 15.085,
+          "max": 147.485
+        },
+        "packMs": {
+          "count": 1177,
+          "p50": 0.005,
+          "p95": 0.01,
+          "p99": 0.03,
+          "max": 0.59
+        },
+        "applyMs": {
+          "count": 1177,
+          "p50": 0.125,
+          "p95": 0.4450000002980232,
+          "p99": 0.9549999982118607,
+          "max": 7.990000002086163
+        },
+        "steps": {
+          "count": 1177,
+          "p50": 1,
+          "p95": 1,
+          "p99": 2,
+          "max": 2
+        },
+        "stallMs": {
+          "count": 1177,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0,
+          "max": 0
+        }
+      },
+      "longWork": [
+        {
+          "kind": "long-animation-frame",
+          "startMs": 52934.85499999672,
+          "durationMs": 150.71500000357628,
+          "overlapMs": 150.71500000357628,
+          "scripts": [
+            {
+              "duration": 41.23499999940395,
+              "invoker": "FrameRequestCallback",
+              "sourceURL": "http://127.0.0.1:8377/src/core/presentationRunner.js"
+            }
+          ]
+        },
+        {
+          "kind": "longtask",
+          "startMs": 52937.365000002086,
+          "durationMs": 149,
+          "overlapMs": 149,
+          "scripts": []
+        },
+        {
+          "kind": "long-animation-frame",
+          "startMs": 50623.17499999702,
+          "durationMs": 133.79500000178814,
+          "overlapMs": 133.79500000178814,
+          "scripts": [
+            {
+              "duration": 5.100000001490116,
+              "invoker": "Scheduler.yield.then",
+              "sourceURL": "http://127.0.0.1:8377/src/render/startupGpuResidency.js"
+            },
+            {
+              "duration": 34.37000000476837,
+              "invoker": "Scheduler.yield.then",
+              "sourceURL": "http://127.0.0.1:8377/src/render/startupGpuResidency.js"
+            },
+            {
+              "duration": 5.339999996125698,
+              "invoker": "Scheduler.yield.then",
+              "sourceURL": "http://127.0.0.1:8377/src/render/startupGpuResidency.js"
+            }
+          ]
+        },
+        {
+          "kind": "long-animation-frame",
+          "startMs": 50376.789999999106,
+          "durationMs": 125.10999999940395,
+          "overlapMs": 125.10999999940395,
+          "scripts": [
+            {
+              "duration": 5.850000001490116,
+              "invoker": "Scheduler.yield.then",
+              "sourceURL": "http://127.0.0.1:8377/src/render/startupGpuResidency.js"
+            },
+            {
+              "duration": 5.850000001490116,
+              "invoker": "Scheduler.yield.then",
+              "sourceURL": "http://127.0.0.1:8377/src/render/startupGpuResidency.js"
+            },
+            {
+              "duration": 6.030000001192093,
+              "invoker": "Scheduler.yield.then",
+              "sourceURL": "http://127.0.0.1:8377/src/render/startupGpuResidency.js"
+            }
+          ]
+        },
+        {
+          "kind": "long-animation-frame",
+          "startMs": 55420.04999999702,
+          "durationMs": 119.18500000238419,
+          "overlapMs": 119.18500000238419,
+          "scripts": [
+            {
+              "duration": 9.105000004172325,
+              "invoker": "Scheduler.yield.then",
+              "sourceURL": "http://127.0.0.1:8377/src/render/startupGpuResidency.js"
+            },
+            {
+              "duration": 17.41999999433756,
+              "invoker": "FrameRequestCallback",
+              "sourceURL": "http://127.0.0.1:8377/src/core/presentationRunner.js"
+            }
+          ]
+        }
+      ],
+      "authoritativeWorker": {
+        "service": 1184,
+        "gameplay": 1184,
+        "physics": 1184,
+        "publication": 1184,
+        "blockedPhysics": 0,
+        "missingPhysics": 0,
+        "publicationFailures": 0,
+        "publicationError": null,
+        "resolvedInputSequence": 0,
+        "fault": null,
+        "completeStepSamples": 1103,
+        "completeStepMsP50": 3.885000005364418,
+        "completeStepMsP95": 6.66499999910593,
+        "completeStepMsP99": 14.929999999701977,
+        "completeStepMsMax": 147.39499999582767,
+        "completeStepBudgetMs": 8,
+        "completeStepOverBudget": 41,
+        "unpublishedSteps": 0,
+        "keepaliveSamples": 0,
+        "keepaliveMsP95": null,
+        "timingSampleLimit": 4096,
+        "timingWindowTruncated": 0
+      }
+    },
+    "ADVENTURE": {
+      "status": "captured",
+      "evidence": "accepted world submissions, display scanout unmeasured",
+      "requestedMs": 20000,
+      "startedAtMs": 120245.86999999732,
+      "endedAtMs": 140245.86999999732,
+      "measuredMs": 20000,
+      "timeOriginMs": 1796383051295.16,
+      "startSettings": {
+        "resolution": 720,
+        "qualityPreset": "medium",
+        "qualityMode": "manual",
+        "frameCap": 60,
+        "worldRaster": {
+          "width": 1280,
+          "height": 720,
+          "path": "bloom"
+        }
+      },
+      "endSettings": {
+        "resolution": 720,
+        "qualityPreset": "medium",
+        "qualityMode": "manual",
+        "frameCap": 60,
+        "worldRaster": {
+          "width": 1280,
+          "height": 720,
+          "path": "bloom"
+        }
+      },
+      "sameFlight": true,
+      "fixed720Balanced": true,
+      "overflow": false,
+      "witnessReplaced": false,
+      "submits": 458,
+      "intervalMs": {
+        "count": 457,
+        "p50": 38.96500000357628,
+        "p95": 59.36499999463558,
+        "p99": 126.17499999701977,
+        "max": 494.77000000327826
+      },
+      "pictureAgeAtSubmitMs": {
+        "count": 457,
+        "p50": 31.414824217557907,
+        "p95": 48.469824217259884,
+        "p99": 126.23482421785593,
+        "max": 390.999824218452
+      },
+      "leadingWaitMs": 47.190000005066395,
+      "trailingWaitMs": 95.39000000059605,
+      "frameTruthAvailable": true,
+      "attributionTruncated": {
+        "frames": false,
+        "replies": false
+      },
+      "browserCallback": {
+        "count": 458,
+        "p50": 34,
+        "p95": 66.96499999999651,
+        "p99": 117.0449999999837,
+        "max": 466.00499999997555
+      },
+      "callbackWork": {
+        "count": 458,
+        "p50": 25.38000000268221,
+        "p95": 35.16499999910593,
+        "p99": 78.06999999284744,
+        "max": 202.07999999821186
+      },
+      "frameGroups": [
+        {
+          "group": "renderDrawMs",
+          "count": 458,
+          "p50": 11.894999995827675,
+          "p95": 16.655000001192093,
+          "p99": 29.42000000178814,
+          "max": 192.6900000050664
+        },
+        {
+          "group": "renderPrepareMs",
+          "count": 458,
+          "p50": 5.83500000089407,
+          "p95": 11.144999995827675,
+          "p99": 15.929999999701977,
+          "max": 26.730000004172325
+        },
+        {
+          "group": "vfxMs",
+          "count": 458,
+          "p50": 2.4450000002980232,
+          "p95": 3.1500000059604645,
+          "p99": 5.844999998807907,
+          "max": 61.32000000029802
+        },
+        {
+          "group": "uiMs",
+          "count": 458,
+          "p50": 2.0850000008940697,
+          "p95": 3.9199999943375587,
+          "p99": 5.060000002384186,
+          "max": 9.005000002682209
+        },
+        {
+          "group": "feelMs",
+          "count": 458,
+          "p50": 0.02499999850988388,
+          "p95": 0.03999999910593033,
+          "p99": 0.07499999552965164,
+          "max": 0.0949999988079071
+        }
+      ],
+      "workerReplyGroups": {
+        "stepsMs": {
+          "count": 891,
+          "p50": 9.71,
+          "p95": 13.125,
+          "p99": 23.87,
+          "max": 299.94
+        },
+        "packMs": {
+          "count": 891,
+          "p50": 0.005,
+          "p95": 0.005,
+          "p99": 0.02,
+          "max": 0.16
+        },
+        "applyMs": {
+          "count": 891,
+          "p50": 0.20500000566244125,
+          "p95": 1.040000006556511,
+          "p99": 1.9249999970197678,
+          "max": 5.71000000089407
+        },
+        "steps": {
+          "count": 891,
+          "p50": 1,
+          "p95": 1,
+          "p99": 2,
+          "max": 2
+        },
+        "stallMs": {
+          "count": 891,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0,
+          "max": 0
+        }
+      },
+      "longWork": [
+        {
+          "kind": "long-animation-frame",
+          "startMs": 139573.4600000009,
+          "durationMs": 498.0249999985099,
+          "overlapMs": 498.0249999985099,
+          "scripts": [
+            {
+              "duration": 18.064999997615814,
+              "invoker": "SchedulerPostTaskCallback",
+              "sourceURL": "http://127.0.0.1:8377/src/render/compilePresentSlice.js"
+            },
+            {
+              "duration": 8.109999999403954,
+              "invoker": "SchedulerPostTaskCallback",
+              "sourceURL": "http://127.0.0.1:8377/src/render/compilePresentSlice.js"
+            },
+            {
+              "duration": 45.729999996721745,
+              "invoker": "FrameRequestCallback",
+              "sourceURL": "http://127.0.0.1:8377/src/core/presentationRunner.js"
+            }
+          ]
+        },
+        {
+          "kind": "long-animation-frame",
+          "startMs": 135837.2599999979,
+          "durationMs": 438.00999999791384,
+          "overlapMs": 438.00999999791384,
+          "scripts": [
+            {
+              "duration": 394.3100000023842,
+              "invoker": "TimerHandler:setTimeout",
+              "sourceURL": "http://127.0.0.1:8377/src/render/compilePresentSlice.js"
+            },
+            {
+              "duration": 33.96500000357628,
+              "invoker": "FrameRequestCallback",
+              "sourceURL": "http://127.0.0.1:8377/src/core/presentationRunner.js"
+            }
+          ]
+        },
+        {
+          "kind": "longtask",
+          "startMs": 135837.2599999979,
+          "durationMs": 394,
+          "overlapMs": 394,
+          "scripts": []
+        },
+        {
+          "kind": "long-animation-frame",
+          "startMs": 139258.0700000003,
+          "durationMs": 232.45499999821186,
+          "overlapMs": 232.45499999821186,
+          "scripts": [
+            {
+              "duration": 10.394999995827675,
+              "invoker": "TimerHandler:setTimeout",
+              "sourceURL": "http://127.0.0.1:8377/src/render/compilePresentSlice.js"
+            },
+            {
+              "duration": 10.945000000298023,
+              "invoker": "TimerHandler:setTimeout",
+              "sourceURL": "http://127.0.0.1:8377/src/render/compilePresentSlice.js"
+            },
+            {
+              "duration": 202.63499999791384,
+              "invoker": "FrameRequestCallback",
+              "sourceURL": "http://127.0.0.1:8377/src/core/presentationRunner.js"
+            }
+          ]
+        },
+        {
+          "kind": "longtask",
+          "startMs": 139281.35499999672,
+          "durationMs": 217,
+          "overlapMs": 217,
+          "scripts": []
+        }
+      ],
+      "authoritativeWorker": {
+        "service": 3758,
+        "gameplay": 3758,
+        "physics": 3758,
+        "publication": 3758,
+        "blockedPhysics": 0,
+        "missingPhysics": 0,
+        "publicationFailures": 0,
+        "publicationError": null,
+        "resolvedInputSequence": 0,
+        "fault": null,
+        "completeStepSamples": 1147,
+        "completeStepMsP50": 9.734999999403954,
+        "completeStepMsP95": 13.240000002086163,
+        "completeStepMsP99": 23.484999999403954,
+        "completeStepMsMax": 289.02000000327826,
+        "completeStepBudgetMs": 8,
+        "completeStepOverBudget": 1138,
+        "unpublishedSteps": 0,
+        "keepaliveSamples": 0,
+        "keepaliveMsP95": null,
+        "timingSampleLimit": 4096,
+        "timingWindowTruncated": 0
+      }
+    }
+  },
+  "liveFootageAblation": {
+    "requested": false,
+    "status": "not-requested",
+    "checks": []
+  },
+  "results": [
+    {
+      "name": "TITLE",
+      "pass": true,
+      "detail": "main menu visible"
+    },
+    {
+      "name": "CHROMIUM_HARDWARE",
+      "pass": true,
+      "detail": "ANGLE (NVIDIA, NVIDIA Tesla T4 (0x00001EB8) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+    },
+    {
+      "name": "SOURCE_OBSERVER",
+      "pass": true,
+      "detail": "window.SF=object"
+    },
+    {
+      "name": "SWARM_FLIGHT",
+      "pass": true,
+      "detail": "45/40 textured tiles, 73.8% canvas change"
+    },
+    {
+      "name": "SWARM_WORLD",
+      "pass": true,
+      "detail": "player=true, bodies=15"
+    },
+    {
+      "name": "SWARM_SIM",
+      "pass": true,
+      "detail": "advanced 19.57 sim seconds in 21.39 wall seconds (0.915×)"
+    },
+    {
+      "name": "SWARM_THRUST",
+      "pass": true,
+      "detail": "moved 140.67, speed 0.3 → 132.2"
+    },
+    {
+      "name": "SWARM_CONTROL",
+      "pass": true,
+      "detail": "Esc pause opened in flight"
+    },
+    {
+      "name": "SWARM_RUN_OVER",
+      "pass": true,
+      "detail": "retiring the run reaches the Run over plate with Again"
+    },
+    {
+      "name": "ADVENTURE_FLIGHT",
+      "pass": true,
+      "detail": "44/41 textured tiles, 6.8% canvas change"
+    },
+    {
+      "name": "ADVENTURE_WORLD",
+      "pass": true,
+      "detail": "player=true, bodies=62"
+    },
+    {
+      "name": "ADVENTURE_SIM",
+      "pass": true,
+      "detail": "advanced 19.77 sim seconds in 20.62 wall seconds (0.959×)"
+    },
+    {
+      "name": "ADVENTURE_THRUST",
+      "pass": true,
+      "detail": "moved 70.51, speed 4.2 → 159.7"
+    },
+    {
+      "name": "ADVENTURE_CONTROL",
+      "pass": true,
+      "detail": "Esc pause opened in flight"
+    },
+    {
+      "name": "NO_CONSOLE_ERRORS",
+      "pass": true,
+      "detail": "console=0 page=0 requests=0"
+    }
+  ],
+  "failureState": null,
+  "flightCadencePlan": {
+    "requestedMs": 20000,
+    "probeBudgetMs": 295000,
+    "frameLedger": false,
+    "baselineEligible": false
+  },
+  "swarmSpaceStageEvidence": null,
+  "scope": "player-route",
+  "consoleErrors": [],
+  "pageErrors": [],
+  "failedRequests": [],
+  "httpErrors": [
+    "404 http://127.0.0.1:8377/__spaceface_player_store"
+  ],
+  "serverLog": ""
+}

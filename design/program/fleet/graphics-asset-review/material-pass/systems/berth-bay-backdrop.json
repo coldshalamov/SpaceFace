@@ -1,0 +1,16 @@
+{
+  "key": "berth-bay-backdrop",
+  "source": "assets/ui/kit/assets/plates/plate.backdrop.berth-bay.png",
+  "sourceSha256": "2865e8a4d1ef97e84b871e8f006ca26341e038bea65de4f86a66bca67584eabb",
+  "release": "assets/ui/kit/assets/plates/plate.backdrop.berth-bay.webp",
+  "releaseSha256": "2ded229e548862ed74678d18b59175c95a0102218c6c7ddf6f0fa6382565cc3f",
+  "status": "reviewed",
+  "reviewed": "The backdrop depicts an occupied industrial berth lit to keep text legible. Opened the rendered Shipyard and Refuel Depot Factions screens at 1280×800, including the berth plate at the edges of the depot screen. The 1920×1080 opaque WebP and PNG decode to identical RGBA bytes.",
+  "changes": "Both station CSS selectors load the lossless WebP. The retail projection omits the original PNG, which remains the authoring source.",
+  "evidence": [
+    ".devshots/graphics-review-dec02/station/station-shipworks.png",
+    ".devshots/graphics-review-dec02/station/station-factions-treaty.png",
+    ".devshots/graphics-review-dec02/station/report.json"
+  ],
+  "performance": "1,861,484 → 1,335,518 encoded bytes per cold fetch and one copy in the retail projection, a reduction of 525,966 bytes (28.3%). Decode time and game frame time are unmeasured."
+}

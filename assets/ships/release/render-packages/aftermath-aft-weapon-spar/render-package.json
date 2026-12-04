@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "dab25ba9e5a13ac2605447f177ba450e6c9218d15a28f989343afdf5a089a350",
+  "contentHash": "b429f588b2288f1fbd311e71a8e34ccc882d07e84a715f9ff67e2ed62399028a",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -1460,9 +1460,9 @@
       "uri": "place_aftermath_aft_weapon_spar.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 15302,
+      "sha256": "a6f973749d7064aca470f85d16f45f660875776fe681e10c0f6bee393cb09346",
+      "uri": "assets/ships/render-packages/inputs/aftermath-aft-weapon-spar.json"
     }
   },
   "render": {
@@ -1843,7 +1843,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_aft_weapon_spar.glb"
   },
-  "runtimeHash": "ed67882c625869b99a0a5ac8f9fa7d1ab2fad5b301f7e171b35c9fcb7eac5ac0",
+  "runtimeHash": "37c023f9ec7743556aeea79746677e8abab5ea750fc559639cae6a3fa122ac51",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

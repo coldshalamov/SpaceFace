@@ -369,7 +369,7 @@ button.sx-ind-row { width: 100%; background: none; border-left: 0; border-right:
 .sx-sw__stage:has(> .sx-sw__canvas[data-preview-blocked]) { min-height: calc(var(--k-row) * 7.2); }
 .sx-sw__stage:has(> .sx-sw__canvas[data-preview-blocked]) {
   background: linear-gradient(rgb(8 12 16 / 58%), rgb(8 12 16 / 58%)),
-    url("../assets/ui/kit/assets/plates/plate.backdrop.berth-bay.png") center / cover no-repeat;
+    url("../assets/ui/kit/assets/plates/plate.backdrop.berth-bay.webp") center / cover no-repeat;
 }
 .sx-sw__stage:has(> .sx-sw__canvas[data-preview-blocked]) .sx-sw__camera,
 .sx-sw__stage:has(> .sx-sw__canvas[data-preview-blocked]) .sx-sw__dragcue { display: none; }
@@ -634,7 +634,7 @@ html[data-k-temp="wanted"] #screens .sx-berth .sxb-berth__lamp {
 }
 
 #screens .sx-berth .sxb-berth__plate {
-  background-image: url("../assets/ui/kit/assets/plates/plate.backdrop.berth-bay.png");
+  background-image: url("../assets/ui/kit/assets/plates/plate.backdrop.berth-bay.webp");
   background-size: cover;
   background-position: center;
   opacity: 1;

@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "f9dee38a3f506b3538cd21b83a46c570de83ce6abccbfea11821d2677088f09f",
+  "contentHash": "828177f48ee24859ebace5a5711fa5e32ee7d7097d69126442d2eb73e27601b8",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -180,9 +180,9 @@
       "uri": "place_hush_gap.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 3521,
+      "sha256": "b69eba9b912c6689f223497af03c96a97a1fefa2eb3bb1ba9d5724667f5e0b46",
+      "uri": "assets/ships/render-packages/inputs/hush-gap.json"
     }
   },
   "render": {
@@ -259,7 +259,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_hush_gap.glb"
   },
-  "runtimeHash": "c99fe615803c11429be25e3e755853ac198dbb7cc1444e6ab1febf8acd2e1a7f",
+  "runtimeHash": "2d65affae69bce22304bd725b84b767bf7adf7908d9602c08bfc3b45b36d230a",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

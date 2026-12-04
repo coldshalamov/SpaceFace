@@ -1,0 +1,1008 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "wholeship_swarm_jackal",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.swarm-jackal",
+    "dynamicNameIncludes": [
+      "MOTION_",
+      "HOOK_DRIVE",
+      "HOOK_NAV"
+    ],
+    "key": "swarm-jackal",
+    "kind": "ship",
+    "metadataUrl": "assets/ships/release/render-packages/swarm-jackal/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/swarm-jackal",
+    "releaseAssetId": "wholeship_swarm_jackal",
+    "releaseBytes": 558572,
+    "releaseSha256": "81ffb0b25fdb2548a402eebe2b445c87b15fcac22af5ae23cedc0b4869b533f7",
+    "runtimeAssetId": "SF_SWARM_JACKAL",
+    "sceneRoot": true,
+    "sharedKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/swarm_jackal.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 54,
+    "id": "wholeship_swarm_jackal",
+    "kind": "part:wholeships",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 141,
+    "release": "assets/ships/release/parts/wholeships/swarm_jackal.glb",
+    "releaseBytes": 558572,
+    "releaseSha256": "81ffb0b25fdb2548a402eebe2b445c87b15fcac22af5ae23cedc0b4869b533f7",
+    "source": "assets/ships/parts/wholeships/swarm_jackal.glb",
+    "sourceBytes": 929628,
+    "sourceSha256": "8a8a18f9d02b99b71c15479e64453b376f724158662fb53381f0ab74084d377b",
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_SWARM_JACKAL",
+    "motionBank": {
+      "bytes": 1630,
+      "rigId": "swarm_jackal",
+      "sha256": "aa56b4a35a4c266fb7e57b138399aa3a23a6e23daf1d2dc10afc207b435781ab",
+      "uri": "assets/ships/motions/swarm-jackal.motion.json"
+    },
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/swarm_jackal.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.swarm-jackal.anchor.socket-camera-focus",
+        "kind": "socket",
+        "node": "SOCKET_Camera_Focus",
+        "parentNodeId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root"
+      },
+      {
+        "id": "sf.render.swarm-jackal.anchor.socket-cargo-ventral",
+        "kind": "socket",
+        "node": "SOCKET_Cargo_Ventral",
+        "parentNodeId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root"
+      },
+      {
+        "id": "sf.render.swarm-jackal.anchor.socket-engine-main",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Main",
+        "parentNodeId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root"
+      },
+      {
+        "id": "sf.render.swarm-jackal.anchor.socket-mine-ejector",
+        "kind": "socket",
+        "node": "SOCKET_Mine_Ejector",
+        "parentNodeId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root"
+      },
+      {
+        "id": "sf.render.swarm-jackal.anchor.socket-mining-front",
+        "kind": "socket",
+        "node": "SOCKET_Mining_Front",
+        "parentNodeId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root"
+      },
+      {
+        "id": "sf.render.swarm-jackal.anchor.socket-rcs-port",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Port",
+        "parentNodeId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root"
+      },
+      {
+        "id": "sf.render.swarm-jackal.anchor.socket-rcs-starboard",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Starboard",
+        "parentNodeId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root"
+      },
+      {
+        "id": "sf.render.swarm-jackal.anchor.socket-retro-port",
+        "kind": "socket",
+        "node": "SOCKET_Retro_Port",
+        "parentNodeId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root"
+      },
+      {
+        "id": "sf.render.swarm-jackal.anchor.socket-retro-starboard",
+        "kind": "socket",
+        "node": "SOCKET_Retro_Starboard",
+        "parentNodeId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root"
+      },
+      {
+        "id": "sf.render.swarm-jackal.anchor.socket-tether-massline",
+        "kind": "socket",
+        "node": "SOCKET_Tether_Massline",
+        "parentNodeId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root"
+      },
+      {
+        "id": "sf.render.swarm-jackal.anchor.socket-trail-main",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Main",
+        "parentNodeId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root"
+      },
+      {
+        "id": "sf.render.swarm-jackal.anchor.socket-trail-port",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Port",
+        "parentNodeId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root"
+      },
+      {
+        "id": "sf.render.swarm-jackal.anchor.socket-trail-starboard",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Starboard",
+        "parentNodeId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root"
+      },
+      {
+        "id": "sf.render.swarm-jackal.anchor.socket-utility-dorsal",
+        "kind": "socket",
+        "node": "SOCKET_Utility_Dorsal",
+        "parentNodeId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root"
+      },
+      {
+        "id": "sf.render.swarm-jackal.anchor.socket-weapon-front",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Front",
+        "parentNodeId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root"
+      }
+    ],
+    "assetId": "sf.render.swarm-jackal",
+    "collisions": [
+      {
+        "id": "sf.render.swarm-jackal.collision",
+        "nodeId": "sf.render.swarm-jackal.node.collision-hull",
+        "reference": "COLLISION_HULL"
+      }
+    ],
+    "dynamicGroups": [
+      {
+        "id": "sf.render.swarm-jackal.node.lod0-hook-drive-core.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.swarm-jackal.node.lod0-hook-drive-core"
+      },
+      {
+        "id": "sf.render.swarm-jackal.node.lod0-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.swarm-jackal.node.lod0-hook-nav-port"
+      },
+      {
+        "id": "sf.render.swarm-jackal.node.lod0-hook-nav-starboard.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.swarm-jackal.node.lod0-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.swarm-jackal.node.lod0-motion-jackal-gate-port-hull.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.swarm-jackal.node.lod0-motion-jackal-gate-port-hull"
+      },
+      {
+        "id": "sf.render.swarm-jackal.node.lod0-motion-jackal-gate-port-livery.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.swarm-jackal.node.lod0-motion-jackal-gate-port-livery"
+      },
+      {
+        "id": "sf.render.swarm-jackal.node.lod0-motion-jackal-gate-starboard-hull.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.swarm-jackal.node.lod0-motion-jackal-gate-starboard-hull"
+      },
+      {
+        "id": "sf.render.swarm-jackal.node.lod0-motion-jackal-gate-starboard-livery.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.swarm-jackal.node.lod0-motion-jackal-gate-starboard-livery"
+      },
+      {
+        "id": "sf.render.swarm-jackal.node.lod1-hook-drive-core.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.swarm-jackal.node.lod1-hook-drive-core"
+      },
+      {
+        "id": "sf.render.swarm-jackal.node.lod1-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.swarm-jackal.node.lod1-hook-nav-port"
+      },
+      {
+        "id": "sf.render.swarm-jackal.node.lod1-hook-nav-starboard.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.swarm-jackal.node.lod1-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.swarm-jackal.node.lod1-motion-jackal-gate-port-hull.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.swarm-jackal.node.lod1-motion-jackal-gate-port-hull"
+      },
+      {
+        "id": "sf.render.swarm-jackal.node.lod1-motion-jackal-gate-port-livery.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.swarm-jackal.node.lod1-motion-jackal-gate-port-livery"
+      },
+      {
+        "id": "sf.render.swarm-jackal.node.lod1-motion-jackal-gate-starboard-hull.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.swarm-jackal.node.lod1-motion-jackal-gate-starboard-hull"
+      },
+      {
+        "id": "sf.render.swarm-jackal.node.lod1-motion-jackal-gate-starboard-livery.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.swarm-jackal.node.lod1-motion-jackal-gate-starboard-livery"
+      },
+      {
+        "id": "sf.render.swarm-jackal.node.lod2-hook-drive-core.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.swarm-jackal.node.lod2-hook-drive-core"
+      },
+      {
+        "id": "sf.render.swarm-jackal.node.lod2-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.swarm-jackal.node.lod2-hook-nav-port"
+      },
+      {
+        "id": "sf.render.swarm-jackal.node.lod2-hook-nav-starboard.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.swarm-jackal.node.lod2-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.swarm-jackal.node.lod2-motion-jackal-gate-port-hull.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.swarm-jackal.node.lod2-motion-jackal-gate-port-hull"
+      },
+      {
+        "id": "sf.render.swarm-jackal.node.lod2-motion-jackal-gate-port-livery.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.swarm-jackal.node.lod2-motion-jackal-gate-port-livery"
+      },
+      {
+        "id": "sf.render.swarm-jackal.node.lod2-motion-jackal-gate-starboard-hull.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.swarm-jackal.node.lod2-motion-jackal-gate-starboard-hull"
+      },
+      {
+        "id": "sf.render.swarm-jackal.node.lod2-motion-jackal-gate-starboard-livery.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.swarm-jackal.node.lod2-motion-jackal-gate-starboard-livery"
+      },
+      {
+        "id": "sf.render.swarm-jackal.node.motion-jackal-gate-port.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.swarm-jackal.node.motion-jackal-gate-port"
+      },
+      {
+        "id": "sf.render.swarm-jackal.node.motion-jackal-gate-starboard.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.swarm-jackal.node.motion-jackal-gate-starboard"
+      }
+    ],
+    "hlods": [],
+    "kind": "ship",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.collision-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_HULL",
+        "node": "COLLISION_HULL",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod0-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Armor",
+        "node": "LOD0_Armor",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod0-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Beacon_Amber",
+        "node": "LOD0_Beacon_Amber",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod0-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_DRIVE_CORE",
+        "node": "LOD0_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod0-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_NAV_PORT",
+        "node": "LOD0_HOOK_NAV_PORT",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod0-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_NAV_STARBOARD",
+        "node": "LOD0_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod0-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Hull",
+        "node": "LOD0_Hull",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod0-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Mechanical",
+        "node": "LOD0_Mechanical",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod0-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MechanicalDark",
+        "node": "LOD0_MechanicalDark",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod0-motion-jackal-gate-port-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_JACKAL_GATE_PORT_Hull",
+        "node": "LOD0_MOTION_JACKAL_GATE_PORT_Hull",
+        "parentId": "sf.render.swarm-jackal.node.motion-jackal-gate-port",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod0-motion-jackal-gate-port-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_JACKAL_GATE_PORT_Livery",
+        "node": "LOD0_MOTION_JACKAL_GATE_PORT_Livery",
+        "parentId": "sf.render.swarm-jackal.node.motion-jackal-gate-port",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod0-motion-jackal-gate-starboard-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_JACKAL_GATE_STARBOARD_Hull",
+        "node": "LOD0_MOTION_JACKAL_GATE_STARBOARD_Hull",
+        "parentId": "sf.render.swarm-jackal.node.motion-jackal-gate-starboard",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod0-motion-jackal-gate-starboard-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_JACKAL_GATE_STARBOARD_Livery",
+        "node": "LOD0_MOTION_JACKAL_GATE_STARBOARD_Livery",
+        "parentId": "sf.render.swarm-jackal.node.motion-jackal-gate-starboard",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod0-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Warning",
+        "node": "LOD0_Warning",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod1-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Armor",
+        "node": "LOD1_Armor",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod1-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Beacon_Amber",
+        "node": "LOD1_Beacon_Amber",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod1-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_DRIVE_CORE",
+        "node": "LOD1_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod1-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_NAV_PORT",
+        "node": "LOD1_HOOK_NAV_PORT",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod1-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_NAV_STARBOARD",
+        "node": "LOD1_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod1-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Hull",
+        "node": "LOD1_Hull",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod1-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Mechanical",
+        "node": "LOD1_Mechanical",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod1-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MechanicalDark",
+        "node": "LOD1_MechanicalDark",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod1-motion-jackal-gate-port-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_JACKAL_GATE_PORT_Hull",
+        "node": "LOD1_MOTION_JACKAL_GATE_PORT_Hull",
+        "parentId": "sf.render.swarm-jackal.node.motion-jackal-gate-port",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod1-motion-jackal-gate-port-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_JACKAL_GATE_PORT_Livery",
+        "node": "LOD1_MOTION_JACKAL_GATE_PORT_Livery",
+        "parentId": "sf.render.swarm-jackal.node.motion-jackal-gate-port",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod1-motion-jackal-gate-starboard-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_JACKAL_GATE_STARBOARD_Hull",
+        "node": "LOD1_MOTION_JACKAL_GATE_STARBOARD_Hull",
+        "parentId": "sf.render.swarm-jackal.node.motion-jackal-gate-starboard",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod1-motion-jackal-gate-starboard-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_JACKAL_GATE_STARBOARD_Livery",
+        "node": "LOD1_MOTION_JACKAL_GATE_STARBOARD_Livery",
+        "parentId": "sf.render.swarm-jackal.node.motion-jackal-gate-starboard",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod1-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Warning",
+        "node": "LOD1_Warning",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod2-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Armor",
+        "node": "LOD2_Armor",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod2-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Beacon_Amber",
+        "node": "LOD2_Beacon_Amber",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod2-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_DRIVE_CORE",
+        "node": "LOD2_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod2-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_NAV_PORT",
+        "node": "LOD2_HOOK_NAV_PORT",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod2-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_NAV_STARBOARD",
+        "node": "LOD2_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod2-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Hull",
+        "node": "LOD2_Hull",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod2-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Mechanical",
+        "node": "LOD2_Mechanical",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod2-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MechanicalDark",
+        "node": "LOD2_MechanicalDark",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod2-motion-jackal-gate-port-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_JACKAL_GATE_PORT_Hull",
+        "node": "LOD2_MOTION_JACKAL_GATE_PORT_Hull",
+        "parentId": "sf.render.swarm-jackal.node.motion-jackal-gate-port",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod2-motion-jackal-gate-port-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_JACKAL_GATE_PORT_Livery",
+        "node": "LOD2_MOTION_JACKAL_GATE_PORT_Livery",
+        "parentId": "sf.render.swarm-jackal.node.motion-jackal-gate-port",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod2-motion-jackal-gate-starboard-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_JACKAL_GATE_STARBOARD_Hull",
+        "node": "LOD2_MOTION_JACKAL_GATE_STARBOARD_Hull",
+        "parentId": "sf.render.swarm-jackal.node.motion-jackal-gate-starboard",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod2-motion-jackal-gate-starboard-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_JACKAL_GATE_STARBOARD_Livery",
+        "node": "LOD2_MOTION_JACKAL_GATE_STARBOARD_Livery",
+        "parentId": "sf.render.swarm-jackal.node.motion-jackal-gate-starboard",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.lod2-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Warning",
+        "node": "LOD2_Warning",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.motion-jackal-gate-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_JACKAL_GATE_PORT",
+        "node": "MOTION_JACKAL_GATE_PORT",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.motion-jackal-gate-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_JACKAL_GATE_STARBOARD",
+        "node": "MOTION_JACKAL_GATE_STARBOARD",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "independentlyCulled": false,
+        "mergeBoundary": "SF_SWARM_JACKAL_ROOT",
+        "node": "SF_SWARM_JACKAL_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.socket-camera-focus",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Camera_Focus",
+        "node": "SOCKET_Camera_Focus",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.socket-cargo-ventral",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Cargo_Ventral",
+        "node": "SOCKET_Cargo_Ventral",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.socket-engine-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Engine_Main",
+        "node": "SOCKET_Engine_Main",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.socket-mine-ejector",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Mine_Ejector",
+        "node": "SOCKET_Mine_Ejector",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.socket-mining-front",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Mining_Front",
+        "node": "SOCKET_Mining_Front",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.socket-rcs-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_RCS_Port",
+        "node": "SOCKET_RCS_Port",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.socket-rcs-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_RCS_Starboard",
+        "node": "SOCKET_RCS_Starboard",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.socket-retro-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Retro_Port",
+        "node": "SOCKET_Retro_Port",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.socket-retro-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Retro_Starboard",
+        "node": "SOCKET_Retro_Starboard",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.socket-tether-massline",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Tether_Massline",
+        "node": "SOCKET_Tether_Massline",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.socket-trail-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Trail_Main",
+        "node": "SOCKET_Trail_Main",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.socket-trail-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Trail_Port",
+        "node": "SOCKET_Trail_Port",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.socket-trail-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Trail_Starboard",
+        "node": "SOCKET_Trail_Starboard",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.socket-utility-dorsal",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Utility_Dorsal",
+        "node": "SOCKET_Utility_Dorsal",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.swarm-jackal.node.socket-weapon-front",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Weapon_Front",
+        "node": "SOCKET_Weapon_Front",
+        "parentId": "sf.render.swarm-jackal.node.sf-swarm-jackal-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.swarm-jackal.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 558572,
+    "sha256": "81ffb0b25fdb2548a402eebe2b445c87b15fcac22af5ae23cedc0b4869b533f7",
+    "uri": "assets/ships/release/parts/wholeships/swarm_jackal.glb"
+  }
+}

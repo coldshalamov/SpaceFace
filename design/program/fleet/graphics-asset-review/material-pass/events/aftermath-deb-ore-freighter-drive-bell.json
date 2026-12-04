@@ -1,6 +1,6 @@
 {
   "packageKey": "aftermath-deb-ore-freighter-drive-bell",
-  "packageSha256": "e6fa8a7d7e7319ee97c4139463f023589c087629dcb9f94799e189e6725bb405",
+  "packageSha256": "6fb1f4875a282a12aff1031b9f9f9ed038df75cfe6b031e6491f1a9e2a0be330",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Open drive housing has patterned outer shell, with dark beams and recessed inner surfaces.",
   "changes": "None.",
@@ -9,5 +9,13 @@
     ".devshots/aftermath-material-review-b/_sheet_inspect.png"
   ],
   "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "e6fa8a7d7e7319ee97c4139463f023589c087629dcb9f94799e189e6725bb405",
+    "renderBytesBefore": 187980,
+    "renderBytesAfter": 84448,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

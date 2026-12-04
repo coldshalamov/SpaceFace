@@ -1,0 +1,169 @@
+{
+  "date": "2026-12-03",
+  "scope": "Placement and roles of the seven generic station bodies and two transit packages in Adventure, with their deliberate uses in Swarm and field jobs.",
+  "owners": [
+    "src/data/sectors.js",
+    "src/data/sectorAnchors.js",
+    "src/systems/catalogStationSpawnSpec.js",
+    "src/systems/world.js",
+    "src/runtime/adventureGateRecipes.js",
+    "src/render/arenaSets/spaceArenaKit.js"
+  ],
+  "appearance": {
+    "isolatedSheet": ".devshots/station-base-material-review/_sheet_inspect.png",
+    "packageCheck": "All nine current place render digests match the per-package material pass events. The isolated sheet distinguishes their forms and light cues. Player views with known camera and package evidence are recorded below."
+  },
+  "families": [
+    {
+      "package": "helios-trade-hub",
+      "stations": ["station_helios", "station_tethys", "station_drift", "station_dione", "station_reach", "station_nereid"],
+      "reading": "Broad annulus, cyan center and dense berth windows. Concord, Meridian and Free overlay selections distinguish three venue groups. The Borrowed Sun reuses the trade body for a moving market.",
+      "openedFrame": ".devshots/graphics-review-dec03/tethys-approach/candidate-berth-range.png",
+      "frameScope": "The exact base package and Meridian venue mounted during the Tethys berth approach. The frame uses the production racing camera with adjusted height and look-ahead."
+    },
+    {
+      "package": "ceres-refinery",
+      "stations": ["station_ceres", "station_expanse", "station_hyperion_cut"],
+      "reading": "Tanks, process towers and broad load decks with the Drill Miners' Collective Drift kit. At Ceres the near wall covers much of the pilot while the Dock cue and cyan berth lanes remain readable.",
+      "openedFrame": ".devshots/graphics-review-dec05/ceres-refinery-readmission/diagnostic-ceres-refinery-berth.png",
+      "frameScope": "Stock exterior Continue reached the actual Ceres Dock cue at full hull. Both the refinery and the Drift overlay mounted from their exact current GLBs.",
+      "receipt": ".devshots/graphics-review-dec05/ceres-refinery-readmission/diagnostic-report.json"
+    },
+    {
+      "package": "military",
+      "stations": ["station_coalition", "station_customs", "station_dione_customs"],
+      "reading": "Stacked armor and narrow lit battery slit with Concord facilities. Tethys Customs Gate is a dockable customs station with a separate travel gate.",
+      "appearanceCheck": {
+        "isolatedFrame": ".devshots/fleet/graphics-overhaul-asset-review-current/rt-stations-20261116/stations-2/place_station_military_close.png",
+        "liveSelection": "Tethys Customs Gate spawns the military body, Concord kit and fitted military docking proxy with an 82.5 degree mouth. The berth lies 43.2 WU from center. The measured approach leaves 9.56 WU after subtracting the fixture hull envelope. The closest separate travel gate is 2184.55 WU away.",
+        "ordinaryCustomsBerth": {
+          "frame": ".devshots/graphics-review-dec04/tethys-customs-berth/candidate-customs-berth.png",
+          "receipt": ".devshots/graphics-review-dec04/tethys-customs-berth/candidate-report.json",
+          "result": "Adventure Continue, manual thrust and braking, then E Fly to berth reached the real Customs Dock prompt at full hull. The stock 50 degree Overhead camera shows the layered military body, blue Concord lamps and the green fitted passage. The served base and overlay match their released digests."
+        },
+        "foregroundCorrection": {
+          "owner": "src/render/partsLibrary.js",
+          "asset": "place_breakaway_fork",
+          "stockApproach": ".devshots/graphics-review-dec04/tethys-customs-berth/trace-customs-approach.png",
+          "stockBerth": ".devshots/graphics-review-dec04/tethys-customs-berth/trace-customs-berth.png",
+          "stockReceipt": ".devshots/graphics-review-dec04/tethys-customs-berth/trace-report.json",
+          "correctedApproach": ".devshots/graphics-review-dec04/tethys-customs-berth/candidate-customs-approach.png",
+          "change": "The Breakaway Capture Fork no longer absorbs the 100 WU visibility envelope through a 12 WU census reference. At 1:1 the 88.6 WU authored body starts at the real capture mouth, with the same scale and origin before admission and after commit. The rails, capture, Customs station, and fitted berth are separate existing owners.",
+          "result": "The foreground fork cleared the approach and the berth picture. Nine of ten sampled stock screen rays hit the oversized fork. None hit the fork after correction. Both frames use the same save, camera settings and normal steering to Dock range. Final autopilot positions vary. The exact station/Concord packages and 37 visible station mesh leaves match in both runs.",
+          "focusedChecks": ["test/authored-admission-no-visible-fallback.test.mjs", "test/breakaway-capture-fork-physics.test.mjs"],
+          "cost": "No package, model, actor, collision shape or frame loop was added. Frame time was unmeasured."
+        }
+      }
+    },
+    {
+      "package": "blackmarket",
+      "stations": ["station_smuggler", "station_io_merc", "station_eris_margin", "station_proteus", "station_sker", "station_kepler_scar", "station_ashcache", "station_eunomia"],
+      "reading": "Asymmetric inhabited decks with bright signs. The Quiet, Reach, Vael and Understory kits vary their use. Nyx Fence intentionally uses the separate nyx-false-gate body for its fence operation. The visible jump ring 1035 WU away is a separate Nyx memorial.",
+      "openedFrame": ".devshots/graphics-review-dec03/scar-bazaar-bow/corrected-composition.png",
+      "frameScope": "The mounted Kepler Scar view preserves the asymmetric decks and red and cyan lights at ordinary approach distance."
+    },
+    {
+      "package": "mining",
+      "stations": ["station_beltout", "station_hyperion_claim", "station_rhea_cinder", "station_depot3"],
+      "reading": "Open headframe and exposed tanks fit the three Drift work sites and the Choir crew's fuel depot. Shoal Claim has a dedicated claim-outpost-base assignment.",
+      "appearanceCheck": {
+        "isolatedFrame": ".devshots/fleet/graphics-overhaul-asset-review-current/rt-stations-20261116/stations-2/place_station_mining_close.png",
+        "dockedRefuelFrame": ".devshots/graphics-review-dec02/cast-station-settled/depot3-sommelier-1280x720.png",
+        "liveSelection": "Vesta Refuel Depot spawns the mining body, Choir kit and fitted mining docking proxy with a 322.5 degree mouth. The berth lies 43.2 WU from center.",
+        "ordinaryRefuelBerth": {
+          "approach": ".devshots/graphics-review-dec04/vesta-refuel-berth/vesta-refuel-approach.png",
+          "frame": ".devshots/graphics-review-dec04/vesta-refuel-berth/vesta-refuel-berth.png",
+          "receipt": ".devshots/graphics-review-dec04/vesta-refuel-berth/report.json",
+          "result": "Continue, 1660 WU of manual exterior flight, braking and the regular E approach reached the depot's Dock prompt at full hull. The exact mining body and Choir overlay mounted with 45 visible station mesh leaves at the stock 50 degree Overhead FOV. The cream and magenta perimeter frames the tanks and gantries, and the pilot and docking cue remain visible on the normal approach.",
+          "decision": "Retain the existing body, Choir fit and measured berth. The mounted kit is already fitted to 0.849 vertical scale."
+        },
+        "ordinaryHyperionClaimBerth": {
+          "approach": ".devshots/graphics-review-dec05/hyperion-claim-berth/hyperion-claim-approach.png",
+          "frame": ".devshots/graphics-review-dec05/hyperion-claim-berth/hyperion-claim-berth.png",
+          "receipt": ".devshots/graphics-review-dec05/hyperion-claim-berth/report.json",
+          "result": "Continue, 1660 WU of manual exterior flight, braking and the regular E approach reached Cut Claim Outpost's fitted Dock prompt at full hull. The current mining base and Drift kit mounted at stock 50 degree Overhead with 47 visible station mesh leaves. The mining headframes stay visible over the warm amber work lights. The pilot and green docking cue read together. Five near-pilot screen rays all hit the pilot's meshes first.",
+          "decision": "Retain the existing base, Drift fit and 322.5 degree measured berth. The amber Collective work site is visually distinct from the cream and magenta Choir fuel depot."
+        },
+        "remaining": "Current exterior pictures cover Hyperion Cut Claim Outpost and Vesta Refuel Depot. Belt Outpost and Rhea Cinder remain open."
+      }
+    },
+    {
+      "package": "fab",
+      "stations": ["station_forge", "station_vesta_outlying_yard"],
+      "reading": "Low, long crane bays and repeating industrial frames. The two Drift fabrication venues are separate facilities with different sizes, 556 WU apart. Their 72 and 60 WU dock radii leave over 420 WU between the dock envelopes.",
+      "approach": {
+        "actualMouthBearingDeg": 262.5,
+        "foundryBerthFromCenterWu": 51.84,
+        "outlyingBerthFromCenterWu": 43.2,
+        "clearanceSampling": "Samples from the measured mouth to each actual berth on the fitted skin leave 13.19 WU and 8.91 WU after subtracting the fixture pilot's 12.52 WU hull envelope. The same radial approach to the old +X trim collar would penetrate the model's collision by 6.11 WU and 7.18 WU. Preserve the existing fitted route and body orientation.",
+        "firstLiveFrame": ".devshots/graphics-review-dec04/vesta-yard-comparison/failure.png",
+        "firstLiveFrameScope": "Continue, manual thrust and brake reached the Overhead approach at full hull with the named Outlying Yard berth offer. The framing cropped the long body.",
+        "ordinaryOutlyingBerth": {
+          "frame": ".devshots/graphics-review-dec04/vesta-yard-comparison/outlying-berth.png",
+          "receipt": ".devshots/graphics-review-dec04/vesta-yard-comparison/berth-report.json",
+          "result": "E Fly to berth reached the Outlying Yard's real Dock prompt at full hull. The stock 50 degree Overhead camera shows the open orange gantry, half-built hull and fitted Drift signs. The green approach pair and actual Dock prompt read together. The released Fab body and Drift kit both match the served digests."
+        },
+        "ordinaryFoundryBerth": {
+          "approach": ".devshots/graphics-review-dec05/vesta-foundry-berth/vesta-foundry-approach.png",
+          "frame": ".devshots/graphics-review-dec05/vesta-foundry-berth/vesta-foundry-berth.png",
+          "receipt": ".devshots/graphics-review-dec05/vesta-foundry-berth/report.json",
+          "result": "Adventure Continue, 1780 WU of manual flight, braking and E Fly to berth reached Forge Foundry's true Dock prompt at full hull. At stock 50 degree Overhead the larger gantry and half-built hull are clear. The pilot stays visible beside the green approach pair and Dock prompt. All five near-center rays first hit the pilot's meshes. The exact Fab and Drift hashes match with 45 visible station mesh leaves.",
+          "decision": "Retain the two measured placements and shared fabrication identity. The main yard is larger and provides shipyard and crafting services. The Outlying Yard provides repair and refining. Nearby Refuel Depot has a visibly separate mining and Choir identity."
+        }
+      },
+      "remaining": "Both native berths have current opened pictures. Other camera sides and frame time remain unmeasured."
+    },
+    {
+      "package": "research",
+      "stations": ["station_veil", "station_orcus_shadow", "station_haumea_rift", "station_phoebe_echo", "station_triton", "station_sedna", "station_bolus_rib"],
+      "reading": "Dishes and masts distinguish research facilities from trade, mining and customs. Four Free faction venues use the Frontier equipment kit. Orcus uses Archive, Phoebe uses Vael and Sedna uses Helix.",
+      "appearanceCheck": {
+        "isolatedFrame": ".devshots/fleet/graphics-overhaul-asset-review-current/rt-stations-20261116/stations-2/place_station_research_close.png",
+        "liveSelection": "Research Station Veil spawns the research body, Frontier kit and fitted research docking proxy with a 217.5 degree mouth and a berth 51.84 WU from center.",
+        "stockApproach": ".devshots/graphics-review-dec04/veil-research-berth/veil-research-approach.png",
+        "stockBerth": ".devshots/graphics-review-dec04/veil-research-berth/veil-research-berth.png",
+        "stockReceipt": ".devshots/graphics-review-dec04/veil-research-berth/report.json",
+        "stockFinding": "A normal Continue and E berth approach reached the actual Dock prompt at full hull with both released packages. The stock 50 degree Overhead shot shows the Frontier belt covering the entire pilot and partly hiding the dish array at berth.",
+        "veilBeltCorrection": {
+          "owner": "src/render/partsLibrary.js",
+          "frame": ".devshots/graphics-review-dec04/veil-research-berth/candidate-veil-research-berth.png",
+          "receipt": ".devshots/graphics-review-dec04/veil-research-berth/candidate-report.json",
+          "change": "Research Station Veil fits its Frontier belt as lower-deck trim. Only this deployment uses 45% of the default vertical fit and lowers the center by 16% of the base height. The horizontal fit and source assets remain the established Frontier configuration. The new vertical extent fits inside the research base bounds.",
+          "result": "The low dishes, instrument arms and inside of the fitted berth are visible above the belt. The same Continue, native 50 degree Overhead camera and E approach reached Dock range at full hull on stock and revised placement. The stops differed by 4.77 WU. Both exact packages and 47 visible station mesh leaves match. Traffic varies between runs.",
+          "cost": "The fit runs once at composition. No model, texture, light, mesh or collider was added. Frame time was unmeasured."
+        }
+      }
+    },
+    {
+      "package": "jump-ring",
+      "placement": "The 25 anchored Adventure sectors define 75 outbound endpoints including the credential-gated Veil wormhole. Ring uses also include three Freight Spine passage rings, manufactured routes and the Nyx memorial. Lagrange and Cryo use four rings each as arena hardware.",
+      "reading": "A segmented cyan hoop is visually separate from a docking station or signal mast.",
+      "motionOwners": 12,
+      "cost": "Each articulated gate tip has a distinct pivot. A repeated material name does not provide a safe static merge across those pivots."
+    },
+    {
+      "package": "lane-beacon",
+      "chartedMarkers": ["poi_tutorial", "poi_ceres_throughline", "poi_tethys_weigh", "poi_charon_lung_marker", "poi_hyperion_beacon", "poi_haumea_buoy", "poi_proteus_buoy", "poi_triton_beacon"],
+      "placement": "Core approach scenery places four markers in different lanes or offsets at Helios and Tethys and two opposite offsets at Dione. Lantern Ward uses the package at the rescue exit with fitted model size. Ceres Anchor Winching uses fitted collision, and 47-A has an authored lane marker.",
+      "reading": "An open truss and colored signal heads are distinct from a chunky nav buoy or a cyan jump hoop.",
+      "motionOwners": 5,
+      "cost": "The lamp, avionics and three pods have distinct pivots. Keep their motion when evaluating material reuse."
+    }
+  ],
+  "veilCorrection": {
+    "change": "The co-located wormhole POI now uses the existing marker-only discovery path. The actual Veil to Ashfall gate is the sole owner of the Jump Ring package at local (680, 4120). This removes a second authored model at the same position.",
+    "deterministicCheck": "test/fb-poi-types-company.test.mjs",
+    "verified": "The production world and exact model selector produce one ring resolution at the shared location. The marker remains noncolliding and unlocks its discovery plate at scanner range. The actual gate stays locked until tech_long_range_survey is present and retains the route_veil_ashfall machine gate.",
+    "cost": "Two authored ring resolutions became one at this location. No package-transfer or frame-time change was measured.",
+    "ordinaryFlight": {
+      "route": "Adventure Continue from a quiet Veil approach, then 1,630 WU of manual thrust and braking, stock overhead zoom out and the normal scanner pulse.",
+      "result": "The pilot reached the approach with full hull. The renderer mounted one exact released Jump Ring at the shared point, on the real gate. The discovery contact remains identified on the scanner and owns no ring. The actual gate still points to Ashfall and carries route_veil_ashfall.",
+      "visibleMeshesAtZoom330": 42,
+      "evidence": [
+        ".devshots/graphics-review-dec04/veil-wormhole/exterior-ring.png",
+        ".devshots/graphics-review-dec04/veil-wormhole/exterior-report.json"
+      ]
+    },
+    "remaining": "The near-gate Continue fixture timed out before flight. The exterior approach passed. Credential unlock was checked in production simulation and transit was outside this framing pass."
+  }
+}

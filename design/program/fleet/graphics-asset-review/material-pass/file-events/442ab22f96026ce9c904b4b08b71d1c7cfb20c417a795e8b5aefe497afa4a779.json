@@ -1,0 +1,11 @@
+{
+  "path": "assets/portraits/portrait_tamsin.jpg",
+  "sha256": "99f9284fb63f835e26f1c25c589005768bc6ac91bcbffe714436de441aca76a2",
+  "status": "reviewed",
+  "reviewed": "Opened the accepted portrait crop for tamsin at the People screen sizes. The current registry binds it to the named character.",
+  "changes": "Promoted the selected crop from the original ImageGen PNG into a progressive JPEG.",
+  "evidence": [
+    "assets/portraits/manifest.json",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/cast-portrait-review.json"
+  ]
+}

@@ -320,7 +320,7 @@ export function swarmCircuitClosingLine(circuit) {
                   : 'Break the pack.';
 }
 
-export function waveOpeningLine(wave, plan, bearingWordFor = null) {
+export function waveOpeningLine(wave, plan, bearingWordFor = null, arenaId = null) {
   const packages = packagesOf(plan);
   if (!Number.isInteger(wave) || wave < 1 || packages.length === 0) return null;
   const bearingWord = (pkg) => {
@@ -370,7 +370,7 @@ export function waveOpeningLine(wave, plan, bearingWordFor = null) {
     // the authored name ("ROUND 7 — Long Shots.") instead of the faceless "Wave 7." A
     // Circuit round keeps the old heading — its own stage line names the journey — and the
     // open ladder past the win has no authored names to wear.
-    const course = circuit ? null : swarmCourseFor(wave);
+    const course = circuit ? null : swarmCourseFor(wave, arenaId);
     const heading = course ? `ROUND ${wave} — ${course.name}.` : `Wave ${wave}.`;
     const closing = swarmCircuitClosingLine(circuit);
     // The first-run lesson names what is on the field, not the held pack: one hull, one rock
@@ -671,8 +671,9 @@ export const survivalAnnounce = {
   _speakOpening(wave) {
     // Read the room the player is in: in the Foundry the door the pack actually pours out of is
     // a blast door (round one: the gatehouse east of the start pocket), not the gate id's vector.
+    const arenaId = this.state.run?.arenaId;
     const line = waveOpeningLine(wave, this._plan,
-      (pkg) => gateBearingWordFor(this.state, wave, pkg));
+      (pkg) => gateBearingWordFor(this.state, wave, pkg), arenaId);
     // 'objective' (60) — this IS the objective nudge: it yields to danger and story, and outranks
     // enemy chatter. voiceArbiter.js:41.
     const spoke = this._say('objective', `survival:w${wave}:open`, line, 6);
@@ -686,7 +687,6 @@ export const survivalAnnounce = {
       // SWARM-FIRST-RUN-1 — read in the room the player is in (an arena with no lane never
       // hears the lane line).
       const swarm = this._plan && this._plan.swarm;
-      const arenaId = this.state && this.state.run ? this.state.run.arenaId : null;
       const course = swarm && !swarm.circuit ? swarmCourseFor(wave, arenaId) : null;
       if (course && typeof course.twist === 'string' && course.twist.length > 0) {
         this._say('objective', `survival:w${wave}:twist`, course.twist, 6);
@@ -708,7 +708,7 @@ export const survivalAnnounce = {
   _speakChampionApproach(wave) {
     const swarm = this._plan && this._plan.swarm;
     if (!swarm || swarm.circuit) return;
-    const next = swarmNextBossFor(wave);
+    const next = swarmNextBossFor(wave, this.state.run?.arenaId);
     if (!next || next.distance !== SWARM_CHAMPION_LEAD_WAVES) return;
     const line = typeof next.line === 'string' && next.line ? ` ${next.line}` : '';
     this._say('objective', `survival:w${wave}:champion`, `${next.label} waits at wave ${next.wave}.${line}`, 6);

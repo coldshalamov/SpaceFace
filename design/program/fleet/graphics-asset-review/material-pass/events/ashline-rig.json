@@ -1,12 +1,24 @@
 {
   "packageKey": "ashline-rig",
-  "packageSha256": "2aed1e8fade89babcd196ac0524c80d1b51a52a4f7aa90875a3b8eabf630c4da",
+  "packageSha256": "ef96460b2814db0ad88c2820955a86ebbb8f20c2e1300c8c7148cb454deeb3bc",
   "status": "needs follow-up",
   "reviewed": "Current asset in isolated inspect view. Open frame, hull panels, mechanical forms and lights read as one vehicle in this view.",
   "changes": "None; no obvious inconsistent material found in this view.",
   "evidence": [
-    ".devshots/ship-material-review-ashline/ashline_rig_inspect.png"
+    ".devshots/ship-material-review-ashline/ashline_rig_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls/ashline_rig_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls/ashline_rig_close.png"
   ],
   "remaining": "Inspect other sides, LODs and normal player-route presentation before closing the review; assess practical rendering cost.",
-  "performance": "No shipping changes yet. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 8 draws, close 8 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "Open recovery jaws, ribs and a visible coil establish the job. The jaw tip lights survive at chase distance.",
+  "previousVerifiedSha256": "2aed1e8fade89babcd196ac0524c80d1b51a52a4f7aa90875a3b8eabf630c4da",
+  "textureDelivery": {
+    "previousPackageSha256": "37e3b1a8865c04d239953704fd8c1ac32eacc17194a021874b405fe4e1cc1984",
+    "renderBytesBefore": 915452,
+    "renderBytesAfter": 622312,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

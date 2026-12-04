@@ -7,8 +7,8 @@ import { RECIPES } from '../src/data/audioRecipes.js';
 import { admitReceipt } from '../src/ui/hudAttention.js';
 import { getDerivedStats } from '../src/systems/ships.js';
 
-test('1. Super-Wide Vacuum Cargo Attractor: range is 800+ WU', () => {
-  assert.ok(MAGNET_RANGE >= 800, `Expected MAGNET_RANGE >= 800, got ${MAGNET_RANGE}`);
+test('1. CX-093 Magnet Pickup: small pickups within 80 WU drift to the player ship', () => {
+  assert.equal(MAGNET_RANGE, 80, `Expected CX-093 MAGNET_RANGE === 80, got ${MAGNET_RANGE}`);
 });
 
 test('2. Cargo Capacity Expansion: baseline holds scaled across classes', () => {

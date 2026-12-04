@@ -1,10 +1,11 @@
 {
   "key": "foundry-prop-materials",
   "source": "src/render/arenaSets/foundrySet.js",
-  "sourceSha256": "a664252c419e4a30506308e4bd63fca32fe3fcb569626ac1e905ee516fa8b910",
+  "sourceSha256": "1c95a73e9bc0b55cefbb864e928da71c28cfa2b426479f6e51396570de7b3f7f",
+  "previousSourceSha256": "a664252c419e4a30506308e4bd63fca32fe3fcb569626ac1e905ee516fa8b910",
   "status": "needs follow-up",
   "reviewed": "The normal Swarm opening frame shows the repeated cargo and structures at gameplay scale. The corresponding four packaged LOD1 props have UVs for their mapped materials. A development runtime inspection on the integrated-GPU path found mapped UV-bearing cargo and merged static props; it also found Lambert materials without normal maps and procedural machinery using untextured box geometry. A temporary trial added box UVs and reused the floor image on the shared machinery material; its gameplay-scale view did not show a clear improvement and the trial was rejected. Scene effects and entities moved between screenshots. Rechecked the current source and viewed the opening of Round 1 through the direct Swarm menu route after the source changed. The deck retains visible dark wear and seams; the nearby furnace, conveyors and cargo remain readable at gameplay scale. This single opening view does not cover the full arena.",
-  "changes": "No production change in this review.",
+  "changes": "The initial review and the shared machinery UV trial made no production changes. The scoped press and billet finishes are recorded below.",
   "evidence": [
     ".devshots/foundry-macro-integrated-route/frames/01-17-results.png",
     ".devshots/inspect-foundry-uv.mjs",
@@ -14,8 +15,88 @@
     ".devshots/foundry-machinery-wear-trial/candidate.png",
     ".devshots/foundry-machinery-wear-trial.mjs",
     ".devshots/foundry-current-followup-quick/frames/01-22-results.png",
-    ".devshots/foundry-current-followup-quick/summary.md"
+    ".devshots/foundry-current-followup-quick/summary.md",
+    ".devshots/play-route/cx024-native-resident-again-receipts/04c-again-controlled.png",
+    ".devshots/play-route/cx181-native-steel-deck-response/04c-again-controlled.png"
   ],
-  "remaining": "Assess other views and whether material detail can be improved without harming actual frame time on integrated GPUs; the runtime inspection does not attribute every merged primitive to one source asset. Recheck later-round views and actual gameplay performance. The optional setup-route capture could not reach flight because its automation tried a hidden ruleset selector; this is a harness limitation, not evidence of a game failure.",
-  "performance": "No shipping change. The rejected trial would have added UV data and a texture sample to the procedural material, with actual GPU cost unmeasured. Existing authored color maps remain on the inspected path; the integrated path intentionally drops normal maps."
+  "currentStoredLightReview": {
+    "openedFrame": "In the current Round 1 Again view, the cargo silhouette and gate structure still read, but their lighter faces converge into pale tan. The earlier direct-lit view separates orange cargo, grey steel and hazard trim. The same tan effect occurs in the prior bright stored-light baseline, so the deck response adjustment did not introduce it.",
+    "drawOwnership": "The stored-light path merges eligible static authored props into one vertex-colored mesh when the geometry merge succeeds. It submits visible sector ranges and treats moving conveyor cargo separately with instancing. The merged material lights the vertex tint with the baked hall field and common worn steel, leaving the original authored part maps for other paths.",
+    "candidate": "Retain the color separation between cargo paint, bare steel and hazard trim within the existing stored-light merge. Compare the same frozen opening view with only the prop response varied. Keep the same texture reads and static sector submissions, and reject the change if cargo and gate trim still converge or compete with the pilot.",
+    "reviewedPackageSha256": {
+      "cargo-pod-standard": "7018991769708f8d9d254d85ff7dd915091cb7756e57cfb4cf59aed7e2b88e98",
+      "container-rack": "27d39267d574229905a5f9da0fd315783625284a6902ce46cf88a8284b8be4a2",
+      "conveyor-truss": "dcb6e4c62a21db8e9f059b71ab2181af4db51b60d2a6bb763cee5deeb69c491e",
+      "maintenance-gantry": "bd9f9f4809b7124d5c18621d797b51e73110f5a7db663dbb59f02bd62ffa9d2e"
+    }
+  },
+  "startPressDieBedReview": {
+    "status": "fixed and viewed",
+    "source": "src/render/arenaSets/foundryLevelArchitecture.js",
+    "sourceSha256": "7c0b66622c5bcbb5fd041389cecb19c79c4c225e080c8b5b5704920846ca7e08",
+    "reviewed": "Swarm Resume round 5 reached Helios Core using the normal wheel controls. The native D3D11 comparison used one prepared camera frame at tick 180 and zoom 330. The original paint batch drew the opening press bed as a near-white rectangle. The machined plate now shows coarse surface wear, and the two amber lamps and threshold bands still read around its open passage. The captures show the game canvas. The existing press motion checks passed for the warning and surge cues.",
+    "change": "The opening press moves its one 92 by 76 WU die-bed instance to the existing machinery batch. It uses the resident Foundry worn steel map and keeps the authored tint, geometry and gameplay collision.",
+    "cost": "The same frame submitted 124 calls and 274143 triangles in each view. Machinery and paint instances changed from 3069 plus 2439 to 3070 plus 2438. The existing programs and texture inventory are unchanged.",
+    "evidence": [
+      ".devshots/graphics-review-dec03/iron-maw-public/caliper-fix-02-aperture.png",
+      ".devshots/graphics-review-dec03/foundry-press-finish/stock.png",
+      ".devshots/graphics-review-dec03/foundry-press-finish/candidate.png",
+      ".devshots/graphics-review-dec03/foundry-press-finish/report.json"
+    ]
+  },
+  "ingotStackReview": {
+    "status": "palette-only candidate rejected",
+    "source": "src/render/arenaSets/foundryLevelArchitecture.js",
+    "reviewed": "The nearby pale blocks are three crossed rows of procedural billets stacked three high. The offline finish selects three close iron values by stable stack ID and gives each a cooler alternating billet inside the existing worn steel batch. The matched native Swarm Round 5 comparison at tick 283 and zoom 330 shows no material difference. The images vary by at most three RGB levels across the frame.",
+    "cause": "The stored-light shader uses USE_INSTANCING and takes the vendored Three.js vertex feature fallback. Its fragment prefix only enables USE_COLOR for geometry vertex colors or vertex alpha. With an instance color alone, the fragment never applies the billet tint.",
+    "cost": "Only 351 tint values across 39 stacks differ in the scratch candidate. Bounds, geometry, colliders, render batches and texture inventory are identical. Both frames recorded 119 calls and 265591 triangles.",
+    "evidence": [
+      ".devshots/graphics-review-dec03/foundry-billet-finish/stock.png",
+      ".devshots/graphics-review-dec03/foundry-billet-finish/candidate.png",
+      ".devshots/graphics-review-dec03/foundry-billet-finish/report.json",
+      ".devshots/graphics-review-dec03/foundry-billet-finish/plan.json"
+    ]
+  },
+  "structuralTintTrial": {
+    "status": "inconclusive native comparison",
+    "reviewed": "A scratch Foundry-only structural shader consumes the explicit instance tint when the standard fragment color input is absent, leaves the ordinary fragment color branch single-applied, and uses a neutral tint for uncolored leaves. The offline check verified that floor paint and baked light inputs remain intact. The native Swarm Round 5 capture replaced structural materials and compiled them after the stock frame. At tick 349 and zoom 330 the billets still appeared pale, but the two draws followed different submission states, so the candidate picture cannot verify that the staged shader was visible.",
+    "cost": "The 3070-instance machinery batch was identical in size. Native totals differed from 211 calls and 532226 triangles to 234 calls and 603238 triangles. This comparison supports no runtime cost conclusion.",
+    "changes": "The structural shader and billet palette remain staged in scratch. The production shader, production palette and vendored Three.js remain as before the trial.",
+    "evidence": [
+      ".devshots/graphics-review-dec03/foundry-billet-restored/stock.png",
+      ".devshots/graphics-review-dec03/foundry-billet-restored/candidate.png",
+      ".devshots/graphics-review-dec03/foundry-billet-restored/report.json"
+    ]
+  },
+  "startupTintTrial": {
+    "status": "full-strength tint rejected",
+    "reviewed": "Two startup overlays served exact stock and candidate shader and architecture bytes on Swarm Resume round 5. Both verified all 351 billet colors in the live batch. Stock and candidate both expose instanceColor at vertex attribute 4. The stock fragment lacks USE_COLOR and the tint multiplier. The candidate fragment explicitly consumes the tint. At zoom 330 the press centers differed by less than 0.14 pixel. Opened frames show the direct multiply turning the billet layers, press bed, and nearby machinery almost black. The amber press lamps and threshold strips are still visible, while the accepted press plate loses its worn surface separation.",
+    "cost": "Machinery uses 3070 instances and one 61400-triangle call per observed pass in both cases. Floor paint, press rams and press lamps retain one call and 48760, 60 and 48 triangles per pass, respectively. The stock frame submitted two surrounding passes and the candidate one. The whole-frame counts are not a performance comparison.",
+    "changes": "The production appearance stays in place. The scratch trial proves where the tint is lost and how the direct multiply affects the scene.",
+    "evidence": [
+      ".devshots/graphics-review-dec03/foundry-billet-startup/stock-linked.json",
+      ".devshots/graphics-review-dec03/foundry-billet-startup/candidate-linked.json",
+      ".devshots/graphics-review-dec03/foundry-billet-startup/stock.png",
+      ".devshots/graphics-review-dec03/foundry-billet-startup/candidate.png",
+      ".devshots/graphics-review-dec03/foundry-billet-startup/report.json"
+    ]
+  },
+  "selectiveBilletFinish": {
+    "status": "fixed and viewed",
+    "sourceSha256": {
+      "src/render/arenaSets/foundrySet.js": "ab2f56d42807a7bfdb17e9fd1dff5314121b48599235d59b3124b52817737fbe",
+      "src/render/arenaSets/foundryStoredLightMaterial.js": "174c6e610c43cc2e27c5b4a96ba5374d5b875f0d1231b64bc331ee17ae7e7482",
+      "src/render/arenaSets/foundryLevelArchitecture.js": "46ab285b9372eccda8f02c4789cfcffd35b487f33c7381291b233aa1d84397c1"
+    },
+    "reviewed": "Opened both startup captures from Swarm Resume round 5 at zoom 330. The billet stacks read as layered cool metal against the warm floor. Their texture and crossing seams stay visible. The press bed retains its worn finish and its amber lamps and threshold bands remain distinct. The native receipts verify 351 authored tint values and neutral shading for all 2719 other machinery instances. The geometry, colliders and other material shaders compare unchanged offline.",
+    "change": "The Foundry machinery shader reads its existing instance colors. The stored-light admission presets the non-billet ranges to white once. Stable authored stack IDs select three close values for the 39 billet stacks.",
+    "cost": "The 3070 machinery instances submitted one call and 61400 triangles per pass in both captures. Floor paint, press rams and lamps kept their per-pass counts. The variant uses the existing steel map, lighting field and instance RGB buffer. It adds one resident machinery shader variant and performs the color buffer update once at light bake admission. Stock submitted two surrounding passes and the candidate one, so the captures provide no whole-frame performance comparison.",
+    "evidence": [
+      ".devshots/graphics-review-dec03/foundry-billet-selective/stock.png",
+      ".devshots/graphics-review-dec03/foundry-billet-selective/candidate.png",
+      ".devshots/graphics-review-dec03/foundry-billet-selective/report.json"
+    ]
+  },
+  "remaining": "The separate gatehouse entrance has overbright markings. A current ordinary-route conveyor view remains outstanding.",
+  "performance": "Historical machinery UV trial only. It made no production change and is unsuitable for a current draw or timing verdict. Press and billet draw observations are recorded on their individual trials above."
 }

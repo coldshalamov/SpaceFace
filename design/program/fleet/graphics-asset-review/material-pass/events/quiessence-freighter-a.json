@@ -1,6 +1,6 @@
 {
   "packageKey": "quiessence-freighter-a",
-  "packageSha256": "1a08dac642ffce287cc0f3c3877076e01ebeab57fa51c0c315790cb50f3408ad",
+  "packageSha256": "a30ca06fb88b53192f8dc1ff5939da9b78f3e6bb92e6a28bf09768afa6b91ede",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Freighter shows lit windows and an open framed cargo section; inspect dark sides.",
   "changes": "None.",
@@ -9,5 +9,13 @@
     ".devshots/world-material-review-c/_sheet_inspect.png"
   ],
   "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "1a08dac642ffce287cc0f3c3877076e01ebeab57fa51c0c315790cb50f3408ad",
+    "renderBytesBefore": 1142112,
+    "renderBytesAfter": 1023224,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

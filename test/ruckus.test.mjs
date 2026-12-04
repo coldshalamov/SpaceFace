@@ -11,6 +11,11 @@ import { RECIPES } from '../src/data/audioRecipes.js';
 import { isAttachable } from '../src/systems/tetherGameplay.js';
 import { PRODUCTION_INIT_ORDER, PRODUCTION_UPDATE_ORDER, TABLE_CLOCK_IDS } from '../src/runtime/authoritativeSystemManifest.js';
 import { save } from '../src/save/saveSystem.js';
+import { core as coreSystem } from '../src/core/coreSystem.js';
+import { createBus } from '../src/core/eventBus.js';
+import { createGameState } from '../src/core/gameState.js';
+import { asteroidColliderRadius } from '../src/data/asteroidColliders.js';
+import { world } from '../src/systems/world.js';
 const text = file => readFile(new URL('../'+file,import.meta.url),'utf8');
 const alive = f => f.state.entityList.filter(e => e.alive && e.data?.ruckusPart);
 const waitForReturn = (f, n) => { for(let i=0;i<60*36 && f.state.ruckus.returns<n;i++)f.step();assert.equal(f.state.ruckus.returns,n,`phase ${f.system._phase}`); };
@@ -27,7 +32,9 @@ test('one production clock; browser, node, map, audio and every save path are co
   for(const file of ['src/core/registry.js','src/runtime/nodeSystemFactoryTable.js'])assert.match(await text(file),/\['ruckus', ruckus\]/);
   const code=await text('src/save/saveSystem.js');assert.match(code,/data\.ruckus = this\._callSerialize\('ruckus'\)/);assert.match(code,/_callDeserialize\('ruckus', data\.ruckus\)/);
   const plan=save._saveCapturePlan.call({_callSerialize:n=>n==='ruckus'?{version:1,returns:3}:null});assert.equal(plan.find(p=>p[0]==='ruckus')[1]().returns,3);
-  const poi=SECTORS.find(s=>s.id===C.sectorId).pois.find(p=>p.runtimeOwner==='ruckus');assert.deepEqual(poi.pos,{...C.anchor});assert.ok(poi.discoveryPlate.body.includes('Massline'));
+  const poi=SECTORS.find(s=>s.id===C.sectorId).pois.find(p=>p.runtimeOwner==='ruckus');
+  assert.deepEqual(poi.pos,{...C.anchor});
+  assert.match(poi.discoveryPlate.body,/scan to wake.+throw.+core with the line/i);
   for(const r of RUCKUS_AUDIO_RECIPES)assert.ok(RECIPES.some(x=>x.id===r.id));
   assert.match(await text('src/render/visualFactory.js'),/ruckusPart\) return stampBuiltVisual\(buildRuckusVisual\(e\)\)/);
 });
@@ -38,6 +45,35 @@ test('actual pressure core is a neutral, dynamic, Massline-attachable solid; mem
     assert.equal(isAttachable(f.core(),f.player.id,f.state),true);assert.equal(ruckusEntitySpec('memorial').physicsBody,false);
     assert.equal(f.hold(),true);f.run(.2);assert.equal(ruckusHoldsLine(f.state,f.core()),true);f.release(undefined,0);
   }finally{f.destroy();}
+});
+
+test('cold Ceres ladder bedrock clears the authored Open Work Order yard', () => {
+  const seed = 612;
+  const sector = SECTORS.find(row => row.id === C.sectorId);
+  const yard = sector.pois.find(row => row.runtimeOwner === 'ruckus');
+  const state = createGameState(seed);
+  const bus = createBus();
+  const helpers = {};
+  Object.create(coreSystem).init({ state, bus, helpers });
+  const system = Object.assign(Object.create(world), { state, bus, helpers });
+  state.world.arrangementVersion = 1;
+  state.world.currentSectorId = sector.id;
+  state.world.sectors = { [sector.id]: sector };
+  const active = system._emptySectorBag();
+  state.world.activeSector = active;
+  const rng = helpers.mulberry32(helpers.hash32(seed, sector.id, 0));
+  system._spawnStations(sector, active, rng);
+  system._spawnFields(sector, active, { fieldsDepleted: {} }, rng);
+
+  const rocks = [...state.world.asteroidField.rocks, ...state.entityList.filter(e => e.type === 'asteroid')];
+  const ladder = rocks.filter(e => e.data?.asteroidSlotId?.startsWith('boulder:ladder_'));
+  assert.equal(ladder.length, 72);
+  assert.ok(ladder.some(e => e.data.asteroidSlotId === 'boulder:ladder_f_ceres_3_4_2'));
+  assert.equal(new Set(ladder.map(e => e.data.asteroidSlotId)).size, ladder.length);
+  for (const rock of ladder) {
+    const clearance = distanceXZ(rock.pos, HOME) - asteroidColliderRadius(rock.data.typeId, rock.radius);
+    assert.ok(clearance >= yard.dressingExclusionRadius, `${rock.data.asteroidSlotId} clearance is ${clearance}`);
+  }
 });
 test('scanner requires actual nearby player pulse and monotonically increasing sequence',async()=>{
   const f=await createRuckusFixture(null,{physics:false});try{

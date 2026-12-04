@@ -1,12 +1,23 @@
 {
   "packageKey": "pelican-production-v1-lod1",
-  "packageSha256": "3eb38af7edba43319f9d50db91509f4b43d3c24dd316dd3941a223e5f1cb463e",
+  "packageSha256": "c089fc834f5bdfe2629d49a07f79a2416fca41f0364d27f3f72805edfcba6fd1",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged LOD1 inspect view: Orange forked bow and pale engine body remain recognizable. Packaged geometry has 10108 vertex references and 9674 indexed triangles; preview observed 21 draws.",
   "changes": "None.",
   "evidence": [
-    ".devshots/lod-material-review-b/pelican_production_v1_lod1_inspect.png"
+    ".devshots/lod-material-review-b/pelican_production_v1_lod1_inspect.png",
+    ".devshots/graphics-review-dec02/fleet-next-hardware/pelican_production_v1_lod1_chase.png",
+    ".devshots/graphics-review-dec02/fleet-next-hardware/pelican_production_v1_lod1_close.png"
   ],
   "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 21 draws, close 21 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "The cradle and rounded shell hold their shape. The coarser shoulder paint reads at chase size and draw count stays at 21.",
+  "textureDelivery": {
+    "previousPackageSha256": "3eb38af7edba43319f9d50db91509f4b43d3c24dd316dd3941a223e5f1cb463e",
+    "renderBytesBefore": 498700,
+    "renderBytesAfter": 205532,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

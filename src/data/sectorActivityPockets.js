@@ -1802,13 +1802,13 @@ const sednaRimActors = Object.freeze([
       mark('sedna_watch_dark_leg', -62, -92, 'activity:sedna-watch-dark'),
     ]),
   // The wreck nobody is hurrying: a cutter working the arc's sheared plate on a long, slow
-  // quarter around the curve — 118.9 deg / 200.0 WU — the widest sweep that still goes around
-  // the hulk instead of through it. The face mark's targetRef names the plate (descriptor-only,
-  // so the cut is presentation work — no custody); the far leg is the arc's far curve, the same
-  // site one corner on.
-  sednaActor('sedna_arc_salvor', sednaRimId, 'salvor', 'salvor', point(30, 40),
+  // quarter around the curve — 110.9 deg / 174.0 WU. The face mark keeps the cutter's hull
+  // clear of the inner lip. The spawn also clears the watcher's admission radius,
+  // so the clearance search can keep the cutter on its authored side of the rim.
+  // The face mark names the descriptor-only plate. The far leg follows the next curve.
+  sednaActor('sedna_arc_salvor', sednaRimId, 'salvor', 'salvor', point(32, 88),
     'sedna_arc_salvage_loop', 40, [
-      mark('sedna_arc_cut_face', 100, 60, 'object:sedna_arc_sheared_plate'),
+      mark('sedna_arc_cut_face', 74, 60, 'object:sedna_arc_sheared_plate'),
       mark('sedna_arc_far_face', -100, 58, 'activity:sedna-arc-far-face'),
     ]),
 ]);

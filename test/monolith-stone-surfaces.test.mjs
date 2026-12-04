@@ -6,7 +6,7 @@ test('monolith landmarks share a mapped stone texture and retain their geometry'
   const images = [];
   for (const [key, stone, signal, triangles] of [
     ['orcus-signal-plinth', 'PlinthStone', 'SignalLamp', [12, 24]],
-    ['triton-aperture-monolith', 'MonolithStone', 'ApertureLamp', [48, 12]],
+    ['triton-aperture-monolith', 'MonolithStone', 'ApertureLamp', [48, 8]],
   ]) {
     const bytes = readFileSync(new URL(`../assets/ships/release/render-packages/${key}/render.glb`, import.meta.url));
     const gltf = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)));
@@ -23,6 +23,7 @@ test('monolith landmarks share a mapped stone texture and retain their geometry'
       assert.notEqual(primitive.attributes.TEXCOORD_0, undefined, stone);
     }
     assert.equal(signalMaterial.pbrMetallicRoughness.baseColorTexture, undefined, signal);
+    assert.equal(signalMaterial.alphaMode ?? 'OPAQUE', 'OPAQUE', signal);
   }
   assert.equal(images[0], images[1]);
   assert.match(images[0], /\/_shared\/images\//);

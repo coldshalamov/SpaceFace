@@ -1,15 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {loadRapierCompatRuntime,orchardRapierBaseline} from '../src/core/rapierCompatRuntime.js';
-import {createOrchardNativeLane,installOrchardMutationObservation,
+import {createOrchardNativeLane,installOrchardMutationObservation,quiesceOrchardMutationObservation,
  observeOrchardNativeObjects,observeOrchardWorld,ORCHARD_PUBLIC_MUTATORS} from '../src/core/anvilOrchardCollarQuery.js';
 const R=await loadRapierCompatRuntime();
 const baseline=orchardRapierBaseline(R);
 assert.equal(baseline?.observationEnabled,true,'the actual default loader installs observation before exposing its runtime');
 function fixture(){const world=new R.World({x:0,y:0,z:0}),body=world.createRigidBody(R.RigidBodyDesc.fixed()),collider=world.createCollider(R.ColliderDesc.ball(2),body);
  const lane=createOrchardNativeLane(R,world,baseline),watch=observeOrchardNativeObjects(lane,[body,collider]);return {world,body,collider,lane,watch};}
-test('pristine observation installation is idempotent and retains exact dispatch',()=>{
- const fn=R.Collider.prototype.setShape;assert.equal(installOrchardMutationObservation(R),true);assert.equal(R.Collider.prototype.setShape,fn);
+test('default loader proves all 66 mutators then leaves ordinary dispatch native until a lease',()=>{
+ const rows=Object.entries(ORCHARD_PUBLIC_MUTATORS).flatMap(([className,names])=>names.map(name=>[className,name,R[className].prototype[name]]));
+ assert.equal(rows.length,66);assert.ok(rows.every(([,name,fn])=>typeof fn==='function'&&fn.name===name));
+ assert.equal(installOrchardMutationObservation(R),true);
+ const installed=rows.map(([className,name])=>R[className].prototype[name]);
+ assert.ok(installed.every((fn,index)=>fn!==rows[index][2]&&fn.name===rows[index][2].name));
+ assert.equal(installOrchardMutationObservation(R),true);
+ assert.ok(installed.every((fn,index)=>R[rows[index][0]].prototype[rows[index][1]]===fn));
+ assert.equal(quiesceOrchardMutationObservation(R),true);
+ assert.ok(rows.every(([className,name,fn])=>R[className].prototype[name]===fn));
  assert.ok(ORCHARD_PUBLIC_MUTATORS.RigidBody.includes('enableCcd'));assert.ok(ORCHARD_PUBLIC_MUTATORS.Collider.includes('setVoxel'));
 });
 for(const [name,call] of [
@@ -53,30 +61,50 @@ test('unregistered worlds retain ordinary solves and exact dispatch exceptions',
   assert.throws(()=>R.World.prototype.step.call(world),e=>e===error);assert.equal(receiver,world.physicsPipeline);
  }finally{world.physicsPipeline.step=original;world.free();}
 });
-test('cached dispatch stays native on ordinary worlds and keeps Orchard contact gating after enrollment',()=>{
+test('a lease installs observation on shared dispatch and retirement restores native dispatch',()=>{
  const world=new R.World({x:0,y:0,z:0}),ordinary=new R.World({x:0,y:0,z:0});
  const body=world.createRigidBody(R.RigidBodyDesc.dynamic()),peer=ordinary.createRigidBody(R.RigidBodyDesc.dynamic());
- const cachedStep=world.step,cachedTranslate=body.setTranslation;
+ const nativeStep=world.step,nativeTranslate=body.setTranslation;
  let watch,gate;
  try{
   world.createCollider(R.ColliderDesc.ball(1),body);ordinary.createCollider(R.ColliderDesc.ball(1),peer);
-  assert.equal(cachedTranslate.call(body,{x:2,y:0,z:0},false),undefined);
-  assert.equal(body.translation().x,2);
+  assert.equal(body.setTranslation,nativeTranslate);assert.equal(world.step,nativeStep);
+  assert.equal(nativeTranslate.call(body,{x:2,y:0,z:0},false),undefined);assert.equal(body.translation().x,2);
   const lane=createOrchardNativeLane(R,world,baseline);
   watch=observeOrchardNativeObjects(lane,[body]);gate=observeOrchardWorld(lane);
   assert.ok(watch);assert.ok(gate);gate.enable();
-  assert.equal(body.setTranslation,cachedTranslate);assert.equal(world.step,cachedStep);
-  cachedTranslate.call(body,{x:4,y:0,z:0},false);
+  const observedTranslate=body.setTranslation,observedStep=world.step;
+  assert.notEqual(observedTranslate,nativeTranslate);assert.notEqual(observedStep,nativeStep);
+  observedTranslate.call(body,{x:4,y:0,z:0},false);
   assert.equal(body.translation().x,4);assert.equal(watch.serial(),2);
   body.setLinvel({x:6,y:0,z:0},true);peer.setLinvel({x:6,y:0,z:0},true);
-  gate.phase('contacts');cachedStep.call(world);cachedStep.call(ordinary);
+  gate.phase('contacts');observedStep.call(world);observedStep.call(ordinary);
   assert.equal(body.translation().x,4);assert.ok(peer.translation().x>0);assert.equal(gate.serial(),1);
-  gate.phase('solve');assert.equal(gate.permit(),true);cachedStep.call(world);
+  gate.phase('solve');assert.equal(gate.permit(),true);observedStep.call(world);
   const advanced=body.translation().x;assert.ok(advanced>4);
-  cachedStep.call(world);
+  observedStep.call(world);
   assert.equal(body.translation().x,advanced);assert.equal(gate.serial(),2);
   assert.equal(lane.verify(),true);
+  watch.retire();watch=null;gate.retire();gate=null;
+  assert.equal(R.RigidBody.prototype.setTranslation,nativeTranslate);assert.equal(R.World.prototype.step,nativeStep);
+  // A dispatch cached while the lease was active forwards natively after restoration.
+  assert.equal(observedTranslate.call(body,{x:5,y:0,z:0},false),undefined);assert.equal(body.translation().x,5);
  }finally{watch?.retire();gate?.retire();ordinary.free();world.free();}
+});
+test('overlapping leases keep the shared observer installed until the final retirement',()=>{
+ const nativeRadius=R.Collider.prototype.setRadius,f=fixture();
+ const peer=f.world.createRigidBody(R.RigidBodyDesc.fixed()),peerCollider=f.world.createCollider(R.ColliderDesc.ball(1),peer);
+ let peerWatch;
+ try{
+  peerWatch=observeOrchardNativeObjects(f.lane,[peer,peerCollider]);assert.ok(peerWatch);
+  const observedRadius=R.Collider.prototype.setRadius;assert.notEqual(observedRadius,nativeRadius);
+  f.watch.retire();
+  assert.equal(R.Collider.prototype.setRadius,observedRadius,'the remaining lease still owns observation');
+  f.collider.setRadius(5);assert.equal(peerWatch.serial(),0);
+  peerCollider.setRadius(4);assert.equal(peerWatch.serial(),2);
+  peerWatch.retire();peerWatch=null;
+  assert.equal(R.Collider.prototype.setRadius,nativeRadius);
+ }finally{peerWatch?.retire();f.watch.retire();f.world.free();}
 });
 test('later foreign prototype wrappers are preserved and refuse a repeated installation',()=>{
  const prototype=R.Collider.prototype,original=prototype.setShape,foreign=function(...args){return original.apply(this,args);};prototype.setShape=foreign;

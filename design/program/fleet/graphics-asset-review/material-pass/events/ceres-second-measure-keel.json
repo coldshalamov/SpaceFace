@@ -1,16 +1,35 @@
 {
   "packageKey": "ceres-second-measure-keel",
-  "packageSha256": "b71adac91b8f2f7a38a0558c63235d5e8064f251b92d83a197ac9a7c7c3ff757",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Upper deck has detailed panels and machinery, while a very large dark side reads as a blank gradient. Material isolation and final packaged inspect view showed existing panels become visible on the large side after lightening the armor.",
+  "packageSha256": "f2219d6dd46c6cab31a2307317bc2784cd8f55d7a858e2280e9d53d439b00e36",
+  "status": "passed",
+  "reviewed": "The final isolated package brings panel divisions into view on the large side after lightening the armor. The exact scale-2 keel is visible across the central framework in the stock wide and lateral flight frames. The panel faces read against the darker supports in its assembled stowed position. On December 3 the prepared Cathedral Continue followed the Ceres Chart target and used normal flight controls to reach the settled lateral view. All three installed sections were visible with their authored surfaces.",
   "changes": "Lightened the armor base color without adding a texture, material or geometry; updated the authoring palette for the keel.",
   "evidence": [
     ".devshots/landmark-material-review-a/place_ceres_second_measure_keel_inspect.png",
     ".devshots/landmark-material-review-a/_sheet_inspect.png",
     ".devshots/ceres-keel-material-isolation/place_ceres_second_measure_keel_armor.png",
     ".devshots/ceres-keel-final/place_ceres_second_measure_keel_inspect.png",
-    "test/ceres-keel-material.test.mjs"
+    "test/ceres-keel-material.test.mjs",
+    ".devshots/graphics-review-dec02/adventure-crew/ceres-landmarks/report.json",
+    ".devshots/graphics-review-dec02/adventure-crew/ceres-landmarks-pruned/second-measure-lateral.png",
+    ".devshots/graphics-review-dec02/adventure-crew/ceres-landmarks-pruned/report.json",
+    ".devshots/graphics-review-dec02/adventure-crew/ceres-landmarks-section-admission/stowed-sections.png",
+    ".devshots/graphics-review-dec02/adventure-crew/ceres-landmarks-section-admission/report.json",
+    ".devshots/graphics-review-dec02/adventure-crew/ceres-landmarks-section-approach/report.json",
+    ".devshots/graphics-review-dec02/adventure-crew/ceres-landmarks-late-verified/report.json",
+    ".devshots/graphics-review-dec03/ceres-after-opening-batch/report.json",
+    ".devshots/graphics-review-dec03/ceres-after-opening-batch/second-measure-settled.png"
   ],
-  "remaining": "Inspect the keel assembled and in the ordinary player route; measure gameplay frame time if making a performance claim.",
-  "performance": "The final package retains 5 materials, 6 images and 15 primitives. Gameplay frame time is unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The installed keel has direct flight coverage. The release-stage state was outside this capture.",
+  "lateApproachRetry": "The instrumented Cathedral-start Continue fetched this exact package and enqueued the keel at saved tick 600. Startup could not finish before later flight. The existing mounted approach and assembled views supply the direct keel evidence.",
+  "performance": "The 233,512-byte package encodes 5 materials, 6 images, 15 primitives and 4,750 triangles across its tiers. The exact SHA was served in the completed capture runs and the interrupted startup. The stowed keel submitted 5 draws at the centered lateral hold in both prepared routes, with 1,202 LOD1 triangles. The wider approach submitted 3,008 LOD0 triangles. The settled chart approach submitted 5 draws and 1,202 triangles for this visible row, including any runtime status lamps.",
+  "postFixApproach": "Settled at tick 1867, 3.95 WU/s and stock overhead zoom 330. All three sections were stowed and their live roots ready. The exact package body matched its recorded SHA.",
+  "textureDelivery": {
+    "previousPackageSha256": "b71adac91b8f2f7a38a0558c63235d5e8064f251b92d83a197ac9a7c7c3ff757",
+    "renderBytesBefore": 233512,
+    "renderBytesAfter": 114596,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

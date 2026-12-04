@@ -12,7 +12,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "387eb3698095cff8c3d3f923a18c994d03060f329a8747c02c40a0a0423869da",
+  "contentHash": "44b07e892838392ae558e0501ea15d6e6ccd6570843db2a3a8e0714b66e7e24c",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -763,9 +763,9 @@
       "uri": "pod_cargo_container.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 8418,
+      "sha256": "34a634038437108502a4253231605518024c6a92baf3e112469af7f5936d87dd",
+      "uri": "assets/ships/render-packages/inputs/pod-cargo-container.json"
     }
   },
   "render": {
@@ -1161,7 +1161,7 @@
     "slot": "pod",
     "url": "assets/ships/release/parts/pods/pod_cargo_container.glb"
   },
-  "runtimeHash": "af5af51e2c5410652be5e6eccd7f48192132ffd371e7d84f7300cf0be688942f",
+  "runtimeHash": "195f3f08975a119555df4a61c112825e3c9b92bfa71421fcd447419d76b3edc2",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -1,6 +1,6 @@
 {
   "packageKey": "engine-vector",
-  "packageSha256": "5ec523a4cd79a3eac7a28d01b966b764b17c8484f3c1dff7037d3de3b1eaf82d",
+  "packageSha256": "c12fb8d2d960421e1a5f4810d281de21734a62c86587b8f2455826c6aabb7303",
   "status": "needs follow-up",
   "reviewed": "Matched isolated before/after preview of the release package: added seams and vents to the smooth hull and mechanical housing using the existing weapon-housing panel texture; retained orange glow. Compressed candidate was visually inspected. A Wasp assembled preview rendered, but its Vector housing is not distinguishable at the captured scale; this is not proof of ordinary mounted appearance. | Re-verified after the placeholder-map sweep, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (12 draws) through the packaged-file look harness, package sha256 1dc905711ce3. | Material-pass re-capture 2026-11-29: inspect (12 draws) through the packaged-file look harness, package sha256 5ec523a4cd79.",
   "changes": "Applied existing panel image to hull and mechanical base colors in source and KTX2 release; refreshed the render package and its binding.",
@@ -25,5 +25,13 @@
   ],
   "remaining": "Inspect the engine mounted on an ordinary player route and measure representative gameplay performance and actual texture residency.",
   "previousVerifiedSha256": "b388cfc75de06b4070a6c1b7b11e0f9d08cfbee3f5f1e5abee08915536daaec3",
-  "performance": "Both isolated previews showed five draws; release now embeds one additional 293414-byte KTX2 image identical to the existing weapon panel image. Runtime sharing is conditional; package size, GPU memory and frame time can increase. No matched gameplay performance measurement. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Both isolated previews showed five draws; release now embeds one additional 293414-byte KTX2 image identical to the existing weapon panel image. Runtime sharing is conditional; package size, GPU memory and frame time can increase. No matched gameplay performance measurement.",
+  "textureDelivery": {
+    "previousPackageSha256": "5ec523a4cd79a3eac7a28d01b966b764b17c8484f3c1dff7037d3de3b1eaf82d",
+    "renderBytesBefore": 563084,
+    "renderBytesAfter": 269696,
+    "sharedImageCountAdded": 1,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

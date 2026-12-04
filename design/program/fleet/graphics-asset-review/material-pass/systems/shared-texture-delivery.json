@@ -1,0 +1,2785 @@
+{
+  "schema": "spaceface.sharedTextureDeliveryReview.v1",
+  "date": "2026-12-03",
+  "method": "The normal render compiler rebuilt the selected packages from existing release inputs. The comparison verified exact meshes, material assignments, complete image payloads, samplers, collision shapes, motion bindings and runtime table data. The gallery rendered representative before and after packages with their exact native image requests.",
+  "evidence": ".devshots/graphics-review-shared-bank/native-gallery.json",
+  "nativeCanaries": [
+    "ashline-dart",
+    "engine-vector",
+    "aftermath-aft-armor-slab-authored-down",
+    "power-skid",
+    "ceres-refinery",
+    "wasp-quiet-ghost",
+    "swarm-anchor",
+    "cargo-pod-standard",
+    "outpost-fence",
+    "rock-metallic-ore-boulder",
+    "worklight-tower",
+    "borrowed-voice-a",
+    "fin-wedge",
+    "cockpit-recessed"
+  ],
+  "cacheEvidence": ".devshots/graphics-review-shared-bank/native-resource-cache.json",
+  "sharedRequestsInCanary": 22,
+  "packages": {
+    "aftermath-aft-armor-slab": {
+      "inspectedPackageSha256": "6b1ec28be46453d0dbad3ed4a717de8dffa4f3f7280a2775f871030a58e48097",
+      "currentPackageSha256": "df840aea12114819782d30bee79f80c754874aa3eeb8ca6f842c2b5e8c3f4e4d",
+      "bytesSaved": 354264,
+      "sharedImageCountAdded": 5,
+      "firstTransfer": {
+        "currentPackageSha256": "b9a245ae9f768d2bc43e5fbe11b8c61a536d5e93102bf52a495f4c93b3b54814",
+        "bytesSaved": 73956,
+        "sharedImageCountAdded": 3
+      },
+      "wreckSurfaceTransfer": {
+        "previousPackageSha256": "b9a245ae9f768d2bc43e5fbe11b8c61a536d5e93102bf52a495f4c93b3b54814",
+        "currentPackageSha256": "df840aea12114819782d30bee79f80c754874aa3eeb8ca6f842c2b5e8c3f4e4d",
+        "renderBytesBefore": 307744,
+        "renderBytesAfter": 27436,
+        "renderGlbBytesSaved": 280308,
+        "sharedImageCountAdded": 2,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+      }
+    },
+    "aftermath-aft-armor-slab-authored-down": {
+      "inspectedPackageSha256": "76acc9dc54d5bc9304fb02dd924e3b707544b4a8687d10a2cb2f63e21ce7281a",
+      "currentPackageSha256": "9c91e2c850c189d81489a06b8d073c4a1abab8b6e53f4071cfa2172252daf891",
+      "bytesSaved": 470364,
+      "sharedImageCountAdded": 3,
+      "firstTransfer": {
+        "currentPackageSha256": "a46e9bc51bd6ef7f1324d476f1837924d8fb49c066b8f1036c319156de9cfaee",
+        "bytesSaved": 305816,
+        "sharedImageCountAdded": 1
+      },
+      "wreckSurfaceTransfer": {
+        "previousPackageSha256": "a46e9bc51bd6ef7f1324d476f1837924d8fb49c066b8f1036c319156de9cfaee",
+        "currentPackageSha256": "9c91e2c850c189d81489a06b8d073c4a1abab8b6e53f4071cfa2172252daf891",
+        "renderBytesBefore": 280484,
+        "renderBytesAfter": 115936,
+        "renderGlbBytesSaved": 164548,
+        "sharedImageCountAdded": 2,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+      }
+    },
+    "aftermath-aft-dock-collar": {
+      "inspectedPackageSha256": "f2ccd51cc7456f2c1a67f6bbebf088007fe0b2757a75c712655299a69e49160e",
+      "currentPackageSha256": "22429d11d3c1026be65f8ebeb47dd54bb2e3f068daea3b60e75a88de7e0f3813",
+      "bytesSaved": 103532,
+      "sharedImageCountAdded": 6
+    },
+    "aftermath-aft-radiator-panel": {
+      "inspectedPackageSha256": "dc0ea6fe5f96e45de21f90ce2cc47f72f31a2877738aae6ec384697ae2a84d52",
+      "currentPackageSha256": "6b889944392d078fc26703369d6c8ab75b8f8e16c476513b7004efafcd202f4c",
+      "bytesSaved": 118852,
+      "sharedImageCountAdded": 6
+    },
+    "aftermath-deb-corvette-armor-belt": {
+      "inspectedPackageSha256": "d4bf007ce5e616ea67a9f633f3e5c7855fb58d527d872de4bf1fb57fab28bbed",
+      "currentPackageSha256": "0f0b38f1eae8c890a0bb84b5a6e0609d03d652237468a712bfd3c400cee0d111",
+      "bytesSaved": 383804,
+      "sharedImageCountAdded": 8,
+      "firstTransfer": {
+        "currentPackageSha256": "85a8dd2569b8ac24f48c3a8f93025bf72463a7185a94c2e6177eebba234338a7",
+        "bytesSaved": 103500,
+        "sharedImageCountAdded": 6
+      },
+      "wreckSurfaceTransfer": {
+        "previousPackageSha256": "85a8dd2569b8ac24f48c3a8f93025bf72463a7185a94c2e6177eebba234338a7",
+        "currentPackageSha256": "0f0b38f1eae8c890a0bb84b5a6e0609d03d652237468a712bfd3c400cee0d111",
+        "renderBytesBefore": 380560,
+        "renderBytesAfter": 100256,
+        "renderGlbBytesSaved": 280304,
+        "sharedImageCountAdded": 2,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+      }
+    },
+    "aftermath-deb-corvette-barbette-ring": {
+      "inspectedPackageSha256": "ea472b03a489da94ed10e9b6d0d5ae806220774cbb9ea91be6d5d4a8d35987c5",
+      "currentPackageSha256": "1a110b3e36a7791eecfa62cd801d9c6d68a8dd6c09e56ea1914a729fd75f69c4",
+      "bytesSaved": 309844,
+      "sharedImageCountAdded": 5,
+      "firstTransfer": {
+        "currentPackageSha256": "23005f1e0006f3eb2dfdfd51bbdcf4c3dadedeb8eda095682c87e46c3d1b2d35",
+        "bytesSaved": 29536,
+        "sharedImageCountAdded": 3
+      },
+      "wreckSurfaceTransfer": {
+        "previousPackageSha256": "23005f1e0006f3eb2dfdfd51bbdcf4c3dadedeb8eda095682c87e46c3d1b2d35",
+        "currentPackageSha256": "1a110b3e36a7791eecfa62cd801d9c6d68a8dd6c09e56ea1914a729fd75f69c4",
+        "renderBytesBefore": 328060,
+        "renderBytesAfter": 47752,
+        "renderGlbBytesSaved": 280308,
+        "sharedImageCountAdded": 2,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+      }
+    },
+    "aftermath-deb-liner-drive-pod": {
+      "inspectedPackageSha256": "9a92ab2efc0e036cac8e4bfa1da36590c9271d1ef87f33632385f8ed0577b712",
+      "currentPackageSha256": "444b41fec63b5da77324c3bb59ed969a76660f324f86fb5cfe84e557aac227b2",
+      "bytesSaved": 103524,
+      "sharedImageCountAdded": 6
+    },
+    "aftermath-deb-liner-hull-panel": {
+      "inspectedPackageSha256": "6a9d7928d8a1ce4946e779a4bb9348bad83a5f3bb44d409f56bf2b466b00f95c",
+      "currentPackageSha256": "a9734811d99b066326a2d668b03277c923ca61ecdf28ebe25e3a41d9fff4e995",
+      "bytesSaved": 383820,
+      "sharedImageCountAdded": 8,
+      "firstTransfer": {
+        "currentPackageSha256": "e6c5635c11c5874f42a83e4f658bb61a677d49f41926f593387ebd0a994ee4be",
+        "bytesSaved": 103496,
+        "sharedImageCountAdded": 6
+      },
+      "wreckSurfaceTransfer": {
+        "previousPackageSha256": "e6c5635c11c5874f42a83e4f658bb61a677d49f41926f593387ebd0a994ee4be",
+        "currentPackageSha256": "a9734811d99b066326a2d668b03277c923ca61ecdf28ebe25e3a41d9fff4e995",
+        "renderBytesBefore": 353888,
+        "renderBytesAfter": 73564,
+        "renderGlbBytesSaved": 280324,
+        "sharedImageCountAdded": 2,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+      }
+    },
+    "aftermath-deb-ore-freighter-drive-bell": {
+      "inspectedPackageSha256": "e6fa8a7d7e7319ee97c4139463f023589c087629dcb9f94799e189e6725bb405",
+      "currentPackageSha256": "6fb1f4875a282a12aff1031b9f9f9ed038df75cfe6b031e6491f1a9e2a0be330",
+      "bytesSaved": 103532,
+      "sharedImageCountAdded": 6
+    },
+    "aftermath-deb-ore-freighter-hopper-lid": {
+      "inspectedPackageSha256": "75108f6d75cf1bffd8ca538994a37e9f0147ee34ddd4c8ea1c975eb873c63ec6",
+      "currentPackageSha256": "2540a14463762f0fd3719db7c6d49fc71f8872d236f77f896f1414224bd4bb84",
+      "bytesSaved": 103536,
+      "sharedImageCountAdded": 6
+    },
+    "aftermath-deb-ore-freighter-ring-span": {
+      "inspectedPackageSha256": "c3b0589be2f63ef68df536f3a0e43e6d1780e5496b7014ef7d01a3380e76d9d0",
+      "currentPackageSha256": "c9ba907b5b57ae745942031ee2b2f0c0ae6a754259b58954f90af0eba7643cfb",
+      "bytesSaved": 367644,
+      "sharedImageCountAdded": 6,
+      "firstTransfer": {
+        "currentPackageSha256": "86dcc18c2207b06d6347c354f5207628231ce1e9ff04acf37f96528103583799",
+        "bytesSaved": 87336,
+        "sharedImageCountAdded": 4
+      },
+      "wreckSurfaceTransfer": {
+        "previousPackageSha256": "86dcc18c2207b06d6347c354f5207628231ce1e9ff04acf37f96528103583799",
+        "currentPackageSha256": "c9ba907b5b57ae745942031ee2b2f0c0ae6a754259b58954f90af0eba7643cfb",
+        "renderBytesBefore": 298276,
+        "renderBytesAfter": 17968,
+        "renderGlbBytesSaved": 280308,
+        "sharedImageCountAdded": 2,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+      }
+    },
+    "aftermath-frag-cable-bundle": {
+      "inspectedPackageSha256": "d03f71a089dd1e40363fe9df69916bd956c7a18283d099e15fdd29ef9a23e6dc",
+      "currentPackageSha256": "6eb292e45899f1bf24aa3c32fe7c294bad82d3a96aaa4c2c50599f1262b3419c",
+      "bytesSaved": 29540,
+      "sharedImageCountAdded": 3
+    },
+    "aftermath-frag-grating-sheet": {
+      "inspectedPackageSha256": "3c5df6517b037d843478cfae84b4995374d9d8ecd0eff86ae326acd7feab4c5e",
+      "currentPackageSha256": "f86ee89c2032ae69d66b1e795185879191103dac7651ae70e707cd977d3e7534",
+      "bytesSaved": 118876,
+      "sharedImageCountAdded": 6
+    },
+    "aftermath-frag-grating-sheet-authored-down": {
+      "inspectedPackageSha256": "908da6ad124c371d6368862d015696642164f136a2acd3a236817ea2771315bc",
+      "currentPackageSha256": "e81c37ab12b24f101d8faec473c11448654e62036077b65ea4f63f6d0449ef3a",
+      "bytesSaved": 554896,
+      "sharedImageCountAdded": 4,
+      "firstTransfer": {
+        "currentPackageSha256": "ab875cd2cb9d775e123fef0fc3f6b399afc97311570a97d7ee147598eb43c28a",
+        "bytesSaved": 308476,
+        "sharedImageCountAdded": 1
+      },
+      "wreckSurfaceTransfer": {
+        "previousPackageSha256": "ab875cd2cb9d775e123fef0fc3f6b399afc97311570a97d7ee147598eb43c28a",
+        "currentPackageSha256": "e81c37ab12b24f101d8faec473c11448654e62036077b65ea4f63f6d0449ef3a",
+        "renderBytesBefore": 374184,
+        "renderBytesAfter": 127764,
+        "renderGlbBytesSaved": 246420,
+        "sharedImageCountAdded": 3,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+      }
+    },
+    "aftermath-frag-pipe-tangle": {
+      "inspectedPackageSha256": "4fe28892605186420e76c9f6404ab8cf3e01957cdd1d0b1f94b99aa80fc238c0",
+      "currentPackageSha256": "4e04a86a7983c756f6c38c62eeb37ea8e3fba95bd4cff40026c0b1cdf0078db5",
+      "bytesSaved": 12268,
+      "sharedImageCountAdded": 3
+    },
+    "aftermath-frag-plate-curl": {
+      "inspectedPackageSha256": "2da439cf72bb6731bc00173fc679b858f83624d87870aa07c4d5fceb94f500b3",
+      "currentPackageSha256": "61b6a6eaafd8e316f3475c8eade34684848c18099c6aefd9502534e4b815692c",
+      "bytesSaved": 36684,
+      "sharedImageCountAdded": 4,
+      "firstTransfer": {
+        "currentPackageSha256": "2ee04a0c7eeffa7aa1b4b5288990f018ff67824a99e74f90e811504d3a6e8091",
+        "bytesSaved": 12280,
+        "sharedImageCountAdded": 3
+      },
+      "wreckSurfaceTransfer": {
+        "previousPackageSha256": "2ee04a0c7eeffa7aa1b4b5288990f018ff67824a99e74f90e811504d3a6e8091",
+        "currentPackageSha256": "61b6a6eaafd8e316f3475c8eade34684848c18099c6aefd9502534e4b815692c",
+        "renderBytesBefore": 106768,
+        "renderBytesAfter": 82364,
+        "renderGlbBytesSaved": 24404,
+        "sharedImageCountAdded": 1,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+      }
+    },
+    "aftermath-frag-rib-cluster": {
+      "inspectedPackageSha256": "f7dd00a90eee988deab03a09cfcff02da0fc1f88e15d06288cfcd8ce10338c5b",
+      "currentPackageSha256": "db710b3dfa1da5179f66753c7a64fbe08ea7c476086ba2264d7e5db31d37251e",
+      "bytesSaved": 12268,
+      "sharedImageCountAdded": 3
+    },
+    "aftermath-frag-strut-shard": {
+      "inspectedPackageSha256": "e190dacd004d1857c07e029eebc650fd04f568de801b45f561d805db5293468c",
+      "currentPackageSha256": "821d45e61361c5d9d3091fc8dbd8f91b827b9cf733dda9fb31f38555da86c60f",
+      "bytesSaved": 29544,
+      "sharedImageCountAdded": 3
+    },
+    "aftermath-wreck-corvette-engine": {
+      "inspectedPackageSha256": "421e7872b04ef77c765e823f9a646a3951c4b342b5a551f31b83bc39008ca837",
+      "currentPackageSha256": "9839b5c6fc33a9a9530b6c4515aa32417d9865873b2e4450da9f3f3dc3158cfe",
+      "bytesSaved": 103512,
+      "sharedImageCountAdded": 6
+    },
+    "aftermath-wreck-corvette-forward": {
+      "inspectedPackageSha256": "143810ad68756427803c772a4fc34c88234247923423c0c172bf5bb60f13d775",
+      "currentPackageSha256": "952054122c92e07e0f2e3da524eb1683f9211dcb143a64c53a7cf9d3888f789b",
+      "bytesSaved": 103508,
+      "sharedImageCountAdded": 6
+    },
+    "aftermath-wreck-corvette-forward--fresh": {
+      "inspectedPackageSha256": "cbc3c1cc54d11eb50524e5d5a4dd84b5ab44ee598eb6f08906fe010329e9bb72",
+      "currentPackageSha256": "018ccbbc9286eb7daff7281179abfc784e3e5f615d6003526f3e9d960c230415",
+      "bytesSaved": 103508,
+      "sharedImageCountAdded": 6
+    },
+    "aftermath-wreck-corvette-forward--stripped-heavy": {
+      "inspectedPackageSha256": "821ed98da4d0c4468b67d94d6dae5f71ba18b59aee233dcf6c64db20321e043b",
+      "currentPackageSha256": "25061c5a6bad618d36785860f2e1b3f49178db6f4796f58ac61f9450beee3bea",
+      "bytesSaved": 103520,
+      "sharedImageCountAdded": 6
+    },
+    "aftermath-wreck-liner-boatbay": {
+      "inspectedPackageSha256": "87422d15ba35bae488f86b583817f79c82d82523ac373bb80d0f08b711354484",
+      "currentPackageSha256": "89ae1cca401df4726fc4a2e9b040b113211c31144532a8e35c10f49fdf86954d",
+      "bytesSaved": 383816,
+      "sharedImageCountAdded": 8,
+      "firstTransfer": {
+        "currentPackageSha256": "7e36fdf3ddbb4085bdcf24ac5ef5a5aee63228f47f9c16a0f1541f707b116ec1",
+        "bytesSaved": 103496,
+        "sharedImageCountAdded": 6
+      },
+      "wreckSurfaceTransfer": {
+        "previousPackageSha256": "7e36fdf3ddbb4085bdcf24ac5ef5a5aee63228f47f9c16a0f1541f707b116ec1",
+        "currentPackageSha256": "89ae1cca401df4726fc4a2e9b040b113211c31144532a8e35c10f49fdf86954d",
+        "renderBytesBefore": 510156,
+        "renderBytesAfter": 229836,
+        "renderGlbBytesSaved": 280320,
+        "sharedImageCountAdded": 2,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+      }
+    },
+    "aftermath-wreck-liner-bow": {
+      "inspectedPackageSha256": "01fbfc573010d5a0d97781d1565afe80d1a632218734f48577a8d1ea07e15950",
+      "currentPackageSha256": "7a115cfc904912a8a9bc384a6cbac33ed77b6433fa19a67e14aad4a6618a2b7c",
+      "bytesSaved": 103540,
+      "sharedImageCountAdded": 6
+    },
+    "aftermath-wreck-liner-drum": {
+      "inspectedPackageSha256": "b763e5284ea94950a4aaa8bb7effd492ac024cba6baab69c0cdc11c6c1ffa84b",
+      "currentPackageSha256": "d582904d2dc9fc5cbb5f2dc62fb5e23d8c00ba052339373ba93ddbd098846942",
+      "bytesSaved": 103520,
+      "sharedImageCountAdded": 6
+    },
+    "aftermath-wreck-liner-drum--derelict": {
+      "inspectedPackageSha256": "d95c5632b8c0ab7a8f94df9faf6d3cc221793be95077d4f0ad572e1a33baf001",
+      "currentPackageSha256": "3feba0da177a35a5f3a44438f2735a5bdf3b385f4e28ccf20d85367c490ac28d",
+      "bytesSaved": 103520,
+      "sharedImageCountAdded": 6
+    },
+    "aftermath-wreck-liner-drum--fresh": {
+      "inspectedPackageSha256": "4b4d0c31e6efa27cdea03137cfceb1cdd71509495b578b6f821af4f2057ea50e",
+      "currentPackageSha256": "2a6cf7633a77cedd8c15b29f664c162ece4a2e25ae479d0050486710382deafc",
+      "bytesSaved": 103524,
+      "sharedImageCountAdded": 6
+    },
+    "aftermath-wreck-mining-barge-authored-down": {
+      "inspectedPackageSha256": "537fb364a185f81c7dc969cbec9851519ff30c9b225887720b89f9bfef9e3579",
+      "currentPackageSha256": "d25b61020378c997f639bc8a385cbe9e5f29da96ef95daa7deea1d9329c32a05",
+      "bytesSaved": 103504,
+      "sharedImageCountAdded": 6
+    },
+    "aftermath-wreck-ore-freighter-bow": {
+      "inspectedPackageSha256": "d27d77cf197c6537fa1d2ddbbabde139dc4fee27ece53e4320c72e3df693896b",
+      "currentPackageSha256": "f421b7e6f51978238775796beac31f1da882e5bad11d269f9dbad37331e93915",
+      "bytesSaved": 103512,
+      "sharedImageCountAdded": 6
+    },
+    "aftermath-wreck-ore-freighter-bow--derelict": {
+      "inspectedPackageSha256": "760748769b69a47a7b5c463260f1f70c97af0bb593f1b2a54dc2dec0683e8b2a",
+      "currentPackageSha256": "fd8ead49876a0642f6d378840fede0c5755d91663ece6fe06626dfec25a82ed2",
+      "bytesSaved": 103512,
+      "sharedImageCountAdded": 6
+    },
+    "aftermath-wreck-ore-freighter-bow--fresh": {
+      "inspectedPackageSha256": "774d8db2e433e03833f14a32a153d85d0534ef5d01f0de4f07593c07cf5efc17",
+      "currentPackageSha256": "a2aebcc2748dbace2ff0bb03a9b44a9b880e38bc8e535b27fe7e36f064d7bf29",
+      "bytesSaved": 103512,
+      "sharedImageCountAdded": 6
+    },
+    "aftermath-wreck-ore-freighter-bow--stripped": {
+      "inspectedPackageSha256": "3788f152fc6413c5a585cacd34cb6a5b2bf45ea32b0b9a481648692cf7970cdf",
+      "currentPackageSha256": "98863446a271a97643d4e0059a11664369bfd8a5081a837eacf4a238cf3e5cb8",
+      "bytesSaved": 103512,
+      "sharedImageCountAdded": 6
+    },
+    "aftermath-wreck-ore-freighter-hopper": {
+      "inspectedPackageSha256": "f6cd720ca2b36ee7149769ebb7c18250512c616805a125b4182e5a20f0ca2c37",
+      "currentPackageSha256": "c75489f35c63cafe027d0c2d6b465b351ac483ec40a25f623e37169ce705399c",
+      "bytesSaved": 103524,
+      "sharedImageCountAdded": 6
+    },
+    "aftermath-wreck-ore-freighter-stern": {
+      "inspectedPackageSha256": "0159425b5a75939a3248dc9bd84ec9987e6c989cd9820f0a820a08493ee015a6",
+      "currentPackageSha256": "c51e98188d06c428ebbbdd31cfe721f0a5cfd3a6d1f8599511d85a9a216c5d1d",
+      "bytesSaved": 103516,
+      "sharedImageCountAdded": 6
+    },
+    "ash-pin": {
+      "inspectedPackageSha256": "c73e7f9ee737c9a25fb6601c5e5a7184e6d98dc80330de28b0c5b0b750b553b6",
+      "currentPackageSha256": "3024e386c075721c04eef677e1faa0dfadb33a5453a025e8892f22b11f41a16f",
+      "bytesSaved": 33740,
+      "sharedImageCountAdded": 6
+    },
+    "ashline-dart": {
+      "inspectedPackageSha256": "092e45e16091e94375f6ccad6b5b1fd6fe63eeb01c725d96a8396ce318a8b811",
+      "currentPackageSha256": "bd2b1337bcaf8099f0ab5ba843b147b85ff5c337828e6c78b31b587c2d564748",
+      "bytesSaved": 293140,
+      "sharedImageCountAdded": 6
+    },
+    "ashline-dart-choir": {
+      "inspectedPackageSha256": "2523b8191f52b8be3d041a676de0b033894bc3ddffa07c8b9518670e436c2412",
+      "currentPackageSha256": "a9b71b2f9cfd58790a8b239d5dfc4daf945c8fcf16fd273a2f789738136c9abf",
+      "bytesSaved": 293144,
+      "sharedImageCountAdded": 6
+    },
+    "ashline-lode": {
+      "inspectedPackageSha256": "b6c578e0121c80af2d2db23e6cb4be9c7116ed2249dffac5aa38835abc4cfa6f",
+      "currentPackageSha256": "290a830b17eb964356f1caee8cbf5ee3ea905be763e15873862bdfcb655b5ec3",
+      "bytesSaved": 293136,
+      "sharedImageCountAdded": 6
+    },
+    "ashline-lode-vael": {
+      "inspectedPackageSha256": "116ed7cb41bbacde8e8148895f5d6f0e9d2d9effcebb6520051529f04bb49d0d",
+      "currentPackageSha256": "39349fc94673e378ae4d3cdf3280938292a536d7edfd2415d6d9fcb8e71f1253",
+      "bytesSaved": 293136,
+      "sharedImageCountAdded": 6
+    },
+    "ashline-rig": {
+      "inspectedPackageSha256": "37e3b1a8865c04d239953704fd8c1ac32eacc17194a021874b405fe4e1cc1984",
+      "currentPackageSha256": "ef96460b2814db0ad88c2820955a86ebbb8f20c2e1300c8c7148cb454deeb3bc",
+      "bytesSaved": 293140,
+      "sharedImageCountAdded": 6
+    },
+    "ashline-rig-corsair-blade": {
+      "inspectedPackageSha256": "ffd98ecd8ee5a0d1123387bb247448b417b46b6f4946a90dba155f5a74b8eb44",
+      "currentPackageSha256": "743b373394c76dfc06ca0118b653c941dc1d0cdadf38b7cef66c31efdf17a626",
+      "bytesSaved": 293140,
+      "sharedImageCountAdded": 6
+    },
+    "ashline-rig-quiet": {
+      "inspectedPackageSha256": "96087a11e4dabd10903014deca7ba76495dedcc387363ad315780cda3ee88b18",
+      "currentPackageSha256": "1a599305f35ad18ed2c376fc91323f6c328c504f5493ded20e960f93c871694b",
+      "bytesSaved": 293140,
+      "sharedImageCountAdded": 6
+    },
+    "atlas-production-v1-lod1": {
+      "inspectedPackageSha256": "8e3152eddc796859133a164a56f2c7e7e1ab8608d40b95b01c146b31bd829e24",
+      "currentPackageSha256": "17f1709fcec0aafc3b530f9824ac382deb86f1a228d0da09435fef35394a6f5d",
+      "bytesSaved": 293160,
+      "sharedImageCountAdded": 6
+    },
+    "bastion-production-v1": {
+      "inspectedPackageSha256": "c66acc0d1914bf5f9d1b9efb2bcf5fe86f54cb24defda1eb34095c5c0b61902b",
+      "currentPackageSha256": "d2b9d863e7495448f8db40a26c15a9c121b1d214f5088c5c7f4f069dceb97ed7",
+      "bytesSaved": 293144,
+      "sharedImageCountAdded": 6
+    },
+    "bastion-production-v1-lod1": {
+      "inspectedPackageSha256": "8d6bc5a342f895830affde06dcbf15eac032fe19108c60db4cb242a45e429d03",
+      "currentPackageSha256": "410862847747c70595348d08093e45e5dc3a9dfbafd2f587c555d899324981a4",
+      "bytesSaved": 293152,
+      "sharedImageCountAdded": 6
+    },
+    "bastion-production-v1-lod2": {
+      "inspectedPackageSha256": "c1ce7a5a81843cd2d46e0fd8fea7199be1dd5b00e4bf646e43bbd7822e2ec355",
+      "currentPackageSha256": "5cb81f5fed001aff41ea8717a4cc998f140db49e28eeac78cb74ef7e65ed951e",
+      "bytesSaved": 293156,
+      "sharedImageCountAdded": 6
+    },
+    "blackmarket": {
+      "inspectedPackageSha256": "a348f732c0d0cff90b2f91890813a204db66b2eae9924d0c9bb33ddd5e20e972",
+      "currentPackageSha256": "fb7d3c965bdcba2dda0048f01604802909a83d506d958860a49679fd92f1e454",
+      "bytesSaved": 118872,
+      "sharedImageCountAdded": 6
+    },
+    "borrowed-voice-a": {
+      "inspectedPackageSha256": "e0ed702a23b0d2bc820c70596cdf383d6dcb23bffdceff2e3fcf116f87b61e82",
+      "currentPackageSha256": "23250ccf199acfa43a68fb9d41acc168805e32199d7194ad8ce3743e0a9c999b",
+      "bytesSaved": 380996,
+      "sharedImageCountAdded": 9,
+      "firstTransfer": {
+        "currentPackageSha256": "d43ad88a0ddc0ab9c2c55298e99bbed11aa1a130277676e94b2cb3b546d71735",
+        "bytesSaved": 293124,
+        "sharedImageCountAdded": 6
+      },
+      "borrowedVoiceTransfer": {
+        "previousPackageSha256": "d43ad88a0ddc0ab9c2c55298e99bbed11aa1a130277676e94b2cb3b546d71735",
+        "currentPackageSha256": "23250ccf199acfa43a68fb9d41acc168805e32199d7194ad8ce3743e0a9c999b",
+        "renderBytesBefore": 197032,
+        "renderBytesAfter": 109160,
+        "renderGlbBytesSaved": 87872,
+        "sharedImageCountAdded": 3,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/borrowed-voice-texture-delivery.json"
+      }
+    },
+    "borrowed-voice-a-lod1": {
+      "inspectedPackageSha256": "a55c2f118bd511bebb055ffc33677cc1053aa58b5043a851b24c1724f36d8633",
+      "currentPackageSha256": "1cf29fe7a4497c4f7a002be53a83d369b02357ec0a3891a6c8d1a82ddbc74129",
+      "bytesSaved": 907152,
+      "sharedImageCountAdded": 9,
+      "firstTransfer": {
+        "currentPackageSha256": "d7c067028da39d833800be1e43fbb554114af3399148c586b2660039a326151a",
+        "bytesSaved": 293120,
+        "sharedImageCountAdded": 6
+      },
+      "borrowedVoiceTransfer": {
+        "previousPackageSha256": "d7c067028da39d833800be1e43fbb554114af3399148c586b2660039a326151a",
+        "currentPackageSha256": "1cf29fe7a4497c4f7a002be53a83d369b02357ec0a3891a6c8d1a82ddbc74129",
+        "renderBytesBefore": 680948,
+        "renderBytesAfter": 66916,
+        "renderGlbBytesSaved": 614032,
+        "sharedImageCountAdded": 3,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/borrowed-voice-texture-delivery.json"
+      }
+    },
+    "borrowed-voice-a-lod2": {
+      "inspectedPackageSha256": "10f54e6820e823d261a456fa0d73810040ddbbb4255c23a30df925cf60f3842f",
+      "currentPackageSha256": "65409871b70dfa6e7004bb7fc22b272099d5b9c322d77a2c385b300a001737fd",
+      "bytesSaved": 907164,
+      "sharedImageCountAdded": 9,
+      "firstTransfer": {
+        "currentPackageSha256": "468900003f6872f3150ef448c250a926a6dec9afe077880b183462c8eb7b3657",
+        "bytesSaved": 293120,
+        "sharedImageCountAdded": 6
+      },
+      "borrowedVoiceTransfer": {
+        "previousPackageSha256": "468900003f6872f3150ef448c250a926a6dec9afe077880b183462c8eb7b3657",
+        "currentPackageSha256": "65409871b70dfa6e7004bb7fc22b272099d5b9c322d77a2c385b300a001737fd",
+        "renderBytesBefore": 665104,
+        "renderBytesAfter": 51060,
+        "renderGlbBytesSaved": 614044,
+        "sharedImageCountAdded": 3,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/borrowed-voice-texture-delivery.json"
+      }
+    },
+    "borrowed-voice-b": {
+      "inspectedPackageSha256": "623630cb16fb03847925a7b85e9426fcc172705fc69a8216704d4cb787ffc50b",
+      "currentPackageSha256": "86b1076326aedff50e4f24ce04d014454e0ccc8d12c3d0dcd5de9a017bc42124",
+      "bytesSaved": 380992,
+      "sharedImageCountAdded": 9,
+      "firstTransfer": {
+        "currentPackageSha256": "adfb06e6b4c7690bd42e19816aedbf71df29ae6b8e0b28f7319bc71d926ccc80",
+        "bytesSaved": 293128,
+        "sharedImageCountAdded": 6
+      },
+      "borrowedVoiceTransfer": {
+        "previousPackageSha256": "adfb06e6b4c7690bd42e19816aedbf71df29ae6b8e0b28f7319bc71d926ccc80",
+        "currentPackageSha256": "86b1076326aedff50e4f24ce04d014454e0ccc8d12c3d0dcd5de9a017bc42124",
+        "renderBytesBefore": 179860,
+        "renderBytesAfter": 91996,
+        "renderGlbBytesSaved": 87864,
+        "sharedImageCountAdded": 3,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/borrowed-voice-texture-delivery.json"
+      }
+    },
+    "borrowed-voice-b-lod1": {
+      "inspectedPackageSha256": "724d847a0b82628f17589c893e564e9f1fb691ee196ddf3bd63015072aa68b73",
+      "currentPackageSha256": "9b5ad488a4a75c80be344411c35b001c8f2a95e85378f86597eb7c05daf3aef9",
+      "bytesSaved": 907152,
+      "sharedImageCountAdded": 9,
+      "firstTransfer": {
+        "currentPackageSha256": "9c9c55ce3623d6f94a8597685db5df0840362ead049af6c4f80c32d72fbc6682",
+        "bytesSaved": 293120,
+        "sharedImageCountAdded": 6
+      },
+      "borrowedVoiceTransfer": {
+        "previousPackageSha256": "9c9c55ce3623d6f94a8597685db5df0840362ead049af6c4f80c32d72fbc6682",
+        "currentPackageSha256": "9b5ad488a4a75c80be344411c35b001c8f2a95e85378f86597eb7c05daf3aef9",
+        "renderBytesBefore": 672364,
+        "renderBytesAfter": 58332,
+        "renderGlbBytesSaved": 614032,
+        "sharedImageCountAdded": 3,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/borrowed-voice-texture-delivery.json"
+      }
+    },
+    "borrowed-voice-b-lod2": {
+      "inspectedPackageSha256": "9875306efcd1d4c0269b62ebce9c2659ac25b8f789f378eaf3edc0266e24d6bb",
+      "currentPackageSha256": "b01449ec7ee4810ee6a5785e498790bf347aa7039ae9c4b471951a6f8f5181fc",
+      "bytesSaved": 907164,
+      "sharedImageCountAdded": 9,
+      "firstTransfer": {
+        "currentPackageSha256": "1168c4b9230244e32880ec6378d98eb9317e0ffad4ffd48d3d1d8433ea09fab9",
+        "bytesSaved": 293120,
+        "sharedImageCountAdded": 6
+      },
+      "borrowedVoiceTransfer": {
+        "previousPackageSha256": "1168c4b9230244e32880ec6378d98eb9317e0ffad4ffd48d3d1d8433ea09fab9",
+        "currentPackageSha256": "b01449ec7ee4810ee6a5785e498790bf347aa7039ae9c4b471951a6f8f5181fc",
+        "renderBytesBefore": 659048,
+        "renderBytesAfter": 45004,
+        "renderGlbBytesSaved": 614044,
+        "sharedImageCountAdded": 3,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/borrowed-voice-texture-delivery.json"
+      }
+    },
+    "borrowed-voice-c": {
+      "inspectedPackageSha256": "3a247c9081f14a94f8b669dde3ef81bee102984a9c860052e57e7f45bcbe13db",
+      "currentPackageSha256": "a9a08751b2559da1937d14af68a243517b95386ef81856fa6c8a749851b0109a",
+      "bytesSaved": 380996,
+      "sharedImageCountAdded": 9,
+      "firstTransfer": {
+        "currentPackageSha256": "283fc4ffc23f8bc43cdf95a898400423ad19774862385816b90940fd25d11692",
+        "bytesSaved": 293128,
+        "sharedImageCountAdded": 6
+      },
+      "borrowedVoiceTransfer": {
+        "previousPackageSha256": "283fc4ffc23f8bc43cdf95a898400423ad19774862385816b90940fd25d11692",
+        "currentPackageSha256": "a9a08751b2559da1937d14af68a243517b95386ef81856fa6c8a749851b0109a",
+        "renderBytesBefore": 178316,
+        "renderBytesAfter": 90448,
+        "renderGlbBytesSaved": 87868,
+        "sharedImageCountAdded": 3,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/borrowed-voice-texture-delivery.json"
+      }
+    },
+    "borrowed-voice-c-lod1": {
+      "inspectedPackageSha256": "a1c3a86a6f3995fbc9fdb93b1c74dafec873e573e3c27034590b5c3e435a8a54",
+      "currentPackageSha256": "9c058e5467e77aea770ffa7f4783fd64cac64f77fa51c4cece04247858c07fac",
+      "bytesSaved": 907160,
+      "sharedImageCountAdded": 9,
+      "firstTransfer": {
+        "currentPackageSha256": "1b5c979409e7bc542a4f8bafab3917a885479dd17b0afb2b14aad6dfd76ec54e",
+        "bytesSaved": 293120,
+        "sharedImageCountAdded": 6
+      },
+      "borrowedVoiceTransfer": {
+        "previousPackageSha256": "1b5c979409e7bc542a4f8bafab3917a885479dd17b0afb2b14aad6dfd76ec54e",
+        "currentPackageSha256": "9c058e5467e77aea770ffa7f4783fd64cac64f77fa51c4cece04247858c07fac",
+        "renderBytesBefore": 672972,
+        "renderBytesAfter": 58932,
+        "renderGlbBytesSaved": 614040,
+        "sharedImageCountAdded": 3,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/borrowed-voice-texture-delivery.json"
+      }
+    },
+    "borrowed-voice-c-lod2": {
+      "inspectedPackageSha256": "d9be74a0ef9e9ff235f1fa84cb90025278701b74afcae68b28e50e96cd721469",
+      "currentPackageSha256": "d20a7096e2404cd248bcc8db33303269020aac16a5a111c15534706c46dbbe78",
+      "bytesSaved": 907172,
+      "sharedImageCountAdded": 9,
+      "firstTransfer": {
+        "currentPackageSha256": "3dca85ab340c47cbd334e98fe66c03a1658c8ac658fa274e1b152108e3eb7ca0",
+        "bytesSaved": 293120,
+        "sharedImageCountAdded": 6
+      },
+      "borrowedVoiceTransfer": {
+        "previousPackageSha256": "3dca85ab340c47cbd334e98fe66c03a1658c8ac658fa274e1b152108e3eb7ca0",
+        "currentPackageSha256": "d20a7096e2404cd248bcc8db33303269020aac16a5a111c15534706c46dbbe78",
+        "renderBytesBefore": 659996,
+        "renderBytesAfter": 45944,
+        "renderGlbBytesSaved": 614052,
+        "sharedImageCountAdded": 3,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/borrowed-voice-texture-delivery.json"
+      }
+    },
+    "borrowed-voice-ring": {
+      "inspectedPackageSha256": "8824f1f24b431923481946bccda45a47d70b888c378ea778cfb4c2fbe5a6fbef",
+      "currentPackageSha256": "8c33a52b943cecf62b260525410755fe0f6f6400fade75a412c04e893de0670b",
+      "bytesSaved": 380988,
+      "sharedImageCountAdded": 9,
+      "firstTransfer": {
+        "currentPackageSha256": "6eb8b5aae0d7f9b84ab0ead029be3b75baca29a6d72711c79bcd3e7a29e2050e",
+        "bytesSaved": 293120,
+        "sharedImageCountAdded": 6
+      },
+      "borrowedVoiceTransfer": {
+        "previousPackageSha256": "6eb8b5aae0d7f9b84ab0ead029be3b75baca29a6d72711c79bcd3e7a29e2050e",
+        "currentPackageSha256": "8c33a52b943cecf62b260525410755fe0f6f6400fade75a412c04e893de0670b",
+        "renderBytesBefore": 479160,
+        "renderBytesAfter": 391292,
+        "renderGlbBytesSaved": 87868,
+        "sharedImageCountAdded": 3,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/borrowed-voice-texture-delivery.json"
+      }
+    },
+    "borrowed-voice-ring-lod1": {
+      "inspectedPackageSha256": "6b1537c555609db229f78aa1f723216952801fde2e0cd80649176c605702fb60",
+      "currentPackageSha256": "63935c16cd766d637acce8744f349a3d82f6d6107d48282144fd0497241f8a3b",
+      "bytesSaved": 907188,
+      "sharedImageCountAdded": 9,
+      "firstTransfer": {
+        "currentPackageSha256": "7f6ac57710f3784bfb5bf4604595f160cf808ea59b4d6c1db55ec0f4af2f99d6",
+        "bytesSaved": 293144,
+        "sharedImageCountAdded": 6
+      },
+      "borrowedVoiceTransfer": {
+        "previousPackageSha256": "7f6ac57710f3784bfb5bf4604595f160cf808ea59b4d6c1db55ec0f4af2f99d6",
+        "currentPackageSha256": "63935c16cd766d637acce8744f349a3d82f6d6107d48282144fd0497241f8a3b",
+        "renderBytesBefore": 830044,
+        "renderBytesAfter": 216000,
+        "renderGlbBytesSaved": 614044,
+        "sharedImageCountAdded": 3,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/borrowed-voice-texture-delivery.json"
+      }
+    },
+    "borrowed-voice-ring-lod2": {
+      "inspectedPackageSha256": "b35126f5b877d564f2deb9e18d1b6aea6126083e05e5366aa48b07ccb0e94072",
+      "currentPackageSha256": "44eaf98502f757ab487972c5bf2801dc25b7ab7e6074255fb7804fe2e481e763",
+      "bytesSaved": 907196,
+      "sharedImageCountAdded": 9,
+      "firstTransfer": {
+        "currentPackageSha256": "ae4f72c31d6c173aec11271bd81f9c3f7b157e058a17be6346f4ae565483882f",
+        "bytesSaved": 293128,
+        "sharedImageCountAdded": 6
+      },
+      "borrowedVoiceTransfer": {
+        "previousPackageSha256": "ae4f72c31d6c173aec11271bd81f9c3f7b157e058a17be6346f4ae565483882f",
+        "currentPackageSha256": "44eaf98502f757ab487972c5bf2801dc25b7ab7e6074255fb7804fe2e481e763",
+        "renderBytesBefore": 765820,
+        "renderBytesAfter": 151752,
+        "renderGlbBytesSaved": 614068,
+        "sharedImageCountAdded": 3,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/borrowed-voice-texture-delivery.json"
+      }
+    },
+    "breakaway-fork": {
+      "inspectedPackageSha256": "380d9b69b12aef3797fa1636f006808aa60d8f7d67938fd9d7983841832afaa7",
+      "currentPackageSha256": "91df2fb540fe211d473639a9ea307dc83f07ad3cb55d10ffa3368e339dba7b4f",
+      "bytesSaved": 118896,
+      "sharedImageCountAdded": 6
+    },
+    "candle-fleet": {
+      "inspectedPackageSha256": "935a19645130f3230637de96c2059935650ed9887667bca3e5de81701713843b",
+      "currentPackageSha256": "5cf74dcbb447643a2d1d426d84e452226f740132cd1059abc273e4f30819f286",
+      "bytesSaved": 118868,
+      "sharedImageCountAdded": 6
+    },
+    "cargo-pod-hazmat": {
+      "inspectedPackageSha256": "12ebb657148ade7380dd203681b845e02fff42f8a1f6ad21c9f0e76c03b540fa",
+      "currentPackageSha256": "51bee5ca923aad95559f1642fbd4160c8218f8c3a56c82c7c8e966df24b3dd72",
+      "bytesSaved": 215772,
+      "sharedImageCountAdded": 2,
+      "firstTransfer": {
+        "currentPackageSha256": "6f82315e316f4174ef9af0f9b229f860c79575dc4ba9fa1a4fd82aa3d9571e58",
+        "bytesSaved": 54116,
+        "sharedImageCountAdded": 1
+      },
+      "kitWearTransfer": {
+        "previousPackageSha256": "6f82315e316f4174ef9af0f9b229f860c79575dc4ba9fa1a4fd82aa3d9571e58",
+        "currentPackageSha256": "51bee5ca923aad95559f1642fbd4160c8218f8c3a56c82c7c8e966df24b3dd72",
+        "renderBytesBefore": 189352,
+        "renderBytesAfter": 27696,
+        "renderGlbBytesSaved": 161656,
+        "sharedImageCountAdded": 1,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+      }
+    },
+    "cargo-pod-standard": {
+      "inspectedPackageSha256": "7018991769708f8d9d254d85ff7dd915091cb7756e57cfb4cf59aed7e2b88e98",
+      "currentPackageSha256": "9ca8000a53d742a026bf0c8691f3bd437903b950d88bede170d44692f9c54164",
+      "bytesSaved": 33732,
+      "sharedImageCountAdded": 6
+    },
+    "cargo-pod-standard-breached": {
+      "inspectedPackageSha256": "e69640193f296f1e32152e47806b501a88fdb95cba424d52f539df5a5292c918",
+      "currentPackageSha256": "f5d86eab794e8965d1bcb26e6b8587c75a2b125418aeaba887dedc5aba0588fe",
+      "bytesSaved": 215768,
+      "sharedImageCountAdded": 2,
+      "firstTransfer": {
+        "currentPackageSha256": "a0b1d0b1e3879cc45db295a70496a6afd216e6111cf81381c2dd74ccdf355c92",
+        "bytesSaved": 54112,
+        "sharedImageCountAdded": 1
+      },
+      "kitWearTransfer": {
+        "previousPackageSha256": "a0b1d0b1e3879cc45db295a70496a6afd216e6111cf81381c2dd74ccdf355c92",
+        "currentPackageSha256": "f5d86eab794e8965d1bcb26e6b8587c75a2b125418aeaba887dedc5aba0588fe",
+        "renderBytesBefore": 186088,
+        "renderBytesAfter": 24432,
+        "renderGlbBytesSaved": 161656,
+        "sharedImageCountAdded": 1,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+      }
+    },
+    "ceres-bait-wreck": {
+      "inspectedPackageSha256": "758d785028f892381bca311d2fecd6c2de9cec8e48b6a7d493e25f9fc06b5386",
+      "currentPackageSha256": "63370188bc1685537b6394d9dbc7298b66d164513fae91bfb430a09d5ba6c327",
+      "bytesSaved": 399212,
+      "sharedImageCountAdded": 8,
+      "firstTransfer": {
+        "currentPackageSha256": "ad56d5d6194a69fc2fe56ded889da58286fc0310b23f752afb5dbd045acc60b8",
+        "bytesSaved": 118860,
+        "sharedImageCountAdded": 6
+      },
+      "wreckSurfaceTransfer": {
+        "previousPackageSha256": "ad56d5d6194a69fc2fe56ded889da58286fc0310b23f752afb5dbd045acc60b8",
+        "currentPackageSha256": "63370188bc1685537b6394d9dbc7298b66d164513fae91bfb430a09d5ba6c327",
+        "renderBytesBefore": 550496,
+        "renderBytesAfter": 270144,
+        "renderGlbBytesSaved": 280352,
+        "sharedImageCountAdded": 2,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+      }
+    },
+    "ceres-breaker": {
+      "inspectedPackageSha256": "59e7e910672430e8158e2da846450c8560a4e2e2f6aa9782d498016c0404299a",
+      "currentPackageSha256": "5781d1b40723a6ec80a1bc575e5c0b3423057e7cd969365225a90376b50cd86e",
+      "bytesSaved": 293252,
+      "sharedImageCountAdded": 6
+    },
+    "ceres-breaker-cutter-head": {
+      "inspectedPackageSha256": "bd13469a8678e9120532d4710732030c0b8eb130455205a192f0a5d33826aed8",
+      "currentPackageSha256": "e770d1f7495a388e0f6d8738127a6c6bfe68b40e6e45bcb813043391abf564f6",
+      "bytesSaved": 118904,
+      "sharedImageCountAdded": 6
+    },
+    "ceres-grave-shard": {
+      "inspectedPackageSha256": "72a6edb378c25286d6e3295e84d33dc1c23962fc7e6967b17c6af3d0ecb970e3",
+      "currentPackageSha256": "c9d1beb9e2fe9199cc767e21f6e71a16345746d77641b45c17157a5a65b271c1",
+      "bytesSaved": 399304,
+      "sharedImageCountAdded": 8,
+      "firstTransfer": {
+        "currentPackageSha256": "a1b1bf3825b18dde9c66f0412cf3d6c4a8152e41e3a697617a0b21cf3ca087ae",
+        "bytesSaved": 118860,
+        "sharedImageCountAdded": 6
+      },
+      "wreckSurfaceTransfer": {
+        "previousPackageSha256": "a1b1bf3825b18dde9c66f0412cf3d6c4a8152e41e3a697617a0b21cf3ca087ae",
+        "currentPackageSha256": "c9d1beb9e2fe9199cc767e21f6e71a16345746d77641b45c17157a5a65b271c1",
+        "renderBytesBefore": 467056,
+        "renderBytesAfter": 186612,
+        "renderGlbBytesSaved": 280444,
+        "sharedImageCountAdded": 2,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+      }
+    },
+    "ceres-refinery": {
+      "inspectedPackageSha256": "1be8e67203775c4dbe26e584c8565789fcf5c60b503c06da0010c6be961f64e2",
+      "currentPackageSha256": "595971edbf355c8e71cb3f3d128b52ced1ce62ff0c48bc8ebfbfb2d3cd710148",
+      "bytesSaved": 118876,
+      "sharedImageCountAdded": 6
+    },
+    "ceres-second-measure": {
+      "inspectedPackageSha256": "a8060825c2d2b75c0e86548b63052c3e3448230bf84457b1642d68de597a9cdb",
+      "currentPackageSha256": "96a10888d7adf6c40119c5c4677f02a60afd6feb515b738c59f6730ecfafa9c1",
+      "bytesSaved": 118852,
+      "sharedImageCountAdded": 6
+    },
+    "ceres-second-measure-crossbeam": {
+      "inspectedPackageSha256": "ef419eaf52c20cfea14dafc2ae3e39330597c1982010a98e984098155dd3b840",
+      "currentPackageSha256": "0960d1057db25b50849533abe815207bc5ed8d688a1f4dbbb5b2850a2c5c26a2",
+      "bytesSaved": 118868,
+      "sharedImageCountAdded": 6
+    },
+    "ceres-second-measure-keel": {
+      "inspectedPackageSha256": "b71adac91b8f2f7a38a0558c63235d5e8064f251b92d83a197ac9a7c7c3ff757",
+      "currentPackageSha256": "f2219d6dd46c6cab31a2307317bc2784cd8f55d7a858e2280e9d53d439b00e36",
+      "bytesSaved": 118916,
+      "sharedImageCountAdded": 6
+    },
+    "ceres-second-measure-long-plate": {
+      "inspectedPackageSha256": "c16a043a8672713fa1ad6890b94905d74a5feaff22de4336efdd99a7711132b4",
+      "currentPackageSha256": "72e56bd334b11bae5a3dabb8b8d4b1f08d4117ede1498f764172f033c6be1e74",
+      "bytesSaved": 118868,
+      "sharedImageCountAdded": 6
+    },
+    "ceres-section-cradle": {
+      "inspectedPackageSha256": "a68ae7f66b2ed8e56ce93a57910534b46bed8ea1e6952a3cb2f92a5179ca83b2",
+      "currentPackageSha256": "8310d0ed2f4f78f2d544260cd2cdf5fef5131c1b836c2e999f8ab2d2ef8af8f2",
+      "bytesSaved": 118908,
+      "sharedImageCountAdded": 6
+    },
+    "cockpit-recessed": {
+      "inspectedPackageSha256": "ece349054885173f735f9579751314ac42992e7e55320e8eb087f6b6ca0d8457",
+      "currentPackageSha256": "ccfc76b349b8c801aa1639fd2f4f67a489a22c277c5630c980af30a4b14d396a",
+      "bytesSaved": 35740,
+      "sharedImageCountAdded": 1
+    },
+    "cold-locker": {
+      "inspectedPackageSha256": "450eb03ed7ce1cd12b68c312b20dadd1f57026988787c3ff151d13662e4e1d31",
+      "currentPackageSha256": "1af0a647898315a958f60bd31a603f421cec5c82620767c5e7eb10644fae6b83",
+      "bytesSaved": 72512,
+      "sharedImageCountAdded": 6
+    },
+    "colossus-production-v1": {
+      "inspectedPackageSha256": "6e39bf44db0738197817160513086d53a2f180c6e7b163c44721587b881cdeb2",
+      "currentPackageSha256": "679b08c97f476ab441930f6921b4727b9ccd19f3334268e280fd03e0150b1f7b",
+      "bytesSaved": 293156,
+      "sharedImageCountAdded": 6
+    },
+    "colossus-production-v1-lod1": {
+      "inspectedPackageSha256": "bc337c28f31af01119c44832f3f3abce80d9267d7d851f51e823ae5836238699",
+      "currentPackageSha256": "9f54332469df14bc573e91d7300b96bf38f593363c474cc661a1c882e491dcc1",
+      "bytesSaved": 293164,
+      "sharedImageCountAdded": 6
+    },
+    "colossus-production-v1-lod2": {
+      "inspectedPackageSha256": "4830536c326df2f3fa96e1780332614cc65afdf58f2c9e5641f82c6d55e9c64b",
+      "currentPackageSha256": "a49b528ec462906d19e22265c964f29d901f27d09a059b80aca474d8869509ab",
+      "bytesSaved": 293172,
+      "sharedImageCountAdded": 6
+    },
+    "comms-array": {
+      "inspectedPackageSha256": "923f3a5b7f3e7364b1e758d813adf5f7560439089a0aa8818f51efd924e38636",
+      "currentPackageSha256": "e78cb65aa779836633df625cb1a3bf22f246733c81cdd7e9a24131eee8806939",
+      "bytesSaved": 215764,
+      "sharedImageCountAdded": 2,
+      "firstTransfer": {
+        "currentPackageSha256": "b8b1be5f6f90c13db5769ba018b05cb1f8ac6317641739f9752eb309361b36e2",
+        "bytesSaved": 54116,
+        "sharedImageCountAdded": 1
+      },
+      "kitWearTransfer": {
+        "previousPackageSha256": "b8b1be5f6f90c13db5769ba018b05cb1f8ac6317641739f9752eb309361b36e2",
+        "currentPackageSha256": "e78cb65aa779836633df625cb1a3bf22f246733c81cdd7e9a24131eee8806939",
+        "renderBytesBefore": 204084,
+        "renderBytesAfter": 42436,
+        "renderGlbBytesSaved": 161648,
+        "sharedImageCountAdded": 1,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+      }
+    },
+    "construction-frame": {
+      "inspectedPackageSha256": "e391bc9ea5b91b3cdd14bdffafd0e4c1f934d3229570bd573b4a37d04d2f3240",
+      "currentPackageSha256": "af71fcf94a9f6eb2c1c599232c9eedd8da94f86c8f066bcda3786f9646ca5d7d",
+      "bytesSaved": 215748,
+      "sharedImageCountAdded": 2,
+      "firstTransfer": {
+        "currentPackageSha256": "4e0c8074dd18adc6bec2659aa2e02913cb57ccf3e48289a1b280341d830af7c2",
+        "bytesSaved": 54116,
+        "sharedImageCountAdded": 1
+      },
+      "kitWearTransfer": {
+        "previousPackageSha256": "4e0c8074dd18adc6bec2659aa2e02913cb57ccf3e48289a1b280341d830af7c2",
+        "currentPackageSha256": "af71fcf94a9f6eb2c1c599232c9eedd8da94f86c8f066bcda3786f9646ca5d7d",
+        "renderBytesBefore": 227352,
+        "renderBytesAfter": 65720,
+        "renderGlbBytesSaved": 161632,
+        "sharedImageCountAdded": 1,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+      }
+    },
+    "container-rack": {
+      "inspectedPackageSha256": "27d39267d574229905a5f9da0fd315783625284a6902ce46cf88a8284b8be4a2",
+      "currentPackageSha256": "682c30687ecdab8db4648588c70effe817b703bdc4b818f5f01cc9d3452965f4",
+      "bytesSaved": 72480,
+      "sharedImageCountAdded": 6
+    },
+    "container-rack-abandoned": {
+      "inspectedPackageSha256": "b37e6353579dfc5afebf275230290a02f1cc81c5e32cbec783017d5c99150df2",
+      "currentPackageSha256": "86e76a28cf44c628478cc542a0961c00f4ead79aca8e97f7de9f35a1f225282e",
+      "bytesSaved": 215740,
+      "sharedImageCountAdded": 2,
+      "firstTransfer": {
+        "currentPackageSha256": "46bfd76fff473844b18d8e73266a0f21c1577957128dab6d786f40a1e65414f3",
+        "bytesSaved": 54116,
+        "sharedImageCountAdded": 1
+      },
+      "kitWearTransfer": {
+        "previousPackageSha256": "46bfd76fff473844b18d8e73266a0f21c1577957128dab6d786f40a1e65414f3",
+        "currentPackageSha256": "86e76a28cf44c628478cc542a0961c00f4ead79aca8e97f7de9f35a1f225282e",
+        "renderBytesBefore": 293168,
+        "renderBytesAfter": 131544,
+        "renderGlbBytesSaved": 161624,
+        "sharedImageCountAdded": 1,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+      }
+    },
+    "conveyor-barge": {
+      "inspectedPackageSha256": "dc8e37a7b424028bfa3d9405624e0ad2a7b673cf57da2037d1a65b2fccb34dff",
+      "currentPackageSha256": "60bde0b28fa8d651be8bfbf61b80612ca7a4a273d8594a77b3c86f8ac8deda51",
+      "bytesSaved": 459684,
+      "sharedImageCountAdded": 9,
+      "firstTransfer": {
+        "currentPackageSha256": "30bf63d3146f81524989d456e4ce2d317b4df59f28e1693605f319e003cb409f",
+        "bytesSaved": 118860,
+        "sharedImageCountAdded": 6
+      },
+      "borrowedVoiceTransfer": {
+        "previousPackageSha256": "30bf63d3146f81524989d456e4ce2d317b4df59f28e1693605f319e003cb409f",
+        "currentPackageSha256": "60bde0b28fa8d651be8bfbf61b80612ca7a4a273d8594a77b3c86f8ac8deda51",
+        "renderBytesBefore": 616056,
+        "renderBytesAfter": 275232,
+        "renderGlbBytesSaved": 340824,
+        "sharedImageCountAdded": 3,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/borrowed-voice-texture-delivery.json"
+      }
+    },
+    "crusher-module": {
+      "inspectedPackageSha256": "667f7da2cae0918b34796d13716738bbe85476330b8f112f0e1dcdf97a23ac56",
+      "currentPackageSha256": "b87af646052457450a25be0fdecf7af4b68aaac88711aaa949bcdd32d50aaec5",
+      "bytesSaved": 556568,
+      "sharedImageCountAdded": 5,
+      "firstTransfer": {
+        "currentPackageSha256": "693762d5bd005d83a4d8fb51acd7008c2608394b695fa157ea91bf5e35b94e35",
+        "bytesSaved": 54116,
+        "sharedImageCountAdded": 1
+      },
+      "kitWearTransfer": {
+        "previousPackageSha256": "693762d5bd005d83a4d8fb51acd7008c2608394b695fa157ea91bf5e35b94e35",
+        "currentPackageSha256": "4dfa67a11517cdc4729739e78b4583f4ca597a0ad0e2d7f68948805ea319a346",
+        "renderBytesBefore": 545360,
+        "renderBytesAfter": 383740,
+        "renderGlbBytesSaved": 161620,
+        "sharedImageCountAdded": 1,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+      },
+      "borrowedVoiceTransfer": {
+        "previousPackageSha256": "4dfa67a11517cdc4729739e78b4583f4ca597a0ad0e2d7f68948805ea319a346",
+        "currentPackageSha256": "b87af646052457450a25be0fdecf7af4b68aaac88711aaa949bcdd32d50aaec5",
+        "renderBytesBefore": 383740,
+        "renderBytesAfter": 42908,
+        "renderGlbBytesSaved": 340832,
+        "sharedImageCountAdded": 3,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/borrowed-voice-texture-delivery.json"
+      }
+    },
+    "customs-pylon": {
+      "inspectedPackageSha256": "0ac4b493f308f2019457f21040f507324195c860cbf79d4455c94e67d071767a",
+      "currentPackageSha256": "3270bf04870c6008cc93567a0f8c352cc85c450ebf9330f0b8e6354919857e83",
+      "bytesSaved": 215764,
+      "sharedImageCountAdded": 2,
+      "firstTransfer": {
+        "currentPackageSha256": "ff49f9290d72e23bed8162f0e53aec86a6772d6cebd4f3345052d742a76df42d",
+        "bytesSaved": 54116,
+        "sharedImageCountAdded": 1
+      },
+      "kitWearTransfer": {
+        "previousPackageSha256": "ff49f9290d72e23bed8162f0e53aec86a6772d6cebd4f3345052d742a76df42d",
+        "currentPackageSha256": "3270bf04870c6008cc93567a0f8c352cc85c450ebf9330f0b8e6354919857e83",
+        "renderBytesBefore": 181656,
+        "renderBytesAfter": 20008,
+        "renderGlbBytesSaved": 161648,
+        "sharedImageCountAdded": 1,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+      }
+    },
+    "dead-hulk": {
+      "inspectedPackageSha256": "f51a0eaf1a81678611c046a7ab218bc120a8be6920d97ebdabc1edcc0a963c96",
+      "currentPackageSha256": "d5391c006344b614c6f0921c5e263e22eb24f58ef41dd08838fa949d9b0d5c21",
+      "bytesSaved": 118896,
+      "sharedImageCountAdded": 6
+    },
+    "dock-interior-grit": {
+      "inspectedPackageSha256": "0633039bbbbde7d4d8b47c34f1a478e0145dea61ff77e8210d78c69b3dce461d",
+      "currentPackageSha256": "a650ae9ca170c4a2b577563d2c1993c57bf11490113869c8f28fb52fe82ceaf1",
+      "bytesSaved": 118884,
+      "sharedImageCountAdded": 6
+    },
+    "dock-interior-military": {
+      "inspectedPackageSha256": "fe00193f28bc9e2dff484e0a49bad4f8cc16b115ed81e02779c2e386fbab1eae",
+      "currentPackageSha256": "280a69cbf79087bbe4c0fdcf3327d364c007be1ee3b88c816683a53387e39cf2",
+      "bytesSaved": 118892,
+      "sharedImageCountAdded": 6
+    },
+    "drifter-production-v1": {
+      "inspectedPackageSha256": "c468533a42f61f74f5affd9a9607e5496f29298798064d0e49a95fde6406e4ef",
+      "currentPackageSha256": "221d85da87f56f6bd56b7056cf54bf9b7e1dc126782f2e18d65a7d285c171d80",
+      "bytesSaved": 293156,
+      "sharedImageCountAdded": 6
+    },
+    "drifter-production-v1-lod1": {
+      "inspectedPackageSha256": "60c0da8d69e9ce26ae4bf6576cea395526a774ecef3a6a264d9c753d08ace233",
+      "currentPackageSha256": "b5e61ddc5dad340184e4978591f46f6b8e9efdf06c865c0efc9e07d05a579c66",
+      "bytesSaved": 293164,
+      "sharedImageCountAdded": 6
+    },
+    "drifter-production-v1-lod2": {
+      "inspectedPackageSha256": "179b55592315d0bf75f1693f66018a78538b196c712cddee5594389f02600456",
+      "currentPackageSha256": "3edbbce489736855963f1802f13c5aefd727f6ea446d8129ef704d918630bebf",
+      "bytesSaved": 293172,
+      "sharedImageCountAdded": 6
+    },
+    "drill-platform": {
+      "inspectedPackageSha256": "4756eea516760badcb6ec2569fbce60b9333b5cca9fd20510dffa3597f39d15b",
+      "currentPackageSha256": "dbb4978261971aa426a97bf3c238d54eefea5afc2e18aeecf354dfd32993ffd2",
+      "bytesSaved": 118892,
+      "sharedImageCountAdded": 6
+    },
+    "drill-platform-cold": {
+      "inspectedPackageSha256": "4524628cbd5edc8a353c007a90c5b021c123368c9aaf2d6686a6b3034a6b095b",
+      "currentPackageSha256": "84a3e33be9aacf9cece5fe3c1b0317412457a1694d844e9f13a2eecfbc8f1bed",
+      "bytesSaved": 215760,
+      "sharedImageCountAdded": 2,
+      "firstTransfer": {
+        "currentPackageSha256": "a2b544e97a40872c5396a641b64332c9e8ac17ef50d185e30c5531f60637d8be",
+        "bytesSaved": 54116,
+        "sharedImageCountAdded": 1
+      },
+      "kitWearTransfer": {
+        "previousPackageSha256": "a2b544e97a40872c5396a641b64332c9e8ac17ef50d185e30c5531f60637d8be",
+        "currentPackageSha256": "84a3e33be9aacf9cece5fe3c1b0317412457a1694d844e9f13a2eecfbc8f1bed",
+        "renderBytesBefore": 219736,
+        "renderBytesAfter": 58092,
+        "renderGlbBytesSaved": 161644,
+        "sharedImageCountAdded": 1,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+      }
+    },
+    "engine-vector": {
+      "inspectedPackageSha256": "5ec523a4cd79a3eac7a28d01b966b764b17c8484f3c1dff7037d3de3b1eaf82d",
+      "currentPackageSha256": "c12fb8d2d960421e1a5f4810d281de21734a62c86587b8f2455826c6aabb7303",
+      "bytesSaved": 293388,
+      "sharedImageCountAdded": 1
+    },
+    "extraction-mast": {
+      "inspectedPackageSha256": "1f4b5a3c75581ce0745ab71ce481cc53b4dbad64c502277569d790fc74e90380",
+      "currentPackageSha256": "2436d811d899c51a3a388d28c836d75248779cd87bbb54eb1a86a50761cfb852",
+      "bytesSaved": 72492,
+      "sharedImageCountAdded": 6
+    },
+    "fab": {
+      "inspectedPackageSha256": "e0c00058850f5a1687122f78d7aa2664ef56eb0139d9cfd5b84332a296ae9452",
+      "currentPackageSha256": "2be3c763cf576a63e66d5daf608c496f1ddeaffcfdab2313dae8a23a03834346",
+      "bytesSaved": 118936,
+      "sharedImageCountAdded": 6
+    },
+    "fin-delta": {
+      "inspectedPackageSha256": "a27c8c3b97ee35c9e4908767d684ae5763878fbc6c831efc6a23c87dbebd5f65",
+      "currentPackageSha256": "f4169b778cf7edeb899e4c29239c0ce04a87041a92533a11d448d42ce7da8ee2",
+      "bytesSaved": 70244,
+      "sharedImageCountAdded": 3
+    },
+    "fin-radiator-grid": {
+      "inspectedPackageSha256": "158b438ae836d273e0f03bdf410812d670386ee1b9e7c81a5cd94ec587bad5f8",
+      "currentPackageSha256": "0182fadbacafd2676a9641b44f4a11154a4bdfdf46dac3ed38d469826b5949f2",
+      "bytesSaved": 70248,
+      "sharedImageCountAdded": 3
+    },
+    "fin-stabilator": {
+      "inspectedPackageSha256": "45f6715c34d16f10cba8e7f9f31d6564b2609552d4cb4cfd62725c015830729e",
+      "currentPackageSha256": "535278a7730d155095c9896b30394af45da228a3ee278bda5ff52bb08365c270",
+      "bytesSaved": 70248,
+      "sharedImageCountAdded": 3
+    },
+    "fin-swept-smuggler": {
+      "inspectedPackageSha256": "43b32e33986c4bbb55e0dc44e50d8ab316b2c15cc4556b9d6ae7e968c63faea3",
+      "currentPackageSha256": "5c18015f78191bba3c53a7add8264fbd9494771737755c1b5d65700402c22258",
+      "bytesSaved": 70248,
+      "sharedImageCountAdded": 3
+    },
+    "fin-wedge": {
+      "inspectedPackageSha256": "4805ee554cefc810bab3ce0901a9234c7bc94b6d66807c0c3d52f5f96e921964",
+      "currentPackageSha256": "e360b6668f99d9c809ee84074e4e246ce76ad45d1eba557231011431a06ecf6b",
+      "bytesSaved": 5356,
+      "sharedImageCountAdded": 1
+    },
+    "freight-platform": {
+      "inspectedPackageSha256": "18bc053a5e5e519248fe4cc0743b0d2f45447b4a3855d145ee40d4623fe87396",
+      "currentPackageSha256": "49fc4f176679f7d2d01563f594ff48f00e29d1057b1efeca793c45175a90d2c4",
+      "bytesSaved": 118872,
+      "sharedImageCountAdded": 6
+    },
+    "graffiti": {
+      "inspectedPackageSha256": "daaba931bc4b81149b6455bdf242348b9fedbc11ef17ab3567bdce61d66af5e4",
+      "currentPackageSha256": "bd4e70eacadf402c664f472efc298dbb910e635ae8df821d33db7fb6450f9acc",
+      "bytesSaved": 459672,
+      "sharedImageCountAdded": 9,
+      "firstTransfer": {
+        "currentPackageSha256": "e6f762ccefdda7bb6eaf0bf46419be93f585eb022a765de51b0026383c513065",
+        "bytesSaved": 118856,
+        "sharedImageCountAdded": 6
+      },
+      "borrowedVoiceTransfer": {
+        "previousPackageSha256": "e6f762ccefdda7bb6eaf0bf46419be93f585eb022a765de51b0026383c513065",
+        "currentPackageSha256": "bd4e70eacadf402c664f472efc298dbb910e635ae8df821d33db7fb6450f9acc",
+        "renderBytesBefore": 777428,
+        "renderBytesAfter": 436612,
+        "renderGlbBytesSaved": 340816,
+        "sharedImageCountAdded": 3,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/borrowed-voice-texture-delivery.json"
+      }
+    },
+    "greeble-antennas": {
+      "inspectedPackageSha256": "a11758485bc55b97751a68e497455f86d38413388e18f88567084a63c6f3a6a7",
+      "currentPackageSha256": "cce1a3fad69e784717265f7d0e424d7810ad073b7d16437d44dbba4552ecf3c7",
+      "bytesSaved": 70248,
+      "sharedImageCountAdded": 3
+    },
+    "greeble-armor-plates": {
+      "inspectedPackageSha256": "a4fad4ac2a565fcb6713b779d4ff1abbff0b556605af155f38a95cb9e433c987",
+      "currentPackageSha256": "d5443791a57efd3e3856dc94c9bb87b218e18647685d71ffecb1a388b3e6314a",
+      "bytesSaved": 70244,
+      "sharedImageCountAdded": 3
+    },
+    "greeble-hatches": {
+      "inspectedPackageSha256": "41831052e7c52319f7dfcfb9aafef522fec0af8e800aa29aa865e4ea013d60eb",
+      "currentPackageSha256": "5987655458c90a86efcdceb5fb69619d624119f571e7e6aa949a460adc6c9a4e",
+      "bytesSaved": 70248,
+      "sharedImageCountAdded": 3
+    },
+    "greeble-nav-lights": {
+      "inspectedPackageSha256": "f8a3115b06bd5287a11f81b162fa514d140ff06061019f84d8a66689dcb76806",
+      "currentPackageSha256": "7e56c2aad38c08a144f4ae930d56f3681185d86a38725c910b1b021d157aca41",
+      "bytesSaved": 70248,
+      "sharedImageCountAdded": 3
+    },
+    "greeble-pipes": {
+      "inspectedPackageSha256": "0c58cf1bbec6b2348286c89776dd50dfd84d62093320c15015e8e7313944ec23",
+      "currentPackageSha256": "d18c6505f89dde021d07480cdf70e6da222f4135f9024e70f1d0bfd99f2b864b",
+      "bytesSaved": 70248,
+      "sharedImageCountAdded": 3
+    },
+    "greeble-rcs": {
+      "inspectedPackageSha256": "5882c925a79d187557d4d9efe1372fa936eac89aae44643b6efec8a738e19dc2",
+      "currentPackageSha256": "3bfcc8629799df1aba83b0e128377ad56a244baad59cafa5c6cd0802fbd96165",
+      "bytesSaved": 70248,
+      "sharedImageCountAdded": 3
+    },
+    "greeble-vents": {
+      "inspectedPackageSha256": "04f6a5bce0b351ee115cc61d1072d9222b8745ddf37cefdf4a5887332d4a1c89",
+      "currentPackageSha256": "76f50bd45f646f602c39aa3838424089ce062be6e7f8c76e8e8e2518c2b6343b",
+      "bytesSaved": 70248,
+      "sharedImageCountAdded": 3
+    },
+    "habitat-pod-derelict": {
+      "inspectedPackageSha256": "6c142559e7ab086973c0931f14722d21983158a39690c44115b6fe606a697366",
+      "currentPackageSha256": "4ef7984f78d6157e579c295a588d759e99b8b7dcf56312d15a30dd6271163df3",
+      "bytesSaved": 241984,
+      "sharedImageCountAdded": 3,
+      "firstTransfer": {
+        "currentPackageSha256": "a34db255ed0c1cd74735a1c793b898b0694d801539ae8d38d3843819c9d943b4",
+        "bytesSaved": 80324,
+        "sharedImageCountAdded": 2
+      },
+      "kitWearTransfer": {
+        "previousPackageSha256": "a34db255ed0c1cd74735a1c793b898b0694d801539ae8d38d3843819c9d943b4",
+        "currentPackageSha256": "4ef7984f78d6157e579c295a588d759e99b8b7dcf56312d15a30dd6271163df3",
+        "renderBytesBefore": 193292,
+        "renderBytesAfter": 31632,
+        "renderGlbBytesSaved": 161660,
+        "sharedImageCountAdded": 1,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+      }
+    },
+    "helios-arclight": {
+      "inspectedPackageSha256": "a278fbed7b998bb4e12c13d476368063b3569f8b5733c251958785b42958f8a4",
+      "currentPackageSha256": "64625f5e523cafba0fedf6c69cba95ca584828724324305ca48826780a833a1f",
+      "bytesSaved": 293172,
+      "sharedImageCountAdded": 6
+    },
+    "helios-cradle-dmc": {
+      "inspectedPackageSha256": "4f6b67426b888a56f33be1c791c0a84ca427f9a2d47ee7e697f4492e768d0990",
+      "currentPackageSha256": "37bc8a39f0b62d4242ebb7f4c283817b2e636c318530c8ea2aa840431540a678",
+      "bytesSaved": 293156,
+      "sharedImageCountAdded": 6
+    },
+    "helios-lark": {
+      "inspectedPackageSha256": "15f27c7564ca574da95508f64d50bae1ddcd7168decf3244476298cdda17454a",
+      "currentPackageSha256": "8276d498cd57494180d1b4a10e01d5392a142baa7294dcd25218bdfbb259442e",
+      "bytesSaved": 220184,
+      "sharedImageCountAdded": 5
+    },
+    "helios-rock-b": {
+      "inspectedPackageSha256": "3c9af014b12511ebc0f97b5fc6e156b51e5f6359f6db8aa9e9e7bb3d853d6999",
+      "currentPackageSha256": "c4982cf2eeaa1a93b145adf1ce6bf202bc7c0d3b5bb33624de5550e03c181330",
+      "bytesSaved": 370340,
+      "sharedImageCountAdded": 6,
+      "firstTransfer": {
+        "currentPackageSha256": "df84e3a69b5751dc555d83bab738caadababd752004a66a06c0ad6caa15a3d08",
+        "bytesSaved": 29540,
+        "sharedImageCountAdded": 3
+      },
+      "secondTransfer": {
+        "previousPackageSha256": "df84e3a69b5751dc555d83bab738caadababd752004a66a06c0ad6caa15a3d08",
+        "currentPackageSha256": "c4982cf2eeaa1a93b145adf1ce6bf202bc7c0d3b5bb33624de5550e03c181330",
+        "renderBytesBefore": 744828,
+        "renderBytesAfter": 404028,
+        "renderGlbBytesSaved": 340800,
+        "sharedImageCountAdded": 3,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/rock-texture-delivery.json"
+      }
+    },
+    "helios-rock-c": {
+      "inspectedPackageSha256": "b2d52a6174d47dbb1a739cd7c7ea65184e6b70da175ba4275607b07304e1ea82",
+      "currentPackageSha256": "9ac059f45cfe52d5879d1bbe76a3c77c36b765bcb37fa582dd20f4919f1f734b",
+      "bytesSaved": 370344,
+      "sharedImageCountAdded": 6,
+      "firstTransfer": {
+        "currentPackageSha256": "a6acd9784fef408537cdd33b52bbda8b16dafa991e120573b8597af5c28f2c7b",
+        "bytesSaved": 29540,
+        "sharedImageCountAdded": 3
+      },
+      "secondTransfer": {
+        "previousPackageSha256": "a6acd9784fef408537cdd33b52bbda8b16dafa991e120573b8597af5c28f2c7b",
+        "currentPackageSha256": "9ac059f45cfe52d5879d1bbe76a3c77c36b765bcb37fa582dd20f4919f1f734b",
+        "renderBytesBefore": 655028,
+        "renderBytesAfter": 314224,
+        "renderGlbBytesSaved": 340804,
+        "sharedImageCountAdded": 3,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/rock-texture-delivery.json"
+      }
+    },
+    "helios-span-dmc": {
+      "inspectedPackageSha256": "430ea44678dfef7ca3d368a936975524abf2b8ffe2e443ffcb3998a6fd3e6646",
+      "currentPackageSha256": "a0854cc50c285a39fc2aa5f1fbd6f8ca369ccd7a1837e5bc0ea14ddc8d029acd",
+      "bytesSaved": 293188,
+      "sharedImageCountAdded": 6
+    },
+    "helios-span-mts": {
+      "inspectedPackageSha256": "aa6c1c491fe3b15c2dd08f55185cf1b0f86891e0100d4312723de46038b25a91",
+      "currentPackageSha256": "23a6d25f7966b786ee3dec1cf99c98337be539005db846cc4c15e4fc36a47286",
+      "bytesSaved": 293188,
+      "sharedImageCountAdded": 6
+    },
+    "helios-span-reach": {
+      "inspectedPackageSha256": "e54c86948552de657e801438ea0016ef1412ee88ca47f89e27bd5ff9ff758635",
+      "currentPackageSha256": "0bda6a2ac7e61061113360ddb1a6bacefab930534a490025942950bffe9eb5eb",
+      "bytesSaved": 293188,
+      "sharedImageCountAdded": 6
+    },
+    "hornet-production-v1": {
+      "inspectedPackageSha256": "f62543e2c8bced8e8d2a4b6f3e942e60012983ef1f900a129867c0ff6b3d7998",
+      "currentPackageSha256": "da640dc109ab253119580489ac8469ec405fefaaf32c0f516440d8c950b3e521",
+      "bytesSaved": 293148,
+      "sharedImageCountAdded": 6
+    },
+    "hornet-production-v1-lod1": {
+      "inspectedPackageSha256": "977e0da71b61525277c477e4791703116abb184965de173015a0fd23f91f55f9",
+      "currentPackageSha256": "4c50fcf2723725cc5e8088ea04ed341ce339ff4baee00e47c2f31a61ff17a50a",
+      "bytesSaved": 293180,
+      "sharedImageCountAdded": 6
+    },
+    "hornet-production-v1-lod2": {
+      "inspectedPackageSha256": "7ceb480499d54651b396773113b94fc3592eb71b941b39ba0c0795ef09a6203c",
+      "currentPackageSha256": "634912522853727a5ca46e2e2bf4048c0df06ecbc74d24109eba1395c0aa6552",
+      "bytesSaved": 293164,
+      "sharedImageCountAdded": 6
+    },
+    "hornet-scn-interdictor": {
+      "inspectedPackageSha256": "addf35c766042a57537c04df643ee4d69943ac6f62116bd183542411169d2020",
+      "currentPackageSha256": "7b7d646acf51b89d5704765511f95ba166ff33dddbac1bc35e79eeb5ba804f72",
+      "bytesSaved": 293176,
+      "sharedImageCountAdded": 6
+    },
+    "hornet-scn-customs-cutter": {
+      "inspectedPackageSha256": "728520920bc4ffe9a5fd447139913c89ac671d974ec81d667383bf623a640cfd",
+      "currentPackageSha256": "dec0b7b452fcb67fea3dd947e322f854ec4334b54bf371922d6c05db618abf1f",
+      "bytesSaved": 293172,
+      "sharedImageCountAdded": 6
+    },
+    "hull-capital": {
+      "inspectedPackageSha256": "92770a126b67375a5f1de3167cd5e456a28699e5589f1792a12b1e238f7e9cb3",
+      "currentPackageSha256": "5c9ed0d38f1d0d7df900b8e48de08d13e23fd12a54cf03017f83ffe4241c2fd3",
+      "bytesSaved": 35744,
+      "sharedImageCountAdded": 1
+    },
+    "hull-corvette": {
+      "inspectedPackageSha256": "0eab82ce3f4479a05dea7cbb8cedf77ba74baa014363532ca9f38b39bf6bd0c3",
+      "currentPackageSha256": "87cb45d4061decad04eb8df2ba5a86ad4ead78d6c243c2e351ef9343fbbf0c86",
+      "bytesSaved": 35744,
+      "sharedImageCountAdded": 1
+    },
+    "hull-fighter": {
+      "inspectedPackageSha256": "af585c00748349c9552206e6f5f205c17e9c8b0a12ae1d9409e0c1d1ed7e9969",
+      "currentPackageSha256": "06eb8de42ebb08f52525eb910b85278391d6ddf94cbe5fdc4dce7efea3d199c1",
+      "bytesSaved": 35744,
+      "sharedImageCountAdded": 1
+    },
+    "hull-freighter": {
+      "inspectedPackageSha256": "36f8e864070bda2ed85456bc609be896dd508ff9bb60d9c11c8e58625ccd53f0",
+      "currentPackageSha256": "ed663f765880141e6b68df2fdb35314ce2b70118c540bde35bf5655600bdf88d",
+      "bytesSaved": 35748,
+      "sharedImageCountAdded": 1
+    },
+    "hull-frigate": {
+      "inspectedPackageSha256": "c632ed7d544d59839202e81d8fc3ee9e0b1c372f05711a2efb34758034da3ae7",
+      "currentPackageSha256": "c46fdcc3a67f91c892a22a5aec01d4fac7a31c097053291cadf02eaf267380fa",
+      "bytesSaved": 35748,
+      "sharedImageCountAdded": 1
+    },
+    "hull-gunship": {
+      "inspectedPackageSha256": "bf79e1d399ba26de9a75e9db25b0a15b3ae05d9ad0f93fb4a286125045a5071f",
+      "currentPackageSha256": "07de5b5b9902a0b402d349323f104b3cb0e8166edc3aa5d93b0a46634361015d",
+      "bytesSaved": 35744,
+      "sharedImageCountAdded": 1
+    },
+    "hull-interceptor": {
+      "inspectedPackageSha256": "53f49d02ca93835be98055d1130bccd1f68695fc3565c9814022cc62527908c9",
+      "currentPackageSha256": "77a65a223ea8b018ca8d2a02842e229c0519399457ce310793f819577a651ed4",
+      "bytesSaved": 35748,
+      "sharedImageCountAdded": 1
+    },
+    "hull-miner": {
+      "inspectedPackageSha256": "8bbfa0be028b42eca74e54152de37b2e07d0eb1bde1457345bd91428431f41c8",
+      "currentPackageSha256": "3dd1f9a8938ba65a74a6cca41ccc115352c204e4e9b19ca01acb3ea144e576b9",
+      "bytesSaved": 35744,
+      "sharedImageCountAdded": 1
+    },
+    "hull-multirole": {
+      "inspectedPackageSha256": "f86773df76e9edce913a4921fc6d99d4623e2956ec16f0f02cac97a78d080dcc",
+      "currentPackageSha256": "3a704f694502e521dff93b5cc75c220b46f483bb864324d18938b5bd48fc4fce",
+      "bytesSaved": 35748,
+      "sharedImageCountAdded": 1
+    },
+    "hull-rack": {
+      "inspectedPackageSha256": "4c587be0f456bda3c76a3167d65e5df8fc296336cb78d5fe8062d6056def2caa",
+      "currentPackageSha256": "ff9d4cf1aa98019033a9c2877bcca4bfd68e7b975365bad3dbe8cf983305dcd8",
+      "bytesSaved": 215752,
+      "sharedImageCountAdded": 2,
+      "firstTransfer": {
+        "currentPackageSha256": "2249ec7d3a2c0ab63340213674c9234858a22f6f33b499924628cd14cccbb4f8",
+        "bytesSaved": 54112,
+        "sharedImageCountAdded": 1
+      },
+      "kitWearTransfer": {
+        "previousPackageSha256": "2249ec7d3a2c0ab63340213674c9234858a22f6f33b499924628cd14cccbb4f8",
+        "currentPackageSha256": "ff9d4cf1aa98019033a9c2877bcca4bfd68e7b975365bad3dbe8cf983305dcd8",
+        "renderBytesBefore": 262824,
+        "renderBytesAfter": 101184,
+        "renderGlbBytesSaved": 161640,
+        "sharedImageCountAdded": 1,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+      }
+    },
+    "hull-starter": {
+      "inspectedPackageSha256": "406c0ae8514360fc55919e0ca65c4a375e7432772e82ddda21e128382725f4a7",
+      "currentPackageSha256": "458ab6c1ac248f9c9fc0a260e6ca798eef1bea7c4a015ca1559f33b37fef3599",
+      "bytesSaved": 35744,
+      "sharedImageCountAdded": 1
+    },
+    "ilex-ark": {
+      "inspectedPackageSha256": "46de6b3f4541f18cab0e1e74490d43d724c34c14c0140a0a6a133d5e864072ab",
+      "currentPackageSha256": "73855cc257882cd35113100c8fc1851d9326d5999f65a8bde35733ead1697ed1",
+      "bytesSaved": 293144,
+      "sharedImageCountAdded": 6
+    },
+    "ilex-ark-lod1": {
+      "inspectedPackageSha256": "f6a01ff59dcf82573320f14e6059958732a2dfa0e8f21f04518d8b3233d9c001",
+      "currentPackageSha256": "ee8be1db35a2781b00256719a76faf12e8c20a70c90237b1553910bbfe9f4bd2",
+      "bytesSaved": 293164,
+      "sharedImageCountAdded": 6
+    },
+    "ilex-ark-lod2": {
+      "inspectedPackageSha256": "0fefd386e9c195cb3928ec094e88e0964a9e8bba4a892abe62514295731f620b",
+      "currentPackageSha256": "241ad1128249511d088a6d1757444cef2eb448e804e9790ceadbfc3579cfebb3",
+      "bytesSaved": 293204,
+      "sharedImageCountAdded": 6
+    },
+    "illicit-transfer-frame": {
+      "inspectedPackageSha256": "1db36ff2bf14d93c41d14253cf514506218ccff24187ef4c794f9c8eb6ae80b8",
+      "currentPackageSha256": "96258ab06753683e10763f8b2eb14824c31bebdbeb2884b2842d9106a7a191a3",
+      "bytesSaved": 215780,
+      "sharedImageCountAdded": 2,
+      "firstTransfer": {
+        "currentPackageSha256": "5d330e96301bc397c637772d74b6803732f329d1393e07a54dd94b7a062d23d4",
+        "bytesSaved": 54116,
+        "sharedImageCountAdded": 1
+      },
+      "kitWearTransfer": {
+        "previousPackageSha256": "5d330e96301bc397c637772d74b6803732f329d1393e07a54dd94b7a062d23d4",
+        "currentPackageSha256": "96258ab06753683e10763f8b2eb14824c31bebdbeb2884b2842d9106a7a191a3",
+        "renderBytesBefore": 198860,
+        "renderBytesAfter": 37196,
+        "renderGlbBytesSaved": 161664,
+        "sharedImageCountAdded": 1,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+      }
+    },
+    "improvised-dock": {
+      "inspectedPackageSha256": "2d039d0cf965051070efdb197c430bb77337aa29a8e3bf146d9a8622b8dc3591",
+      "currentPackageSha256": "fecc377401262743b3756823dd14734dedf7b2807d573fbb050b330e1869af79",
+      "bytesSaved": 72528,
+      "sharedImageCountAdded": 6
+    },
+    "inspection-cutter": {
+      "inspectedPackageSha256": "150a2ba5e2790c41804b918cbf7f3bf838e0e1f40f1f4f6a5901e6d43effad1c",
+      "currentPackageSha256": "20cc7b494ef39b7bd1a9b958c62bfc9024716f5c1cfcd955bb554561c251cfa8",
+      "bytesSaved": 293140,
+      "sharedImageCountAdded": 6
+    },
+    "inspection-platform": {
+      "inspectedPackageSha256": "4ff937fc5cd9a2c93acdc23c2af9190304b838a6b30982e4adf5188062d8d9ae",
+      "currentPackageSha256": "59b6da5ef408ee54c0dc2d61866449810b2ebb30eb05d7c520113672b33cfb5c",
+      "bytesSaved": 273288,
+      "sharedImageCountAdded": 3,
+      "firstTransfer": {
+        "currentPackageSha256": "7ca805aa761d1703648c017622fd618061938ec97c7854d0650801d00f2f359c",
+        "bytesSaved": 111620,
+        "sharedImageCountAdded": 2
+      },
+      "kitWearTransfer": {
+        "previousPackageSha256": "7ca805aa761d1703648c017622fd618061938ec97c7854d0650801d00f2f359c",
+        "currentPackageSha256": "59b6da5ef408ee54c0dc2d61866449810b2ebb30eb05d7c520113672b33cfb5c",
+        "renderBytesBefore": 194088,
+        "renderBytesAfter": 32420,
+        "renderGlbBytesSaved": 161668,
+        "sharedImageCountAdded": 1,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+      }
+    },
+    "ironback-production-v1": {
+      "inspectedPackageSha256": "60753655fb45e2da6d680d43a2487c920a9f1ea3fca2a4ba145a4fa9766a1079",
+      "currentPackageSha256": "4d626581d7aa5132b0bb358f2f55ef377a7547bfa78c0d6a16a56b0a6b9d6669",
+      "bytesSaved": 293140,
+      "sharedImageCountAdded": 6
+    },
+    "ironback-production-v1-lod1": {
+      "inspectedPackageSha256": "54bbae09288e1784d27ece9aba9cc2e27bbbf48752074e0d09184181282d98fd",
+      "currentPackageSha256": "2153bb057b755b56f357ad5165f9ae546f07c972596b04c30b3874fe8e21ad7e",
+      "bytesSaved": 293160,
+      "sharedImageCountAdded": 6
+    },
+    "ironback-production-v1-lod2": {
+      "inspectedPackageSha256": "22871bebb1c82fdf2866e92b078ca1a2ee92beb28b200fe4091f01bef08a7e61",
+      "currentPackageSha256": "5dad426d6082c592e873b7a88f53bafafa21fc6abb0899299e317641e708ff38",
+      "bytesSaved": 293184,
+      "sharedImageCountAdded": 6
+    },
+    "kestrel": {
+      "inspectedPackageSha256": "58bf4cafb5cffa2337afd17a25ac803e140f475ff9e911ae173eb963f896cf1c",
+      "currentPackageSha256": "f5d43e0e50b25cc939744ca70fb52aff759b34ad16280c52b401c028719bab84",
+      "bytesSaved": 293172,
+      "sharedImageCountAdded": 6
+    },
+    "kestrel-lod1": {
+      "inspectedPackageSha256": "dea17bce7f673a82c71e2ee1a56a3f005d9b590dca82f1fd23b0ad9c55c01ae2",
+      "currentPackageSha256": "2be42b09d4fc9698f254c3125ae663cec5565da3ccee835a99267045e694eb6b",
+      "bytesSaved": 293180,
+      "sharedImageCountAdded": 6
+    },
+    "latch-nine": {
+      "inspectedPackageSha256": "aa19441abb9f67312cb1beb6319d816d786085fcf04dd1d9d07bb052cf616f59",
+      "currentPackageSha256": "959107fb84d49d6949cbc6e9b11042c1fe4c9334b34c08e5bd282d1472b8319d",
+      "bytesSaved": 118972,
+      "sharedImageCountAdded": 6
+    },
+    "leviathan-production-v1": {
+      "inspectedPackageSha256": "f23ddaf6164133b3ae1aa026ea66bd8c233aa35d7a12e3320e21a010d5585c87",
+      "currentPackageSha256": "2a8cd754b75700f25a93d231236991b5d818a98ca0595d64bbfa6166140f871a",
+      "bytesSaved": 293160,
+      "sharedImageCountAdded": 6
+    },
+    "leviathan-production-v1-lod1": {
+      "inspectedPackageSha256": "61af3037e5bdda5c0db545bd9f87d3db35e9675519122e2de0f52aa51f0322ce",
+      "currentPackageSha256": "dd5b82ef4585dca8f4d49ccf82593e6dbd56d79b780575e4e66a307330a72c5e",
+      "bytesSaved": 293168,
+      "sharedImageCountAdded": 6
+    },
+    "leviathan-production-v1-lod2": {
+      "inspectedPackageSha256": "39e7cd09a6eaf9097a688743adeb8a5b7acd234c6eb075dfebcf2a0aa49d7ac6",
+      "currentPackageSha256": "cf9fa7a7fb17f4b5b3fbd2d7315823f593376f1d2c7e61891281c7edf0b6bb1c",
+      "bytesSaved": 293172,
+      "sharedImageCountAdded": 6
+    },
+    "maintenance-gantry": {
+      "inspectedPackageSha256": "bd9f9f4809b7124d5c18621d797b51e73110f5a7db663dbb59f02bd62ffa9d2e",
+      "currentPackageSha256": "4f1a2a536f49eb8118707479138ea2d0e98d138833cf0d5f74ee04186ed9000e",
+      "bytesSaved": 118880,
+      "sharedImageCountAdded": 6
+    },
+    "massline-express-liner-v1": {
+      "inspectedPackageSha256": "5660deeafb963212dd8bb5a9e31fed4161777742a3fff224d7bf008e4ae18fc9",
+      "currentPackageSha256": "a4a2f690af6336b76e5650fa2ece4ce1454f8a8d50b58a55efde6dc5e4f2cc09",
+      "bytesSaved": 293136,
+      "sharedImageCountAdded": 6
+    },
+    "massline-express-liner-v1-lod1": {
+      "inspectedPackageSha256": "f7c266762df6ccd16e452443b662745eb8e5e01c57dab6b99a172240f1d54321",
+      "currentPackageSha256": "b51f63db85792e02e549a52f1fca173565881bedd79ffa9826d9d6a2bf96918e",
+      "bytesSaved": 293148,
+      "sharedImageCountAdded": 6
+    },
+    "massline-express-liner-v1-lod2": {
+      "inspectedPackageSha256": "9dcacb1e722379aa3d4749139f87dfc37552cb6a39fdb93e29657c89008010fb",
+      "currentPackageSha256": "c1640085005924708dc6b93b7c131f47ddd55f42fb13ec33e2bec4732f5617c7",
+      "bytesSaved": 293172,
+      "sharedImageCountAdded": 6
+    },
+    "memorial-array": {
+      "inspectedPackageSha256": "d0711bd4865ed0d6f64ca50330617d0562254db0357f6b5b2bbd30680277b710",
+      "currentPackageSha256": "2fdadeb9febcfe846cf88f3c1f0c1420cc076867f81a7147acb968683fc03b57",
+      "bytesSaved": 72472,
+      "sharedImageCountAdded": 6
+    },
+    "military": {
+      "inspectedPackageSha256": "b8896bd47ff1f1718a730002a131e7344ef2047725335917ca420707fb1da67e",
+      "currentPackageSha256": "12d781e69ebd58b7222b05abbe6b7098a4fa8f05f37de4c8f453d7d445032e4d",
+      "bytesSaved": 118920,
+      "sharedImageCountAdded": 6
+    },
+    "mining": {
+      "inspectedPackageSha256": "55fe971b6da2f631c6fb9e11b8a932b275784fb2fbf10881060ef48222b3a5d6",
+      "currentPackageSha256": "8dcc3f8d33311db3da7c8c6ccb931c07106a02ec65ab3ca1ec78101726abe51e",
+      "bytesSaved": 118892,
+      "sharedImageCountAdded": 6
+    },
+    "mule-production-v1": {
+      "inspectedPackageSha256": "86c58525e30fc8d854aa77c4ea60ac48a049d7d89e6322031f4d8f246fd111dc",
+      "currentPackageSha256": "b33a49ffcdd1f3f017d69c7e17a9d6479ee21c0d76948f88542cf5236120e5d1",
+      "bytesSaved": 293160,
+      "sharedImageCountAdded": 6
+    },
+    "mule-production-v1-lod1": {
+      "inspectedPackageSha256": "eb9f1ca264cf751de1a9399b20abacf943893f12bcc1d2226d04816bdbd2888e",
+      "currentPackageSha256": "0c769d1b68ae9089a293fa783431828ca21bbc8c28abf979617feabb91bd116d",
+      "bytesSaved": 293168,
+      "sharedImageCountAdded": 6
+    },
+    "nav-buoy": {
+      "inspectedPackageSha256": "562dd629725f3c3ee0715bda0982aad66e59fab6089920d919afc5def6b6f1fd",
+      "currentPackageSha256": "75b1c6c68e4f8f7c68048a00d8f7e64bac9124688a9037d01022a7b0668a719b",
+      "bytesSaved": 33744,
+      "sharedImageCountAdded": 6
+    },
+    "observation-blister": {
+      "inspectedPackageSha256": "d31133fa2260a9b936c812f21519bed5a62f057852a3119e502f67659d5eb40e",
+      "currentPackageSha256": "75f29b4389129d157fb029f487cd3e270467d4cb0160ffec85f2b30a85e1e6a1",
+      "bytesSaved": 215756,
+      "sharedImageCountAdded": 2,
+      "firstTransfer": {
+        "currentPackageSha256": "4a2d709bc9100b9249fc8d397bb581ce54c6a859dada0e69fd7f982155297a08",
+        "bytesSaved": 54112,
+        "sharedImageCountAdded": 1
+      },
+      "kitWearTransfer": {
+        "previousPackageSha256": "4a2d709bc9100b9249fc8d397bb581ce54c6a859dada0e69fd7f982155297a08",
+        "currentPackageSha256": "75f29b4389129d157fb029f487cd3e270467d4cb0160ffec85f2b30a85e1e6a1",
+        "renderBytesBefore": 207128,
+        "renderBytesAfter": 45484,
+        "renderGlbBytesSaved": 161644,
+        "sharedImageCountAdded": 1,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+      }
+    },
+    "ore-barge": {
+      "inspectedPackageSha256": "54fa7af6be24253423ad2613c9a973c100e2cf75d749c8eee7f841eeeab8902b",
+      "currentPackageSha256": "72155a7f432c6e6d31d9b8b918517a91f5e958e310a398b6add861240c2612dd",
+      "bytesSaved": 293184,
+      "sharedImageCountAdded": 6
+    },
+    "ore-bulk-container": {
+      "inspectedPackageSha256": "a7829ce1cf4f0568b9a24e6a46280b01d745fe5c4b9164b4cfc59a697206f2c7",
+      "currentPackageSha256": "44d2df3ac46277a4c5c5a7ad4648f5878a427a4bfb2bc4952fbbe22d6d407969",
+      "bytesSaved": 610728,
+      "sharedImageCountAdded": 8,
+      "firstTransfer": {
+        "currentPackageSha256": "f492c797ed69ffd4530b294d3f9f7cf99383ff178fd19e0b0670bb845016e348",
+        "bytesSaved": 78948,
+        "sharedImageCountAdded": 3
+      },
+      "kitWearTransfer": {
+        "previousPackageSha256": "f492c797ed69ffd4530b294d3f9f7cf99383ff178fd19e0b0670bb845016e348",
+        "currentPackageSha256": "315c059932724b68d9226c925f283285f16dc1d504f5e5c4701c14517b274ca4",
+        "renderBytesBefore": 684556,
+        "renderBytesAfter": 522936,
+        "renderGlbBytesSaved": 161620,
+        "sharedImageCountAdded": 1,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+      },
+      "borrowedVoiceTransfer": {
+        "previousPackageSha256": "315c059932724b68d9226c925f283285f16dc1d504f5e5c4701c14517b274ca4",
+        "currentPackageSha256": "44d2df3ac46277a4c5c5a7ad4648f5878a427a4bfb2bc4952fbbe22d6d407969",
+        "renderBytesBefore": 522936,
+        "renderBytesAfter": 152776,
+        "renderGlbBytesSaved": 370160,
+        "sharedImageCountAdded": 4,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/borrowed-voice-texture-delivery.json"
+      }
+    },
+    "ore-sorter": {
+      "inspectedPackageSha256": "407c8f784c802dceb2c4f306deaaa3f34c6c37c15fee97df281325bdf49b2bcf",
+      "currentPackageSha256": "ecbeafb080c29277c6b5db27d9457971b24012783648713a094eabc0b34ccae3",
+      "bytesSaved": 556548,
+      "sharedImageCountAdded": 5,
+      "firstTransfer": {
+        "currentPackageSha256": "f58c0971d6f7bf2738ba6cea6d3caf62b4c777d548921047e205e44c25ced6ad",
+        "bytesSaved": 54116,
+        "sharedImageCountAdded": 1
+      },
+      "kitWearTransfer": {
+        "previousPackageSha256": "f58c0971d6f7bf2738ba6cea6d3caf62b4c777d548921047e205e44c25ced6ad",
+        "currentPackageSha256": "4326a96186de7681c677c84e84a41808cc423ad8ceba870ad890730193dd23f0",
+        "renderBytesBefore": 556228,
+        "renderBytesAfter": 394608,
+        "renderGlbBytesSaved": 161620,
+        "sharedImageCountAdded": 1,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+      },
+      "borrowedVoiceTransfer": {
+        "previousPackageSha256": "4326a96186de7681c677c84e84a41808cc423ad8ceba870ad890730193dd23f0",
+        "currentPackageSha256": "ecbeafb080c29277c6b5db27d9457971b24012783648713a094eabc0b34ccae3",
+        "renderBytesBefore": 394608,
+        "renderBytesAfter": 53796,
+        "renderGlbBytesSaved": 340812,
+        "sharedImageCountAdded": 3,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/borrowed-voice-texture-delivery.json"
+      }
+    },
+    "outpost-catcher": {
+      "inspectedPackageSha256": "ded59cf11d17ada5e6e8ec4e55e0c29a0f0108663287e305dfe46ceab8cb68b3",
+      "currentPackageSha256": "0a581914a5270488bc88693648eb780102c161d7b522025787c5bfc83202996e",
+      "bytesSaved": 118872,
+      "sharedImageCountAdded": 6
+    },
+    "outpost-fence": {
+      "inspectedPackageSha256": "01a5b92edb61fd3c1137c447d9f6181c598a566f9ec4274305eefef2f017b439",
+      "currentPackageSha256": "dfbaefa099b4aebba27b70f65963a1a0628fafbb6e1f2afbf7373c1bcac5138c",
+      "bytesSaved": 118884,
+      "sharedImageCountAdded": 6
+    },
+    "pallet-jack": {
+      "inspectedPackageSha256": "ff735a52e67a0aded21c19f5ff51fa25a81f6de82557b5554fc07ff045e2f821",
+      "currentPackageSha256": "2ec61b63c509414f697d8b4848eeaaebb70c83e90cc1083c895586e70e1f910d",
+      "bytesSaved": 293148,
+      "sharedImageCountAdded": 6
+    },
+    "pallet-jack-lod1": {
+      "inspectedPackageSha256": "98ced6ac6959bd82e3526a7894d5289b1a674db635072d3c4567e350608d9e84",
+      "currentPackageSha256": "b714c28fbe28f82b4299c16b8856c613747af32d13e6c990dd08698e2f17badc",
+      "bytesSaved": 293172,
+      "sharedImageCountAdded": 6
+    },
+    "pallet-jack-lod2": {
+      "inspectedPackageSha256": "dec557fd2bcc7b7dd20a5efb601ac5428671a70a8187be92a686e44370812170",
+      "currentPackageSha256": "057afb882c522a564815a7dfccb388d5b12e9c17ba21beb04676ec53a7655ca7",
+      "bytesSaved": 293180,
+      "sharedImageCountAdded": 6
+    },
+    "parts-rack": {
+      "inspectedPackageSha256": "3889319a359bab13777145f2d77236ae510425a03ebd73c1a7d62d67b0f7ee93",
+      "currentPackageSha256": "a8592595b24bbfdf4049bb59dd85026633e80d9bc7a685dda99334eefff53709",
+      "bytesSaved": 215788,
+      "sharedImageCountAdded": 2,
+      "firstTransfer": {
+        "currentPackageSha256": "628dc4f82082b24c5ffbd4819f4197e9bfedd233fabedaf4caf519472ec9cf6b",
+        "bytesSaved": 54116,
+        "sharedImageCountAdded": 1
+      },
+      "kitWearTransfer": {
+        "previousPackageSha256": "628dc4f82082b24c5ffbd4819f4197e9bfedd233fabedaf4caf519472ec9cf6b",
+        "currentPackageSha256": "a8592595b24bbfdf4049bb59dd85026633e80d9bc7a685dda99334eefff53709",
+        "renderBytesBefore": 192080,
+        "renderBytesAfter": 30408,
+        "renderGlbBytesSaved": 161672,
+        "sharedImageCountAdded": 1,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+      }
+    },
+    "passenger-platform": {
+      "inspectedPackageSha256": "cf035b5173393943cb08104e345decda6533dfd9f25eb873208219e53b8c9369",
+      "currentPackageSha256": "d3f13731dd4817fe57703282a2e5b10f3a77bc8b24ec8371067131d2c40164e7",
+      "bytesSaved": 215772,
+      "sharedImageCountAdded": 2,
+      "firstTransfer": {
+        "currentPackageSha256": "9e4be458392af11fa36eed79b161828750bf87ba5c2f75356d71e153a3673c8d",
+        "bytesSaved": 54116,
+        "sharedImageCountAdded": 1
+      },
+      "kitWearTransfer": {
+        "previousPackageSha256": "9e4be458392af11fa36eed79b161828750bf87ba5c2f75356d71e153a3673c8d",
+        "currentPackageSha256": "d3f13731dd4817fe57703282a2e5b10f3a77bc8b24ec8371067131d2c40164e7",
+        "renderBytesBefore": 196348,
+        "renderBytesAfter": 34692,
+        "renderGlbBytesSaved": 161656,
+        "sharedImageCountAdded": 1,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+      }
+    },
+    "pelican-production-v1": {
+      "inspectedPackageSha256": "07c6116659aa851a77730e6a7b06fd0676f8ce01599d10aaebcdff9f58e44849",
+      "currentPackageSha256": "4df4f1e1e2b985ae7f14decadf24bbee292ec976d7dcfdef179e138eda396490",
+      "bytesSaved": 293156,
+      "sharedImageCountAdded": 6
+    },
+    "pelican-production-v1-lod1": {
+      "inspectedPackageSha256": "3eb38af7edba43319f9d50db91509f4b43d3c24dd316dd3941a223e5f1cb463e",
+      "currentPackageSha256": "c089fc834f5bdfe2629d49a07f79a2416fca41f0364d27f3f72805edfcba6fd1",
+      "bytesSaved": 293168,
+      "sharedImageCountAdded": 6
+    },
+    "pelican-production-v1-lod2": {
+      "inspectedPackageSha256": "5d50476dafc790b8070b1206dd1aecf87c0b420feb4f432b6d7cbac5fcf561e9",
+      "currentPackageSha256": "dec6929c2c6bbbc6aa04f6e0c93494f9b63397b6f5e015e05af9df95c291ad78",
+      "bytesSaved": 293192,
+      "sharedImageCountAdded": 6
+    },
+    "pip-spanner": {
+      "inspectedPackageSha256": "f54364ce6e366c768c50911423a149e11ef0b2474e979e5c3f70136b6cb4ba65",
+      "currentPackageSha256": "4e3771cbe18d4e75ddb272eec3f6797e8a55d4e660e9634d4fd9cfba9ec7b61b",
+      "bytesSaved": 118912,
+      "sharedImageCountAdded": 6
+    },
+    "pirate-sensor-mast": {
+      "inspectedPackageSha256": "c1210ea480677aeb217b132a55b852d390e49e89de5d5ff5d67b7071c165fb0e",
+      "currentPackageSha256": "79b2acbd3fd3a05a58d58b0c972ff9f0c686bdff24a625a29fe3a2072711863a",
+      "bytesSaved": 215776,
+      "sharedImageCountAdded": 2,
+      "firstTransfer": {
+        "currentPackageSha256": "b5f8d15bfb956afd26b5d987b988f5a53b672112b1618082aa2a21e4ff858d38",
+        "bytesSaved": 54116,
+        "sharedImageCountAdded": 1
+      },
+      "kitWearTransfer": {
+        "previousPackageSha256": "b5f8d15bfb956afd26b5d987b988f5a53b672112b1618082aa2a21e4ff858d38",
+        "currentPackageSha256": "79b2acbd3fd3a05a58d58b0c972ff9f0c686bdff24a625a29fe3a2072711863a",
+        "renderBytesBefore": 207448,
+        "renderBytesAfter": 45788,
+        "renderGlbBytesSaved": 161660,
+        "sharedImageCountAdded": 1,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+      }
+    },
+    "pod-47a-evidence-spindle": {
+      "inspectedPackageSha256": "30a45ce134437deae4affe9f32def6d0d4d8acb0da81690fc071591ee5199999",
+      "currentPackageSha256": "a8f064ec727d1707cfd982691f83c757ac950c7a98009ca8fc28a5e02704b035",
+      "bytesSaved": 140124,
+      "sharedImageCountAdded": 5
+    },
+    "pod-repair-patch": {
+      "inspectedPackageSha256": "1f02755ea2c879068d85ccb58696ff6cc56c82081727e340b7d6a34b9a5a39bc",
+      "currentPackageSha256": "9c3490066962fb64aab5ab60eb6404fb47de3f91949d4fe3b19a80d6be3c34ce",
+      "bytesSaved": 70244,
+      "sharedImageCountAdded": 3
+    },
+    "pod-utility": {
+      "inspectedPackageSha256": "8d48c7bec4e3524f430f5298267f1d1dbc3115cb27954eed7dc30cc4fca15ecf",
+      "currentPackageSha256": "e2c5a074dcc9c6bac1d16c681898b82e2b719122bbdfbf6c2dc3ca181d276863",
+      "bytesSaved": 70244,
+      "sharedImageCountAdded": 3
+    },
+    "power-skid": {
+      "inspectedPackageSha256": "0a93fad70b8676b7c911f1ec0143b6de8974bd48fe435b472d334b54a3c91bda",
+      "currentPackageSha256": "a6b6adc72a6fb5545a57c231c21799faf749b68b5b7844d6fa61a5e06ade5ab8",
+      "bytesSaved": 215764,
+      "sharedImageCountAdded": 2,
+      "firstTransfer": {
+        "currentPackageSha256": "eccc9dcc19649ccc4a524d2363cd3984df604a867ca36e41431ebb84824ab859",
+        "bytesSaved": 54112,
+        "sharedImageCountAdded": 1
+      },
+      "kitWearTransfer": {
+        "previousPackageSha256": "eccc9dcc19649ccc4a524d2363cd3984df604a867ca36e41431ebb84824ab859",
+        "currentPackageSha256": "a6b6adc72a6fb5545a57c231c21799faf749b68b5b7844d6fa61a5e06ade5ab8",
+        "renderBytesBefore": 207904,
+        "renderBytesAfter": 46252,
+        "renderGlbBytesSaved": 161652,
+        "sharedImageCountAdded": 1,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+      }
+    },
+    "power-skid-patched": {
+      "inspectedPackageSha256": "42d981071128132e80be10c114281598a528f2d7ebd63ebfbea0a4268d2f1cb5",
+      "currentPackageSha256": "e6021c297dac10027a68a9ef1e23a455334f5d67f68131138c96cdbc8aaa2a6f",
+      "bytesSaved": 215780,
+      "sharedImageCountAdded": 2,
+      "firstTransfer": {
+        "currentPackageSha256": "998af1360192e9f127abfa41af100e299599e73f2aa5329f0dc799baf8bce780",
+        "bytesSaved": 54116,
+        "sharedImageCountAdded": 1
+      },
+      "kitWearTransfer": {
+        "previousPackageSha256": "998af1360192e9f127abfa41af100e299599e73f2aa5329f0dc799baf8bce780",
+        "currentPackageSha256": "e6021c297dac10027a68a9ef1e23a455334f5d67f68131138c96cdbc8aaa2a6f",
+        "renderBytesBefore": 198912,
+        "renderBytesAfter": 37248,
+        "renderGlbBytesSaved": 161664,
+        "sharedImageCountAdded": 1,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+      }
+    },
+    "quiessence-freighter-a": {
+      "inspectedPackageSha256": "1a08dac642ffce287cc0f3c3877076e01ebeab57fa51c0c315790cb50f3408ad",
+      "currentPackageSha256": "a30ca06fb88b53192f8dc1ff5939da9b78f3e6bb92e6a28bf09768afa6b91ede",
+      "bytesSaved": 118888,
+      "sharedImageCountAdded": 6
+    },
+    "quiessence-freighter-b": {
+      "inspectedPackageSha256": "956caf90c7f9fe0c04bbd07a3ef65f94226b6e59cb8c9923eadab509f5df4c21",
+      "currentPackageSha256": "7373b7162ffcd9eeb8425464ce7476f3632eb084879a76e7b06f0c47cefb11f4",
+      "bytesSaved": 118912,
+      "sharedImageCountAdded": 6
+    },
+    "quiessence-freighter-c": {
+      "inspectedPackageSha256": "66c501b344f391080238873392c708411d95a147df786c8928e48d242dee50ca",
+      "currentPackageSha256": "55af591f064a86037b288823246d0ad4eb9c128b2a8f9876dfb47d35b3db62b0",
+      "bytesSaved": 118884,
+      "sharedImageCountAdded": 6
+    },
+    "radiator-bank": {
+      "inspectedPackageSha256": "0cab631d15ec8a18816b1b11bc9943e58fe48462adb51e2959a20480be115911",
+      "currentPackageSha256": "5b4e0f9983b557ccc8728e6dcb881a4abbfdfede63f2189290596bf674a26719",
+      "bytesSaved": 293144,
+      "sharedImageCountAdded": 6
+    },
+    "ranger-production-v1": {
+      "inspectedPackageSha256": "47deedb4d59d1371c9a5bdee5c194b812f7381fbb5bb0c977d4468e86446bc05",
+      "currentPackageSha256": "f57caea93f56493e3f435818926f3679aacf2d7b94681266366c0a13540d6775",
+      "bytesSaved": 293144,
+      "sharedImageCountAdded": 6
+    },
+    "ranger-production-v1-lod1": {
+      "inspectedPackageSha256": "a8b088be734b99660c790f94de5a46cd79aff7f7e27430bfc8304689190c38ae",
+      "currentPackageSha256": "66bebecde005208040a40e243b6f2aa15eeac21ff2b2102b72329b94c3dbedc0",
+      "bytesSaved": 293152,
+      "sharedImageCountAdded": 6
+    },
+    "ranger-production-v1-lod2": {
+      "inspectedPackageSha256": "446b5747092fff8384f84e5602dc1a9e8674910ad4b9d8ebf08d2e7d4fea75d8",
+      "currentPackageSha256": "e6d78f5c5a89a8bc8032177a36a8fb232cd965f1885e4e8a45f2a681c1dfb3b8",
+      "bytesSaved": 293168,
+      "sharedImageCountAdded": 6
+    },
+    "red-kite": {
+      "inspectedPackageSha256": "340006036a8760138939a14da372b4f5e48c2ccf4328f44196c3e88e39b1397f",
+      "currentPackageSha256": "15862d7b7cacd4956f149bdb58ba05aa73852615634b332cd81db5031c27fd02",
+      "bytesSaved": 293152,
+      "sharedImageCountAdded": 6
+    },
+    "red-kite-lod1": {
+      "inspectedPackageSha256": "45a6a935fe558d1c2e012ece3a7229e07167c6cafdfad6a336848a17582e4cb1",
+      "currentPackageSha256": "86dc9d04f586c004f7b3c267f4f26dc3bd8af72f93fd82b18356f696f3cc15fc",
+      "bytesSaved": 293168,
+      "sharedImageCountAdded": 6
+    },
+    "red-kite-lod2": {
+      "inspectedPackageSha256": "27bcbb0b91603175ff637eaacc2ac62f8b2f1511d5fef03505687f4e0669eaa9",
+      "currentPackageSha256": "7b24e874e58da53835ab8068d62cb462882e2ed0d02829d939120dc4e578d774",
+      "bytesSaved": 293180,
+      "sharedImageCountAdded": 6
+    },
+    "repair-scaffold": {
+      "inspectedPackageSha256": "fb9b247000b60bf5a4294cc3f6cc8879cc0974b0e0435d633e6ea4b711305a29",
+      "currentPackageSha256": "cb6cc55d8a04351d885c4e0e5bcee7e89cf56145dd134229a962f0318044c040",
+      "bytesSaved": 273260,
+      "sharedImageCountAdded": 3,
+      "firstTransfer": {
+        "currentPackageSha256": "d1c1c25b2d46ce5b7f98419784ab5327616e360238e8b38b19375becb3cd1db8",
+        "bytesSaved": 111620,
+        "sharedImageCountAdded": 2
+      },
+      "kitWearTransfer": {
+        "previousPackageSha256": "d1c1c25b2d46ce5b7f98419784ab5327616e360238e8b38b19375becb3cd1db8",
+        "currentPackageSha256": "cb6cc55d8a04351d885c4e0e5bcee7e89cf56145dd134229a962f0318044c040",
+        "renderBytesBefore": 186436,
+        "renderBytesAfter": 24796,
+        "renderGlbBytesSaved": 161640,
+        "sharedImageCountAdded": 1,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+      }
+    },
+    "repair-scaffold-bent": {
+      "inspectedPackageSha256": "4f9654b74f2ba6f6fa254399a17c0f23125de99a09d557e3c528c12d37989630",
+      "currentPackageSha256": "1e18fb77168e42bef0fb6d8533b21417775709315c350acec7108392dc9aa12b",
+      "bytesSaved": 273264,
+      "sharedImageCountAdded": 3,
+      "firstTransfer": {
+        "currentPackageSha256": "75974c927788498b7cd34c5f8c07ca4a400d9a96b217082d8f373d98f020505a",
+        "bytesSaved": 111620,
+        "sharedImageCountAdded": 2
+      },
+      "kitWearTransfer": {
+        "previousPackageSha256": "75974c927788498b7cd34c5f8c07ca4a400d9a96b217082d8f373d98f020505a",
+        "currentPackageSha256": "1e18fb77168e42bef0fb6d8533b21417775709315c350acec7108392dc9aa12b",
+        "renderBytesBefore": 182428,
+        "renderBytesAfter": 20784,
+        "renderGlbBytesSaved": 161644,
+        "sharedImageCountAdded": 1,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+      }
+    },
+    "rescue-lifter": {
+      "inspectedPackageSha256": "d209feaad87faef25682956e5b06fec9bd0d5f9c2c468c8cc3dbbfcdc486780b",
+      "currentPackageSha256": "2ab4e1805bcc18b5ae71a5623743df5c6ff55ea4203cc7b92e793fae4719cdbb",
+      "bytesSaved": 293180,
+      "sharedImageCountAdded": 6
+    },
+    "research": {
+      "inspectedPackageSha256": "004a2ab6d12e2142eadcd187ab17a685ad2521ffffd8ba52202055698017bc1c",
+      "currentPackageSha256": "e7e08937a42273090410bf7a0f297c3e8cc003d9f0dd3083090694d90598fb13",
+      "bytesSaved": 118872,
+      "sharedImageCountAdded": 6
+    },
+    "resonant-cathedral": {
+      "inspectedPackageSha256": "ba22adf575da482ad5627f7bc8d9eda2e6efbc6cc56e49f39970708da6968717",
+      "currentPackageSha256": "ab6e17d57301f9e00f7519b360e43cfe008c493d666e9338fe990ce8b5a68f1a",
+      "bytesSaved": 118868,
+      "sharedImageCountAdded": 6
+    },
+    "sable-patchwork": {
+      "inspectedPackageSha256": "d55e0cae6fb04de3aa1b92aab56353b910a5e0bcb2fb3ea6b5754a1f77cb949d",
+      "currentPackageSha256": "509ee3a463a9761e8dcca89ec44249822880030a2f9ba376d344f474d5a71982",
+      "bytesSaved": 293148,
+      "sharedImageCountAdded": 6
+    },
+    "sable-patchwork-lod1": {
+      "inspectedPackageSha256": "7287ab8a4331fb72b8b45e72c944fbd5146dda79be81565480f24383a7404cd9",
+      "currentPackageSha256": "e2d000942c3f7bdacebb265eacd8d7b8cc36cea95b8da80321ada337744fbf57",
+      "bytesSaved": 293156,
+      "sharedImageCountAdded": 6
+    },
+    "sable-patchwork-lod2": {
+      "inspectedPackageSha256": "25ce993ffdc13e9aad6ba1e3995d4d4ffbf9dd09c8b8e15f94609008f7091d6b",
+      "currentPackageSha256": "835e601cf6c3e17f72f76e471ab92b83e050ceb6b95b4f8cf8e1c1ca9dbcc845",
+      "bytesSaved": 293184,
+      "sharedImageCountAdded": 6
+    },
+    "salvage-clamp": {
+      "inspectedPackageSha256": "3143a4b900cb21ca2d9ceb32d006f832c697c439ac3006e095fba5d1a3d9c463",
+      "currentPackageSha256": "6ae1a9a9adddfc71a02d338e88d6bf78a99bba9f38fb22224437aaf89c3644c7",
+      "bytesSaved": 215768,
+      "sharedImageCountAdded": 2,
+      "firstTransfer": {
+        "currentPackageSha256": "d87b8df28f314e8b1c5259be1219c97e5b7fb95f7c6c7c6176d2e93ad98ecda2",
+        "bytesSaved": 54116,
+        "sharedImageCountAdded": 1
+      },
+      "kitWearTransfer": {
+        "previousPackageSha256": "d87b8df28f314e8b1c5259be1219c97e5b7fb95f7c6c7c6176d2e93ad98ecda2",
+        "currentPackageSha256": "6ae1a9a9adddfc71a02d338e88d6bf78a99bba9f38fb22224437aaf89c3644c7",
+        "renderBytesBefore": 185076,
+        "renderBytesAfter": 23424,
+        "renderGlbBytesSaved": 161652,
+        "sharedImageCountAdded": 1,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+      }
+    },
+    "saucer-production-v1": {
+      "inspectedPackageSha256": "24b0b4146fc8e1ab0b140df420029dca0d4dec534b196cd88bddeb7608b9920a",
+      "currentPackageSha256": "1d8a9acd0fc83135f3f03c5019c657f0cae99d19aa24593ad09b916d54497ede",
+      "bytesSaved": 293144,
+      "sharedImageCountAdded": 6
+    },
+    "saucer-production-v1-lod1": {
+      "inspectedPackageSha256": "7ac3ae0126f2076558fa3f7886ed62a25c717e672d24936e7a53042bc0df13bf",
+      "currentPackageSha256": "f55416909370a71c67511a401ee13d439292b583227b54a4895a3fb8d906abfa",
+      "bytesSaved": 293148,
+      "sharedImageCountAdded": 6
+    },
+    "saucer-production-v1-lod2": {
+      "inspectedPackageSha256": "502a8321c317a1a680b621b9ffb13fb39047c5749b9f63b4df82a9ba7ad28129",
+      "currentPackageSha256": "480b6cd4aeb6873b2a66d961b66abd6452b8622c2740c942aeede252cf15cd90",
+      "bytesSaved": 293156,
+      "sharedImageCountAdded": 6
+    },
+    "scissorwake": {
+      "inspectedPackageSha256": "14bd8e92bdcd1794dad7fe900d290a2477fce2c7efdd2e6ea69e953bc2cad5f7",
+      "currentPackageSha256": "2c495202fa83bdf3e39a445dab192c035e95a95d531981eb60746ed95e8b41ca",
+      "bytesSaved": 293160,
+      "sharedImageCountAdded": 6
+    },
+    "scissorwake-lod1": {
+      "inspectedPackageSha256": "62d9ebb520842659892a5beef52b8d8b568a81838be0ed40b3be140cf7724984",
+      "currentPackageSha256": "11faef282e0bb6e1bb01f65254c7df5bf7809ae6373c1211c280f6a09638b67f",
+      "bytesSaved": 293200,
+      "sharedImageCountAdded": 6
+    },
+    "scissorwake-lod2": {
+      "inspectedPackageSha256": "f2cc33561c5cdacad64137da5447dacf4c81035bced6ad8895f14ff23226bace",
+      "currentPackageSha256": "df7509b37aa4c664cf49d4ee7bc21ddd66bbf862d9632a1753a9aba8724c11dd",
+      "bytesSaved": 293212,
+      "sharedImageCountAdded": 6
+    },
+    "scrap-cage": {
+      "inspectedPackageSha256": "241c25ba0b649dca947c50bf4d7cf4d1539ff2b1691ae0d2a9cca946514ecaf6",
+      "currentPackageSha256": "53d8ca6bb05658d42569ef7b3f9f25b34244e0eb8c3178621c644eb706952000",
+      "bytesSaved": 72532,
+      "sharedImageCountAdded": 6
+    },
+    "scrap-sweeper": {
+      "inspectedPackageSha256": "102f0501aa94f4e5c41e02695ffce009b744b4fff6d9c0820e2f27cfc863644d",
+      "currentPackageSha256": "1b525b49e3f03205130c633b1bd5bb14c0efddb65c467d705f03e18773cf7bc4",
+      "bytesSaved": 293160,
+      "sharedImageCountAdded": 6
+    },
+    "sensor-mast": {
+      "inspectedPackageSha256": "a93dc96d7996c9e22e71b72a0a0e03ea65ca1c806c715c23ae3b8ba7d550992d",
+      "currentPackageSha256": "4a69aa3c5e49a892cae140e0835bf46de6f85a7040c79a9a252cfdc8a22f8340",
+      "bytesSaved": 33728,
+      "sharedImageCountAdded": 6
+    },
+    "skerris-throne": {
+      "inspectedPackageSha256": "148b3b86f8d0495a345845c62a447652f6a3f1a8cbce6ab84a6319c1af52b5c1",
+      "currentPackageSha256": "7f59d292271f590834afc12ff4f86aae8b094afeae83eda6c5880a70d2ed0155",
+      "bytesSaved": 118864,
+      "sharedImageCountAdded": 6
+    },
+    "skid-quad": {
+      "inspectedPackageSha256": "8903a81e0e61b46aa1ab0407ebdc3191721e71eed8eae670471d8b3426f52e7f",
+      "currentPackageSha256": "d9409ca404c0ec73acac60b2f92527bb7dfe7167910c64d65c2c0a4e3bbd8523",
+      "bytesSaved": 70248,
+      "sharedImageCountAdded": 3
+    },
+    "skid-trio": {
+      "inspectedPackageSha256": "58a544f31f9d79c51145150a0d8aed66916bf4bc1d43d0bcdfb783d536b47f6e",
+      "currentPackageSha256": "f9c7e0de6ad1a316e6b3f8d3608118565eab2fa9f8f22d3bebb327561fc3635f",
+      "bytesSaved": 70244,
+      "sharedImageCountAdded": 3
+    },
+    "station-billboard": {
+      "inspectedPackageSha256": "b5383912b9cf81d9a4d48c7f9324aab4d6db127f7200a91d7d2030cbe4873e28",
+      "currentPackageSha256": "7fcf9bc3141ed74d77456c2e66096ea823551b23766777989ccbe02028052118",
+      "bytesSaved": 118888,
+      "sharedImageCountAdded": 6
+    },
+    "stormshift-collector": {
+      "inspectedPackageSha256": "5f8d4491c48ebbcb0982a9e392e97ce3caacabdcac7e3ae96dee1252e714efc2",
+      "currentPackageSha256": "e0590ffe3784b96cb5e178ff40015149d1e7af11f866eeaec46818eb16770e2a",
+      "bytesSaved": 293192,
+      "sharedImageCountAdded": 6,
+      "supersededBy": "621e6ebaa981571006f87c6650aa8fce2b0f7100ecba9d523af2c068ac06d099",
+      "subsequentReview": "design/program/fleet/graphics-asset-review/material-pass/events/stormshift-collector.json"
+    },
+    "survey-pin": {
+      "inspectedPackageSha256": "9806835e4a69acf63773984b01e679c494d27a8dc9c7f4d5fec646efa92e0e04",
+      "currentPackageSha256": "6eb724b5215839614379f467b03cc3c40764ccf961c5204088d632a1ff7a9cd9",
+      "bytesSaved": 293144,
+      "sharedImageCountAdded": 6
+    },
+    "tally-three": {
+      "inspectedPackageSha256": "a13751f405017be38f1bd094fd297b8d54f8e9afaa7467764d47a8079cdc55e5",
+      "currentPackageSha256": "136d03ce25c33eb00376820945933f096eb5da3f740a88f8c6b8f849c8c2875e",
+      "bytesSaved": 118904,
+      "sharedImageCountAdded": 6
+    },
+    "tanker-coupling": {
+      "inspectedPackageSha256": "95cf51c451260d5fc6b206457c67fcf21d04ef30a850c2d0c4bd1ba2499b4227",
+      "currentPackageSha256": "bb9c12bcdff7d8b17da6db30d7eeb87620e89bea0a3924ece13ecf85715bc400",
+      "bytesSaved": 273284,
+      "sharedImageCountAdded": 3,
+      "firstTransfer": {
+        "currentPackageSha256": "2759cd8fd3f55d821fad1af19775faec4db756f9dfcc313c6c9d208f2f1642cb",
+        "bytesSaved": 111620,
+        "sharedImageCountAdded": 2
+      },
+      "kitWearTransfer": {
+        "previousPackageSha256": "2759cd8fd3f55d821fad1af19775faec4db756f9dfcc313c6c9d208f2f1642cb",
+        "currentPackageSha256": "bb9c12bcdff7d8b17da6db30d7eeb87620e89bea0a3924ece13ecf85715bc400",
+        "renderBytesBefore": 200112,
+        "renderBytesAfter": 38448,
+        "renderGlbBytesSaved": 161664,
+        "sharedImageCountAdded": 1,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+      }
+    },
+    "towline-debris": {
+      "inspectedPackageSha256": "bff32ea5b5858e02a7510ba0c366c13428b6e576313aed78cff9128206b5dd25",
+      "currentPackageSha256": "e7236a36ec302077a2bf0487be4509119e8083419cdfe7295f15dda84a7dab64",
+      "bytesSaved": 293140,
+      "sharedImageCountAdded": 6
+    },
+    "towline-debris-lod1": {
+      "inspectedPackageSha256": "c4b4fa2508e09f6f43cc9ca352e18fd2ace35b0b2c49ca104506e09b66bf6b9e",
+      "currentPackageSha256": "2b2893cddabac6454683ce9ae84dcca32f08ebe52ab611580ce76b39b04e9a36",
+      "bytesSaved": 293144,
+      "sharedImageCountAdded": 6
+    },
+    "towline-debris-lod2": {
+      "inspectedPackageSha256": "5e88dd72f30f2d738973e33c296b697898c45d22c0c58f207a0ecfad5f1b02d8",
+      "currentPackageSha256": "b6cbf17c9bacc4927b9042d18e5931880f4505055d29b2c2f4832a1282110692",
+      "bytesSaved": 293144,
+      "sharedImageCountAdded": 6
+    },
+    "towline-kit": {
+      "inspectedPackageSha256": "68f7879deb5db715c848502eca76f8afbcc935de6dc9505a16403fd4e023765e",
+      "currentPackageSha256": "5bb2041daf11b4f262c423d9b0e57cf04e13155ba40a4af5ab459e6e15d12057",
+      "bytesSaved": 293160,
+      "sharedImageCountAdded": 6
+    },
+    "towline-kit-lod1": {
+      "inspectedPackageSha256": "2df445c20113e2b8fd8d5ab9bbcd30dff7809657cdbf27a8e3db14d348e08598",
+      "currentPackageSha256": "bccab78f87d4b6e89dcd532cf151c23b56009f7faa938466efbe04a20f42147b",
+      "bytesSaved": 293168,
+      "sharedImageCountAdded": 6
+    },
+    "towline-kit-lod2": {
+      "inspectedPackageSha256": "cc48b6238e3ff1b80b3fb5c3575cea50b6c9f015146dcf7812f4dd91473cbda9",
+      "currentPackageSha256": "2ff10ad7e67cd7da056ed2a2ed6381a59aec7c8b3440f45bddfee538a73ea779",
+      "bytesSaved": 293168,
+      "sharedImageCountAdded": 6
+    },
+    "towline-mara": {
+      "inspectedPackageSha256": "a6c2f487096e2c786b8c29e13789a8fd9d01bb9ba452cbf8085e4e579610021e",
+      "currentPackageSha256": "0960e23bd64871eeabbc75be4beb29fdffa119251e8c1893516f6757f7331823",
+      "bytesSaved": 293156,
+      "sharedImageCountAdded": 6
+    },
+    "towline-mara-lod1": {
+      "inspectedPackageSha256": "1072fc7accb125ae5364bbf50a2899960a127e32286699cc48c093d05970751b",
+      "currentPackageSha256": "24dce56dbf19c9d1fc29765c1f741ca3ac8678619864c59ee1b7639a066ecc01",
+      "bytesSaved": 293164,
+      "sharedImageCountAdded": 6
+    },
+    "towline-mara-lod2": {
+      "inspectedPackageSha256": "26d218c7e74fda8627a4c9cd71f5615d7756341f101589e67cd365f6dfa94762",
+      "currentPackageSha256": "12184dce4aa6df07cc408079ef0ab2da29c17c2cfe94b3f9dfd400ca260a5d2d",
+      "bytesSaved": 293168,
+      "sharedImageCountAdded": 6
+    },
+    "towline-odo": {
+      "inspectedPackageSha256": "2dfafaf74e42f92f4bb80bda3fcb23f177769e564aa9a29d6de3c7bc6ab78ec2",
+      "currentPackageSha256": "881e41104ba5cd20d7d321cecc82f6be3f1c487d76588dba682ea6d7ecefcac3",
+      "bytesSaved": 293148,
+      "sharedImageCountAdded": 6
+    },
+    "towline-odo-lod1": {
+      "inspectedPackageSha256": "9e0a3c901ac047626d4b87a72252dadf070385f472ec65ee8ef84d0b303f52a3",
+      "currentPackageSha256": "5530b056c2a33b3545dce5abbc39f45e75f9f5bad3ad9d0d85c0d433568dcc2f",
+      "bytesSaved": 293160,
+      "sharedImageCountAdded": 6
+    },
+    "towline-odo-lod2": {
+      "inspectedPackageSha256": "34cca25220a61465b7c63c230c93709aa0a9c44a0cdf5fb1440d5f2a0c08761f",
+      "currentPackageSha256": "039bc5a620746176370a21f1084211c9d682476642d09fd2fab8ec42539b8d6a",
+      "bytesSaved": 293164,
+      "sharedImageCountAdded": 6
+    },
+    "traffic-signal": {
+      "inspectedPackageSha256": "f5a88ede3ef89802793274876e88e218e3003899ec46c20541a209d885c0dbe2",
+      "currentPackageSha256": "52d0a7bc6abb37d674882768f4ca0fdf58c5648748c3256bc3ba300455c2320c",
+      "bytesSaved": 267772,
+      "sharedImageCountAdded": 3,
+      "firstTransfer": {
+        "currentPackageSha256": "f788b2148a2db177faab03cbd281fee1cb4ac299754cf6d15276fbab34fa95b5",
+        "bytesSaved": 106108,
+        "sharedImageCountAdded": 2
+      },
+      "kitWearTransfer": {
+        "previousPackageSha256": "f788b2148a2db177faab03cbd281fee1cb4ac299754cf6d15276fbab34fa95b5",
+        "currentPackageSha256": "52d0a7bc6abb37d674882768f4ca0fdf58c5648748c3256bc3ba300455c2320c",
+        "renderBytesBefore": 187108,
+        "renderBytesAfter": 25444,
+        "renderGlbBytesSaved": 161664,
+        "sharedImageCountAdded": 1,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+      }
+    },
+    "transfer-arm": {
+      "inspectedPackageSha256": "ed81782e520c8a1f207f10823668e64f02f821b1155c30014d39ad23de760ef4",
+      "currentPackageSha256": "0bc7943a971c555e860b2c46f1351fc7c0e11ca61963404e5eede673e525c4f2",
+      "bytesSaved": 118908,
+      "sharedImageCountAdded": 6
+    },
+    "transponder-gate": {
+      "inspectedPackageSha256": "5f4f2d80f6a72a95ce3b45e95cae7c4c9c70dcc4ac9e5f115e72f35961ce68e5",
+      "currentPackageSha256": "8208eff4d2a20bf9b034ceb5ec4c077fda19f6ed63a45d75d4ea89629bfdcfe1",
+      "bytesSaved": 118896,
+      "sharedImageCountAdded": 6
+    },
+    "utility-module": {
+      "inspectedPackageSha256": "63b668c91b97fdac92e11fd7d52a6968635f6b7f96455071564ae80868c2b25f",
+      "currentPackageSha256": "96dfdbaaad783862b83a55ca18035691243272f6f768608430b6e7f3d20f1f36",
+      "bytesSaved": 215796,
+      "sharedImageCountAdded": 2,
+      "firstTransfer": {
+        "currentPackageSha256": "4b17ba10d4f0f06b6b5f93f4a8e9db9ca1ae58a1b232b30ba73881871c0a43d3",
+        "bytesSaved": 54116,
+        "sharedImageCountAdded": 1
+      },
+      "kitWearTransfer": {
+        "previousPackageSha256": "4b17ba10d4f0f06b6b5f93f4a8e9db9ca1ae58a1b232b30ba73881871c0a43d3",
+        "currentPackageSha256": "96dfdbaaad783862b83a55ca18035691243272f6f768608430b6e7f3d20f1f36",
+        "renderBytesBefore": 191368,
+        "renderBytesAfter": 29688,
+        "renderGlbBytesSaved": 161680,
+        "sharedImageCountAdded": 1,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+      }
+    },
+    "var-station-trade-hub-free-overlay-v01": {
+      "inspectedPackageSha256": "a94c4f380381ae8e017fa83c21df6782a24df9c779d423415d14382f42625ac4",
+      "currentPackageSha256": "22c77afc16717e6288f31afc546673449de471691683288ba91db84d6680695b",
+      "bytesSaved": 118884,
+      "sharedImageCountAdded": 6
+    },
+    "var-station-trade-hub-mts-overlay-v01": {
+      "inspectedPackageSha256": "6d8e5900121e07de26aee87796dffd9bf356eaa401e3200999f412a16c39aca9",
+      "currentPackageSha256": "03e5a9aacba125b4344c0f7fdf97562e4ea4cda28a400d072693ee0e0cbb8717",
+      "bytesSaved": 118868,
+      "sharedImageCountAdded": 6
+    },
+    "volatiles-tanker": {
+      "inspectedPackageSha256": "3d7792f8deac245f1761977ac34a5c9a9c7007c51ee5c863bfbfd0c3bc0b53f4",
+      "currentPackageSha256": "e36817e66bca523ebc4facf3e7b14067940013e3fdcb4a2f9c7ec7cfbcefebe4",
+      "bytesSaved": 293168,
+      "sharedImageCountAdded": 6
+    },
+    "warden-production-v1": {
+      "inspectedPackageSha256": "9a19cdc009fc7e38953055572346338dea66f3082b59f575fc2fc9288ef51c43",
+      "currentPackageSha256": "a3c34f64f2d99247f3b916b0c1dbca6fcb76e77b1930b4ad45cc398596f47ddb",
+      "bytesSaved": 293156,
+      "sharedImageCountAdded": 6
+    },
+    "warden-production-v1-lod1": {
+      "inspectedPackageSha256": "8ffd468e9fafc8c18f3d7e6c5219dc3eb726dd43f6701b19deb278a8ae798936",
+      "currentPackageSha256": "2e65dcd16b9df963d4fee0d034fff30018a90e05960b8384862d34c219fb6c39",
+      "bytesSaved": 293164,
+      "sharedImageCountAdded": 6
+    },
+    "warden-production-v1-lod2": {
+      "inspectedPackageSha256": "f098ce6b34e19482e2dcdc188787ff21b1d267a8332429204436a4a38a0e0624",
+      "currentPackageSha256": "c9bfde0316f7057eb0216b56f756bcabbdc0de0c20aa3c11ba2ed02b585b8598",
+      "bytesSaved": 293184,
+      "sharedImageCountAdded": 6
+    },
+    "wasp": {
+      "inspectedPackageSha256": "774d9e8e901bf1073bb85ec8f4788f000f47936a5c3f7d7da068c1dcc6aedfe6",
+      "currentPackageSha256": "c90b1f2c2a93b7cfd84118322b51db9f44bde6ce7de41418bef797f7ef8f9780",
+      "bytesSaved": 293144,
+      "sharedImageCountAdded": 6
+    },
+    "wasp-frag-aft": {
+      "inspectedPackageSha256": "967e1d9e958bd57460b5bd7355ee8c3b7eeb99b1cdd0718596829d9a42f0d171",
+      "currentPackageSha256": "e6877ac1bbbefdd2a0c09357f6d24e7f352efc0f36e5887370cbc5014480f686",
+      "bytesSaved": 118864,
+      "sharedImageCountAdded": 6
+    },
+    "wasp-frag-bow": {
+      "inspectedPackageSha256": "49519f8c46a4924ff3ae0729ea800d04479f0e69692f4464e23d5c5d9e920cb0",
+      "currentPackageSha256": "5eb0334a0cd12f5fa0963cd91c05269ac79795c2bb44669e76da80480475b8a7",
+      "bytesSaved": 118876,
+      "sharedImageCountAdded": 6
+    },
+    "wasp-free-militia": {
+      "inspectedPackageSha256": "44dd69c62563aaacf7449bf02d64d009e46f29917b10660e8c63bbe0fa83f60f",
+      "currentPackageSha256": "d581f797b401be0162164d53ba391028704939ee32c1762894deb957235f04b4",
+      "bytesSaved": 293168,
+      "sharedImageCountAdded": 6
+    },
+    "wasp-mts-escort": {
+      "inspectedPackageSha256": "bdf9d639075c045473bcfe294ca4654923476330333b2ce8ad2eca72117a2dbe",
+      "currentPackageSha256": "061e10a211ef142a7bc6126f506c046691603fdfbcea44d42b043f82d0e125d3",
+      "bytesSaved": 293168,
+      "sharedImageCountAdded": 6
+    },
+    "wasp-production-v1-lod1": {
+      "inspectedPackageSha256": "0950d83b864e355df9e5615e3930773ae264f07b3d42828c2acc5ac7a048ea53",
+      "currentPackageSha256": "393eac64d3a093c3633cc04a8ec39722c2b02943b0ef6044ee49a02da5da163f",
+      "bytesSaved": 293152,
+      "sharedImageCountAdded": 6
+    },
+    "wasp-quiet-ghost": {
+      "inspectedPackageSha256": "b2d7bdeb988e0bfe37efe36eb9ca399ee78a113d28998b8d3414f18f2b9ef78b",
+      "currentPackageSha256": "105622ac47830f2c5b940de981870a4e79fa3d8f63c31cba281a7572ada153bc",
+      "bytesSaved": 293168,
+      "sharedImageCountAdded": 6
+    },
+    "weapon-heavy-cannon": {
+      "inspectedPackageSha256": "5372c205ec66985d97d2fd95f2744ad5641de522d3cffd986ee9690c90afacac",
+      "currentPackageSha256": "9e3d9eef876f54aa8caa88ab9dd9f25277dbc5e33441244409eadc69decef0a8",
+      "bytesSaved": 70260,
+      "sharedImageCountAdded": 3
+    },
+    "weapon-lance": {
+      "inspectedPackageSha256": "107562b14161c1e43156cf038e360aa788fc88d00d09d2e66cb575ff234b495e",
+      "currentPackageSha256": "8aab541c11869230a18f847aeb7979f912c72ca36fd06ac998bd4f3a564f55ef",
+      "bytesSaved": 70256,
+      "sharedImageCountAdded": 3
+    },
+    "weapon-pulse-cannon": {
+      "inspectedPackageSha256": "77b1823a91ae2485b142d0cfb50edf0220ba525dcbf80341aea346ed93088ca3",
+      "currentPackageSha256": "23763a384b1fd07bab6786075894861f36ebdea62365b14fc7f92339ac5f4126",
+      "bytesSaved": 70264,
+      "sharedImageCountAdded": 3
+    },
+    "weapon-railgun": {
+      "inspectedPackageSha256": "31c061c215df75bb3b5245a10185aaeb536198f398745743c62df630b77ae28e",
+      "currentPackageSha256": "1fcaea959ca3c963c6bc36d34ce82fd77a84175483d0155019d3918e4f070dc4",
+      "bytesSaved": 70260,
+      "sharedImageCountAdded": 3
+    },
+    "weapon-turret-dual": {
+      "inspectedPackageSha256": "3c74b258cf24272302583ad159ad1ffed32e1cc413a526ea95500a7bb96ef628",
+      "currentPackageSha256": "4b7f7fa9d4dbc908a5f430c3d3e3c0e6283e5812875f313455cd9698fb1f6fb7",
+      "bytesSaved": 70260,
+      "sharedImageCountAdded": 3
+    },
+    "welding-drone": {
+      "inspectedPackageSha256": "d1a8d2058bd03ea92290979c4c5d8ad20fea4e6ca7453e5afaea482233a1442c",
+      "currentPackageSha256": "68a06ff6f4781970fa2828940acbf57b0da123b12fa5dc6ed6c77ea05458692f",
+      "bytesSaved": 215776,
+      "sharedImageCountAdded": 2,
+      "firstTransfer": {
+        "currentPackageSha256": "d19e60a12065c7d3e6ef246cd9ce3a6ad39def3975e6ce631b6ef71470d4c5d7",
+        "bytesSaved": 54116,
+        "sharedImageCountAdded": 1
+      },
+      "kitWearTransfer": {
+        "previousPackageSha256": "d19e60a12065c7d3e6ef246cd9ce3a6ad39def3975e6ce631b6ef71470d4c5d7",
+        "currentPackageSha256": "68a06ff6f4781970fa2828940acbf57b0da123b12fa5dc6ed6c77ea05458692f",
+        "renderBytesBefore": 187436,
+        "renderBytesAfter": 25776,
+        "renderGlbBytesSaved": 161660,
+        "sharedImageCountAdded": 1,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+      }
+    },
+    "whistle": {
+      "inspectedPackageSha256": "9cd3717394ad99abc2def5c58ce940f829c197c5a814447d2881f210f9d82f7f",
+      "currentPackageSha256": "25066d4de1f6913064b4cc84fecc08964eaf954a710592170bbe679107844f94",
+      "bytesSaved": 33760,
+      "sharedImageCountAdded": 6
+    },
+    "worklight-tower": {
+      "inspectedPackageSha256": "04cb3756c5ac0ba07ecba8e619a3ac50b2b39cc1f2ab4caef68beadaba9bf0ee",
+      "currentPackageSha256": "cd256f381a92dcf2bbca0071fd71f455a067370da0af1b94b9ddd214656b146c",
+      "bytesSaved": 33732,
+      "sharedImageCountAdded": 6
+    },
+    "last_argument": {
+      "inspectedPackageSha256": "56b297a2dc074169e32be2cf3d1101515b536e25ec06f21e96b31aa997836e63",
+      "currentPackageSha256": "95c6dd34d71ef7a70846d2b98fdf5c91ac7fa77ff8666bdf2745325cb83eef90",
+      "bytesSaved": 293208,
+      "sharedImageCountAdded": 6
+    },
+    "anvil-storm-orchard": {
+      "inspectedPackageSha256": "43294e92cef7b06d2d4bf5cbfaec70783dd1cb72cd11716fdfeb92067cfcdfba",
+      "currentPackageSha256": "2aba127ccddf6fa5f3b5da482a3adf97d0eaf774e6f3e9d7ada4bf1a1d7f36a4",
+      "bytesSaved": 118924,
+      "sharedImageCountAdded": 6
+    },
+    "anvil-condensate-pod": {
+      "inspectedPackageSha256": "a495f1e4b99ed91b73b0df674044993ab71bc2bc86cb3e1995a37239ad0301b9",
+      "currentPackageSha256": "de6413a77aa0e39e8477e3f1e12fd25300c89cf3ddb7be71626b4074a139ee6b",
+      "bytesSaved": 28516,
+      "sharedImageCountAdded": 5
+    },
+    "proteus-funnel": {
+      "inspectedPackageSha256": "26736039d664868a162239a5194867b3d77d4ffd9b53e5f4f3a00a1dadf38ca4",
+      "currentPackageSha256": "4b737fdf5bce9573cf9c1d7feadbb088485175fe4c3f50dc5418760bbf167285",
+      "bytesSaved": 459720,
+      "sharedImageCountAdded": 9,
+      "firstTransfer": {
+        "currentPackageSha256": "f1c352105654f22fe2444689030faca3f08d4f15a5cf81d3e0675c0cb7d0585a",
+        "bytesSaved": 118856,
+        "sharedImageCountAdded": 6
+      },
+      "borrowedVoiceTransfer": {
+        "previousPackageSha256": "f1c352105654f22fe2444689030faca3f08d4f15a5cf81d3e0675c0cb7d0585a",
+        "currentPackageSha256": "4b737fdf5bce9573cf9c1d7feadbb088485175fe4c3f50dc5418760bbf167285",
+        "renderBytesBefore": 583488,
+        "renderBytesAfter": 242624,
+        "renderGlbBytesSaved": 340864,
+        "sharedImageCountAdded": 3,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/borrowed-voice-texture-delivery.json"
+      }
+    },
+    "rock-junk-boulder": {
+      "inspectedPackageSha256": "85e98c36b3c6a420ae2580b1f42b04b12092970ddf630427e454750f6ae23dd8",
+      "currentPackageSha256": "8d572f363eacac51339fe30ce4e7c22ddb34e6c4ed2e03b8a5cd4600ff8850df",
+      "bytesSaved": 383908,
+      "sharedImageCountAdded": 8,
+      "firstTransfer": {
+        "currentPackageSha256": "73bb8f405352230be54ad0abb9515a94b2e168f086a5121c7c176c5e0d3780de",
+        "bytesSaved": 72460,
+        "sharedImageCountAdded": 6
+      },
+      "secondTransfer": {
+        "previousPackageSha256": "73bb8f405352230be54ad0abb9515a94b2e168f086a5121c7c176c5e0d3780de",
+        "currentPackageSha256": "8d572f363eacac51339fe30ce4e7c22ddb34e6c4ed2e03b8a5cd4600ff8850df",
+        "renderBytesBefore": 642556,
+        "renderBytesAfter": 331108,
+        "renderGlbBytesSaved": 311448,
+        "sharedImageCountAdded": 2,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/rock-texture-delivery.json"
+      }
+    },
+    "rock-junk-monolith": {
+      "inspectedPackageSha256": "fc06fed51f659a58be89906d4980294f33462bb81b545a70a9df0bf00d52ec3e",
+      "currentPackageSha256": "d0242b1eba11e96aefcc7d7c8b1afd96f691841ec549e45987df186c57999fc3",
+      "bytesSaved": 430296,
+      "sharedImageCountAdded": 8,
+      "firstTransfer": {
+        "currentPackageSha256": "180d680152a5ae6bf860a549b9106c0c28f691de738aa106212abf39f1255061",
+        "bytesSaved": 118848,
+        "sharedImageCountAdded": 6
+      },
+      "secondTransfer": {
+        "previousPackageSha256": "180d680152a5ae6bf860a549b9106c0c28f691de738aa106212abf39f1255061",
+        "currentPackageSha256": "d0242b1eba11e96aefcc7d7c8b1afd96f691841ec549e45987df186c57999fc3",
+        "renderBytesBefore": 713580,
+        "renderBytesAfter": 402132,
+        "renderGlbBytesSaved": 311448,
+        "sharedImageCountAdded": 2,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/rock-texture-delivery.json"
+      }
+    },
+    "rock-junk-pebble": {
+      "inspectedPackageSha256": "92a69306a301843d96c131db07799dd4f68f94a5466bd4c87e4d899395a4f223",
+      "currentPackageSha256": "b58d753278ea2d146524979cf71fc3a6f21ecdbef7cf912a2240158f864b588b",
+      "bytesSaved": 117988,
+      "sharedImageCountAdded": 8,
+      "firstTransfer": {
+        "currentPackageSha256": "445ea83f8936a0131d9cc72575146dd82e1b9b7d8d59f480b2a7b259db37fc45",
+        "bytesSaved": 33728,
+        "sharedImageCountAdded": 6
+      },
+      "secondTransfer": {
+        "previousPackageSha256": "445ea83f8936a0131d9cc72575146dd82e1b9b7d8d59f480b2a7b259db37fc45",
+        "currentPackageSha256": "b58d753278ea2d146524979cf71fc3a6f21ecdbef7cf912a2240158f864b588b",
+        "renderBytesBefore": 274144,
+        "renderBytesAfter": 189884,
+        "renderGlbBytesSaved": 84260,
+        "sharedImageCountAdded": 2,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/rock-texture-delivery.json"
+      }
+    },
+    "rock-metallic-ore-boulder": {
+      "inspectedPackageSha256": "fd3312e11f761942b0c27935b3af87abd2820eb19be97b979c7eeb58cd104ce0",
+      "currentPackageSha256": "a38376cd40a7d857ad14ac8b2b70ea4d26ef7b40d0b68efc148d286d32720112",
+      "bytesSaved": 354368,
+      "sharedImageCountAdded": 5,
+      "firstTransfer": {
+        "currentPackageSha256": "d8fee911729bc0e0a0e81d8c3be8a43dff3fc51b0ae6b122bf6a57fd6ff64446",
+        "bytesSaved": 42920,
+        "sharedImageCountAdded": 3
+      },
+      "secondTransfer": {
+        "previousPackageSha256": "d8fee911729bc0e0a0e81d8c3be8a43dff3fc51b0ae6b122bf6a57fd6ff64446",
+        "currentPackageSha256": "a38376cd40a7d857ad14ac8b2b70ea4d26ef7b40d0b68efc148d286d32720112",
+        "renderBytesBefore": 638980,
+        "renderBytesAfter": 327532,
+        "renderGlbBytesSaved": 311448,
+        "sharedImageCountAdded": 2,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/rock-texture-delivery.json"
+      }
+    },
+    "rock-metallic-ore-monolith": {
+      "inspectedPackageSha256": "ab7facae1bd26d826a87ca1035aa36dcb6df1bcb0af92d9f69788841fa0d64c5",
+      "currentPackageSha256": "1a60e4919131f97ae3315ed51ad1e3c78dbdf63c6378e25854f571c1bd83ff65",
+      "bytesSaved": 400752,
+      "sharedImageCountAdded": 5,
+      "firstTransfer": {
+        "currentPackageSha256": "0a6cbf3e77cc7225f8361a01455992d2a2a04904ad300f9dab9ace000da13f6b",
+        "bytesSaved": 89308,
+        "sharedImageCountAdded": 3
+      },
+      "secondTransfer": {
+        "previousPackageSha256": "0a6cbf3e77cc7225f8361a01455992d2a2a04904ad300f9dab9ace000da13f6b",
+        "currentPackageSha256": "1a60e4919131f97ae3315ed51ad1e3c78dbdf63c6378e25854f571c1bd83ff65",
+        "renderBytesBefore": 717996,
+        "renderBytesAfter": 406552,
+        "renderGlbBytesSaved": 311444,
+        "sharedImageCountAdded": 2,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/rock-texture-delivery.json"
+      }
+    },
+    "rock-metallic-ore-pebble": {
+      "inspectedPackageSha256": "0a256d223d082f0848cd1f1fb9ccadae626b6ecbf777c8169233a83b78b75128",
+      "currentPackageSha256": "fd312cb5389f48af635997138c718077a2cbce093ddd721c30f3bc6773c33395",
+      "bytesSaved": 105712,
+      "sharedImageCountAdded": 5,
+      "firstTransfer": {
+        "currentPackageSha256": "25bcfb8b6ef708caa822e705dc625d25461507afbdba73a83f8c9d7028e5f86c",
+        "bytesSaved": 21460,
+        "sharedImageCountAdded": 3
+      },
+      "secondTransfer": {
+        "previousPackageSha256": "25bcfb8b6ef708caa822e705dc625d25461507afbdba73a83f8c9d7028e5f86c",
+        "currentPackageSha256": "fd312cb5389f48af635997138c718077a2cbce093ddd721c30f3bc6773c33395",
+        "renderBytesBefore": 255260,
+        "renderBytesAfter": 171008,
+        "renderGlbBytesSaved": 84252,
+        "sharedImageCountAdded": 2,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/rock-texture-delivery.json"
+      }
+    },
+    "rock-reef-metal-boulder": {
+      "inspectedPackageSha256": "29b5017774f22ca61475499765779868ed5f0c9e0b6c689fad3c177b87ebbafa",
+      "currentPackageSha256": "34437c0ae495011c145f0a9bf51a1139c4da763feccd615f7fbdeb77c17b0282",
+      "bytesSaved": 354372,
+      "sharedImageCountAdded": 5,
+      "firstTransfer": {
+        "currentPackageSha256": "ebccd741fee7de52cc6a7d7254148adcddea086ff91caddab2bc1716750896c8",
+        "bytesSaved": 42924,
+        "sharedImageCountAdded": 3
+      },
+      "secondTransfer": {
+        "previousPackageSha256": "ebccd741fee7de52cc6a7d7254148adcddea086ff91caddab2bc1716750896c8",
+        "currentPackageSha256": "34437c0ae495011c145f0a9bf51a1139c4da763feccd615f7fbdeb77c17b0282",
+        "renderBytesBefore": 636392,
+        "renderBytesAfter": 324944,
+        "renderGlbBytesSaved": 311448,
+        "sharedImageCountAdded": 2,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/rock-texture-delivery.json"
+      }
+    },
+    "rock-reef-metal-monolith": {
+      "inspectedPackageSha256": "acf3424957c50f6dbd63dbc2f914c7707107e537f079ca4d6ce7602a0bcc5d2a",
+      "currentPackageSha256": "ad544b4e61ed8ddce058b1f99f487e150c32c81dd3b0844c673b4891ebcbf01f",
+      "bytesSaved": 400752,
+      "sharedImageCountAdded": 5,
+      "firstTransfer": {
+        "currentPackageSha256": "f2dce09da167ea2ae88bbf6c1c8dcfeae35f46eb98177b52ce29746bd2180a1f",
+        "bytesSaved": 89312,
+        "sharedImageCountAdded": 3
+      },
+      "secondTransfer": {
+        "previousPackageSha256": "f2dce09da167ea2ae88bbf6c1c8dcfeae35f46eb98177b52ce29746bd2180a1f",
+        "currentPackageSha256": "ad544b4e61ed8ddce058b1f99f487e150c32c81dd3b0844c673b4891ebcbf01f",
+        "renderBytesBefore": 718568,
+        "renderBytesAfter": 407128,
+        "renderGlbBytesSaved": 311440,
+        "sharedImageCountAdded": 2,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/rock-texture-delivery.json"
+      }
+    },
+    "rock-reef-metal-pebble": {
+      "inspectedPackageSha256": "469e09d1fbfacd2b1b342813b8a8e8de307460b60c903826aedda9b3ac1c22f1",
+      "currentPackageSha256": "fd5fba14c8e2b7ce5599269a6121c563735c56289ebcc7bd0a2fdf68b1b069ed",
+      "bytesSaved": 105708,
+      "sharedImageCountAdded": 5,
+      "firstTransfer": {
+        "currentPackageSha256": "892cd8dc407b91d26bf7bb36a9029c10bb0a02af914c31d9c2d598e81ad80ce8",
+        "bytesSaved": 21460,
+        "sharedImageCountAdded": 3
+      },
+      "secondTransfer": {
+        "previousPackageSha256": "892cd8dc407b91d26bf7bb36a9029c10bb0a02af914c31d9c2d598e81ad80ce8",
+        "currentPackageSha256": "fd5fba14c8e2b7ce5599269a6121c563735c56289ebcc7bd0a2fdf68b1b069ed",
+        "renderBytesBefore": 256448,
+        "renderBytesAfter": 172200,
+        "renderGlbBytesSaved": 84248,
+        "sharedImageCountAdded": 2,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/rock-texture-delivery.json"
+      }
+    },
+    "drifter-helix-courier": {
+      "inspectedPackageSha256": "3a632bbd9752f8cdf224297dde80eea9e4077a33cb9560ddb41f6d82e6da7a76",
+      "currentPackageSha256": "40f74bec8a464842563f9d29569b5aa39a17af1c52f770c2b97b1ee2fab105be",
+      "bytesSaved": 293168,
+      "sharedImageCountAdded": 6
+    },
+    "drifter-archive-censor": {
+      "inspectedPackageSha256": "ebb69b581d46089edd19878e2aecc02151a72e28bf0c83ecb92268bc13907108",
+      "currentPackageSha256": "1760771d7a14554974f98036e0282e8be50d5011031e75ecdb984f63920cf5aa",
+      "bytesSaved": 293172,
+      "sharedImageCountAdded": 6
+    },
+    "mule-pitborn-junk": {
+      "inspectedPackageSha256": "f184e97c6a1a0bf95e2c21c2459c794dc45af550ddb3a651c5085b6411d4fc00",
+      "currentPackageSha256": "e478eb634f8dc60efe1c4ed4ae3d3b3c955343d9c02b15c58faf9e9626adb618",
+      "bytesSaved": 293208,
+      "sharedImageCountAdded": 6
+    },
+    "ironback-pitborn-junk": {
+      "inspectedPackageSha256": "4efc8779fb63a5239e6bf32a20c44688a7f78faa7296b8ce492d3c19dcfd8bad",
+      "currentPackageSha256": "f8049209fd887253a654b33c35dcde430305fc7d5c036f0c59dafaa3270786f3",
+      "bytesSaved": 293228,
+      "sharedImageCountAdded": 6
+    },
+    "ranger-archive-censor": {
+      "inspectedPackageSha256": "c68df7b59a5d49534a260552cd2c851a921c0b9f72b142181d77f13ea8173211",
+      "currentPackageSha256": "f32127c044595e64c9a3e48c97e776749f665235a9e710cfd37f3cf2fe252d0d",
+      "bytesSaved": 293168,
+      "sharedImageCountAdded": 6
+    },
+    "ranger-verge-surveyor": {
+      "inspectedPackageSha256": "34f3c238d015cc5c8e022e35c907e245aa2f56296a5f85500f225d34a10787d9",
+      "currentPackageSha256": "e1a5ca2ae914113363f39ae4e771bcc1bddc69d42e24291b4731b262d7921647",
+      "bytesSaved": 293176,
+      "sharedImageCountAdded": 6
+    },
+    "kestrel-understory-growth": {
+      "inspectedPackageSha256": "219b43284e675ce05dbe1c8f5443b62e422ec98fbdb93c78beec24d4d90505f5",
+      "currentPackageSha256": "b10a964476dbc482bf3b00d507e231c79004de1253993a6ac41dfa94bb6745e6",
+      "bytesSaved": 907552,
+      "sharedImageCountAdded": 9,
+      "firstTransfer": {
+        "currentPackageSha256": "98defb734d50a17de68adeb4ca2e76d582edbc41ff13eb34ad6f71b9c51f0c71",
+        "bytesSaved": 293192,
+        "sharedImageCountAdded": 6
+      },
+      "borrowedVoiceTransfer": {
+        "previousPackageSha256": "98defb734d50a17de68adeb4ca2e76d582edbc41ff13eb34ad6f71b9c51f0c71",
+        "currentPackageSha256": "b10a964476dbc482bf3b00d507e231c79004de1253993a6ac41dfa94bb6745e6",
+        "renderBytesBefore": 1783516,
+        "renderBytesAfter": 1169156,
+        "renderGlbBytesSaved": 614360,
+        "sharedImageCountAdded": 3,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/borrowed-voice-texture-delivery.json"
+      }
+    },
+    "var-station-kit-concord-v01": {
+      "inspectedPackageSha256": "153981fd074f133a918bce57f6c2f9e5f1c69cbf4791ebbf693ed192c7425143",
+      "currentPackageSha256": "e2102b8fc83e7aead2ab3e2d55dd74e647146f88672290cd0f3ef2b0d4f1f41c",
+      "bytesSaved": 118852,
+      "sharedImageCountAdded": 6
+    },
+    "var-station-kit-meridian-v01": {
+      "inspectedPackageSha256": "89b09a1a83887d504b82a5566227a081e795ed78abe868fc00b707cd788aebf1",
+      "currentPackageSha256": "da7fb297c1a494d21f0918f9b9119ac576869db523baa1efbb6502f4a6400b0e",
+      "bytesSaved": 118852,
+      "sharedImageCountAdded": 6
+    },
+    "var-station-kit-drift-v01": {
+      "inspectedPackageSha256": "b5cda913e4c08af7059b9d32738c43453ce98b878f3e3668ad33c207fbe664cd",
+      "currentPackageSha256": "d2a471ea41463d91fab875d73ab4da0d9f120e458d8c13ad30bc1ea16ce142d7",
+      "bytesSaved": 118868,
+      "sharedImageCountAdded": 6
+    },
+    "var-station-kit-reach-v01": {
+      "inspectedPackageSha256": "cccdf24384fe754fb75764692f535cd678aa8269356345d3e913e91c5b7d15a9",
+      "currentPackageSha256": "73d16f13072812c1200d4a104d70f98bfec4e25b542a3445d4412bf1db5b55ef",
+      "bytesSaved": 118856,
+      "sharedImageCountAdded": 6
+    },
+    "var-station-kit-quiet-v01": {
+      "inspectedPackageSha256": "9827a899f903c27ccc4fc7dd42127e797452f67f988f8e09bcc2dee55cde3ce9",
+      "currentPackageSha256": "c2761b3f90600032ef1e37270775df41e845acfdfd27b475254f87870714bf24",
+      "bytesSaved": 118856,
+      "sharedImageCountAdded": 6
+    },
+    "var-station-kit-vael-v01": {
+      "inspectedPackageSha256": "ec4785724101203bb3c34dddfb5c4f3512667f08618370e2d186637d7e8d70c8",
+      "currentPackageSha256": "3ac10fc52d9150ec6569a2b7682b557581c02a978bad0bb55de289f03424b866",
+      "bytesSaved": 118856,
+      "sharedImageCountAdded": 6
+    },
+    "var-station-kit-frontier-v01": {
+      "inspectedPackageSha256": "1a23dd7c3353c304beecf83c5292f9bcc4d07ea5eefe742a5d2600caf0fcd146",
+      "currentPackageSha256": "dbd9ab6918f54a04ad29ef201482d947bc71d512bd0b338c7a4db386fa6aafa6",
+      "bytesSaved": 118860,
+      "sharedImageCountAdded": 6
+    },
+    "var-station-kit-choir-v01": {
+      "inspectedPackageSha256": "4d6e8ea7cf876a14da634c775ece46fe3cc873b078cfe196f0c2d376d7aba84a",
+      "currentPackageSha256": "b15b7e43fd3ca49450d495bcdea26f1662087ac473709e22ed250ab7d72007fb",
+      "bytesSaved": 118856,
+      "sharedImageCountAdded": 6
+    },
+    "var-station-kit-helix-v01": {
+      "inspectedPackageSha256": "e26a493d4993ec69a06b537bcd0408c5a0a6a557f55fbcb5c0a4d840d82018b5",
+      "currentPackageSha256": "4450eea7b07e5cf8c5d2a4a0bb346d8d847d41f1d9c31ce856bc1adfb7b3b197",
+      "bytesSaved": 118872,
+      "sharedImageCountAdded": 6
+    },
+    "var-station-kit-understory-v01": {
+      "inspectedPackageSha256": "f6d9bd7bbfafe5b6a24bf1e5031b54466fe9c476910db5011c236f8566310769",
+      "currentPackageSha256": "46be4705d7f34a87ddd9b03d425ded01107e3da428125966affeea7e72b1968b",
+      "bytesSaved": 118860,
+      "sharedImageCountAdded": 6
+    },
+    "var-station-kit-fulfillment-v01": {
+      "inspectedPackageSha256": "20bf5ea7baa6f1d0e7ab91435dce067783bc667634a45271921f4cd84147ab3b",
+      "currentPackageSha256": "c735d535eccb6f7041d2fe73cbe882d838a45a026d88903fa6fe00a63d3bea75",
+      "bytesSaved": 118856,
+      "sharedImageCountAdded": 6
+    },
+    "var-station-kit-archive-v01": {
+      "inspectedPackageSha256": "3f4be12053efbb58d664d77d0fd87b205f39af67b7e500fbe4b798593e0b4c5d",
+      "currentPackageSha256": "5a1bd2b024f5812cd2162ff871b821dae3b5059b9d47cd8c531502b45405975d",
+      "bytesSaved": 118852,
+      "sharedImageCountAdded": 6
+    },
+    "var-station-kit-pitborn-v01": {
+      "inspectedPackageSha256": "f258542a4a50cb3420b2e720b12507c9c6d4dc4bcced29a5d9b6ae8b4e340053",
+      "currentPackageSha256": "36c30b0f195c98eab5c539723529c0800f7311e22fb5f53d03cf350a7d16c61f",
+      "bytesSaved": 118876,
+      "sharedImageCountAdded": 6
+    },
+    "var-station-kit-verge-v01": {
+      "inspectedPackageSha256": "166b1043a40a8cc212dec433943ea9c77140ad5b3b4898ed0b78ac25dc86bf38",
+      "currentPackageSha256": "a8b9df32750296606d6f6823522189ca5fa5a62ca959d664581eda7c82583085",
+      "bytesSaved": 118860,
+      "sharedImageCountAdded": 6
+    },
+    "charon-colony-service-barge": {
+      "inspectedPackageSha256": "035380bb520c08a2b5f4dc1a5f731a80fdbabcd8a7e65a94be1a26a3e6ac4618",
+      "currentPackageSha256": "39f2781de9a362cf833dcec11bf511d91aeee653ed4180e1525f09b75bf027d3",
+      "bytesSaved": 459676,
+      "sharedImageCountAdded": 9,
+      "firstTransfer": {
+        "currentPackageSha256": "afac11c36cf8cf34e1cd62b7e1a74c3efe84cda9422bd10561c7be6bafb72e69",
+        "bytesSaved": 118860,
+        "sharedImageCountAdded": 6
+      },
+      "borrowedVoiceTransfer": {
+        "previousPackageSha256": "afac11c36cf8cf34e1cd62b7e1a74c3efe84cda9422bd10561c7be6bafb72e69",
+        "currentPackageSha256": "39f2781de9a362cf833dcec11bf511d91aeee653ed4180e1525f09b75bf027d3",
+        "renderBytesBefore": 730780,
+        "renderBytesAfter": 389964,
+        "renderGlbBytesSaved": 340816,
+        "sharedImageCountAdded": 3,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/borrowed-voice-texture-delivery.json"
+      }
+    },
+    "stormshift-receiver": {
+      "inspectedPackageSha256": "cdb1643837ec201971b250ad7b32ccdc9905c642c340531e4015b06d3dfd43e4",
+      "currentPackageSha256": "6d2e95a13739a9d13d10186496003f4d1403161a0c74d3270ac702b1a2decf89",
+      "bytesSaved": 293140,
+      "sharedImageCountAdded": 6
+    },
+    "thimble-recorder": {
+      "inspectedPackageSha256": "50c4f59f93cca1dcf1a203172909b6ba3c49a8a18b65b74e83eb54cd8148a596",
+      "currentPackageSha256": "cbaa9a89416127ab476418c0d5e29f48e66376589d46ffb2baed96fc19a1f7ec",
+      "bytesSaved": 293140,
+      "sharedImageCountAdded": 6
+    },
+    "last-shift-fairlead": {
+      "inspectedPackageSha256": "1cb9529a616b6fb0f8fbe8aa75e7ea653c297b03b9ed75c0fa6251e1ebb7e9d0",
+      "currentPackageSha256": "7c78ce58748ef914dd5b66bc6aaf99319dd1a502f8e61ff622d259e64f7344ed",
+      "bytesSaved": 118924,
+      "sharedImageCountAdded": 6
+    },
+    "swarm-warden": {
+      "inspectedPackageSha256": "aa8532b2d76da75239e57944d1206369f53e9c0788e463f074a43d5398d48949",
+      "currentPackageSha256": "22fa9e6d4cc9eb3da94baf34a956f81661ee49988e1e3bf2de485a7169abca0a",
+      "bytesSaved": 293244,
+      "sharedImageCountAdded": 6
+    },
+    "swarm-jackal": {
+      "inspectedPackageSha256": "e7395d02d2f8df137ab9c52e2fad8d733d8b31531c654570ef8db2ced8e10273",
+      "currentPackageSha256": "0591ceec7d79be97cb10fe6db37563f0ec6eb8b39d5d32f6e37634d331b959e2",
+      "bytesSaved": 293204,
+      "sharedImageCountAdded": 6
+    },
+    "swarm-anchor": {
+      "inspectedPackageSha256": "b5f30fa1f843e1124270738c57ed53a7cab3f28bb41ff59d6b3e03467f868dde",
+      "currentPackageSha256": "60b3ba72236063e53743a9275b925fae5caca4ba547e8fa80b99e12b51e4cf09",
+      "bytesSaved": 293228,
+      "sharedImageCountAdded": 6
+    },
+    "ashline-dart-lod1": {
+      "inspectedPackageSha256": "4a5eb99ba8e05d7ea573f96ee738f188409b2349f4649463e072a0b7591da9be",
+      "currentPackageSha256": "df32a197212c678faf967885a9d1643725b39a2a4aa0de95ea8ad63c83a98d4f",
+      "bytesSaved": 293148,
+      "sharedImageCountAdded": 6
+    },
+    "ashline-dart-lod2": {
+      "inspectedPackageSha256": "6f8e07fbe956b2ce4ade87379c4cc2a6d0d927bb5d759cfe243a1af25a399eef",
+      "currentPackageSha256": "6fefa4a2896b88dfac1494b1a698d05fd252edf8173cd88f853987834f9a2842",
+      "bytesSaved": 293164,
+      "sharedImageCountAdded": 6
+    },
+    "ashline-rig-lod1": {
+      "inspectedPackageSha256": "a5565124dde4cb7a06537507b971cfdf42718ee3132ed91caebba04882c4896c",
+      "currentPackageSha256": "e89727a7f876257de02f04e152923c0fc55abef2ee38e9ca4016cb188096ab0c",
+      "bytesSaved": 293140,
+      "sharedImageCountAdded": 6
+    },
+    "ashline-rig-lod2": {
+      "inspectedPackageSha256": "e04baecf79d483da9691c64e278befc66b1f0dcf87d010510bcb679baaf8f16b",
+      "currentPackageSha256": "e451aa89e18743a773b7bf10f6dd33a42d64b30b68fa86bba909322c0037c0e6",
+      "bytesSaved": 293160,
+      "sharedImageCountAdded": 6
+    }
+  }
+}

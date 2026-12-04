@@ -5,8 +5,10 @@
     "schema": "spaceface.renderPackagePilots.v1"
   },
   "compiler": {
-    "externalizeKtx2": false,
-    "externalizeKtx2Hashes": null,
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc"
+    ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
     "sourceAssetId": "engine_vector",
@@ -30,6 +32,9 @@
     "releaseSha256": "3f081e19dd4181c611c55f8a1635c644da5f6490cb659215155af8e570e5b16b",
     "runtimeAssetId": "SF_ENGINE_VECTOR",
     "sceneRoot": true,
+    "sharedKtx2Hashes": [
+      "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc"
+    ],
     "slot": "engine",
     "sourceUrl": "assets/ships/release/parts/engines/engine_vector.glb"
   },

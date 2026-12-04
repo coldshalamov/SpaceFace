@@ -59,7 +59,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "872fd25fbfd9d2fa73d7648fe1f2ddc7f00694fcf95a6f86fead6b282192d97b",
+  "contentHash": "d76da8122e0b89ad7abd290d28926d694622b4f309a35628dec275c309e8f621",
   "dynamicGroups": [
     {
       "id": "sf.render.sensor-mast.mesh.lod0-hook-nav-port.dynamic",
@@ -2779,14 +2779,52 @@
       "uri": "place_sensor_mast.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 19553,
+      "sha256": "3d2130b845d1da731ecc440150417f878c13f6e1ab05fc13e924a3a3b5b03ba3",
+      "uri": "assets/ships/render-packages/inputs/sensor-mast.json"
     }
   },
   "render": {
-    "bytes": 450972,
-    "sha256": "a93dc96d7996c9e22e71b72a0a0e03ea65ca1c806c715c23ae3b8ba7d550992d",
+    "bytes": 417244,
+    "resources": [
+      {
+        "bytes": 5378,
+        "mimeType": "image/ktx2",
+        "sha256": "5eb890f90d16f70945624637bdc4cd5f11ee4a282f5eae929c0d29fd09abb6e7",
+        "uri": "../_shared/images/5eb890f90d16f70945624637bdc4cd5f11ee4a282f5eae929c0d29fd09abb6e7.ktx2"
+      },
+      {
+        "bytes": 5241,
+        "mimeType": "image/ktx2",
+        "sha256": "6b07c649b317b521a5893aeb849ed7c0251e7892b8542626203c8c040a0645c7",
+        "uri": "../_shared/images/6b07c649b317b521a5893aeb849ed7c0251e7892b8542626203c8c040a0645c7.ktx2"
+      },
+      {
+        "bytes": 5236,
+        "mimeType": "image/ktx2",
+        "sha256": "8180e3b20cd099e64a2998b71edb3a263bbfa0fd13a014046d39c1ed8dd7f21c",
+        "uri": "../_shared/images/8180e3b20cd099e64a2998b71edb3a263bbfa0fd13a014046d39c1ed8dd7f21c.ktx2"
+      },
+      {
+        "bytes": 3814,
+        "mimeType": "image/ktx2",
+        "sha256": "919b14b149d72fa3c038e6719180cd3fc58a61c13b279c6862cf63909ea07131",
+        "uri": "../_shared/images/919b14b149d72fa3c038e6719180cd3fc58a61c13b279c6862cf63909ea07131.ktx2"
+      },
+      {
+        "bytes": 10923,
+        "mimeType": "image/ktx2",
+        "sha256": "be229111d7e5059db7d3a1c89d4e79f1fec535ff16d99d0c9e6019dd1e138db2",
+        "uri": "../_shared/images/be229111d7e5059db7d3a1c89d4e79f1fec535ff16d99d0c9e6019dd1e138db2.ktx2"
+      },
+      {
+        "bytes": 3299,
+        "mimeType": "image/ktx2",
+        "sha256": "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+        "uri": "../_shared/images/d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d.ktx2"
+      }
+    ],
+    "sha256": "4a69aa3c5e49a892cae140e0835bf46de6f85a7040c79a9a252cfdc8a22f8340",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4093,7 +4131,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_sensor_mast.glb"
   },
-  "runtimeHash": "ba741fc7351855f2ee62d73f37893be31867fcd6d4416c3de0d3652e0a01be83",
+  "runtimeHash": "8e547ead16717ace7a4aa77e5506573e70cab2dcba6bed588704c497fcfa04b9",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

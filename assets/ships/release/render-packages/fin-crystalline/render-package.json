@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "815b2016fdb3bcd1d5f579d21e0d5e75b1fc62009681e70fcec44c2a6bd5c57f",
+  "contentHash": "0821d1dbdf1a15340b863d11415cc315f49ba38504568344147f612936e6e29c",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,7 +23,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9613f396e311401bf8ccbae46f5382b37bf742636d1ca3d04e67784b2d1307a0",
+      "geometryHash": "e319621f212f549ce7f890786a2be8ffbcd4ff214621d183fbca0ca6510566c7",
       "id": "sf.render.fin-crystalline.mesh.crystal-plane.primitive.0",
       "indexCount": 132,
       "indexed": true,
@@ -32,7 +32,7 @@
       "meshName": "Crystal_Plane",
       "nodeId": "sf.render.fin-crystalline.mesh.crystal-plane",
       "primitiveIndex": 0,
-      "vertexCount": 43
+      "vertexCount": 42
     },
     {
       "bounds": {
@@ -48,7 +48,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b30e7577478e733c0945dffde1d1c0f6e5e859f55a42d0728aeda65c5bd32615",
+      "geometryHash": "64ee4fac8ac77dc71f5de60b58e9c67f0393959e6a7ded669076e152e01c19ce",
       "id": "sf.render.fin-crystalline.mesh.fin-crystalline-material-accent-merged-2.primitive.0",
       "indexCount": 288,
       "indexed": true,
@@ -73,7 +73,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d5d990e79e427da4810e3ca47e70e89dad74f1a58388eb5bfd50e516b1fab4c2",
+      "geometryHash": "bd44c8c7861c16120054fa910b0a63a2d210713b5062e46c05784d30648f318d",
       "id": "sf.render.fin-crystalline.mesh.fin-crystalline-material-accent-merged.primitive.0",
       "indexCount": 1200,
       "indexed": true,
@@ -331,19 +331,19 @@
       "sha256": "3690d6588a851b8d7e0a9d12e62592cb72531933d0c961168fe4c5b252ed9463"
     },
     "sourceGlb": {
-      "bytes": 373952,
-      "sha256": "ff9fb010f9dd13b7db3c1192e9ebda25e77b0455ca6569aaf2d043adcb999acd",
+      "bytes": 373772,
+      "sha256": "c7ba094c60cd354097e39bb88ef23fc0765395e1facc300deee8d6c362be945f",
       "uri": "fin_crystalline.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 4310,
+      "sha256": "1f2c34e0bc1c2460ec680ad34b4a75fa1b1e96bd1794fb102c1fac884b32d077",
+      "uri": "assets/ships/render-packages/inputs/fin-crystalline.json"
     }
   },
   "render": {
-    "bytes": 374476,
-    "sha256": "df85d32a2b01a6d4c644a2cbbedf9dff00d21fe78344580554b125929338762a",
+    "bytes": 374480,
+    "sha256": "d848b844620acd977f96c49c35176ee3167bf31896c63181db9f7f57caffcac9",
     "uri": "render.glb"
   },
   "runtime": {
@@ -506,7 +506,7 @@
     "slot": "fin",
     "url": "assets/ships/release/parts/fins/fin_crystalline.glb"
   },
-  "runtimeHash": "ea29db82e75ee2e128defcf86b9f1475b9d78af234a71c8e57cbdfe3d01f4fea",
+  "runtimeHash": "3bdbfb75bcc60b3ec2490136425bacede4f39ef9cc6107f43024cd41210ecde0",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

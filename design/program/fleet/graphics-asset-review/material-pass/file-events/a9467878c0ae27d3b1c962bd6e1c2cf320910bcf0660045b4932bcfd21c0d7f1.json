@@ -1,0 +1,12 @@
+{
+  "path": "assets/ui/kit/assets/tiles/tile.arena.cryo-drift.png",
+  "sha256": "544bf56678c60b6d523e443182429b22699181503612df8efdddc78bfa00c6f6",
+  "status": "reviewed",
+  "reviewed": "The 16:9 illustration depicts the upgraded open-space room. Its crop leaves the ship and comparison text legible in the public arena picker.",
+  "changes": "Replaced the previous concept with an ImageGen illustration based on the authored stage. The high-resolution WebP keeps the resized RGB pixels exactly.",
+  "evidence": [
+    "assets/concept/swarm-arena-art/manifest.json",
+    ".devshots/play-route/graphics-dec02-cryo-detail/00-arena-picker.png",
+    ".devshots/play-route/graphics-dec02-cryo-plume-matched/00-arena-picker.png"
+  ]
+}

@@ -8,6 +8,7 @@ import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 
+import { inspectGlbReleaseCompression } from '../src/contracts/assetReleaseValidation.js';
 import {
   computeRenderPackageContentHash,
   computeRenderPackageRuntimeHash,
@@ -19,7 +20,9 @@ import { createPilotInputDescriptor, pilotInputDescriptorBytes, pilotInputDescri
 import { collectRepeatedKtx2PayloadHashes } from './lib/renderPackageStorage.mjs';
 import { configureCockpitDomeStaticMerge } from './lib/cockpitDomeStaticMerge.mjs';
 import { configureCockpitRecessedStaticMerge } from './lib/cockpitRecessedStaticMerge.mjs';
+import { configureModularTrimStaticMerge } from './lib/rootPartDetailMerge.mjs';
 import { configureHullMultiroleStaticMerge } from './lib/hullMultiroleStaticMerge.mjs';
+import { configureWorksRoverStaticMerge } from './lib/worksRoverStaticMerge.mjs';
 import {
   buildRuntimeTableForRenderGlb,
   sealMotionBankRef,
@@ -91,6 +94,9 @@ export async function buildRenderPackagePilots(options = {}) {
     assertReleaseBinding(pilot, releaseRows.get(pilot.releaseAssetId));
     const bytes = await readFile(resolve(repoRoot, stagedSource));
     if (sha256(bytes) !== options.stagedSha256) throw new Error(`${pilot.key}: staged source SHA-256 does not match the supplied digest.`);
+    const inspection = inspectGlbReleaseCompression(stagedSource, { root: repoRoot, assetBytes: bytes });
+    if (!inspection.ok) throw new Error(`${pilot.key}: staged source is not a valid GLB.`);
+    const { textureCount, ktx2TextureCount, meshoptBufferViewCount, contractNodeNames } = inspection.metrics;
     pilot.releaseSha256 = options.stagedSha256;
     pilot.releaseBytes = bytes.length;
     let authoringBinding = {};
@@ -99,7 +105,12 @@ export async function buildRenderPackagePilots(options = {}) {
       if (sha256(authoringBytes) !== options.stagedAuthoringSha256) throw new Error(`${pilot.key}: staged authoring source SHA-256 does not match the supplied digest.`);
       authoringBinding = { sourceSha256: options.stagedAuthoringSha256, sourceBytes: authoringBytes.length };
     }
-    releaseRows.set(pilot.releaseAssetId, { ...releaseRows.get(pilot.releaseAssetId), ...authoringBinding, releaseSha256: pilot.releaseSha256, releaseBytes: pilot.releaseBytes });
+    releaseRows.set(pilot.releaseAssetId, {
+      ...releaseRows.get(pilot.releaseAssetId), ...authoringBinding,
+      releaseSha256: pilot.releaseSha256, releaseBytes: pilot.releaseBytes,
+      textures: textureCount, ktx2Textures: ktx2TextureCount,
+      meshoptBufferViews: meshoptBufferViewCount, contractNodeCount: contractNodeNames.length,
+    });
     // Resolve every possible write through existing ancestors before compilation; a symlink
     // inside the scratch tree must not redirect a staged build into live files.
     const sharedImages = pilot.sharedKtx2Hashes?.length
@@ -533,6 +544,8 @@ function deriveSceneRootSemanticManifest(pilot, scene, nodes, names) {
     : [];
   configureCockpitDomeStaticMerge(pilot, semanticNodes, meshNodes, mergeGroups);
   configureCockpitRecessedStaticMerge(pilot, semanticNodes, meshNodes, mergeGroups);
+  configureModularTrimStaticMerge(pilot, semanticNodes, meshNodes, mergeGroups);
+  configureWorksRoverStaticMerge(pilot, semanticNodes, meshNodes, mergeGroups);
   deriveStaticOpaqueMergeGroups(
     pilot,
     meshNodes.map((node) => ({ record: byNodeName.get(node.getName()), node })),

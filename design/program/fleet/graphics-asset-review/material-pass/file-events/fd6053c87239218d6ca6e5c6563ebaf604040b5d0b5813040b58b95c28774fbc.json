@@ -1,0 +1,15 @@
+{
+  "path": "assets/ui/backdrops/base-survey.webp",
+  "sha256": "93b275d885247f9390b7b8936d9f2057d3658de0f4c1675d5037929d8c339740",
+  "bytes": 72880,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-review/ui-1.jpg",
+    "src/ui/orrery/baseLayouts.js"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current image at its relevant crop. The listed source owns its player-facing selection or presentation.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "exact bytes in earlier visual review",
+  "width": 1500,
+  "height": 500
+}

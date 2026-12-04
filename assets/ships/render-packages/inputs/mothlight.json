@@ -1,0 +1,918 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "wholeship_mothlight",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.mothlight",
+    "dynamicNameIncludes": [
+      "MOTION_MOTHLIGHT_IRIS_1",
+      "MOTION_MOTHLIGHT_IRIS_2",
+      "MOTION_MOTHLIGHT_IRIS_3",
+      "MOTION_MOTHLIGHT_IRIS_4",
+      "MOTION_MOTHLIGHT_IRIS_5",
+      "MOTION_MOTHLIGHT_IRIS_6",
+      "MOTION_MOTHLIGHT_HATCH_1",
+      "MOTION_MOTHLIGHT_HATCH_2",
+      "MOTION_MOTHLIGHT_STOCK_1",
+      "MOTION_MOTHLIGHT_STOCK_2",
+      "MOTION_MOTHLIGHT_STOCK_3",
+      "MOTION_MOTHLIGHT_STOCK_4"
+    ],
+    "key": "mothlight",
+    "kind": "ship",
+    "metadataUrl": "assets/ships/release/render-packages/mothlight/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/mothlight",
+    "releaseAssetId": "wholeship_mothlight",
+    "releaseBytes": 640828,
+    "releaseSha256": "80705b1eb9d7bae3c1a4c4a394bf58c440d2e45971017b3ed800f363803a42f0",
+    "runtimeAssetId": "SF_SHIP_MOTHLIGHT_TENDER",
+    "sceneRoot": true,
+    "sharedKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/mothlight.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 35,
+    "id": "wholeship_mothlight",
+    "kind": "part:wholeships",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 107,
+    "release": "assets/ships/release/parts/wholeships/mothlight.glb",
+    "releaseBytes": 640828,
+    "releaseSha256": "80705b1eb9d7bae3c1a4c4a394bf58c440d2e45971017b3ed800f363803a42f0",
+    "source": "assets/ships/parts/wholeships/mothlight.glb",
+    "sourceBytes": 1570772,
+    "sourceSha256": "6ecf7e9365e00dce7e3cd3e3f0563d1eb5b09b99d5ae0b4801de65cc6aba6dae",
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_SHIP_MOTHLIGHT_TENDER",
+    "motionBank": {
+      "bytes": 9950,
+      "rigId": "mothlight_controls",
+      "sha256": "f1422ee16d84359eade9744ef6d0b5f4537d33768410ad415a27a1e6da3b9475",
+      "uri": "assets/ships/motions/mothlight.motion.json"
+    },
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/mothlight.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.mothlight.anchor.socket-camera-focus",
+        "kind": "socket",
+        "node": "SOCKET_Camera_Focus",
+        "parentNodeId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root"
+      },
+      {
+        "id": "sf.render.mothlight.anchor.socket-engine-main",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Main",
+        "parentNodeId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root"
+      },
+      {
+        "id": "sf.render.mothlight.anchor.socket-engine-port",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Port",
+        "parentNodeId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root"
+      },
+      {
+        "id": "sf.render.mothlight.anchor.socket-engine-starboard",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Starboard",
+        "parentNodeId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root"
+      },
+      {
+        "id": "sf.render.mothlight.anchor.socket-lamp-release-1",
+        "kind": "socket",
+        "node": "SOCKET_Lamp_Release_1",
+        "parentNodeId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root"
+      },
+      {
+        "id": "sf.render.mothlight.anchor.socket-lamp-release-2",
+        "kind": "socket",
+        "node": "SOCKET_Lamp_Release_2",
+        "parentNodeId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root"
+      },
+      {
+        "id": "sf.render.mothlight.anchor.socket-lamp-release-3",
+        "kind": "socket",
+        "node": "SOCKET_Lamp_Release_3",
+        "parentNodeId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root"
+      },
+      {
+        "id": "sf.render.mothlight.anchor.socket-lamp-release-4",
+        "kind": "socket",
+        "node": "SOCKET_Lamp_Release_4",
+        "parentNodeId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root"
+      },
+      {
+        "id": "sf.render.mothlight.anchor.socket-weapon-main",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Main",
+        "parentNodeId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root"
+      }
+    ],
+    "assetId": "sf.render.mothlight",
+    "collisions": [
+      {
+        "id": "sf.render.mothlight.node.collision-mothlight-core.collision",
+        "nodeId": "sf.render.mothlight.node.collision-mothlight-core",
+        "reference": "COLLISION_MOTHLIGHT_CORE"
+      }
+    ],
+    "dynamicGroups": [
+      {
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-hatch-1-hull.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.mothlight.node.lod0-motion-mothlight-hatch-1-hull"
+      },
+      {
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-hatch-2-hull.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.mothlight.node.lod0-motion-mothlight-hatch-2-hull"
+      },
+      {
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-iris-1-hull.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.mothlight.node.lod0-motion-mothlight-iris-1-hull"
+      },
+      {
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-iris-2-hull.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.mothlight.node.lod0-motion-mothlight-iris-2-hull"
+      },
+      {
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-iris-3-hull.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.mothlight.node.lod0-motion-mothlight-iris-3-hull"
+      },
+      {
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-iris-4-hull.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.mothlight.node.lod0-motion-mothlight-iris-4-hull"
+      },
+      {
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-iris-5-hull.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.mothlight.node.lod0-motion-mothlight-iris-5-hull"
+      },
+      {
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-iris-6-hull.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.mothlight.node.lod0-motion-mothlight-iris-6-hull"
+      },
+      {
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-stock-1-hull.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.mothlight.node.lod0-motion-mothlight-stock-1-hull"
+      },
+      {
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-stock-1-lights-amber.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.mothlight.node.lod0-motion-mothlight-stock-1-lights-amber"
+      },
+      {
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-stock-1-mechanicaldark.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.mothlight.node.lod0-motion-mothlight-stock-1-mechanicaldark"
+      },
+      {
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-stock-2-hull.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.mothlight.node.lod0-motion-mothlight-stock-2-hull"
+      },
+      {
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-stock-2-lights-amber.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.mothlight.node.lod0-motion-mothlight-stock-2-lights-amber"
+      },
+      {
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-stock-2-mechanicaldark.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.mothlight.node.lod0-motion-mothlight-stock-2-mechanicaldark"
+      },
+      {
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-stock-3-hull.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.mothlight.node.lod0-motion-mothlight-stock-3-hull"
+      },
+      {
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-stock-3-lights-amber.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.mothlight.node.lod0-motion-mothlight-stock-3-lights-amber"
+      },
+      {
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-stock-3-mechanicaldark.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.mothlight.node.lod0-motion-mothlight-stock-3-mechanicaldark"
+      },
+      {
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-stock-4-hull.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.mothlight.node.lod0-motion-mothlight-stock-4-hull"
+      },
+      {
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-stock-4-lights-amber.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.mothlight.node.lod0-motion-mothlight-stock-4-lights-amber"
+      },
+      {
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-stock-4-mechanicaldark.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.mothlight.node.lod0-motion-mothlight-stock-4-mechanicaldark"
+      },
+      {
+        "id": "sf.render.mothlight.node.motion-mothlight-hatch-1.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.mothlight.node.motion-mothlight-hatch-1"
+      },
+      {
+        "id": "sf.render.mothlight.node.motion-mothlight-hatch-2.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.mothlight.node.motion-mothlight-hatch-2"
+      },
+      {
+        "id": "sf.render.mothlight.node.motion-mothlight-iris-1.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.mothlight.node.motion-mothlight-iris-1"
+      },
+      {
+        "id": "sf.render.mothlight.node.motion-mothlight-iris-2.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.mothlight.node.motion-mothlight-iris-2"
+      },
+      {
+        "id": "sf.render.mothlight.node.motion-mothlight-iris-3.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.mothlight.node.motion-mothlight-iris-3"
+      },
+      {
+        "id": "sf.render.mothlight.node.motion-mothlight-iris-4.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.mothlight.node.motion-mothlight-iris-4"
+      },
+      {
+        "id": "sf.render.mothlight.node.motion-mothlight-iris-5.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.mothlight.node.motion-mothlight-iris-5"
+      },
+      {
+        "id": "sf.render.mothlight.node.motion-mothlight-iris-6.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.mothlight.node.motion-mothlight-iris-6"
+      },
+      {
+        "id": "sf.render.mothlight.node.motion-mothlight-stock-1.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.mothlight.node.motion-mothlight-stock-1"
+      },
+      {
+        "id": "sf.render.mothlight.node.motion-mothlight-stock-2.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.mothlight.node.motion-mothlight-stock-2"
+      },
+      {
+        "id": "sf.render.mothlight.node.motion-mothlight-stock-3.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.mothlight.node.motion-mothlight-stock-3"
+      },
+      {
+        "id": "sf.render.mothlight.node.motion-mothlight-stock-4.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.mothlight.node.motion-mothlight-stock-4"
+      }
+    ],
+    "hlods": [],
+    "kind": "ship",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.collision-mothlight-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_MOTHLIGHT_CORE",
+        "node": "COLLISION_MOTHLIGHT_CORE",
+        "parentId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.lod0-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_BrushedMetal",
+        "node": "LOD0_BrushedMetal",
+        "parentId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.lod0-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_CANOPY",
+        "node": "LOD0_CANOPY",
+        "parentId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.lod0-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_DRIVE_CORE",
+        "node": "LOD0_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.lod0-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Hull",
+        "node": "LOD0_Hull",
+        "parentId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.lod0-lights-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Lights_Amber",
+        "node": "LOD0_Lights_Amber",
+        "parentId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.lod0-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MechanicalDark",
+        "node": "LOD0_MechanicalDark",
+        "parentId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-hatch-1-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_MOTHLIGHT_HATCH_1_Hull",
+        "node": "LOD0_MOTION_MOTHLIGHT_HATCH_1_Hull",
+        "parentId": "sf.render.mothlight.node.motion-mothlight-hatch-1",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-hatch-2-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_MOTHLIGHT_HATCH_2_Hull",
+        "node": "LOD0_MOTION_MOTHLIGHT_HATCH_2_Hull",
+        "parentId": "sf.render.mothlight.node.motion-mothlight-hatch-2",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-iris-1-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_MOTHLIGHT_IRIS_1_Hull",
+        "node": "LOD0_MOTION_MOTHLIGHT_IRIS_1_Hull",
+        "parentId": "sf.render.mothlight.node.motion-mothlight-iris-1",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-iris-2-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_MOTHLIGHT_IRIS_2_Hull",
+        "node": "LOD0_MOTION_MOTHLIGHT_IRIS_2_Hull",
+        "parentId": "sf.render.mothlight.node.motion-mothlight-iris-2",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-iris-3-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_MOTHLIGHT_IRIS_3_Hull",
+        "node": "LOD0_MOTION_MOTHLIGHT_IRIS_3_Hull",
+        "parentId": "sf.render.mothlight.node.motion-mothlight-iris-3",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-iris-4-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_MOTHLIGHT_IRIS_4_Hull",
+        "node": "LOD0_MOTION_MOTHLIGHT_IRIS_4_Hull",
+        "parentId": "sf.render.mothlight.node.motion-mothlight-iris-4",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-iris-5-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_MOTHLIGHT_IRIS_5_Hull",
+        "node": "LOD0_MOTION_MOTHLIGHT_IRIS_5_Hull",
+        "parentId": "sf.render.mothlight.node.motion-mothlight-iris-5",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-iris-6-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_MOTHLIGHT_IRIS_6_Hull",
+        "node": "LOD0_MOTION_MOTHLIGHT_IRIS_6_Hull",
+        "parentId": "sf.render.mothlight.node.motion-mothlight-iris-6",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-stock-1-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_MOTHLIGHT_STOCK_1_Hull",
+        "node": "LOD0_MOTION_MOTHLIGHT_STOCK_1_Hull",
+        "parentId": "sf.render.mothlight.node.motion-mothlight-stock-1",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-stock-1-lights-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_MOTHLIGHT_STOCK_1_Lights_Amber",
+        "node": "LOD0_MOTION_MOTHLIGHT_STOCK_1_Lights_Amber",
+        "parentId": "sf.render.mothlight.node.motion-mothlight-stock-1",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-stock-1-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_MOTHLIGHT_STOCK_1_MechanicalDark",
+        "node": "LOD0_MOTION_MOTHLIGHT_STOCK_1_MechanicalDark",
+        "parentId": "sf.render.mothlight.node.motion-mothlight-stock-1",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-stock-2-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_MOTHLIGHT_STOCK_2_Hull",
+        "node": "LOD0_MOTION_MOTHLIGHT_STOCK_2_Hull",
+        "parentId": "sf.render.mothlight.node.motion-mothlight-stock-2",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-stock-2-lights-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_MOTHLIGHT_STOCK_2_Lights_Amber",
+        "node": "LOD0_MOTION_MOTHLIGHT_STOCK_2_Lights_Amber",
+        "parentId": "sf.render.mothlight.node.motion-mothlight-stock-2",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-stock-2-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_MOTHLIGHT_STOCK_2_MechanicalDark",
+        "node": "LOD0_MOTION_MOTHLIGHT_STOCK_2_MechanicalDark",
+        "parentId": "sf.render.mothlight.node.motion-mothlight-stock-2",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-stock-3-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_MOTHLIGHT_STOCK_3_Hull",
+        "node": "LOD0_MOTION_MOTHLIGHT_STOCK_3_Hull",
+        "parentId": "sf.render.mothlight.node.motion-mothlight-stock-3",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-stock-3-lights-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_MOTHLIGHT_STOCK_3_Lights_Amber",
+        "node": "LOD0_MOTION_MOTHLIGHT_STOCK_3_Lights_Amber",
+        "parentId": "sf.render.mothlight.node.motion-mothlight-stock-3",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-stock-3-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_MOTHLIGHT_STOCK_3_MechanicalDark",
+        "node": "LOD0_MOTION_MOTHLIGHT_STOCK_3_MechanicalDark",
+        "parentId": "sf.render.mothlight.node.motion-mothlight-stock-3",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-stock-4-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_MOTHLIGHT_STOCK_4_Hull",
+        "node": "LOD0_MOTION_MOTHLIGHT_STOCK_4_Hull",
+        "parentId": "sf.render.mothlight.node.motion-mothlight-stock-4",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-stock-4-lights-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_MOTHLIGHT_STOCK_4_Lights_Amber",
+        "node": "LOD0_MOTION_MOTHLIGHT_STOCK_4_Lights_Amber",
+        "parentId": "sf.render.mothlight.node.motion-mothlight-stock-4",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.lod0-motion-mothlight-stock-4-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_MOTHLIGHT_STOCK_4_MechanicalDark",
+        "node": "LOD0_MOTION_MOTHLIGHT_STOCK_4_MechanicalDark",
+        "parentId": "sf.render.mothlight.node.motion-mothlight-stock-4",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.motion-mothlight-hatch-1",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_MOTHLIGHT_HATCH_1",
+        "node": "MOTION_MOTHLIGHT_HATCH_1",
+        "parentId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.motion-mothlight-hatch-2",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_MOTHLIGHT_HATCH_2",
+        "node": "MOTION_MOTHLIGHT_HATCH_2",
+        "parentId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.motion-mothlight-iris-1",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_MOTHLIGHT_IRIS_1",
+        "node": "MOTION_MOTHLIGHT_IRIS_1",
+        "parentId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.motion-mothlight-iris-2",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_MOTHLIGHT_IRIS_2",
+        "node": "MOTION_MOTHLIGHT_IRIS_2",
+        "parentId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.motion-mothlight-iris-3",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_MOTHLIGHT_IRIS_3",
+        "node": "MOTION_MOTHLIGHT_IRIS_3",
+        "parentId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.motion-mothlight-iris-4",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_MOTHLIGHT_IRIS_4",
+        "node": "MOTION_MOTHLIGHT_IRIS_4",
+        "parentId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.motion-mothlight-iris-5",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_MOTHLIGHT_IRIS_5",
+        "node": "MOTION_MOTHLIGHT_IRIS_5",
+        "parentId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.motion-mothlight-iris-6",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_MOTHLIGHT_IRIS_6",
+        "node": "MOTION_MOTHLIGHT_IRIS_6",
+        "parentId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.motion-mothlight-stock-1",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_MOTHLIGHT_STOCK_1",
+        "node": "MOTION_MOTHLIGHT_STOCK_1",
+        "parentId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.motion-mothlight-stock-2",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_MOTHLIGHT_STOCK_2",
+        "node": "MOTION_MOTHLIGHT_STOCK_2",
+        "parentId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.motion-mothlight-stock-3",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_MOTHLIGHT_STOCK_3",
+        "node": "MOTION_MOTHLIGHT_STOCK_3",
+        "parentId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.motion-mothlight-stock-4",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_MOTHLIGHT_STOCK_4",
+        "node": "MOTION_MOTHLIGHT_STOCK_4",
+        "parentId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.sf-ship-mothlight-tender-root",
+        "independentlyCulled": false,
+        "mergeBoundary": "SF_SHIP_MOTHLIGHT_TENDER_ROOT",
+        "node": "SF_SHIP_MOTHLIGHT_TENDER_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.socket-camera-focus",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Camera_Focus",
+        "node": "SOCKET_Camera_Focus",
+        "parentId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.socket-engine-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Engine_Main",
+        "node": "SOCKET_Engine_Main",
+        "parentId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.socket-engine-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Engine_Port",
+        "node": "SOCKET_Engine_Port",
+        "parentId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.socket-engine-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Engine_Starboard",
+        "node": "SOCKET_Engine_Starboard",
+        "parentId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.socket-lamp-release-1",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Lamp_Release_1",
+        "node": "SOCKET_Lamp_Release_1",
+        "parentId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.socket-lamp-release-2",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Lamp_Release_2",
+        "node": "SOCKET_Lamp_Release_2",
+        "parentId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.socket-lamp-release-3",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Lamp_Release_3",
+        "node": "SOCKET_Lamp_Release_3",
+        "parentId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.socket-lamp-release-4",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Lamp_Release_4",
+        "node": "SOCKET_Lamp_Release_4",
+        "parentId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mothlight.node.socket-weapon-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Weapon_Main",
+        "node": "SOCKET_Weapon_Main",
+        "parentId": "sf.render.mothlight.node.sf-ship-mothlight-tender-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mothlight.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 640828,
+    "sha256": "80705b1eb9d7bae3c1a4c4a394bf58c440d2e45971017b3ed800f363803a42f0",
+    "uri": "assets/ships/release/parts/wholeships/mothlight.glb"
+  }
+}

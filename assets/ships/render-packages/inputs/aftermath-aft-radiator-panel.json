@@ -1,0 +1,406 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+      "81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161",
+      "b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_aftermath_aft_radiator_panel",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.aftermath-aft-radiator-panel",
+    "dynamicNameIncludes": [],
+    "key": "aftermath-aft-radiator-panel",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/aftermath-aft-radiator-panel/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/aftermath-aft-radiator-panel",
+    "releaseAssetId": "place_aftermath_aft_radiator_panel",
+    "releaseBytes": 180896,
+    "releaseSha256": "31f1457ee542eb9de0ab815bb2b1c16dba50bb51cb5151f7a82e1c8ae6b020ae",
+    "rootNode": "aft_radiator_panel",
+    "runtimeAssetId": "place_aftermath_aft_radiator_panel",
+    "sharedKtx2Hashes": [
+      "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+      "81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161",
+      "b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_aftermath_aft_radiator_panel.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 1,
+    "id": "place_aftermath_aft_radiator_panel",
+    "kind": "part:places",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 48,
+    "release": "assets/ships/release/parts/places/place_aftermath_aft_radiator_panel.glb",
+    "releaseBytes": 180896,
+    "releaseSha256": "31f1457ee542eb9de0ab815bb2b1c16dba50bb51cb5151f7a82e1c8ae6b020ae",
+    "source": "assets/incubator/wreck_aftermath_pack/source/aft_radiator_panel.glb",
+    "sourceBytes": 331840,
+    "sourceSha256": "5ff8a3bedd14938bc10e562061d804273022fbaa9257d872448dec00e8e62a30",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "place_aftermath_aft_radiator_panel",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_aftermath_aft_radiator_panel.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.aftermath-aft-radiator-panel.anchor.socket-salvage-radiator",
+        "kind": "socket",
+        "node": "SOCKET_Salvage_Radiator",
+        "parentNodeId": "sf.render.aftermath-aft-radiator-panel.root"
+      }
+    ],
+    "assetId": "sf.render.aftermath-aft-radiator-panel",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.aftermath-aft-radiator-panel.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.aftermath-aft-radiator-panel.mesh.pipeclamp-100",
+          "sf.render.aftermath-aft-radiator-panel.mesh.pipeclamp-100-m",
+          "sf.render.aftermath-aft-radiator-panel.mesh.pipeclamp-20",
+          "sf.render.aftermath-aft-radiator-panel.mesh.pipeclamp-20-m",
+          "sf.render.aftermath-aft-radiator-panel.mesh.pipeclamp120",
+          "sf.render.aftermath-aft-radiator-panel.mesh.pipeclamp120-m",
+          "sf.render.aftermath-aft-radiator-panel.mesh.pipeclamp50",
+          "sf.render.aftermath-aft-radiator-panel.mesh.pipeclamp50-m",
+          "sf.render.aftermath-aft-radiator-panel.mesh.piperun",
+          "sf.render.aftermath-aft-radiator-panel.mesh.piperun-m",
+          "sf.render.aftermath-aft-radiator-panel.mesh.radiator-0",
+          "sf.render.aftermath-aft-radiator-panel.mesh.radiator-0-m",
+          "sf.render.aftermath-aft-radiator-panel.mesh.radiator-1",
+          "sf.render.aftermath-aft-radiator-panel.mesh.radiator-1-m",
+          "sf.render.aftermath-aft-radiator-panel.mesh.radiator-2",
+          "sf.render.aftermath-aft-radiator-panel.mesh.radiator-2-m",
+          "sf.render.aftermath-aft-radiator-panel.mesh.radiator-3",
+          "sf.render.aftermath-aft-radiator-panel.mesh.radiator-3-m",
+          "sf.render.aftermath-aft-radiator-panel.mesh.radiator-4",
+          "sf.render.aftermath-aft-radiator-panel.mesh.radiator-4-m",
+          "sf.render.aftermath-aft-radiator-panel.mesh.radiatorpanel",
+          "sf.render.aftermath-aft-radiator-panel.mesh.radiatorpanel-m"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-radiator-panel.mesh.pipeclamp-100",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "PipeClamp-100",
+        "parentId": "sf.render.aftermath-aft-radiator-panel.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-radiator-panel.mesh.pipeclamp-100-m",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "PipeClamp-100_M",
+        "parentId": "sf.render.aftermath-aft-radiator-panel.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-radiator-panel.mesh.pipeclamp-20",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "PipeClamp-20",
+        "parentId": "sf.render.aftermath-aft-radiator-panel.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-radiator-panel.mesh.pipeclamp-20-m",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "PipeClamp-20_M",
+        "parentId": "sf.render.aftermath-aft-radiator-panel.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-radiator-panel.mesh.pipeclamp120",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "PipeClamp120",
+        "parentId": "sf.render.aftermath-aft-radiator-panel.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-radiator-panel.mesh.pipeclamp120-m",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "PipeClamp120_M",
+        "parentId": "sf.render.aftermath-aft-radiator-panel.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-radiator-panel.mesh.pipeclamp50",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "PipeClamp50",
+        "parentId": "sf.render.aftermath-aft-radiator-panel.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-radiator-panel.mesh.pipeclamp50-m",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "PipeClamp50_M",
+        "parentId": "sf.render.aftermath-aft-radiator-panel.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-radiator-panel.mesh.piperun",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "PipeRun",
+        "parentId": "sf.render.aftermath-aft-radiator-panel.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-radiator-panel.mesh.piperun-m",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "PipeRun_M",
+        "parentId": "sf.render.aftermath-aft-radiator-panel.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-radiator-panel.mesh.radiator-0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "Radiator_0",
+        "parentId": "sf.render.aftermath-aft-radiator-panel.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-radiator-panel.mesh.radiator-0-m",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "Radiator_0_M",
+        "parentId": "sf.render.aftermath-aft-radiator-panel.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-radiator-panel.mesh.radiator-1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "Radiator_1",
+        "parentId": "sf.render.aftermath-aft-radiator-panel.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-radiator-panel.mesh.radiator-1-m",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "Radiator_1_M",
+        "parentId": "sf.render.aftermath-aft-radiator-panel.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-radiator-panel.mesh.radiator-2",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "Radiator_2",
+        "parentId": "sf.render.aftermath-aft-radiator-panel.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-radiator-panel.mesh.radiator-2-m",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "Radiator_2_M",
+        "parentId": "sf.render.aftermath-aft-radiator-panel.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-radiator-panel.mesh.radiator-3",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "Radiator_3",
+        "parentId": "sf.render.aftermath-aft-radiator-panel.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-radiator-panel.mesh.radiator-3-m",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "Radiator_3_M",
+        "parentId": "sf.render.aftermath-aft-radiator-panel.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-radiator-panel.mesh.radiator-4",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "Radiator_4",
+        "parentId": "sf.render.aftermath-aft-radiator-panel.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-radiator-panel.mesh.radiator-4-m",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "Radiator_4_M",
+        "parentId": "sf.render.aftermath-aft-radiator-panel.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-radiator-panel.mesh.radiatorpanel",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "RadiatorPanel",
+        "parentId": "sf.render.aftermath-aft-radiator-panel.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-radiator-panel.mesh.radiatorpanel-m",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "RadiatorPanel_M",
+        "parentId": "sf.render.aftermath-aft-radiator-panel.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-radiator-panel.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "aft_radiator_panel",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-radiator-panel.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 180896,
+    "sha256": "31f1457ee542eb9de0ab815bb2b1c16dba50bb51cb5151f7a82e1c8ae6b020ae",
+    "uri": "assets/ships/release/parts/places/place_aftermath_aft_radiator_panel.glb"
+  }
+}

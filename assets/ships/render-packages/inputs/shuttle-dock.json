@@ -5,8 +5,10 @@
     "schema": "spaceface.renderPackagePilots.v1"
   },
   "compiler": {
-    "externalizeKtx2": false,
-    "externalizeKtx2Hashes": null,
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4741fc6a1bd5da1857857646f06bf6ffa0f459ac2f137251a73de2880a115c0e"
+    ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
     "sourceAssetId": "place_shuttle_dock",
@@ -30,6 +32,9 @@
     "releaseSha256": "d63ba1e675ab7cf0550cc924feafd57991309e86d2ea93090a1e40a8bfd36eb0",
     "rootNode": "shuttle_dock",
     "runtimeAssetId": "place_shuttle_dock",
+    "sharedKtx2Hashes": [
+      "4741fc6a1bd5da1857857646f06bf6ffa0f459ac2f137251a73de2880a115c0e"
+    ],
     "slot": "place",
     "sourceUrl": "assets/ships/release/parts/places/place_shuttle_dock.glb"
   },

@@ -33,7 +33,10 @@ const MERGE_RADIUS_WU = 300;
 
 // A panic jettison is the hauler's own appeasement dump — the raid script owns
 // that story. Vultures answer violence: gunfire, battle damage, a breached hold.
-const VIOLENCE_CAUSE = /combat|shipjack|breach|fire|damage/;
+// `weapon` is the real cause the damage router stamps on a gun kill-spill
+// (`_onCombatDamage` → `_spillHaulerCargoFromViolence`); without it the one
+// spill a player actually makes never summons the skiffs.
+const VIOLENCE_CAUSE = /combat|shipjack|breach|fire|damage|weapon/;
 
 const live = (state, id) => {
   const entity = id != null && state.entities && state.entities.get

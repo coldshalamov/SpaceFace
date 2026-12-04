@@ -18,7 +18,7 @@ import { fittingsFromDefaultModules, makeShipEntitySpec, ships } from '../src/sy
 import { economy } from '../src/systems/economy.js';
 import { runSession } from '../src/systems/runSession.js';
 import { swarmArena } from '../src/systems/swarmArena.js';
-import { applySwarmFeelSpec, materializeWaveBatch } from '../src/systems/waveMaterialization.js';
+import { applySwarmFeelSpec, lawArenaBossDressing, materializeWaveBatch } from '../src/systems/waveMaterialization.js';
 import {
   authoredCompositionFingerprintForEntity, paletteFor, resolvePlaceFileForEntity, swarmCharacterDrawSpec,
   swarmRosterShipExemplarSpecs, wholeShipVisualForEntity,
@@ -68,7 +68,7 @@ import {
 } from '../src/runtime/combatDrawPacket.js';
 import {
   createRepresentativeCombatActorView, createRepresentativeCombatActorWriter,
-  representativeCombatActorRecipe, representativeCombatRecipeForEntity, REPRESENTATIVE_COMBAT_SCOPE,
+  makeSwarmStockVisualSpec, representativeCombatActorRecipe, representativeCombatRecipeForEntity, REPRESENTATIVE_COMBAT_SCOPE,
 } from '../src/runtime/representativeCombatActors.js';
 
 const actor = (spec, id, generation = 1) => ({
@@ -302,6 +302,45 @@ test('stock Foundry wave ships reconstruct each exact warm root, including disti
   const corsair = hostiles.find(({ data }) => data.lootTableId === 'corsair_raider');
   corsair.data.bossDressing = { kind: 'arena-champion' };
   assert.equal(representativeCombatRecipeForEntity(corsair), undefined);
+});
+
+test('boss fittings travel with the correct actor life and keep their authored stock recipes', () => {
+  const hull = 'dreadnought_boss';
+  const lawBoss = (arena, id, generation) => {
+    const spec = makeSwarmStockVisualSpec(hull);
+    spec.data.bossDressing = lawArenaBossDressing(arena, hull, 'elite');
+    spec.data.swarmChampion = true;
+    return actor(spec, id, generation);
+  };
+  const tidal = lawBoss('lagrange_crucible', 2, 1);
+  const warden = lawBoss('cryo_drift', 3, 1);
+  const regent = actor(makeSwarmStockVisualSpec('forge_regent'), 4);
+  regent.data.swarmChampion = true;
+  const actors = [tidal, warden, regent];
+  const { state, view, publish } = harness(actors);
+  assert.equal(view.apply(publish()), true);
+  for (const source of actors) {
+    const display = view.byId.get(source.id);
+    const stock = makeSwarmStockVisualSpec(source.data.lootTableId);
+    assert.deepEqual(display.data.bossDressing, source.data.bossDressing);
+    assert.equal(display.data.swarmChampion, true);
+    assert.equal(display.visualRecipe, representativeCombatRecipeForEntity(stock));
+    assert.equal(wholeShipVisualForEntity(display).file, wholeShipVisualForEntity(stock).file);
+  }
+  const next = lawBoss('cryo_drift', tidal.id, 2);
+  state.entities.set(next.id, next);
+  state.entityList[0] = next;
+  state.tick++;
+  assert.equal(view.apply(publish()), true);
+  assert.equal(view.byId.get(next.id).occupantGeneration, 2);
+  assert.deepEqual(view.byId.get(next.id).data.bossDressing, warden.data.bossDressing);
+  const plain = actor(makeSwarmStockVisualSpec(hull), next.id, 3);
+  state.entities.set(plain.id, plain);
+  state.entityList[0] = plain;
+  state.tick++;
+  assert.equal(view.apply(publish()), true);
+  assert.equal(view.byId.get(plain.id).data.bossDressing, undefined);
+  assert.equal(view.byId.get(plain.id).data.swarmChampion, false);
 });
 
 test('the public Swarm Play Hornet and its free opening gun have an exact packet recipe', () => {

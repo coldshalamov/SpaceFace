@@ -1,12 +1,24 @@
 {
   "packageKey": "drifter-archive-censor",
-  "packageSha256": "c34764e0820cdca6ddd523c21da1c8316acbdf534c0f33b2bb1a7680f6a1ba28",
+  "packageSha256": "1760771d7a14554974f98036e0282e8be50d5011031e75ecdb984f63920cf5aa",
   "status": "needs follow-up",
   "reviewed": "Packaged isolated inspect view: Dark swept hull, violet markings and windows read as one design; assess smaller plating and material detail closer in game.",
   "changes": "None.",
   "evidence": [
-    ".devshots/wholeships-material-review-a/drifter_archive_censor_inspect.png"
+    ".devshots/wholeships-material-review-a/drifter_archive_censor_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls/drifter_archive_censor_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls/drifter_archive_censor_close.png"
   ],
   "remaining": "Inspect the ordinary player route and closer views before deciding whether to adjust surface materials; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 18 draws, close 18 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "Lavender tracking lamps and plum panels identify the Censor. The outer armor is dark at chase distance.",
+  "previousVerifiedSha256": "c34764e0820cdca6ddd523c21da1c8316acbdf534c0f33b2bb1a7680f6a1ba28",
+  "textureDelivery": {
+    "previousPackageSha256": "ebb69b581d46089edd19878e2aecc02151a72e28bf0c83ecb92268bc13907108",
+    "renderBytesBefore": 1149924,
+    "renderBytesAfter": 856752,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

@@ -335,7 +335,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "d2d313e878cc822522dec0fb67787403cff7137ed7a13d7202669dcaf76763c7",
+  "contentHash": "4ae6bdfa220576d5511fd5ff6f577a40a7142885c3f1fbfcca613f5d6ee89282",
   "dynamicGroups": [
     {
       "id": "sf.render.outpost-catcher.mesh.lod0-hook-nav-port.dynamic",
@@ -408,16 +408,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7ad9a20a42db71bfe79b0f8190ac218c13ade659c27cea35a60d8daf02bb488e",
+      "geometryHash": "67d7e6130b44bb746eaf504b8484d02df5c2110aadd526cb7f863fd9af7a3c24",
       "id": "sf.render.outpost-catcher.mesh.lod0-armor.primitive.0",
-      "indexCount": 34212,
+      "indexCount": 33564,
       "indexed": true,
       "materialHash": "3fdf83f5cb4a7ed64bc4eb10daa7d230674d9a4fe6c89acbc77b5876e62261ae",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Armor",
       "nodeId": "sf.render.outpost-catcher.mesh.lod0-armor",
       "primitiveIndex": 0,
-      "vertexCount": 14462
+      "vertexCount": 14358
     },
     {
       "bounds": {
@@ -433,16 +433,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5f6ed1c9837abcac6997c677f5bfd80bf52a9495ac5e2a4c384a54c14ef0df38",
+      "geometryHash": "41b1a5f1fda3b59fe95d34cbfe69db7f84cc30ef3345b81b3ce968fdefe2c247",
       "id": "sf.render.outpost-catcher.mesh.lod0-beacon-amber.primitive.0",
-      "indexCount": 8676,
+      "indexCount": 6819,
       "indexed": true,
       "materialHash": "35c00bfb4e1adf84176a4a79f152cfd9f3b3bbcfd7bf7cdcd53715b747fb9bae",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Beacon_Amber",
       "nodeId": "sf.render.outpost-catcher.mesh.lod0-beacon-amber",
       "primitiveIndex": 0,
-      "vertexCount": 3932
+      "vertexCount": 2697
     },
     {
       "bounds": {
@@ -558,16 +558,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "88b4b8c2f187fb133ddd722cbd0be80883d33b3444f12d6433b076626005d01b",
+      "geometryHash": "760c974162f05bc5d11571effb7892da4d70e407555b0a9680ff684678028920",
       "id": "sf.render.outpost-catcher.mesh.lod0-hull.primitive.0",
-      "indexCount": 1434,
+      "indexCount": 1422,
       "indexed": true,
       "materialHash": "98b096766a0680120cab62183d970ab98c99a47cde4a9e05aee6028a57c333e3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.outpost-catcher.mesh.lod0-hull",
       "primitiveIndex": 0,
-      "vertexCount": 445
+      "vertexCount": 441
     },
     {
       "bounds": {
@@ -3686,14 +3686,52 @@
       "uri": "place_claim_outpost_catcher.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 24912,
+      "sha256": "e2de4617239106330ee7b017742ee6b46b4aca13eecb47c7ba0469aee2727cfd",
+      "uri": "assets/ships/render-packages/inputs/outpost-catcher.json"
     }
   },
   "render": {
-    "bytes": 1097380,
-    "sha256": "ded59cf11d17ada5e6e8ec4e55e0c29a0f0108663287e305dfe46ceab8cb68b3",
+    "bytes": 965448,
+    "resources": [
+      {
+        "bytes": 10835,
+        "mimeType": "image/ktx2",
+        "sha256": "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+        "uri": "../_shared/images/26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9.ktx2"
+      },
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 13407,
+        "mimeType": "image/ktx2",
+        "sha256": "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+        "uri": "../_shared/images/622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0.ktx2"
+      },
+      {
+        "bytes": 23880,
+        "mimeType": "image/ktx2",
+        "sha256": "81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161",
+        "uri": "../_shared/images/81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161.ktx2"
+      },
+      {
+        "bytes": 29743,
+        "mimeType": "image/ktx2",
+        "sha256": "b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a",
+        "uri": "../_shared/images/b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "2385fc57ecf2f2c48dbf450d17967777c671a74d90f30f07cd0a9046b2de326a",
     "uri": "render.glb"
   },
   "runtime": {
@@ -5475,7 +5513,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_claim_outpost_catcher.glb"
   },
-  "runtimeHash": "66482d420c40755769a825d15c62a6ecbc28d704486c4061c94e6876d4a803f4",
+  "runtimeHash": "1fdad6413f174d9c1c3a7fc06089e981593144f4bd1ad3e8877bab0d20654b42",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

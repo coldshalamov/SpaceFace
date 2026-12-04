@@ -1,0 +1,14 @@
+{
+  "path": "assets/cinematics/C-INTRO-04_6s.mp4",
+  "sha256": "c9c17cac3f9d3c193c023378dd2afe44cd3986cad38bcc892120d3655a73425e",
+  "status": "visual-sampled",
+  "views": "A lit berth appears from the dark station wall as the camera closes.",
+  "changes": "",
+  "remaining": "Whole-route frame pacing remains unmeasured.",
+  "evidence": [
+    ".devshots/graphics-review-dec02/cinematics/codex-clips.png",
+    ".devshots/graphics-review-dec02/cinematics/clip_09.png",
+    ".devshots/graphics-review-dec02/cinematics/clip_10.png",
+    ".devshots/graphics-review-dec02/cinematics/clip_11.png"
+  ]
+}

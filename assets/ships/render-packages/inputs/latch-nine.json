@@ -1,0 +1,1775 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+      "81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161",
+      "b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_latch_nine",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.latch-nine",
+    "dynamicNameIncludes": [
+      "MOTION_",
+      "HOOK_LATCH_THRUSTER_"
+    ],
+    "key": "latch-nine",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/latch-nine/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/latch-nine",
+    "releaseAssetId": "place_latch_nine",
+    "releaseBytes": 870884,
+    "releaseSha256": "99fd0a80c9955201ce7ee679b07befd2102af2b2a79e244691c4f69e3e8211a6",
+    "runtimeAssetId": "SF_PLACE_LATCH_NINE",
+    "sceneRoot": true,
+    "sharedKtx2Hashes": [
+      "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+      "81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161",
+      "b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_latch_nine.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 101,
+    "id": "place_latch_nine",
+    "kind": "part:places",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 349,
+    "release": "assets/ships/release/parts/places/place_latch_nine.glb",
+    "releaseBytes": 870884,
+    "releaseSha256": "99fd0a80c9955201ce7ee679b07befd2102af2b2a79e244691c4f69e3e8211a6",
+    "source": "assets/ships/parts/places/place_latch_nine.glb",
+    "sourceBytes": 2376756,
+    "sourceSha256": "3314d2d2e0e0597fcaf91dddcec368ef74cc4fe624c4113b5ed6fb422b1125c1",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_PLACE_LATCH_NINE",
+    "motionBank": {
+      "bytes": 3761,
+      "rigId": "latch_nine_native_paddles",
+      "sha256": "8ba58c6625848f7e5fba6c2700b41300c0d83c4152ee9a87ab8c8e7e9745e261",
+      "uri": "assets/ships/motions/latch-nine.motion.json"
+    },
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_latch_nine.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.latch-nine.anchor.socket-latch-main-port",
+        "kind": "socket",
+        "node": "SOCKET_LATCH_MAIN_PORT",
+        "parentNodeId": "sf.render.latch-nine.node.sf-place-latch-nine-root"
+      },
+      {
+        "id": "sf.render.latch-nine.anchor.socket-latch-main-stbd",
+        "kind": "socket",
+        "node": "SOCKET_LATCH_MAIN_STBD",
+        "parentNodeId": "sf.render.latch-nine.node.sf-place-latch-nine-root"
+      },
+      {
+        "id": "sf.render.latch-nine.anchor.socket-latch-port-aft",
+        "kind": "socket",
+        "node": "SOCKET_LATCH_PORT_AFT",
+        "parentNodeId": "sf.render.latch-nine.node.sf-place-latch-nine-root"
+      },
+      {
+        "id": "sf.render.latch-nine.anchor.socket-latch-port-fore",
+        "kind": "socket",
+        "node": "SOCKET_LATCH_PORT_FORE",
+        "parentNodeId": "sf.render.latch-nine.node.sf-place-latch-nine-root"
+      },
+      {
+        "id": "sf.render.latch-nine.anchor.socket-latch-reverse-port",
+        "kind": "socket",
+        "node": "SOCKET_LATCH_REVERSE_PORT",
+        "parentNodeId": "sf.render.latch-nine.node.sf-place-latch-nine-root"
+      },
+      {
+        "id": "sf.render.latch-nine.anchor.socket-latch-reverse-stbd",
+        "kind": "socket",
+        "node": "SOCKET_LATCH_REVERSE_STBD",
+        "parentNodeId": "sf.render.latch-nine.node.sf-place-latch-nine-root"
+      },
+      {
+        "id": "sf.render.latch-nine.anchor.socket-latch-stbd-aft",
+        "kind": "socket",
+        "node": "SOCKET_LATCH_STBD_AFT",
+        "parentNodeId": "sf.render.latch-nine.node.sf-place-latch-nine-root"
+      },
+      {
+        "id": "sf.render.latch-nine.anchor.socket-latch-stbd-fore",
+        "kind": "socket",
+        "node": "SOCKET_LATCH_STBD_FORE",
+        "parentNodeId": "sf.render.latch-nine.node.sf-place-latch-nine-root"
+      }
+    ],
+    "assetId": "sf.render.latch-nine",
+    "collisions": [],
+    "dynamicGroups": [
+      {
+        "id": "sf.render.latch-nine.node.lod0-hook-latch-thruster-main-port-glow-drive.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.latch-nine.node.lod0-hook-latch-thruster-main-port-glow-drive"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod0-hook-latch-thruster-main-stbd-glow-drive.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.latch-nine.node.lod0-hook-latch-thruster-main-stbd-glow-drive"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod0-hook-latch-thruster-port-aft-glow-drive.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.latch-nine.node.lod0-hook-latch-thruster-port-aft-glow-drive"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod0-hook-latch-thruster-port-fore-glow-drive.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.latch-nine.node.lod0-hook-latch-thruster-port-fore-glow-drive"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod0-hook-latch-thruster-reverse-port-glow-drive.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.latch-nine.node.lod0-hook-latch-thruster-reverse-port-glow-drive"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod0-hook-latch-thruster-reverse-stbd-glow-drive.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.latch-nine.node.lod0-hook-latch-thruster-reverse-stbd-glow-drive"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod0-hook-latch-thruster-stbd-aft-glow-drive.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.latch-nine.node.lod0-hook-latch-thruster-stbd-aft-glow-drive"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod0-hook-latch-thruster-stbd-fore-glow-drive.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.latch-nine.node.lod0-hook-latch-thruster-stbd-fore-glow-drive"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod0-motion-latch-paddle-a-brushedmetal.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod0-motion-latch-paddle-a-brushedmetal"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod0-motion-latch-paddle-a-lights-warm.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod0-motion-latch-paddle-a-lights-warm"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod0-motion-latch-paddle-a-mechanical.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod0-motion-latch-paddle-a-mechanical"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod0-motion-latch-paddle-a-warning.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod0-motion-latch-paddle-a-warning"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod0-motion-latch-paddle-b-brushedmetal.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod0-motion-latch-paddle-b-brushedmetal"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod0-motion-latch-paddle-b-lights-warm.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod0-motion-latch-paddle-b-lights-warm"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod0-motion-latch-paddle-b-mechanical.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod0-motion-latch-paddle-b-mechanical"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod0-motion-latch-paddle-b-warning.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod0-motion-latch-paddle-b-warning"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod0-motion-latch-paddle-c-brushedmetal.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod0-motion-latch-paddle-c-brushedmetal"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod0-motion-latch-paddle-c-lights-warm.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod0-motion-latch-paddle-c-lights-warm"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod0-motion-latch-paddle-c-mechanical.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod0-motion-latch-paddle-c-mechanical"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod0-motion-latch-paddle-c-warning.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod0-motion-latch-paddle-c-warning"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod0-motion-latch-shutter-armor.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod0-motion-latch-shutter-armor"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod0-motion-latch-shutter-beacon-amber.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod0-motion-latch-shutter-beacon-amber"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod1-hook-latch-thruster-main-port-glow-drive.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.latch-nine.node.lod1-hook-latch-thruster-main-port-glow-drive"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod1-hook-latch-thruster-main-stbd-glow-drive.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.latch-nine.node.lod1-hook-latch-thruster-main-stbd-glow-drive"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod1-hook-latch-thruster-port-aft-glow-drive.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.latch-nine.node.lod1-hook-latch-thruster-port-aft-glow-drive"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod1-hook-latch-thruster-port-fore-glow-drive.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.latch-nine.node.lod1-hook-latch-thruster-port-fore-glow-drive"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod1-hook-latch-thruster-reverse-port-glow-drive.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.latch-nine.node.lod1-hook-latch-thruster-reverse-port-glow-drive"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod1-hook-latch-thruster-reverse-stbd-glow-drive.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.latch-nine.node.lod1-hook-latch-thruster-reverse-stbd-glow-drive"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod1-hook-latch-thruster-stbd-aft-glow-drive.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.latch-nine.node.lod1-hook-latch-thruster-stbd-aft-glow-drive"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod1-hook-latch-thruster-stbd-fore-glow-drive.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.latch-nine.node.lod1-hook-latch-thruster-stbd-fore-glow-drive"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod1-motion-latch-paddle-a-brushedmetal.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod1-motion-latch-paddle-a-brushedmetal"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod1-motion-latch-paddle-a-lights-warm.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod1-motion-latch-paddle-a-lights-warm"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod1-motion-latch-paddle-a-mechanical.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod1-motion-latch-paddle-a-mechanical"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod1-motion-latch-paddle-a-warning.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod1-motion-latch-paddle-a-warning"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod1-motion-latch-paddle-b-brushedmetal.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod1-motion-latch-paddle-b-brushedmetal"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod1-motion-latch-paddle-b-lights-warm.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod1-motion-latch-paddle-b-lights-warm"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod1-motion-latch-paddle-b-mechanical.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod1-motion-latch-paddle-b-mechanical"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod1-motion-latch-paddle-b-warning.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod1-motion-latch-paddle-b-warning"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod1-motion-latch-paddle-c-brushedmetal.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod1-motion-latch-paddle-c-brushedmetal"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod1-motion-latch-paddle-c-lights-warm.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod1-motion-latch-paddle-c-lights-warm"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod1-motion-latch-paddle-c-mechanical.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod1-motion-latch-paddle-c-mechanical"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod1-motion-latch-paddle-c-warning.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod1-motion-latch-paddle-c-warning"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod1-motion-latch-shutter-armor.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod1-motion-latch-shutter-armor"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod1-motion-latch-shutter-beacon-amber.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod1-motion-latch-shutter-beacon-amber"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod2-hook-latch-thruster-main-port-glow-drive.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.latch-nine.node.lod2-hook-latch-thruster-main-port-glow-drive"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod2-hook-latch-thruster-main-stbd-glow-drive.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.latch-nine.node.lod2-hook-latch-thruster-main-stbd-glow-drive"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod2-hook-latch-thruster-port-aft-glow-drive.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.latch-nine.node.lod2-hook-latch-thruster-port-aft-glow-drive"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod2-hook-latch-thruster-port-fore-glow-drive.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.latch-nine.node.lod2-hook-latch-thruster-port-fore-glow-drive"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod2-hook-latch-thruster-reverse-port-glow-drive.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.latch-nine.node.lod2-hook-latch-thruster-reverse-port-glow-drive"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod2-hook-latch-thruster-reverse-stbd-glow-drive.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.latch-nine.node.lod2-hook-latch-thruster-reverse-stbd-glow-drive"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod2-hook-latch-thruster-stbd-aft-glow-drive.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.latch-nine.node.lod2-hook-latch-thruster-stbd-aft-glow-drive"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod2-hook-latch-thruster-stbd-fore-glow-drive.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.latch-nine.node.lod2-hook-latch-thruster-stbd-fore-glow-drive"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod2-motion-latch-paddle-a-brushedmetal.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod2-motion-latch-paddle-a-brushedmetal"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod2-motion-latch-paddle-a-lights-warm.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod2-motion-latch-paddle-a-lights-warm"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod2-motion-latch-paddle-a-mechanical.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod2-motion-latch-paddle-a-mechanical"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod2-motion-latch-paddle-a-warning.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod2-motion-latch-paddle-a-warning"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod2-motion-latch-paddle-b-brushedmetal.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod2-motion-latch-paddle-b-brushedmetal"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod2-motion-latch-paddle-b-lights-warm.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod2-motion-latch-paddle-b-lights-warm"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod2-motion-latch-paddle-b-mechanical.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod2-motion-latch-paddle-b-mechanical"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod2-motion-latch-paddle-b-warning.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod2-motion-latch-paddle-b-warning"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod2-motion-latch-paddle-c-brushedmetal.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod2-motion-latch-paddle-c-brushedmetal"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod2-motion-latch-paddle-c-lights-warm.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod2-motion-latch-paddle-c-lights-warm"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod2-motion-latch-paddle-c-mechanical.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod2-motion-latch-paddle-c-mechanical"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod2-motion-latch-paddle-c-warning.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod2-motion-latch-paddle-c-warning"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod2-motion-latch-shutter-armor.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod2-motion-latch-shutter-armor"
+      },
+      {
+        "id": "sf.render.latch-nine.node.lod2-motion-latch-shutter-beacon-amber.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.lod2-motion-latch-shutter-beacon-amber"
+      },
+      {
+        "id": "sf.render.latch-nine.node.motion-latch-paddle-a.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.motion-latch-paddle-a"
+      },
+      {
+        "id": "sf.render.latch-nine.node.motion-latch-paddle-b.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.motion-latch-paddle-b"
+      },
+      {
+        "id": "sf.render.latch-nine.node.motion-latch-paddle-c.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.motion-latch-paddle-c"
+      },
+      {
+        "id": "sf.render.latch-nine.node.motion-latch-shutter.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.latch-nine.node.motion-latch-shutter"
+      }
+    ],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod0-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Armor",
+        "node": "LOD0_Armor",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod0-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Beacon_Amber",
+        "node": "LOD0_Beacon_Amber",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod0-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_BrushedMetal",
+        "node": "LOD0_BrushedMetal",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod0-hook-latch-thruster-main-port-glow-drive",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_LATCH_THRUSTER_MAIN_PORT_glow_drive",
+        "node": "LOD0_HOOK_LATCH_THRUSTER_MAIN_PORT_glow_drive",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod0-hook-latch-thruster-main-stbd-glow-drive",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_LATCH_THRUSTER_MAIN_STBD_glow_drive",
+        "node": "LOD0_HOOK_LATCH_THRUSTER_MAIN_STBD_glow_drive",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod0-hook-latch-thruster-port-aft-glow-drive",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_LATCH_THRUSTER_PORT_AFT_glow_drive",
+        "node": "LOD0_HOOK_LATCH_THRUSTER_PORT_AFT_glow_drive",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod0-hook-latch-thruster-port-fore-glow-drive",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_LATCH_THRUSTER_PORT_FORE_glow_drive",
+        "node": "LOD0_HOOK_LATCH_THRUSTER_PORT_FORE_glow_drive",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod0-hook-latch-thruster-reverse-port-glow-drive",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_LATCH_THRUSTER_REVERSE_PORT_glow_drive",
+        "node": "LOD0_HOOK_LATCH_THRUSTER_REVERSE_PORT_glow_drive",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod0-hook-latch-thruster-reverse-stbd-glow-drive",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_LATCH_THRUSTER_REVERSE_STBD_glow_drive",
+        "node": "LOD0_HOOK_LATCH_THRUSTER_REVERSE_STBD_glow_drive",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod0-hook-latch-thruster-stbd-aft-glow-drive",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_LATCH_THRUSTER_STBD_AFT_glow_drive",
+        "node": "LOD0_HOOK_LATCH_THRUSTER_STBD_AFT_glow_drive",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod0-hook-latch-thruster-stbd-fore-glow-drive",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_LATCH_THRUSTER_STBD_FORE_glow_drive",
+        "node": "LOD0_HOOK_LATCH_THRUSTER_STBD_FORE_glow_drive",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod0-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_NAV_PORT",
+        "node": "LOD0_HOOK_NAV_PORT",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod0-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_NAV_STARBOARD",
+        "node": "LOD0_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod0-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Hull",
+        "node": "LOD0_Hull",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod0-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Mechanical",
+        "node": "LOD0_Mechanical",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod0-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MechanicalDark",
+        "node": "LOD0_MechanicalDark",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod0-motion-latch-paddle-a-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_LATCH_PADDLE_A_BrushedMetal",
+        "node": "LOD0_MOTION_LATCH_PADDLE_A_BrushedMetal",
+        "parentId": "sf.render.latch-nine.node.motion-latch-paddle-a",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod0-motion-latch-paddle-a-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_LATCH_PADDLE_A_Lights_Warm",
+        "node": "LOD0_MOTION_LATCH_PADDLE_A_Lights_Warm",
+        "parentId": "sf.render.latch-nine.node.motion-latch-paddle-a",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod0-motion-latch-paddle-a-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_LATCH_PADDLE_A_Mechanical",
+        "node": "LOD0_MOTION_LATCH_PADDLE_A_Mechanical",
+        "parentId": "sf.render.latch-nine.node.motion-latch-paddle-a",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod0-motion-latch-paddle-a-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_LATCH_PADDLE_A_Warning",
+        "node": "LOD0_MOTION_LATCH_PADDLE_A_Warning",
+        "parentId": "sf.render.latch-nine.node.motion-latch-paddle-a",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod0-motion-latch-paddle-b-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_LATCH_PADDLE_B_BrushedMetal",
+        "node": "LOD0_MOTION_LATCH_PADDLE_B_BrushedMetal",
+        "parentId": "sf.render.latch-nine.node.motion-latch-paddle-b",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod0-motion-latch-paddle-b-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_LATCH_PADDLE_B_Lights_Warm",
+        "node": "LOD0_MOTION_LATCH_PADDLE_B_Lights_Warm",
+        "parentId": "sf.render.latch-nine.node.motion-latch-paddle-b",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod0-motion-latch-paddle-b-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_LATCH_PADDLE_B_Mechanical",
+        "node": "LOD0_MOTION_LATCH_PADDLE_B_Mechanical",
+        "parentId": "sf.render.latch-nine.node.motion-latch-paddle-b",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod0-motion-latch-paddle-b-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_LATCH_PADDLE_B_Warning",
+        "node": "LOD0_MOTION_LATCH_PADDLE_B_Warning",
+        "parentId": "sf.render.latch-nine.node.motion-latch-paddle-b",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod0-motion-latch-paddle-c-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_LATCH_PADDLE_C_BrushedMetal",
+        "node": "LOD0_MOTION_LATCH_PADDLE_C_BrushedMetal",
+        "parentId": "sf.render.latch-nine.node.motion-latch-paddle-c",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod0-motion-latch-paddle-c-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_LATCH_PADDLE_C_Lights_Warm",
+        "node": "LOD0_MOTION_LATCH_PADDLE_C_Lights_Warm",
+        "parentId": "sf.render.latch-nine.node.motion-latch-paddle-c",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod0-motion-latch-paddle-c-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_LATCH_PADDLE_C_Mechanical",
+        "node": "LOD0_MOTION_LATCH_PADDLE_C_Mechanical",
+        "parentId": "sf.render.latch-nine.node.motion-latch-paddle-c",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod0-motion-latch-paddle-c-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_LATCH_PADDLE_C_Warning",
+        "node": "LOD0_MOTION_LATCH_PADDLE_C_Warning",
+        "parentId": "sf.render.latch-nine.node.motion-latch-paddle-c",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod0-motion-latch-shutter-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_LATCH_SHUTTER_Armor",
+        "node": "LOD0_MOTION_LATCH_SHUTTER_Armor",
+        "parentId": "sf.render.latch-nine.node.motion-latch-shutter",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod0-motion-latch-shutter-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_LATCH_SHUTTER_Beacon_Amber",
+        "node": "LOD0_MOTION_LATCH_SHUTTER_Beacon_Amber",
+        "parentId": "sf.render.latch-nine.node.motion-latch-shutter",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod0-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Warning",
+        "node": "LOD0_Warning",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod1-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Armor",
+        "node": "LOD1_Armor",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod1-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Beacon_Amber",
+        "node": "LOD1_Beacon_Amber",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod1-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_BrushedMetal",
+        "node": "LOD1_BrushedMetal",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod1-hook-latch-thruster-main-port-glow-drive",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_LATCH_THRUSTER_MAIN_PORT_glow_drive",
+        "node": "LOD1_HOOK_LATCH_THRUSTER_MAIN_PORT_glow_drive",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod1-hook-latch-thruster-main-stbd-glow-drive",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_LATCH_THRUSTER_MAIN_STBD_glow_drive",
+        "node": "LOD1_HOOK_LATCH_THRUSTER_MAIN_STBD_glow_drive",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod1-hook-latch-thruster-port-aft-glow-drive",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_LATCH_THRUSTER_PORT_AFT_glow_drive",
+        "node": "LOD1_HOOK_LATCH_THRUSTER_PORT_AFT_glow_drive",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod1-hook-latch-thruster-port-fore-glow-drive",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_LATCH_THRUSTER_PORT_FORE_glow_drive",
+        "node": "LOD1_HOOK_LATCH_THRUSTER_PORT_FORE_glow_drive",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod1-hook-latch-thruster-reverse-port-glow-drive",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_LATCH_THRUSTER_REVERSE_PORT_glow_drive",
+        "node": "LOD1_HOOK_LATCH_THRUSTER_REVERSE_PORT_glow_drive",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod1-hook-latch-thruster-reverse-stbd-glow-drive",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_LATCH_THRUSTER_REVERSE_STBD_glow_drive",
+        "node": "LOD1_HOOK_LATCH_THRUSTER_REVERSE_STBD_glow_drive",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod1-hook-latch-thruster-stbd-aft-glow-drive",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_LATCH_THRUSTER_STBD_AFT_glow_drive",
+        "node": "LOD1_HOOK_LATCH_THRUSTER_STBD_AFT_glow_drive",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod1-hook-latch-thruster-stbd-fore-glow-drive",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_LATCH_THRUSTER_STBD_FORE_glow_drive",
+        "node": "LOD1_HOOK_LATCH_THRUSTER_STBD_FORE_glow_drive",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod1-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_NAV_PORT",
+        "node": "LOD1_HOOK_NAV_PORT",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod1-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_NAV_STARBOARD",
+        "node": "LOD1_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod1-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Hull",
+        "node": "LOD1_Hull",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod1-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Mechanical",
+        "node": "LOD1_Mechanical",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod1-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MechanicalDark",
+        "node": "LOD1_MechanicalDark",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod1-motion-latch-paddle-a-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_LATCH_PADDLE_A_BrushedMetal",
+        "node": "LOD1_MOTION_LATCH_PADDLE_A_BrushedMetal",
+        "parentId": "sf.render.latch-nine.node.motion-latch-paddle-a",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod1-motion-latch-paddle-a-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_LATCH_PADDLE_A_Lights_Warm",
+        "node": "LOD1_MOTION_LATCH_PADDLE_A_Lights_Warm",
+        "parentId": "sf.render.latch-nine.node.motion-latch-paddle-a",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod1-motion-latch-paddle-a-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_LATCH_PADDLE_A_Mechanical",
+        "node": "LOD1_MOTION_LATCH_PADDLE_A_Mechanical",
+        "parentId": "sf.render.latch-nine.node.motion-latch-paddle-a",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod1-motion-latch-paddle-a-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_LATCH_PADDLE_A_Warning",
+        "node": "LOD1_MOTION_LATCH_PADDLE_A_Warning",
+        "parentId": "sf.render.latch-nine.node.motion-latch-paddle-a",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod1-motion-latch-paddle-b-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_LATCH_PADDLE_B_BrushedMetal",
+        "node": "LOD1_MOTION_LATCH_PADDLE_B_BrushedMetal",
+        "parentId": "sf.render.latch-nine.node.motion-latch-paddle-b",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod1-motion-latch-paddle-b-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_LATCH_PADDLE_B_Lights_Warm",
+        "node": "LOD1_MOTION_LATCH_PADDLE_B_Lights_Warm",
+        "parentId": "sf.render.latch-nine.node.motion-latch-paddle-b",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod1-motion-latch-paddle-b-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_LATCH_PADDLE_B_Mechanical",
+        "node": "LOD1_MOTION_LATCH_PADDLE_B_Mechanical",
+        "parentId": "sf.render.latch-nine.node.motion-latch-paddle-b",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod1-motion-latch-paddle-b-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_LATCH_PADDLE_B_Warning",
+        "node": "LOD1_MOTION_LATCH_PADDLE_B_Warning",
+        "parentId": "sf.render.latch-nine.node.motion-latch-paddle-b",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod1-motion-latch-paddle-c-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_LATCH_PADDLE_C_BrushedMetal",
+        "node": "LOD1_MOTION_LATCH_PADDLE_C_BrushedMetal",
+        "parentId": "sf.render.latch-nine.node.motion-latch-paddle-c",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod1-motion-latch-paddle-c-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_LATCH_PADDLE_C_Lights_Warm",
+        "node": "LOD1_MOTION_LATCH_PADDLE_C_Lights_Warm",
+        "parentId": "sf.render.latch-nine.node.motion-latch-paddle-c",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod1-motion-latch-paddle-c-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_LATCH_PADDLE_C_Mechanical",
+        "node": "LOD1_MOTION_LATCH_PADDLE_C_Mechanical",
+        "parentId": "sf.render.latch-nine.node.motion-latch-paddle-c",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod1-motion-latch-paddle-c-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_LATCH_PADDLE_C_Warning",
+        "node": "LOD1_MOTION_LATCH_PADDLE_C_Warning",
+        "parentId": "sf.render.latch-nine.node.motion-latch-paddle-c",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod1-motion-latch-shutter-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_LATCH_SHUTTER_Armor",
+        "node": "LOD1_MOTION_LATCH_SHUTTER_Armor",
+        "parentId": "sf.render.latch-nine.node.motion-latch-shutter",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod1-motion-latch-shutter-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_LATCH_SHUTTER_Beacon_Amber",
+        "node": "LOD1_MOTION_LATCH_SHUTTER_Beacon_Amber",
+        "parentId": "sf.render.latch-nine.node.motion-latch-shutter",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod1-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Warning",
+        "node": "LOD1_Warning",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod2-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Armor",
+        "node": "LOD2_Armor",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod2-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Beacon_Amber",
+        "node": "LOD2_Beacon_Amber",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod2-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_BrushedMetal",
+        "node": "LOD2_BrushedMetal",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod2-hook-latch-thruster-main-port-glow-drive",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_LATCH_THRUSTER_MAIN_PORT_glow_drive",
+        "node": "LOD2_HOOK_LATCH_THRUSTER_MAIN_PORT_glow_drive",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod2-hook-latch-thruster-main-stbd-glow-drive",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_LATCH_THRUSTER_MAIN_STBD_glow_drive",
+        "node": "LOD2_HOOK_LATCH_THRUSTER_MAIN_STBD_glow_drive",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod2-hook-latch-thruster-port-aft-glow-drive",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_LATCH_THRUSTER_PORT_AFT_glow_drive",
+        "node": "LOD2_HOOK_LATCH_THRUSTER_PORT_AFT_glow_drive",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod2-hook-latch-thruster-port-fore-glow-drive",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_LATCH_THRUSTER_PORT_FORE_glow_drive",
+        "node": "LOD2_HOOK_LATCH_THRUSTER_PORT_FORE_glow_drive",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod2-hook-latch-thruster-reverse-port-glow-drive",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_LATCH_THRUSTER_REVERSE_PORT_glow_drive",
+        "node": "LOD2_HOOK_LATCH_THRUSTER_REVERSE_PORT_glow_drive",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod2-hook-latch-thruster-reverse-stbd-glow-drive",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_LATCH_THRUSTER_REVERSE_STBD_glow_drive",
+        "node": "LOD2_HOOK_LATCH_THRUSTER_REVERSE_STBD_glow_drive",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod2-hook-latch-thruster-stbd-aft-glow-drive",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_LATCH_THRUSTER_STBD_AFT_glow_drive",
+        "node": "LOD2_HOOK_LATCH_THRUSTER_STBD_AFT_glow_drive",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod2-hook-latch-thruster-stbd-fore-glow-drive",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_LATCH_THRUSTER_STBD_FORE_glow_drive",
+        "node": "LOD2_HOOK_LATCH_THRUSTER_STBD_FORE_glow_drive",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod2-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_NAV_PORT",
+        "node": "LOD2_HOOK_NAV_PORT",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod2-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_NAV_STARBOARD",
+        "node": "LOD2_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod2-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Hull",
+        "node": "LOD2_Hull",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod2-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Mechanical",
+        "node": "LOD2_Mechanical",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod2-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MechanicalDark",
+        "node": "LOD2_MechanicalDark",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod2-motion-latch-paddle-a-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_LATCH_PADDLE_A_BrushedMetal",
+        "node": "LOD2_MOTION_LATCH_PADDLE_A_BrushedMetal",
+        "parentId": "sf.render.latch-nine.node.motion-latch-paddle-a",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod2-motion-latch-paddle-a-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_LATCH_PADDLE_A_Lights_Warm",
+        "node": "LOD2_MOTION_LATCH_PADDLE_A_Lights_Warm",
+        "parentId": "sf.render.latch-nine.node.motion-latch-paddle-a",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod2-motion-latch-paddle-a-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_LATCH_PADDLE_A_Mechanical",
+        "node": "LOD2_MOTION_LATCH_PADDLE_A_Mechanical",
+        "parentId": "sf.render.latch-nine.node.motion-latch-paddle-a",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod2-motion-latch-paddle-a-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_LATCH_PADDLE_A_Warning",
+        "node": "LOD2_MOTION_LATCH_PADDLE_A_Warning",
+        "parentId": "sf.render.latch-nine.node.motion-latch-paddle-a",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod2-motion-latch-paddle-b-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_LATCH_PADDLE_B_BrushedMetal",
+        "node": "LOD2_MOTION_LATCH_PADDLE_B_BrushedMetal",
+        "parentId": "sf.render.latch-nine.node.motion-latch-paddle-b",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod2-motion-latch-paddle-b-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_LATCH_PADDLE_B_Lights_Warm",
+        "node": "LOD2_MOTION_LATCH_PADDLE_B_Lights_Warm",
+        "parentId": "sf.render.latch-nine.node.motion-latch-paddle-b",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod2-motion-latch-paddle-b-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_LATCH_PADDLE_B_Mechanical",
+        "node": "LOD2_MOTION_LATCH_PADDLE_B_Mechanical",
+        "parentId": "sf.render.latch-nine.node.motion-latch-paddle-b",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod2-motion-latch-paddle-b-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_LATCH_PADDLE_B_Warning",
+        "node": "LOD2_MOTION_LATCH_PADDLE_B_Warning",
+        "parentId": "sf.render.latch-nine.node.motion-latch-paddle-b",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod2-motion-latch-paddle-c-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_LATCH_PADDLE_C_BrushedMetal",
+        "node": "LOD2_MOTION_LATCH_PADDLE_C_BrushedMetal",
+        "parentId": "sf.render.latch-nine.node.motion-latch-paddle-c",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod2-motion-latch-paddle-c-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_LATCH_PADDLE_C_Lights_Warm",
+        "node": "LOD2_MOTION_LATCH_PADDLE_C_Lights_Warm",
+        "parentId": "sf.render.latch-nine.node.motion-latch-paddle-c",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod2-motion-latch-paddle-c-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_LATCH_PADDLE_C_Mechanical",
+        "node": "LOD2_MOTION_LATCH_PADDLE_C_Mechanical",
+        "parentId": "sf.render.latch-nine.node.motion-latch-paddle-c",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod2-motion-latch-paddle-c-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_LATCH_PADDLE_C_Warning",
+        "node": "LOD2_MOTION_LATCH_PADDLE_C_Warning",
+        "parentId": "sf.render.latch-nine.node.motion-latch-paddle-c",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod2-motion-latch-shutter-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_LATCH_SHUTTER_Armor",
+        "node": "LOD2_MOTION_LATCH_SHUTTER_Armor",
+        "parentId": "sf.render.latch-nine.node.motion-latch-shutter",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod2-motion-latch-shutter-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_LATCH_SHUTTER_Beacon_Amber",
+        "node": "LOD2_MOTION_LATCH_SHUTTER_Beacon_Amber",
+        "parentId": "sf.render.latch-nine.node.motion-latch-shutter",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.lod2-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Warning",
+        "node": "LOD2_Warning",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.motion-latch-paddle-a",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_LATCH_PADDLE_A",
+        "node": "MOTION_LATCH_PADDLE_A",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.motion-latch-paddle-b",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_LATCH_PADDLE_B",
+        "node": "MOTION_LATCH_PADDLE_B",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.motion-latch-paddle-c",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_LATCH_PADDLE_C",
+        "node": "MOTION_LATCH_PADDLE_C",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.motion-latch-shutter",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_LATCH_SHUTTER",
+        "node": "MOTION_LATCH_SHUTTER",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "independentlyCulled": false,
+        "mergeBoundary": "SF_PLACE_LATCH_NINE_ROOT",
+        "node": "SF_PLACE_LATCH_NINE_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.socket-latch-main-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_LATCH_MAIN_PORT",
+        "node": "SOCKET_LATCH_MAIN_PORT",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.socket-latch-main-stbd",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_LATCH_MAIN_STBD",
+        "node": "SOCKET_LATCH_MAIN_STBD",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.socket-latch-port-aft",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_LATCH_PORT_AFT",
+        "node": "SOCKET_LATCH_PORT_AFT",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.socket-latch-port-fore",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_LATCH_PORT_FORE",
+        "node": "SOCKET_LATCH_PORT_FORE",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.socket-latch-reverse-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_LATCH_REVERSE_PORT",
+        "node": "SOCKET_LATCH_REVERSE_PORT",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.socket-latch-reverse-stbd",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_LATCH_REVERSE_STBD",
+        "node": "SOCKET_LATCH_REVERSE_STBD",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.socket-latch-stbd-aft",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_LATCH_STBD_AFT",
+        "node": "SOCKET_LATCH_STBD_AFT",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.latch-nine.node.socket-latch-stbd-fore",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_LATCH_STBD_FORE",
+        "node": "SOCKET_LATCH_STBD_FORE",
+        "parentId": "sf.render.latch-nine.node.sf-place-latch-nine-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.latch-nine.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 870884,
+    "sha256": "99fd0a80c9955201ce7ee679b07befd2102af2b2a79e244691c4f69e3e8211a6",
+    "uri": "assets/ships/release/parts/places/place_latch_nine.glb"
+  }
+}

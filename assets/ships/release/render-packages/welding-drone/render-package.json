@@ -53,24 +53,24 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "94f072d7b7e70d30381f3f461d4d63f4b8b1fc6fb86a509956a40ab9b235cf5c",
+  "contentHash": "1d8a06a51b680b19fdd4a3ec7da1f4d651a874044a19ad496f0c9dd3e00add55",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
-          1.3148893451699406,
-          0.4300240718898554,
-          0.5411417342279705
+          1.3148882919938671,
+          0.4299559902656605,
+          0.54108623141852
         ],
         "min": [
-          -0.07996159176199702,
-          -0.044269287968575405,
-          -0.5411417938326153
+          -0.07995367113473661,
+          -0.04422377848074376,
+          -0.5410862910231647
         ]
       },
       "drawMode": 4,
-      "geometryHash": "950785f65bb42592d1b53b48e9111513472291a5db10be10e045bcb23266fc53",
+      "geometryHash": "8ae4ccf467b04501c741f6bd4ddfb6bef46862fb7213f614dc9f149ba1afcae1",
       "id": "sf.render.welding-drone.mesh.arm0-a.primitive.0",
       "indexCount": 276,
       "indexed": true,
@@ -84,43 +84,43 @@
     {
       "bounds": {
         "max": [
-          0.5000308918693546,
-          0.30003931610720397,
-          0.3499710273327206
+          0.4999966989355331,
+          0.3000952875726583,
+          0.34996515375947107
         ],
         "min": [
-          -0.5000526926142544,
-          -0.2999919597394306,
-          -0.3499710869373654
+          -0.4999620791200744,
+          -0.3000870035693473,
+          -0.34996521336411585
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5c635a74ce314c51f73b173761f852a11794b3a5245a38bd6bad24e1cafe0783",
+      "geometryHash": "81259941365752b84c033b8227c3618f94c52f33f2f7c0c8b5d529dc717a9a12",
       "id": "sf.render.welding-drone.mesh.arm0-a.primitive.1",
-      "indexCount": 36,
+      "indexCount": 132,
       "indexed": true,
       "materialHash": "0f2a4bccfb7d30f14843399fc6e960347d1986099d1f66c0facb80f4b6d6090a",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.welding-drone.static-opaque-lane.1",
       "nodeId": "sf.render.welding-drone.mesh.arm0-a",
       "primitiveIndex": 1,
-      "vertexCount": 24
+      "vertexCount": 96
     },
     {
       "bounds": {
         "max": [
-          0.5900009793665432,
-          0.19003043639473247,
-          0.14999206012306052
+          0.5899581712359028,
+          0.19002736347851712,
+          0.1499357573649603
         ],
         "min": [
-          0.4699569745101545,
-          0.009964429110149463,
-          -0.1499921197277053
+          0.47000954150207663,
+          0.009978949599813658,
+          -0.14993581696960506
         ]
       },
       "drawMode": 4,
-      "geometryHash": "098064016d7bc5e0754b954c1f6902bc13e14a64fa0bedcb1c6ec604209cb39b",
+      "geometryHash": "b563947c9ff7bbfd70814cab02fb5b985a58f432b87d0a56b9470a242368aff1",
       "id": "sf.render.welding-drone.mesh.arm0-a.primitive.2",
       "indexCount": 36,
       "indexed": true,
@@ -134,68 +134,68 @@
     {
       "bounds": {
         "max": [
-          1.4300258907083008,
-          0.08999376568107524,
-          0.40005227883465216
+          1.4299436198870874,
+          0.22001452091197365,
+          0.40002739566720813
         ],
         "min": [
-          1.2899745517091805,
-          0.009964429110149463,
-          0.28000827397826344
+          0.46800203305464855,
+          -0.020008207833642884,
+          -0.19999805887734212
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6ea89b1a6390980a820d8750747edcd07f2238f6cb013bfb2e569a283d7eb422",
+      "geometryHash": "3f63e73c062dc68129e066ac4b6316b050c481d407dc5836350128d3065f98c5",
       "id": "sf.render.welding-drone.mesh.arm0-a.primitive.3",
-      "indexCount": 36,
+      "indexCount": 72,
       "indexed": true,
       "materialHash": "9af1e470482fe208dbc88f022051098d6f1891d1847a0b3f66130820eb58cdef",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.welding-drone.static-opaque-lane.1",
       "nodeId": "sf.render.welding-drone.mesh.arm0-a",
       "primitiveIndex": 3,
-      "vertexCount": 24
+      "vertexCount": 48
     },
     {
       "bounds": {
         "max": [
-          -0.48344283030708124,
-          0.17002310225200104,
-          0.06996272355213475
+          -0.48942265977107724,
+          0.1699522790042366,
+          0.07001182730173096
         ],
         "min": [
-          -0.6165733933448792,
-          0.02997176325288091,
-          -0.06996278315677952
+          -0.6106259822845459,
+          0.030054034074094182,
+          -0.07001188690637573
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e2dd4d5432ca997525198d0a8afe68d1575557a1673ec07188b44b84540129f6",
+      "geometryHash": "6b269ca41217fa0496572989ad08ceaab0569e3b135d66d3f9eb47d509148559",
       "id": "sf.render.welding-drone.mesh.arm0-a.primitive.4",
-      "indexCount": 300,
+      "indexCount": 108,
       "indexed": true,
       "materialHash": "34f564162e21bc0296927f4f484f55f128310b56bf176f29079c2ac33b4a2504",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.welding-drone.static-opaque-lane.1",
       "nodeId": "sf.render.welding-drone.mesh.arm0-a",
       "primitiveIndex": 4,
-      "vertexCount": 220
+      "vertexCount": 84
     },
     {
       "bounds": {
         "max": [
-          0.410060804372166,
-          -0.23993849923868482,
-          0.5100297004745722
+          0.41003522663516356,
+          -0.23995585210497888,
+          0.509938483163894
         ],
         "min": [
-          -0.4699787752550545,
-          -0.40002863045308784,
-          -0.510029760079217
+          -0.4699749216866179,
+          -0.3999605488288929,
+          -0.5099385427685388
         ]
       },
       "drawMode": 4,
-      "geometryHash": "67a3a02338740088faa8aa999c3bdb90f3a05de2e139a4aa15902a07cfff7944",
+      "geometryHash": "69f62042ab56354345a6920f2b1e747fa74bb2ef91cdc502f12eefa637ca2157",
       "id": "sf.render.welding-drone.mesh.arm0-a.primitive.5",
       "indexCount": 336,
       "indexed": true,
@@ -210,17 +210,17 @@
       "bounds": {
         "max": [
           1.4449999332427979,
-          0.09502705728930957,
-          -0.2949823761174054
+          0.0950471200595774,
+          -0.2950096696157729
         ],
         "min": [
-          1.3150151774601464,
-          0.005056969792120995,
-          -0.3849524636145939
+          1.3150137612718313,
+          0.004960178481243527,
+          -0.38497114191614257
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7246f865a5fdc4898ade3d8cb58ed660d7a2d63cb815a79ab9f94470ed9ef353",
+      "geometryHash": "d08486b72f07edae5df153163423b77666c6b381f62997b0a2f61effdad81974",
       "id": "sf.render.welding-drone.mesh.arm0-a.primitive.6",
       "indexCount": 36,
       "indexed": true,
@@ -322,19 +322,19 @@
     {
       "id": "sf.render.welding-drone.mesh.arm0-a",
       "localTransform": [
-        1.0307866632938385,
+        1.0278129577636719,
         0,
         0,
         0,
         0,
-        1.0307866632938385,
+        1.0278129577636719,
         0,
         0,
         0,
         0,
-        1.0307866632938385,
+        1.0278129577636719,
         0,
-        0.41421326994895935,
+        0.417186975479126,
         0.014997720718383789,
         -2.9802322387695312e-8,
         1
@@ -350,19 +350,19 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.welding-drone.body",
       "worldTransform": [
-        1.0307866632938385,
+        1.0278129577636719,
         0,
         0,
         0,
         0,
-        1.0307866632938385,
+        1.0278129577636719,
         0,
         0,
         0,
         0,
-        1.0307866632938385,
+        1.0278129577636719,
         0,
-        0.41421326994895935,
+        0.417186975479126,
         0.014997720718383789,
         -2.9802322387695312e-8,
         1
@@ -712,6 +712,55 @@
       ]
     },
     {
+      "id": "sf.render.welding-drone.mesh.lens-guard",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "static:opaque",
+      "nodeName": "lens_guard",
+      "nodePath": [
+        0,
+        13
+      ],
+      "parentId": "sf.render.welding-drone.root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.welding-drone.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
       "id": "sf.render.welding-drone.mesh.tail",
       "localTransform": [
         1,
@@ -909,45 +958,59 @@
   ],
   "provenance": {
     "semantics": {
-      "sha256": "57f03a51c34f16e1b078ae94a7ed98e488b990c501cbdeaa0c77263a265d64e1"
+      "sha256": "5c9cbc87f6804e82de6339d1769eb081929c98c36ef1ab2a07cfa2cdd0c30f83"
     },
     "sourceGlb": {
-      "bytes": 411192,
-      "sha256": "c87929c23a07675e83c6fdaed38ae7f8a27e8cebc6fc2361b9944fc042ea23ee",
+      "bytes": 411440,
+      "sha256": "711dd0d861eb8ca72e66c62ea0272d658eefef68b53d8bd827d799ecc10e1108",
       "uri": "place_welding_drone.glb"
     },
     "sourceManifest": {
-      "bytes": 8611,
-      "sha256": "9eeefeb355ff3e2813eeab33acde5da6d3e3dd6fbda44e246ef3ab8e2b031878",
+      "bytes": 9417,
+      "sha256": "ccc77f5cde2b3ac88199d2dad9370b70873169d2362aad977a5160e2ccd45bbc",
       "uri": "assets/ships/render-packages/inputs/welding-drone.json"
     }
   },
   "render": {
-    "bytes": 241512,
-    "sha256": "ebf4cebfd5865f200bcecdd95ddfeb5f82d7120e65a955b617ca2664fa6c045a",
+    "bytes": 25776,
+    "resources": [
+      {
+        "bytes": 161643,
+        "mimeType": "image/ktx2",
+        "sha256": "4741fc6a1bd5da1857857646f06bf6ffa0f459ac2f137251a73de2880a115c0e",
+        "uri": "../_shared/images/4741fc6a1bd5da1857857646f06bf6ffa0f459ac2f137251a73de2880a115c0e.ktx2"
+      },
+      {
+        "bytes": 54142,
+        "mimeType": "image/ktx2",
+        "sha256": "e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce",
+        "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
+      }
+    ],
+    "sha256": "68a06ff6f4781970fa2828940acbf57b0da123b12fa5dc6ed6c77ea05458692f",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
-        0.41421326994895935,
+        0.417186975479126,
         0.014997720718383789,
         -2.9802322387695312e-8
       ],
       "max": [
         1.4449999332427979,
-        0.4300240718898554,
-        0.5411417342279705
+        0.4299559902656605,
+        0.54108623141852
       ],
       "min": [
-        -0.6165733933448792,
-        -0.40002863045308784,
-        -0.5411417938326153
+        -0.6106259822845459,
+        -0.3999605488288929,
+        -0.5410862910231647
       ],
       "size": [
-        2.061573326587677,
-        0.8300527023429433,
-        1.0822835280605858
+        2.0556259155273438,
+        0.8299165390945534,
+        1.0821725224416847
       ]
     },
     "hidden": [],
@@ -1035,24 +1098,24 @@
         "role": "signal"
       }
     ],
-    "nodeCount": 22,
+    "nodeCount": 23,
     "primitives": [
       {
         "canopy": false,
         "matrix": [
-          1.0307866632938385,
+          1.0278129577636719,
           0,
           0,
           0,
           0,
-          1.0307866632938385,
+          1.0278129577636719,
           0,
           0,
           0,
           0,
-          1.0307866632938385,
+          1.0278129577636719,
           0,
-          0.41421326994895935,
+          0.417186975479126,
           0.014997720718383789,
           -2.9802322387695312e-8,
           1
@@ -1067,19 +1130,19 @@
       {
         "canopy": false,
         "matrix": [
-          1.0307866632938385,
+          1.0278129577636719,
           0,
           0,
           0,
           0,
-          1.0307866632938385,
+          1.0278129577636719,
           0,
           0,
           0,
           0,
-          1.0307866632938385,
+          1.0278129577636719,
           0,
-          0.41421326994895935,
+          0.417186975479126,
           0.014997720718383789,
           -2.9802322387695312e-8,
           1
@@ -1094,19 +1157,19 @@
       {
         "canopy": false,
         "matrix": [
-          1.0307866632938385,
+          1.0278129577636719,
           0,
           0,
           0,
           0,
-          1.0307866632938385,
+          1.0278129577636719,
           0,
           0,
           0,
           0,
-          1.0307866632938385,
+          1.0278129577636719,
           0,
-          0.41421326994895935,
+          0.417186975479126,
           0.014997720718383789,
           -2.9802322387695312e-8,
           1
@@ -1121,19 +1184,19 @@
       {
         "canopy": false,
         "matrix": [
-          1.0307866632938385,
+          1.0278129577636719,
           0,
           0,
           0,
           0,
-          1.0307866632938385,
+          1.0278129577636719,
           0,
           0,
           0,
           0,
-          1.0307866632938385,
+          1.0278129577636719,
           0,
-          0.41421326994895935,
+          0.417186975479126,
           0.014997720718383789,
           -2.9802322387695312e-8,
           1
@@ -1148,19 +1211,19 @@
       {
         "canopy": false,
         "matrix": [
-          1.0307866632938385,
+          1.0278129577636719,
           0,
           0,
           0,
           0,
-          1.0307866632938385,
+          1.0278129577636719,
           0,
           0,
           0,
           0,
-          1.0307866632938385,
+          1.0278129577636719,
           0,
-          0.41421326994895935,
+          0.417186975479126,
           0.014997720718383789,
           -2.9802322387695312e-8,
           1
@@ -1175,19 +1238,19 @@
       {
         "canopy": false,
         "matrix": [
-          1.0307866632938385,
+          1.0278129577636719,
           0,
           0,
           0,
           0,
-          1.0307866632938385,
+          1.0278129577636719,
           0,
           0,
           0,
           0,
-          1.0307866632938385,
+          1.0278129577636719,
           0,
-          0.41421326994895935,
+          0.417186975479126,
           0.014997720718383789,
           -2.9802322387695312e-8,
           1
@@ -1202,19 +1265,19 @@
       {
         "canopy": false,
         "matrix": [
-          1.0307866632938385,
+          1.0278129577636719,
           0,
           0,
           0,
           0,
-          1.0307866632938385,
+          1.0278129577636719,
           0,
           0,
           0,
           0,
-          1.0307866632938385,
+          1.0278129577636719,
           0,
-          0.41421326994895935,
+          0.417186975479126,
           0.014997720718383789,
           -2.9802322387695312e-8,
           1
@@ -1231,20 +1294,20 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_welding_drone.glb"
   },
-  "runtimeHash": "5d20a26dc79fd5bb1cb3a04f2b516ff3660540bf8b7a28381777e2bae782f418",
+  "runtimeHash": "50c4139f62c2f98d83ba097ccaa19d63bba73ee5b60c7e45b455903768cc5d3d",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           1.4449999332427979,
-          0.4300240718898554,
-          0.5411417342279705
+          0.4299559902656605,
+          0.54108623141852
         ],
         "min": [
-          -0.6165733933448792,
-          -0.40002863045308784,
-          -0.5411417938326153
+          -0.6106259822845459,
+          -0.3999605488288929,
+          -0.5410862910231647
         ]
       },
       "id": "sf.render.welding-drone.body",
@@ -1257,6 +1320,7 @@
         "sf.render.welding-drone.mesh.eye",
         "sf.render.welding-drone.mesh.gripper",
         "sf.render.welding-drone.mesh.hook",
+        "sf.render.welding-drone.mesh.lens-guard",
         "sf.render.welding-drone.mesh.tail",
         "sf.render.welding-drone.mesh.thrusters",
         "sf.render.welding-drone.mesh.torch",

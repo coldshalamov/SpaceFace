@@ -1,12 +1,24 @@
 {
   "packageKey": "ashline-dart-lod1",
-  "packageSha256": "66db7fe8d577c11faf8fc55d2dc0500bf3fed562d37bbca7f2d6bd200f58673f",
+  "packageSha256": "df32a197212c678faf967885a9d1643725b39a2a4aa0de95ea8ad63c83a98d4f",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged LOD1 inspect view: Pointed hull and orange illuminated lines remain recognizable. Packaged geometry has 9826 vertex references and 10031 indexed triangles; preview observed 15 draws.",
   "changes": "None.",
   "evidence": [
-    ".devshots/lod-material-review-a/ashline_dart_lod1_inspect.png"
+    ".devshots/lod-material-review-a/ashline_dart_lod1_inspect.png",
+    ".devshots/graphics-review-dec02/assets/ashline_dart_lod1_chase.png",
+    ".devshots/graphics-review-dec02/assets/ashline_dart_lod1_close.png"
   ],
   "remaining": "Inspect real distance transitions and ordinary player-route appearance; assess texture and rendering cost at actual screen size.",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 8 draws, close 8 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "Orange wing bars define the point and split wing at chase size.",
+  "previousVerifiedSha256": "66db7fe8d577c11faf8fc55d2dc0500bf3fed562d37bbca7f2d6bd200f58673f",
+  "textureDelivery": {
+    "previousPackageSha256": "4a5eb99ba8e05d7ea573f96ee738f188409b2349f4649463e072a0b7591da9be",
+    "renderBytesBefore": 465560,
+    "renderBytesAfter": 172412,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

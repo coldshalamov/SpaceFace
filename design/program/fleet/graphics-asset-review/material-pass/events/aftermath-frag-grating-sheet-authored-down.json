@@ -1,6 +1,6 @@
 {
   "packageKey": "aftermath-frag-grating-sheet-authored-down",
-  "packageSha256": "908da6ad124c371d6368862d015696642164f136a2acd3a236817ea2771315bc",
+  "packageSha256": "e81c37ab12b24f101d8faec473c11448654e62036077b65ea4f63f6d0449ef3a",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Open grate is thin and dark; inspect face-on at gameplay scale.",
   "changes": "None.",
@@ -9,5 +9,22 @@
     ".devshots/aftermath-material-review-c/_sheet_inspect.png"
   ],
   "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "908da6ad124c371d6368862d015696642164f136a2acd3a236817ea2771315bc",
+    "renderBytesBefore": 682660,
+    "renderBytesAfter": 374184,
+    "sharedImageCountAdded": 1,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "wreckSurfaceTextureDelivery": {
+    "previousPackageSha256": "ab875cd2cb9d775e123fef0fc3f6b399afc97311570a97d7ee147598eb43c28a",
+    "currentPackageSha256": "e81c37ab12b24f101d8faec473c11448654e62036077b65ea4f63f6d0449ef3a",
+    "renderBytesBefore": 374184,
+    "renderBytesAfter": 127764,
+    "renderGlbBytesSaved": 246420,
+    "sharedImageCountAdded": 3,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+  }
 }

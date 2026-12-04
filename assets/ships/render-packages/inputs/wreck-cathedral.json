@@ -1,0 +1,399 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_landmark_wreck_cathedral",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.wreck-cathedral",
+    "dynamicNameIncludes": [],
+    "key": "wreck-cathedral",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/wreck-cathedral/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/wreck-cathedral",
+    "releaseAssetId": "place_landmark_wreck_cathedral",
+    "releaseBytes": 5352488,
+    "releaseSha256": "163ae51227a49827511a157ef8b1bffc1867a6f3c6c17da4fba4cbfff9af2f93",
+    "rootNode": "SF_PLACE_LANDMARK_WRECK_CATHEDRAL_ROOT",
+    "runtimeAssetId": "SF_LANDMARK_PLACE_LANDMARK_WRECK_CATHEDRAL",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_landmark_wreck_cathedral.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 30,
+    "id": "place_landmark_wreck_cathedral",
+    "kind": "part:places",
+    "ktx2Textures": 26,
+    "meshoptBufferViews": 97,
+    "release": "assets/ships/release/parts/places/place_landmark_wreck_cathedral.glb",
+    "releaseBytes": 5352488,
+    "releaseSha256": "163ae51227a49827511a157ef8b1bffc1867a6f3c6c17da4fba4cbfff9af2f93",
+    "source": "assets/ships/parts/places/place_landmark_wreck_cathedral.glb",
+    "sourceBytes": 19616480,
+    "sourceSha256": "18192b2dbf9e44de519b93560b74d4f0901fd21b6266847c075066ae21349897",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 26
+  },
+  "runtime": {
+    "assetId": "SF_LANDMARK_PLACE_LANDMARK_WRECK_CATHEDRAL",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_landmark_wreck_cathedral.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.wreck-cathedral.anchor.socket-flythrough-entry",
+        "kind": "socket",
+        "node": "SOCKET_Flythrough_Entry",
+        "parentNodeId": "sf.render.wreck-cathedral.root"
+      },
+      {
+        "id": "sf.render.wreck-cathedral.anchor.socket-flythrough-exit",
+        "kind": "socket",
+        "node": "SOCKET_Flythrough_Exit",
+        "parentNodeId": "sf.render.wreck-cathedral.root"
+      },
+      {
+        "id": "sf.render.wreck-cathedral.anchor.socket-themarker",
+        "kind": "socket",
+        "node": "SOCKET_TheMarker",
+        "parentNodeId": "sf.render.wreck-cathedral.root"
+      }
+    ],
+    "assetId": "sf.render.wreck-cathedral",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wreck-cathedral.mesh.lod0-accentconcordblueburned",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_AccentConcordBlueBurned",
+        "node": "LOD0_AccentConcordBlueBurned",
+        "parentId": "sf.render.wreck-cathedral.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wreck-cathedral.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wreck-cathedral.mesh.lod0-armorscorched",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_ArmorScorched",
+        "node": "LOD0_ArmorScorched",
+        "parentId": "sf.render.wreck-cathedral.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wreck-cathedral.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wreck-cathedral.mesh.lod0-conduitcopper",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_ConduitCopper",
+        "node": "LOD0_ConduitCopper",
+        "parentId": "sf.render.wreck-cathedral.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wreck-cathedral.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wreck-cathedral.mesh.lod0-emissivecoldemergency",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_EmissiveColdEmergency",
+        "node": "LOD0_EmissiveColdEmergency",
+        "parentId": "sf.render.wreck-cathedral.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wreck-cathedral.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wreck-cathedral.mesh.lod0-emissivemarkeramber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_EmissiveMarkerAmber",
+        "node": "LOD0_EmissiveMarkerAmber",
+        "parentId": "sf.render.wreck-cathedral.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wreck-cathedral.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wreck-cathedral.mesh.lod0-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Hull",
+        "node": "LOD0_Hull",
+        "parentId": "sf.render.wreck-cathedral.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wreck-cathedral.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wreck-cathedral.mesh.lod0-interiorexposedalloy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_InteriorExposedAlloy",
+        "node": "LOD0_InteriorExposedAlloy",
+        "parentId": "sf.render.wreck-cathedral.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wreck-cathedral.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wreck-cathedral.mesh.lod0-mechanicalexposed",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MechanicalExposed",
+        "node": "LOD0_MechanicalExposed",
+        "parentId": "sf.render.wreck-cathedral.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wreck-cathedral.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wreck-cathedral.mesh.lod1-accentconcordblueburned",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_AccentConcordBlueBurned",
+        "node": "LOD1_AccentConcordBlueBurned",
+        "parentId": "sf.render.wreck-cathedral.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wreck-cathedral.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wreck-cathedral.mesh.lod1-armorscorched",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_ArmorScorched",
+        "node": "LOD1_ArmorScorched",
+        "parentId": "sf.render.wreck-cathedral.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wreck-cathedral.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wreck-cathedral.mesh.lod1-conduitcopper",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_ConduitCopper",
+        "node": "LOD1_ConduitCopper",
+        "parentId": "sf.render.wreck-cathedral.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wreck-cathedral.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wreck-cathedral.mesh.lod1-emissivecoldemergency",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_EmissiveColdEmergency",
+        "node": "LOD1_EmissiveColdEmergency",
+        "parentId": "sf.render.wreck-cathedral.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wreck-cathedral.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wreck-cathedral.mesh.lod1-emissivemarkeramber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_EmissiveMarkerAmber",
+        "node": "LOD1_EmissiveMarkerAmber",
+        "parentId": "sf.render.wreck-cathedral.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wreck-cathedral.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wreck-cathedral.mesh.lod1-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Hull",
+        "node": "LOD1_Hull",
+        "parentId": "sf.render.wreck-cathedral.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wreck-cathedral.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wreck-cathedral.mesh.lod1-interiorexposedalloy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_InteriorExposedAlloy",
+        "node": "LOD1_InteriorExposedAlloy",
+        "parentId": "sf.render.wreck-cathedral.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wreck-cathedral.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wreck-cathedral.mesh.lod1-mechanicalexposed",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MechanicalExposed",
+        "node": "LOD1_MechanicalExposed",
+        "parentId": "sf.render.wreck-cathedral.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wreck-cathedral.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wreck-cathedral.mesh.lod2-accentconcordblueburned",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_AccentConcordBlueBurned",
+        "node": "LOD2_AccentConcordBlueBurned",
+        "parentId": "sf.render.wreck-cathedral.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wreck-cathedral.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wreck-cathedral.mesh.lod2-armorscorched",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_ArmorScorched",
+        "node": "LOD2_ArmorScorched",
+        "parentId": "sf.render.wreck-cathedral.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wreck-cathedral.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wreck-cathedral.mesh.lod2-conduitcopper",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_ConduitCopper",
+        "node": "LOD2_ConduitCopper",
+        "parentId": "sf.render.wreck-cathedral.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wreck-cathedral.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wreck-cathedral.mesh.lod2-emissivecoldemergency",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_EmissiveColdEmergency",
+        "node": "LOD2_EmissiveColdEmergency",
+        "parentId": "sf.render.wreck-cathedral.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wreck-cathedral.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wreck-cathedral.mesh.lod2-emissivemarkeramber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_EmissiveMarkerAmber",
+        "node": "LOD2_EmissiveMarkerAmber",
+        "parentId": "sf.render.wreck-cathedral.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wreck-cathedral.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wreck-cathedral.mesh.lod2-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Hull",
+        "node": "LOD2_Hull",
+        "parentId": "sf.render.wreck-cathedral.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wreck-cathedral.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wreck-cathedral.mesh.lod2-interiorexposedalloy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_InteriorExposedAlloy",
+        "node": "LOD2_InteriorExposedAlloy",
+        "parentId": "sf.render.wreck-cathedral.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wreck-cathedral.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wreck-cathedral.mesh.lod2-mechanicalexposed",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MechanicalExposed",
+        "node": "LOD2_MechanicalExposed",
+        "parentId": "sf.render.wreck-cathedral.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wreck-cathedral.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wreck-cathedral.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "SF_PLACE_LANDMARK_WRECK_CATHEDRAL_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wreck-cathedral.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 5352488,
+    "sha256": "163ae51227a49827511a157ef8b1bffc1867a6f3c6c17da4fba4cbfff9af2f93",
+    "uri": "assets/ships/release/parts/places/place_landmark_wreck_cathedral.glb"
+  }
+}

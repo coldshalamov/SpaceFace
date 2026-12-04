@@ -3,7 +3,7 @@
 // 53 images were generated for this graphics pass; only 8 reached the repository. This script
 // copies the source images into assets/incubator/texture_library/source/ under descriptive names
 // derived from their recovered generation prompts, and writes a manifest that records the exact
-// prompt, hash, size and any live usage, so a future agent can reuse them instead of regenerating.
+// prompt, hash and size. Later additions to the library survive a recovery run.
 //
 //   node scripts/recover-texture-library.mjs --dry-run
 //   node scripts/recover-texture-library.mjs
@@ -102,15 +102,21 @@ for (const r of rows) {
 }
 
 if (!DRY) {
-  fs.writeFileSync(path.join(ROOT, LIB, 'manifest.json'), JSON.stringify({
+  const manifestPath = path.join(ROOT, LIB, 'manifest.json');
+  const existing = fs.existsSync(manifestPath) ? JSON.parse(fs.readFileSync(manifestPath, 'utf8')) : {};
+  const textures = new Map((existing.textures || []).map((entry) => [entry.name, entry]));
+  for (const entry of manifest) textures.set(entry.name, { ...textures.get(entry.name), ...entry });
+  const allTextures = [...textures.values()];
+  fs.writeFileSync(manifestPath, JSON.stringify({
+    ...existing,
     about: 'Recovered generated texture library. Source images are full resolution; derive sized/compressed '
       + 'release textures from these rather than loading them directly. Every entry records its exact '
       + 'generation prompt so the look can be reproduced or extended.',
     recoveredFrom: 'Codex thread 01a2160e-0da1-7d72-af92-f8c3fc102241, 2026-11-25/28',
     recoveredOn: '2026-11-28',
-    count: manifest.length,
-    families: [...new Set(manifest.map((m) => m.family))].sort(),
-    textures: manifest,
+    count: allTextures.length,
+    families: [...new Set(allTextures.map((m) => m.family))].sort(),
+    textures: allTextures,
   }, null, 2) + '\n');
 }
 

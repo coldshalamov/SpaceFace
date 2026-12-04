@@ -1,0 +1,787 @@
+{
+  "schema": "spaceface.operationsOreDeploymentReview.v1",
+  "key": "operations-ore-deployment",
+  "updated": "2026-12-03",
+  "category": "mechanisms",
+  "scope": "Forge Operations uses the category Mechanisms for the twelve moving machine and freight-handling components. Ore and bulk material handling is the deployment lens. The separate Power and Service categories and Cargo and Large model families sit outside the twelve-row review.",
+  "decision": "Keep this category in the authoring bank. Three components have exact offline recipe bindings. Production ore movement and industrial hazards already use their own packaged fixtures and procedural machinery. No live replacement was warranted.",
+  "evidence": {
+    "modelRegistry": "tools/blender/forge/asset_bank_operations.py",
+    "recipeRegistry": "design/asset-bank/assemblies.json",
+    "actualExports": "The reusable-asset validator checked all 36 GLB hashes, byte sizes, mesh occurrence costs, sockets and structural contracts. The linked CPU sheets cover all twelve identities. Near and top or far views are recorded only where present.",
+    "runtimeRoots": "The current release copy allowlist, 423 release source rows and 422 compiler and runtime pilot rows exclude the reviewed bank identities. The release GLB headers have no matching authored node or asset stamp. The closest production names were followed to their own builders.",
+    "scopeLimit": "The stamp check does not identify hypothetical historic geometry copied through a fully unmarked conversion. Existing production visuals are referenced for placement, and this slice collected no new gameplay images or timings.",
+    "assetCount": 12,
+    "glbCount": 36,
+    "filesBytes": 12955504,
+    "checkedReleaseSourceRows": 423,
+    "checkedPilotRows": 422,
+    "checkedRuntimeRows": 422,
+    "releaseRowsWithOpsStamp": [],
+    "directRuntimeMatches": 0,
+    "copiedInExistingBuild": false
+  },
+  "offlineAssemblyUses": [
+    {
+      "recipe": "open_repair_quay",
+      "count": 1,
+      "status": "reusable template, no canonical location/gameplay spawning",
+      "assetId": "ops_gantry_swivel_pedestal",
+      "totalsByTier": [
+        {
+          "level": 0,
+          "triangles": 9192,
+          "draws": 7
+        },
+        {
+          "level": 1,
+          "triangles": 832,
+          "draws": 6
+        },
+        {
+          "level": 2,
+          "triangles": 374,
+          "draws": 6
+        }
+      ],
+      "proof": "Every dependency lock matches the current three LOD GLB hashes. Assembly and cost figures are offline authoring evidence."
+    },
+    {
+      "recipe": "salvage_custody_court",
+      "count": 1,
+      "status": "reusable template, no canonical location/gameplay spawning",
+      "assetId": "ops_paired_capture_jaws",
+      "totalsByTier": [
+        {
+          "level": 0,
+          "triangles": 9172,
+          "draws": 12
+        },
+        {
+          "level": 1,
+          "triangles": 2246,
+          "draws": 12
+        },
+        {
+          "level": 2,
+          "triangles": 644,
+          "draws": 11
+        }
+      ],
+      "proof": "Every dependency lock matches the current three LOD GLB hashes. Assembly and cost figures are offline authoring evidence."
+    },
+    {
+      "recipe": "freight_rail_transfer_yard",
+      "count": 1,
+      "status": "reusable template, no canonical location/gameplay spawning",
+      "assetId": "ops_rail_carriage",
+      "totalsByTier": [
+        {
+          "level": 0,
+          "triangles": 6456,
+          "draws": 4
+        },
+        {
+          "level": 1,
+          "triangles": 1160,
+          "draws": 4
+        },
+        {
+          "level": 2,
+          "triangles": 522,
+          "draws": 4
+        }
+      ],
+      "proof": "Every dependency lock matches the current three LOD GLB hashes. Assembly and cost figures are offline authoring evidence."
+    }
+  ],
+  "activeEquipment": [
+    {
+      "location": "Adventure / Counterweight Circuit apron, Pallas Drift",
+      "source": "src/features/counterweightCircuit/definition.js",
+      "producers": [
+        "tools/blender/forge/ships/place_ore_bulk_container.py",
+        "tools/blender/build_everyday_space_kit.py"
+      ],
+      "packages": [
+        {
+          "id": "place_ore_bulk_container",
+          "packageKey": "ore-bulk-container",
+          "release": "assets/ships/release/parts/places/place_ore_bulk_container.glb",
+          "sha256": "ca6632a0b96dc37a3e1c94708402c561285cc09744dda67dadb374252b7f7ace",
+          "meshes": 6,
+          "namedRoot": [
+            "SF_ORE_BULK_CONTAINER_ROOT"
+          ]
+        },
+        {
+          "id": "place_crusher_module",
+          "packageKey": "crusher-module",
+          "release": "assets/ships/release/parts/places/place_crusher_module.glb",
+          "sha256": "0e90c72d0eea413f4959875d950c4e5facc6ffac624102af0656bdb92fc501ee",
+          "meshes": 20,
+          "namedRoot": [
+            "crusher_module"
+          ]
+        },
+        {
+          "id": "place_ore_sorter",
+          "packageKey": "ore-sorter",
+          "release": "assets/ships/release/parts/places/place_ore_sorter.glb",
+          "sha256": "efcceb0bc7df59c7ca5397c22950ca55fa14d6fceb33446c52b07ec2374d58e4",
+          "meshes": 21,
+          "namedRoot": [
+            "ore_sorter"
+          ]
+        }
+      ],
+      "binding": "The practice ore load selects the open bulk container package. Its live demonstration fixtures select independent crusher, extractor and ore-sorter models. The ore load is a dynamic 18-ton body.",
+      "priorReviews": [
+        "design/program/fleet/graphics-asset-review/material-pass/events/ore-bulk-container.json",
+        "design/program/fleet/graphics-asset-review/material-pass/events/crusher-module.json",
+        "design/program/fleet/graphics-asset-review/material-pass/events/ore-sorter.json"
+      ]
+    },
+    {
+      "location": "Adventure / Helios Prime starter field and Vesta Forge southwest approach",
+      "source": "src/data/environmentalMachinery.js",
+      "producer": "tools/blender/build_everyday_space_kit.py",
+      "packages": [
+        {
+          "id": "place_crusher_module",
+          "packageKey": "crusher-module",
+          "release": "assets/ships/release/parts/places/place_crusher_module.glb",
+          "sha256": "0e90c72d0eea413f4959875d950c4e5facc6ffac624102af0656bdb92fc501ee",
+          "meshes": 20,
+          "namedRoot": [
+            "crusher_module"
+          ]
+        },
+        {
+          "id": "place_ore_sorter",
+          "packageKey": "ore-sorter",
+          "release": "assets/ships/release/parts/places/place_ore_sorter.glb",
+          "sha256": "efcceb0bc7df59c7ca5397c22950ca55fa14d6fceb33446c52b07ec2374d58e4",
+          "meshes": 21,
+          "namedRoot": [
+            "ore_sorter"
+          ]
+        }
+      ],
+      "binding": "The Claim Cracker uses the crusher module. The Vesta Foundry Shear uses the ore-sorter geometry in the live moving machinery owner. The Operations capture-jaw set and piston ram are separate GLBs."
+    },
+    {
+      "location": "Adventure / Hyperion Cut claim yard",
+      "source": "src/data/environmentalMachinery.js",
+      "producer": "tools/blender/forge/ships/place_maintenance_gantry.py",
+      "packages": [
+        {
+          "id": "place_maintenance_gantry",
+          "packageKey": "maintenance-gantry",
+          "release": "assets/ships/release/parts/places/place_maintenance_gantry.glb",
+          "sha256": "dd1aa25b94a4f62ccd7d16c282aa490f45ea7213b557c2f3ff4e97235b09d68e",
+          "meshes": 22,
+          "namedRoot": [
+            "SF_PLACE_MAINTENANCE_GANTRY_ROOT"
+          ]
+        }
+      ],
+      "binding": "The winch working the yard uses the registered maintenance gantry. The authoring swivel pedestal is a smaller standalone mounting component used by an offline repair-quay recipe."
+    },
+    {
+      "location": "Swarm / Asteroid Mill and Cinder Sluice",
+      "sources": [
+        "src/render/arenaSets/arenaStageSet.js",
+        "src/render/lawArenaDressing.js"
+      ],
+      "producers": [
+        "tools/blender/forge/ships/place_conveyor_truss.py",
+        "tools/blender/forge/ships/place_conveyor_barge.py"
+      ],
+      "packages": [
+        {
+          "id": "place_conveyor_truss",
+          "packageKey": "conveyor-truss",
+          "release": "assets/ships/release/parts/places/place_conveyor_truss.glb",
+          "sha256": "96bf86d98dc95c0effeb3f9b70d95f54647b0126b67b4b36abb4f9e7f7705a8c",
+          "meshes": 19,
+          "namedRoot": [
+            "SF_PLACE_CONVEYOR_TRUSS_ROOT"
+          ]
+        },
+        {
+          "id": "place_conveyor_barge",
+          "packageKey": "conveyor-barge",
+          "release": "assets/ships/release/parts/places/place_conveyor_barge.glb",
+          "sha256": "fb437cdd7ef30b80e23c4f317a7299a45ff1f25cb87ab84542778ac862a6a6c4",
+          "meshes": 33,
+          "namedRoot": [
+            "SF_PLACE_CONVEYOR_BARGE_ROOT"
+          ]
+        }
+      ],
+      "binding": "Mill and Cinder ore staging uses the registered conveyor truss. Mill adds two conveyor barges. The crusher mouths and room-law shutters use their own procedural meshes and simulation pose data. The Operations rail carriage, launch sled and sliding bulkhead stay outside these paths.",
+      "priorReviews": [
+        "design/program/fleet/graphics-asset-review/material-pass/systems/mill-crusher-rotors.json",
+        "design/program/fleet/graphics-asset-review/material-pass/systems/swarm-space-levels.json"
+      ]
+    }
+  ],
+  "performance": "The 36 reviewed Operations mechanisms total 12,955,504 bytes in the source checkout. Their absence from retail means zero current operation-kit file requests or gameplay draws. The offline capture jaws still have eleven material submissions at LOD2 even as triangle count falls from 9,172 to 644. That estimate applies only to authoring recipe instances.",
+  "assets": [
+    {
+      "assetId": "ops_bulkhead_guide_rail",
+      "sidecar": "assets/models/asset-bank/operations/ops_bulkhead_guide_rail.json",
+      "sidecarSha256": "838af46f0eb16b3e13b6b1d29a7de902b5dc2a121bb4e232e037689333765ff9",
+      "lods": [
+        {
+          "level": 0,
+          "file": "assets/models/asset-bank/operations/ops_bulkhead_guide_rail_lod0.glb",
+          "triangles": 4544,
+          "draws": 6,
+          "bytes": 465200,
+          "method": "source",
+          "sha256": "965ba934211abcde2f4bae22481ca802d61b631ed981c4e2ec97c0823fc5a464"
+        },
+        {
+          "level": 1,
+          "file": "assets/models/asset-bank/operations/ops_bulkhead_guide_rail_lod1.glb",
+          "triangles": 752,
+          "draws": 5,
+          "bytes": 278944,
+          "method": "Forge-decimation",
+          "sha256": "5a3e4097b68118bec4c4f1e8542432d5a57ab0fa03ab45a977e208f2059e3ac2"
+        },
+        {
+          "level": 2,
+          "file": "assets/models/asset-bank/operations/ops_bulkhead_guide_rail_lod2.glb",
+          "triangles": 338,
+          "draws": 5,
+          "bytes": 256184,
+          "method": "Forge-decimation",
+          "sha256": "b6255263fcb946840c1b6be75cbb58085e4540b78b1e4ff8710b7999e83d2c56"
+        }
+      ],
+      "recipeUses": [],
+      "runtimeDisposition": "standalone authoring bank component",
+      "visual": {
+        "evidence": "assets/models/asset-bank/operations/evidence/operations_mechanisms_inspection_1.png",
+        "views": [
+          "near",
+          "top",
+          "LOD2"
+        ],
+        "detail": "The long steel guide keeps its dark channel and three orange feet at LOD2."
+      }
+    },
+    {
+      "assetId": "ops_cargo_turntable",
+      "sidecar": "assets/models/asset-bank/operations/ops_cargo_turntable.json",
+      "sidecarSha256": "793711b732677894a630386f80e88e13a3831da254dc4e8856c2776974173b40",
+      "lods": [
+        {
+          "level": 0,
+          "file": "assets/models/asset-bank/operations/ops_cargo_turntable_lod0.glb",
+          "triangles": 2464,
+          "draws": 5,
+          "bytes": 352800,
+          "method": "source",
+          "sha256": "095e754bd68e06990e0633be563d2ab2f254298bc7e79657b3519b86b2b49d04"
+        },
+        {
+          "level": 1,
+          "file": "assets/models/asset-bank/operations/ops_cargo_turntable_lod1.glb",
+          "triangles": 984,
+          "draws": 5,
+          "bytes": 282508,
+          "method": "Forge-decimation",
+          "sha256": "747e4634748e50cb74b0c30f5734a1e2659d16d29748a37ac53ab7b1c6f68048"
+        },
+        {
+          "level": 2,
+          "file": "assets/models/asset-bank/operations/ops_cargo_turntable_lod2.glb",
+          "triangles": 440,
+          "draws": 5,
+          "bytes": 262708,
+          "method": "Forge-decimation",
+          "sha256": "17e46a4872dbf6c5b8dc9279a958f0d899578be5191db2d38e34f3ce11bd8726"
+        }
+      ],
+      "recipeUses": [],
+      "runtimeDisposition": "standalone authoring bank component",
+      "visual": {
+        "evidence": "assets/models/asset-bank/operations/evidence/operations_mechanisms_inspection_2.png",
+        "views": [
+          "near",
+          "top",
+          "LOD2"
+        ],
+        "detail": "The circular floor plate and two locking rails keep their outline. Brass clamp pads make the rail spacing readable."
+      }
+    },
+    {
+      "assetId": "ops_clamp_shoe",
+      "sidecar": "assets/models/asset-bank/operations/ops_clamp_shoe.json",
+      "sidecarSha256": "5e5cf5f4d31a2b20ef16d01d0a813374eb11e6c1e071cd25a43b7f495a1bb0ac",
+      "lods": [
+        {
+          "level": 0,
+          "file": "assets/models/asset-bank/operations/ops_clamp_shoe_lod0.glb",
+          "triangles": 3128,
+          "draws": 6,
+          "bytes": 389116,
+          "method": "source",
+          "sha256": "598b68786b2b66a81f9b32a37c50fa9634e7a02178e1f3c322fb9a44d4bd8adf"
+        },
+        {
+          "level": 1,
+          "file": "assets/models/asset-bank/operations/ops_clamp_shoe_lod1.glb",
+          "triangles": 1250,
+          "draws": 6,
+          "bytes": 298080,
+          "method": "Forge-decimation",
+          "sha256": "910c468e6819fee959c73f7cfb1b0b58bd204978afac2b51500f4a0fe4a39751"
+        },
+        {
+          "level": 2,
+          "file": "assets/models/asset-bank/operations/ops_clamp_shoe_lod2.glb",
+          "triangles": 562,
+          "draws": 6,
+          "bytes": 268032,
+          "method": "Forge-decimation",
+          "sha256": "be9ba96e80e1c3a591b9519223b9119b9870bd0923c9a7665bde40c4647c995e"
+        }
+      ],
+      "recipeUses": [],
+      "runtimeDisposition": "standalone authoring bank component",
+      "visual": {
+        "evidence": "assets/models/asset-bank/operations/evidence/operations_mechanisms_inspection_2.png",
+        "views": [
+          "near",
+          "top",
+          "LOD2"
+        ],
+        "detail": "An open handwheel and rust-colored pressure toe distinguish the clamp. The silhouette reads at the coarse tier."
+      }
+    },
+    {
+      "assetId": "ops_ejector_stop",
+      "sidecar": "assets/models/asset-bank/operations/ops_ejector_stop.json",
+      "sidecarSha256": "c949d4c5ced4c66287d4a8a2bc46fd3fab35744dec2f175791001aaeaafbe05d",
+      "lods": [
+        {
+          "level": 0,
+          "file": "assets/models/asset-bank/operations/ops_ejector_stop_lod0.glb",
+          "triangles": 7360,
+          "draws": 6,
+          "bytes": 599244,
+          "method": "source",
+          "sha256": "d55dc1da2391ec0043d133221019d33171be87904c9410d82515fdb9fba68910"
+        },
+        {
+          "level": 1,
+          "file": "assets/models/asset-bank/operations/ops_ejector_stop_lod1.glb",
+          "triangles": 1522,
+          "draws": 6,
+          "bytes": 314516,
+          "method": "Forge-decimation",
+          "sha256": "992717fb7312293e7d0c8ac4c4c8ceb7bf161b32d37c669e1a142c2f10cc1679"
+        },
+        {
+          "level": 2,
+          "file": "assets/models/asset-bank/operations/ops_ejector_stop_lod2.glb",
+          "triangles": 684,
+          "draws": 6,
+          "bytes": 279084,
+          "method": "Forge-decimation",
+          "sha256": "3311c2fa4c4b5049d7268b00957ba12089b0cedfe5ebc8c96d5f43d220d955da"
+        }
+      ],
+      "recipeUses": [],
+      "runtimeDisposition": "standalone authoring bank component",
+      "visual": {
+        "evidence": "assets/models/asset-bank/operations/evidence/operations_mechanisms_inspection_2.png",
+        "views": [
+          "near",
+          "top",
+          "LOD2"
+        ],
+        "detail": "Two recessed steel cylinders and opposing stop blocks keep the short, heavy outline."
+      }
+    },
+    {
+      "assetId": "ops_gantry_swivel_pedestal",
+      "sidecar": "assets/models/asset-bank/operations/ops_gantry_swivel_pedestal.json",
+      "sidecarSha256": "c9e9cd7ed1a83605ef0c8d05c4576b4789c539c6424cea879d4c89efc251ab16",
+      "lods": [
+        {
+          "level": 0,
+          "file": "assets/models/asset-bank/operations/ops_gantry_swivel_pedestal_lod0.glb",
+          "triangles": 9192,
+          "draws": 7,
+          "bytes": 703264,
+          "method": "source",
+          "sha256": "d5d9385219a353bcae12fe4d555c8fc155bd177e19dfb22572a9d9b367db2b87"
+        },
+        {
+          "level": 1,
+          "file": "assets/models/asset-bank/operations/ops_gantry_swivel_pedestal_lod1.glb",
+          "triangles": 832,
+          "draws": 6,
+          "bytes": 281192,
+          "method": "Forge-decimation",
+          "sha256": "ea957120dd9bb38b528b9039de3bf310b9ac866dd7477b9b56654b741afdc68b"
+        },
+        {
+          "level": 2,
+          "file": "assets/models/asset-bank/operations/ops_gantry_swivel_pedestal_lod2.glb",
+          "triangles": 374,
+          "draws": 6,
+          "bytes": 261776,
+          "method": "Forge-decimation",
+          "sha256": "1b1c935a0f9b4080f42861f046b733be328343dfe12cbf03882ccadca6803c8f"
+        }
+      ],
+      "recipeUses": [
+        {
+          "recipe": "open_repair_quay",
+          "count": 1,
+          "status": "reusable template, no canonical location/gameplay spawning"
+        }
+      ],
+      "runtimeDisposition": "offline authoring assembly component",
+      "visual": {
+        "evidence": "assets/models/asset-bank/operations/evidence/operations_mechanisms_inspection_2.png",
+        "views": [
+          "near",
+          "top",
+          "LOD2"
+        ],
+        "detail": "Orange mounting block on a dark tapered bearing distinguishes the small swivel from a full gantry."
+      }
+    },
+    {
+      "assetId": "ops_hinged_vent_vane",
+      "sidecar": "assets/models/asset-bank/operations/ops_hinged_vent_vane.json",
+      "sidecarSha256": "5286bdcb14fcfd698f1078fb17276f9d4debc40862893385cb8c6afae31a0564",
+      "lods": [
+        {
+          "level": 0,
+          "file": "assets/models/asset-bank/operations/ops_hinged_vent_vane_lod0.glb",
+          "triangles": 1572,
+          "draws": 5,
+          "bytes": 310492,
+          "method": "source",
+          "sha256": "932ff15a9c9cd0181b2895de9c9bb3b46b5a9c1375d9bb6ebf09743f736c3f0b"
+        },
+        {
+          "level": 1,
+          "file": "assets/models/asset-bank/operations/ops_hinged_vent_vane_lod1.glb",
+          "triangles": 628,
+          "draws": 5,
+          "bytes": 267472,
+          "method": "Forge-decimation",
+          "sha256": "dcb1981db3528a9c10a8b607135ad673d677bbf22f63c6f605fca6f7edd749c6"
+        },
+        {
+          "level": 2,
+          "file": "assets/models/asset-bank/operations/ops_hinged_vent_vane_lod2.glb",
+          "triangles": 280,
+          "draws": 5,
+          "bytes": 248780,
+          "method": "Forge-decimation",
+          "sha256": "5e80ce9bba6e4132ba78e9a18396038b4ed908d8ee3dcb20004d219d85c283ed"
+        }
+      ],
+      "recipeUses": [],
+      "runtimeDisposition": "standalone authoring bank component",
+      "visual": {
+        "evidence": "assets/models/asset-bank/operations/evidence/operations_mechanisms_inspection_1.png",
+        "views": [
+          "near",
+          "top",
+          "LOD2"
+        ],
+        "detail": "The yellow leading edge and silver hinge pin stay clear against the broad charcoal panel."
+      }
+    },
+    {
+      "assetId": "ops_launch_sled",
+      "sidecar": "assets/models/asset-bank/operations/ops_launch_sled.json",
+      "sidecarSha256": "b66abab7ff090b2b365a253639eeb01fd65eb743eb80d56a966ffb85485b98c5",
+      "lods": [
+        {
+          "level": 0,
+          "file": "assets/models/asset-bank/operations/ops_launch_sled_lod0.glb",
+          "triangles": 2068,
+          "draws": 5,
+          "bytes": 339812,
+          "method": "source",
+          "sha256": "9b2e73a07abff18fede21273e47baab2b3b33116563e67e835093b6598882002"
+        },
+        {
+          "level": 1,
+          "file": "assets/models/asset-bank/operations/ops_launch_sled_lod1.glb",
+          "triangles": 826,
+          "draws": 5,
+          "bytes": 284824,
+          "method": "Forge-decimation",
+          "sha256": "1047f7f9dedf735fed48fd67bc9e3311f91c4478eb677325760366bbab2e94f0"
+        },
+        {
+          "level": 2,
+          "file": "assets/models/asset-bank/operations/ops_launch_sled_lod2.glb",
+          "triangles": 372,
+          "draws": 5,
+          "bytes": 259296,
+          "method": "Forge-decimation",
+          "sha256": "32d5cb73bb52d8138b226d0476dee25db75d3aa82afe7709bfd42bcaeffca303"
+        }
+      ],
+      "recipeUses": [],
+      "runtimeDisposition": "standalone authoring bank component",
+      "visual": {
+        "evidence": "assets/models/asset-bank/operations/evidence/operations_mechanisms_inspection_1.png",
+        "views": [
+          "near",
+          "top",
+          "LOD2"
+        ],
+        "detail": "A high rust-colored stop and paired amber guide rails establish the direction of travel at both shown tiers."
+      }
+    },
+    {
+      "assetId": "ops_paired_capture_jaws",
+      "sidecar": "assets/models/asset-bank/operations/ops_paired_capture_jaws.json",
+      "sidecarSha256": "14ddf70c12ad4f572e477d2290a5d23c68712cd95c3fa35a4eed433a0bc8a023",
+      "lods": [
+        {
+          "level": 0,
+          "file": "assets/models/asset-bank/operations/ops_paired_capture_jaws_lod0.glb",
+          "triangles": 9172,
+          "draws": 12,
+          "bytes": 711180,
+          "method": "source",
+          "sha256": "fa2c29ab0b4f1b94e169c30579a7dece5b98ae5ee16382b869244fcf15160064"
+        },
+        {
+          "level": 1,
+          "file": "assets/models/asset-bank/operations/ops_paired_capture_jaws_lod1.glb",
+          "triangles": 2246,
+          "draws": 12,
+          "bytes": 362540,
+          "method": "Forge-decimation",
+          "sha256": "3cccb421f0e086aba74f2d435ad723ac3389faad8ac8adcb2feffea663b6b493"
+        },
+        {
+          "level": 2,
+          "file": "assets/models/asset-bank/operations/ops_paired_capture_jaws_lod2.glb",
+          "triangles": 644,
+          "draws": 11,
+          "bytes": 284364,
+          "method": "Forge-decimation",
+          "sha256": "4cc5b15756ed58bfbce0c3cdb41309cc5c31a53e99f53823735115120fff7750"
+        }
+      ],
+      "recipeUses": [
+        {
+          "recipe": "salvage_custody_court",
+          "count": 1,
+          "status": "reusable template, no canonical location/gameplay spawning"
+        }
+      ],
+      "runtimeDisposition": "offline authoring assembly component",
+      "visual": {
+        "evidence": "assets/models/asset-bank/operations/evidence/operations_quality_six.png",
+        "views": [
+          "near"
+        ],
+        "detail": "Protective steel beams and rust-colored inner jaws retain the open U-shaped handling gap in the near sheet."
+      }
+    },
+    {
+      "assetId": "ops_piston_ram",
+      "sidecar": "assets/models/asset-bank/operations/ops_piston_ram.json",
+      "sidecarSha256": "fdd33076762d8b00eb7723d2c581be35d86fae92f1465955837f15cb48c48391",
+      "lods": [
+        {
+          "level": 0,
+          "file": "assets/models/asset-bank/operations/ops_piston_ram_lod0.glb",
+          "triangles": 10408,
+          "draws": 7,
+          "bytes": 763492,
+          "method": "source",
+          "sha256": "fc15b7e16e6a593a18e5a499031761a3a197c163bd34f98b20498485d1c6bebc"
+        },
+        {
+          "level": 1,
+          "file": "assets/models/asset-bank/operations/ops_piston_ram_lod1.glb",
+          "triangles": 4162,
+          "draws": 7,
+          "bytes": 439504,
+          "method": "Forge-decimation",
+          "sha256": "8386043241996c3973215854450270bb6a4faa7f645e352cdf7ddd27c41ff07a"
+        },
+        {
+          "level": 2,
+          "file": "assets/models/asset-bank/operations/ops_piston_ram_lod2.glb",
+          "triangles": 672,
+          "draws": 6,
+          "bytes": 279416,
+          "method": "Forge-decimation",
+          "sha256": "f977c8520ffec241c836d9ab9b7802871441aec6941f60fd2621fb414f24e40b"
+        }
+      ],
+      "recipeUses": [],
+      "runtimeDisposition": "standalone authoring bank component",
+      "visual": {
+        "evidence": "assets/models/asset-bank/operations/evidence/operations_quality_six.png",
+        "views": [
+          "near"
+        ],
+        "detail": "A long silver shaft and loop eye distinguish the actuator from the stubby twin-cylinder ejector."
+      }
+    },
+    {
+      "assetId": "ops_rail_carriage",
+      "sidecar": "assets/models/asset-bank/operations/ops_rail_carriage.json",
+      "sidecarSha256": "a7830d928651e8841d76be37039337b3f4baeaa79b9260b868d49b8eca6f2d89",
+      "lods": [
+        {
+          "level": 0,
+          "file": "assets/models/asset-bank/operations/ops_rail_carriage_lod0.glb",
+          "triangles": 6456,
+          "draws": 4,
+          "bytes": 561828,
+          "method": "source",
+          "sha256": "8907b7a4ffa19fb221d59feb8a712c5fdbb7e72af571b1296097cf76f24f1b67"
+        },
+        {
+          "level": 1,
+          "file": "assets/models/asset-bank/operations/ops_rail_carriage_lod1.glb",
+          "triangles": 1160,
+          "draws": 4,
+          "bytes": 294756,
+          "method": "Forge-decimation",
+          "sha256": "2bc7a501d75a01b2d0fbc7803ab2668967dc4f39fd1813cf60afe577898955bf"
+        },
+        {
+          "level": 2,
+          "file": "assets/models/asset-bank/operations/ops_rail_carriage_lod2.glb",
+          "triangles": 522,
+          "draws": 4,
+          "bytes": 266716,
+          "method": "Forge-decimation",
+          "sha256": "f77b5cf0b266b71c264c607bbecc7cbb9320f3615ca3ce8b35454065032f16f1"
+        }
+      ],
+      "recipeUses": [
+        {
+          "recipe": "freight_rail_transfer_yard",
+          "count": 1,
+          "status": "reusable template, no canonical location/gameplay spawning"
+        }
+      ],
+      "runtimeDisposition": "offline authoring assembly component",
+      "visual": {
+        "evidence": "assets/models/asset-bank/operations/evidence/operations_mechanisms_inspection_1.png",
+        "views": [
+          "near",
+          "top",
+          "LOD2"
+        ],
+        "detail": "The rust platform and dark running wheels establish a compact lift deck. The coarse shot keeps the wheel mass and the panel outline."
+      }
+    },
+    {
+      "assetId": "ops_retractable_bollard",
+      "sidecar": "assets/models/asset-bank/operations/ops_retractable_bollard.json",
+      "sidecarSha256": "3b6ea9386f1e28f76ff8b0d3cb8ea9aac2edf973ca7ca463f89693fe1afb08af",
+      "lods": [
+        {
+          "level": 0,
+          "file": "assets/models/asset-bank/operations/ops_retractable_bollard_lod0.glb",
+          "triangles": 6416,
+          "draws": 5,
+          "bytes": 552644,
+          "method": "source",
+          "sha256": "6889b981766cb35bd0c5016419ab624449f1bbb87ef7b60690970e3848257532"
+        },
+        {
+          "level": 1,
+          "file": "assets/models/asset-bank/operations/ops_retractable_bollard_lod1.glb",
+          "triangles": 1144,
+          "draws": 4,
+          "bytes": 292444,
+          "method": "Forge-decimation",
+          "sha256": "294574a91b122eea46b0119ff17c10e57e98f43f4513bd8a2bbbce6b9f70a8dc"
+        },
+        {
+          "level": 2,
+          "file": "assets/models/asset-bank/operations/ops_retractable_bollard_lod2.glb",
+          "triangles": 514,
+          "draws": 4,
+          "bytes": 265356,
+          "method": "Forge-decimation",
+          "sha256": "deeaa05e8ab871f5e08146974500482b2ddfdc3507dfeea6809f8daf5ddbed6d"
+        }
+      ],
+      "recipeUses": [],
+      "runtimeDisposition": "standalone authoring bank component",
+      "visual": {
+        "evidence": "assets/models/asset-bank/operations/evidence/operations_mechanisms_inspection_2.png",
+        "views": [
+          "near",
+          "top",
+          "LOD2"
+        ],
+        "detail": "The broad yellow cap stays distinct from its rust sleeve and black base. The coarse cap has a rounder highlight."
+      }
+    },
+    {
+      "assetId": "ops_sliding_bulkhead_leaf",
+      "sidecar": "assets/models/asset-bank/operations/ops_sliding_bulkhead_leaf.json",
+      "sidecarSha256": "341846e10181da606d14b983940b010f63c4dfd7807a21d26efbaa686638ef64",
+      "lods": [
+        {
+          "level": 0,
+          "file": "assets/models/asset-bank/operations/ops_sliding_bulkhead_leaf_lod0.glb",
+          "triangles": 2068,
+          "draws": 6,
+          "bytes": 337012,
+          "method": "source",
+          "sha256": "6ac1a3366576461efaf0db575f7b7cddfb75b90e84f92d6e1f2e2f7dddb06857"
+        },
+        {
+          "level": 1,
+          "file": "assets/models/asset-bank/operations/ops_sliding_bulkhead_leaf_lod1.glb",
+          "triangles": 826,
+          "draws": 6,
+          "bytes": 280912,
+          "method": "Forge-decimation",
+          "sha256": "89750d2538148034099964ea5587edde2dc6c7a3c6a7bc7a0f85d2f183c94245"
+        },
+        {
+          "level": 2,
+          "file": "assets/models/asset-bank/operations/ops_sliding_bulkhead_leaf_lod2.glb",
+          "triangles": 372,
+          "draws": 6,
+          "bytes": 260016,
+          "method": "Forge-decimation",
+          "sha256": "17d48773cb61becd3f0da8ae8ff449a91725a568e4e4c41a0cc3d3bfc0ca6f85"
+        }
+      ],
+      "recipeUses": [],
+      "runtimeDisposition": "standalone authoring bank component",
+      "visual": {
+        "evidence": "assets/models/asset-bank/operations/evidence/operations_mechanisms_inspection_1.png",
+        "views": [
+          "near",
+          "top",
+          "LOD2"
+        ],
+        "detail": "Rust panels, dark frame and horizontal warning bar establish the vertical door face. The top view largely reduces it to an edge."
+      }
+    }
+  ]
+}

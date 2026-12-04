@@ -1,13 +1,26 @@
 {
   "packageKey": "aftermath-wreck-ore-freighter-hopper-authored-down",
-  "packageSha256": "a30d8b3ad347a5fbff316b2dce1a6c8a5e3698235b1a67a03d93ddf6c95fba2e",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Reduced hopper has colored fragments and dark panels; inspect in gameplay.",
-  "changes": "None.",
+  "packageSha256": "3b1f377d67dfb646ccf430cf6a7c503cdb2f8cf1844ea86b5e7b99ce3d722120",
+  "status": "passed",
+  "reviewed": "The isolated package shows the reduced hopper's dark panels and fractured ore. In Vesta flight, the brown fragments and exposed yellow rails read as a broken ore basket. Its outline is distinct from the named freighter's longer, rounded mass, with open flight space between them.",
+  "changes": "Seeded Adventure placement now gives occupied wreck approaches room. The released model, texture assignments and performance budget are unchanged.",
   "evidence": [
     ".devshots/aftermath-material-review-d-retry/place_aftermath_wreck_ore_freighter_hopper_authored_down_inspect.png",
-    ".devshots/aftermath-material-review-d-retry/_sheet_inspect.png"
+    ".devshots/aftermath-material-review-d-retry/_sheet_inspect.png",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-bank-deployment.json",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-field-approach-spacing.json",
+    ".devshots/graphics-review-dec04/vesta-wreck-approach/exterior-report.json",
+    ".devshots/graphics-review-dec04/vesta-wreck-approach/exterior-separated.png"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The native check covers the Vesta southeast flight approach from a prepared Continue save. Gameplay frame time remains unmeasured.",
+  "performance": "Placement uses the same packaged model and physical footprint. Vesta seed 101 has 25 WU of envelope clearance between the hopper and the named freighter.",
+  "wreckSurfaceTextureDelivery": {
+    "previousPackageSha256": "a30d8b3ad347a5fbff316b2dce1a6c8a5e3698235b1a67a03d93ddf6c95fba2e",
+    "currentPackageSha256": "3b1f377d67dfb646ccf430cf6a7c503cdb2f8cf1844ea86b5e7b99ce3d722120",
+    "renderBytesBefore": 482112,
+    "renderBytesAfter": 326132,
+    "renderGlbBytesSaved": 155980,
+    "sharedImageCountAdded": 2,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+  }
 }

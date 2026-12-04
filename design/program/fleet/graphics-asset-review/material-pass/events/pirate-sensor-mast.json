@@ -1,6 +1,6 @@
 {
   "packageKey": "pirate-sensor-mast",
-  "packageSha256": "c1210ea480677aeb217b132a55b852d390e49e89de5d5ff5d67b7071c165fb0e",
+  "packageSha256": "79b2acbd3fd3a05a58d58b0c972ff9f0c686bdff24a625a29fe3a2072711863a",
   "status": "needs follow-up",
   "reviewed": "Compared isolated packaged renders: the two previously smooth dishes now show radial metal detail, while the equipment box and ochre base use panel detail. Verified all baseline release node transforms, positions and normals are unchanged. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the everyday-kit relief-normal pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (20 draws) through the packaged-file look harness, package sha256 c1210ea48067.",
   "changes": "Mapped the existing communications atlas onto dishes and equipment surfaces, preserving signal lights and existing geometry.",
@@ -25,5 +25,22 @@
   ],
   "remaining": "The Kepler Scar fixture found the placed entity, but the captured frame did not show it clearly; inspect the loaded model on the ordinary Adventure route and measure gameplay cost.",
   "previousVerifiedSha256": "b792b8a7337f00d85f561f28957735841d47dc68f6731d2cb17f66007d0a5b7c",
-  "performance": "Isolated renders use 8 draw calls before and after. Reuses the 29,893-byte communications KTX2 atlas; release GLB grew from 31,988 to 75,704 bytes. GPU residency, sampling and gameplay frame-time impact are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Isolated renders use 8 draw calls before and after. Reuses the 29,893-byte communications KTX2 atlas; release GLB grew from 31,988 to 75,704 bytes. GPU residency, sampling and gameplay frame-time impact are unmeasured.",
+  "textureDelivery": {
+    "previousPackageSha256": "c1210ea480677aeb217b132a55b852d390e49e89de5d5ff5d67b7071c165fb0e",
+    "renderBytesBefore": 261564,
+    "renderBytesAfter": 207448,
+    "sharedImageCountAdded": 1,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "kitWearTextureDelivery": {
+    "previousPackageSha256": "b5f8d15bfb956afd26b5d987b988f5a53b672112b1618082aa2a21e4ff858d38",
+    "currentPackageSha256": "79b2acbd3fd3a05a58d58b0c972ff9f0c686bdff24a625a29fe3a2072711863a",
+    "renderBytesBefore": 207448,
+    "renderBytesAfter": 45788,
+    "renderGlbBytesSaved": 161660,
+    "sharedImageCountAdded": 1,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+  }
 }

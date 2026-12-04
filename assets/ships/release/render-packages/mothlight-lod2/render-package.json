@@ -427,7 +427,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "e9beb7d13abd12cbc2bd82a3f3c48df3704961d1968f608e48074c7587593182",
+  "contentHash": "e98a74f5e7488377a08c236ff215a5e2580fbf61d3bc3795349c63e5f8243224",
   "dynamicGroups": [
     {
       "id": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-hatch-1-hull.dynamic",
@@ -620,26 +620,26 @@
       "bounds": {
         "max": [
           12.496708095850433,
-          1.043391807381636,
+          2.0631747131960703,
           15.993523597717285
         ],
         "min": [
           -9.079198063196625,
-          -0.09290150404406194,
+          -0.09226826930216081,
           -15.993523597717285
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c4ba8421ff9cfaed1509b4c8c80b9da0086e89d064aa9459c3e34614b47c763b",
+      "geometryHash": "ff8425589f6a35a1a1d171baddda9357a97cc7429485a81f8696d404c492a85e",
       "id": "sf.render.mothlight-lod2.node.lod2-brushedmetal.primitive.0",
-      "indexCount": 189,
+      "indexCount": 3531,
       "indexed": true,
-      "materialHash": "83e0135888886764994c9bcdf30fcd958bf8c9bed38adb593475a0c323551edb",
+      "materialHash": "581f79b134bddcc4607712098cdedf12c473af4f4a9080bfaec4a0b90f661ac6",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_BrushedMetal",
       "nodeId": "sf.render.mothlight-lod2.node.lod2-brushedmetal",
       "primitiveIndex": 0,
-      "vertexCount": 115
+      "vertexCount": 922
     },
     {
       "bounds": {
@@ -695,26 +695,26 @@
       "bounds": {
         "max": [
           12.949576991279702,
-          2.0645546712269844,
+          1.6109954746044468,
           13.195427894592285
         ],
         "min": [
           -9.97479595490275,
-          -1.0829859771122992,
+          -1.0822941692150425,
           -13.195427894592285
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5dad4f613c1795199e35a26307065abe024e07fdf14e97c2e612bce862f1bf93",
+      "geometryHash": "3755ccc524857637978076579df178f6070f614eb805a0ea25bab21ae03148c6",
       "id": "sf.render.mothlight-lod2.node.lod2-hull.primitive.0",
-      "indexCount": 4116,
+      "indexCount": 774,
       "indexed": true,
-      "materialHash": "0b37cea7c27527cdbc682c3956e12aeff9155b0fe164457f501bbb565c1fef32",
+      "materialHash": "d1df357c8f976925c1f7f856e554816ce90490d4796037fb1d07b4ea0998c13c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull",
       "nodeId": "sf.render.mothlight-lod2.node.lod2-hull",
       "primitiveIndex": 0,
-      "vertexCount": 1285
+      "vertexCount": 319
     },
     {
       "bounds": {
@@ -784,7 +784,7 @@
       "id": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-hatch-1-hull.primitive.0",
       "indexCount": 270,
       "indexed": true,
-      "materialHash": "0b37cea7c27527cdbc682c3956e12aeff9155b0fe164457f501bbb565c1fef32",
+      "materialHash": "d1df357c8f976925c1f7f856e554816ce90490d4796037fb1d07b4ea0998c13c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_MOTHLIGHT_HATCH_1_Hull",
       "nodeId": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-hatch-1-hull",
@@ -794,22 +794,22 @@
     {
       "bounds": {
         "max": [
-          -1.5021791458129883,
-          1.3975434869534182,
-          14.490249818371188
+          -1.5022618770599365,
+          1.397540057209714,
+          14.490163586106718
         ],
         "min": [
-          -9.497762680053711,
-          1.103751483558972,
-          8.41065865178262
+          -9.497658729553223,
+          1.103754913302676,
+          8.410714366468966
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5649b8ea99a914e3db10cfeccb173164ecc8d29fe15bad5c26733b89001f08e8",
+      "geometryHash": "a3b91c7f507e37f3da33399c9cdccf02dc88988f84aee0b5e308efe50c3a266c",
       "id": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-hatch-2-hull.primitive.0",
       "indexCount": 270,
       "indexed": true,
-      "materialHash": "0b37cea7c27527cdbc682c3956e12aeff9155b0fe164457f501bbb565c1fef32",
+      "materialHash": "d1df357c8f976925c1f7f856e554816ce90490d4796037fb1d07b4ea0998c13c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_MOTHLIGHT_HATCH_2_Hull",
       "nodeId": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-hatch-2-hull",
@@ -819,22 +819,22 @@
     {
       "bounds": {
         "max": [
-          9.57075277862923,
-          1.6266462940952473,
-          0.8076854944229126
+          9.570752641787028,
+          1.626646282544312,
+          0.8075445890426636
         ],
         "min": [
-          8.087433180233075,
-          1.5014383654811687,
-          -0.807546079158783
+          8.087433317075277,
+          1.501438377032104,
+          -0.8076866865158081
         ]
       },
       "drawMode": 4,
-      "geometryHash": "05135fa075b3066368dabd8fe6948b6e2fd3ee17300a746120c22353fbd70f86",
+      "geometryHash": "9b42d8b9d65fbffeb636b52daff9f37513f55c661506bb7ceb9f72456291907c",
       "id": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-iris-1-hull.primitive.0",
       "indexCount": 126,
       "indexed": true,
-      "materialHash": "0b37cea7c27527cdbc682c3956e12aeff9155b0fe164457f501bbb565c1fef32",
+      "materialHash": "d1df357c8f976925c1f7f856e554816ce90490d4796037fb1d07b4ea0998c13c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_MOTHLIGHT_IRIS_1_Hull",
       "nodeId": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-iris-1-hull",
@@ -844,22 +844,22 @@
     {
       "bounds": {
         "max": [
-          9.375866164256559,
-          1.6266467555578377,
-          -0.07585108280181885
+          9.375785959353761,
+          1.62664857710576,
+          -0.0757143497467041
         ],
         "min": [
-          7.975072632740512,
-          1.501444341320214,
-          -1.5753055810928345
+          7.975134717831297,
+          1.5014425197722918,
+          -1.5752124786376953
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ea3ec55ba3eff27b24c352712c2f47f71500c7dee728d03276e658e7a42fc27d",
+      "geometryHash": "5c09d622c1b664cfadbe21b145091b5d98e186d1597b44414dedcb6f391e7b2c",
       "id": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-iris-2-hull.primitive.0",
       "indexCount": 126,
       "indexed": true,
-      "materialHash": "0b37cea7c27527cdbc682c3956e12aeff9155b0fe164457f501bbb565c1fef32",
+      "materialHash": "d1df357c8f976925c1f7f856e554816ce90490d4796037fb1d07b4ea0998c13c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_MOTHLIGHT_IRIS_2_Hull",
       "nodeId": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-iris-2-hull",
@@ -869,22 +869,22 @@
     {
       "bounds": {
         "max": [
-          8.023011791224766,
+          8.022987738452235,
           1.6266489252527665,
           -0.07571446895599365
         ],
         "min": [
-          6.624185932163906,
+          6.6243449298522075,
           1.5014424100438644,
           -1.5752180814743042
         ]
       },
       "drawMode": 4,
-      "geometryHash": "458cfb0ff577959e693d1080c9dd9846ba3618a84f3eeeebb997801b05ae8124",
+      "geometryHash": "6adac2c6dc1dfbfb7ad09b508f5a5915a70117d352863621a7bb2a50fc8009bd",
       "id": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-iris-3-hull.primitive.0",
       "indexCount": 126,
       "indexed": true,
-      "materialHash": "0b37cea7c27527cdbc682c3956e12aeff9155b0fe164457f501bbb565c1fef32",
+      "materialHash": "d1df357c8f976925c1f7f856e554816ce90490d4796037fb1d07b4ea0998c13c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_MOTHLIGHT_IRIS_3_Hull",
       "nodeId": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-iris-3-hull",
@@ -894,22 +894,22 @@
     {
       "bounds": {
         "max": [
-          7.912454086783881,
-          1.6266515834940456,
-          0.8076869249343872
+          7.912566956609126,
+          1.626646126832248,
+          0.8075461387634277
         ],
         "min": [
-          6.429202121254449,
-          1.5014327184545018,
+          6.429247084528569,
+          1.5014381751162993,
           -0.8076857328414917
         ]
       },
       "drawMode": 4,
-      "geometryHash": "621f35688f4cf1d0663e3732144cae390981f645d13d93b4eb08b0ae41360c8b",
+      "geometryHash": "9b29256bbc1d9f37993b1dbbbf7f00efbb89838f8acc390f3bdfa84e252635c9",
       "id": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-iris-4-hull.primitive.0",
       "indexCount": 126,
       "indexed": true,
-      "materialHash": "0b37cea7c27527cdbc682c3956e12aeff9155b0fe164457f501bbb565c1fef32",
+      "materialHash": "d1df357c8f976925c1f7f856e554816ce90490d4796037fb1d07b4ea0998c13c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_MOTHLIGHT_IRIS_4_Hull",
       "nodeId": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-iris-4-hull",
@@ -919,22 +919,22 @@
     {
       "bounds": {
         "max": [
-          8.024876417637701,
-          1.6266525882562384,
-          1.5753058195114136
+          8.024932993045168,
+          1.6266486963150495,
+          1.5752125978469849
         ],
         "min": [
-          6.624321160792475,
-          1.5014387470403925,
+          6.6242817515227035,
+          1.5014426389815814,
           0.07571446895599365
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8ee5b5835d1b7e22b77edb5925f59794337db58b5946bd2105899244860a720c",
+      "geometryHash": "eb170fa60a476e0477b43a943e7754133324ccc8f39e740f35bf9de1fff44a1c",
       "id": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-iris-5-hull.primitive.0",
       "indexCount": 126,
       "indexed": true,
-      "materialHash": "0b37cea7c27527cdbc682c3956e12aeff9155b0fe164457f501bbb565c1fef32",
+      "materialHash": "d1df357c8f976925c1f7f856e554816ce90490d4796037fb1d07b4ea0998c13c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_MOTHLIGHT_IRIS_5_Hull",
       "nodeId": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-iris-5-hull",
@@ -944,22 +944,22 @@
     {
       "bounds": {
         "max": [
-          9.375830880362372,
-          1.62664692489091,
-          1.575311303138733
+          9.375654776133743,
+          1.6266487414619253,
+          1.575217843055725
         ],
         "min": [
-          7.976862677376886,
-          1.5014440527778523,
-          0.07585132122039795
+          7.977012078724655,
+          1.501442236206837,
+          0.0757143497467041
         ]
       },
       "drawMode": 4,
-      "geometryHash": "92769af315790a4abda4f97a652fbf6e7d178ff5b9479961c8e6df2194e77bd3",
+      "geometryHash": "4cf1d1bf1f4745740124ec03cc493b7e35e1a9d2cba6c0afd12e771a96eacc7d",
       "id": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-iris-6-hull.primitive.0",
       "indexCount": 126,
       "indexed": true,
-      "materialHash": "0b37cea7c27527cdbc682c3956e12aeff9155b0fe164457f501bbb565c1fef32",
+      "materialHash": "d1df357c8f976925c1f7f856e554816ce90490d4796037fb1d07b4ea0998c13c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_MOTHLIGHT_IRIS_6_Hull",
       "nodeId": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-iris-6-hull",
@@ -984,7 +984,7 @@
       "id": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-stock-1-hull.primitive.0",
       "indexCount": 546,
       "indexed": true,
-      "materialHash": "0b37cea7c27527cdbc682c3956e12aeff9155b0fe164457f501bbb565c1fef32",
+      "materialHash": "d1df357c8f976925c1f7f856e554816ce90490d4796037fb1d07b4ea0998c13c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_MOTHLIGHT_STOCK_1_Hull",
       "nodeId": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-stock-1-hull",
@@ -1021,16 +1021,16 @@
         "max": [
           -6.550631046295166,
           0.9478769439567353,
-          -12.151073630744458
+          -12.151066001349927
         ],
         "min": [
           -9.404459953308105,
           -0.7478550064672257,
-          -13.848895851677417
+          -13.848888222282886
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b3a42964b568137ceba373390af7f6f964540ead8a8620005f89018900e273be",
+      "geometryHash": "a649c44b4d148b5769d08da5abf8ef04f415223c050e6ddf5e15217bbbc1af1a",
       "id": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-stock-1-mechanicaldark.primitive.0",
       "indexCount": 594,
       "indexed": true,
@@ -1059,7 +1059,7 @@
       "id": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-stock-2-hull.primitive.0",
       "indexCount": 546,
       "indexed": true,
-      "materialHash": "0b37cea7c27527cdbc682c3956e12aeff9155b0fe164457f501bbb565c1fef32",
+      "materialHash": "d1df357c8f976925c1f7f856e554816ce90490d4796037fb1d07b4ea0998c13c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_MOTHLIGHT_STOCK_2_Hull",
       "nodeId": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-stock-2-hull",
@@ -1096,16 +1096,16 @@
         "max": [
           -6.550631046295166,
           0.9478769439567353,
-          13.848920170372486
+          13.848935429161548
         ],
         "min": [
           -9.404459953308105,
           -0.7478550064672257,
-          12.151097949439526
+          12.151113208228589
         ]
       },
       "drawMode": 4,
-      "geometryHash": "361bb2073444c4f02dfdb2face79a23bad98284fcdae7033df36bb14431816bb",
+      "geometryHash": "90567611c2c4c9a9761b36fe036c5859aa7fc2b7bd457575a7609982e18a828b",
       "id": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-stock-2-mechanicaldark.primitive.0",
       "indexCount": 594,
       "indexed": true,
@@ -1134,7 +1134,7 @@
       "id": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-stock-3-hull.primitive.0",
       "indexCount": 546,
       "indexed": true,
-      "materialHash": "0b37cea7c27527cdbc682c3956e12aeff9155b0fe164457f501bbb565c1fef32",
+      "materialHash": "d1df357c8f976925c1f7f856e554816ce90490d4796037fb1d07b4ea0998c13c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_MOTHLIGHT_STOCK_3_Hull",
       "nodeId": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-stock-3-hull",
@@ -1171,16 +1171,16 @@
         "max": [
           -1.5506304502487183,
           0.9478656544910324,
-          -9.551298424606557
+          -9.5512922257235
         ],
         "min": [
           -4.404459476470947,
           -0.7478663667665375,
-          -11.24877233802772
+          -11.248766139144664
         ]
       },
       "drawMode": 4,
-      "geometryHash": "694aad26a2e753d8d681d4937a95c7751ae7110169c6a981c817bf17e6388f4d",
+      "geometryHash": "262b2b4007b784384eaac7362e13000f124b8439445dc7244ae7093ef7fc54c6",
       "id": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-stock-3-mechanicaldark.primitive.0",
       "indexCount": 594,
       "indexed": true,
@@ -1209,7 +1209,7 @@
       "id": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-stock-4-hull.primitive.0",
       "indexCount": 546,
       "indexed": true,
-      "materialHash": "0b37cea7c27527cdbc682c3956e12aeff9155b0fe164457f501bbb565c1fef32",
+      "materialHash": "d1df357c8f976925c1f7f856e554816ce90490d4796037fb1d07b4ea0998c13c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MOTION_MOTHLIGHT_STOCK_4_Hull",
       "nodeId": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-stock-4-hull",
@@ -1245,17 +1245,17 @@
       "bounds": {
         "max": [
           -1.5506304502487183,
-          0.9478656544910324,
-          11.248763754958873
+          0.9478656842933548,
+          11.248766615981822
         ],
         "min": [
           -4.404459476470947,
-          -0.7478663667665375,
-          9.55128984153771
+          -0.7478663369642151,
+          9.551292702560659
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1e1e3d26cfb56c9df82f97598528ea357db0e19dfadea0416f566d3be818a345",
+      "geometryHash": "8ee32007a2534fe0214ce36557b5acce9b3c3222bed93b26f67d3da7195e0941",
       "id": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-stock-4-mechanicaldark.primitive.0",
       "indexCount": 594,
       "indexed": true,
@@ -1264,45 +1264,13 @@
       "meshName": "LOD2_MOTION_MOTHLIGHT_STOCK_4_MechanicalDark",
       "nodeId": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-stock-4-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 276
+      "vertexCount": 277
     }
   ],
   "hlods": [],
   "kind": "ship",
   "lods": [],
   "materials": [
-    {
-      "hash": "0b37cea7c27527cdbc682c3956e12aeff9155b0fe164457f501bbb565c1fef32",
-      "id": "material:0b37cea7c27527cdbc682c39",
-      "name": "Material_Hull",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
     {
       "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
       "id": "material:1ee807a3355d83d28693fa8c",
@@ -1311,8 +1279,8 @@
       "textures": []
     },
     {
-      "hash": "83e0135888886764994c9bcdf30fcd958bf8c9bed38adb593475a0c323551edb",
-      "id": "material:83e0135888886764994c9bcd",
+      "hash": "581f79b134bddcc4607712098cdedf12c473af4f4a9080bfaec4a0b90f661ac6",
+      "id": "material:581f79b134bddcc460771209",
       "name": "Material_BrushedMetal",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -1348,6 +1316,38 @@
       "name": "Material_Thruster",
       "pipelineKey": "opaque:front",
       "textures": []
+    },
+    {
+      "hash": "d1df357c8f976925c1f7f856e554816ce90490d4796037fb1d07b4ea0998c13c",
+      "id": "material:d1df357c8f976925c1f7f856",
+      "name": "Material_Hull",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
     },
     {
       "hash": "e83e3129fe77244e10a4bdd8ac173cf2054445ccd6ef4dd15577e736c824b10a",
@@ -1455,7 +1455,7 @@
         15.993523597717285,
         0,
         1.7087550163269043,
-        0.475245151668787,
+        0.9854532219469547,
         0,
         1
       ],
@@ -1483,7 +1483,7 @@
         15.993523597717285,
         0,
         1.7087550163269043,
-        0.475245151668787,
+        0.9854532219469547,
         0,
         1
       ]
@@ -1602,7 +1602,7 @@
         13.195427894592285,
         0,
         1.4873905181884766,
-        0.49078434705734253,
+        0.26435065269470215,
         0,
         1
       ],
@@ -1630,7 +1630,7 @@
         13.195427894592285,
         0,
         1.4873905181884766,
-        0.49078434705734253,
+        0.26435065269470215,
         0,
         1
       ]
@@ -1786,21 +1786,21 @@
     {
       "id": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-hatch-2-hull",
       "localTransform": [
-        3.9977917671203613,
+        3.997698426246643,
         0,
         0,
         0,
         0,
-        3.9977917671203613,
+        3.997698426246643,
         0,
         0,
         0,
         0,
-        3.9977917671203613,
+        3.997698426246643,
         0,
-        0.000029087066650390625,
+        0.000039696693420410156,
         0.15064746141433716,
-        -0.24954557418823242,
+        -0.24956083297729492,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -1815,42 +1815,42 @@
       "role": "dynamic",
       "spatialClusterId": "sf.render.mothlight-lod2.body",
       "worldTransform": [
-        3.9977917671203613,
+        3.997698426246643,
         0,
         0,
         0,
         0,
-        3.9977917671203613,
+        3.997698426246643,
         0,
         0,
         0,
         0,
-        3.9977917671203613,
+        3.997698426246643,
         0,
-        -5.49997091293335,
+        -5.49996030330658,
         1.250647485256195,
-        11.450454235076904,
+        11.450438976287842,
         1
       ]
     },
     {
       "id": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-iris-1-hull",
       "localTransform": [
-        0.8076157867908478,
+        0.8076156377792358,
         0,
         0,
         0,
         0,
-        0.8076157867908478,
+        0.8076156377792358,
         0,
         0,
         0,
         0,
-        0.8076157867908478,
+        0.8076156377792358,
         0,
         -0.7809066772460938,
         0.06404232978820801,
-        0.00006970763206481934,
+        -0.00007104873657226562,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -1865,42 +1865,42 @@
       "role": "dynamic",
       "spatialClusterId": "sf.render.mothlight-lod2.body",
       "worldTransform": [
-        0.8076157867908478,
+        0.8076156377792358,
         0,
         0,
         0,
         0,
-        0.8076157867908478,
+        0.8076156377792358,
         0,
         0,
         0,
         0,
-        0.8076157867908478,
+        0.8076156377792358,
         0,
         8.829092979431152,
         1.564042329788208,
-        0.00006970763206481934,
+        -0.00007104873657226562,
         1
       ]
     },
     {
       "id": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-iris-2-hull",
       "localTransform": [
-        0.7497272491455078,
+        0.7497490644454956,
         0,
         0,
         0,
         0,
-        0.7497272491455078,
+        0.7497490644454956,
         0,
         0,
         0,
         0,
-        0.7497272491455078,
+        0.7497490644454956,
         0,
-        -0.1295309066772461,
+        -0.12953996658325195,
         0.06404554843902588,
-        0.5687226057052612,
+        0.5688375234603882,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -1915,21 +1915,21 @@
       "role": "dynamic",
       "spatialClusterId": "sf.render.mothlight-lod2.body",
       "worldTransform": [
-        0.7497272491455078,
+        0.7497490644454956,
         0,
         0,
         0,
         0,
-        0.7497272491455078,
+        0.7497490644454956,
         0,
         0,
         0,
         0,
-        0.7497272491455078,
+        0.7497490644454956,
         0,
-        8.675469398498535,
+        8.67546033859253,
         1.5640455484390259,
-        -0.8255783319473267,
+        -0.8254634141921997,
         1
       ]
     },
@@ -1948,7 +1948,7 @@
         0,
         0.7497518062591553,
         0,
-        0.12859869003295898,
+        0.12866616249084473,
         0.06404566764831543,
         0.568834662437439,
         1
@@ -1977,7 +1977,7 @@
         0,
         0.7497518062591553,
         0,
-        7.323598861694336,
+        7.323666334152222,
         1.5640456676483154,
         -0.8254662752151489,
         1
@@ -1986,21 +1986,21 @@
     {
       "id": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-iris-4-hull",
       "localTransform": [
-        0.8076863288879395,
+        0.8076159358024597,
         0,
         0,
         0,
         0,
-        0.8076863288879395,
+        0.8076159358024597,
         0,
         0,
         0,
         0,
-        0.8076863288879395,
+        0.8076159358024597,
         0,
-        0.7808282375335693,
+        0.780907154083252,
         0.06404215097427368,
-        5.960464477539062e-7,
+        -0.00006979703903198242,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2015,42 +2015,42 @@
       "role": "dynamic",
       "spatialClusterId": "sf.render.mothlight-lod2.body",
       "worldTransform": [
-        0.8076863288879395,
+        0.8076159358024597,
         0,
         0,
         0,
         0,
-        0.8076863288879395,
+        0.8076159358024597,
         0,
         0,
         0,
         0,
-        0.8076863288879395,
+        0.8076159358024597,
         0,
-        7.170828104019165,
+        7.170907020568848,
         1.5640421509742737,
-        5.960464477539062e-7,
+        -0.00006979703903198242,
         1
       ]
     },
     {
       "id": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-iris-5-hull",
       "localTransform": [
-        0.74979567527771,
+        0.7497490644454956,
         0,
         0,
         0,
         0,
-        0.74979567527771,
+        0.7497490644454956,
         0,
         0,
         0,
         0,
-        0.74979567527771,
+        0.7497490644454956,
         0,
-        0.12959861755371094,
+        0.1296072006225586,
         0.06404566764831543,
-        -0.5687907934188843,
+        -0.5688374042510986,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2065,42 +2065,42 @@
       "role": "dynamic",
       "spatialClusterId": "sf.render.mothlight-lod2.body",
       "worldTransform": [
-        0.74979567527771,
+        0.7497490644454956,
         0,
         0,
         0,
         0,
-        0.74979567527771,
+        0.7497490644454956,
         0,
         0,
         0,
         0,
-        0.74979567527771,
+        0.7497490644454956,
         0,
-        7.324598789215088,
+        7.3246073722839355,
         1.5640456676483154,
-        0.8255101442337036,
+        0.8254635334014893,
         1
       ]
     },
     {
       "id": "sf.render.mothlight-lod2.node.lod2-motion-mothlight-iris-6-hull",
       "localTransform": [
-        0.7497299909591675,
+        0.7497517466545105,
         0,
         0,
         0,
         0,
-        0.7497299909591675,
+        0.7497517466545105,
         0,
         0,
         0,
         0,
-        0.7497299909591675,
+        0.7497517466545105,
         0,
-        -0.12865352630615234,
+        -0.12866687774658203,
         0.0640454888343811,
-        -0.5687196254730225,
+        -0.5688348412513733,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2115,21 +2115,21 @@
       "role": "dynamic",
       "spatialClusterId": "sf.render.mothlight-lod2.body",
       "worldTransform": [
-        0.7497299909591675,
+        0.7497517466545105,
         0,
         0,
         0,
         0,
-        0.7497299909591675,
+        0.7497517466545105,
         0,
         0,
         0,
         0,
-        0.7497299909591675,
+        0.7497517466545105,
         0,
-        8.676346778869629,
+        8.6763334274292,
         1.564045488834381,
-        0.8255813121795654,
+        0.8254660964012146,
         1
       ]
     },
@@ -2250,7 +2250,7 @@
         0,
         0.022454500198364258,
         0.000010967254638671875,
-        0.0000152587890625,
+        0.00002288818359375,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2279,7 +2279,7 @@
         0,
         -7.977545499801636,
         0.10001096874475479,
-        -12.999984741210938,
+        -12.999977111816406,
         1
       ]
     },
@@ -2400,7 +2400,7 @@
         0,
         0.022454500198364258,
         0.000010967254638671875,
-        0.000009059906005859375,
+        0.000024318695068359375,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2429,7 +2429,7 @@
         0,
         -7.977545499801636,
         0.10001096874475479,
-        13.000009059906006,
+        13.000024318695068,
         1
       ]
     },
@@ -2550,7 +2550,7 @@
         0,
         0.022455036640167236,
         -3.5762786865234375e-7,
-        -0.000035762786865234375,
+        -0.00002956390380859375,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2579,7 +2579,7 @@
         0,
         -2.9775449633598328,
         0.09999964386224747,
-        -10.400035381317139,
+        -10.400029182434082,
         1
       ]
     },
@@ -2699,8 +2699,8 @@
         1.4269145131111145,
         0,
         0.022455036640167236,
-        -3.5762786865234375e-7,
-        0.000027179718017578125,
+        -3.2782554626464844e-7,
+        0.000030040740966796875,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2728,8 +2728,8 @@
         1.4269145131111145,
         0,
         -2.9775449633598328,
-        0.09999964386224747,
-        10.400026798248291,
+        0.09999967366456985,
+        10.40002965927124,
         1
       ]
     },
@@ -3816,19 +3816,57 @@
       "sha256": "1a92eb809b48e0c2eebc595f985a5a0b183d048f55a0e29a9d461cdeed1f4ff2"
     },
     "sourceGlb": {
-      "bytes": 440908,
-      "sha256": "10f92fb93758362ea9bd3afeac1b740cee776ec6dd2215f6b0cc3fbf8f33a696",
+      "bytes": 438280,
+      "sha256": "039c1a45ff319d06ab4597d0cd80ca66cddf02cea80ada2d5f159aca6f6e2164",
       "uri": "mothlight_lod2.glb"
     },
     "sourceManifest": {
-      "bytes": 353862,
-      "sha256": "b9761d3753098ad52698232d6ca6b712823558ba6d886967ace3355244fe977f",
-      "uri": "pilots.json"
+      "bytes": 38013,
+      "sha256": "b4d88c1ddf1859024a82d22b6a12efbfac5a739508c9380b2cb86d878630b097",
+      "uri": "assets/ships/render-packages/inputs/mothlight-lod2.json"
     }
   },
   "render": {
-    "bytes": 450284,
-    "sha256": "70e6fc339ccb516a95924cb504a4c45539bbd65e5e61af0e13437e9f482f168d",
+    "bytes": 154408,
+    "resources": [
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 72992,
+        "mimeType": "image/ktx2",
+        "sha256": "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+        "uri": "../_shared/images/884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5.ktx2"
+      },
+      {
+        "bytes": 58536,
+        "mimeType": "image/ktx2",
+        "sha256": "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+        "uri": "../_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2"
+      },
+      {
+        "bytes": 114191,
+        "mimeType": "image/ktx2",
+        "sha256": "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+        "uri": "../_shared/images/adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3.ktx2"
+      },
+      {
+        "bytes": 6409,
+        "mimeType": "image/ktx2",
+        "sha256": "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+        "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "cfc0bdfad65e46163ee882d5279f0b02054bf877016bac9324d2e96a6458d9e2",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4036,21 +4074,21 @@
       },
       {
         "matrix": [
-          3.9977917671203613,
+          3.997698426246643,
           0,
           0,
           0,
           0,
-          3.9977917671203613,
+          3.997698426246643,
           0,
           0,
           0,
           0,
-          3.9977917671203613,
+          3.997698426246643,
           0,
-          -5.49997091293335,
+          -5.49996030330658,
           1.250647485256195,
-          11.450454235076904,
+          11.450438976287842,
           1
         ],
         "name": "LOD2_MOTION_MOTHLIGHT_HATCH_2_Hull",
@@ -4142,21 +4180,21 @@
       },
       {
         "matrix": [
-          0.8076157867908478,
+          0.8076156377792358,
           0,
           0,
           0,
           0,
-          0.8076157867908478,
+          0.8076156377792358,
           0,
           0,
           0,
           0,
-          0.8076157867908478,
+          0.8076156377792358,
           0,
           8.829092979431152,
           1.564042329788208,
-          0.00006970763206481934,
+          -0.00007104873657226562,
           1
         ],
         "name": "LOD2_MOTION_MOTHLIGHT_IRIS_1_Hull",
@@ -4248,21 +4286,21 @@
       },
       {
         "matrix": [
-          0.7497272491455078,
+          0.7497490644454956,
           0,
           0,
           0,
           0,
-          0.7497272491455078,
+          0.7497490644454956,
           0,
           0,
           0,
           0,
-          0.7497272491455078,
+          0.7497490644454956,
           0,
-          8.675469398498535,
+          8.67546033859253,
           1.5640455484390259,
-          -0.8255783319473267,
+          -0.8254634141921997,
           1
         ],
         "name": "LOD2_MOTION_MOTHLIGHT_IRIS_2_Hull",
@@ -4366,7 +4404,7 @@
           0,
           0.7497518062591553,
           0,
-          7.323598861694336,
+          7.323666334152222,
           1.5640456676483154,
           -0.8254662752151489,
           1
@@ -4460,21 +4498,21 @@
       },
       {
         "matrix": [
-          0.8076863288879395,
+          0.8076159358024597,
           0,
           0,
           0,
           0,
-          0.8076863288879395,
+          0.8076159358024597,
           0,
           0,
           0,
           0,
-          0.8076863288879395,
+          0.8076159358024597,
           0,
-          7.170828104019165,
+          7.170907020568848,
           1.5640421509742737,
-          5.960464477539062e-7,
+          -0.00006979703903198242,
           1
         ],
         "name": "LOD2_MOTION_MOTHLIGHT_IRIS_4_Hull",
@@ -4566,21 +4604,21 @@
       },
       {
         "matrix": [
-          0.74979567527771,
+          0.7497490644454956,
           0,
           0,
           0,
           0,
-          0.74979567527771,
+          0.7497490644454956,
           0,
           0,
           0,
           0,
-          0.74979567527771,
+          0.7497490644454956,
           0,
-          7.324598789215088,
+          7.3246073722839355,
           1.5640456676483154,
-          0.8255101442337036,
+          0.8254635334014893,
           1
         ],
         "name": "LOD2_MOTION_MOTHLIGHT_IRIS_5_Hull",
@@ -4672,21 +4710,21 @@
       },
       {
         "matrix": [
-          0.7497299909591675,
+          0.7497517466545105,
           0,
           0,
           0,
           0,
-          0.7497299909591675,
+          0.7497517466545105,
           0,
           0,
           0,
           0,
-          0.7497299909591675,
+          0.7497517466545105,
           0,
-          8.676346778869629,
+          8.6763334274292,
           1.564045488834381,
-          0.8255813121795654,
+          0.8254660964012146,
           1
         ],
         "name": "LOD2_MOTION_MOTHLIGHT_IRIS_6_Hull",
@@ -4866,7 +4904,7 @@
           0,
           -7.977545499801636,
           0.10001096874475479,
-          -12.999984741210938,
+          -12.999977111816406,
           1
         ],
         "name": "LOD2_MOTION_MOTHLIGHT_STOCK_1_MechanicalDark",
@@ -5046,7 +5084,7 @@
           0,
           -7.977545499801636,
           0.10001096874475479,
-          13.000009059906006,
+          13.000024318695068,
           1
         ],
         "name": "LOD2_MOTION_MOTHLIGHT_STOCK_2_MechanicalDark",
@@ -5226,7 +5264,7 @@
           0,
           -2.9775449633598328,
           0.09999964386224747,
-          -10.400035381317139,
+          -10.400029182434082,
           1
         ],
         "name": "LOD2_MOTION_MOTHLIGHT_STOCK_3_MechanicalDark",
@@ -5405,8 +5443,8 @@
           1.4269145131111145,
           0,
           -2.9775449633598328,
-          0.09999964386224747,
-          10.400026798248291,
+          0.09999967366456985,
+          10.40002965927124,
           1
         ],
         "name": "LOD2_MOTION_MOTHLIGHT_STOCK_4_MechanicalDark",
@@ -6043,7 +6081,7 @@
     "motionBank": {
       "bytes": 9950,
       "rigId": "mothlight_controls",
-      "sha256": "76b235070f3ce2d26aa4625fd1316a725b661d0bb63dc4d1be45035984bf6d8b",
+      "sha256": "f1422ee16d84359eade9744ef6d0b5f4537d33768410ad415a27a1e6da3b9475",
       "uri": "assets/ships/motions/mothlight.motion.json"
     },
     "nodeCount": 70,
@@ -6080,21 +6118,21 @@
       {
         "canopy": false,
         "matrix": [
-          3.9977917671203613,
+          3.997698426246643,
           0,
           0,
           0,
           0,
-          3.9977917671203613,
+          3.997698426246643,
           0,
           0,
           0,
           0,
-          3.9977917671203613,
+          3.997698426246643,
           0,
-          -5.49997091293335,
+          -5.49996030330658,
           1.250647485256195,
-          11.450454235076904,
+          11.450438976287842,
           1
         ],
         "name": "LOD2_MOTION_MOTHLIGHT_HATCH_2_Hull_1",
@@ -6109,21 +6147,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.8076157867908478,
+          0.8076156377792358,
           0,
           0,
           0,
           0,
-          0.8076157867908478,
+          0.8076156377792358,
           0,
           0,
           0,
           0,
-          0.8076157867908478,
+          0.8076156377792358,
           0,
           8.829092979431152,
           1.564042329788208,
-          0.00006970763206481934,
+          -0.00007104873657226562,
           1
         ],
         "name": "LOD2_MOTION_MOTHLIGHT_IRIS_1_Hull_1",
@@ -6138,21 +6176,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.7497272491455078,
+          0.7497490644454956,
           0,
           0,
           0,
           0,
-          0.7497272491455078,
+          0.7497490644454956,
           0,
           0,
           0,
           0,
-          0.7497272491455078,
+          0.7497490644454956,
           0,
-          8.675469398498535,
+          8.67546033859253,
           1.5640455484390259,
-          -0.8255783319473267,
+          -0.8254634141921997,
           1
         ],
         "name": "LOD2_MOTION_MOTHLIGHT_IRIS_2_Hull_1",
@@ -6179,7 +6217,7 @@
           0,
           0.7497518062591553,
           0,
-          7.323598861694336,
+          7.323666334152222,
           1.5640456676483154,
           -0.8254662752151489,
           1
@@ -6196,21 +6234,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.8076863288879395,
+          0.8076159358024597,
           0,
           0,
           0,
           0,
-          0.8076863288879395,
+          0.8076159358024597,
           0,
           0,
           0,
           0,
-          0.8076863288879395,
+          0.8076159358024597,
           0,
-          7.170828104019165,
+          7.170907020568848,
           1.5640421509742737,
-          5.960464477539062e-7,
+          -0.00006979703903198242,
           1
         ],
         "name": "LOD2_MOTION_MOTHLIGHT_IRIS_4_Hull_1",
@@ -6225,21 +6263,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.74979567527771,
+          0.7497490644454956,
           0,
           0,
           0,
           0,
-          0.74979567527771,
+          0.7497490644454956,
           0,
           0,
           0,
           0,
-          0.74979567527771,
+          0.7497490644454956,
           0,
-          7.324598789215088,
+          7.3246073722839355,
           1.5640456676483154,
-          0.8255101442337036,
+          0.8254635334014893,
           1
         ],
         "name": "LOD2_MOTION_MOTHLIGHT_IRIS_5_Hull_1",
@@ -6254,21 +6292,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.7497299909591675,
+          0.7497517466545105,
           0,
           0,
           0,
           0,
-          0.7497299909591675,
+          0.7497517466545105,
           0,
           0,
           0,
           0,
-          0.7497299909591675,
+          0.7497517466545105,
           0,
-          8.676346778869629,
+          8.6763334274292,
           1.564045488834381,
-          0.8255813121795654,
+          0.8254660964012146,
           1
         ],
         "name": "LOD2_MOTION_MOTHLIGHT_IRIS_6_Hull_1",
@@ -6355,7 +6393,7 @@
           0,
           -7.977545499801636,
           0.10001096874475479,
-          -12.999984741210938,
+          -12.999977111816406,
           1
         ],
         "name": "LOD2_MOTION_MOTHLIGHT_STOCK_1_MechanicalDark_1",
@@ -6442,7 +6480,7 @@
           0,
           -7.977545499801636,
           0.10001096874475479,
-          13.000009059906006,
+          13.000024318695068,
           1
         ],
         "name": "LOD2_MOTION_MOTHLIGHT_STOCK_2_MechanicalDark_1",
@@ -6529,7 +6567,7 @@
           0,
           -2.9775449633598328,
           0.09999964386224747,
-          -10.400035381317139,
+          -10.400029182434082,
           1
         ],
         "name": "LOD2_MOTION_MOTHLIGHT_STOCK_3_MechanicalDark_1",
@@ -6615,8 +6653,8 @@
           1.4269145131111145,
           0,
           -2.9775449633598328,
-          0.09999964386224747,
-          10.400026798248291,
+          0.09999967366456985,
+          10.40002965927124,
           1
         ],
         "name": "LOD2_MOTION_MOTHLIGHT_STOCK_4_MechanicalDark_1",
@@ -6644,7 +6682,7 @@
           13.195427894592285,
           0,
           1.4873905181884766,
-          0.49078434705734253,
+          0.26435065269470215,
           0,
           1
         ],
@@ -6698,7 +6736,7 @@
           15.993523597717285,
           0,
           1.7087550163269043,
-          0.475245151668787,
+          0.9854532219469547,
           0,
           1
         ],
@@ -6814,7 +6852,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/mothlight_lod2.glb"
   },
-  "runtimeHash": "ac4e248fc3126708dce2e7da892ec0d19bd0f5dd15392bc7e08b028be057dbd6",
+  "runtimeHash": "d98dd7c71d08db94c700aa0cf0f71817d16eb42656cd0a41c162d1266ff1c71f",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -2484,7 +2484,7 @@
     640,
     360
    ],
-   "notes": "P15; built-in image_gen; opaque; prompt tile.arena.lagrange-crucible."
+   "notes": "Open-space Lagrange Rift illustration. Source and prompt in assets/concept/swarm-arena-art/manifest.json. The large retail version is the lossless WebP."
   },
   {
    "id": "tile.arena.lagrange-crucible-masked",
@@ -2495,7 +2495,7 @@
     640,
     360
    ],
-   "notes": "P15; built-in image_gen; vignette alpha; prompt tile.arena.lagrange-crucible."
+   "notes": "Archived P15 concept with vignette alpha. The retail picker and launch use the open-space illustration."
   },
   {
    "id": "tile.arena.cinder-sluice",
@@ -2528,7 +2528,7 @@
     640,
     360
    ],
-   "notes": "P15; built-in image_gen; opaque; prompt tile.arena.cryo-drift."
+   "notes": "Open-space Cryo Graveyard illustration. Source and prompt in assets/concept/swarm-arena-art/manifest.json. The large retail version is the lossless WebP."
   },
   {
    "id": "tile.arena.cryo-drift-masked",
@@ -2539,7 +2539,7 @@
     640,
     360
    ],
-   "notes": "P15; built-in image_gen; vignette alpha; prompt tile.arena.cryo-drift."
+   "notes": "Archived P15 deck concept with vignette alpha. The retail picker and launch use the open-space illustration."
   },
   {
    "id": "tile.arena.storm-lattice",

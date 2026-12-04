@@ -1,0 +1,15 @@
+{
+  "path": "assets/ui/generated/chart/atlas/atlas-relief.webp",
+  "sha256": "1b548516b77f7fb4eb8347cb7ed34a1d6ae88fc701975569f3cccb031ff9772a",
+  "bytes": 315926,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-review/ui-2.jpg",
+    "src/ui/map/atlasRelief.js"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current image at its relevant crop. The listed source owns its player-facing selection or presentation.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "exact bytes in earlier visual review",
+  "width": 1536,
+  "height": 1024
+}

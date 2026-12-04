@@ -559,7 +559,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "cbb2662fc9037c9c392107d69327d98ba40147baadcb56dbc654f41f6cf18e34",
+  "contentHash": "6629b950b1dde8d2df81f804442ce8755c88473f97a22dc02decd9547132786c",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -580,7 +580,7 @@
       "id": "sf.render.var-station-kit-understory-v01.mesh.lod0-armor.primitive.0",
       "indexCount": 22596,
       "indexed": true,
-      "materialHash": "045085835a1081841fcd342aa7817aa0506cebcbe0dfacfc586e74c9e54004d9",
+      "materialHash": "5cd8620014e59311d14709bfd056ea124cb5de67cc39e3e23e0135f8e21a9cd6",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Armor",
       "nodeId": "sf.render.var-station-kit-understory-v01.mesh.lod0-armor",
@@ -630,7 +630,7 @@
       "id": "sf.render.var-station-kit-understory-v01.mesh.lod0-hull-soil.primitive.0",
       "indexCount": 7728,
       "indexed": true,
-      "materialHash": "1859c5df0972cd22eaf48926ea0f91825b759c2d1143f78000bf5f68d8f5a6f2",
+      "materialHash": "e8872f5c15168d78a92755ffbb9811f2c3c84835ed4af74f53f7418231bf7531",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull_soil",
       "nodeId": "sf.render.var-station-kit-understory-v01.mesh.lod0-hull-soil",
@@ -655,7 +655,7 @@
       "id": "sf.render.var-station-kit-understory-v01.mesh.lod0-hull.primitive.0",
       "indexCount": 16824,
       "indexed": true,
-      "materialHash": "3d13fb2d0853d48aa4ff4db57580bcaca92cedf9c773a3d5b166d6b84b668d7a",
+      "materialHash": "3d603382f67b655c1342f3128b64c2f9f2048c2f90933f8f3bb0773f13fff808",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.var-station-kit-understory-v01.mesh.lod0-hull",
@@ -780,7 +780,7 @@
       "id": "sf.render.var-station-kit-understory-v01.mesh.lod0-stone.primitive.0",
       "indexCount": 6768,
       "indexed": true,
-      "materialHash": "59deda0da68af794908b59aa45f136280dbcc83184aac123ec852410b13422c5",
+      "materialHash": "afd2bd7c37a296480bd31d60f0d8a5ff82d41cb1f4066fb1ba8744aa74041666",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Stone",
       "nodeId": "sf.render.var-station-kit-understory-v01.mesh.lod0-stone",
@@ -805,7 +805,7 @@
       "id": "sf.render.var-station-kit-understory-v01.mesh.lod1-armor.primitive.0",
       "indexCount": 4554,
       "indexed": true,
-      "materialHash": "045085835a1081841fcd342aa7817aa0506cebcbe0dfacfc586e74c9e54004d9",
+      "materialHash": "5cd8620014e59311d14709bfd056ea124cb5de67cc39e3e23e0135f8e21a9cd6",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Armor",
       "nodeId": "sf.render.var-station-kit-understory-v01.mesh.lod1-armor",
@@ -855,7 +855,7 @@
       "id": "sf.render.var-station-kit-understory-v01.mesh.lod1-hull-soil.primitive.0",
       "indexCount": 7728,
       "indexed": true,
-      "materialHash": "1859c5df0972cd22eaf48926ea0f91825b759c2d1143f78000bf5f68d8f5a6f2",
+      "materialHash": "e8872f5c15168d78a92755ffbb9811f2c3c84835ed4af74f53f7418231bf7531",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Hull_soil",
       "nodeId": "sf.render.var-station-kit-understory-v01.mesh.lod1-hull-soil",
@@ -880,7 +880,7 @@
       "id": "sf.render.var-station-kit-understory-v01.mesh.lod1-hull.primitive.0",
       "indexCount": 5610,
       "indexed": true,
-      "materialHash": "3d13fb2d0853d48aa4ff4db57580bcaca92cedf9c773a3d5b166d6b84b668d7a",
+      "materialHash": "3d603382f67b655c1342f3128b64c2f9f2048c2f90933f8f3bb0773f13fff808",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Hull",
       "nodeId": "sf.render.var-station-kit-understory-v01.mesh.lod1-hull",
@@ -1005,7 +1005,7 @@
       "id": "sf.render.var-station-kit-understory-v01.mesh.lod1-stone.primitive.0",
       "indexCount": 432,
       "indexed": true,
-      "materialHash": "59deda0da68af794908b59aa45f136280dbcc83184aac123ec852410b13422c5",
+      "materialHash": "afd2bd7c37a296480bd31d60f0d8a5ff82d41cb1f4066fb1ba8744aa74041666",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Stone",
       "nodeId": "sf.render.var-station-kit-understory-v01.mesh.lod1-stone",
@@ -1030,7 +1030,7 @@
       "id": "sf.render.var-station-kit-understory-v01.mesh.lod2-armor.primitive.0",
       "indexCount": 1308,
       "indexed": true,
-      "materialHash": "045085835a1081841fcd342aa7817aa0506cebcbe0dfacfc586e74c9e54004d9",
+      "materialHash": "5cd8620014e59311d14709bfd056ea124cb5de67cc39e3e23e0135f8e21a9cd6",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Armor",
       "nodeId": "sf.render.var-station-kit-understory-v01.mesh.lod2-armor",
@@ -1055,7 +1055,7 @@
       "id": "sf.render.var-station-kit-understory-v01.mesh.lod2-hull-soil.primitive.0",
       "indexCount": 7728,
       "indexed": true,
-      "materialHash": "1859c5df0972cd22eaf48926ea0f91825b759c2d1143f78000bf5f68d8f5a6f2",
+      "materialHash": "e8872f5c15168d78a92755ffbb9811f2c3c84835ed4af74f53f7418231bf7531",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull_soil",
       "nodeId": "sf.render.var-station-kit-understory-v01.mesh.lod2-hull-soil",
@@ -1080,7 +1080,7 @@
       "id": "sf.render.var-station-kit-understory-v01.mesh.lod2-hull.primitive.0",
       "indexCount": 1140,
       "indexed": true,
-      "materialHash": "3d13fb2d0853d48aa4ff4db57580bcaca92cedf9c773a3d5b166d6b84b668d7a",
+      "materialHash": "3d603382f67b655c1342f3128b64c2f9f2048c2f90933f8f3bb0773f13fff808",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull",
       "nodeId": "sf.render.var-station-kit-understory-v01.mesh.lod2-hull",
@@ -1193,72 +1193,8 @@
   "lods": [],
   "materials": [
     {
-      "hash": "045085835a1081841fcd342aa7817aa0506cebcbe0dfacfc586e74c9e54004d9",
-      "id": "material:045085835a1081841fcd342a",
-      "name": "Material_Armor",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "1859c5df0972cd22eaf48926ea0f91825b759c2d1143f78000bf5f68d8f5a6f2",
-      "id": "material:1859c5df0972cd22eaf48926",
-      "name": "Material_Hull_soil",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "3d13fb2d0853d48aa4ff4db57580bcaca92cedf9c773a3d5b166d6b84b668d7a",
-      "id": "material:3d13fb2d0853d48aa4ff4db5",
+      "hash": "3d603382f67b655c1342f3128b64c2f9f2048c2f90933f8f3bb0773f13fff808",
+      "id": "material:3d603382f67b655c1342f312",
       "name": "Material_Hull",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -1321,32 +1257,32 @@
       ]
     },
     {
-      "hash": "59deda0da68af794908b59aa45f136280dbcc83184aac123ec852410b13422c5",
-      "id": "material:59deda0da68af794908b59aa",
-      "name": "Material_Stone",
+      "hash": "5cd8620014e59311d14709bfd056ea124cb5de67cc39e3e23e0135f8e21a9cd6",
+      "id": "material:5cd8620014e59311d14709bf",
+      "name": "Material_Armor",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "forge_stone_albedo",
+          "name": "forge_panel_albedo",
           "slot": "baseColor",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "forge_stone_orm",
+          "name": "forge_panel_orm",
           "slot": "metallicRoughness",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "forge_stone_normal",
+          "name": "forge_panel_normal",
           "slot": "normal",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "forge_stone_orm",
+          "name": "forge_panel_orm",
           "slot": "occlusion",
           "uri": null
         }
@@ -1397,6 +1333,70 @@
       "name": "Material_Emissive_Amber_spore",
       "pipelineKey": "opaque:front",
       "textures": []
+    },
+    {
+      "hash": "afd2bd7c37a296480bd31d60f0d8a5ff82d41cb1f4066fb1ba8744aa74041666",
+      "id": "material:afd2bd7c37a296480bd31d60",
+      "name": "Material_Stone",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "understory_lichen_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "understory_lichen_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "understory_lichen_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "understory_lichen_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "e8872f5c15168d78a92755ffbb9811f2c3c84835ed4af74f53f7418231bf7531",
+      "id": "material:e8872f5c15168d78a92755ff",
+      "name": "Material_Hull_soil",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
     },
     {
       "hash": "fff0026f7fb4d69a2fca8295febb6f9ccd8389bbab282696e98874a1be8c937d",
@@ -2711,19 +2711,57 @@
       "sha256": "d7e4fb197364d862414c6657759b129d428f34bfd35b55f20dc006470a9270d0"
     },
     "sourceGlb": {
-      "bytes": 1326244,
-      "sha256": "7074df682c197ad40072fad2bc8dff7d9f5ac133bb1518e7e50d82b1da3493bb",
+      "bytes": 1149408,
+      "sha256": "bd4e94348279232fb2e12ed8b08163f8475c8b5065508be842f0e73eccee6519",
       "uri": "var_station_kit_understory_v01.glb"
     },
     "sourceManifest": {
-      "bytes": 18600,
-      "sha256": "d43fa15cb554a6d72c55f580099b33a0e13148dbc796bbdbb22ebce0aed9b6ae",
+      "bytes": 19521,
+      "sha256": "664964b580773da4ddcb2cbde5954c25dc35dcee855d8def69b75c9eeb1e37c2",
       "uri": "assets/ships/render-packages/inputs/var-station-kit-understory-v01.json"
     }
   },
   "render": {
-    "bytes": 1320144,
-    "sha256": "139c56d5fa1f0bb09cc07503802edf043b2b3d4dad12e364316454a199a7319d",
+    "bytes": 954284,
+    "resources": [
+      {
+        "bytes": 10835,
+        "mimeType": "image/ktx2",
+        "sha256": "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+        "uri": "../_shared/images/26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9.ktx2"
+      },
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 13407,
+        "mimeType": "image/ktx2",
+        "sha256": "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+        "uri": "../_shared/images/622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0.ktx2"
+      },
+      {
+        "bytes": 23880,
+        "mimeType": "image/ktx2",
+        "sha256": "81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161",
+        "uri": "../_shared/images/81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161.ktx2"
+      },
+      {
+        "bytes": 29743,
+        "mimeType": "image/ktx2",
+        "sha256": "b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a",
+        "uri": "../_shared/images/b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "46be4705d7f34a87ddd9b03d425ded01107e3da428125966affeea7e72b1968b",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4181,7 +4219,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/var_station_kit_understory_v01.glb"
   },
-  "runtimeHash": "c98803b549e22aec28d4923377ff3ff879a84f71a3dc069405b2128e79e38152",
+  "runtimeHash": "fbbfd8041358be2e283881e7c1cc4c7e08f3622880a8eb94f83e04faf46ccf07",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -22,7 +22,12 @@ function electronApplicationEnvironment(baseEnv, overrides = {}) {
 }
 
 function electronEvidenceProfileRoot(tmpDir = os.tmpdir()) {
-  return path.resolve(tmpDir, ELECTRON_EVIDENCE_PROFILE_DIR);
+  const base = path.resolve(tmpDir);
+  try {
+    return path.resolve(fs.realpathSync.native(base), ELECTRON_EVIDENCE_PROFILE_DIR);
+  } catch {
+    return path.resolve(base, ELECTRON_EVIDENCE_PROFILE_DIR);
+  }
 }
 
 function inspectElectronEvidenceProfilePath(candidate, { tmpDir = os.tmpdir() } = {}) {

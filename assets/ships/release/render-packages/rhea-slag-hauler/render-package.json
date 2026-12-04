@@ -151,7 +151,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "8bc9546df437d0d8c59370d5afb7e14c68681048ffb47d15164be1206eb70a27",
+  "contentHash": "a9949012709d471790578d37a1a450704eed109952aca81af117fbf3bb6b1a39",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -272,7 +272,7 @@
       "id": "sf.render.rhea-slag-hauler.mesh.lod0-deadmetal-deep.primitive.0",
       "indexCount": 4212,
       "indexed": true,
-      "materialHash": "f12d5d1d7c75ebaac322ee3188dcd8a242414362bce0078711101fb3082e1f07",
+      "materialHash": "5a0d5dd431338b9c11d07388445131763954166636e27ae4ded13ec471008026",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_deadmetal_deep",
       "nodeId": "sf.render.rhea-slag-hauler.mesh.lod0-deadmetal-deep",
@@ -322,7 +322,7 @@
       "id": "sf.render.rhea-slag-hauler.mesh.lod0-deadmetal-rust.primitive.0",
       "indexCount": 732,
       "indexed": true,
-      "materialHash": "535b48d973a48bb8bf580e838af6611e7ea42ce1e88f7538245d8d834d2c8927",
+      "materialHash": "d07f0554a2b041b71cd4667e9dc90b25e578842baaf7eafeced44a687b7a7ce7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_deadmetal_rust",
       "nodeId": "sf.render.rhea-slag-hauler.mesh.lod0-deadmetal-rust",
@@ -347,7 +347,7 @@
       "id": "sf.render.rhea-slag-hauler.mesh.lod0-deadmetal.primitive.0",
       "indexCount": 816,
       "indexed": true,
-      "materialHash": "d3c7b75b228c98b944b4d7a5f66fd41218489cbe53094f0d523ce406758f74ae",
+      "materialHash": "59c7d37b4d8fcb2a8c9c5327fed672e86e1a6f7546b3133869e1fcee9f5c65e9",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_deadmetal",
       "nodeId": "sf.render.rhea-slag-hauler.mesh.lod0-deadmetal",
@@ -572,7 +572,7 @@
       "id": "sf.render.rhea-slag-hauler.mesh.lod1-deadmetal-deep.primitive.0",
       "indexCount": 1212,
       "indexed": true,
-      "materialHash": "f12d5d1d7c75ebaac322ee3188dcd8a242414362bce0078711101fb3082e1f07",
+      "materialHash": "5a0d5dd431338b9c11d07388445131763954166636e27ae4ded13ec471008026",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_deadmetal_deep",
       "nodeId": "sf.render.rhea-slag-hauler.mesh.lod1-deadmetal-deep",
@@ -622,7 +622,7 @@
       "id": "sf.render.rhea-slag-hauler.mesh.lod1-deadmetal-rust.primitive.0",
       "indexCount": 204,
       "indexed": true,
-      "materialHash": "535b48d973a48bb8bf580e838af6611e7ea42ce1e88f7538245d8d834d2c8927",
+      "materialHash": "d07f0554a2b041b71cd4667e9dc90b25e578842baaf7eafeced44a687b7a7ce7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_deadmetal_rust",
       "nodeId": "sf.render.rhea-slag-hauler.mesh.lod1-deadmetal-rust",
@@ -647,7 +647,7 @@
       "id": "sf.render.rhea-slag-hauler.mesh.lod1-deadmetal.primitive.0",
       "indexCount": 288,
       "indexed": true,
-      "materialHash": "d3c7b75b228c98b944b4d7a5f66fd41218489cbe53094f0d523ce406758f74ae",
+      "materialHash": "59c7d37b4d8fcb2a8c9c5327fed672e86e1a6f7546b3133869e1fcee9f5c65e9",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_deadmetal",
       "nodeId": "sf.render.rhea-slag-hauler.mesh.lod1-deadmetal",
@@ -872,7 +872,7 @@
       "id": "sf.render.rhea-slag-hauler.mesh.lod2-deadmetal-deep.primitive.0",
       "indexCount": 360,
       "indexed": true,
-      "materialHash": "f12d5d1d7c75ebaac322ee3188dcd8a242414362bce0078711101fb3082e1f07",
+      "materialHash": "5a0d5dd431338b9c11d07388445131763954166636e27ae4ded13ec471008026",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_deadmetal_deep",
       "nodeId": "sf.render.rhea-slag-hauler.mesh.lod2-deadmetal-deep",
@@ -922,7 +922,7 @@
       "id": "sf.render.rhea-slag-hauler.mesh.lod2-deadmetal-rust.primitive.0",
       "indexCount": 102,
       "indexed": true,
-      "materialHash": "535b48d973a48bb8bf580e838af6611e7ea42ce1e88f7538245d8d834d2c8927",
+      "materialHash": "d07f0554a2b041b71cd4667e9dc90b25e578842baaf7eafeced44a687b7a7ce7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_deadmetal_rust",
       "nodeId": "sf.render.rhea-slag-hauler.mesh.lod2-deadmetal-rust",
@@ -947,7 +947,7 @@
       "id": "sf.render.rhea-slag-hauler.mesh.lod2-deadmetal.primitive.0",
       "indexCount": 180,
       "indexed": true,
-      "materialHash": "d3c7b75b228c98b944b4d7a5f66fd41218489cbe53094f0d523ce406758f74ae",
+      "materialHash": "59c7d37b4d8fcb2a8c9c5327fed672e86e1a6f7546b3133869e1fcee9f5c65e9",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_deadmetal",
       "nodeId": "sf.render.rhea-slag-hauler.mesh.lod2-deadmetal",
@@ -1181,9 +1181,41 @@
       ]
     },
     {
-      "hash": "535b48d973a48bb8bf580e838af6611e7ea42ce1e88f7538245d8d834d2c8927",
-      "id": "material:535b48d973a48bb8bf580e83",
-      "name": "Material_Hull_rust",
+      "hash": "59c7d37b4d8fcb2a8c9c5327fed672e86e1a6f7546b3133869e1fcee9f5c65e9",
+      "id": "material:59c7d37b4d8fcb2a8c9c5327",
+      "name": "Material_Hull",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "5a0d5dd431338b9c11d07388445131763954166636e27ae4ded13ec471008026",
+      "id": "material:5a0d5dd431338b9c11d07388",
+      "name": "Material_Hull_deep",
       "pipelineKey": "opaque:front",
       "textures": [
         {
@@ -1277,9 +1309,9 @@
       ]
     },
     {
-      "hash": "d3c7b75b228c98b944b4d7a5f66fd41218489cbe53094f0d523ce406758f74ae",
-      "id": "material:d3c7b75b228c98b944b4d7a5",
-      "name": "Material_Hull",
+      "hash": "d07f0554a2b041b71cd4667e9dc90b25e578842baaf7eafeced44a687b7a7ce7",
+      "id": "material:d07f0554a2b041b71cd4667e",
+      "name": "Material_Hull_rust",
       "pipelineKey": "opaque:front",
       "textures": [
         {
@@ -1378,38 +1410,6 @@
       "name": "Material_Emissive_NavRed",
       "pipelineKey": "opaque:front",
       "textures": []
-    },
-    {
-      "hash": "f12d5d1d7c75ebaac322ee3188dcd8a242414362bce0078711101fb3082e1f07",
-      "id": "material:f12d5d1d7c75ebaac322ee31",
-      "name": "Material_Hull_deep",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
     },
     {
       "hash": "fab3eefb927c4e588f15130e5632bfea212c99669836460bfd0f41325b1bd5a4",
@@ -3287,19 +3287,57 @@
       "sha256": "0f2d0cd8d26244533d050e4abcb97a6961e4f31393a03b8b419197c35894fa74"
     },
     "sourceGlb": {
-      "bytes": 496032,
-      "sha256": "c38d15f8bb2e5a0f206faa2322a8742ac2a6a0ce3dc33957e026a8787ddfef83",
+      "bytes": 496028,
+      "sha256": "b500f8aba3d4ac8acae4691f1293c0ab825e5c9d79fd44a9dc917b7fba94c927",
       "uri": "place_rhea_slag_hauler.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 21608,
+      "sha256": "7da51faea52200480e647fba0ec52acdae77fa5e0bbc231336698bf57b92d0bf",
+      "uri": "assets/ships/render-packages/inputs/rhea-slag-hauler.json"
     }
   },
   "render": {
-    "bytes": 503592,
-    "sha256": "20de87bebedc98e5c4f3260f9abe034a4569d5f448dcde58e22cd97b14470be2",
+    "bytes": 384704,
+    "resources": [
+      {
+        "bytes": 10835,
+        "mimeType": "image/ktx2",
+        "sha256": "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+        "uri": "../_shared/images/26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9.ktx2"
+      },
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 13407,
+        "mimeType": "image/ktx2",
+        "sha256": "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+        "uri": "../_shared/images/622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0.ktx2"
+      },
+      {
+        "bytes": 23880,
+        "mimeType": "image/ktx2",
+        "sha256": "81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161",
+        "uri": "../_shared/images/81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161.ktx2"
+      },
+      {
+        "bytes": 29743,
+        "mimeType": "image/ktx2",
+        "sha256": "b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a",
+        "uri": "../_shared/images/b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "93fc8bdad8fe29b3fe62efe781e4c200e52804d6b1a5a69ab743f1efd1859063",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4661,7 +4699,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_rhea_slag_hauler.glb"
   },
-  "runtimeHash": "0c8d75399e6a555bbfc4bf84f092494623c73d838d61d4b4daf6435dd6b77d61",
+  "runtimeHash": "3160e4aff83ffdce141aa3851097ed2ee948f7bd42a21be3b650cec33e88e7d1",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

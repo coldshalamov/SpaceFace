@@ -1,0 +1,13 @@
+{
+  "path": "assets/ui/generated/stations/station_io_merc.thumb.webp",
+  "sha256": "24605d80c9ec06928e740cb29e8e60fdaeae9692a42779465cc5cc5b5d79aeee",
+  "status": "reviewed",
+  "reviewed": "Opened the resized station image. The browser decoded it at 768 Ã— 512. The docking opening and the asymmetrical shell still read in the smaller variant.",
+  "changes": "Encoded the original ImageGen station scene in the existing station WebP family.",
+  "evidence": [
+    "assets/ui/generated/stations/manifest.json",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/ui-art-remainder.json",
+    ".devshots/graphics-review-dec03/mercenary-outpost-art/mission-log-report.json",
+    ".devshots/graphics-review-dec03/mercenary-outpost-art/current-destination-crop.png"
+  ]
+}

@@ -1,14 +1,18 @@
 {
   "path": "assets/ui/kit/assets/tiles/tile.arena.lagrange-crucible@2x.png",
-  "sha256": "b020747f8b5f110e41002a79a2524efd9a450e38c520287bf7cde9b632332990",
-  "status": "needs follow-up",
-  "reviewed": "Inspected the loading illustration on a contact sheet: Rocky space setting with two industrial structures. The 1280x720 WebP counterpart has identical decoded RGBA pixels to the PNG.",
-  "changes": "Retained source PNG; loading presenter uses the lossless WebP copy.",
+  "sha256": "139c3e967e9f4a3a940e9aac640a9b0e0a2295cbb85c952a668a2ce6db4a0b06",
+  "bytes": 1283459,
   "evidence": [
-    ".devshots/arena-loading-lossless/contact.jpg",
-    ".devshots/encode-arena-loading-lossless.mjs",
-    "src/ui/loadingPresenter.js"
+    "design/program/fleet/graphics-asset-review/material-pass/systems/swarm-arena-art.json",
+    "src/ui/swarmArenaArt.js",
+    "scripts/lib/releasePackaging.mjs"
   ],
-  "remaining": "Confirm the loading artwork is rendered correctly on supported player routes; assess transfer and decode behavior.",
-  "performance": "File size 1,492,317 bytes. The WebP variant retains original pixel dimensions and pixels; in-game decoding cost is unmeasured."
+  "status": "source-only",
+  "reviewed": "Current retail bindings select the corresponding WebP for the picker and loading illustration.",
+  "changes": "Reclassified the stale PNG event following the shared WebP delivery change.",
+  "replacement": {
+    "path": "assets/ui/kit/assets/tiles/tile.arena.lagrange-crucible@2x.webp",
+    "sha256": "8dd0386169b7878ef1662371e77125e49fed1e39134f9f2dc94f9dc10716e9c4"
+  },
+  "basis": "historical PNG excluded from retail, current runtime illustration is a newer WebP"
 }

@@ -1,0 +1,382 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "08153a496fa8dcf107c0897df0a552f043e5b6dc3d79d3eac527308f9c55159b",
+      "6de8052659abf15109f5f6de1a260e4a22fd9357b05c8648d48893ad681c3ae0",
+      "b7ebf7b3da6f9e157bee85673016ad0ffcb9735934551bee2c67866935f5f4cc",
+      "e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5",
+      "fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_rock_reef_metal_boulder",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.rock-reef-metal-boulder",
+    "dynamicNameIncludes": [
+      "HOOK_DRIVE",
+      "HOOK_NAV",
+      "HOOK_SECONDARY",
+      "HOOK_SENSOR",
+      "HOOK_ARMOR"
+    ],
+    "key": "rock-reef-metal-boulder",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/rock-reef-metal-boulder/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/rock-reef-metal-boulder",
+    "releaseAssetId": "place_rock_reef_metal_boulder",
+    "releaseBytes": 674588,
+    "releaseSha256": "7b8c0cefbcb5dde2992cc07fcbc9d51fab71b26637f64203d86bfb8321aeee37",
+    "rootNode": "SF_PLACE_ROCK_REEF_METAL_BOULDER_ROOT",
+    "runtimeAssetId": "SF_PLACE_ROCK_REEF_METAL_BOULDER",
+    "sharedKtx2Hashes": [
+      "08153a496fa8dcf107c0897df0a552f043e5b6dc3d79d3eac527308f9c55159b",
+      "6de8052659abf15109f5f6de1a260e4a22fd9357b05c8648d48893ad681c3ae0",
+      "b7ebf7b3da6f9e157bee85673016ad0ffcb9735934551bee2c67866935f5f4cc",
+      "e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5",
+      "fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35"
+    ],
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_rock_reef_metal_boulder.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 27,
+    "id": "place_rock_reef_metal_boulder",
+    "kind": "part:places",
+    "ktx2Textures": 5,
+    "meshoptBufferViews": 63,
+    "release": "assets/ships/release/parts/places/place_rock_reef_metal_boulder.glb",
+    "releaseBytes": 674588,
+    "releaseSha256": "7b8c0cefbcb5dde2992cc07fcbc9d51fab71b26637f64203d86bfb8321aeee37",
+    "source": "assets/ships/parts/places/place_rock_reef_metal_boulder.glb",
+    "sourceBytes": 1582356,
+    "sourceSha256": "bc4c72a7dd0a5db8b5f002644eb8661155f9c8a288ffa3ea153a5a39a8e24c99",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 5
+  },
+  "runtime": {
+    "assetId": "SF_PLACE_ROCK_REEF_METAL_BOULDER",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_rock_reef_metal_boulder.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.rock-reef-metal-boulder.anchor.socket-camera-focus",
+        "kind": "socket",
+        "node": "SOCKET_Camera_Focus",
+        "parentNodeId": "sf.render.rock-reef-metal-boulder.root"
+      },
+      {
+        "id": "sf.render.rock-reef-metal-boulder.anchor.socket-cargo-ventral",
+        "kind": "socket",
+        "node": "SOCKET_Cargo_Ventral",
+        "parentNodeId": "sf.render.rock-reef-metal-boulder.root"
+      },
+      {
+        "id": "sf.render.rock-reef-metal-boulder.anchor.socket-engine-main",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Main",
+        "parentNodeId": "sf.render.rock-reef-metal-boulder.root"
+      },
+      {
+        "id": "sf.render.rock-reef-metal-boulder.anchor.socket-mining-front",
+        "kind": "socket",
+        "node": "SOCKET_Mining_Front",
+        "parentNodeId": "sf.render.rock-reef-metal-boulder.root"
+      },
+      {
+        "id": "sf.render.rock-reef-metal-boulder.anchor.socket-rcs-port",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Port",
+        "parentNodeId": "sf.render.rock-reef-metal-boulder.root"
+      },
+      {
+        "id": "sf.render.rock-reef-metal-boulder.anchor.socket-rcs-starboard",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Starboard",
+        "parentNodeId": "sf.render.rock-reef-metal-boulder.root"
+      },
+      {
+        "id": "sf.render.rock-reef-metal-boulder.anchor.socket-tether-massline",
+        "kind": "socket",
+        "node": "SOCKET_Tether_Massline",
+        "parentNodeId": "sf.render.rock-reef-metal-boulder.root"
+      },
+      {
+        "id": "sf.render.rock-reef-metal-boulder.anchor.socket-trail-main",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Main",
+        "parentNodeId": "sf.render.rock-reef-metal-boulder.root"
+      },
+      {
+        "id": "sf.render.rock-reef-metal-boulder.anchor.socket-trail-port",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Port",
+        "parentNodeId": "sf.render.rock-reef-metal-boulder.root"
+      },
+      {
+        "id": "sf.render.rock-reef-metal-boulder.anchor.socket-trail-starboard",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Starboard",
+        "parentNodeId": "sf.render.rock-reef-metal-boulder.root"
+      },
+      {
+        "id": "sf.render.rock-reef-metal-boulder.anchor.socket-utility-dorsal",
+        "kind": "socket",
+        "node": "SOCKET_Utility_Dorsal",
+        "parentNodeId": "sf.render.rock-reef-metal-boulder.root"
+      },
+      {
+        "id": "sf.render.rock-reef-metal-boulder.anchor.socket-weapon-front",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Front",
+        "parentNodeId": "sf.render.rock-reef-metal-boulder.root"
+      }
+    ],
+    "assetId": "sf.render.rock-reef-metal-boulder",
+    "collisions": [
+      {
+        "id": "sf.render.rock-reef-metal-boulder.collision",
+        "nodeId": "sf.render.rock-reef-metal-boulder.mesh.collision-hull",
+        "reference": "COLLISION_HULL"
+      }
+    ],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-reef-metal-boulder.mesh.collision-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_HULL",
+        "node": "COLLISION_HULL",
+        "parentId": "sf.render.rock-reef-metal-boulder.root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-reef-metal-boulder.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-reef-metal-boulder.mesh.lod0-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_BrushedMetal",
+        "node": "LOD0_BrushedMetal",
+        "parentId": "sf.render.rock-reef-metal-boulder.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-reef-metal-boulder.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-reef-metal-boulder.mesh.lod0-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Lights_Cyan",
+        "node": "LOD0_Lights_Cyan",
+        "parentId": "sf.render.rock-reef-metal-boulder.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-reef-metal-boulder.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-reef-metal-boulder.mesh.lod0-stone",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Stone",
+        "node": "LOD0_Stone",
+        "parentId": "sf.render.rock-reef-metal-boulder.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-reef-metal-boulder.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-reef-metal-boulder.mesh.lod0-stone-deep",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Stone_deep",
+        "node": "LOD0_Stone_deep",
+        "parentId": "sf.render.rock-reef-metal-boulder.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-reef-metal-boulder.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-reef-metal-boulder.mesh.lod0-stone-strata",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Stone_strata",
+        "node": "LOD0_Stone_strata",
+        "parentId": "sf.render.rock-reef-metal-boulder.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-reef-metal-boulder.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-reef-metal-boulder.mesh.lod1-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_BrushedMetal",
+        "node": "LOD1_BrushedMetal",
+        "parentId": "sf.render.rock-reef-metal-boulder.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-reef-metal-boulder.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-reef-metal-boulder.mesh.lod1-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Lights_Cyan",
+        "node": "LOD1_Lights_Cyan",
+        "parentId": "sf.render.rock-reef-metal-boulder.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-reef-metal-boulder.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-reef-metal-boulder.mesh.lod1-stone",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Stone",
+        "node": "LOD1_Stone",
+        "parentId": "sf.render.rock-reef-metal-boulder.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-reef-metal-boulder.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-reef-metal-boulder.mesh.lod1-stone-deep",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Stone_deep",
+        "node": "LOD1_Stone_deep",
+        "parentId": "sf.render.rock-reef-metal-boulder.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-reef-metal-boulder.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-reef-metal-boulder.mesh.lod1-stone-strata",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Stone_strata",
+        "node": "LOD1_Stone_strata",
+        "parentId": "sf.render.rock-reef-metal-boulder.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-reef-metal-boulder.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-reef-metal-boulder.mesh.lod2-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_BrushedMetal",
+        "node": "LOD2_BrushedMetal",
+        "parentId": "sf.render.rock-reef-metal-boulder.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-reef-metal-boulder.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-reef-metal-boulder.mesh.lod2-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Lights_Cyan",
+        "node": "LOD2_Lights_Cyan",
+        "parentId": "sf.render.rock-reef-metal-boulder.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-reef-metal-boulder.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-reef-metal-boulder.mesh.lod2-stone",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Stone",
+        "node": "LOD2_Stone",
+        "parentId": "sf.render.rock-reef-metal-boulder.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-reef-metal-boulder.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-reef-metal-boulder.mesh.lod2-stone-deep",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Stone_deep",
+        "node": "LOD2_Stone_deep",
+        "parentId": "sf.render.rock-reef-metal-boulder.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-reef-metal-boulder.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-reef-metal-boulder.mesh.lod2-stone-strata",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Stone_strata",
+        "node": "LOD2_Stone_strata",
+        "parentId": "sf.render.rock-reef-metal-boulder.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-reef-metal-boulder.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-reef-metal-boulder.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "SF_PLACE_ROCK_REEF_METAL_BOULDER_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-reef-metal-boulder.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 674588,
+    "sha256": "7b8c0cefbcb5dde2992cc07fcbc9d51fab71b26637f64203d86bfb8321aeee37",
+    "uri": "assets/ships/release/parts/places/place_rock_reef_metal_boulder.glb"
+  }
+}

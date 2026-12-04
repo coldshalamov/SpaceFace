@@ -1,6 +1,6 @@
 {
   "packageKey": "greeble-vents",
-  "packageSha256": "04f6a5bce0b351ee115cc61d1072d9222b8745ddf37cefdf4a5887332d4a1c89",
+  "packageSha256": "76f50bd45f646f602c39aa3838424089ce062be6e7f8c76e8e8e2518c2b6343b",
   "status": "needs follow-up",
   "reviewed": "Isolated inspect view of modular component. Dark vent ribs contrast with the grid-like base. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (4 draws) through the packaged-file look harness, package sha256 04f6a5bce0b3.",
   "changes": "None.",
@@ -21,5 +21,13 @@
   ],
   "remaining": "Inspect mounted ordinary player-route appearance and additional sides; assess practical rendering cost.",
   "previousVerifiedSha256": "3d31d0bd447ee88cf22df19b0edcd55c3c22a32bf44239f1cb6e97b1101385b4",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "04f6a5bce0b351ee115cc61d1072d9222b8745ddf37cefdf4a5887332d4a1c89",
+    "renderBytesBefore": 92772,
+    "renderBytesAfter": 22524,
+    "sharedImageCountAdded": 3,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

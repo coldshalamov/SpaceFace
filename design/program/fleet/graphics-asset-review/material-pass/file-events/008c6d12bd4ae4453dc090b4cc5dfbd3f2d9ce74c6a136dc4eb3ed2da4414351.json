@@ -1,0 +1,15 @@
+{
+  "path": "assets/ui/backdrops/backdrop-space.jpg",
+  "sha256": "afad871991fb36a9325e868cd7cc6b01f54631407653b1149c579b0d04a23a12",
+  "bytes": 105642,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-review/ui-1.jpg",
+    "src/ui/loadingPresenter.js"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current image at its relevant crop. The listed source owns its player-facing selection or presentation.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "exact bytes in earlier visual review",
+  "width": 1920,
+  "height": 1080
+}

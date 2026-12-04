@@ -1,0 +1,132 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "skid_trio",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.skid-trio",
+    "dynamicNameIncludes": [],
+    "key": "skid-trio",
+    "kind": "part",
+    "metadataUrl": "assets/ships/release/render-packages/skid-trio/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/skid-trio",
+    "releaseAssetId": "skid_trio",
+    "releaseBytes": 308080,
+    "releaseSha256": "2c13d127269701575ec397f12e152c9f2d31f8a5637fc754a4031d2fe37fea9a",
+    "rootNode": "skid_trio",
+    "runtimeAssetId": "SF_SKID_TRIO",
+    "sharedKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+    ],
+    "slot": "gear",
+    "sourceUrl": "assets/ships/release/parts/gear/skid_trio.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 0,
+    "id": "skid_trio",
+    "kind": "part:gear",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 12,
+    "release": "assets/ships/release/parts/gear/skid_trio.glb",
+    "releaseBytes": 308080,
+    "releaseSha256": "2c13d127269701575ec397f12e152c9f2d31f8a5637fc754a4031d2fe37fea9a",
+    "source": "assets/ships/parts/gear/skid_trio.glb",
+    "sourceBytes": 343944,
+    "sourceSha256": "3724d7942cd77a7450db82f0059ae9a556354d76ee7eec7d811b6f34c4e74ece",
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_SKID_TRIO",
+    "motionBank": null,
+    "slot": "gear",
+    "sourceUrl": "assets/ships/release/parts/gear/skid_trio.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.skid-trio",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "part",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.skid-trio.mesh.skid-replacement-foot",
+        "independentlyCulled": false,
+        "mergeBoundary": "Skid_Replacement_Foot",
+        "node": "Skid_Replacement_Foot",
+        "parentId": "sf.render.skid-trio.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.skid-trio.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.skid-trio.mesh.skid-trio-material-hull-merged",
+        "independentlyCulled": false,
+        "mergeBoundary": "skid_trio_Material_Hull_Merged",
+        "node": "skid_trio_Material_Hull_Merged",
+        "parentId": "sf.render.skid-trio.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.skid-trio.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.skid-trio.mesh.skid-trio-material-mechanical-merged",
+        "independentlyCulled": false,
+        "mergeBoundary": "skid_trio_Material_Mechanical_Merged",
+        "node": "skid_trio_Material_Mechanical_Merged",
+        "parentId": "sf.render.skid-trio.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.skid-trio.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.skid-trio.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "skid_trio",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.skid-trio.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 308080,
+    "sha256": "2c13d127269701575ec397f12e152c9f2d31f8a5637fc754a4031d2fe37fea9a",
+    "uri": "assets/ships/release/parts/gear/skid_trio.glb"
+  }
+}

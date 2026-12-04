@@ -1,0 +1,968 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "wholeship_ilex_ark_lod2",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.ilex-ark-lod2",
+    "dynamicNameIncludes": [
+      "MOTION_ILEX_VAULT_1",
+      "MOTION_ILEX_VAULT_2",
+      "MOTION_ILEX_VAULT_3",
+      "MOTION_ILEX_VAULT_4",
+      "MOTION_ILEX_VAULT_5",
+      "MOTION_ILEX_VAULT_6"
+    ],
+    "key": "ilex-ark-lod2",
+    "kind": "ship",
+    "metadataUrl": "assets/ships/release/render-packages/ilex-ark-lod2/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/ilex-ark-lod2",
+    "releaseAssetId": "wholeship_ilex_ark_lod2",
+    "releaseBytes": 566196,
+    "releaseSha256": "d424aa5602274b8414fb42bbceadb2603e4b772b87df80201432eb55460ac496",
+    "runtimeAssetId": "SF_SHIP_ILEX_ARK",
+    "sceneRoot": true,
+    "sharedKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/ilex_ark_lod2.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 38,
+    "id": "wholeship_ilex_ark_lod2",
+    "kind": "part:wholeships",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 132,
+    "release": "assets/ships/release/parts/wholeships/ilex_ark_lod2.glb",
+    "releaseBytes": 566196,
+    "releaseSha256": "d424aa5602274b8414fb42bbceadb2603e4b772b87df80201432eb55460ac496",
+    "source": "assets/ships/parts/wholeships/ilex_ark_lod2.glb",
+    "sourceBytes": 969040,
+    "sourceSha256": "c6e412eb7644c8b31bc1f02e6b93efa2c656954f9a643c4bfdf3410185ea26b2",
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_SHIP_ILEX_ARK",
+    "motionBank": {
+      "bytes": 4933,
+      "rigId": "ilex_ark_controls",
+      "sha256": "ca2c5095ed41b6435ede51d872650f79e5f7ecdc9bf7de4e800ffba1b47d1c78",
+      "uri": "assets/ships/motions/ilex-ark.motion.json"
+    },
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/ilex_ark_lod2.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.ilex-ark-lod2.anchor.socket-camera-focus",
+        "kind": "socket",
+        "node": "SOCKET_Camera_Focus",
+        "parentNodeId": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.anchor.socket-engine-main",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Main",
+        "parentNodeId": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.anchor.socket-trail-main",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Main",
+        "parentNodeId": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.anchor.socket-vault-1",
+        "kind": "socket",
+        "node": "SOCKET_Vault_1",
+        "parentNodeId": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.anchor.socket-vault-2",
+        "kind": "socket",
+        "node": "SOCKET_Vault_2",
+        "parentNodeId": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.anchor.socket-vault-3",
+        "kind": "socket",
+        "node": "SOCKET_Vault_3",
+        "parentNodeId": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.anchor.socket-vault-4",
+        "kind": "socket",
+        "node": "SOCKET_Vault_4",
+        "parentNodeId": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.anchor.socket-vault-5",
+        "kind": "socket",
+        "node": "SOCKET_Vault_5",
+        "parentNodeId": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.anchor.socket-vault-6",
+        "kind": "socket",
+        "node": "SOCKET_Vault_6",
+        "parentNodeId": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root"
+      }
+    ],
+    "assetId": "sf.render.ilex-ark-lod2",
+    "collisions": [
+      {
+        "id": "sf.render.ilex-ark-lod2.node.collision-ilex-ark-core.collision",
+        "nodeId": "sf.render.ilex-ark-lod2.node.collision-ilex-ark-core",
+        "reference": "COLLISION_ILEX_ARK_CORE"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.node.collision-ilex-ark-vault-1.collision",
+        "nodeId": "sf.render.ilex-ark-lod2.node.collision-ilex-ark-vault-1",
+        "reference": "COLLISION_ILEX_ARK_VAULT_1"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.node.collision-ilex-ark-vault-2.collision",
+        "nodeId": "sf.render.ilex-ark-lod2.node.collision-ilex-ark-vault-2",
+        "reference": "COLLISION_ILEX_ARK_VAULT_2"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.node.collision-ilex-ark-vault-3.collision",
+        "nodeId": "sf.render.ilex-ark-lod2.node.collision-ilex-ark-vault-3",
+        "reference": "COLLISION_ILEX_ARK_VAULT_3"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.node.collision-ilex-ark-vault-4.collision",
+        "nodeId": "sf.render.ilex-ark-lod2.node.collision-ilex-ark-vault-4",
+        "reference": "COLLISION_ILEX_ARK_VAULT_4"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.node.collision-ilex-ark-vault-5.collision",
+        "nodeId": "sf.render.ilex-ark-lod2.node.collision-ilex-ark-vault-5",
+        "reference": "COLLISION_ILEX_ARK_VAULT_5"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.node.collision-ilex-ark-vault-6.collision",
+        "nodeId": "sf.render.ilex-ark-lod2.node.collision-ilex-ark-vault-6",
+        "reference": "COLLISION_ILEX_ARK_VAULT_6"
+      }
+    ],
+    "dynamicGroups": [
+      {
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-1-canopy.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-1-canopy"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-1-hull.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-1-hull"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-1-lights-warm.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-1-lights-warm"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-1-mechanicaldark.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-1-mechanicaldark"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-2-canopy.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-2-canopy"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-2-hull.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-2-hull"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-2-lights-warm.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-2-lights-warm"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-2-mechanicaldark.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-2-mechanicaldark"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-3-canopy.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-3-canopy"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-3-hull.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-3-hull"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-3-lights-warm.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-3-lights-warm"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-3-mechanicaldark.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-3-mechanicaldark"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-4-canopy.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-4-canopy"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-4-hull.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-4-hull"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-4-lights-warm.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-4-lights-warm"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-4-mechanicaldark.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-4-mechanicaldark"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-5-canopy.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-5-canopy"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-5-hull.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-5-hull"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-5-lights-warm.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-5-lights-warm"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-5-mechanicaldark.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-5-mechanicaldark"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-6-canopy.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-6-canopy"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-6-hull.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-6-hull"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-6-lights-warm.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-6-lights-warm"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-6-mechanicaldark.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-6-mechanicaldark"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-1.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-1"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-2.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-2"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-3.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-3"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-4.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-4"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-5.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-5"
+      },
+      {
+        "id": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-6.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-6"
+      }
+    ],
+    "hlods": [],
+    "kind": "ship",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.collision-ilex-ark-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_ILEX_ARK_CORE",
+        "node": "COLLISION_ILEX_ARK_CORE",
+        "parentId": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.collision-ilex-ark-vault-1",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_ILEX_ARK_VAULT_1",
+        "node": "COLLISION_ILEX_ARK_VAULT_1",
+        "parentId": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.collision-ilex-ark-vault-2",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_ILEX_ARK_VAULT_2",
+        "node": "COLLISION_ILEX_ARK_VAULT_2",
+        "parentId": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.collision-ilex-ark-vault-3",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_ILEX_ARK_VAULT_3",
+        "node": "COLLISION_ILEX_ARK_VAULT_3",
+        "parentId": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.collision-ilex-ark-vault-4",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_ILEX_ARK_VAULT_4",
+        "node": "COLLISION_ILEX_ARK_VAULT_4",
+        "parentId": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.collision-ilex-ark-vault-5",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_ILEX_ARK_VAULT_5",
+        "node": "COLLISION_ILEX_ARK_VAULT_5",
+        "parentId": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.collision-ilex-ark-vault-6",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_ILEX_ARK_VAULT_6",
+        "node": "COLLISION_ILEX_ARK_VAULT_6",
+        "parentId": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.lod2-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_CANOPY",
+        "node": "LOD2_CANOPY",
+        "parentId": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.lod2-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_DRIVE_CORE",
+        "node": "LOD2_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.lod2-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Hull",
+        "node": "LOD2_Hull",
+        "parentId": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.lod2-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Lights_Warm",
+        "node": "LOD2_Lights_Warm",
+        "parentId": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.lod2-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MechanicalDark",
+        "node": "LOD2_MechanicalDark",
+        "parentId": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-1-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_ILEX_VAULT_1_CANOPY",
+        "node": "LOD2_MOTION_ILEX_VAULT_1_CANOPY",
+        "parentId": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-1",
+        "pipelineKey": "blend",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-1-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_ILEX_VAULT_1_Hull",
+        "node": "LOD2_MOTION_ILEX_VAULT_1_Hull",
+        "parentId": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-1",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-1-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_ILEX_VAULT_1_Lights_Warm",
+        "node": "LOD2_MOTION_ILEX_VAULT_1_Lights_Warm",
+        "parentId": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-1",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-1-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_ILEX_VAULT_1_MechanicalDark",
+        "node": "LOD2_MOTION_ILEX_VAULT_1_MechanicalDark",
+        "parentId": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-1",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-2-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_ILEX_VAULT_2_CANOPY",
+        "node": "LOD2_MOTION_ILEX_VAULT_2_CANOPY",
+        "parentId": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-2",
+        "pipelineKey": "blend",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-2-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_ILEX_VAULT_2_Hull",
+        "node": "LOD2_MOTION_ILEX_VAULT_2_Hull",
+        "parentId": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-2",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-2-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_ILEX_VAULT_2_Lights_Warm",
+        "node": "LOD2_MOTION_ILEX_VAULT_2_Lights_Warm",
+        "parentId": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-2",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-2-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_ILEX_VAULT_2_MechanicalDark",
+        "node": "LOD2_MOTION_ILEX_VAULT_2_MechanicalDark",
+        "parentId": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-2",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-3-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_ILEX_VAULT_3_CANOPY",
+        "node": "LOD2_MOTION_ILEX_VAULT_3_CANOPY",
+        "parentId": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-3",
+        "pipelineKey": "blend",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-3-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_ILEX_VAULT_3_Hull",
+        "node": "LOD2_MOTION_ILEX_VAULT_3_Hull",
+        "parentId": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-3",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-3-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_ILEX_VAULT_3_Lights_Warm",
+        "node": "LOD2_MOTION_ILEX_VAULT_3_Lights_Warm",
+        "parentId": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-3",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-3-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_ILEX_VAULT_3_MechanicalDark",
+        "node": "LOD2_MOTION_ILEX_VAULT_3_MechanicalDark",
+        "parentId": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-3",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-4-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_ILEX_VAULT_4_CANOPY",
+        "node": "LOD2_MOTION_ILEX_VAULT_4_CANOPY",
+        "parentId": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-4",
+        "pipelineKey": "blend",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-4-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_ILEX_VAULT_4_Hull",
+        "node": "LOD2_MOTION_ILEX_VAULT_4_Hull",
+        "parentId": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-4",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-4-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_ILEX_VAULT_4_Lights_Warm",
+        "node": "LOD2_MOTION_ILEX_VAULT_4_Lights_Warm",
+        "parentId": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-4",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-4-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_ILEX_VAULT_4_MechanicalDark",
+        "node": "LOD2_MOTION_ILEX_VAULT_4_MechanicalDark",
+        "parentId": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-4",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-5-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_ILEX_VAULT_5_CANOPY",
+        "node": "LOD2_MOTION_ILEX_VAULT_5_CANOPY",
+        "parentId": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-5",
+        "pipelineKey": "blend",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-5-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_ILEX_VAULT_5_Hull",
+        "node": "LOD2_MOTION_ILEX_VAULT_5_Hull",
+        "parentId": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-5",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-5-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_ILEX_VAULT_5_Lights_Warm",
+        "node": "LOD2_MOTION_ILEX_VAULT_5_Lights_Warm",
+        "parentId": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-5",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-5-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_ILEX_VAULT_5_MechanicalDark",
+        "node": "LOD2_MOTION_ILEX_VAULT_5_MechanicalDark",
+        "parentId": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-5",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-6-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_ILEX_VAULT_6_CANOPY",
+        "node": "LOD2_MOTION_ILEX_VAULT_6_CANOPY",
+        "parentId": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-6",
+        "pipelineKey": "blend",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-6-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_ILEX_VAULT_6_Hull",
+        "node": "LOD2_MOTION_ILEX_VAULT_6_Hull",
+        "parentId": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-6",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-6-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_ILEX_VAULT_6_Lights_Warm",
+        "node": "LOD2_MOTION_ILEX_VAULT_6_Lights_Warm",
+        "parentId": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-6",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.lod2-motion-ilex-vault-6-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_ILEX_VAULT_6_MechanicalDark",
+        "node": "LOD2_MOTION_ILEX_VAULT_6_MechanicalDark",
+        "parentId": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-6",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-1",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_ILEX_VAULT_1",
+        "node": "MOTION_ILEX_VAULT_1",
+        "parentId": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-2",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_ILEX_VAULT_2",
+        "node": "MOTION_ILEX_VAULT_2",
+        "parentId": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-3",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_ILEX_VAULT_3",
+        "node": "MOTION_ILEX_VAULT_3",
+        "parentId": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-4",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_ILEX_VAULT_4",
+        "node": "MOTION_ILEX_VAULT_4",
+        "parentId": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-5",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_ILEX_VAULT_5",
+        "node": "MOTION_ILEX_VAULT_5",
+        "parentId": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.motion-ilex-vault-6",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_ILEX_VAULT_6",
+        "node": "MOTION_ILEX_VAULT_6",
+        "parentId": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root",
+        "independentlyCulled": false,
+        "mergeBoundary": "SF_SHIP_ILEX_ARK_ROOT",
+        "node": "SF_SHIP_ILEX_ARK_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.socket-camera-focus",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Camera_Focus",
+        "node": "SOCKET_Camera_Focus",
+        "parentId": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.socket-engine-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Engine_Main",
+        "node": "SOCKET_Engine_Main",
+        "parentId": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.socket-trail-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Trail_Main",
+        "node": "SOCKET_Trail_Main",
+        "parentId": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.socket-vault-1",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Vault_1",
+        "node": "SOCKET_Vault_1",
+        "parentId": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.socket-vault-2",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Vault_2",
+        "node": "SOCKET_Vault_2",
+        "parentId": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.socket-vault-3",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Vault_3",
+        "node": "SOCKET_Vault_3",
+        "parentId": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.socket-vault-4",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Vault_4",
+        "node": "SOCKET_Vault_4",
+        "parentId": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.socket-vault-5",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Vault_5",
+        "node": "SOCKET_Vault_5",
+        "parentId": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-ark-lod2.node.socket-vault-6",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Vault_6",
+        "node": "SOCKET_Vault_6",
+        "parentId": "sf.render.ilex-ark-lod2.node.sf-ship-ilex-ark-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ilex-ark-lod2.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 566196,
+    "sha256": "d424aa5602274b8414fb42bbceadb2603e4b772b87df80201432eb55460ac496",
+    "uri": "assets/ships/release/parts/wholeships/ilex_ark_lod2.glb"
+  }
+}

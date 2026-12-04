@@ -1,6 +1,6 @@
 {
   "packageKey": "aftermath-deb-ore-freighter-ring-span",
-  "packageSha256": "c3b0589be2f63ef68df536f3a0e43e6d1780e5496b7014ef7d01a3380e76d9d0",
+  "packageSha256": "c9ba907b5b57ae745942031ee2b2f0c0ae6a754259b58954f90af0eba7643cfb",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Curved structural span is largely dark and plain at this view; inspect its other side in context. Reused the damaged-bulkhead image on the separate frame material. Matched isolated previews show subtle surface wear on the curved ring while the attached plate stays unchanged; the ring is still dark at this angle. The exporter helper reproduced the candidate texture and material. | Material-pass re-capture 2026-11-29: inspect (2 draws) through the packaged-file look harness, package sha256 c3b0589be2f6.",
   "changes": "Replaced the frame base-color image with the generated damage surface, removed its mismatched normal map, and wired the treatment into the Blender exporter.",
@@ -24,5 +24,22 @@
     ".devshots/material-pass-capture/frames/aftermath-deb-ore-freighter-ring-span-inspect.png"
   ],
   "remaining": "Inspect the opposite side and ordinary player route; assess whether the subtle detail is legible at gameplay scale and measure gameplay cost.",
-  "performance": "Both isolated views use two draws. Release texture count falls from six to five; release GLB grows from 129040 to 142436 bytes. Positions, normals and transforms match the originals. GPU residency and frame time are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Both isolated views use two draws. Release texture count falls from six to five; release GLB grows from 129040 to 142436 bytes. Positions, normals and transforms match the originals. GPU residency and frame time are unmeasured.",
+  "textureDelivery": {
+    "previousPackageSha256": "c3b0589be2f63ef68df536f3a0e43e6d1780e5496b7014ef7d01a3380e76d9d0",
+    "renderBytesBefore": 385612,
+    "renderBytesAfter": 298276,
+    "sharedImageCountAdded": 4,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "wreckSurfaceTextureDelivery": {
+    "previousPackageSha256": "86dcc18c2207b06d6347c354f5207628231ce1e9ff04acf37f96528103583799",
+    "currentPackageSha256": "c9ba907b5b57ae745942031ee2b2f0c0ae6a754259b58954f90af0eba7643cfb",
+    "renderBytesBefore": 298276,
+    "renderBytesAfter": 17968,
+    "renderGlbBytesSaved": 280308,
+    "sharedImageCountAdded": 2,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+  }
 }

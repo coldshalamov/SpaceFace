@@ -276,17 +276,18 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Count actual target draws during this preview's final synchronous scene render.
 // onAfterRender also fires when Three's selected-program guard deferred the draw.
-function observePreviewDraw(renderer, root, draw) {
+function observePreviewDraw(renderer, root, draw, expectedCamera = null) {
   const meshes = new Set();
   root.traverse((object) => { if (object.isMesh) meshes.add(object); });
   const result = { draws: 0 };
+  const drawn = new Set();
   const gl = renderer.getContext();
   const previousRender = renderer.renderBufferDirect;
   const originals = new Map();
-  let target = false;
+  let target = null;
   renderer.renderBufferDirect = function (...args) {
     const previousTarget = target;
-    target = meshes.has(args[4]);
+    target = meshes.has(args[4]) ? args[4] : null;
     try { return previousRender.apply(this, args); } finally { target = previousTarget; }
   };
   try {
@@ -295,7 +296,10 @@ function observePreviewDraw(renderer, root, draw) {
       const original = gl[name];
       originals.set(name, original);
       gl[name] = function (...args) {
-        if (target) result.draws++;
+        if (target) {
+          result.draws++;
+          drawn.add(target);
+        }
         return original.apply(this, args);
       };
     }
@@ -303,6 +307,19 @@ function observePreviewDraw(renderer, root, draw) {
   } finally {
     renderer.renderBufferDirect = previousRender;
     for (const [name, original] of originals) gl[name] = original;
+  }
+  if (expectedCamera) {
+    // A lamp or inclusion can draw while the post path still holds back the main body.
+    expectedCamera.updateMatrixWorld();
+    const projection = new THREE.Matrix4().multiplyMatrices(expectedCamera.projectionMatrix, expectedCamera.matrixWorldInverse);
+    const frustum = new THREE.Frustum().setFromProjectionMatrix(projection);
+    result.missingMeshes = [];
+    root.traverseVisible((mesh) => {
+      if (mesh.isMesh && mesh.material?.visible !== false && mesh.layers.test(expectedCamera.layers)
+        && !drawn.has(mesh) && (!mesh.frustumCulled || frustum.intersectsObject(mesh))) {
+        result.missingMeshes.push(mesh.material?.name || mesh.name || mesh.type);
+      }
+    });
   }
   return result;
 }
@@ -428,21 +445,21 @@ export function inspectFleetLookAuthored(root) {
 // admitted root alive until the ordinary residency lane releases it, then read pixels in
 // the same task as the successful draw (the drawing buffer is not preserved).
 export async function captureReadyFleetLookFrame({ root, isActive, draw, capture, settle = wait, maxAttempts = 150 }) {
-  let verdict;
+  let verdict, drawObservation;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     if (!isActive()) throw new Error('fleet-look preview retired before capture');
-    const drawObservation = draw();
+    drawObservation = draw();
     verdict = inspectFleetLookAuthored(root);
     if (verdict.failed.length) throw new Error(`fleet-look authored preview failed: ${JSON.stringify(verdict)}`);
-    if (verdict.ready) return { url: capture(), drawObservation, verdict };
+    if (verdict.ready && !drawObservation?.missingMeshes?.length) return { url: capture(), drawObservation, verdict };
     if (attempt + 1 < maxAttempts) await settle(60);
   }
-  throw new Error(`fleet-look authored preview not ready after final draw: ${JSON.stringify(verdict)}`);
+  throw new Error(`fleet-look authored preview not ready after final draw: ${JSON.stringify({ ...verdict, missingMeshes: drawObservation?.missingMeshes })}`);
 }
 
-async function waitForAuthored(renderer, scene, cam, root) {
+async function waitForAuthored(draw, root) {
   for (let i = 0; i < 150; i++) {
-    renderOnce(renderer, scene, cam);
+    draw();
     await wait(60);
     const verdict = inspectFleetLookAuthored(root);
     if (verdict.failed.length || verdict.ready) return verdict;
@@ -454,7 +471,7 @@ export function installFleetLook(SF) {
   const state = SF.state;
   const holder = new THREE.Group();
   holder.name = 'fleetLookHolder';
-  let hidden = null;
+  let initialized = false;
   let savedSize = null;
   let lastPose = null;
   let lastCamera = null;
@@ -474,29 +491,36 @@ export function installFleetLook(SF) {
     return r;
   }
 
-  function isolate(scene) {
+  function preparePreview(scene) {
     const sector = activeSector || SECTORS.find((s) => s.id === 'sector_helios_prime') || null;
-    if (hidden) {
-      // A mid-run sector swap still needs the rig re-applied; entity hiding is already done.
-      if (appliedSector !== sector) {
-        applySectorLighting(scene, sector, resolveSectorVisualProfile(sector), sector && sector.palette);
-        appliedSector = sector;
-      }
-      return;
+    if (!initialized) {
+      renderSystem = SF.registry && typeof SF.registry.get === 'function' ? SF.registry.get('render') : null;
+      try { renderSystem?._adaptive?.setEnabled(false); } catch (_) {}
+      try { renderSystem?.bloom?.setOptions({ bloom: true }); } catch (_) {}
+      initialized = true;
     }
-    renderSystem = SF.registry && typeof SF.registry.get === 'function' ? SF.registry.get('render') : null;
-    try { renderSystem?._adaptive?.setEnabled(false); } catch (_) {}
-    try { renderSystem?.bloom?.setOptions({ bloom: true }); } catch (_) {}
-    applySectorLighting(scene, sector, resolveSectorVisualProfile(sector), sector && sector.palette);
-    appliedSector = sector;
-    hidden = [];
-    for (const child of scene.children) {
-      if (child === holder || child.isLight) continue;
-      if (child.userData && (child.userData.kind || child.userData.entityId != null)) {
-        if (child.visible) { child.visible = false; hidden.push(child); }
-      }
+    if (appliedSector !== sector) {
+      applySectorLighting(scene, sector, resolveSectorVisualProfile(sector), sector && sector.palette);
+      appliedSector = sector;
     }
     if (!holder.parent) scene.add(holder);
+  }
+
+  function renderPreview(renderer, scene, cam) {
+    const sky = state.render.spaceBg?.group;
+    const hidden = [];
+    // Pooled exhaust, markers and streamed entities can appear between preview awaits.
+    // Hide unrelated roots for this draw, then give the live loop their visibility back.
+    for (const child of scene.children) {
+      if (!child.visible || child === holder || child === sky || child.isLight) continue;
+      child.visible = false;
+      hidden.push(child);
+    }
+    try {
+      return renderOnce(renderer, scene, cam);
+    } finally {
+      for (const child of hidden) child.visible = true;
+    }
   }
 
   async function buildConduitNetwork(family, renderer) {
@@ -981,13 +1005,14 @@ export function installFleetLook(SF) {
     // The live loop owns its camera between awaits. A private camera keeps this shot's
     // projection and pose stable while admissions and shader readiness complete.
     const cam = liveCamera.clone();
-    isolate(scene);
-    const width = opts.width || 1600, height = opts.height || 1000;
+    preparePreview(scene);
     if (!savedSize) {
       savedSize = true;
       state.render.dynResScale = 1;
       try { renderSystem?._applySize(); } catch (_) {}
     }
+    const width = renderer.domElement?.width || opts.width || 1600;
+    const height = renderer.domElement?.height || opts.height || 1000;
     cam.aspect = width / height;
     const setStage = (s) => { if (typeof window !== 'undefined') window.__SF_fleetLookStage = s; };
     setStage('build');
@@ -1025,7 +1050,8 @@ export function installFleetLook(SF) {
       // the pose below then measures an empty pre-upgrade marker and the frame ships blank.
       setStage('waitForAuthored:pre');
       await wait(120);
-      if (opts.defId || opts.file) verdict = await waitForAuthored(renderer, scene, cam, built.root);
+      const drawPreview = () => renderPreview(renderer, scene, cam);
+      if (opts.defId || opts.file) verdict = await waitForAuthored(drawPreview, built.root);
       if (!verdict.ready) throw new Error(`fleet-look authored preview not ready: ${JSON.stringify(verdict)}`);
       setStage('poseCamera');
       const box = ((opts.characterId || opts.procPreview) && visibleObjectBounds(built.root))
@@ -1049,7 +1075,7 @@ export function installFleetLook(SF) {
       });
       // File previews can also expose authored boundaries; settle those before joining the
       // strict renderer admission (compile, upload and exact-target touch).
-      if (opts.file) verdict = await waitForAuthored(renderer, scene, cam, built.root);
+      if (opts.file) verdict = await waitForAuthored(drawPreview, built.root);
       if (!verdict.ready) throw new Error(`fleet-look authored preview not ready: ${JSON.stringify(verdict)}`);
       setStage('admit');
       const admit = state.render.compileObjectPipelines;
@@ -1074,7 +1100,7 @@ export function installFleetLook(SF) {
             lodObservation = built.root.userData.updateLodForCamera(cam, { width, height });
           }
           return withFleetLookMaterialFactors(built.root, opts.ab, () =>
-            observePreviewDraw(renderer, built.root, () => renderOnce(renderer, scene, cam)));
+            observePreviewDraw(renderer, built.root, drawPreview, opts.file || opts.procPreview?.optic ? cam : null));
         },
         capture: () => renderer.domElement.toDataURL('image/png'),
       });
@@ -1108,7 +1134,7 @@ export function installFleetLook(SF) {
       renderer,
       frames,
       beforeFrame() { if (lastPose) lastPose(); },
-      renderFrame() { renderOnce(renderer, scene, cam); },
+      renderFrame() { renderPreview(renderer, scene, cam); },
       now: () => performance.now(),
       yieldToMain: () => wait(0),
     });

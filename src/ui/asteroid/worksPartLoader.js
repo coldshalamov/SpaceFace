@@ -12,6 +12,7 @@ import {
   createAuthoredAssetLease,
   disposeAuthoredAssetRuntime,
 } from '../../render/assetLoader.js';
+import { isPackageGeometryDetached, rehydrateDetachedGeometries } from '../../render/packageCpuDetach.js';
 
 export const EXTRACTOR_HOOKS = Object.freeze([
   'head_face',
@@ -165,6 +166,110 @@ export function extractWorksInclusionKit(blueprint) {
 }
 
 const CONDUIT_KINDS = Object.freeze(['straight', 'corner', 't', 'cross', 'end', 'junction']);
+// Mask direction in the flat Works board. World Y increases as the grid row decreases.
+const CONDUIT_PORTS = [[1, 0, 1], [2, 1, 0], [4, 0, -1], [8, -1, 0]];
+
+export function centeredWorksConduitPorts(mask, col, row, cols, rows, shared) {
+  let centered = 0;
+  for (const [bit, x, y] of CONDUIT_PORTS) {
+    if (!(mask & bit)) continue;
+    const nc = col + x;
+    const nr = row - y;
+    if (nc < 0 || nc >= cols || nr < 0 || nr >= rows || !shared.has(nr * cols + nc)) centered |= bit;
+  }
+  return centered;
+}
+
+function portFitKey({ rotation, centered, offset, halfCell, halfWidth }) {
+  return `${rotation}:${centered}:${offset}:${halfCell}:${halfWidth}`;
+}
+
+function portDisplacement(x, y, { centered, offset, halfCell, halfWidth }, out) {
+  const shoulder = halfWidth + 0.03;
+  let blend = 0;
+  let dxBlend = 0;
+  let dyBlend = 0;
+  for (const [bit, dx, dy] of CONDUIT_PORTS) {
+    if (!(centered & bit)) continue;
+    const along = x * dx + y * dy;
+    const signedAcross = x * dy - y * dx;
+    const across = Math.abs(signedAcross);
+    const reach = THREE.MathUtils.clamp(along / halfCell, 0, 1);
+    const span = 1 - THREE.MathUtils.clamp((across - shoulder) / (halfCell - shoulder), 0, 1);
+    const approach = reach * reach * (3 - 2 * reach);
+    // Limit the approach by the lateral shoulder. Using one slope at a time keeps the
+    // diagonal fit one-to-one, including where a corner approaches two different mouths.
+    const next = Math.min(approach, span);
+    if (next <= blend) continue;
+    blend = next;
+    if (approach <= span) {
+      const slope = 6 * reach * (1 - reach) / halfCell;
+      dxBlend = dx * slope;
+      dyBlend = dy * slope;
+    } else {
+      const slope = -Math.sign(signedAcross) / (halfCell - shoulder);
+      dxBlend = dy * slope;
+      dyBlend = -dx * slope;
+    }
+  }
+  out.shift = -offset * blend;
+  out.dx = -offset * dxBlend;
+  out.dy = -offset * dyBlend;
+}
+
+function fitPortGeometry(source, toBoard, fit) {
+  const sourcePosition = source.getAttribute('position');
+  if (!sourcePosition?.array?.byteLength && !sourcePosition?.data?.array?.byteLength) {
+    throw new Error('[worksPartLoader] conduit port fit requires resident source positions');
+  }
+  const geometry = source.clone();
+  const sourceNormal = source.getAttribute('normal');
+  const sourceTangent = source.getAttribute('tangent');
+  const count = sourcePosition.count;
+  // Released positions can be quantized. A fitted vertex may leave its original coding range.
+  const position = new THREE.Float32BufferAttribute(count * 3, 3);
+  const normal = sourceNormal ? new THREE.Float32BufferAttribute(count * 3, 3) : null;
+  const tangent = sourceTangent ? new THREE.Float32BufferAttribute(count * 4, 4) : null;
+  const fromBoard = toBoard.clone().invert();
+  const normalToBoard = new THREE.Matrix3().getNormalMatrix(toBoard);
+  const normalFromBoard = new THREE.Matrix3().getNormalMatrix(fromBoard);
+  const p = new THREE.Vector3();
+  const v = new THREE.Vector3();
+  const displacement = { shift: 0, dx: 0, dy: 0 };
+  for (let i = 0; i < count; i++) {
+    p.fromBufferAttribute(sourcePosition, i).applyMatrix4(toBoard);
+    portDisplacement(p.x, p.y, fit, displacement);
+    const { shift, dx, dy } = displacement;
+    p.x += shift;
+    p.y += shift;
+    p.applyMatrix4(fromBoard);
+    position.setXYZ(i, p.x, p.y, p.z);
+    // Apply the board-space deformation Jacobian to tangents and its inverse-transpose
+    // to normals. The fixed 0.44 WU split and shoulders keep 1 + dx + dy above 0.15.
+    if (normal) {
+      v.fromBufferAttribute(sourceNormal, i).applyMatrix3(normalToBoard);
+      const correction = (v.x + v.y) / (1 + dx + dy);
+      v.x -= correction * dx;
+      v.y -= correction * dy;
+      v.applyMatrix3(normalFromBoard).normalize();
+      normal.setXYZ(i, v.x, v.y, v.z);
+    }
+    if (tangent) {
+      v.fromBufferAttribute(sourceTangent, i).transformDirection(toBoard);
+      const correction = dx * v.x + dy * v.y;
+      v.x += correction;
+      v.y += correction;
+      v.transformDirection(fromBoard);
+      tangent.setXYZW(i, v.x, v.y, v.z, sourceTangent.getW(i));
+    }
+  }
+  geometry.setAttribute('position', position);
+  if (normal) geometry.setAttribute('normal', normal);
+  if (tangent) geometry.setAttribute('tangent', tangent);
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  return geometry;
+}
 
 // The full authored conduit template set (D34 prewarm admission list). Both families share one
 // release file per kind, so these 12 ids cover every conduit either register can ask for.
@@ -428,6 +533,10 @@ function cloneMaterialForInstance(material, primitiveName, binding, structuralMa
   // powered/flow hook shells per connected component; cloning every body here would defeat atlas
   // sharing and makes it too easy for a live network update to drift into static surfacing.
   if (/^works-conduit-(power|lane)$/u.test(binding || '')) return material;
+  // Core spin and Extractor piston are transform-only. The Core lamp and Extractor lamp lens
+  // and scrolling belt retain instance materials. Ghosts clone their own shells before tinting.
+  if (binding === 'massline-core' && !/^LOD[01]_massline_core_lamp$/u.test(primitiveName || '')) return material;
+  if (binding === 'works-extractor' && !/^LOD[01]_(?:belt|lamp_lens)$/u.test(primitiveName || '')) return material;
   // The Derrick's authored atlas is permanent structural surfacing. Only its two hooded-lamp
   // lenses carry live status; giving frame, drum, cable, or hood shells per-instance would both
   // waste residency and invite accidental palette mutation.
@@ -808,6 +917,9 @@ export function createWorksPartLoader({ renderer, registry, lease: injectedLease
   // separate from `live`: every cell gets a disposable clone, while a generation loads each
   // selected conduit URL once and shares the immutable atlas-backed blueprint.
   const conduitTemplates = new Map();
+  // Fit layouts are discrete and belong to the immutable blueprint held by this loader lease.
+  // A later topology generation with the same mask and rotation reuses the fitted GPU geometry.
+  const conduitPortFits = new Map();
 
   function stats() {
     let untaggedMeshes = 0;
@@ -889,6 +1001,39 @@ export function createWorksPartLoader({ renderer, registry, lease: injectedLease
     });
   }
 
+  async function prepareConduitPortFits(byId, fits) {
+    const pending = new Map();
+    const detached = new Set();
+    for (const fit of fits) {
+      const blueprint = byId.get(fit.assetId)?.blueprint;
+      if (!blueprint) continue;
+      const key = portFitKey(fit);
+      const request = `${fit.assetId}:${key}`;
+      let layouts = conduitPortFits.get(blueprint);
+      if (!layouts) {
+        layouts = new Map();
+        conduitPortFits.set(blueprint, layouts);
+      }
+      if (layouts.has(key) || pending.has(request)) continue;
+      pending.set(request, { blueprint, layouts, key, fit });
+      for (const { geometry } of blueprint.primitives) {
+        if (isPackageGeometryDetached(geometry)) detached.add(geometry);
+      }
+    }
+    if (detached.size) await rehydrateDetachedGeometries([...detached]);
+    if (closed || !lease.isActive()) throw new Error('[worksPartLoader] conduit loader retired');
+    for (const { blueprint, layouts, key, fit } of pending.values()) {
+      if (layouts.has(key)) continue;
+      const board = new THREE.Matrix4().makeRotationZ(fit.rotation)
+        .multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2));
+      const primitives = blueprint.primitives.map((part) => ({
+        ...part,
+        geometry: fitPortGeometry(part.geometry, board.clone().multiply(part.matrix), fit),
+      }));
+      layouts.set(key, { ...blueprint, primitives });
+    }
+  }
+
   /**
    * Acquire one resident immutable blueprint per conduit asset URL for a topology generation.
    * A returned handle creates isolated cell clones; callers must release its clones before calling
@@ -900,6 +1045,7 @@ export function createWorksPartLoader({ renderer, registry, lease: injectedLease
       throw new Error('[worksPartLoader] conduit template ids must be unique');
     }
     if (closed || !lease.isActive()) return null;
+    const { portFits = [], ...templateOptions } = options ?? {};
     const retained = [];
     const byId = new Map();
     const releaseRetained = () => {
@@ -923,7 +1069,7 @@ export function createWorksPartLoader({ renderer, registry, lease: injectedLease
           slot: entry.slot || 'place',
           optional: true,
           admissionVisible: true,
-          ...(options || {}),
+          ...templateOptions,
         };
         let record = conduitTemplates.get(url);
         if (!record) {
@@ -952,6 +1098,7 @@ export function createWorksPartLoader({ renderer, registry, lease: injectedLease
         }
         byId.set(id, record);
       }
+      if (portFits.length) await prepareConduitPortFits(byId, portFits);
     } catch (error) {
       failed += 1;
       releaseRetained();
@@ -961,11 +1108,13 @@ export function createWorksPartLoader({ renderer, registry, lease: injectedLease
     let templateReleased = false;
     return Object.freeze({
       ids: Object.freeze(ids.slice()),
-      instantiate(id) {
+      instantiate(id, fit = null) {
         if (templateReleased || closed || !lease.isActive()) return null;
         const record = byId.get(id);
         if (!record || !record.blueprint) return null;
-        return instantiateLoadedBlueprint(record.blueprint, record.entry, id, record.url, register);
+        const blueprint = fit ? conduitPortFits.get(record.blueprint)?.get(portFitKey(fit)) : record.blueprint;
+        if (!blueprint) return null;
+        return instantiateLoadedBlueprint(blueprint, record.entry, id, record.url, register);
       },
       release() {
         if (templateReleased) return false;
@@ -1075,6 +1224,12 @@ export function createWorksPartLoader({ renderer, registry, lease: injectedLease
     for (let i = 0; i < live.length; i++) collectGroupGpuResources(live[i], gpu);
     while (live.length) releaseWorksPart(live[live.length - 1]);
     conduitTemplates.clear();
+    for (const layouts of conduitPortFits.values()) {
+      for (const blueprint of layouts.values()) {
+        for (const { geometry } of blueprint.primitives) gpu.add(geometry);
+      }
+    }
+    conduitPortFits.clear();
     lease.release(reason);
     for (const resource of gpu) disposeRendererBoundResource(resource);
     return disposeAuthoredAssetRuntime(renderer);

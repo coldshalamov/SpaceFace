@@ -56,11 +56,12 @@ export function inspectGlbReleaseCompression(assetPath, options = {}) {
   const issues = [];
   let gltf = null;
   let bytes = null;
+  const available = options.assetBytes != null || existsSync(absAsset);
 
-  record(checks, issues, 'asset.exists', existsSync(absAsset), relAsset, 'asset file exists');
-  if (existsSync(absAsset)) {
+  record(checks, issues, 'asset.exists', available, relAsset, 'asset file exists');
+  if (available) {
     try {
-      bytes = readFileSync(absAsset);
+      bytes = options.assetBytes ?? readFileSync(absAsset);
       gltf = parseGlb(bytes);
       record(checks, issues, 'glb.parse', true, relAsset, 'glb transport parses');
     } catch (error) {

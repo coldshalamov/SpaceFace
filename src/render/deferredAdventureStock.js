@@ -21,7 +21,7 @@ export function adventureJumpDeferredStockReady(state, entry) {
 export async function waitForAdventureDeferredStockOpen(isReady, yieldToBrowser, {
   isActive = () => true,
   waitMs = 30000,
-  now = () => performance.now(),
+  now = () => performance.now(), // one-clock: load-wait deadline, not animation
 } = {}) {
   const deadline = now() + waitMs;
   while (isActive() && now() < deadline && !isReady()) await yieldToBrowser();

@@ -1,0 +1,720 @@
+{
+  "schema": "spaceface.operationsPowerDeploymentReview.v1",
+  "key": "operations-power-deployment",
+  "updated": "2026-12-03",
+  "scope": "The twelve Forge Operations power kit models and all three authored GLB tiers for each.",
+  "decision": "Retain the power kit in the authoring bank. The current retail projection excludes it and registered player equipment has its own geometry and runtime owner. Solar Orchard Hub and Bulk Coolant Exchange reuse three of these models in offline recipes.",
+  "proof": {
+    "familyRegistry": "tools/blender/forge/asset_bank_operations.py groups these twelve rows under power.",
+    "exactGeometry": "The repo reusable-asset validator checked file SHA-256, export lengths, mesh topology counts, bounds, sockets and LOD counts against each authoring sidecar. The existing CPU export sheets carry the visual observations.",
+    "release": "Current release sources, compiler pilots and runtime pilots were checked for the twelve asset identities and paths. Release source hashes differ from the GLBs. Release GLB JSON headers contain no matching stamped node or asset identity. Matching names in the nearest Works or arena equipment were traced to their actual generators.",
+    "shipping": "scripts/build-bundle.mjs uses the RELEASE_COPY_MAPPINGS allowlist in scripts/lib/releasePackaging.mjs. The current build/web projection contains no Operations bank. Electron and the web deployment package build/web.",
+    "exactAudit": {
+      "assetCount": 12,
+      "glbCount": 36,
+      "filesBytes": 17987696,
+      "checkedReleaseSourceRows": 423,
+      "checkedPilotRows": 422,
+      "checkedRuntimeRows": 422,
+      "releaseRowsWithOpsStamp": [],
+      "directRuntimeMatches": 0,
+      "copiedInExistingBuild": false
+    },
+    "remainingLimit": "Code and package evidence classify the tracked consumers and nearest active structures. The stamp scan cannot prove that a historical, completely unmarked artist conversion never happened. No new runtime, live timing or LOD transition evidence was collected."
+  },
+  "activeEquipment": [
+    {
+      "location": "Swarm / Storm Lattice central grid and corner transformers",
+      "producer": "src/render/arenaSets/arenaStageSet.js",
+      "relatedProducer": "src/render/lawArenaDressing.js",
+      "modelRelationship": "The busbars and stacked cooling plates are authored directly as stage steel rows. Rotors use boxes and cylinders with shared batches. The six conductivity pylons are independently built live hazard meshes.",
+      "evidence": [
+        "design/program/fleet/graphics-asset-review/material-pass/systems/storm-transformer-rotors.json",
+        "design/program/fleet/graphics-asset-review/material-pass/systems/storm-pylon-finish.json"
+      ],
+      "implication": "The existing native rotor comparison observes twelve rotor submissions from the four corners. The six conductivity pylons use their existing four-mesh outline. Importing separate authoring parts would add runtime loads without replacing either proven rendering path."
+    },
+    {
+      "location": "Adventure / Sour Ferry producing claim, Asteroid Works rover",
+      "package": {
+        "id": "place_works_conduit_power_junction",
+        "packageKey": "works-conduit-power-junction",
+        "release": "assets/ships/release/parts/works/place_works_conduit_power_junction.glb",
+        "sha256": "9b23a993c7cf4c3fb2490b5710db5886a00d0680500265768c627d7ab26cb3aa",
+        "meshes": 6,
+        "namedRoot": [
+          "place_works_conduit_power_junction"
+        ]
+      },
+      "producer": "tools/blender/build_works_conduit_kit.py",
+      "selector": "src/ui/asteroid/worksPartLoader.js",
+      "modelRelationship": "The Power Junction owns its own six-mesh release asset and power-specific port contract. The source producer reads the frozen Works power outputs from the Works parts tree. The four-port authoring saddle remains in the Operations kit.",
+      "evidence": [
+        "design/program/fleet/graphics-asset-review/material-pass/events/works-conduit-power-junction.json"
+      ],
+      "implication": "The existing fitted layout keeps the lane and power centers and mouth alignment intact. Keep the proven two-view package and shared geometry."
+    },
+    {
+      "location": "Adventure / Helios Prime, Lantern Ward Steps Shared Shade",
+      "package": {
+        "id": "place_solar_array",
+        "packageKey": "solar-array",
+        "release": "assets/ships/release/parts/places/place_solar_array.glb",
+        "sha256": "241e850f277bc7cf06edaba81fd187abe7321717848f1ab299751140f628df1e",
+        "meshes": 17,
+        "namedRoot": [
+          "solar_array"
+        ]
+      },
+      "producer": "tools/blender/build_everyday_space_kit.py",
+      "selector": "src/data/lanternWardLayout.js",
+      "modelRelationship": "The populated solar fixture builds tracker, hub, spines and eight PV panels in the Everyday solar-array builder. Its package uses an independent Solar Array root.",
+      "evidence": [
+        "design/program/fleet/graphics-asset-review/material-pass/events/solar-array.json"
+      ]
+    },
+    {
+      "location": "Adventure / Tethys Junction Anvil Storm Orchard; Swarm / authored Anvil dressing",
+      "packages": [
+        {
+          "id": "place_anvil_storm_orchard",
+          "packageKey": "anvil-storm-orchard",
+          "release": "assets/ships/release/parts/places/place_anvil_storm_orchard.glb",
+          "sha256": "3fb008e52abfdfd4b3108b0ebd732dd09ff242939954a96b98bd6ee3e4823ff6",
+          "meshes": 67,
+          "namedRoot": [
+            "SF_PLACE_ANVIL_STORM_ORCHARD_ROOT"
+          ]
+        },
+        {
+          "id": "place_anvil_condensate_pod",
+          "packageKey": "anvil-condensate-pod",
+          "release": "assets/ships/release/parts/places/place_anvil_condensate_pod.glb",
+          "sha256": "436a1eff49fc48eafbe1b4167deaa8df66b5b5a577869fad233283ce4db490d9",
+          "meshes": 13,
+          "namedRoot": [
+            "SF_PLACE_ANVIL_CONDENSATE_POD_ROOT"
+          ]
+        }
+      ],
+      "producer": "tools/blender/forge/ships/place_anvil_storm_orchard.py",
+      "selector": "src/data/anvilOrchardIdentity.js",
+      "modelRelationship": "The storm harvester is a separate Forge construction with three curved collectors, authored pod cavities and bearing parts. Its condensate pod has a separate production identity. The Solar Orchard Hub recipe is an offline solar wing and hinge assembly."
+    },
+    {
+      "location": "Tethys Junction switchyard declaration",
+      "source": "src/data/tethysSwitchyard.js",
+      "modelRelationship": "The typed data declares its own Switchyard, gantry, sled and cargo pallet asset IDs. The optional environmental machinery binding has no registered Switchyard system provider and these IDs have no matching shipping rows in the checked registries. The long ceramic-insulated Operations busbar has no model binding here."
+    }
+  ],
+  "authoringAssemblies": [
+    {
+      "id": "solar_orchard_hub",
+      "uses": {
+        "ops_rectangular_solar_wing": 13,
+        "ops_solar_hinge_mast_adapter": 13
+      },
+      "source": "design/asset-bank/assemblies.json",
+      "producer": "tools/blender/forge/asset_bank_large.py",
+      "unbatchedPowerTierEstimates": [
+        {
+          "level": 0,
+          "triangles": 250692,
+          "draws": 130
+        },
+        {
+          "level": 1,
+          "triangles": 37336,
+          "draws": 130
+        },
+        {
+          "level": 2,
+          "triangles": 15886,
+          "draws": 130
+        }
+      ]
+    },
+    {
+      "id": "bulk_coolant_exchange",
+      "uses": {
+        "ops_coolant_fin_cassette": 1
+      },
+      "source": "design/asset-bank/assemblies.json",
+      "producer": "tools/blender/forge/asset_bank_large.py",
+      "unbatchedPowerTierEstimates": [
+        {
+          "level": 0,
+          "triangles": 8156,
+          "draws": 5
+        },
+        {
+          "level": 1,
+          "triangles": 1840,
+          "draws": 5
+        },
+        {
+          "level": 2,
+          "triangles": 658,
+          "draws": 5
+        }
+      ]
+    }
+  ],
+  "performance": "The 36 authoring exports total 17,987,696 bytes outside the current retail projection. The unbatched estimates apply only to each offline recipe subset. Solar Orchard Hub uses 130 source material submissions for its 26 tracked power components at every tier, although triangles fall with lower detail. This is an authoring cost and adds no current gameplay draws, loads or dynamic LOD work.",
+  "assets": [
+    {
+      "assetId": "ops_battery_cassette",
+      "sidecar": "assets/models/asset-bank/operations/ops_battery_cassette.json",
+      "sidecarSha256": "11822737543c63200554e310aeb94039549904b1261667a0720d614c613b9208",
+      "lods": [
+        {
+          "level": 0,
+          "file": "assets/models/asset-bank/operations/ops_battery_cassette_lod0.glb",
+          "triangles": 31556,
+          "draws": 8,
+          "bytes": 1837640,
+          "method": "source",
+          "sha256": "d8a70b84cca71d7a6c9d29dcc230f3c33dac0e1e2e43313d86c7ccd1e9e6600b"
+        },
+        {
+          "level": 1,
+          "file": "assets/models/asset-bank/operations/ops_battery_cassette_lod1.glb",
+          "triangles": 4096,
+          "draws": 8,
+          "bytes": 469464,
+          "method": "Forge-decimation",
+          "sha256": "2379a4374769ae0e47888bd49efbb7c1e1c1a55bfa00aa83c340ecf21bf50961"
+        },
+        {
+          "level": 2,
+          "file": "assets/models/asset-bank/operations/ops_battery_cassette_lod2.glb",
+          "triangles": 1436,
+          "draws": 6,
+          "bytes": 331880,
+          "method": "Forge-decimation",
+          "sha256": "2a22d239ecf19a1e8a196a7deeda5ca6d24aeca63a29d371564ecd2c55bf9225"
+        }
+      ],
+      "recipeUses": [],
+      "runtimeDisposition": "standalone authoring bank component",
+      "existingVisualReview": {
+        "image": "assets/models/asset-bank/operations/evidence/operations_quality_six.png",
+        "views": [
+          "near"
+        ],
+        "detail": "Three ochre cell doors and the green charge bar give the pack its identity in the near export."
+      }
+    },
+    {
+      "assetId": "ops_capacitor_drum",
+      "sidecar": "assets/models/asset-bank/operations/ops_capacitor_drum.json",
+      "sidecarSha256": "94d752f4b494a09de5a7473f92af094fdc39e2efbeef098cdf6319759c20cf85",
+      "lods": [
+        {
+          "level": 0,
+          "file": "assets/models/asset-bank/operations/ops_capacitor_drum_lod0.glb",
+          "triangles": 13448,
+          "draws": 6,
+          "bytes": 918360,
+          "method": "source",
+          "sha256": "adfef0d782f71dfc0d00ee6b5d5f8348f7675569e6a3d168a6148ffe5bf8d955"
+        },
+        {
+          "level": 1,
+          "file": "assets/models/asset-bank/operations/ops_capacitor_drum_lod1.glb",
+          "triangles": 1826,
+          "draws": 6,
+          "bytes": 329676,
+          "method": "Forge-decimation",
+          "sha256": "4ee615071a0b19bb12d15eaab61a925230367c504d16a1856f0e9c5885523105"
+        },
+        {
+          "level": 2,
+          "file": "assets/models/asset-bank/operations/ops_capacitor_drum_lod2.glb",
+          "triangles": 742,
+          "draws": 6,
+          "bytes": 279844,
+          "method": "Forge-decimation",
+          "sha256": "4d9bad3e854ec8cdb9a8a2efaa1b14d6d9cb57e45ac69a504eaa94b93eb48657"
+        }
+      ],
+      "recipeUses": [],
+      "runtimeDisposition": "standalone authoring bank component",
+      "existingVisualReview": {
+        "image": "assets/models/asset-bank/operations/evidence/operations_power_inspection_1.png",
+        "views": [
+          "near",
+          "top",
+          "LOD2"
+        ],
+        "detail": "Upright slate can, brass lid and two cream bushings stay recognizable in the distant export."
+      }
+    },
+    {
+      "assetId": "ops_coolant_fin_cassette",
+      "sidecar": "assets/models/asset-bank/operations/ops_coolant_fin_cassette.json",
+      "sidecarSha256": "d1d3498679fcef1773f185609f155d1a37f0597d6e8f9e0894a60bafd118ec96",
+      "lods": [
+        {
+          "level": 0,
+          "file": "assets/models/asset-bank/operations/ops_coolant_fin_cassette_lod0.glb",
+          "triangles": 8156,
+          "draws": 5,
+          "bytes": 637900,
+          "method": "source",
+          "sha256": "abeb9ac968ec190d4396fe650f05a031aed68922e628fea5864b5033c47a9beb"
+        },
+        {
+          "level": 1,
+          "file": "assets/models/asset-bank/operations/ops_coolant_fin_cassette_lod1.glb",
+          "triangles": 1840,
+          "draws": 5,
+          "bytes": 331852,
+          "method": "Forge-decimation",
+          "sha256": "d9788cb4b42646abba4fc789b7f9302b9070713fd76d650de047b8233852c303"
+        },
+        {
+          "level": 2,
+          "file": "assets/models/asset-bank/operations/ops_coolant_fin_cassette_lod2.glb",
+          "triangles": 658,
+          "draws": 5,
+          "bytes": 275592,
+          "method": "Forge-decimation",
+          "sha256": "05f7bd43221a3fe7a4d2eb37cf7d8c3a400723290f1617b7e0358d5a1580325d"
+        }
+      ],
+      "recipeUses": [
+        {
+          "recipe": "bulk_coolant_exchange",
+          "count": 1,
+          "status": "reusable template, no canonical location/gameplay spawning"
+        }
+      ],
+      "runtimeDisposition": "offline authoring assembly component",
+      "existingVisualReview": {
+        "image": "assets/models/asset-bank/operations/evidence/operations_power_inspection_2.png",
+        "views": [
+          "near",
+          "top",
+          "LOD2"
+        ],
+        "detail": "Fine radiator teeth simplify into fewer broader fins while the lined base and end rings remain."
+      }
+    },
+    {
+      "assetId": "ops_distribution_cabinet",
+      "sidecar": "assets/models/asset-bank/operations/ops_distribution_cabinet.json",
+      "sidecarSha256": "52568d845ba96f38831d4665752574051db60a2fa61aa68da2a85bb644ffb67d",
+      "lods": [
+        {
+          "level": 0,
+          "file": "assets/models/asset-bank/operations/ops_distribution_cabinet_lod0.glb",
+          "triangles": 11532,
+          "draws": 11,
+          "bytes": 839372,
+          "method": "source",
+          "sha256": "a29ca4762fd2d84e6ac19e6debc25368e1a6edb8e515e4f9853894afc931984b"
+        },
+        {
+          "level": 1,
+          "file": "assets/models/asset-bank/operations/ops_distribution_cabinet_lod1.glb",
+          "triangles": 2964,
+          "draws": 10,
+          "bytes": 412548,
+          "method": "Forge-decimation",
+          "sha256": "96fee98bb559a66e871e884d40346abc378c6fd0116372c33b8623da185ecfe5"
+        },
+        {
+          "level": 2,
+          "file": "assets/models/asset-bank/operations/ops_distribution_cabinet_lod2.glb",
+          "triangles": 540,
+          "draws": 8,
+          "bytes": 276700,
+          "method": "Forge-decimation",
+          "sha256": "de6fc704662fe61bffdacafb73ed7004fc297b2d52ce520a75336eecdcc34332"
+        }
+      ],
+      "recipeUses": [],
+      "runtimeDisposition": "standalone authoring bank component",
+      "existingVisualReview": {
+        "image": "assets/models/asset-bank/operations/evidence/operations_quality_six.png",
+        "views": [
+          "near"
+        ],
+        "detail": "The tall corner-rounded case, yellow door and green status lamp read distinctly from the battery."
+      }
+    },
+    {
+      "assetId": "ops_induction_coil",
+      "sidecar": "assets/models/asset-bank/operations/ops_induction_coil.json",
+      "sidecarSha256": "c49b3a30d2239777726d1ed2112caa18d853753833e5d92616f470ca425de0ff",
+      "lods": [
+        {
+          "level": 0,
+          "file": "assets/models/asset-bank/operations/ops_induction_coil_lod0.glb",
+          "triangles": 9600,
+          "draws": 5,
+          "bytes": 695196,
+          "method": "source",
+          "sha256": "929255cdc75e204cbfa9b452aa35656ae196a00925ce9b17cdf0f6164c772117"
+        },
+        {
+          "level": 1,
+          "file": "assets/models/asset-bank/operations/ops_induction_coil_lod1.glb",
+          "triangles": 2418,
+          "draws": 4,
+          "bytes": 351344,
+          "method": "Forge-decimation",
+          "sha256": "5158b91333ab97e783af94a307bee49c647656fe501f27586adae2a8d6fdb6fe"
+        },
+        {
+          "level": 2,
+          "file": "assets/models/asset-bank/operations/ops_induction_coil_lod2.glb",
+          "triangles": 928,
+          "draws": 4,
+          "bytes": 300048,
+          "method": "Forge-decimation",
+          "sha256": "c03fe95b613dc6454d9d2aa8ba26abea2cedb9ea572bdc97c7ee621f25aabd37"
+        }
+      ],
+      "recipeUses": [],
+      "runtimeDisposition": "standalone authoring bank component",
+      "existingVisualReview": {
+        "image": "assets/models/asset-bank/operations/evidence/operations_power_inspection_2.png",
+        "views": [
+          "near",
+          "top",
+          "LOD2"
+        ],
+        "detail": "Grouped silver turns retain their rail-to-rail industrial silhouette in the distant export."
+      }
+    },
+    {
+      "assetId": "ops_power_junction_saddle",
+      "sidecar": "assets/models/asset-bank/operations/ops_power_junction_saddle.json",
+      "sidecarSha256": "6d6f9a829b9638ddded5b17b242f263d57c55af438cc7cea16dc9ebd8d02097a",
+      "lods": [
+        {
+          "level": 0,
+          "file": "assets/models/asset-bank/operations/ops_power_junction_saddle_lod0.glb",
+          "triangles": 11612,
+          "draws": 6,
+          "bytes": 818504,
+          "method": "source",
+          "sha256": "191b2903d0c8f1fee4c03cdd2b647b811cb31ff853a0edf508b2790d7432c640"
+        },
+        {
+          "level": 1,
+          "file": "assets/models/asset-bank/operations/ops_power_junction_saddle_lod1.glb",
+          "triangles": 1802,
+          "draws": 5,
+          "bytes": 329756,
+          "method": "Forge-decimation",
+          "sha256": "b94cf7ca3205fbe17bd502b61e2d8567e90a1cf45b6d8229103171dc53d2c98b"
+        },
+        {
+          "level": 2,
+          "file": "assets/models/asset-bank/operations/ops_power_junction_saddle_lod2.glb",
+          "triangles": 810,
+          "draws": 5,
+          "bytes": 288256,
+          "method": "Forge-decimation",
+          "sha256": "2306ff6c1c2765b4de315b04e8206b336fb61a59c3c5f728ed72caf6973fcd2a"
+        }
+      ],
+      "recipeUses": [],
+      "runtimeDisposition": "standalone authoring bank component",
+      "existingVisualReview": {
+        "image": "assets/models/asset-bank/operations/evidence/operations_power_inspection_2.png",
+        "views": [
+          "near",
+          "top",
+          "LOD2"
+        ],
+        "detail": "The ochre service lid and insulated side ports separate this compact power block from a reactor."
+      }
+    },
+    {
+      "assetId": "ops_radial_solar_petal",
+      "sidecar": "assets/models/asset-bank/operations/ops_radial_solar_petal.json",
+      "sidecarSha256": "2d71d3df61a049d35c342daf36cfd91b895dcc462aed840b06b741cd003528b1",
+      "lods": [
+        {
+          "level": 0,
+          "file": "assets/models/asset-bank/operations/ops_radial_solar_petal_lod0.glb",
+          "triangles": 2604,
+          "draws": 4,
+          "bytes": 363608,
+          "method": "source",
+          "sha256": "996f8e29af9f099745e865719a2daf17bde5829c718a6df2f51df60a1c5e047f"
+        },
+        {
+          "level": 1,
+          "file": "assets/models/asset-bank/operations/ops_radial_solar_petal_lod1.glb",
+          "triangles": 1040,
+          "draws": 4,
+          "bytes": 287928,
+          "method": "Forge-decimation",
+          "sha256": "ad3443ea79bc98ad2f787288a650fc7329e3219afb309740bdc14a361960bf42"
+        },
+        {
+          "level": 2,
+          "file": "assets/models/asset-bank/operations/ops_radial_solar_petal_lod2.glb",
+          "triangles": 138,
+          "draws": 3,
+          "bytes": 237764,
+          "method": "Forge-decimation",
+          "sha256": "09ee1c063db34fd3ab0fae10b17f91da6fa4ba0dd048013162c9d2ca9873d17f"
+        }
+      ],
+      "recipeUses": [],
+      "runtimeDisposition": "standalone authoring bank component",
+      "existingVisualReview": {
+        "image": "assets/models/asset-bank/operations/evidence/operations_power_inspection_1.png",
+        "views": [
+          "near",
+          "top",
+          "LOD2"
+        ],
+        "detail": "The tapered navy profile stays legible as the small panel breaks simplify."
+      }
+    },
+    {
+      "assetId": "ops_reactor_containment_shell",
+      "sidecar": "assets/models/asset-bank/operations/ops_reactor_containment_shell.json",
+      "sidecarSha256": "e36e9c1ab50771c6c54d00d1b303ce25e1cb26011986a948b93f98dc1b3da60d",
+      "lods": [
+        {
+          "level": 0,
+          "file": "assets/models/asset-bank/operations/ops_reactor_containment_shell_lod0.glb",
+          "triangles": 11792,
+          "draws": 4,
+          "bytes": 835376,
+          "method": "source",
+          "sha256": "67cfdcc4a041a89ef31f1d6111f02a214c6377f711f51713cf97ecf69a0f00d4"
+        },
+        {
+          "level": 1,
+          "file": "assets/models/asset-bank/operations/ops_reactor_containment_shell_lod1.glb",
+          "triangles": 1874,
+          "draws": 3,
+          "bytes": 269336,
+          "method": "Forge-decimation",
+          "sha256": "9d2f273e11a6494914d33dbf05f78ffa0f7d0c8aa557d9c74c20ac39f18447ae"
+        },
+        {
+          "level": 2,
+          "file": "assets/models/asset-bank/operations/ops_reactor_containment_shell_lod2.glb",
+          "triangles": 842,
+          "draws": 3,
+          "bytes": 224696,
+          "method": "Forge-decimation",
+          "sha256": "0191da93919008f6633cd92fc381a1ada83bfcada985c9d69733c957203792d2"
+        }
+      ],
+      "recipeUses": [],
+      "runtimeDisposition": "standalone authoring bank component",
+      "existingVisualReview": {
+        "image": "assets/models/asset-bank/operations/evidence/operations_power_inspection_2.png",
+        "views": [
+          "near",
+          "top",
+          "LOD2"
+        ],
+        "detail": "Open central cavity and yellow uprights preserve the containment-shell silhouette."
+      }
+    },
+    {
+      "assetId": "ops_rectangular_solar_wing",
+      "sidecar": "assets/models/asset-bank/operations/ops_rectangular_solar_wing.json",
+      "sidecarSha256": "2db2dce3ceff7ccfbfa5ecd437b0681c94c8f3235a735b60dfc9f8a661c2a1b7",
+      "lods": [
+        {
+          "level": 0,
+          "file": "assets/models/asset-bank/operations/ops_rectangular_solar_wing_lod0.glb",
+          "triangles": 10784,
+          "draws": 4,
+          "bytes": 789220,
+          "method": "source",
+          "sha256": "17d263fc5b0fb787ad150d6b6c0590487d66d29be7cbcefac5ed0bce452c2e84"
+        },
+        {
+          "level": 1,
+          "file": "assets/models/asset-bank/operations/ops_rectangular_solar_wing_lod1.glb",
+          "triangles": 1606,
+          "draws": 4,
+          "bytes": 322192,
+          "method": "Forge-decimation",
+          "sha256": "205061dfbe0ac6dc48165a64d08731d297ee801e59cf773d824cf81a9da8cdfb"
+        },
+        {
+          "level": 2,
+          "file": "assets/models/asset-bank/operations/ops_rectangular_solar_wing_lod2.glb",
+          "triangles": 654,
+          "draws": 4,
+          "bytes": 273276,
+          "method": "Forge-decimation",
+          "sha256": "16c144876089f2ca0d2dff9eedb1c7c5c0b16e5e3534247be0b8e08d0e368bcf"
+        }
+      ],
+      "recipeUses": [
+        {
+          "recipe": "solar_orchard_hub",
+          "count": 13,
+          "status": "reusable template, no canonical location/gameplay spawning"
+        }
+      ],
+      "runtimeDisposition": "offline authoring assembly component",
+      "existingVisualReview": {
+        "image": "assets/models/asset-bank/operations/evidence/operations_power_inspection_1.png",
+        "views": [
+          "near",
+          "top",
+          "LOD2"
+        ],
+        "detail": "The straight rectangular wing, central spine and stepped blue PV panels survive the coarse export."
+      }
+    },
+    {
+      "assetId": "ops_solar_hinge_mast_adapter",
+      "sidecar": "assets/models/asset-bank/operations/ops_solar_hinge_mast_adapter.json",
+      "sidecarSha256": "87ed7c9c0b00621e9522b5fb5181932980d00d4b41d76c53fad89740a062774f",
+      "lods": [
+        {
+          "level": 0,
+          "file": "assets/models/asset-bank/operations/ops_solar_hinge_mast_adapter_lod0.glb",
+          "triangles": 8500,
+          "draws": 6,
+          "bytes": 660024,
+          "method": "source",
+          "sha256": "98189756d7a6d7e72df9ae4e7c98f838fb22b6dd58f5dfb6d82177bf1f290da0"
+        },
+        {
+          "level": 1,
+          "file": "assets/models/asset-bank/operations/ops_solar_hinge_mast_adapter_lod1.glb",
+          "triangles": 1266,
+          "draws": 6,
+          "bytes": 299708,
+          "method": "Forge-decimation",
+          "sha256": "e1a010b1991c14cd8dcb1e1ef59d593e82256e3328ccfb4d857c79aa0ba4b864"
+        },
+        {
+          "level": 2,
+          "file": "assets/models/asset-bank/operations/ops_solar_hinge_mast_adapter_lod2.glb",
+          "triangles": 568,
+          "draws": 6,
+          "bytes": 272496,
+          "method": "Forge-decimation",
+          "sha256": "5658ead5020ff3048b50ccdc84e118e8023c6760e4cc6dc9703bc7120164bc6d"
+        }
+      ],
+      "recipeUses": [
+        {
+          "recipe": "solar_orchard_hub",
+          "count": 13,
+          "status": "reusable template, no canonical location/gameplay spawning"
+        }
+      ],
+      "runtimeDisposition": "offline authoring assembly component",
+      "existingVisualReview": {
+        "image": "assets/models/asset-bank/operations/evidence/operations_power_inspection_1.png",
+        "views": [
+          "near",
+          "top",
+          "LOD2"
+        ],
+        "detail": "Twin yellow yokes and a high axle distinguish the hinge from the solar panels it carries."
+      }
+    },
+    {
+      "assetId": "ops_switchyard_busbar",
+      "sidecar": "assets/models/asset-bank/operations/ops_switchyard_busbar.json",
+      "sidecarSha256": "47e0704f412066698c8ef52f17bd119759e4b89f3270b6f5eee8a19255fedc97",
+      "lods": [
+        {
+          "level": 0,
+          "file": "assets/models/asset-bank/operations/ops_switchyard_busbar_lod0.glb",
+          "triangles": 17112,
+          "draws": 3,
+          "bytes": 1113508,
+          "method": "source",
+          "sha256": "84cc6d1b794450a2118869a0d31a4e7f4848a9a9efb866ae38447be02c69820e"
+        },
+        {
+          "level": 1,
+          "file": "assets/models/asset-bank/operations/ops_switchyard_busbar_lod1.glb",
+          "triangles": 6844,
+          "draws": 3,
+          "bytes": 571688,
+          "method": "Forge-decimation",
+          "sha256": "69854cbbf80ed75a9659dd1ca629dfa5c4873754398ee29991f15941661a50ad"
+        },
+        {
+          "level": 2,
+          "file": "assets/models/asset-bank/operations/ops_switchyard_busbar_lod2.glb",
+          "triangles": 922,
+          "draws": 3,
+          "bytes": 291628,
+          "method": "Forge-decimation",
+          "sha256": "e9250705e43dffb5c5770584ea6678987a23ecb3233eae2f8ea4ec48cd381c93"
+        }
+      ],
+      "recipeUses": [],
+      "runtimeDisposition": "standalone authoring bank component",
+      "existingVisualReview": {
+        "image": "assets/models/asset-bank/operations/evidence/operations_power_inspection_2.png",
+        "views": [
+          "near",
+          "top",
+          "LOD2"
+        ],
+        "detail": "Three parallel conductor rails and cream isolation posts carry the silhouette. Fine insulator ribs simplify at the far tier."
+      }
+    },
+    {
+      "assetId": "ops_transformer_skid",
+      "sidecar": "assets/models/asset-bank/operations/ops_transformer_skid.json",
+      "sidecarSha256": "c55b2c328b6ed7e113f5825e3927ba6431b5643e608a0bff52528f3657d0f9ed",
+      "lods": [
+        {
+          "level": 0,
+          "file": "assets/models/asset-bank/operations/ops_transformer_skid_lod0.glb",
+          "triangles": 10540,
+          "draws": 6,
+          "bytes": 771072,
+          "method": "source",
+          "sha256": "c1deaca821d235e2a64759860f522ab7eddb70864448493dbd39c2a292178c70"
+        },
+        {
+          "level": 1,
+          "file": "assets/models/asset-bank/operations/ops_transformer_skid_lod1.glb",
+          "triangles": 2794,
+          "draws": 6,
+          "bytes": 387132,
+          "method": "Forge-decimation",
+          "sha256": "1ae96fecfc55d12538011290c299bf49db6b500be5e7f26ada5b9b2db8a9f074"
+        },
+        {
+          "level": 2,
+          "file": "assets/models/asset-bank/operations/ops_transformer_skid_lod2.glb",
+          "triangles": 894,
+          "draws": 6,
+          "bytes": 293112,
+          "method": "Forge-decimation",
+          "sha256": "d328af4801d68da72f3fe8385845551c9f9fe518043a5516f3997ec5ef1829d7"
+        }
+      ],
+      "recipeUses": [],
+      "runtimeDisposition": "standalone authoring bank component",
+      "existingVisualReview": {
+        "image": "assets/models/asset-bank/operations/evidence/operations_power_inspection_1.png",
+        "views": [
+          "near",
+          "top",
+          "LOD2"
+        ],
+        "detail": "Two top bushings, shoulder fins and double skid rails remain distinct from the narrow busbar."
+      }
+    }
+  ]
+}

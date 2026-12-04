@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "1b648d2bbbfd2e3de6708aac86e423fbda7a1171f5a0c4ac112377560c4fe40d",
+  "contentHash": "9e93149bf817d1f16faaaf1fc4fd894c02c5c85e099c4517ac1760e663f186f9",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -2001,14 +2001,28 @@
       "uri": "place_construction_frame.glb"
     },
     "sourceManifest": {
-      "bytes": 20469,
-      "sha256": "ff32ddf4116cfabf519bb866200e3e96db9385443e691fe963999eef64cac033",
+      "bytes": 20798,
+      "sha256": "b15d03e4988a61221a1b3ff563dee7febfd0ca9dac761310ff5a6f3b68e21dea",
       "uri": "assets/ships/render-packages/inputs/construction-frame.json"
     }
   },
   "render": {
-    "bytes": 281468,
-    "sha256": "e391bc9ea5b91b3cdd14bdffafd0e4c1f934d3229570bd573b4a37d04d2f3240",
+    "bytes": 65720,
+    "resources": [
+      {
+        "bytes": 161643,
+        "mimeType": "image/ktx2",
+        "sha256": "4741fc6a1bd5da1857857646f06bf6ffa0f459ac2f137251a73de2880a115c0e",
+        "uri": "../_shared/images/4741fc6a1bd5da1857857646f06bf6ffa0f459ac2f137251a73de2880a115c0e.ktx2"
+      },
+      {
+        "bytes": 54142,
+        "mimeType": "image/ktx2",
+        "sha256": "e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce",
+        "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
+      }
+    ],
+    "sha256": "af71fcf94a9f6eb2c1c599232c9eedd8da94f86c8f066bcda3786f9646ca5d7d",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2254,7 +2268,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_construction_frame.glb"
   },
-  "runtimeHash": "1687a39a1d3a050e428efb4ca95ad2730e7bf469a4b978e47e89ab4f7ad76c82",
+  "runtimeHash": "e7c4ff04b4ddfd38822ef89bb8c6a2f1dc4d4f47de41a6266ea623f6b8f3b9a0",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

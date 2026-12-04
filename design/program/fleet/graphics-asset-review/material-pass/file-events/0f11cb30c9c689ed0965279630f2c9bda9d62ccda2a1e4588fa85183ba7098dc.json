@@ -1,0 +1,15 @@
+{
+  "path": "assets/ui/generated/codex/entries/character-elroy.webp",
+  "sha256": "51c77e6b737d0293e2fadb7817e9c313a9cb8fc05a5fae5a05f865d3d73f9709",
+  "bytes": 147312,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-coverage/codex-1.jpg",
+    "src/ui/screens/codex.js"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current circular plate at the reader scale. The art has an intact crop and the selected entry owns its binding.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "current contact sheet",
+  "width": 640,
+  "height": 640
+}

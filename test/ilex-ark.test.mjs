@@ -20,6 +20,10 @@ import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { ilexArkPrompt } from '../src/ui/ilexArkPrompt.js';
 import { setPromptDeck } from '../src/ui/promptDeck.js';
+import * as THREE from 'three';
+import { collectEntityVitals } from '../src/runtime/laneSimulationService.js';
+import { applyEntityVitals, createReadModel } from '../scripts/lib/simReadModel.mjs';
+import { createIlexArkVisualDriver, ILEX_VAULT_NODES } from '../src/render/ilexArkVisuals.js';
 
 let previous;test.before(()=>{previous=snapshotFeatureMaps();applyFeatureConfigToMaps(PRODUCTION_FEATURES);});test.after(()=>restoreFeatureMaps(previous));
 test('recovery offer follows any original loose vault after carrier separation and Continue',()=>{
@@ -235,11 +239,65 @@ test('production default owners expose the optional voyage and Continue preserve
     runtime.bus.emit('scan:completed',{targetId:carrier.id});assert.equal(menu.canAccept,true);runtime.bus.emit('ilexArk:accept',{revision:menu.revision});
     assert.equal(owner._row.phase,'active');const start={...carrier.pos},deadline=owner._row.deadline;
     runtime.runTicks(600);assert.ok(dist(start,carrier.pos)>100);assert.equal(ilexArkPresentation(s,carrier).nativeBodyReady,true);
-    assert.equal(owner.sever('vault_4').ok,true);assert.equal(ilexArkPresentation(s,carrier).nativeBodyReady,false);runtime.runTicks(3);
+    const fullMask = `${carrier.id}:${carrier.occupantGeneration}:63`;
+    assert.equal(carrier.ilexArkMotionFrame, fullMask);
+    assert.equal(owner.sever('vault_4').ok,true);assert.equal(ilexArkPresentation(s,carrier).nativeBodyReady,false);
+    assert.equal(carrier.ilexArkMotionFrame, fullMask, 'the old package stays attached until native replacement');
+    runtime.runTicks(3);
     const vault=owner._find('vault_4');assert.ok(vault);assert.equal(owner._row.vaults.vault_4.status,'drifting');
     assert.equal(ilexArkPresentation(s,carrier).attachedVaultIds.length,5);assert.equal(owner._native(carrier).colliders.length,6);
+    assert.equal(carrier.ilexArkMotionFrame, `${carrier.id}:${carrier.occupantGeneration}:55`);
     const saved=JSON.parse(JSON.stringify(runtime.getSystem('save').serialize('quick')));
     assert.equal(runtime.getSystem('save').loadEnvelope(saved,'quick'),true);s.mode='flight';s.ui.screenStack=[];s.ui.docked=false;
+    const restoredCarrier = owner._find('carrier');
+    assert.equal(restoredCarrier.ilexArkMotionFrame, `${restoredCarrier.id}:${restoredCarrier.occupantGeneration}:55`,
+      'the worker can publish the current occupancy while Continue still holds gameplay');
+    const nativeFrame = restoredCarrier.ilexArkMotionFrame;
+    delete restoredCarrier.ilexArkMotionFrame;
+    assert.equal(owner.readRestoredCarrierVaultMotionFrame(), nativeFrame, 'cold Continue reads the restored compound');
+    restoredCarrier.ilexArkMotionFrame = nativeFrame;
+    const root = new THREE.Group(), scene = new THREE.Scene().add(root);
+    root.userData.ilexArkAuthoredSource = { assetId: 'SF_SHIP_ILEX_ARK' };
+    for (const name of ILEX_VAULT_NODES) {
+      const pivot = new THREE.Group();
+      pivot.name = name;
+      root.add(pivot);
+    }
+    const mirrored = { id: restoredCarrier.id, type: restoredCarrier.type, alive: true,
+      occupantGeneration: restoredCarrier.occupantGeneration, data: { ...restoredCarrier.data }, mesh: root };
+    const readModel = createReadModel(), shadow = new Map();
+    readModel.entities.set(mirrored.id, mirrored);
+    const main = { mode: 'flight', entities: readModel.entities, render: { scene } };
+    const driver = createIlexArkVisualDriver(root, mirrored);
+    driver.update(mirrored, 0, null, main);
+    assert.equal(root.children.filter(pivot => pivot.visible).length, 6);
+    main.render.admissionRunGeneration = 4;
+    main.render.continueAdmission = { admission: 3, picture: { ilexArkMotionFrame: restoredCarrier.ilexArkMotionFrame } };
+    assert.equal(ilexArkPresentation(main, mirrored), null, 'a previous Continue cannot paint this Ark');
+    main.render.continueAdmission.admission = 4;
+    driver.update(mirrored, 0, null, main);
+    assert.equal(root.getObjectByName('MOTION_ILEX_VAULT_4').visible, false, 'the held picture clears the slot before vitals');
+    assert.equal(root.children.filter(pivot => pivot.visible).length, 5);
+    const publish = () => {
+      const rows = collectEntityVitals({ entityList: [restoredCarrier] }, shadow);
+      applyEntityVitals(readModel, JSON.parse(JSON.stringify(rows)));
+      return rows;
+    };
+    const initialVitals = publish();
+    assert.equal(initialVitals.length, 1);
+    assert.equal(initialVitals[0][1].ilexArkMotionFrame, restoredCarrier.ilexArkMotionFrame);
+    assert.equal(mirrored.ilexArkMotionFrame, restoredCarrier.ilexArkMotionFrame);
+    assert.deepEqual(ilexArkPresentation(main, mirrored)?.attachedVaultIds, ['vault_1', 'vault_2', 'vault_3', 'vault_5', 'vault_6']);
+    driver.update(mirrored, 0, null, main);
+    assert.equal(root.getObjectByName('MOTION_ILEX_VAULT_4').visible, false);
+    assert.equal(root.children.filter(pivot => pivot.visible).length, 5);
+    assert.equal(publish().length, 0, 'stable occupancy sends no repeated delta');
+    const oldLife = `${mirrored.id}:${mirrored.occupantGeneration - 1}:63`;
+    mirrored.ilexArkMotionFrame = oldLife;
+    assert.equal(ilexArkPresentation(main, mirrored), null, 'wrong-life package mask must be rejected');
+    driver.update(mirrored, 0, null, main);
+    assert.equal(root.getObjectByName('MOTION_ILEX_VAULT_4').visible, false);
+    driver.dispose();
     assert.equal(await runtime.getSystem('physics').prepareBackend(s),true);runtime.runTicks(60);
     const resumed=owner._find('carrier'),loose=owner._find('vault_4');assert.ok(resumed);assert.ok(loose);assert.notEqual(resumed,carrier);
     assert.notEqual(loose,vault);assert.equal(ilexArkPresentation(s,carrier),null);assert.equal(owner._row.deadline,deadline);

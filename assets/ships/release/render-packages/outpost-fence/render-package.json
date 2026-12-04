@@ -335,7 +335,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "c6619d1d014cf42a3541c400254718ca325ef92be868cb15904f8d850ad56a0e",
+  "contentHash": "e2a90665ef52a95957b4e2d48cbc5f425c768857252beabe1397974f0e8e48e6",
   "dynamicGroups": [
     {
       "id": "sf.render.outpost-fence.mesh.lod0-hook-nav-port.dynamic",
@@ -408,16 +408,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f416dd71567b6f20e57fc556fc3a72fbe655e3e9c78387d3007004899e2b29e9",
+      "geometryHash": "a878b6a28cf2c2ad340eaa7ad706b182dd31bfa337b8d42382e773edc1d1fb29",
       "id": "sf.render.outpost-fence.mesh.lod0-armor.primitive.0",
-      "indexCount": 41676,
+      "indexCount": 40014,
       "indexed": true,
       "materialHash": "3fdf83f5cb4a7ed64bc4eb10daa7d230674d9a4fe6c89acbc77b5876e62261ae",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Armor",
       "nodeId": "sf.render.outpost-fence.mesh.lod0-armor",
       "primitiveIndex": 0,
-      "vertexCount": 15611
+      "vertexCount": 15416
     },
     {
       "bounds": {
@@ -433,16 +433,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "df4ea15f790bd7e2ca9cd42caec1bef8709b8942b8b1d7342455f7779f0e942a",
+      "geometryHash": "fd2fb71841f12520ce9c83081fcb59596e65cc52cece002f74b4829e902a9688",
       "id": "sf.render.outpost-fence.mesh.lod0-beacon-amber.primitive.0",
-      "indexCount": 15036,
+      "indexCount": 12822,
       "indexed": true,
       "materialHash": "c912b5105da889664864247b8a72e6addddfe4e75392f4f0590ef0380acb9053",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Beacon_Amber",
       "nodeId": "sf.render.outpost-fence.mesh.lod0-beacon-amber",
       "primitiveIndex": 0,
-      "vertexCount": 6220
+      "vertexCount": 4907
     },
     {
       "bounds": {
@@ -558,16 +558,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a9dc5d5796d0e04e37443b909b174169097f00c18cc8dfa65db872b2762c55a6",
+      "geometryHash": "2f10a408237704362234abdc517c1b29fd499b49add8b9d2fedf375835825f90",
       "id": "sf.render.outpost-fence.mesh.lod0-hull.primitive.0",
-      "indexCount": 1434,
+      "indexCount": 1422,
       "indexed": true,
       "materialHash": "98b096766a0680120cab62183d970ab98c99a47cde4a9e05aee6028a57c333e3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.outpost-fence.mesh.lod0-hull",
       "primitiveIndex": 0,
-      "vertexCount": 447
+      "vertexCount": 443
     },
     {
       "bounds": {
@@ -708,16 +708,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e983e4b145aa5ed83e5334f9144215409b4bff741d44eaf5674c54e8860e045c",
+      "geometryHash": "744a8cf7950fe80b08c959f961ded855c8ed6849260ca9250fbfbfddf644aaae",
       "id": "sf.render.outpost-fence.mesh.lod1-armor.primitive.0",
-      "indexCount": 17658,
+      "indexCount": 17655,
       "indexed": true,
       "materialHash": "3fdf83f5cb4a7ed64bc4eb10daa7d230674d9a4fe6c89acbc77b5876e62261ae",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Armor",
       "nodeId": "sf.render.outpost-fence.mesh.lod1-armor",
       "primitiveIndex": 0,
-      "vertexCount": 8784
+      "vertexCount": 8783
     },
     {
       "bounds": {
@@ -3457,14 +3457,52 @@
       "uri": "place_claim_outpost_fence.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 23261,
+      "sha256": "b99c6277e5095107c1b6f60db8f8fd1ea6a5553c4de4ad99a4ac23eba2eee01e",
+      "uri": "assets/ships/render-packages/inputs/outpost-fence.json"
     }
   },
   "render": {
-    "bytes": 1117232,
-    "sha256": "01a5b92edb61fd3c1137c447d9f6181c598a566f9ec4274305eefef2f017b439",
+    "bytes": 983300,
+    "resources": [
+      {
+        "bytes": 10835,
+        "mimeType": "image/ktx2",
+        "sha256": "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+        "uri": "../_shared/images/26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9.ktx2"
+      },
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 13407,
+        "mimeType": "image/ktx2",
+        "sha256": "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+        "uri": "../_shared/images/622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0.ktx2"
+      },
+      {
+        "bytes": 23880,
+        "mimeType": "image/ktx2",
+        "sha256": "81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161",
+        "uri": "../_shared/images/81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161.ktx2"
+      },
+      {
+        "bytes": 29743,
+        "mimeType": "image/ktx2",
+        "sha256": "b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a",
+        "uri": "../_shared/images/b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "2b76d16897e7c2a325ed79c50d87975ed7c332fac0086ca68b237c72d4909392",
     "uri": "render.glb"
   },
   "runtime": {
@@ -5150,7 +5188,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_claim_outpost_fence.glb"
   },
-  "runtimeHash": "fb3ee321af7c505c77fb0ed3d013a61122d79b9eed17b236b43e92a897489653",
+  "runtimeHash": "b9d98104cf41d5638d83a1dd69a2a4d70e3c9f37183bf9ddad3fd15a118e8665",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

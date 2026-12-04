@@ -59,7 +59,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "95b2ba968d02cbee3f71a2515a28c22aceb7de9bdc89d7214e0a1cce133dc06c",
+  "contentHash": "0ba20456a4428fc5c3e94e9a2abc92dcf5aa5679a052672b75079e72606f2fdd",
   "dynamicGroups": [
     {
       "id": "sf.render.47a-rescue-capsule.node.lod0-hook-nav-port.dynamic",
@@ -2404,9 +2404,9 @@
       "uri": "place_47a_rescue_capsule.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 18886,
+      "sha256": "30a045ffc826ca6376ac55f4f1c5bfccef5633574f892750a12412eee842d6c2",
+      "uri": "assets/ships/render-packages/inputs/47a-rescue-capsule.json"
     }
   },
   "render": {
@@ -3503,7 +3503,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_47a_rescue_capsule.glb"
   },
-  "runtimeHash": "d2658a66d373b6423106af5554cb2c13ae715f0eaccfa52066a54b3f655fc490",
+  "runtimeHash": "b000926482c78b45c80a53325543e59b68325bd7120bca1b26a7568f612baa0b",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

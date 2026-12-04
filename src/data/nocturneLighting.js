@@ -44,6 +44,11 @@ export const NOCTURNE_LIGHT_PROFILES = freeze({
   nav_starboard: light('point', 0x57ffad, 180, 28, 0, { rhythm: 'navigation', phase: 0.5 }),
   welding: light('point', 0xb5dfff, 4500, 120, 3),
   electrical_arc: light('point', 0xa5bbff, 3500, 100, 3),
+  // CX-093: pooled point lights for LARGE canisters/cargo ONLY (priority 0; small pickups stay
+  // purely material-lit with zero light-pool cost). Each lamp sits on its real emissive source.
+  pickup_repair: light('point', 0xb8ffe6, 900, 48, 0),
+  pickup_charge: light('point', 0xb45cff, 950, 48, 0),
+  pickup_cargo: light('point', 0xffaa2b, 850, 52, 0),
 });
 
 const fixture = (id, profile, offset, aim = null, extra = {}) => ({ id, profile, offset, aim, ...extra });
@@ -79,6 +84,9 @@ export const NOCTURNE_LAYOUTS = freeze({
   ],
   ore: [fixture('vein', 'ore', [0.1, 0.6, 0.1])],
   core: [fixture('core', 'reactor', [0, 0, 0], null, { response: 'cooling', intensity: 2400, range: 100 })],
+  pickup_repair: [fixture('band', 'pickup_repair', [0, 0, 0], null, { sockets: ['SwarmRepairLitBand', 'SwarmRepairWeldSeam'] })],
+  pickup_charge: [fixture('core', 'pickup_charge', [0, 0.2, 0], null, { sockets: ['PowerChargeCore'] })],
+  pickup_cargo: [fixture('placard', 'pickup_cargo', [0, 0.43, 0], null, { sockets: ['CargoAmberPlacard', 'PayloadTransponder'] })],
   ship: [
     fixture('drive', 'engine', [-0.85, 0.1, 0], null, { sockets: ['SOCKET_Engine', 'HOOK_DRIVE_CORE'] }),
     fixture('port', 'nav_port', [0.1, 0.2, -0.55], null, { sockets: ['HOOK_NAV_PORT', 'SOCKET_Nav_Port'] }),

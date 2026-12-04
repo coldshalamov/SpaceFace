@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "6850a5df32b4a4f7043c30f221d3e7b255c9ebf58482364a13a3c39e8256598e",
+  "contentHash": "3d3e7849a511cc0776ceb055601bf039dd7306e8ab8019239f3372fc774fc0a1",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -1559,19 +1559,25 @@
       "uri": "weapon_heavy_cannon.glb"
     },
     "sourceManifest": {
-      "bytes": 15136,
-      "sha256": "f121dc41e357f3c5ec8925f78ebf0baa3c60b33ab5d65b30ecb6adb3e4d14d43",
+      "bytes": 15580,
+      "sha256": "47c5bb850dfa29297cbedc7169cb1438bf83668fcd6e59737e07fc03b7610695",
       "uri": "assets/ships/render-packages/inputs/weapon-heavy-cannon.json"
     }
   },
   "render": {
-    "bytes": 144564,
+    "bytes": 74304,
     "resources": [
       {
         "bytes": 191857,
         "mimeType": "image/ktx2",
         "sha256": "22601a035528934734c6af46603b3154e15298bea3c974cb921153e2added2cf",
         "uri": "../_shared/images/22601a035528934734c6af46603b3154e15298bea3c974cb921153e2added2cf.ktx2"
+      },
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
       },
       {
         "bytes": 293414,
@@ -1590,9 +1596,21 @@
         "mimeType": "image/ktx2",
         "sha256": "9220dd5467d11daf3b3e621bcce7c905bc80db01d132f22bd2db04d6c264af0c",
         "uri": "../_shared/images/9220dd5467d11daf3b3e621bcce7c905bc80db01d132f22bd2db04d6c264af0c.ktx2"
+      },
+      {
+        "bytes": 58536,
+        "mimeType": "image/ktx2",
+        "sha256": "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+        "uri": "../_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2"
+      },
+      {
+        "bytes": 6409,
+        "mimeType": "image/ktx2",
+        "sha256": "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+        "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
       }
     ],
-    "sha256": "5372c205ec66985d97d2fd95f2744ad5641de522d3cffd986ee9690c90afacac",
+    "sha256": "9e3d9eef876f54aa8caa88ab9dd9f25277dbc5e33441244409eadc69decef0a8",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1910,7 +1928,7 @@
     "slot": "weapon",
     "url": "assets/ships/release/parts/weapons/weapon_heavy_cannon.glb"
   },
-  "runtimeHash": "7901d0e932ee0e8caa5443f217c0c136e59756164128b087b98bb803c7f71765",
+  "runtimeHash": "33f15e9b53d15bb8c231e0084a4ac79f735394c2721c84b3b7c56109431e764e",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

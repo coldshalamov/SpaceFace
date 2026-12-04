@@ -1,6 +1,6 @@
 {
   "packageKey": "hull-interceptor",
-  "packageSha256": "53f49d02ca93835be98055d1130bccd1f68695fc3565c9814022cc62527908c9",
+  "packageSha256": "77a65a223ea8b018ca8d2a02842e229c0519399457ce310793f819577a651ed4",
   "status": "needs follow-up",
   "reviewed": "Packaged isolated inspect view: Thin frame and wing appendages read in silhouette; its dark finishes are difficult to evaluate at this scale. The preview reports 1024px base-color maps on the visible material roles, so the low apparent detail is not simply an absent-map diagnosis. | Material-pass re-capture 2026-11-29: inspect (18 draws) through the packaged-file look harness, package sha256 53f49d02ca93.",
   "changes": "None.",
@@ -19,5 +19,13 @@
     ".devshots/material-pass-capture/frames/hull-interceptor-inspect.png"
   ],
   "remaining": "Inspect as an assembled ship on the ordinary player route, including lighting and attachments, before deciding on surface changes and assessing rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "53f49d02ca93835be98055d1130bccd1f68695fc3565c9814022cc62527908c9",
+    "renderBytesBefore": 3352556,
+    "renderBytesAfter": 3316808,
+    "sharedImageCountAdded": 1,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

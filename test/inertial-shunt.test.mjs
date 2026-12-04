@@ -16,7 +16,10 @@ import { TECH_NODES } from '../src/data/tech.js';
 import { WEAPONS } from '../src/data/weapons.js';
 
 const SCREEN = INERTIAL_SHUNT_TUNING.screenDepthWu;
-const CRUISE = 105;
+// Current Hornet governed cruise and operational masses (Hornet 24 + 4t shunt, Wasp 11).
+const CRUISE = 168;
+const SHUNTER_MASS = 28;
+const LIGHT_MASS = 11;
 
 function hull(id, mass, velX, fittings = []) {
   return {
@@ -36,7 +39,8 @@ test('Inertial Shunt is a small-slot ram plate next to the marker and sink', () 
   const graviton = TECH_NODES.find((entry) => entry.id === 'tech_graviton_drives');
   assert.ok(weapon);
   assert.equal(weapon.size, 'S');
-  assert.equal(weapon.requiresTech, 'tech_graviton_drives');
+  // The 2026-10-22 retirement dropped the old graviton research gate with the sale listing.
+  assert.equal(weapon.requiresTech, undefined);
   assert.ok(weapon.dmg > 0 && weapon.dmg < 10);
   assert.ok(weapon.impulsePerHit <= 1);
   // The five powers (owner 2026-10-22): the ram plate module owns this job now, so the shunt is
@@ -48,12 +52,12 @@ test('Inertial Shunt is a small-slot ram plate next to the marker and sink', () 
 test('a shunt ram on a light hostile sends it a screen and stops the ramming hull', () => {
   const playerImp = { x: 0, y: 0, z: 0 };
   const targetImp = { x: 0, y: 0, z: 0 };
-  const player = hull(1, 24, CRUISE, [INERTIAL_SHUNT_WEAPON_ID]);
-  const wasp = hull(2, 16, 0);
+  const player = hull(1, SHUNTER_MASS, CRUISE, [INERTIAL_SHUNT_WEAPON_ID]);
+  const wasp = hull(2, LIGHT_MASS, 0);
   assert.equal(hullCarriesInertialShunt(player), true);
   assert.equal(fillInertialShuntImpulses(playerImp, targetImp, player, wasp), true);
-  const waspDeltaV = Math.hypot(targetImp.x, targetImp.z) / 16;
-  const playerDeltaV = Math.hypot(playerImp.x, playerImp.z) / 24;
+  const waspDeltaV = Math.hypot(targetImp.x, targetImp.z) / LIGHT_MASS;
+  const playerDeltaV = Math.hypot(playerImp.x, playerImp.z) / SHUNTER_MASS;
   const playerRemain = CRUISE - playerDeltaV;
   assert.ok(waspDeltaV >= SCREEN, `light hostile must fly ≥ 1 screen, got ${waspDeltaV.toFixed(1)} WU/s`);
   assert.ok(playerRemain <= INERTIAL_SHUNT_TUNING.playerStopWu,
@@ -63,21 +67,21 @@ test('a shunt ram on a light hostile sends it a screen and stops the ramming hul
 test('a shunt ram on a heavy hull shrugs — the ramming ship keeps most of its speed', () => {
   const playerImp = { x: 0, y: 0, z: 0 };
   const targetImp = { x: 0, y: 0, z: 0 };
-  const player = hull(1, 24, CRUISE, [INERTIAL_SHUNT_WEAPON_ID]);
+  const player = hull(1, SHUNTER_MASS, CRUISE, [INERTIAL_SHUNT_WEAPON_ID]);
   const warden = hull(2, 150, 0);
   assert.equal(fillInertialShuntImpulses(playerImp, targetImp, player, warden), true);
   const heavyDeltaV = Math.hypot(targetImp.x, targetImp.z) / 150;
-  const playerDeltaV = Math.hypot(playerImp.x, playerImp.z) / 24;
+  const playerDeltaV = Math.hypot(playerImp.x, playerImp.z) / SHUNTER_MASS;
   assert.ok(heavyDeltaV < 20, `heavy shrugs, got ${heavyDeltaV.toFixed(1)} WU/s`);
   assert.ok(playerDeltaV < CRUISE * 0.4, `player keeps speed against a heavy, dumped ${playerDeltaV.toFixed(1)}`);
 });
 
 test('a fitted shunt on contact queues the swap and ignores a scrape', () => {
-  const player = hull(1, 24, CRUISE, [INERTIAL_SHUNT_WEAPON_ID]);
-  const wasp = hull(2, 16, 0);
-  const scrape = hull(3, 16, CRUISE - 5);
-  scrape.vel.x = 90;
-  player.vel.x = 95;
+  const player = hull(1, SHUNTER_MASS, CRUISE, [INERTIAL_SHUNT_WEAPON_ID]);
+  const wasp = hull(2, LIGHT_MASS, 0);
+  const scrape = hull(3, LIGHT_MASS, CRUISE - 5);
+  scrape.vel.x = CRUISE - 10;
+  player.vel.x = CRUISE - 5;
   const state = {
     tick: 12,
     playerId: 1,

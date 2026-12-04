@@ -1,0 +1,17 @@
+{
+  "path": "styles/fonts/spline-sans-mono-500.woff2",
+  "family": "Spline Sans Mono",
+  "weight": 500,
+  "sample": "084 m/s · 36%",
+  "sha256": "9179bba9265604145aefeea0ae786db5190893e0862c4b8236d90fa3fc2a4bcc",
+  "bytes": 12784,
+  "status": "reviewed",
+  "reviewed": "Loaded the exact WOFF2 using its shipped CSS face and opened the rendered sample.",
+  "evidence": [
+    ".devshots/graphics-review-dec02/font-review/type.png",
+    ".devshots/graphics-review-dec02/font-review/report.json",
+    "styles/fonts.css",
+    "index.html"
+  ],
+  "performance": "Existing WOFF2 payload and font-display timing retained."
+}

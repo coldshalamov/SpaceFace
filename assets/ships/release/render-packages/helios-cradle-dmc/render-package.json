@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "04cd7d388358312a108a7b371d8a2e41161a6e637ee978d2ee3b45d12f8f66a7",
+  "contentHash": "ff5cd26371941ec70a6de4a84680dddd82c44b515e1693fb78c1b33d5d8a77a7",
   "dynamicGroups": [
     {
       "id": "sf.render.helios-cradle-dmc.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -3254,14 +3254,52 @@
       "uri": "helios_cradle_dmc.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "b7d69812925ff399c23a8445e1de1cf4f0b26b25e5997856679008d4081db07b",
-      "uri": "pilots.json"
+      "bytes": 28186,
+      "sha256": "4584073a20a5f1ab3b1d5a8cd304e2c9287343ac93de6e4a573a2425ebab7a9c",
+      "uri": "assets/ships/render-packages/inputs/helios-cradle-dmc.json"
     }
   },
   "render": {
-    "bytes": 1311180,
-    "sha256": "4f6b67426b888a56f33be1c791c0a84ca427f9a2d47ee7e697f4492e768d0990",
+    "bytes": 1018024,
+    "resources": [
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 72992,
+        "mimeType": "image/ktx2",
+        "sha256": "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+        "uri": "../_shared/images/884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5.ktx2"
+      },
+      {
+        "bytes": 58536,
+        "mimeType": "image/ktx2",
+        "sha256": "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+        "uri": "../_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2"
+      },
+      {
+        "bytes": 114191,
+        "mimeType": "image/ktx2",
+        "sha256": "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+        "uri": "../_shared/images/adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3.ktx2"
+      },
+      {
+        "bytes": 6409,
+        "mimeType": "image/ktx2",
+        "sha256": "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+        "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "37bc8a39f0b62d4242ebb7f4c283817b2e636c318530c8ea2aa840431540a678",
     "uri": "render.glb"
   },
   "runtime": {
@@ -5164,7 +5202,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/helios_cradle_dmc.glb"
   },
-  "runtimeHash": "e2123dc1f27f0dade1195d37ce3ffe256776e702eedddb038203da77c271008b",
+  "runtimeHash": "c0627090895172509ac8c75837f19e4c9e2257f455822d8213deb2ada844d5b6",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

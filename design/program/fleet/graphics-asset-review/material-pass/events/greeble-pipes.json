@@ -1,6 +1,6 @@
 {
   "packageKey": "greeble-pipes",
-  "packageSha256": "0c58cf1bbec6b2348286c89776dd50dfd84d62093320c15015e8e7313944ec23",
+  "packageSha256": "d18c6505f89dde021d07480cdf70e6da222f4135f9024e70f1d0bfd99f2b864b",
   "status": "needs follow-up",
   "reviewed": "Isolated inspect view of modular component. Pipes and lit end rings are distinct against a grid-like base. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (6 draws) through the packaged-file look harness, package sha256 0c58cf1bbec6.",
   "changes": "None.",
@@ -21,5 +21,13 @@
   ],
   "remaining": "Inspect mounted ordinary player-route appearance and additional sides; assess practical rendering cost.",
   "previousVerifiedSha256": "173182dd76b1649d6838dac844bb7b8cb7c19a59b5b89b950c533d3f7f706dc8",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "0c58cf1bbec6b2348286c89776dd50dfd84d62093320c15015e8e7313944ec23",
+    "renderBytesBefore": 94736,
+    "renderBytesAfter": 24488,
+    "sharedImageCountAdded": 3,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

@@ -1,0 +1,15 @@
+{
+  "path": "assets/portraits/locals/engineer_01.jpg",
+  "sha256": "058b92c196c6d87c60b564a8ee9445ae672fddd7e559dd455941623d3d6d4339",
+  "bytes": 143005,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-coverage/local-portraits-1.jpg",
+    "src/data/localPortraits.js#pools"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current role-pool portrait at selection scale. Its framing keeps the subject readable alongside the other members of this roster.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "current contact sheet",
+  "width": 768,
+  "height": 768
+}

@@ -1,0 +1,16 @@
+{
+  "path": "assets/ships/release/media/wreck-cathedral/neutral_gameplay_distance.png",
+  "sha256": "6744ee66811e3edb06e22aff33813daf3331c28a6df4f335622d2fdf1260f6d4",
+  "bytes": 686476,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-review/world-1.jpg",
+    ".devshots/graphics-review-dec02/ledger-image-compression/receipt.json",
+    "src/data/wreckCathedralEvidenceCatalog.js#registry"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current image at its relevant crop. The listed source owns its player-facing selection or presentation.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "pixel-identical PNG repack",
+  "width": 1920,
+  "height": 1080
+}

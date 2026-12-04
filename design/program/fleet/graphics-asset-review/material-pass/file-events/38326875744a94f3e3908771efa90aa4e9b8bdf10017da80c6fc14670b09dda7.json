@@ -1,0 +1,14 @@
+{
+  "path": "assets/cinematics/C-INTRO-01_6s.mp4",
+  "sha256": "178ed346c1af97ebb7064a3e66e872e9757dd99104cb0599a010ccdef202cf11",
+  "status": "visual-sampled",
+  "views": "The brass jump ring, small courier and distant ore field establish size.",
+  "changes": "",
+  "remaining": "Whole-route frame pacing remains unmeasured.",
+  "evidence": [
+    ".devshots/graphics-review-dec02/cinematics/codex-clips.png",
+    ".devshots/graphics-review-dec02/cinematics/clip_00.png",
+    ".devshots/graphics-review-dec02/cinematics/clip_01.png",
+    ".devshots/graphics-review-dec02/cinematics/clip_02.png"
+  ]
+}

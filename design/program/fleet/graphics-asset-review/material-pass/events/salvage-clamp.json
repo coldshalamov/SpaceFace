@@ -1,6 +1,6 @@
 {
   "packageKey": "salvage-clamp",
-  "packageSha256": "3143a4b900cb21ca2d9ceb32d006f832c697c439ac3006e095fba5d1a3d9c463",
+  "packageSha256": "6ae1a9a9adddfc71a02d338e88d6bf78a99bba9f38fb22224437aaf89c3644c7",
   "status": "needs follow-up",
   "reviewed": "Compared matched packaged renders: formerly flat base and winch now have visible panel seams, with the existing industrial palette and signal light preserved. Verified source and release node transforms, positions, and normals match the previous versions. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the everyday-kit relief-normal pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (10 draws) through the packaged-file look harness, package sha256 3143a4b900cb.",
   "changes": "Mapped existing 256 px forge panel albedo onto the rust-painted and bare-metal surfaces. An earlier candidate accidentally used the normal texture as albedo; it was corrected before integration.",
@@ -25,5 +25,22 @@
   ],
   "remaining": "A Pallas Drift developer fixture found one placed clamp, but the captured frame does not identify it clearly. Inspect the loaded model on the ordinary Adventure route and measure GPU and gameplay cost.",
   "previousVerifiedSha256": "36f10b4c9627babb51b0f7778bc86966cba44eccd74aa360cab0823cf1a09908",
-  "performance": "Matched isolated views use 5 draw calls before and after. Reuses the 5,550-byte compressed forge albedo; release GLB grows from 22,308 to 35,552 bytes. GPU residency and gameplay frame-time impact are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Matched isolated views use 5 draw calls before and after. Reuses the 5,550-byte compressed forge albedo; release GLB grows from 22,308 to 35,552 bytes. GPU residency and gameplay frame-time impact are unmeasured.",
+  "textureDelivery": {
+    "previousPackageSha256": "3143a4b900cb21ca2d9ceb32d006f832c697c439ac3006e095fba5d1a3d9c463",
+    "renderBytesBefore": 239192,
+    "renderBytesAfter": 185076,
+    "sharedImageCountAdded": 1,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "kitWearTextureDelivery": {
+    "previousPackageSha256": "d87b8df28f314e8b1c5259be1219c97e5b7fb95f7c6c7c6176d2e93ad98ecda2",
+    "currentPackageSha256": "6ae1a9a9adddfc71a02d338e88d6bf78a99bba9f38fb22224437aaf89c3644c7",
+    "renderBytesBefore": 185076,
+    "renderBytesAfter": 23424,
+    "renderGlbBytesSaved": 161652,
+    "sharedImageCountAdded": 1,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+  }
 }

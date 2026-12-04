@@ -243,7 +243,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "1f5db0130480cd0317ce3d7af8fac95f486e478b68af1896ebbe18afae2d5181",
+  "contentHash": "de36db24e9d54d6df183d36abd1c9a1ef5c4322e0d09042cb607cb0188a15865",
   "dynamicGroups": [
     {
       "id": "sf.render.jump-ring.node.lod0-hook-nav-port.dynamic",
@@ -9548,9 +9548,9 @@
       "uri": "place_gate_jump_ring.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 66660,
+      "sha256": "5d4232309419b5ba72184f8a98df88a0da7b0792d69e164dc8df995023327a92",
+      "uri": "assets/ships/render-packages/inputs/jump-ring.json"
     }
   },
   "render": {
@@ -14371,7 +14371,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_gate_jump_ring.glb"
   },
-  "runtimeHash": "0a2cbac20bd89dca20fc7f5592ad3b2d2bbb4f8707283a6e1ce6ad2597828aea",
+  "runtimeHash": "fb4341a12e52b22bfa2ceae109dc76ca24cf97be7f9c9c54f0da3a8803bd1fd9",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -69,7 +69,8 @@ function islandSolids() {
       solidMode: 'disc', extra: { spaceStructure: 'liner-bow', warmRadius: 420 },
     }),
     solidsForSetpiece({
-      id: 'place_dead_hulk', x: -1370, z: 850, yaw: 0.7, fit: 260,
+      // The detached stern leaves a flyable breach on the warm side of the ice shelf.
+      id: 'place_dead_hulk', x: -1550, z: 845, yaw: 0.18, fit: 260,
       solidMode: 'disc', extra: { spaceStructure: 'liner-hulk', warmRadius: 420 },
     }),
     solidsForSetpiece({
@@ -226,7 +227,9 @@ export function CRYO_SPACE_LEVEL({ at = { x: 0, z: 0 } } = {}) {
       thermal: true,
     },
     planet: {
-      x: -2450, z: 180, radius: 1150, centerY: -720, planetType: 'ice',
+      // The stock chase camera can cross the western approach during the Regent fight.
+      // Keep the ice limb 60 WU below that flight lane.
+      x: -2450, z: 180, radius: 1150, centerY: -1210, planetType: 'ice',
     },
     vortex: null,
     plume: CRYO_PLUME,

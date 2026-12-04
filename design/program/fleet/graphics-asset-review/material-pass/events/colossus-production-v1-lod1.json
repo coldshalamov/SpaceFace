@@ -1,6 +1,6 @@
 {
   "packageKey": "colossus-production-v1-lod1",
-  "packageSha256": "bc337c28f31af01119c44832f3f3abce80d9267d7d851f51e823ae5836238699",
+  "packageSha256": "9f54332469df14bc573e91d7300b96bf38f593363c474cc661a1c882e491dcc1",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged LOD1 inspect view: Long capital silhouette, red spine and rows of windows remain legible. Packaged geometry has 29820 vertex references and 23698 indexed triangles; preview observed 19 draws.",
   "changes": "None.",
@@ -8,5 +8,13 @@
     ".devshots/lod-material-review-a/colossus_production_v1_lod1_inspect.png"
   ],
   "remaining": "Inspect real distance transitions and ordinary player-route appearance; assess texture and rendering cost at actual screen size.",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance.",
+  "textureDelivery": {
+    "previousPackageSha256": "bc337c28f31af01119c44832f3f3abce80d9267d7d851f51e823ae5836238699",
+    "renderBytesBefore": 766196,
+    "renderBytesAfter": 473032,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

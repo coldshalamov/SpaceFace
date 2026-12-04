@@ -1,8 +1,6 @@
 import { resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
 import { explosionRuptureFamily } from '../combat/explosionRupture.js';
 import { explosionPattern01, explosionPatternSigned } from '../combat/phasedExplosions.js';
-import { FOUNDRY_FLOOR_TOP_Y } from '../../data/foundryHall.js';
-import { FOUNDRY_ARENA_ID } from '../../data/swarmArenaLayout.js';
 
 // destruction_light port palette, as plain frozen RGB records. The explosion-phase capture
 // harnesses drive the emitters through a prototype facade that has no THREE.Color scratch
@@ -245,60 +243,9 @@ export function createExplosionPresentationMethods({
           );
         }
       }
-      // Persistent cooling deck scorch on Foundry/arena ship kills (reuses prewarmed HullScorchPool;
-      // zero new shaders, zero extra lights, zero per-frame allocations via resident scratch spec).
-      const scorches = this._weaponPresenter && this._weaponPresenter.scorches;
-      const onDeck = this.state?.run?.arenaId === FOUNDRY_ARENA_ID
-        || this._powerFx?.host?.foundryDeck === true
-        || (typeof this._powerFx?.host?.foundryDeck === 'function' && this._powerFx.host.foundryDeck() === true);
-      if (onDeck && scorches && typeof scorches.spawn === 'function'
-        && (entry.sourceType === 'ship' || entry.sourceType == null)) {
-        const local = this._toLocalXZ(x, z, this._spawnLocalXZ);
-        const spd = Math.hypot(vx, vz);
-        const stretch = 1 + Math.min(1.25, spd / 95);
-        const baseW = Math.max(13, Math.min(46, r * 2.25));
-        const baseH = Math.max(11, Math.min(36, r * 1.75));
-        const spec = this._killScorchSpec || (this._killScorchSpec = {
-          targetId: null,
-          localX: 0,
-          localY: FOUNDRY_FLOOR_TOP_Y + 0.08,
-          localZ: 0,
-          nx: 0,
-          ny: 1,
-          nz: 0,
-          attached: false,
-          persistent: false,
-          ephemeral: true,
-          width: 18,
-          height: 14,
-          life: 9.5,
-          opacity: 0.88,
-          heat: 0.9,
-          markKind: 0,
-          fracture: 0,
-          r: 0.95,
-          g: 0.36,
-          b: 0.08,
-          skidX: 0,
-          skidY: 0,
-          skidZ: 0,
-          stretch: 1,
-          seed: 0,
-        });
-        spec.localX = local.x + (spd > 1 ? (vx / spd) * r * 0.35 : 0);
-        spec.localY = FOUNDRY_FLOOR_TOP_Y + 0.08;
-        spec.localZ = local.z + (spd > 1 ? (vz / spd) * r * 0.35 : 0);
-        spec.width = baseW * stretch;
-        spec.height = baseH;
-        spec.life = capital ? 14 : 9.5;
-        spec.opacity = reduced ? 0.52 : 0.88;
-        spec.heat = reduced ? 0.58 : 0.90;
-        spec.skidX = spd > 1 ? vx / spd : 0;
-        spec.skidZ = spd > 1 ? vz / spd : 0;
-        spec.stretch = stretch;
-        spec.seed = explosionPattern01(entry.serial, 'rupture', 0, 91);
-        scorches.spawn(spec);
-      }
+      // CX-182: Foundry deck scorches are owned exclusively by src/render/floorMarks.js
+      // (single 512-mark instanced ring alive for the whole run). HullScorchPool remains for
+      // hull-attached battle scars only.
     } else if (phase === 'residue') {
       // Smoke outlives the flame: low behind ships, dark soot grey, dissolving as it thins.
       // Heavies get one more billow and a longer fade, capitals more still; the smoke trails the

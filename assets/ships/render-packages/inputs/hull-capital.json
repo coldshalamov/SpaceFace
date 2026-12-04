@@ -1,0 +1,249 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "hull_capital",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.hull-capital",
+    "dynamicNameIncludes": [],
+    "key": "hull-capital",
+    "kind": "part",
+    "metadataUrl": "assets/ships/release/render-packages/hull-capital/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/hull-capital",
+    "releaseAssetId": "hull_capital",
+    "releaseBytes": 3137044,
+    "releaseSha256": "ee1c1d18fd6da918834aa28c6ac429bd82180ebea6851b03623f1274816f3857",
+    "rootNode": "HULL_CAPITAL_ROOT",
+    "runtimeAssetId": "SF_HULL_CAPITAL",
+    "sharedKtx2Hashes": [
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/hulls/hull_capital.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 19,
+    "id": "hull_capital",
+    "kind": "part:hulls",
+    "ktx2Textures": 5,
+    "meshoptBufferViews": 16,
+    "release": "assets/ships/release/parts/hulls/hull_capital.glb",
+    "releaseBytes": 3137044,
+    "releaseSha256": "ee1c1d18fd6da918834aa28c6ac429bd82180ebea6851b03623f1274816f3857",
+    "source": "assets/ships/parts/hulls/hull_capital.glb",
+    "sourceBytes": 3047884,
+    "sourceSha256": "53a0aa035b972abf34ea27a84ba066afc4ad05cf7148dd973674c5735e2723fd",
+    "textures": 5
+  },
+  "runtime": {
+    "assetId": "SF_HULL_CAPITAL",
+    "motionBank": null,
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/hulls/hull_capital.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.hull-capital.anchor.socket-trail-main",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Main",
+        "parentNodeId": "sf.render.hull-capital.root"
+      },
+      {
+        "id": "sf.render.hull-capital.anchor.socket-weapon-front",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Front",
+        "parentNodeId": "sf.render.hull-capital.root"
+      }
+    ],
+    "assetId": "sf.render.hull-capital",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "part",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-capital.mesh.lod0-det-anomaly-vein",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_anomaly_vein",
+        "node": "LOD0_DET_anomaly_vein",
+        "parentId": "sf.render.hull-capital.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-capital.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-capital.mesh.lod0-det-ashfall-oxidation",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_ashfall_oxidation",
+        "node": "LOD0_DET_ashfall_oxidation",
+        "parentId": "sf.render.hull-capital.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-capital.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-capital.mesh.lod0-det-boss-signal-spire",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_boss_signal_spire",
+        "node": "LOD0_DET_boss_signal_spire",
+        "parentId": "sf.render.hull-capital.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-capital.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-capital.mesh.lod0-det-cathedral-rib",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_cathedral_rib",
+        "node": "LOD0_DET_cathedral_rib",
+        "parentId": "sf.render.hull-capital.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-capital.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-capital.mesh.lod0-det-cathedral-rib-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_cathedral_rib.001",
+        "node": "LOD0_DET_cathedral_rib.001",
+        "parentId": "sf.render.hull-capital.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-capital.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-capital.mesh.lod0-det-dread-panel",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_dread_panel",
+        "node": "LOD0_DET_dread_panel",
+        "parentId": "sf.render.hull-capital.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-capital.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-capital.mesh.lod0-det-dungeon-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_dungeon_port",
+        "node": "LOD0_DET_dungeon_port",
+        "parentId": "sf.render.hull-capital.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-capital.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-capital.mesh.lod0-det-vault-keel",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_vault_keel",
+        "node": "LOD0_DET_vault_keel",
+        "parentId": "sf.render.hull-capital.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-capital.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-capital.mesh.lod0-det-wreck-scar",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_wreck_scar",
+        "node": "LOD0_DET_wreck_scar",
+        "parentId": "sf.render.hull-capital.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-capital.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-capital.mesh.lod0-hull-capital-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HULL_CAPITAL_MAIN",
+        "node": "LOD0_HULL_CAPITAL_MAIN",
+        "parentId": "sf.render.hull-capital.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-capital.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-capital.mesh.lod1-hull-capital-silhouette",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HULL_CAPITAL_SILHOUETTE",
+        "node": "LOD1_HULL_CAPITAL_SILHOUETTE",
+        "parentId": "sf.render.hull-capital.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-capital.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-capital.mesh.lod2-hull-capital-silhouette",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HULL_CAPITAL_SILHOUETTE",
+        "node": "LOD2_HULL_CAPITAL_SILHOUETTE",
+        "parentId": "sf.render.hull-capital.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-capital.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-capital.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "HULL_CAPITAL_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-capital.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 3137044,
+    "sha256": "ee1c1d18fd6da918834aa28c6ac429bd82180ebea6851b03623f1274816f3857",
+    "uri": "assets/ships/release/parts/hulls/hull_capital.glb"
+  }
+}

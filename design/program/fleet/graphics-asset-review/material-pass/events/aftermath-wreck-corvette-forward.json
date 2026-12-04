@@ -1,6 +1,6 @@
 {
   "packageKey": "aftermath-wreck-corvette-forward",
-  "packageSha256": "143810ad68756427803c772a4fc34c88234247923423c0c172bf5bb60f13d775",
+  "packageSha256": "952054122c92e07e0f2e3da524eb1683f9211dcb143a64c53a7cf9d3888f789b",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Corvette forward wreck shows a coherent painted hull and mounts; inspect broken surfaces and sides.",
   "changes": "None.",
@@ -9,5 +9,13 @@
     ".devshots/aftermath-material-review-b/_sheet_inspect.png"
   ],
   "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "143810ad68756427803c772a4fc34c88234247923423c0c172bf5bb60f13d775",
+    "renderBytesBefore": 371344,
+    "renderBytesAfter": 267836,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

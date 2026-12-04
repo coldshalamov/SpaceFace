@@ -33,7 +33,8 @@ export const ROCK_TRIPLANAR_FAMILIES = Object.freeze({
   exotic: Object.freeze({ files: null, alias: 'crystal', tile: 24, normal: 1.42, tint: [0.72, 0.68, 0.78], sat: 0.20, contrast: 1.68, rough: 0.84, ao: 1.30, ember: 0, metal: 0.20, frost: 0, floor: 0.042, rim: [0.075, 0.045, 0.125], flat: 0x4e3a4a }),
   ice: Object.freeze({ files: { baseColor: `${ROOT}ice_basecolor.jpg`, normal: `${ROOT}ice_normal.png` }, tile: 30, normal: 1.25, tint: [1.48, 1.64, 1.84], sat: 0.62, contrast: 1.32, rough: 0.44, ao: 0.95, ember: 0, metal: 0, frost: 0.35, floor: 0.055, rim: [0.048, 0.076, 0.118], flat: 0x9fc3d3 }),
   cooked: Object.freeze({ files: null, alias: 'silicate', tile: 30, normal: 1.42, tint: [1.22, 0.88, 0.66], sat: 0.42, contrast: 1.50, rough: 0.88, ao: 1.22, ember: 1.15, metal: 0, frost: 0, floor: 0.050, rim: [0.080, 0.100, 0.172], flat: 0x5a473a }),
-  gas: Object.freeze({ files: null, alias: 'silicate', tile: 26, normal: 1.50, tint: [0.88, 1.08, 0.98], sat: 0.26, contrast: 1.55, rough: 0.94, ao: 1.35, ember: 0, metal: 0, frost: 0, floor: 0.045, rim: [0.052, 0.088, 0.110], flat: 0x44544b }),
+  // The exposed mineral holds the green volatile cue under Helios's amber light.
+  gas: Object.freeze({ files: null, alias: 'silicate', tile: 26, normal: 1.50, tint: [0.52, 1.38, 0.90], sat: 0.26, contrast: 1.55, rough: 0.94, ao: 1.35, ember: 0, metal: 0, frost: 0, floor: 0.045, rim: [0.052, 0.088, 0.110], flat: 0x44544b }),
   junk: Object.freeze({ files: null, alias: 'silicate', tile: 28, normal: 1.45, tint: [0.96, 0.82, 0.72], sat: 0.28, contrast: 1.55, rough: 0.86, ao: 1.25, ember: 0, metal: 0.28, frost: 0, floor: 0.055, rim: [0.078, 0.098, 0.170], flat: 0x5a4b40 }),
 });
 

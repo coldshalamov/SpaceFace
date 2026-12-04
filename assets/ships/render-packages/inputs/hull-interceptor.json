@@ -1,0 +1,237 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "hull_interceptor",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.hull-interceptor",
+    "dynamicNameIncludes": [],
+    "key": "hull-interceptor",
+    "kind": "part",
+    "metadataUrl": "assets/ships/release/render-packages/hull-interceptor/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/hull-interceptor",
+    "releaseAssetId": "hull_interceptor",
+    "releaseBytes": 3362648,
+    "releaseSha256": "867643768f9ff2a5d41ef5241f4fb9c9e6c02641200f86d6c732570cb3d7536c",
+    "rootNode": "HULL_INTERCEPTOR_ROOT",
+    "runtimeAssetId": "SF_HULL_INTERCEPTOR",
+    "sharedKtx2Hashes": [
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/hulls/hull_interceptor.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 18,
+    "id": "hull_interceptor",
+    "kind": "part:hulls",
+    "ktx2Textures": 5,
+    "meshoptBufferViews": 34,
+    "release": "assets/ships/release/parts/hulls/hull_interceptor.glb",
+    "releaseBytes": 3362648,
+    "releaseSha256": "867643768f9ff2a5d41ef5241f4fb9c9e6c02641200f86d6c732570cb3d7536c",
+    "source": "assets/ships/parts/hulls/hull_interceptor.glb",
+    "sourceBytes": 3292456,
+    "sourceSha256": "fad9a67f2b9e0ade51b58e1dd801313bec427a2ece3280ad5a1e72a44213f981",
+    "textures": 5
+  },
+  "runtime": {
+    "assetId": "SF_HULL_INTERCEPTOR",
+    "motionBank": null,
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/hulls/hull_interceptor.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.hull-interceptor.anchor.socket-trail-main",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Main",
+        "parentNodeId": "sf.render.hull-interceptor.root"
+      },
+      {
+        "id": "sf.render.hull-interceptor.anchor.socket-weapon-front",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Front",
+        "parentNodeId": "sf.render.hull-interceptor.root"
+      }
+    ],
+    "assetId": "sf.render.hull-interceptor",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "part",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-interceptor.mesh.lod0-det-afterburner-soot",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_afterburner_soot",
+        "node": "LOD0_DET_afterburner_soot",
+        "parentId": "sf.render.hull-interceptor.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-interceptor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-interceptor.mesh.lod0-det-hardpoint-collar",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_hardpoint_collar",
+        "node": "LOD0_DET_hardpoint_collar",
+        "parentId": "sf.render.hull-interceptor.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-interceptor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-interceptor.mesh.lod0-det-heat-scorch",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_heat_scorch",
+        "node": "LOD0_DET_heat_scorch",
+        "parentId": "sf.render.hull-interceptor.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-interceptor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-interceptor.mesh.lod0-det-pursuit-weld",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_pursuit_weld",
+        "node": "LOD0_DET_pursuit_weld",
+        "parentId": "sf.render.hull-interceptor.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-interceptor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-interceptor.mesh.lod0-det-reactor-vent",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_reactor_vent",
+        "node": "LOD0_DET_reactor_vent",
+        "parentId": "sf.render.hull-interceptor.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-interceptor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-interceptor.mesh.lod0-det-sensor-nose",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_sensor_nose",
+        "node": "LOD0_DET_sensor_nose",
+        "parentId": "sf.render.hull-interceptor.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-interceptor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-interceptor.mesh.lod0-det-sodium-stripe",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_sodium_stripe",
+        "node": "LOD0_DET_sodium_stripe",
+        "parentId": "sf.render.hull-interceptor.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-interceptor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-interceptor.mesh.lod0-det-wing-root-rib",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_wing_root_rib",
+        "node": "LOD0_DET_wing_root_rib",
+        "parentId": "sf.render.hull-interceptor.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-interceptor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-interceptor.mesh.lod0-hull-interceptor-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HULL_INTERCEPTOR_MAIN",
+        "node": "LOD0_HULL_INTERCEPTOR_MAIN",
+        "parentId": "sf.render.hull-interceptor.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-interceptor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-interceptor.mesh.lod1-hull-interceptor-silhouette",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HULL_INTERCEPTOR_SILHOUETTE",
+        "node": "LOD1_HULL_INTERCEPTOR_SILHOUETTE",
+        "parentId": "sf.render.hull-interceptor.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-interceptor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-interceptor.mesh.lod2-hull-interceptor-silhouette",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HULL_INTERCEPTOR_SILHOUETTE",
+        "node": "LOD2_HULL_INTERCEPTOR_SILHOUETTE",
+        "parentId": "sf.render.hull-interceptor.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-interceptor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-interceptor.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "HULL_INTERCEPTOR_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-interceptor.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 3362648,
+    "sha256": "867643768f9ff2a5d41ef5241f4fb9c9e6c02641200f86d6c732570cb3d7536c",
+    "uri": "assets/ships/release/parts/hulls/hull_interceptor.glb"
+  }
+}

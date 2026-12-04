@@ -1,6 +1,6 @@
 {
   "packageKey": "ironback-production-v1-lod1",
-  "packageSha256": "54bbae09288e1784d27ece9aba9cc2e27bbbf48752074e0d09184181282d98fd",
+  "packageSha256": "2153bb057b755b56f357ad5165f9ae546f07c972596b04c30b3874fe8e21ad7e",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged LOD1 inspect view: Segmented hull, red spine and warm nose lights remain recognizable. Packaged geometry has 18371 vertex references and 18058 indexed triangles; preview observed 19 draws.",
   "changes": "None.",
@@ -8,5 +8,13 @@
     ".devshots/lod-material-review-b/ironback_production_v1_lod1_inspect.png"
   ],
   "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance.",
+  "textureDelivery": {
+    "previousPackageSha256": "54bbae09288e1784d27ece9aba9cc2e27bbbf48752074e0d09184181282d98fd",
+    "renderBytesBefore": 619220,
+    "renderBytesAfter": 326060,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

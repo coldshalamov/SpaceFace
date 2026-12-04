@@ -10,7 +10,7 @@ import { spawnImpactStructuralBeats } from '../src/render/combat/causalStructura
 import { ExplosionRupture } from '../src/render/combat/explosionRupture.js';
 import { createInstancedSpriteBuckets } from '../src/render/combat/instancedSpritePool.js';
 import { HullScorchPool } from '../src/render/weapons/contactMarks.js';
-import { FOUNDRY_FLOOR_TOP_Y } from '../src/data/foundryHall.js';
+import { createFloorMarksSystem, FLOOR_MARK_KIND, FLOOR_MARK_SCORCH_FILL } from '../src/render/floorMarks.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 
 function makeFlightState(entities, extra = {}) {
@@ -214,7 +214,7 @@ test('COMBAT-READ-2 Item 2: tumbling ships lift above y=0, emit spin smear + spa
   }
 });
 
-test('COMBAT-READ-2 Item 3: ship kills emit localized flash, momentum-carrying breakup debris, and Foundry deck scorch', () => {
+test('COMBAT-READ-2 Item 3: ship kills emit localized flash, momentum-carrying breakup debris, and a Foundry deck scorch laid by the floor', () => {
   // 3a: Breakup 3D plates & shards carry killed ship velocity downrange
   const spawnedSolids = [];
   const mockFx = {
@@ -251,7 +251,9 @@ test('COMBAT-READ-2 Item 3: ship kills emit localized flash, momentum-carrying b
   assert.ok(avgVx > 90, `breakup debris carries ship +X momentum (avgVx=${avgVx.toFixed(1)})`);
   assert.ok(avgVz < -15, `breakup debris carries ship -Z momentum (avgVz=${avgVz.toFixed(1)})`);
 
-  // 3b: Localized elevated kill flash, momentum streaks, and Foundry deck scorch via HullScorchPool
+  // 3b: Localized elevated kill flash, momentum streaks, and the Foundry deck scorch. Since CX-182
+  //     the deck is src/render/floorMarks.js's alone: the scorch is the floor's answer to the sim's
+  //     own kill event, and the explosion presenter stamps nothing into HullScorchPool.
   const scene = new THREE.Scene();
   const rupture = new ExplosionRupture(scene);
   const scorches = new HullScorchPool(scene);
@@ -266,7 +268,7 @@ test('COMBAT-READ-2 Item 3: ship kills emit localized flash, momentum-carrying b
     settings: { video: {} },
     run: { arenaId: FOUNDRY_ARENA_ID },
   };
-  harness.bus = { emit: () => {} };
+  harness.bus = createBus();
   harness._spawnSprite = (...args) => sprites.push(args);
   harness._spawnParticle = () => {};
   harness._spawnProjectileTrailStreak = (...args) => streaks.push(args);
@@ -295,13 +297,30 @@ test('COMBAT-READ-2 Item 3: ship kills emit localized flash, momentum-carrying b
     assert.ok(fl[5] <= 34 && fl[6] <= 34, `kill flash stays localized on the ship (${fl[5]}..${fl[6]} <= 34 WU)`);
   }
   assert.ok(streaks.length >= 5, `kill rupture emits momentum-carrying spark/shrapnel streaks (${streaks.length})`);
-  assert.equal(scorches.live, 1, 'Foundry ship kill stamps one cooling deck scorch into HullScorchPool');
-  const activeScorch = scorches.slots.find((s) => s.alive);
-  assert.equal(activeScorch.attached, false);
-  assert.equal(activeScorch.ny, 1);
-  assert.ok(Math.abs(activeScorch.localY - (FOUNDRY_FLOOR_TOP_Y + 0.08)) < 1e-4, 'scorch sits flush above Foundry deck');
-  assert.ok(activeScorch.width > activeScorch.height, 'moving kill scorch stretches into a skid along ship velocity');
-  assert.ok(activeScorch.skidX > 0.8 && activeScorch.skidZ < -0.2, 'scorch skid aligns with ship travel vector');
+  assert.equal(scorches.live, 0, 'the explosion presenter stamps nothing into HullScorchPool: the deck has one owner (CX-182)');
+
+  // The scorch the player sees is the floor's: laid the moment the sim reports the kill, at the
+  // kill, as the ship's blast radius x 0.8, and cold (soot never glows). The floor listens to the
+  // same bus from here on, so it hears the kill and none of the explosion's own events.
+  const floorMarks = createFloorMarksSystem(scene);
+  try {
+    floorMarks.bindBus(harness.bus, makeFlightState([]));
+    floorMarks.update(0, { active: true, lamps: [] });
+    harness.bus.emit('entity:killed', { id: 9, type: 'ship', radius: 12, pos: { x: killEntry.x, z: killEntry.z } });
+    let deckScorches = 0;
+    for (let i = 0; i < floorMarks.ring.capacity; i++) {
+      if (floorMarks.ring.active[i] === 0 || floorMarks.ring.kind[i] !== FLOOR_MARK_KIND.scorch) continue;
+      deckScorches += 1;
+      assert.ok(Math.abs(floorMarks.ring.worldX[i] - killEntry.x) < 1e-6 && Math.abs(floorMarks.ring.worldZ[i] - killEntry.z) < 1e-6,
+        'the deck scorch lies where the ship died');
+      assert.ok(Math.abs(floorMarks.ring.sizeX[i] * FLOOR_MARK_SCORCH_FILL - 12 * 1.55 * 0.8 * 2) < 1e-3,
+        'a deck scorch spans the blast radius x 0.8 across');
+      assert.equal(floorMarks.ring.heat0[i], 0, 'a deck scorch is soot from its first frame and never glows');
+    }
+    assert.equal(deckScorches, 1, 'a Foundry ship kill lays one scorch on the deck through floorMarks');
+  } finally {
+    floorMarks.dispose();
+  }
 
   // 3c: Small ship _queueExplosion forwards velocity to PowerFx.bomb and spawns 3D momentum shards
   const bombCalls = [];

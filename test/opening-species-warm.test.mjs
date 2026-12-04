@@ -341,7 +341,7 @@ test('opening warm hull selection keeps faction primaries and the LOD2 stand-in,
     'wholeships/wasp_free_militia.glb',
   ], 'opening warms the selected faction body plus the policy-required stand-in set');
   assert.equal(files.some((file) => file.includes('_lod1.')), false,
-    'runtime demotion is disabled, so LOD1 never enters the opening warm');
+    'friendly traffic keeps its primary, so it does not use the LOD1 sibling');
 });
 
 test('the bounded warm decodes the rescue intro packaged bodies explicitly', () => {

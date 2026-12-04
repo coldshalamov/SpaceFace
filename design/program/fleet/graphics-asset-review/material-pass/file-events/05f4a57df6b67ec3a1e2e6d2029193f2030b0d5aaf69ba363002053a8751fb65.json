@@ -1,11 +1,12 @@
 {
   "path": "assets/fx/sprites/fire_burst_sheet.png",
-  "sha256": "5b5741320703b5494ce28d9a85ce8fb59a29a98f3d247cbb68063beea06c9575",
+  "sha256": "b2bd0bc527f9e08e89ce9e3726a75477694e7ba7231e3bdbb992b60205232dbc",
   "status": "needs follow-up",
-  "reviewed": "Inspected individual image in the labeled contact sheet (1024x1024). The 4x4 atlas progresses from a small flare to fire and cooling smoky fragments. Referenced by the instanced combat flipbook renderer.",
-  "changes": "None.",
+  "reviewed": "Opened the authored effect atlas sheet. Compared complete 1024 x 1024 RGBA pixels and non-image metadata before and after the repack.",
+  "changes": "Repacked the PNG losslessly at its original URL. It saves 205,734 encoded bytes.",
   "evidence": [
-    ".devshots/fx-surface-index.png"
+    ".devshots/graphics-review-dec02/raster-review/effects-1.jpg",
+    ".devshots/graphics-review-dec02/flipbook-compression/receipt.json"
   ],
-  "remaining": "Inspect the animated layered effect on the ordinary player route and assess visibility, visual consistency and practical performance."
+  "remaining": "Inspect the effect in a populated battle alongside other effects."
 }

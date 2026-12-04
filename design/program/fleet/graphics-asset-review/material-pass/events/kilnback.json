@@ -1,6 +1,6 @@
 {
   "packageKey": "kilnback",
-  "packageSha256": "bca6e5370b67d751659f9eee42e983d24d3644d7641767b721577a0f9e14a51a",
+  "packageSha256": "44a44943bc92149c8687b9748539ccb5b8c3e93d7dd6a7568045cb2fac210edb",
   "status": "needs follow-up",
   "reviewed": "Packaged isolated inspect view: Glowing top grilles and red band are distinct, but large rounded side surfaces appear smooth.",
   "changes": "None.",
@@ -8,5 +8,22 @@
     ".devshots/wholeships-material-review-b/kilnback_inspect.png"
   ],
   "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "specialistHullTextureDelivery": {
+    "previousPackageSha256": "bca6e5370b67d751659f9eee42e983d24d3644d7641767b721577a0f9e14a51a",
+    "currentPackageSha256": "44a44943bc92149c8687b9748539ccb5b8c3e93d7dd6a7568045cb2fac210edb",
+    "renderBytesBefore": 708864,
+    "renderBytesAfter": 415692,
+    "renderGlbBytesSaved": 293172,
+    "sharedImageCountAdded": 6,
+    "previousRuntimeHash": "637efb15bf20de590d99eb46fe67272e19aa629b4accd55da21bd8453b3b274c",
+    "currentRuntimeHash": "60f78695f2a64762a77fcfbc380e200eb894302fa2b48c036114e155d4a689d7",
+    "motionBank": {
+      "bytes": 6742,
+      "rigId": "kilnback_controls",
+      "sha256": "f12941fce46ad04d4e298cb6f04abfcb13e3e3936e347c5f4575400fc187a2f6",
+      "uri": "assets/ships/motions/kilnback.motion.json"
+    },
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/furnace-and-tender-texture-delivery.json"
+  }
 }

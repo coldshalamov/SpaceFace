@@ -1,6 +1,6 @@
 {
   "packageKey": "utility-module",
-  "packageSha256": "63b668c91b97fdac92e11fd7d52a6968635f6b7f96455071564ae80868c2b25f",
+  "packageSha256": "96dfdbaaad783862b83a55ca18035691243272f6f768608430b6e7f3d20f1f36",
   "status": "needs follow-up",
   "reviewed": "Baseline, staged and final packed isolated inspect views; target material and package structure checked. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the everyday-kit relief-normal pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (22 draws) through the packaged-file look harness, package sha256 63b668c91b97.",
   "changes": "Added shared panel seams and fasteners to civic body; retained teal band, lights and hardware.",
@@ -19,9 +19,30 @@
     ".devshots/place-material-review-industrial/place_utility_module_inspect.png",
     ".devshots/utility-module-preview/place_utility_module_inspect.png",
     "test/tanker-drone-surface.test.mjs",
-    ".devshots/material-pass-capture/frames/utility-module-inspect.png"
+    ".devshots/material-pass-capture/frames/utility-module-inspect.png",
+    ".devshots/graphics-review-dec02/engine-comparison/utility-module-before-place.png",
+    ".devshots/graphics-review-dec02/engine-comparison/utility-module-before-inspect.png",
+    ".devshots/graphics-review-dec02/engine-comparison/utility-module-after-inspect.png"
   ],
   "remaining": "Inspect ordinary player-route appearance and measure gameplay cost.",
   "previousVerifiedSha256": "fdb905af02e36f8d1a9d7b03ee1adcbe6be1453a467f8f092d04e44b5196ca3d",
-  "performance": "11 packed primitives before and after; reuses the existing compressed panel image. Gameplay frame-time effect is unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "The woven candidate added 24,884 encoded bytes and kept the existing preview draws. The current package was retained.",
+  "december02Preview": "The amber wraps inherit chipped paint. Woven fiberglass suits the close view. Its texture only showed a subtle difference at play scale.",
+  "textureDelivery": {
+    "previousPackageSha256": "63b668c91b97fdac92e11fd7d52a6968635f6b7f96455071564ae80868c2b25f",
+    "renderBytesBefore": 245484,
+    "renderBytesAfter": 191368,
+    "sharedImageCountAdded": 1,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "kitWearTextureDelivery": {
+    "previousPackageSha256": "4b17ba10d4f0f06b6b5f93f4a8e9db9ca1ae58a1b232b30ba73881871c0a43d3",
+    "currentPackageSha256": "96dfdbaaad783862b83a55ca18035691243272f6f768608430b6e7f3d20f1f36",
+    "renderBytesBefore": 191368,
+    "renderBytesAfter": 29688,
+    "renderGlbBytesSaved": 161680,
+    "sharedImageCountAdded": 1,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+  }
 }

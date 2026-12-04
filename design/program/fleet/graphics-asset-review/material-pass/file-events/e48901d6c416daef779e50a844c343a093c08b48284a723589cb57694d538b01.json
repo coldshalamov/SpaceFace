@@ -1,0 +1,11 @@
+{
+  "path": "assets/portraits/portrait_clatter.jpg",
+  "sha256": "8ed63fc76ab6e48ef25fdb7d3409bb66c0a1aff43ba1f59510cb3ea280e585ac",
+  "status": "reviewed",
+  "reviewed": "Opened the accepted portrait crop for clatter at the People screen sizes. The current registry binds it to the named character.",
+  "changes": "Promoted the selected crop from the original ImageGen PNG into a progressive JPEG.",
+  "evidence": [
+    "assets/portraits/manifest.json",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/cast-portrait-review.json"
+  ]
+}

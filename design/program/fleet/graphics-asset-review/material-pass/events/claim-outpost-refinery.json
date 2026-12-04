@@ -1,13 +1,29 @@
 {
   "packageKey": "claim-outpost-refinery",
-  "packageSha256": "1e8f5d655e14b4a161d3d289ca6fa69d7c1665510286091f65582c5fdc2847ad",
+  "packageSha256": "e96c727273855f43c1b989254eb3c7fec8aa14c74362a83cac9731056a96dec9",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Outpost trusses and cylindrical machinery read distinctly; examine cylinders and dark faces at closer framing.",
-  "changes": "None.",
+  "reviewed": "Isolated packaged inspect view. Outpost trusses and cylindrical machinery read distinctly; examine cylinders and dark faces at closer framing. | Current claim-family comparison from the opened isolated frame. Four dark tank faces and a tall lit exhaust identify the refining function within the same open claim platform. The pad and tank details remain dark at the captured scale. | Opened the matched native shared-image candidate and stock view. The active pose, visible finish and finer pad ridges carry through. The isolated lighting reveals the pad ridges that sit in shadow in the original reference. Public Cinder Sluice Round 1 mounted two refinery setpieces at 11 primitives each using the current package content hash.",
+  "changes": "The current native bake references six existing shared KTX2 sidecars. The same image bytes, material and sampler bindings, Forge sources, and release model carry the finish. In Cinder Sluice, the two mirrored placements now use a 54 WU height cap. The existing uniform scale keeps the asset's proportions and the top remains 8 WU below the flight plane.",
   "evidence": [
     ".devshots/rock-outpost-material-review/place_claim_outpost_refinery_inspect.png",
-    ".devshots/rock-outpost-material-review/_sheet_inspect.png"
+    ".devshots/rock-outpost-material-review/_sheet_inspect.png",
+    ".devshots/graphics-review-dec04/claim-outpost-family/shared-build.json",
+    ".devshots/graphics-review-dec04/claim-outpost-family/shared-capture.json",
+    ".devshots/graphics-review-dec04/claim-outpost-family/claim-outpost-refinery-stock.png",
+    ".devshots/graphics-review-dec04/claim-outpost-family/claim-outpost-refinery-candidate.png",
+    ".devshots/graphics-review-cinder-plant/native-comparison.json",
+    ".devshots/graphics-review-cinder-plant/refinery-flight-report.json",
+    ".devshots/graphics-review-cinder-plant/refinery-fit-flight-report.json",
+    ".devshots/graphics-review-cinder-plant/refinery-live-renderer.png",
+    ".devshots/graphics-review-cinder-plant/refinery-fit-live-renderer.png",
+    ".devshots/graphics-review-cinder-plant/refinery-fit-stock-flight.png"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "cinderSluiceDeployment": {
+    "route": "Ordinary Swarm Cinder Sluice Round 1, seed 73313. The pilot flew from the starter to the far apron. The actual stock chase frame at tick 292 contains the whole refinery and the orange slag channel, with part of the conveyor outside the left edge.",
+    "pairedView": "The before and after renderer pictures use the same private camera pose in separate running Round 1 sessions. Both frame the whole refinery, the truss and the slag. The fitted truss and tank group reads more clearly above the apron, with the hot channel still the most prominent hazard. The paired views use different combat ticks, 1131 and 1138.",
+    "bounds": "The mounted span changes from 49.45 by 42 by 11.12 WU to 63.58 by 54 by 14.30 WU. In the matched camera the projected width grows by about 32 percent. The neighboring truss bounds and the slag reference projection match exactly. Both placements keep the exact package and 11 primitives per refinery."
+  },
+  "remaining": "The Cinder refinery silhouette is reviewed at flight scale. A single stock view of the entire refinery, conveyor and slag together remains open, as does the Adventure specialization. The full Cinder composition is recorded in the matched private camera.",
+  "performance": "The current native GLB is 1026624 bytes after sharing 118884 bytes of embedded delivery. Both current gallery views used 11 draws. The renderer resolved all six exact sidecars. Flight frame time was unmeasured.",
+  "previousVerifiedSha256": "1e8f5d655e14b4a161d3d289ca6fa69d7c1665510286091f65582c5fdc2847ad"
 }

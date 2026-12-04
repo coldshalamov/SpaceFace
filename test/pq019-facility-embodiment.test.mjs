@@ -15,6 +15,10 @@ import {
 } from '../src/data/heistFacilities.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { sectorGlobalOrigin } from '../src/data/sectorCoordinates.js';
+import { modelTruthRow } from '../src/data/modelTruth.js';
+import { placeDrawScaleFromRow } from '../src/data/modelTruthMounts.js';
+import { worldSiteAssetBinding, worldSiteSocketTransform } from '../src/data/worldSiteAssetBindings.js';
+import { resolvePlaceDrawScale } from '../src/render/partsLibrary.js';
 import { PLANET_SITE } from '../src/data/planets.js';
 import { zonesForSector } from '../src/data/sectorZones.js';
 import { buildSystemModel, resolveCourseTarget } from '../src/ui/galaxyMap.js';
@@ -165,6 +169,24 @@ test('Tethys exposes three ordinary delegated Atlas POIs and materializes their 
     const origin = sectorGlobalOrigin(PQ019_HEIST_SECTOR_ID);
     assert.ok(Math.abs(head.pos.x - (origin.x + localHead.x)) < 1e-9);
     assert.ok(Math.abs(head.pos.z - (origin.z + localHead.z)) < 1e-9);
+    const truth = modelTruthRow(facility.placeId);
+    const censusScale = placeDrawScaleFromRow(truth, visual);
+    const drawScale = resolvePlaceDrawScale(visual.data, {
+      entity: visual, authoredEnvelope: Math.max(...truth.bounds.size), censusScale,
+    });
+    assert.equal(drawScale, facility.placeScale, `${facility.name} uses its socket scale`);
+
+    const { visualCenterXZ: center } = worldSiteAssetBinding(facility.placeId);
+    const { translation } = worldSiteSocketTransform(facility.placeId, facility.socketName);
+    const x = (translation[0] - center.x) * drawScale;
+    const z = (translation[2] - center.z) * drawScale;
+    const cos = Math.cos(visual.rot);
+    const sin = Math.sin(visual.rot);
+    assert.ok(Math.hypot(head.pos.x - (visual.pos.x + x * cos - z * sin),
+      head.pos.z - (visual.pos.z + x * sin + z * cos)) < 1e-8, `${facility.name} readies cargo at the visible socket`);
+    const { runtimeOwner, heistFacilityId, heistFacilityRole, ...genericDressing } = visual.data;
+    assert.equal(resolvePlaceDrawScale(genericDressing, { censusScale }), censusScale,
+      `${facility.placeId} keeps its generic dressing fit`);
     assert.equal(head.type, 'fx', 'receiver head is not a station/docking target');
     assert.equal(head._noMesh, true);
     assert.equal(head.collides, true);

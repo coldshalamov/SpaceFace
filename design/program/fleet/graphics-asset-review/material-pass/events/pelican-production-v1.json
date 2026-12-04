@@ -1,12 +1,23 @@
 {
   "packageKey": "pelican-production-v1",
-  "packageSha256": "07c6116659aa851a77730e6a7b06fd0676f8ce01599d10aaebcdff9f58e44849",
+  "packageSha256": "4df4f1e1e2b985ae7f14decadf24bbee292ec976d7dcfdef179e138eda396490",
   "status": "needs follow-up",
   "reviewed": "Packaged isolated inspect view: Orange nose, pale body and engine pods have visible panel seams and a coherent finish.",
   "changes": "None.",
   "evidence": [
-    ".devshots/wholeships-material-review-c/pelican_production_v1_inspect.png"
+    ".devshots/wholeships-material-review-c/pelican_production_v1_inspect.png",
+    ".devshots/graphics-review-dec02/fleet-next-hardware/pelican_production_v1_chase.png",
+    ".devshots/graphics-review-dec02/fleet-next-hardware/pelican_production_v1_close.png"
   ],
   "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 21 draws, close 21 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "An open orange cargo cradle, pale shell and clustered oval thrusters distinguish the ship from the Mule.",
+  "textureDelivery": {
+    "previousPackageSha256": "07c6116659aa851a77730e6a7b06fd0676f8ce01599d10aaebcdff9f58e44849",
+    "renderBytesBefore": 710096,
+    "renderBytesAfter": 416940,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

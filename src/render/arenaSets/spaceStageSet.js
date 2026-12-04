@@ -54,6 +54,7 @@ export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
   const ctx = {
     root,
     own,
+    isActive,
     cheapMat,
     addFrame(fn) { if (typeof fn === 'function') frameHandlers.push(fn); },
     loadAuthored,
@@ -66,11 +67,8 @@ export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
   let perimeter = null;
   if (level) {
     if (level.planet) {
-      planet = mountBelowPlanePlanet(ctx, {
-        ...level.planet,
-        seed: level.seed || 1,
-        skirtOpacity: level.planet.skirtOpacity,
-      });
+      planet = mountBelowPlanePlanet(ctx, level.planet);
+      readyTasks.push(planet.ready);
     }
     if (level.vortex) {
       vortex = mountSingularityVortex(ctx, {

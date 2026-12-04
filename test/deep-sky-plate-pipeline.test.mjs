@@ -255,6 +255,71 @@ test('the plate upload waits for a frame with room, and is never skipped forever
   assert.equal(residency.stats().uploads, 1);
 });
 
+test('jump previews bind only uploaded plates and keep the outgoing texture until promotion', () => {
+  const plate = fakeResidency({ mode: 'flight' });
+  const base = fakeResidency({ mode: 'flight' });
+  const helios = resolveBackgroundPaintedSky(SECTOR_VISUAL_PROFILES.helios_core);
+  const ceres = resolveBackgroundPaintedSky(SECTOR_VISUAL_PROFILES.ceres_belt);
+  const uniforms = {
+    uPaintedSky: {}, uPaintedSkyStrength: {}, uPaintedSkyNext: {}, uPaintedSkyBlend: {},
+    uSkyBase: {}, uSkyBaseStrength: {},
+  };
+  const state = plate.state;
+  const target = 'sector_ceres_belt';
+  state.world = { sectors: { [target]: { id: target } } };
+  state.jump = { state: 'JUMPING', blend: 0.5, targetSectorId: target };
+  state.settings = { video: { motionReduce: false } };
+  const bg = Object.assign(Object.create(SpaceBackground.prototype), {
+    state, deepSkyPlates: plate.residency, deepSkyBases: base.residency,
+    _paintedSkyArt: helios, _paintedSkyStrength: helios.strength, _skyBaseStrength: 0,
+    layerMaterial: { uniforms }, layers: [],
+  });
+  plate.residency.request(helios.plate);
+  plate.loads[0].onLoad();
+  assert.equal(plate.residency.pump(), true);
+  bg._adoptActiveSkyPlate();
+  const outgoing = plate.residency.activeTexture;
+  const frame = () => bg._updateSkyPlateTransition(1 / 60, uniforms);
+
+  frame();
+  const incoming = plate.loads[1];
+  incoming.onLoad();
+  state.render.lastPresentDtMs = 48;
+  frame();
+  assert.equal(uniforms.uPaintedSkyNext.value, outgoing);
+  assert.equal(uniforms.uPaintedSkyBlend.value, 0);
+  assert.equal(plate.uploaded.length, 1);
+
+  base.residency.request('sky-belt-broken-dust-lane');
+  base.loads[0].onLoad();
+  state.render.lastPresentDtMs = 9;
+  frame();
+  assert.deepEqual(plate.uploaded, [outgoing.url, incoming.texture.url]);
+  assert.equal(base.uploaded.length, 0, 'both channels share one upload slot');
+  assert.equal(uniforms.uPaintedSkyNext.value, incoming.texture);
+  assert.equal(uniforms.uPaintedSkyBlend.value, 0.5);
+  assert.equal(uniforms.uPaintedSky.value, outgoing);
+  assert.equal(plate.residency.residentCount, 2);
+  assert.equal(outgoing.disposed, false);
+
+  frame();
+  assert.equal(base.uploaded.length, 1);
+  state.settings.video.motionReduce = true;
+  frame();
+  assert.equal(uniforms.uPaintedSkyNext.value, outgoing);
+  assert.equal(uniforms.uPaintedSkyBlend.value, 0);
+
+  state.jump.state = 'IDLE';
+  bg._paintedSkyArt = ceres;
+  bg._paintedSkyStrength = 0;
+  frame();
+  assert.equal(uniforms.uPaintedSky.value, incoming.texture);
+  assert.equal(plate.residency.readyId, ceres.plate);
+  assert.equal(outgoing.disposed, true);
+  assert.equal(plate.residency.residentCount, 1);
+  assert.equal(plate.uploaded.length, 2, 'promoting the prepared plate never reuploads it');
+});
+
 test('an unsuccessful GPU upload leaves the incoming sky pending', () => {
   const { residency, loads } = fakeResidency();
   residency.request('helios-amber-estuary');

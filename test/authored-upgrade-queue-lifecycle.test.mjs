@@ -3,11 +3,14 @@ import test from 'node:test';
 import * as THREE from 'three';
 import {
   bindAuthoredPartsRuntime,
+  buildAuthoredPlaceProp,
   buildAuthoredStationArchetype,
   cancelAuthoredUpgradeQueue,
   describeAuthoredUpgradeQueue,
   enqueueBoundaryUpgrade,
+  holdAuthoredUpgradeQueueForFirstFlight,
   inspectAuthoredBoundaryRegistrations,
+  waitForOpeningGraphPublicationRelease,
 } from '../src/render/partsLibrary.js';
 
 function deferred() {
@@ -26,15 +29,15 @@ async function flush() {
   }
 }
 
-function stationFixture(loadPart) {
+function stationFixture(loadPart, { stationId = 'station_helios', placeId = 'place_station_trade_hub' } = {}) {
   const entity = {
     id: 'queue_station', type: 'station', alive: true, radius: 34,
     pos: { x: 0, z: 0 },
-    data: { stationId: 'station_helios', placeId: 'place_station_trade_hub', dockRadius: 72 },
+    data: { stationId, placeId, dockRadius: 72 },
   };
   const record = {
-    url: 'assets/ships/release/parts/places/place_station_trade_hub.glb',
-    assetId: 'place_station_trade_hub', slot: 'place',
+    url: `assets/ships/release/parts/places/${placeId}.glb`,
+    assetId: placeId, slot: 'place',
     bounds: { size: [28, 18, 28], center: [0, 0, 0] },
     primitives: [{ key: 'lod0:station', name: 'LOD0_Station',
       geometry: new THREE.BoxGeometry(28, 18, 28), material: new THREE.MeshStandardMaterial(),
@@ -59,6 +62,139 @@ function framePump() {
       else globalThis.requestAnimationFrame = oldRaf;
     },
   };
+}
+
+function shipbreakFixture(withDrawableFallback = false) {
+  const placeId = 'place_ceres_second_measure_crossbeam';
+  const entity = {
+    id: 17, type: 'wreck', alive: true, occupantGeneration: 4, radius: 65, pos: { x: 0, z: 0 },
+    data: { placeId, placeScale: 2, worldSiteStructural: true, role: 'world_site_payload' },
+  };
+  const record = {
+    url: `assets/ships/release/parts/places/${placeId}.glb`, assetId: placeId, slot: 'place',
+    bounds: { size: [34, 6, 55], center: [0, 0, 0] }, markers: [],
+    primitives: [{ key: 'lod0:section', name: 'LOD0_Section',
+      geometry: new THREE.BoxGeometry(34, 6, 55), material: new THREE.MeshStandardMaterial(),
+      matrix: new THREE.Matrix4(), tags: { lod: 'lod0' } }],
+  };
+  const trigger = withDrawableFallback ? new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial()) : null;
+  const boundary = buildAuthoredPlaceProp(entity, {
+    releaseMode: true, ...(trigger ? { fallbackRoot: new THREE.Group().add(trigger) } : {}),
+    loadAuthoredPart: async () => record,
+  });
+  Object.assign(boundary.userData, { presentationEntityId: entity.id, presentationOccupantGeneration: 4,
+    presentationEntityType: entity.type });
+  entity.mesh = boundary;
+  const scene = new THREE.Scene();
+  scene.add(boundary);
+  const renderer = {};
+  const state = { mode: 'flight', render: { scene, renderer }, player: { targetId: entity.id },
+    entities: new Map([[entity.id, entity]]), world: {}, camera: {} };
+  const unbind = bindAuthoredPartsRuntime(renderer, scene, () => state);
+  return { scene, boundary, entity, renderer, trigger, unbind };
+}
+
+for (const withDrawableFallback of [false, true]) {
+  test(`a cancelled same-life place can request its body again via ${withDrawableFallback ? 'its on-glass trigger' : 'the runway gate'}`, async () => {
+    const pump = framePump();
+    const { scene, boundary, entity, renderer, trigger, unbind } = shipbreakFixture(withDrawableFallback);
+    try {
+      const data = boundary.userData;
+      const request = () => data.requestAuthoredUpgrade(renderer, scene, { admissionVisible: true });
+      if (trigger) trigger.onBeforeRender(renderer, scene);
+      const first = trigger ? data.authoredUpgradePromise : request();
+      assert.ok(first, 'the production place wrapper owns a queued request');
+      scene.remove(boundary);
+      pump.frame();
+      assert.equal((await first).status, 'cancelled-before-load');
+      scene.add(boundary);
+      assert.equal(entity.occupantGeneration, data.presentationOccupantGeneration);
+      if (trigger) trigger.onBeforeRender(renderer, scene);
+      else {
+        assert.equal(data.authoredAssetState, 'awaiting-authored-admission', 'the runway gate can see the remounted empty place');
+        assert.equal(data.authoredUpgradePromise, undefined, 'the runway can select a boundary whose previous job settled');
+        request();
+      }
+      const fresh = data.authoredUpgradePromise;
+      assert.ok(fresh && fresh !== first, 'the next eligible kick owns a new admission');
+      pump.frame();
+      assert.equal((await fresh).result, true);
+      assert.equal(data.authoredAssetState, 'authored');
+      assert.equal(entity.presentationAdmission, 'ready');
+    } finally {
+      cancelAuthoredUpgradeQueue(scene);
+      pump.restore();
+      unbind();
+    }
+  });
+}
+
+test('a settled place cancellation preserves a newer queued admission', async () => {
+  const pump = framePump();
+  const { scene, boundary, entity, renderer, unbind } = shipbreakFixture();
+  try {
+    const data = boundary.userData;
+    const first = data.requestAuthoredUpgrade(renderer, scene, { admissionVisible: true });
+    const initialEpoch = data.admissionEpoch;
+    scene.remove(boundary);
+    pump.frame();
+    scene.add(boundary);
+    const next = data.requestAuthoredUpgrade(renderer, scene, { admissionVisible: true });
+    assert.ok(data.admissionEpoch > initialEpoch);
+    assert.equal((await first).status, 'cancelled-before-load');
+    assert.equal(data.authoredUpgradePromise, next);
+    assert.equal(data.authoredAssetState, 'loading');
+    pump.frame();
+    assert.equal((await next).result, true);
+    assert.equal(entity.presentationAdmission, 'ready');
+  } finally {
+    cancelAuthoredUpgradeQueue(scene);
+    pump.restore();
+    unbind();
+  }
+});
+
+for (const replacementQueued of [false, true]) {
+  test(`a cancelled Ceres Refinery station ${replacementQueued ? 'preserves a newer request' : 're-enters the runway'}`, async () => {
+    const pump = framePump();
+    const { scene, renderer, entity, boundary } = stationFixture(record => Promise.resolve(record), {
+      stationId: 'station_ceres', placeId: 'place_station_refinery',
+    });
+    const data = boundary.userData;
+    entity.mesh = boundary;
+    entity.occupantGeneration = 4;
+    Object.assign(data, { presentationEntityId: entity.id, presentationEntityType: entity.type,
+      presentationOccupantGeneration: entity.occupantGeneration });
+    const state = { mode: 'flight', render: { scene, renderer }, entities: new Map([[entity.id, entity]]),
+      world: {}, camera: {} };
+    const unbind = bindAuthoredPartsRuntime(renderer, scene, () => state);
+    const request = () => data.requestAuthoredUpgrade(renderer, scene, { admissionVisible: true });
+    try {
+      const original = request();
+      const initialEpoch = data.admissionEpoch;
+      scene.remove(boundary);
+      pump.frame();
+      scene.add(boundary);
+      let fresh = replacementQueued ? request() : null;
+      assert.equal((await original).status, 'cancelled-before-load');
+      if (replacementQueued) {
+        assert.equal(data.authoredUpgradePromise, fresh);
+        assert.equal(data.authoredAssetState, 'loading');
+      } else {
+        assert.equal(data.authoredAssetState, 'awaiting-authored-admission');
+        assert.equal(data.authoredUpgradePromise, undefined);
+        fresh = request();
+      }
+      assert.ok(data.admissionEpoch > initialEpoch);
+      pump.frame();
+      assert.equal((await fresh).status, 'authored');
+      assert.equal(entity.presentationAdmission, 'ready');
+    } finally {
+      cancelAuthoredUpgradeQueue(scene);
+      pump.restore();
+      unbind();
+    }
+  });
 }
 
 test('the live station request cancels its decode continuation before a fresh body publishes', async () => {
@@ -131,6 +267,183 @@ test('a station parked at opening publication cancels and releases its detached 
     pump.restore();
     if (previousWindow === undefined) delete globalThis.window;
     else globalThis.window = previousWindow;
+  }
+});
+
+for (const visible of [true, false]) {
+  test(`an urgent station ${visible ? 'publishes on camera after first paint' : 'stays fenced after leaving the camera'}`, async () => {
+    const pump = framePump();
+    const publication = deferred();
+    const load = deferred();
+    const { scene, renderer, boundary, entity } = stationFixture(record => load.promise.then(() => record));
+    const player = { id: 'pilot', alive: true, pos: { x: 0, z: 0 } };
+    const camera = new THREE.PerspectiveCamera(90, 16 / 9, 1, 14_000);
+    camera.position.set(0, 144, -83);
+    camera.lookAt(0, 0, 0);
+    const render = { scene, renderer, camera, admissionRunGeneration: 1, firstPlayableFrameAt: 1,
+      openingGraphPublicationFrozen: true, waitForOpeningGraphPublicationRelease: () => publication.promise };
+    const state = { mode: 'flight', playerId: player.id, entities: new Map([[player.id, player], [entity.id, entity]]),
+      world: {}, camera: { zoom: 144 }, render };
+    entity.mesh = boundary;
+    entity.activity = { presentationTier: 'R0_GLASS' };
+    entity.occupantGeneration = 1;
+    Object.assign(boundary.userData, { presentationEntityId: entity.id, presentationEntityType: entity.type,
+      presentationOccupantGeneration: entity.occupantGeneration });
+    const unbind = bindAuthoredPartsRuntime(renderer, scene, () => state);
+    try {
+      const completion = boundary.userData.requestAuthoredUpgrade(renderer, scene, { admissionVisible: true });
+      assert.equal(holdAuthoredUpgradeQueueForFirstFlight(scene), true);
+      pump.frame();
+      await flush();
+      assert.equal(inspectAuthoredBoundaryRegistrations(scene, boundary).queuedLifecycle, 'in-flight');
+      if (!visible) {
+        entity.pos.x = 700;
+        boundary.position.x = 700;
+        boundary.updateMatrix();
+      }
+      load.resolve();
+      await flush();
+      assert.equal(render.openingGraphPublicationFrozen, true);
+      assert.equal(boundary.userData.authoredAssetState, visible ? 'authored' : 'compiling-pipelines');
+      if (visible) assert.equal((await completion).status, 'authored');
+      else assert.equal(boundary.userData.authoredPreparePhase, 'awaiting-publication');
+    } finally {
+      load.resolve();
+      render.openingGraphPublicationFrozen = false;
+      publication.resolve();
+      cancelAuthoredUpgradeQueue(scene);
+      await flush();
+      pump.restore();
+      unbind();
+    }
+  });
+}
+
+test('steady flight ranks current Everyday dressing ahead of its previous visible cohort', async () => {
+  const pump = framePump();
+  const scene = new THREE.Scene();
+  const renderer = {};
+  const player = { id: 'pilot', type: 'ship', alive: true, pos: { x: 0, z: 0 } };
+  const state = {
+    mode: 'flight', playerId: player.id, entities: new Map([[player.id, player]]), world: {},
+    camera: { zoom: 144 }, render: { scene, renderer, firstPlayableFrameAt: 1 },
+  };
+  const unbind = bindAuthoredPartsRuntime(renderer, scene, () => state);
+  const started = [];
+  const queue = (id, x) => {
+    const boundary = new THREE.Group();
+    scene.add(boundary);
+    const entity = {
+      id, type: 'fx', alive: true, mesh: boundary, pos: { x, z: 0 }, radius: 8,
+      data: { everydaySpaceKit: true, placeId: 'place_customs_pylon' },
+    };
+    state.entities.set(id, entity);
+    return enqueueBoundaryUpgrade(scene, {
+      boundary, entity, renderer, options: { admissionVisible: true, loadAuthoredPart: async () => null },
+      run({ options }) {
+        assert.equal(options.admissionVisible, true);
+        started.push(id);
+        return true;
+      },
+    });
+  };
+  try {
+    const previous = queue('previous-camera', 30);
+    const current = queue('current-camera', 700);
+    player.pos.x = 670;
+    pump.frame();
+    await flush();
+    assert.deepEqual(started, ['current-camera']);
+    player.pos.x = 0;
+    pump.frame();
+    await Promise.all([previous, current]);
+    assert.deepEqual(started, ['current-camera', 'previous-camera']);
+  } finally {
+    cancelAuthoredUpgradeQueue(scene);
+    pump.restore();
+    unbind();
+  }
+});
+
+test('first-flight glass admits one in-frame contact while prepared publication holds the lifetime cap', async () => {
+  const pump = framePump();
+  const scene = new THREE.Scene();
+  const renderer = {};
+  const publication = deferred();
+  const activeGpu = deferred();
+  const firstContact = deferred();
+  const state = {
+    mode: 'loading', entities: new Map(), world: {}, camera: { zoom: 144 },
+    render: { scene, renderer, openingGraphPublicationFrozen: true,
+      waitForOpeningGraphPublicationRelease: () => publication.promise },
+  };
+  const unbind = bindAuthoredPartsRuntime(renderer, scene, () => state);
+  const started = [];
+  const queue = (id, type, onGlass, run, x = onGlass ? 42 : 8000, withMesh = true) => {
+    const boundary = new THREE.Group();
+    boundary.position.x = x;
+    scene.add(boundary);
+    const entity = { id, type, alive: true, mesh: withMesh ? boundary : undefined, pos: { x, z: 0 },
+      activity: { presentationTier: onGlass ? 'R0_GLASS' : 'R3_UNLOADED' } };
+    state.entities.set(id, entity);
+    return enqueueBoundaryUpgrade(scene, {
+      key: `first-flight-publication:${id}`, boundary, entity, renderer,
+      options: { overlapAuthoredPipelineCompile: true },
+      run({ options }) {
+        started.push(id);
+        return run(options);
+      },
+    });
+  };
+  try {
+    for (let id = 1; id <= 4; id++) {
+      queue(id, 'station', false, (options) => {
+        options.onAuthoredPipelineStaged();
+        return id === 4 ? activeGpu.promise : waitForOpeningGraphPublicationRelease({
+          ...options, getAuthoredRuntimeState: () => state,
+        });
+      });
+      pump.frame();
+      await flush();
+    }
+    assert.deepEqual(started, [1, 2, 3, 4]);
+    assert.equal(describeAuthoredUpgradeQueue(scene).inFlight, 0);
+    state.mode = 'flight';
+    state.playerId = 90;
+    state.entities.set(90, { id: 90, type: 'ship', alive: true, isPlayer: true, pos: { x: 0, z: 0 } });
+    state.render.firstPlayableFrameAt = performance.now();
+    const camera = new THREE.PerspectiveCamera(90, 16 / 9, 1, 14_000);
+    camera.position.set(0, 144, -83);
+    camera.lookAt(0, 0, 0);
+    state.render.camera = camera;
+    holdAuthoredUpgradeQueueForFirstFlight(scene);
+
+    queue(5, 'payload', false, () => true);
+    // The activity rectangle names this contact even though its mounted extent misses the camera.
+    queue(8, 'payload', true, () => true, 700);
+    const contact = queue(6, 'payload', true, () => firstContact.promise);
+    queue(7, 'payload', true, () => true, 42, false);
+    pump.frame();
+    await flush();
+    pump.frame();
+    await flush();
+    assert.deepEqual(started, [1, 2, 3, 4, 6], 'a coarse on-glass contact outside the camera stays queued');
+    assert.equal(scene.userData.authoredUpgradeDiagnostics.activeJobs, 5,
+      'the four existing lifetimes remain tracked while one on-camera contact composes');
+    firstContact.resolve(true);
+    await contact;
+    pump.frame();
+    await flush();
+    assert.deepEqual(started, [1, 2, 3, 4, 6, 7], 'the next contact can still qualify before its mesh is mounted');
+  } finally {
+    state.render.openingGraphPublicationFrozen = false;
+    publication.resolve();
+    activeGpu.resolve();
+    firstContact.resolve();
+    cancelAuthoredUpgradeQueue(scene);
+    await flush();
+    pump.restore();
+    unbind();
   }
 });
 

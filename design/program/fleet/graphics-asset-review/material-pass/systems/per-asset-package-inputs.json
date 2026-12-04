@@ -1,0 +1,384 @@
+{
+  "scope": "The 30 remaining render packages that bound the complete pilot catalog as an input",
+  "change": "Use the existing per-asset named input descriptor for all 422 current render packages. An unrelated model catalog edit can no longer invalidate one of these packages.",
+  "verification": "The compiled candidate matched the complete render GLB byte for byte for all 30 assets. Geometry, material and texture bindings, collision, anchors and runtime tables match exactly. Only package provenance, the derived hashes and their runtime manifest pins change.",
+  "comparison": ".devshots/graphics-review-dec04/final-scoped-inputs/comparison.json",
+  "packages": [
+    {
+      "key": "47a-rescue-capsule",
+      "renderSha256": "83ee56bcb80c707b9fc357b9dac2b2694056e6465cea4b3fd1c753690dee70f6",
+      "input": "assets/ships/render-packages/inputs/47a-rescue-capsule.json",
+      "originalContent": "95b2ba968d02cbee3f71a2515a28c22aceb7de9bdc89d7214e0a1cce133dc06c",
+      "candidateContent": "0ba20456a4428fc5c3e94e9a2abc92dcf5aa5679a052672b75079e72606f2fdd"
+    },
+    {
+      "key": "aftermath-aft-cargo-module",
+      "renderSha256": "34f2d2f87b256e71e01f5ab95af4ba472e7bb44badeb4452f16bb9f50448c8eb",
+      "input": "assets/ships/render-packages/inputs/aftermath-aft-cargo-module.json",
+      "originalContent": "1293d6df103a7f7ebfd6d5a23b03b907d60f0ac8a719e18dff42622e52e0c4ff",
+      "candidateContent": "7a13ea0de28258e1adcb59816903a8ace3245435d9a64bd7a816cdedf60c696c"
+    },
+    {
+      "key": "aftermath-aft-cockpit-section",
+      "renderSha256": "c3c45c6a2f2be7c964c6c878ee6c3c2d83ce85a2193b3427bb28934602d994ec",
+      "input": "assets/ships/render-packages/inputs/aftermath-aft-cockpit-section.json",
+      "originalContent": "92a3ccfdc110219a0743e4b29ff37ecf7c8d67422bd9851aba311adb44324a7e",
+      "candidateContent": "7bd1bd99d164ecd9d46531c58508718522cdd7c8800e08db274734943bab5062"
+    },
+    {
+      "key": "aftermath-aft-engine-section",
+      "renderSha256": "76c08e444271472d34e1f8afbc4d05b04b068fa68c6d6354a30995d4c629d71c",
+      "input": "assets/ships/render-packages/inputs/aftermath-aft-engine-section.json",
+      "originalContent": "ce8465c0c1d1abce5c8c329d812012da34abaa681e4cb95d2727b25891a93507",
+      "candidateContent": "942dbd2a8f80dae144df002a03583b6581d29c73ce460ec44fe0d42a122082be"
+    },
+    {
+      "key": "aftermath-aft-pressure-tank",
+      "renderSha256": "aa6dc6cd96952546a0564db5fa63aac4bd71a84781733bc33bcaf44a466052cd",
+      "input": "assets/ships/render-packages/inputs/aftermath-aft-pressure-tank.json",
+      "originalContent": "b97afe681510b8858a42f6ff90b8b0d0747aa188097c771220ac6c269bb65be7",
+      "candidateContent": "0aef25bc87f7b5352135e20fb6fe81094c2bd93038263d85cb4bbd6fdf745f97"
+    },
+    {
+      "key": "aftermath-aft-weapon-spar",
+      "renderSha256": "9b8a3501107c37752123d967b2b21ea2d0323ed4c75cca99158c3c0d12f5cb10",
+      "input": "assets/ships/render-packages/inputs/aftermath-aft-weapon-spar.json",
+      "originalContent": "dab25ba9e5a13ac2605447f177ba450e6c9218d15a28f989343afdf5a089a350",
+      "candidateContent": "b429f588b2288f1fbd311e71a8e34ccc882d07e84a715f9ff67e2ed62399028a"
+    },
+    {
+      "key": "aftermath-wreck-corvette-turret",
+      "renderSha256": "6659d1ff3dda8e7443cb46e4f22f1e929bf2e1aa63ee8dd448c57aae8606ceaa",
+      "input": "assets/ships/render-packages/inputs/aftermath-wreck-corvette-turret.json",
+      "originalContent": "cd3a63970672304b1650d8837169c76d543c934f7e49767f34b62c899d3890ae",
+      "candidateContent": "aaba17b9257bf4c53d9b913382a96319eb03bc7553fc4ca68e0f06adc2be7d9a"
+    },
+    {
+      "key": "atlas-production-v1",
+      "renderSha256": "19417bf18315cab4195dcde2b03ecf33173d9d42811c678a69b7630e3efb117a",
+      "input": "assets/ships/render-packages/inputs/atlas-production-v1.json",
+      "originalContent": "815343b54d1c986671fbfc3e553db3eab11299961bfb32738bbb726cae0b1ccd",
+      "candidateContent": "d73d641b3d32cd28ffc75eab9fc5c9e278ffb8994f854f3caff853592b072424"
+    },
+    {
+      "key": "atlas-production-v1-lod2",
+      "renderSha256": "152e6c48180e0883724547071af77c176d2ee524a6df54364f849e01188c277c",
+      "input": "assets/ships/render-packages/inputs/atlas-production-v1-lod2.json",
+      "originalContent": "d105aa3377d72c495ebe887ab7d9437066a96a0b1519624ff1237ee367cb904c",
+      "candidateContent": "742fe7bcb429b172ee6006e5bf990246c1bf5b9e73945f94fcec539d5d20ca38"
+    },
+    {
+      "key": "breakaway-sp07",
+      "renderSha256": "74f2a15bf118b22d0740c26f4a4bc0e340098d4910dd077d120af87a7937f6b9",
+      "input": "assets/ships/render-packages/inputs/breakaway-sp07.json",
+      "originalContent": "82c2be03005743e3be500b55ac39628d4d4274f8e6ba0f6e50a9c8df5e8d2613",
+      "candidateContent": "89bad6ab41aead51e87d881e057bb62b3c8235b8265a207c810c82fc5e046db2"
+    },
+    {
+      "key": "debris-chunk",
+      "renderSha256": "e856c0e9dad2d35505f90df797f3ce5b7b1ab2851a504a37f524f1791e48438f",
+      "input": "assets/ships/render-packages/inputs/debris-chunk.json",
+      "originalContent": "b6fafea7ae6330c85bcacb4a2b4d820faddfa170ede1713dfe3c618a01fc41b7",
+      "candidateContent": "2be3c5642300285cb2cc339eb845d5db5173f008d3e5889642f51570c7967ac3"
+    },
+    {
+      "key": "helios-cradle",
+      "renderSha256": "2763c2dfe407ba700e3259145f25489f41e2caf358db346805dcc29276c86721",
+      "input": "assets/ships/render-packages/inputs/helios-cradle.json",
+      "originalContent": "a364e08f4fd270567ada6a3c76cfcb0e08988a241cb5ae81ee0c8b6b05d6caf7",
+      "candidateContent": "cd0be72bd7374b57db804fd6427cdf30df5c588471822749b9b82d3d3bb6b309"
+    },
+    {
+      "key": "helios-span",
+      "renderSha256": "daeae816c45221ec82b67d7e164d1b163e3ced7583dd750610828cda37525381",
+      "input": "assets/ships/render-packages/inputs/helios-span.json",
+      "originalContent": "d9dad04d6e96a3e4549f97ac1f489b9cc071bdf9cb471f7fe028d30d054e4117",
+      "candidateContent": "b460dd81b46589588cbc886f87969b7f2664565615986f9d565af461980acc40"
+    },
+    {
+      "key": "interdiction-buoy",
+      "renderSha256": "503a76dedb86d56f6a8871aab8cd3dd6dd870a776bf1bf9e30d72ef7769abcc3",
+      "input": "assets/ships/render-packages/inputs/interdiction-buoy.json",
+      "originalContent": "a2d7ef502ab32ef345de067b97cdbbc5b8b318bc9d78e42d9b7ab87af80e1ad6",
+      "candidateContent": "ac9a6e28907845bab80dcacf48f52912cb709b4bc03cef50faa15298206e5b2b"
+    },
+    {
+      "key": "jump-ring",
+      "renderSha256": "133e80ce7e9697ac4e8e90256475f00fb9ed1cff80c6bdb726242ef0feffc356",
+      "input": "assets/ships/render-packages/inputs/jump-ring.json",
+      "originalContent": "1f5db0130480cd0317ce3d7af8fac95f486e478b68af1896ebbe18afae2d5181",
+      "candidateContent": "de36db24e9d54d6df183d36abd1c9a1ef5c4322e0d09042cb607cb0188a15865"
+    },
+    {
+      "key": "kilnback",
+      "renderSha256": "bca6e5370b67d751659f9eee42e983d24d3644d7641767b721577a0f9e14a51a",
+      "input": "assets/ships/render-packages/inputs/kilnback.json",
+      "originalContent": "5fffe2c054e48949509ccd5919949a528bbbaf18850300efe2c39da848a89b2a",
+      "candidateContent": "b82f1787d0facf6358b36678cd6884eb21150b8d0091facf42bbfc637ac408ff",
+      "currentDelivery": {
+        "renderSha256": "44a44943bc92149c8687b9748539ccb5b8c3e93d7dd6a7568045cb2fac210edb",
+        "contentHash": "bbd424962599b3ffc34401df37727c2051ac8e2b4b208b90c1261a8fdf9e8424",
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/furnace-and-tender-texture-delivery.json"
+      }
+    },
+    {
+      "key": "lane-beacon",
+      "renderSha256": "8d9e963631df151b83a47bc05f00367a4502c1dabe7387744564a056762fbe8b",
+      "input": "assets/ships/render-packages/inputs/lane-beacon.json",
+      "originalContent": "ae1d6dfe145f63a43622681067f1a1652e4426572bf642fc4b3e451c8c28ab0a",
+      "candidateContent": "b5bdbc758deb461b86ecc65543ce324e43cabd4a3347c9953da4efe9264fd26e"
+    },
+    {
+      "key": "lane-pin",
+      "renderSha256": "54fcfea96704e5d47babf11e6382436c6f8ca04919a7c84e3cd648ef1084bb21",
+      "input": "assets/ships/render-packages/inputs/lane-pin.json",
+      "originalContent": "699e23a9396c3ba655a7968065d0a1a41120bddab69b31bec942e3d43875e68e",
+      "candidateContent": "492acb07d2e24aad22a0ddf8c2ff197d63b51cc9f321a75e5c9b37a395852115"
+    },
+    {
+      "key": "mark",
+      "renderSha256": "cc8cd12a22a073eff2e6d2a32f3d3c2b818fe56da646fe4e5462d8e7cfd716dd",
+      "input": "assets/ships/render-packages/inputs/mark.json",
+      "originalContent": "02605f863b6bf0ba841ad62407b36a1946928597ca9f2bb44c191f45ac9386ba",
+      "candidateContent": "a251778f8ec6097e0597de15770d23b6811f7e9033c290f7c209604524194a38"
+    },
+    {
+      "key": "mining-drone",
+      "renderSha256": "c523996a46ff97100c2cbac2a7cc8c17effe2e3621658e3a8609602ad6a3a5f1",
+      "input": "assets/ships/render-packages/inputs/mining-drone.json",
+      "originalContent": "bdfa854b95e3bc8086fcba69bce2d15e2feae0903134238ebf644a664a2aae93",
+      "candidateContent": "347ecd3af864efdd7c7149869b3d82c08870bcd978c0b4bd67f886166669d6a0"
+    },
+    {
+      "key": "pod-cargo-container",
+      "renderSha256": "b787252fad65d79ae1f994d5a39c6a6bc59bb6722dfc33894079f87d8179dbe9",
+      "input": "assets/ships/render-packages/inputs/pod-cargo-container.json",
+      "originalContent": "387eb3698095cff8c3d3f923a18c994d03060f329a8747c02c40a0a0423869da",
+      "candidateContent": "44b07e892838392ae558e0501ea15d6e6ccd6570843db2a3a8e0714b66e7e24c"
+    },
+    {
+      "key": "var-station-trade-hub-scn-overlay-v01",
+      "renderSha256": "1c7a7893469279a5d90fc6602de63f3fbe455ad4e271055dafcc7c6f454092f8",
+      "input": "assets/ships/render-packages/inputs/var-station-trade-hub-scn-overlay-v01.json",
+      "originalContent": "a0639935026a806b457c0d115022b323625aeb42d741867a874b948efdef3b8c",
+      "candidateContent": "1cfc0c842de9187fda24c22d4e35cb791f954380ed99a2e73c9543e8a06cc88a"
+    },
+    {
+      "key": "wasp-production-v1-lod2",
+      "renderSha256": "643ed0939eba525f0d81c393ed6cdc5359a42b905721b117b5c7cacd9561eac0",
+      "input": "assets/ships/render-packages/inputs/wasp-production-v1-lod2.json",
+      "originalContent": "23421f60085c73fa0b89d31f6debe630b1c833dc1cac0150043e884637c9d969",
+      "candidateContent": "d9404c1b7aec51389d9a56c6eb87a1cfe4314b4474cd87f620a35ac231761e72"
+    },
+    {
+      "key": "wasp-scn-patrol",
+      "renderSha256": "f020e23980ac18057e55cdbcbaa1a04ab8cc6a94f20b16739db9db77d2c13f14",
+      "input": "assets/ships/render-packages/inputs/wasp-scn-patrol.json",
+      "originalContent": "af8b081366f3f4624c5619d83fd203ba499d2457f9f328c72528b80e59f3a051",
+      "candidateContent": "752885004ed2e7d26f4583ae71ca23f81db94feb329b768f9b13f08391829db9"
+    },
+    {
+      "key": "works-derrick",
+      "renderSha256": "de20cfa5b3c1ed2bfd59ef40297d79aed6dbedb139bf642da5258c6576fb5234",
+      "input": "assets/ships/render-packages/inputs/works-derrick.json",
+      "originalContent": "5d313ab3cb7075f96652f2288204714aa756ec6b7e05bc4dd902f9c66dfab097",
+      "candidateContent": "8611a20bd28f7b16cae365b38bdb3629a1c1742dce5beef44027c121309bbf8d"
+    },
+    {
+      "key": "works-fabricator",
+      "renderSha256": "ec3ff2ccf9e50660710175d1aa282120ef35ede9f516bec0cb611c4dd3c3d0be",
+      "input": "assets/ships/render-packages/inputs/works-fabricator.json",
+      "originalContent": "b644e0e65ded54658ee0d39944344cb5435ee5b0570fecf3e39765bd811dce66",
+      "candidateContent": "7ae8144ac8a1cd543ec0871dee6552003199804f3dcefeec35066378a734e214"
+    },
+    {
+      "key": "works-inclusion-kit",
+      "renderSha256": "cea36c4a9dd3fea844bc12824a787566c9fc19322d1d2c495aadddbaffc2fbad",
+      "input": "assets/ships/render-packages/inputs/works-inclusion-kit.json",
+      "originalContent": "dd3dd2fc6915d2978d0481ab01ee9ce73628e8391715cfd924afd5db6e3e6817",
+      "candidateContent": "e7c52b8322da34b2977692d02cfc2debdfa88699b917abcbde8a57b745b132a9"
+    },
+    {
+      "key": "yard-tug",
+      "renderSha256": "4ac5d1a776ac8abf0cec4aa4878dbdc7b8a786cc1f814989167ce1cba5465b0d",
+      "input": "assets/ships/render-packages/inputs/yard-tug.json",
+      "originalContent": "5ab1033089873892a1dcfd34e0a024d8f7833177ca9e4665a841f5f5de5234dc",
+      "candidateContent": "7df113ae73c07cb3e1aee7d5697cf99f5919acd7dc8e3cb8e38f66c6c509d0ee"
+    },
+    {
+      "key": "hush-gap",
+      "renderSha256": "f4bfeaf1a700a9180d70dc1bd5e31fade373e7d90ebd7a6ae2260e5e085c941e",
+      "input": "assets/ships/render-packages/inputs/hush-gap.json",
+      "originalContent": "f9dee38a3f506b3538cd21b83a46c570de83ce6abccbfea11821d2677088f09f",
+      "candidateContent": "828177f48ee24859ebace5a5711fa5e32ee7d7097d69126442d2eb73e27601b8"
+    },
+    {
+      "key": "mule-fulfillment-hauler",
+      "renderSha256": "9391a1714b1a604abbdc49ea862e83f20b2d046e27b07267d17d94e8be94d1dd",
+      "input": "assets/ships/render-packages/inputs/mule-fulfillment-hauler.json",
+      "originalContent": "73d68ab7dfe1640c6eb15b95933a5048dc8738d941cabbe408ec2d8f2d29f21a",
+      "candidateContent": "d39a34d3fcd8d6a7c9561f0e0eca4a7744fea20a7eb994bbae4afb0f9e46043c"
+    }
+  ],
+  "sourcePinRefresh": {
+    "scope": "14 scoped inputs needed current source sizes and hashes after authoring inventory reconciliation",
+    "comparison": ".devshots/graphics-review-dec04/final-scoped-inputs/freshness-comparison.json",
+    "verified": "All 14 current source files match the release manifest pins. Both the previous and regenerated packages draw the same render GLB bytes. The other 408 complete package outputs were already identical.",
+    "packages": [
+      {
+        "key": "helios-trade-hub",
+        "renderSha256": "c86405b24975dc2a887d57ce9f2dc8ac3105a7440e6b8da105b620f6740cb8ca",
+        "input": "assets/ships/render-packages/inputs/helios-trade-hub.json",
+        "releaseFields": [
+          "sourceBytes",
+          "sourceSha256"
+        ],
+        "originalContent": "cb392532c015558cc9de3d4c9b183f4e575675466c22520109f51d65b5974b0e",
+        "candidateContent": "248e8261da44eef173dac286a87a6389715494f62f8fac67c2f2f02a4bb24d3c"
+      },
+      {
+        "key": "tally-post",
+        "renderSha256": "93a8aaa43e154ef0ff7c8aea87c4aecdd79fb400fd5c37040a161bd43a60b16c",
+        "input": "assets/ships/render-packages/inputs/tally-post.json",
+        "releaseFields": [
+          "sourceBytes",
+          "sourceSha256"
+        ],
+        "originalContent": "cd45e48aefc3d5124694b2dc290db1ac18b312f4e2037894e437419656eb6ee3",
+        "candidateContent": "7ac97ee0754726f8b9d340086074523c5759ec6cf108150c7833b823b2e99e8f"
+      },
+      {
+        "key": "works-conduit-lane-corner",
+        "renderSha256": "50962ec4b22ce7b1ef19acf1582cb838e750ebbf838edc8ef2420130d24883bb",
+        "input": "assets/ships/render-packages/inputs/works-conduit-lane-corner.json",
+        "releaseFields": [
+          "sourceBytes",
+          "sourceSha256"
+        ],
+        "originalContent": "77effbe7875e0fbf417c959731c812ad2a9f17ad02a723a0c9ecc1a41c0d7d5e",
+        "candidateContent": "5138080a0a02fa1241129ab64ddd8238c85e24397d5d433f3a26471a8ebba9c8"
+      },
+      {
+        "key": "works-conduit-lane-cross",
+        "renderSha256": "c362d0d92b97653b0f8da19bbcae8df3c35471b915980b8ff9f233a80566917f",
+        "input": "assets/ships/render-packages/inputs/works-conduit-lane-cross.json",
+        "releaseFields": [
+          "sourceBytes",
+          "sourceSha256"
+        ],
+        "originalContent": "36f6574af01749e31b7419923e6da31c43ed962a808f24e3011c8f32a2b521ef",
+        "candidateContent": "a3601ea10bf8fcdb947db5d54269219f5fd244b8f444e98272670e6bf4950d76"
+      },
+      {
+        "key": "works-conduit-lane-end",
+        "renderSha256": "0860d7fef531c98c5d8489294656c4e9a60176f73488323082f2138f6a8fec1a",
+        "input": "assets/ships/render-packages/inputs/works-conduit-lane-end.json",
+        "releaseFields": [
+          "sourceBytes",
+          "sourceSha256"
+        ],
+        "originalContent": "6155376aa4c80c19682ea481e3c86f165f8156af4b22b2213ac1aced7ae7a2b4",
+        "candidateContent": "e6b53b8f7e3b2710bc29e04d0b1b4e834e59935bb2805ec47c93ad30af4ce658"
+      },
+      {
+        "key": "works-conduit-lane-junction",
+        "renderSha256": "d70a4170739ab7068ebe79e8cae5a5179c77bf4b4a776bd1d0c02ccdb4be3d24",
+        "input": "assets/ships/render-packages/inputs/works-conduit-lane-junction.json",
+        "releaseFields": [
+          "sourceBytes",
+          "sourceSha256"
+        ],
+        "originalContent": "2208c6b00b9c097a7ef739e42c3a7755947fd120a4ef2fe7da2aff29e1843c58",
+        "candidateContent": "c16dd48e52d67d935466faa578cead0e4ad542cd9e52a1f62096b12393d63ce8"
+      },
+      {
+        "key": "works-conduit-lane-straight",
+        "renderSha256": "b90763d6933cb525b92787b579c6e646d8a687f36ab85635c898b7489bfbf8a4",
+        "input": "assets/ships/render-packages/inputs/works-conduit-lane-straight.json",
+        "releaseFields": [
+          "sourceBytes",
+          "sourceSha256"
+        ],
+        "originalContent": "b8b5d6b14681dac211fa84c8bfe530f902259a14e2a43252874fb136b41dc56b",
+        "candidateContent": "8e815da44dcab593454b315f6965604278a2abcf3cbd0659eeacba9fdae2bccc"
+      },
+      {
+        "key": "works-conduit-lane-t",
+        "renderSha256": "65662cc877da266442fb54d4221b66b7a35a255578a613b811bdf73ed4914e98",
+        "input": "assets/ships/render-packages/inputs/works-conduit-lane-t.json",
+        "releaseFields": [
+          "sourceBytes",
+          "sourceSha256"
+        ],
+        "originalContent": "4d6b759f80a8b1ab3b94dea7bc60903b24fd660ef1ec645feaf54e4182ba28c3",
+        "candidateContent": "1a029b75703f47a851c46b6a286e5c4522193f57133cc97346ddf611403c4154"
+      },
+      {
+        "key": "works-conduit-power-corner",
+        "renderSha256": "f502a2aab0d3e896756105406249c3b0ca87f3c571fe7f9287d2e621f605867b",
+        "input": "assets/ships/render-packages/inputs/works-conduit-power-corner.json",
+        "releaseFields": [
+          "sourceBytes",
+          "sourceSha256"
+        ],
+        "originalContent": "72ca90a222f3ab657f733c5d64e96be702495402e43d71389609dc5bf8dfc8f3",
+        "candidateContent": "b1a14250528b0556cc30f873d516404f5c9dbd2a5f1be893cd0502cd064844ab"
+      },
+      {
+        "key": "works-conduit-power-cross",
+        "renderSha256": "861c67a06241c5105f3d64455dfba283cdaecb92babe401acbed5df2f040aa40",
+        "input": "assets/ships/render-packages/inputs/works-conduit-power-cross.json",
+        "releaseFields": [
+          "sourceBytes",
+          "sourceSha256"
+        ],
+        "originalContent": "1128238bea5081cd62b2ebc803aa37bc29d6a914a65de29c29c98bb1d8c41712",
+        "candidateContent": "30fdb8ccfe89bcb1739645ec5bfce46adf69a8c33050196e9982274ecfd8b8e8"
+      },
+      {
+        "key": "works-conduit-power-end",
+        "renderSha256": "3a2d5c14b24b4ecea39afe8ca051ca0058621d84ddc9b4e0e53fa00f0bf73e73",
+        "input": "assets/ships/render-packages/inputs/works-conduit-power-end.json",
+        "releaseFields": [
+          "sourceBytes",
+          "sourceSha256"
+        ],
+        "originalContent": "94d179e8a1dee03b9b00cf8c86fc3fc4bbbe3f0eff5cf7b99b231984f12aac06",
+        "candidateContent": "441bb14ad99770205dbd73b8653a5100d44425ba0fa0786579b9a03d01f898c6"
+      },
+      {
+        "key": "works-conduit-power-junction",
+        "renderSha256": "8d00ac23cdabd11fdb1f723eb9c438564d10d6e4825025121141f29441946437",
+        "input": "assets/ships/render-packages/inputs/works-conduit-power-junction.json",
+        "releaseFields": [
+          "sourceBytes",
+          "sourceSha256"
+        ],
+        "originalContent": "4f076119275943dd55036165b55ea2402b8813a8a84ba4cc28fe7b8e8a02a57c",
+        "candidateContent": "47ed3a94186c0183c57d5e5ee4a4923b6a6e82f38f17b2c0bb2cc7a5a5d5629f"
+      },
+      {
+        "key": "works-conduit-power-straight",
+        "renderSha256": "b3d3a2281e1b7ac6ebb073e33f482ca7030a52ce59566da24fea7f188e89ba02",
+        "input": "assets/ships/render-packages/inputs/works-conduit-power-straight.json",
+        "releaseFields": [
+          "sourceBytes",
+          "sourceSha256"
+        ],
+        "originalContent": "f4b42ffa25647e7faf1192c0fcb89d5c28a95404a297f3c652433c6745bb1c9d",
+        "candidateContent": "477ba67d48a7a8374ac0033be43ed1801b20d8d119e686a4b7ab450a5d0cee02"
+      },
+      {
+        "key": "works-conduit-power-t",
+        "renderSha256": "65b0695277d6ae93ebfeb5211eef7f4cb608d9cf577782be8cb4b5afee52e2f3",
+        "input": "assets/ships/render-packages/inputs/works-conduit-power-t.json",
+        "releaseFields": [
+          "sourceBytes",
+          "sourceSha256"
+        ],
+        "originalContent": "f7ec484d81719e0683973a55fa964d1a608ca49b08dec417bfd900b84abf8565",
+        "candidateContent": "0e160205390b9196c09dd78db9ac23f47f10b71eeae39a54d2be667196ef4d9d"
+      }
+    ]
+  }
+}

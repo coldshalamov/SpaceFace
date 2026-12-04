@@ -2,7 +2,7 @@
   "schema": "spaceface.rigidMotionBank.v1",
   "rigId": "mothlight_controls",
   "sourceAssetId": "SF_SHIP_MOTHLIGHT_TENDER",
-  "sourceGlbSha256": "2c7cf231abe624178cc326e4719d20eed68e13e5bcc3842b6b4a63d7b918df69",
+  "sourceGlbSha256": "6ecf7e9365e00dce7e3cd3e3f0563d1eb5b09b99d5ae0b4801de65cc6aba6dae",
   "fps": 60,
   "bindings": [
     {

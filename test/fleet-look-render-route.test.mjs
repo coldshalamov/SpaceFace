@@ -93,12 +93,15 @@ test('A/B factors are applied once per shared material and restored on success o
   }
 });
 
-test('a failed A/B shot restores the live scene before the next shot', async () => {
+test('a failed A/B shot restores the live scene, including effects added while loading', async () => {
   const scene = new Scene();
   const environment = new Texture();
   const background = new Color(0x203040);
   scene.environment = environment;
   scene.background = background;
+  const sky = new Group();
+  const exhaust = new Group();
+  scene.add(sky);
   const material = new MeshStandardMaterial({ color: new Color().setRGB(0.6, 0.4, 0.2),
     envMapIntensity: 2, emissiveIntensity: 4 });
   const originalColor = material.color.clone();
@@ -110,12 +113,14 @@ test('a failed A/B shot restores the live scene before the next shot', async () 
     _renderPostRoute() {
       assert.equal(scene.environment, null);
       assert.equal(scene.background, null);
+      assert.equal(sky.visible, true);
       // The readiness draw is unmodified; A/B factors exist only for the final draw.
       if (++routeDraws === 1) {
         assert.equal(material.envMapIntensity, 2);
         return;
       }
       assert.equal(material.envMapIntensity, 1);
+      assert.equal(exhaust.visible, false);
       assert.equal(material.emissiveIntensity, 1);
       assert.deepEqual(material.color.toArray(), originalColor.clone().multiplyScalar(0.5).toArray());
       throw new Error('injected post failure');
@@ -135,8 +140,8 @@ test('a failed A/B shot restores the live scene before the next shot', async () 
   globalThis.window = {};
   try {
     installFleetLook({
-      state: { render: { renderer, scene, camera: new PerspectiveCamera(), vf,
-        compileObjectPipelines: async () => ({}) } },
+      state: { render: { renderer, scene, camera: new PerspectiveCamera(), vf, spaceBg: { group: sky },
+        compileObjectPipelines: async () => { scene.add(exhaust); return {}; } } },
       registry: { get: () => owner },
     });
     await assert.rejects(window.SF_fleetLook.shoot({
@@ -144,6 +149,7 @@ test('a failed A/B shot restores the live scene before the next shot', async () 
     }), /injected post failure/);
     assert.equal(scene.environment, environment);
     assert.equal(scene.background, background);
+    assert.equal(exhaust.visible, true);
     assert.equal(material.envMapIntensity, 2);
     assert.equal(material.emissiveIntensity, 4);
     assert.deepEqual(material.color.toArray(), originalColor.toArray());

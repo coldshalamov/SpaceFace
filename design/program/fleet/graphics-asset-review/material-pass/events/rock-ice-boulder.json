@@ -1,26 +1,29 @@
 {
   "packageKey": "rock-ice-boulder",
-  "packageSha256": "cbed7beaf3bc288bb515b418b255be5b37ab51b8947c9d2881dedcafa2ca00f3",
+  "packageSha256": "1c2b6f6a6fd4e94b54e75c7dbcdc92d1131b5eaaf64f58a397287e946c238847",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view and comparison across the three size variants. Blue-white fractured ice has visible surface detail; beige attached plates look comparatively flat and need another view. A closer look at the existing view shows a fine grid on the beige plates, while green spike-like pieces are visibly simpler. Source inspection shows CANOPY geometry uses an untextured glossy opaque material and the stone roles are also factor-only; the identity of each visible spike is not confirmed. No texture change was selected without that confirmation. In source coordinates the LOD0_CANOPY mesh extends to y=6.38, above the stone (maximum y=5.33) and the ceramic plate (4.47); together with its blue-green factor this makes it a plausible source of the tall green projection, but this is an inference rather than a rendered material-isolation check. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (10 draws) through the packaged-file look harness, package sha256 cbed7beaf3bc.",
-  "changes": "None.",
+  "reviewed": "Broad fractured ice surfaces retain the boulder form, with a sharper and brighter finish on the ice outcrops.",
+  "changes": "Removed the disconnected rime panels and changed the glass spikes and geology to an opaque finish using a paired 256-pixel ice base color and normal. Kept every retained vertex and the collision geometry.",
   "ruleAnswers": [
-    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
-    "R3 no 4x4 or neutral placeholder bound in a live slot",
-    "R4 tinted albedo on Material_Ceramic_ice 0.25/0.31/0.35, Material_Stone 0.11/0.13/0.14, Material_Stone_deep 0.07/0.09/0.10, Material_Stone_strata 0.07/0.08/0.09",
-    "R9 colour maps sRGB, normal and ORM linear",
-    "R13 emissive materials bind no albedo or normal",
-    "R14/15 5 materials, 10 draws at the inspect framing",
-    "R22 5 uncompressed buffer views",
-    "R5/R6 map sizes in use: 512x512"
+    "Material roles were checked against the matched game-renderer views.",
+    "Cost comparison used the pinned package and identical camera framing."
   ],
   "evidence": [
-    ".devshots/rock-material-review-a/place_rock_ice_boulder_inspect.png",
-    ".devshots/rock-material-review-a/_sheet_inspect.png",
-    "assets/ships/parts/places/place_rock_ice_boulder.glb",
-    ".devshots/material-pass-capture/frames/rock-ice-boulder-inspect.png"
+    ".devshots/graphics-review-dec02/finish-comparison/rock-ice-boulder-before-place.png",
+    ".devshots/graphics-review-dec02/finish-comparison/rock-ice-boulder-before-inspect.png",
+    ".devshots/graphics-review-dec02/finish-comparison/rock-ice-boulder-after-place.png",
+    ".devshots/graphics-review-dec02/finish-comparison/rock-ice-boulder-after-inspect.png"
   ],
-  "remaining": "Isolate the canopy material in a rendered view, assess whether its smooth projections should remain glass-like or need a surface treatment, then check the ordinary player route and rendering cost.",
-  "previousVerifiedSha256": "0abb0559e7c1f1d7fde7f1cde992730cb14362e9106a7edd68a04277ad4dda0d",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "Confirm the updated material and hazard readability in the Far Ledger sector.",
+  "previousVerifiedSha256": "cbed7beaf3bc288bb515b418b255be5b37ab51b8947c9d2881dedcafa2ca00f3",
+  "performance": "670,944 to 420,028 bytes overall. before place 6 draws, before inspect 6 draws, after place 4 draws, after inspect 4 draws. Gameplay frame time remains unmeasured.",
+  "rockTextureDelivery": {
+    "previousPackageSha256": "d8b4a2b0aa1b67872dbd8c845582d0b5cf1c22ed0fc37c620bfbee07478a0019",
+    "currentPackageSha256": "1c2b6f6a6fd4e94b54e75c7dbcdc92d1131b5eaaf64f58a397287e946c238847",
+    "renderBytesBefore": 420028,
+    "renderBytesAfter": 310756,
+    "renderGlbBytesSaved": 109272,
+    "sharedImageCountAdded": 2,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/rock-texture-delivery.json"
+  }
 }

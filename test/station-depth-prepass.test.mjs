@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as THREE from 'three';
 import { buildPlacePropRootSteps } from '../src/render/partsLibrary.js';
@@ -46,4 +47,56 @@ test('station depth coverage uses the visible surface projection and follows its
   for (const prepass of depth) {
     assert.equal(prepass.visible, prepass.userData.spacefaceTags.lod === 'lod1');
   }
+});
+
+test('research station belt heights clear the deck at Veil, Haumea, Triton and Shadow Cache', () => {
+  const recordFor = (key, placeId) => {
+    const { runtime: { bounds } } = JSON.parse(readFileSync(new URL(
+      `../assets/ships/release/render-packages/${key}/render-package.json`, import.meta.url,
+    )));
+    const geometry = new THREE.BoxGeometry(...bounds.size).translate(...bounds.center);
+    return {
+      url: `assets/ships/release/parts/places/${placeId}.glb`, assetId: placeId, slot: 'place', bounds,
+      primitives: [{ key: `lod0:${key}`, geometry, material: new THREE.MeshStandardMaterial(),
+        matrix: new THREE.Matrix4(), tags: { lod: 'lod0' } }],
+      markers: [],
+    };
+  };
+  const research = recordFor('research', 'place_station_research');
+  const frontier = recordFor('var-station-kit-frontier-v01', 'var_station_kit_frontier_v01');
+  const archive = recordFor('var-station-kit-archive-v01', 'var_station_kit_archive_v01');
+  const atStation = (stationId, overlayRecord = frontier, factionId = 'faction_free') => {
+    const entity = { id: stationId, type: 'station', factionId, radius: 34,
+      data: { stationId, factionId, archetypeGlb: research.assetId, dockRadius: 72 } };
+    const steps = buildPlacePropRootSteps(entity, research, new THREE.Scene(), null, { overlayRecord });
+    let step = steps.next();
+    while (!step.done) step = steps.next();
+    const root = step.value.root;
+    const kit = root.getObjectByName('StationKitEnvelopeFit');
+    assert.ok(kit);
+    const scale = root.userData.visualBounds.size[0] / research.bounds.size[0];
+    // The Frontier QuiltRail is the top edge of its opaque wall in authored Y units.
+    const railY = kit.position.y / scale + 26 * kit.scale.y;
+    const bottom = kit.position.y / scale + overlayRecord.bounds.min[1] * kit.scale.y;
+    const top = kit.position.y / scale + overlayRecord.bounds.max[1] * kit.scale.y;
+    return { x: kit.scale.x, z: kit.scale.z, railY, bottom, top };
+  };
+
+  const defaultFit = atStation('station_bolus_rib');
+  assert.ok(defaultFit.railY > 0);
+  for (const id of ['station_veil', 'station_haumea_rift', 'station_triton']) {
+    const fit = atStation(id);
+    assert.equal(fit.x, defaultFit.x);
+    assert.equal(fit.z, defaultFit.z);
+    assert.ok(fit.railY < 0, id);
+    assert.ok(fit.bottom >= research.bounds.min[1], id);
+    assert.ok(fit.top <= research.bounds.max[1], id);
+  }
+  const archiveDefault = atStation('station_archive_control', archive, 'faction_archive');
+  const shadowCache = atStation('station_orcus_shadow', archive, 'faction_archive');
+  assert.equal(shadowCache.x, archiveDefault.x);
+  assert.equal(shadowCache.z, archiveDefault.z);
+  assert.ok(shadowCache.bottom >= research.bounds.min[1]);
+  assert.ok(shadowCache.top <= research.bounds.max[1]);
+  assert.ok(shadowCache.top < archiveDefault.top && shadowCache.top > atStation('station_veil').top);
 });

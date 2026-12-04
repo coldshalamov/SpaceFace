@@ -318,6 +318,7 @@ import {
   REGULAR_HULL_FILES,
   queuePacedDetachedTeardown,
   bindAuthoredPartsRuntime,
+  exactTargetSkipBackedByInstancePool,
 } from './partsLibrary.js';
 import { entityIsMissionCritical, entityRequiresAuthoredPresentation, hasExplicitAuthoredPayloadPresentation,
   PRESENTATION_ADMISSION, setPresentationAdmission } from '../core/presentationAdmission.js';
@@ -325,6 +326,7 @@ import { WHOLE_SHIP_LOD_RUNTIME_DEMOTION, isOrdinaryLodShip } from './wholeShipL
 import { ACE_MEMORY_META_KEYS, capitalBossWingRosterRows, liveSectorFullExtrasStubs, promotedAceShapeForRecord, queuedSpawnRequestRoster, saveEnvelopeFullExtrasStubs, saveEnvelopeSectorStubs, scriptedOnboardingRosterRows } from './saveEnvelopeSectorWarm.js';
 import { aceById, escalatedStyleFromMemory, returnCrewForAce, stanceForRecord, styleLoadoutForAce } from '../data/namedAces.js';
 import { ROCK_BODIES } from '../data/rockSubstances.js';
+import { wreckEcologyScavengerShipDefId } from '../systems/aftermathWrecks.js';
 import { clearCanonicalProgramSpecimens } from './programCanon.js';
 import {
   bindAuthoredAssetPerfCounters,
@@ -4996,7 +4998,6 @@ export function entityInsideNearSolidDeadlineBand(entity, state, root = null) {
     STREAM_CENSUS_CONTACT_WU,
     Math.max(0, closingSpeed) * RESIDENCY_LOOKAHEAD_S + radius,
   );
-  if (globalThis.__SF_DEBUG_NEAR_BAND__) console.log(near-band,{distance,radius,relVx,relVz,closingSpeed,reach,type:entity.type,collides:entity.collides,has:STREAM_CENSUS_SOLID_TYPES.has(entity.type),player:!!player});
   return distance <= reach;
 }
 
@@ -7015,28 +7016,45 @@ function warmLaneAmbushDecode(owner, payload) {
   }, 'lane-ambush-decode-runway', payload.sectorId);
 }
 
-/**
- * Aftermath wreck fields seed a scavenger slot on contest dispatch — its ship is a seeded
- * pick (ship_corsair takes the modular path; ship_wasp is a required whole ship) that
- * materializes as the player reaches the field, so the slot going live on sector entry is
- * its only decode lead. Poll the ecology table once per residency pass and warm the closed
- * modular pool; a scavenger that already despawned only leaves a lease to expire.
- */
-function warmEcologyScavengerDecode(owner) {
+const ECOLOGY_WASP_WARM_ENTITY = Object.freeze({
+  id: 'wreck-ecology:wasp',
+  type: 'ship',
+  factionId: 'faction_reach',
+  data: Object.freeze({ defId: 'ship_wasp', role: 'scavenger' }),
+});
+
+// The field and save seed choose the scavenger before a live entity id is assigned.
+// Corsairs still need the modular pool because their fitting depends on that id.
+export function warmEcologyScavengerDecode(owner, warmModularPool = warmSeededModularPool,
+    preloadShip = preloadAuthoredAssetsForEntity) {
   const state = owner && owner.state;
   const ecology = state && state.aftermathWrecks && state.aftermathWrecks.ecology;
-  if (!ecology || typeof ecology !== 'object') return;
+  const renderer = owner && owner.renderer;
+  if (!ecology || typeof ecology !== 'object' || !renderer || !renderer.domElement) return;
   const currentSectorId = state.world && state.world.currentSectorId;
+  const hasSeed = Number.isFinite(state.meta?.seed);
+  const residencyRole = 'ecology-scavenger-warm-pool';
+  let warmWasp = false;
   for (const fieldId in ecology) {
     const field = ecology[fieldId];
     if (!field || field.sectorId !== currentSectorId) continue;
     const roster = field.roster || [];
     for (const slot of roster) {
-      if (slot && slot.role === 'scavenger' && slot.status === 'live') {
-        warmSeededModularPool(owner, currentSectorId, 'ecology-scavenger-warm-pool');
+      if (!slot || slot.role !== 'scavenger' || slot.status !== 'live') continue;
+      if (!hasSeed || typeof field.fieldId !== 'string' || !field.fieldId
+          || wreckEcologyScavengerShipDefId(state, field.fieldId) !== 'ship_wasp') {
+        warmModularPool(owner, currentSectorId, residencyRole);
         return;
       }
+      warmWasp = true;
+      break;
     }
+  }
+  if (warmWasp) {
+    Promise.resolve(preloadShip(renderer, ECOLOGY_WASP_WARM_ENTITY, {
+      residencyRole,
+      sectorId: currentSectorId,
+    })).catch(() => {});
   }
 }
 
@@ -9640,7 +9658,7 @@ function arenaStageFrameOptions(owner) {
 export function disposeRendererOwnedResources(owner, options = {}) {
   if (!owner || owner._rendererResourcesDisposed === true) return false;
   owner._rendererResourcesDisposed = true;
-  clearFoundryTapPreparation(owner.renderer);
+  clearFoundryTapPreparation(owner.renderer, 'renderer-disposed');
   owner._unbindAuthoredPartsRuntime?.();
   owner._unbindAuthoredPartsRuntime = null;
   owner._foundrySet?.dispose();
@@ -11220,7 +11238,7 @@ export const render = {
         // one of them, including pooled/off-scene geometry the restore pass never walks; the
         // driver and real draws stamp the live generation on their next upload.
         invalidateResidencyContextGeneration();
-        clearFoundryTapPreparation(renderer);
+        clearFoundryTapPreparation(renderer, 'webgl-context-lost');
         dropGeometryGpuResidencyLedger(renderer);
         retireScenePipelineReadinessPrograms(renderer);
         invalidateMachineryPresentation(state);
@@ -14030,7 +14048,9 @@ export const render = {
               if (touchReceipt?.skipped || touchReceipt?.incomplete || touchReceipt?.contextLost) {
                 exactTargetReady = false;
                 exactTouchFailure = touchReceipt;
-                if (admissionOptions.strict === true) assertCompleteAppearanceAdmission(touchReceipt);
+                if (admissionOptions.strict === true) {
+                  assertCompleteAppearanceAdmission(touchReceipt, () => exactTargetSkipBackedByInstancePool(subject));
+                }
               } else if (subjectPipelineReady && subjectResidencyReady && exactTargetReady && state.mode === 'loading') {
                 rememberOpeningPreparedLeaves(subject, new Set(touchReceipt?.drawnLeafIds));
               }
@@ -14091,8 +14111,9 @@ export const render = {
               if (subject && subject.userData) subject.userData.sfAdmittedOnce = true;
               markAuthoredGeologyFallbackAdmitted(subject);
             }
-            if (admissionOptions.strict === true && (!subjectPipelineReady || !subjectResidencyReady || !exactTargetReady)) {
-              throw new Error('Required authored appearance admission did not complete');
+            const exactTargetCovered = exactTargetReady || exactTargetSkipBackedByInstancePool(subject);
+            if (admissionOptions.strict === true && (!subjectPipelineReady || !subjectResidencyReady || !exactTargetCovered)) {
+              throw new Error(`Required authored appearance admission did not complete (pipeline=${subjectPipelineReady}, residency=${subjectResidencyReady}, exactTarget=${exactTargetReady}, touch=${exactTouchFailure?.reason || (exactTouchFailure?.skipped === true ? 'skipped' : exactTouchFailure?.incomplete === true ? 'incomplete' : 'none')})`);
             }
             return exactTouchFailure || result;
           });
@@ -17441,6 +17462,9 @@ export const render = {
               // expected cancellation, not a barrier failure. Stop starting new
               // admits; the exact-picture drain still covers whatever landed.
               if (isOwnerInactiveTouchError(error)) { barrierDeadlineOpen = false; break; }
+              if (error && typeof error.message === 'string' && !error.message.includes('while admitting ')) {
+                error.message += ` while admitting ${entity.type || 'entity'}:${entity.id}/${root?.name || root?.type || 'unnamed-root'}`;
+              }
               throw error;
             }
             barrierAdmitted += 1;
@@ -22475,7 +22499,7 @@ export const render = {
       // New Game destroys the entity graph and reuses numeric ids. A Swarm Again still
       // owns the same arena and its occupants carry generation tokens, so keep the cooked
       // sector receipt for the keep-GPU recook; ordinary route changes invalidate it.
-      if (!updateSessionSectorCookForGameNew(this, opts)) clearFoundryTapPreparation(renderer);
+      if (!updateSessionSectorCookForGameNew(this, opts)) clearFoundryTapPreparation(renderer, 'game-new-sector-reset');
       // Claim-defense warm rosters are per-run bookkeeping. run:ended fires only for
       // non-adventure runs, so the campaign's title → New Game cycle clears them here.
       if (this._claimDefenseRosters) this._claimDefenseRosters.clear();
@@ -34157,6 +34181,7 @@ export const render = {
         playerPos,
         this.bus,
         !!(_worldSiteA11y && _worldSiteA11y.reducedMotion),
+        this.state.run?.phase,
       );
       if (activeGhosts > 0) scrapFlightGhosts = this._scrapClearFlight.ghosts();
     }

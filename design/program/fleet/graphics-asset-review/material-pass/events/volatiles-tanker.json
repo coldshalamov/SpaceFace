@@ -1,12 +1,24 @@
 {
   "packageKey": "volatiles-tanker",
-  "packageSha256": "de285dff5f0e1ed78690c685ae9efb2764966acf97bc0ce340a96ab734f65820",
+  "packageSha256": "e36817e66bca523ebc4facf3e7b14067940013e3fdcb4a2f9c7ec7cfbcefebe4",
   "status": "needs follow-up",
   "reviewed": "Packaged isolated inspect view: Exposed truss and tanks provide structural detail; small surface markings are hard to judge here.",
   "changes": "None.",
   "evidence": [
-    ".devshots/wholeships-material-review-d/volatiles_tanker_inspect.png"
+    ".devshots/wholeships-material-review-d/volatiles_tanker_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/volatiles_tanker_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/volatiles_tanker_close.png"
   ],
   "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 9 draws, close 9 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "Open frame, rounded liquid modules, and warning signals read as cargo equipment at both views.",
+  "previousVerifiedSha256": "de285dff5f0e1ed78690c685ae9efb2764966acf97bc0ce340a96ab734f65820",
+  "textureDelivery": {
+    "previousPackageSha256": "3d7792f8deac245f1761977ac34a5c9a9c7007c51ee5c863bfbfd0c3bc0b53f4",
+    "renderBytesBefore": 1334264,
+    "renderBytesAfter": 1041096,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

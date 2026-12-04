@@ -1,6 +1,6 @@
 {
   "packageKey": "hull-rack",
-  "packageSha256": "4c587be0f456bda3c76a3167d65e5df8fc296336cb78d5fe8062d6056def2caa",
+  "packageSha256": "ff9d4cf1aa98019033a9c2877bcca4bfd68e7b975365bad3dbe8cf983305dcd8",
   "status": "needs follow-up",
   "reviewed": "Isolated inspect view. Exposed truss and skeletal frame dominate this view. In a developer Hyperion-sector fixture, a nearby authored-loading stand-in appeared severely clipped white; hiding its boundary removed that shape. Stand-in location varied in subsequent runs, so a material fix has not been established. Matched isolated previews show panel seams on the two previously blank patch plates; a broader mapped-frame candidate was rejected because the thin trusses showed little benefit. Both previews had six draws. The source/release material parity check flags a pre-existing sidedness difference; comparison to the original source and release confirms only the intended patch texture and extra changed on either side. A fixed Tethys fixture confirmed the white rack was an authored-loading stand-in. A controlled 35-percent nonemissive-color candidate reduced glare while retaining a readable silhouette and the light; the integrated package carries those optional stand-in colors. In the integrated fixture the camera had zoomed out during combat, limiting direct comparison. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the everyday-kit relief-normal pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (12 draws) through the packaged-file look harness, package sha256 4c587be0f456.",
   "changes": "Mapped an existing compressed authority panel image onto the two patch plates; retained original frame, lights, geometry, and release normals. Added authored stand-in colors to five nonemissive rack materials, preserving the red light.",
@@ -31,5 +31,22 @@
   ],
   "remaining": "Inspect the loaded rack and adjusted stand-in on ordinary player travel, including close readability; measure representative GPU residency and frame time.",
   "previousVerifiedSha256": "fd655bdda4b919a43e431bea526b037baef895805495040511ebc1d46cf5e0b8",
-  "performance": "Six isolated draws before and after; release grows from 36,412 to 90,528 bytes with one 52,019-byte KTX2 image identical to other kit assets. Runtime sharing and gameplay performance are unmeasured. Stand-in colors use the existing map-free shader with no added draw calls or texture sampling. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Six isolated draws before and after; release grows from 36,412 to 90,528 bytes with one 52,019-byte KTX2 image identical to other kit assets. Runtime sharing and gameplay performance are unmeasured. Stand-in colors use the existing map-free shader with no added draw calls or texture sampling.",
+  "textureDelivery": {
+    "previousPackageSha256": "4c587be0f456bda3c76a3167d65e5df8fc296336cb78d5fe8062d6056def2caa",
+    "renderBytesBefore": 316936,
+    "renderBytesAfter": 262824,
+    "sharedImageCountAdded": 1,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "kitWearTextureDelivery": {
+    "previousPackageSha256": "2249ec7d3a2c0ab63340213674c9234858a22f6f33b499924628cd14cccbb4f8",
+    "currentPackageSha256": "ff9d4cf1aa98019033a9c2877bcca4bfd68e7b975365bad3dbe8cf983305dcd8",
+    "renderBytesBefore": 262824,
+    "renderBytesAfter": 101184,
+    "renderGlbBytesSaved": 161640,
+    "sharedImageCountAdded": 1,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+  }
 }

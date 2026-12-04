@@ -59,7 +59,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "b6fafea7ae6330c85bcacb4a2b4d820faddfa170ede1713dfe3c618a01fc41b7",
+  "contentHash": "2be3c5642300285cb2cc339eb845d5db5173f008d3e5889642f51570c7967ac3",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -2512,9 +2512,9 @@
       "uri": "place_debris_chunk.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 17990,
+      "sha256": "108381282ad98c5543ea3e72038face11b651c9c9e1fddd4ba6767cd699718e1",
+      "uri": "assets/ships/render-packages/inputs/debris-chunk.json"
     }
   },
   "render": {
@@ -3523,7 +3523,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_debris_chunk.glb"
   },
-  "runtimeHash": "fbc38a3183ced6f410eace0de892ea72da0896f3e7776fe821f050a56042f498",
+  "runtimeHash": "21403236304c11c98cee6f602b38c94dc4508314a0e54a76faef6f18ee2ab9e2",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

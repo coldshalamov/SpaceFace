@@ -1,0 +1,15 @@
+{
+  "path": "assets/portraits/locals/bounty_hunter_08.jpg",
+  "sha256": "29483bbac3c4f7b7281477b558c8509b9089baeabb4d8f6cd683e129bb7f4ef0",
+  "bytes": 107898,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-coverage/local-portraits-1.jpg",
+    "src/data/localPortraits.js#pools"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current role-pool portrait at selection scale. Its framing keeps the subject readable alongside the other members of this roster.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "current contact sheet",
+  "width": 768,
+  "height": 768
+}

@@ -1,0 +1,232 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "wholeship_towline_debris",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.towline-debris",
+    "dynamicNameIncludes": [],
+    "key": "towline-debris",
+    "kind": "prop",
+    "metadataUrl": "assets/ships/release/render-packages/towline-debris/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/towline-debris",
+    "releaseAssetId": "wholeship_towline_debris",
+    "releaseBytes": 332908,
+    "releaseSha256": "03474a63a5f4607a44ca05708555d6de0dc0bae22da5cb0f2f335e376ec444e5",
+    "runtimeAssetId": "SF_PROP_TOWLINE_DEBRIS",
+    "sceneRoot": true,
+    "sharedKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "slot": "pod",
+    "sourceUrl": "assets/ships/release/parts/wholeships/towline_debris.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 4,
+    "id": "wholeship_towline_debris",
+    "kind": "part:wholeships",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 17,
+    "release": "assets/ships/release/parts/wholeships/towline_debris.glb",
+    "releaseBytes": 332908,
+    "releaseSha256": "03474a63a5f4607a44ca05708555d6de0dc0bae22da5cb0f2f335e376ec444e5",
+    "source": "assets/ships/parts/wholeships/towline_debris.glb",
+    "sourceBytes": 329308,
+    "sourceSha256": "4f043ea29b7225f49242dac67db4d0663e7fab85e292c4a97e06d1dc6e483c7e",
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_PROP_TOWLINE_DEBRIS",
+    "motionBank": null,
+    "slot": "pod",
+    "sourceUrl": "assets/ships/release/parts/wholeships/towline_debris.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.towline-debris.anchor.socket-camera-focus",
+        "kind": "socket",
+        "node": "SOCKET_Camera_Focus",
+        "parentNodeId": "sf.render.towline-debris.node.sf-prop-towline-debris-root"
+      },
+      {
+        "id": "sf.render.towline-debris.anchor.socket-massline",
+        "kind": "socket",
+        "node": "SOCKET_Massline",
+        "parentNodeId": "sf.render.towline-debris.node.sf-prop-towline-debris-root"
+      }
+    ],
+    "assetId": "sf.render.towline-debris",
+    "collisions": [
+      {
+        "id": "sf.render.towline-debris.node.collision-towline-debris-bent-tip.collision",
+        "nodeId": "sf.render.towline-debris.node.collision-towline-debris-bent-tip",
+        "reference": "COLLISION_TOWLINE_DEBRIS_BENT-TIP"
+      },
+      {
+        "id": "sf.render.towline-debris.node.collision-towline-debris-lower.collision",
+        "nodeId": "sf.render.towline-debris.node.collision-towline-debris-lower",
+        "reference": "COLLISION_TOWLINE_DEBRIS_LOWER"
+      },
+      {
+        "id": "sf.render.towline-debris.node.collision-towline-debris-spine.collision",
+        "nodeId": "sf.render.towline-debris.node.collision-towline-debris-spine",
+        "reference": "COLLISION_TOWLINE_DEBRIS_SPINE"
+      },
+      {
+        "id": "sf.render.towline-debris.node.collision-towline-debris-upper.collision",
+        "nodeId": "sf.render.towline-debris.node.collision-towline-debris-upper",
+        "reference": "COLLISION_TOWLINE_DEBRIS_UPPER"
+      }
+    ],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "prop",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.towline-debris.node.collision-towline-debris-bent-tip",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_TOWLINE_DEBRIS_BENT-TIP",
+        "node": "COLLISION_TOWLINE_DEBRIS_BENT-TIP",
+        "parentId": "sf.render.towline-debris.node.sf-prop-towline-debris-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.towline-debris.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.towline-debris.node.collision-towline-debris-lower",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_TOWLINE_DEBRIS_LOWER",
+        "node": "COLLISION_TOWLINE_DEBRIS_LOWER",
+        "parentId": "sf.render.towline-debris.node.sf-prop-towline-debris-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.towline-debris.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.towline-debris.node.collision-towline-debris-spine",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_TOWLINE_DEBRIS_SPINE",
+        "node": "COLLISION_TOWLINE_DEBRIS_SPINE",
+        "parentId": "sf.render.towline-debris.node.sf-prop-towline-debris-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.towline-debris.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.towline-debris.node.collision-towline-debris-upper",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_TOWLINE_DEBRIS_UPPER",
+        "node": "COLLISION_TOWLINE_DEBRIS_UPPER",
+        "parentId": "sf.render.towline-debris.node.sf-prop-towline-debris-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.towline-debris.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.towline-debris.node.lod0-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Hull",
+        "node": "LOD0_Hull",
+        "parentId": "sf.render.towline-debris.node.sf-prop-towline-debris-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.towline-debris.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.towline-debris.node.lod0-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MechanicalDark",
+        "node": "LOD0_MechanicalDark",
+        "parentId": "sf.render.towline-debris.node.sf-prop-towline-debris-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.towline-debris.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.towline-debris.node.sf-prop-towline-debris-root",
+        "independentlyCulled": false,
+        "mergeBoundary": "SF_PROP_TOWLINE_DEBRIS_ROOT",
+        "node": "SF_PROP_TOWLINE_DEBRIS_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.towline-debris.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.towline-debris.node.socket-camera-focus",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Camera_Focus",
+        "node": "SOCKET_Camera_Focus",
+        "parentId": "sf.render.towline-debris.node.sf-prop-towline-debris-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.towline-debris.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.towline-debris.node.socket-massline",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Massline",
+        "node": "SOCKET_Massline",
+        "parentId": "sf.render.towline-debris.node.sf-prop-towline-debris-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.towline-debris.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 332908,
+    "sha256": "03474a63a5f4607a44ca05708555d6de0dc0bae22da5cb0f2f335e376ec444e5",
+    "uri": "assets/ships/release/parts/wholeships/towline_debris.glb"
+  }
+}

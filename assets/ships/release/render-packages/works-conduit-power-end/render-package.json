@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "94d179e8a1dee03b9b00cf8c86fc3fc4bbbe3f0eff5cf7b99b231984f12aac06",
+  "contentHash": "441bb14ad99770205dbd73b8653a5100d44425ba0fa0786579b9a03d01f898c6",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -410,7 +410,7 @@
     },
     "sourceManifest": {
       "bytes": 5780,
-      "sha256": "f73265853922f8940276fe889655ea95f336130bbf4ae4622ba86d8b11bc37a5",
+      "sha256": "bb8965548db8b1890507ef3cabf13c858acdd61c735c2e3a73a7f4286c16d29d",
       "uri": "assets/ships/render-packages/inputs/works-conduit-power-end.json"
     }
   },
@@ -642,7 +642,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/works/place_works_conduit_power_end.glb"
   },
-  "runtimeHash": "6c4c70a8eb2d0814ff8f125bf342f94ba0dd1d3091f946ff08c499933c0c2490",
+  "runtimeHash": "17eccb70a935c132063e6e2ca0ffbf58baab803c95755009b2d2d5105b90b6b4",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

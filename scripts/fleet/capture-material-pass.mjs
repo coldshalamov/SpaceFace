@@ -1,28 +1,18 @@
-// Capture every unproven render package and RECORD the frames as review evidence.
-//
-// `capture-batch.mjs` only writes PNGs; the scoreboard reads each package's event file, so a frame
-// that is not listed in `evidence` proves nothing. This runs one browser session, shoots each
-// package from the packaged file through the live look harness, then writes the event's evidence and
-// hash for that package so the audit sees a frame newer than the bytes it depicts.
-//
-// It also answers the rule set from the same session: the material readout each shot returns is
-// checked against rules 1-2 (a large opaque face with no albedo or relief), 3 (a bound constant),
-// 4 (a tinted albedo), 7 (a flat ORM), 14/15 (draws and material count), and the observed draw count
-// is stored so a later frame can be compared against it.
+// Capture packaged subjects through the live look harness and record the bytes served to it.
+// record-material-pass.mjs imports these frames into the review events.
 //
 //   node scripts/fleet/capture-material-pass.mjs --limit=8
 //   node scripts/fleet/capture-material-pass.mjs --keys=a,b,c
 //   node scripts/fleet/capture-material-pass.mjs --all
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
+import { navigateToFleetLookReady } from '../lib/fleetLookReadiness.mjs';
 import { loadPlaywright } from '../lib/load-playwright.mjs';
 
 const ROOT = process.cwd();
 const PASS = 'design/program/fleet/graphics-asset-review/material-pass';
-const OUT = '.devshots/material-pass-capture';
-const FRAMES = `${OUT}/frames`;
-fs.mkdirSync(FRAMES, { recursive: true });
 
 const argValue = (name, fallback = null) => {
   const hit = process.argv.find((a) => a.startsWith(`--${name}=`));
@@ -32,11 +22,15 @@ const LIMIT = Number(argValue('limit', 40));
 const ONLY = argValue('keys') ? new Set(argValue('keys').split(',').map((s) => s.trim())) : null;
 const ALL = process.argv.includes('--all');
 const VIEWS = (argValue('views', 'inspect') || 'inspect').split(',');
+const OUT = argValue('out', '.devshots/material-pass-capture');
+const FRAMES = path.join(OUT, 'frames');
+fs.mkdirSync(FRAMES, { recursive: true });
 
 const packages = fs.readFileSync(path.join(ROOT, PASS, 'packages.jsonl'), 'utf8')
   .trim().split('\n').map(JSON.parse);
 const pilots = JSON.parse(fs.readFileSync(path.join(ROOT, 'assets/ships/render-packages/pilots.json'), 'utf8')).pilots;
 const pilotByKey = new Map(pilots.map((p) => [p.key, p]));
+const packageByKey = new Map(packages.map((p) => [p.key, p]));
 
 // A package needs a frame newer than its own bytes. Anything else is work.
 function needsFrame(pkg) {
@@ -46,7 +40,7 @@ function needsFrame(pkg) {
   if (!fs.existsSync(pkgPath)) return false;
   const pkgMtime = fs.statSync(pkgPath).mtimeMs;
   const frames = (event?.evidence || []).filter((e) => /\.png$/i.test(e) && fs.existsSync(path.join(ROOT, e)));
-  if (!frames.length) return true;
+  if (!frames.length || event.packageSha256 !== pkg.sha256) return true;
   const newest = Math.max(...frames.map((f) => fs.statSync(path.join(ROOT, f)).mtimeMs));
   return newest <= pkgMtime;
 }
@@ -59,12 +53,15 @@ console.log(`capturing ${todo.length} packages (${todo.filter((k) => !pilotByKey
 // Every package's authored part lives under release parts/; the pilot names it.
 function shotTarget(key) {
   const pilot = pilotByKey.get(key);
-  if (!pilot) return null;
+  const pkg = packageByKey.get(key);
+  if (!pilot || !pkg) return null;
   const rel = pilot.sourceUrl.replace('assets/ships/release/parts/', '');
-  return { rel, slot: pilot.slot };
+  return { rel, slot: pilot.slot, uri: '/' + pkg.package };
 }
 
 const report = { captured: [], failed: [], errors: [], startedAt: new Date().toISOString() };
+const targets = new Map(todo.map((key) => [key, shotTarget(key)]));
+const digests = new Map([...targets.values()].filter(Boolean).map((target) => [target.uri, []]));
 const req = createRequire(import.meta.url);
 const { createGameServer } = req('../lib/gameServer.cjs');
 const server = createGameServer({ root: ROOT });
@@ -79,14 +76,19 @@ try {
   });
   const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
   page.on('pageerror', (e) => report.errors.push(String(e).slice(0, 300)));
-  await page.goto(`http://127.0.0.1:${server.address().port}/?dev=fleetlook`, {
-    waitUntil: 'commit', timeout: 240000,
+  page.on('response', (response) => {
+    const seen = digests.get(new URL(response.url()).pathname);
+    if (!seen || !response.ok()) return;
+    seen.push(response.body().then(
+      (bytes) => createHash('sha256').update(bytes).digest('hex'),
+      () => null,
+    ));
   });
-  await page.waitForFunction(() => window.SF_fleetLookReady === true, null, { timeout: 240000 });
+  await navigateToFleetLookReady(page, `http://127.0.0.1:${server.address().port}/?dev=fleetlook`,
+    { timeoutMs: 240000 });
 
-  for (const key of todo) {
-    const target = shotTarget(key);
-    if (!target) { report.failed.push({ key, why: 'no pilot' }); continue; }
+  for (const [key, target] of targets) {
+    if (!target) { report.failed.push({ key, why: 'no package pilot' }); continue; }
     const written = [];
     for (const view of VIEWS) {
       let shot = null;
@@ -103,12 +105,24 @@ try {
         }
       }
       if (!shot) continue;
-      const imagePath = path.join(FRAMES, `${key}-${view}.png`);
+      const hashes = new Set(await Promise.all(digests.get(target.uri)));
+      const [sha256] = hashes;
+      if (hashes.size !== 1 || !sha256) {
+        report.failed.push({ key, view, why: 'could not identify one exact served package' });
+        continue;
+      }
+      const imagePath = path.join(FRAMES, `${key}-${view}-${sha256.slice(0, 16)}.png`);
       fs.writeFileSync(imagePath, Buffer.from(shot.url.split(',')[1], 'base64'));
-      written.push({ view, image: imagePath.replace(/\\/g, '/'), draws: shot.drawObservation?.draws ?? null });
+      written.push({ view, sha256, image: imagePath.replace(/\\/g, '/'), draws: shot.drawObservation?.draws ?? null });
     }
     if (written.length) {
-      report.captured.push({ key, views: written });
+      const hashes = new Set(await Promise.all(digests.get(target.uri)));
+      const [packageSha256] = hashes;
+      if (hashes.size !== 1 || written.some((view) => view.sha256 !== packageSha256)) {
+        report.failed.push({ key, why: 'package changed between views' });
+        continue;
+      }
+      report.captured.push({ key, packageSha256, views: written });
       console.log(`  captured ${key} (${written.map((w) => `${w.view}:${w.draws} draws`).join(', ')})`);
     } else {
       console.log(`  FAILED ${key}`);

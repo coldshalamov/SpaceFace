@@ -45,13 +45,22 @@ test('edge buffer: a backwards clock purges rather than replaying stale presses'
   assert.equal(buf.consumeDue(9.5).length, 0);
 });
 
-test('edge buffer: re-pressing a verb re-times it instead of queueing a duplicate', () => {
+test('edge buffer: a second press of the same verb is a second use, not a replacement', () => {
   const buf = createInputEdgeBuffer();
-  buf.record('pin', 10.0);
-  buf.record('pin', 10.1);
-  assert.equal(buf.size(), 1);
-  const due = buf.consumeDue(10.1 + INPUT_EDGE_BUFFER_WINDOW_S - 0.001);
-  assert.equal(due.length, 1);
+  buf.record('cruise', 10.0);
+  buf.record('cruise', 10.01);
+  assert.equal(buf.size(), 2);
+  const due = buf.consumeDue(10.1);
+  assert.deepEqual(due.map((d) => d.action), ['cruise', 'cruise']);
+});
+
+test('edge buffer: presses drain in physical order across interleaved verbs', () => {
+  const buf = createInputEdgeBuffer();
+  buf.record('bomb', 10.0);
+  buf.record('pull', 10.01);
+  buf.record('bomb', 10.02);
+  const due = buf.consumeDue(10.03);
+  assert.deepEqual(due.map((d) => d.action), ['bomb', 'pull', 'bomb']);
 });
 
 test('edge buffer: non-buffered actions and non-finite clocks are rejected', () => {

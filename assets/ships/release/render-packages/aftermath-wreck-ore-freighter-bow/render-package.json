@@ -191,7 +191,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "f695202a3414f9f8376095f55e446044e01381684b367345fbb9f47fddcde620",
+  "contentHash": "89680b973d2ebce86a0479fd09371c8b1e1ff83bad71ab6ace7a520ecc055052",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -6325,14 +6325,52 @@
       "uri": "place_aftermath_wreck_ore_freighter_bow.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 66122,
+      "sha256": "f7b5493eb583d85a38e72c2b72d6ba4cd3f0484d1fe39bb3c07da5952165ba2a",
+      "uri": "assets/ships/render-packages/inputs/aftermath-wreck-ore-freighter-bow.json"
     }
   },
   "render": {
-    "bytes": 415684,
-    "sha256": "d27d77cf197c6537fa1d2ddbbabde139dc4fee27ece53e4320c72e3df693896b",
+    "bytes": 312172,
+    "resources": [
+      {
+        "bytes": 29332,
+        "mimeType": "image/ktx2",
+        "sha256": "1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d",
+        "uri": "../_shared/images/1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d.ktx2"
+      },
+      {
+        "bytes": 10835,
+        "mimeType": "image/ktx2",
+        "sha256": "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+        "uri": "../_shared/images/26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9.ktx2"
+      },
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 22990,
+        "mimeType": "image/ktx2",
+        "sha256": "56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a",
+        "uri": "../_shared/images/56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a.ktx2"
+      },
+      {
+        "bytes": 13407,
+        "mimeType": "image/ktx2",
+        "sha256": "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+        "uri": "../_shared/images/622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0.ktx2"
+      },
+      {
+        "bytes": 21717,
+        "mimeType": "image/ktx2",
+        "sha256": "6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444",
+        "uri": "../_shared/images/6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444.ktx2"
+      }
+    ],
+    "sha256": "f421b7e6f51978238775796beac31f1da882e5bad11d269f9dbad37331e93915",
     "uri": "render.glb"
   },
   "runtime": {
@@ -6975,7 +7013,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_wreck_ore_freighter_bow.glb"
   },
-  "runtimeHash": "e5d56ac2cf4acc55f0518b9913c1add2eb8f1082792bdb925d1268f35a71afcf",
+  "runtimeHash": "2a888b38c8c7628bbc9e7a4092d17cf25359748bec89443b34977515e647148f",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -1,6 +1,6 @@
 {
   "packageKey": "kestrel",
-  "packageSha256": "58bf4cafb5cffa2337afd17a25ac803e140f475ff9e911ae173eb963f896cf1c",
+  "packageSha256": "f5d43e0e50b25cc939744ca70fb52aff759b34ad16280c52b401c028719bab84",
   "status": "needs follow-up",
   "reviewed": "Isolated inspect view and available comparison in .devshots/ship-material-review-core. Cyan hull stripe disappears from lower-detail views; check the transition in play. The cyan light geometry was restored to both lower-detail packages in matched isolated previews; the middle-distance light was offset slightly to avoid visible overlap with its simplified hull. Current LOD policy keeps player, named, interactive, mission-critical and non-hostile ships at full detail; separate lower-detail files are eligible for anonymous hostile ships. An ordinary Adventure New Game route reached the opening flight with the default Hitch. The player ship is small at the captured default camera scale, so the frame is insufficient to assess fine texture detail or prove the exact loaded model identity.",
   "changes": "None.",
@@ -12,8 +12,19 @@
     "src/render/wholeShipLodPolicy.js",
     "test/inference-pic-01-npc-kestrel-body.test.mjs",
     ".devshots/kestrel-live-graphics/frames/01-05-look.png",
-    ".devshots/kestrel-live-graphics/summary.md"
+    ".devshots/kestrel-live-graphics/summary.md",
+    ".devshots/graphics-review-dec02/assets/kestrel_chase.png",
+    ".devshots/graphics-review-dec02/assets/kestrel_close.png"
   ],
   "remaining": "Inspect the loaded player ship at an ordinary closer camera setting and its real gameplay LOD behavior; assess frame time.",
-  "performance": "No shipping changes in this inspection. The short opening capture had low frame samples and is not a matched before/after measurement; later scripted mining and docking steps did not complete in the short session. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 77 draws, close 77 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "Readable teal strip, cream grille, and hand-painted hull lettering. The full body reads as a personalized working ship. Keep the paint.",
+  "textureDelivery": {
+    "previousPackageSha256": "58bf4cafb5cffa2337afd17a25ac803e140f475ff9e911ae173eb963f896cf1c",
+    "renderBytesBefore": 934260,
+    "renderBytesAfter": 641088,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

@@ -1,6 +1,6 @@
 {
   "packageKey": "aftermath-wreck-mining-barge-authored-down",
-  "packageSha256": "537fb364a185f81c7dc969cbec9851519ff30c9b225887720b89f9bfef9e3579",
+  "packageSha256": "d25b61020378c997f639bc8a385cbe9e5f29da96ef95daa7deea1d9329c32a05",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Separated barge sections and ring framework are visible; dark small surfaces need closer inspection.",
   "changes": "None.",
@@ -9,5 +9,13 @@
     ".devshots/aftermath-material-review-d-retry/_sheet_inspect.png"
   ],
   "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "537fb364a185f81c7dc969cbec9851519ff30c9b225887720b89f9bfef9e3579",
+    "renderBytesBefore": 598940,
+    "renderBytesAfter": 495436,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

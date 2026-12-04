@@ -1,24 +1,88 @@
 {
   "packageKey": "last_argument",
-  "packageSha256": "d1bf694c895dc0f945ec32d194c9e6db96bb5305fbe157958de5e0dad201a018",
+  "packageSha256": "95c6dd34d71ef7a70846d2b98fdf5c91ac7fa77ff8666bdf2745325cb83eef90",
   "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Large layered wedge has visible panel divisions and turrets; inspect close-up material consistency in context. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (126 draws) through the packaged-file look harness, package sha256 d1bf694c895d.",
-  "changes": "None.",
+  "reviewed": "Opened the current package at native dimensions under the Charon Expanse light rig. The fitted chase and oblique views show the sharp siege bow, six broadside mounts, raised bridge and stern engine row in one shot. The close deck reveals panel seams, recessed heat vents, warm guide strips and the different finishes on painted armor and mechanical housings. Against Ilex Ark under the same rig, its dense armored wedge and warm weapon guides have a distinct silhouette and material hierarchy.",
+  "changes": "Reframed the isolated package inspection and updated the material and geometry measurements for the current bytes. The motion driver now moves each authored pivot and lets its attached fittings inherit that movement once.",
   "ruleAnswers": [
-    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
-    "R3 no 4x4 or neutral placeholder bound in a live slot",
-    "R4 tinted albedo on Material_Armor 0.01/0.01/0.02, Material_Mechanical 0.26/0.29/0.32, Material_LA_black 0.01/0.02/0.02, Material_LA_hazard 0.68/0.31/0.07, Material_Hull 0.04/0.06/0.08, Material_Accent 0.10/0.03/0.03",
-    "R9 colour maps sRGB, normal and ORM linear",
-    "R13 emissive materials bind no albedo or normal",
-    "R14/15 10 materials, 126 draws at the inspect framing",
-    "R22 6 uncompressed buffer views",
-    "R5/R6 map sizes in use: 1024x1024, 512x512"
+    "R1/R2 The three structural backing materials use two shared sets of albedo, normal and packed ORM maps.",
+    "R3 Structural image sets use 1024 or 512 pixels per side. The 16 by 8 image is a signal palette.",
+    "R4 Painted navy hull and maroon rails, steel machinery and dark recesses keep their distinct roles.",
+    "R9 The runtime uses color treatment for albedo and emissive data and linear normal and ORM channels.",
+    "R13 Signal, drive and small canopy surfaces use their dedicated opaque materials. The signal uses its emissive palette and the drive uses a color factor.",
+    "R14/R15 Six opaque backing materials. Each fitted view submitted all 47 target meshes.",
+    "R5/R6/R22 Seven mipmapped KTX2 images share 293,713 encoded bytes. The package uses meshopt compression and quantized mesh storage."
   ],
   "evidence": [
     ".devshots/wholeships-material-review-b/last_argument_inspect.png",
-    ".devshots/material-pass-capture/frames/last_argument-inspect.png"
+    ".devshots/material-pass-capture/frames/last_argument-inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/last_argument_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/last_argument_close.png",
+    ".devshots/graphics-review-dec02/last-argument-fitted/last_argument_full.png",
+    ".devshots/graphics-review-dec02/last-argument-fitted/last_argument_oblique.png",
+    ".devshots/graphics-review-dec02/last-argument-fitted/last_argument_deck.png",
+    ".devshots/graphics-review-dec02/last-argument-fitted/fitted-report.json",
+    ".devshots/graphics-review-dec02/last-argument-fitted/package-inventory.json",
+    ".devshots/graphics-review-dec02/last-argument-fitted/charon-combat-approach.png",
+    ".devshots/graphics-review-dec02/last-argument-fitted/charon-combat-rangefinder.png",
+    ".devshots/graphics-review-dec02/last-argument-fitted/charon-combat-rangefinder-late.png",
+    ".devshots/graphics-review-dec02/last-argument-fitted/combat-preparation.json",
+    ".devshots/graphics-review-dec02/last-argument-fitted/combat-report.json",
+    ".devshots/graphics-review-dec02/last-argument-fitted/mounted-hook-fixture.json",
+    ".devshots/graphics-review-dec02/last-argument-fitted/postfix-charon-approach.png",
+    ".devshots/graphics-review-dec02/last-argument-fitted/postfix-port-tell.png",
+    ".devshots/graphics-review-dec02/last-argument-fitted/postfix-port-fire.png",
+    ".devshots/graphics-review-dec02/last-argument-fitted/postfix-combat-report.json"
   ],
-  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "previousVerifiedSha256": "8907516de67ebbe10325d1a44b749be5852a7f4c279b3b3c01a596a1473d79cd",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The stock prepared Continue verified the corrected battery firing. The main-window recorder saw the recovery event but collected no recovery-phase vent sample. A fresh travel approach, a live recovery or damage frame and native combat frame time remain open.",
+  "previousVerifiedSha256": "d1bf694c895dc0f945ec32d194c9e6db96bb5305fbe157958de5e0dad201a018",
+  "previousReview": "The November 29 packaged inspect recorded 126 draws on the earlier package. The initial December 2 crop recorded 27 submissions while clipping most of the ship. Its close view recorded all 47.",
+  "performance": "The current release payload is 757,436 bytes. Full, oblique and deck views each submitted all 47 LOD0 meshes. Package topology lists 14,768 triangles at LOD0, 8,336 at LOD1 and 4,548 at LOD2. Their respective primitive counts are 47, 47 and 41. Gameplay frame time remains unmeasured.",
+  "december02Preview": "The close shot shows a layered capital-sized hull with red paint on the upper rails. The chase crop cuts into the deck and needs wider framing.",
+  "fittedPreview": {
+    "package": "assets/ships/release/render-packages/last_argument/render.glb",
+    "nativeBoundsWu": [
+      343,
+      55.95,
+      185
+    ],
+    "nativeRadiusWu": 190,
+    "imagePixels": [
+      1152,
+      720
+    ],
+    "context": "The logical ship URI resolved through the shipping catalog and returned the exact compiled package over HTTP 200. The isolated game renderer used native-scale geometry and the standard Charon Expanse lighting.",
+    "cameraDistancesWu": {
+      "full": 455.43,
+      "oblique": 511.82,
+      "deck": 242.52
+    },
+    "observed": "The upper rails, bow cannon, paired batteries and the bank of engine bells remain readable at full size. The closer intentional deck cut makes the vents and raised panels legible. All six material slots remain opaque."
+  },
+  "combatPreview": {
+    "preparation": "Advanced the existing production Charon Save/Continue fixture to the seed 4242 eligibility clock. The normal encounter director created the passage, and the normal save owner persisted the fight. The fixture relocated a Kestrel to the 320 WU approach before saving. The player then used the normal title Continue button and Backslash view switch on the stock worker lane.",
+    "package": "The exact 757,436-byte compiled package returned HTTP 200 and the restored actor drew its authored hull. The live fight rebounded from saved actor 460 to live actor 676 through the same encounter key.",
+    "framing": "Opened all three 1440 by 900 frames. At 323 WU the stock overhead shot showed its named target marker while the hull lay beyond the view. The stock chase shot at 327 WU showed the bridge, batteries, armor bands and stern in profile. The rig-workshop prompt obscured the far right and part of the rangefinder caption in the prepared save.",
+    "cues": "The chase screenshot shows RANGEFINDER. The true PORT BATTERY tell, attack and recovery reached the live trail at ticks 93469, 93649 and 93679. The later screenshot shows RANGEFINDER after the capture condition matched an introductory PORT BATTERY bark. The original motion observer read the outer ship boundary. The driver and rig stamp live on the authored child, as verified separately in cold composition and warm template creation."
+  },
+  "postFixCombat": {
+    "opening": "The same prepared Charon Continue restored the live worker encounter. The exact published package and corrected driver transferred. The stock chase view opened the complete silhouette at 320 WU after dismissing the optional workshop prompt.",
+    "firing": "In the actual LOD0 Port Battery attack, frame 784 recorded 1.3226 WU at both the drawn pivot and the drawn child fitting. The child had zero extra local motion. The tell and firing frames show the orange sector and label. The panel overlays part of the center-right hull during the attack.",
+    "recovery": "The actual Port Battery recovery event arrived at tick 93679. The browser run exited on the missing recovery-phase sample; the rig integration test establishes the 0.78 radian inheritance in its mounted fixture."
+  },
+  "motionCorrection": {
+    "source": "src/render/lastArgumentVisuals.js",
+    "test": "test/last-argument.integration.test.mjs",
+    "prior": "The published package exposed 96 named children underneath 63 independent pivots. The old driver wrote all 159 matrices each pose update and compounded the displacement and rotation of attached parts. The actual port fitting traveled 5.6 WU and the vent plate turned 1.56 radians.",
+    "verified": "The current driver writes 63 pivot matrices per pose update across all three tiers. In the published hierarchy the port pivot and its fitting each travel 2.8 WU, while the vent pivot and its plate each turn 0.78 radians. The regression uses the mounted static freeze and vendored world-matrix path."
+  },
+  "deterministicPayloadFinding": "The current package retains six DCC animation clips with 6,727 bytes of clip JSON and 4,471 encoded bytes of track buffers used only by the clips. The runtime ship driver uses its named rigid hooks and encounter clock. The 96 dynamic groups and 18 socket anchors remain available across the three authored tiers. The existing exporter deliberately retains the preview clips.",
+  "textureDelivery": {
+    "previousPackageSha256": "56b297a2dc074169e32be2cf3d1101515b536e25ec06f21e96b31aa997836e63",
+    "renderBytesBefore": 757436,
+    "renderBytesAfter": 464228,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

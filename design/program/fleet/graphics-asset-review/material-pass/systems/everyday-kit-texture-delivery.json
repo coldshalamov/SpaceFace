@@ -1,0 +1,336 @@
+{
+  "schema": "spaceface.everydayKitTextureDeliveryReview.v1",
+  "date": "2026-12-03",
+  "change": "Share the byte-identical wear normal among 30 Adventure and Swarm equipment render packages.",
+  "verification": "The normal compiler rebuilt all 30 packages. The comparison verified exact mesh buffers, materials, full image payloads and sampling, collision, anchors and motion bindings.",
+  "evidence": [
+    ".devshots/graphics-review-dec04/shared-kit-wear/comparison.json",
+    ".devshots/graphics-review-dec04/shared-kit-wear/receipt.json",
+    ".devshots/graphics-review-dec04/shared-kit-wear/zoomed-later.png"
+  ],
+  "native": {
+    "route": "Adventure title Continue to Lantern Ward and stock zoom-out",
+    "wearRequests": 1,
+    "visiblePackages": [
+      "habitat-pod",
+      "solar-array",
+      "shuttle-dock"
+    ],
+    "zoom": 330,
+    "meshLeaves": [
+      {
+        "id": 209,
+        "leaves": 0
+      },
+      {
+        "id": 212,
+        "leaves": 8
+      },
+      {
+        "id": 205,
+        "leaves": 12
+      }
+    ]
+  },
+  "performance": {
+    "renderGlbBytesSaved": 4849444,
+    "newFiles": 1,
+    "newFileBytes": 161643,
+    "netPayloadBytesSaved": 4687801,
+    "embeddedCopiesMoved": 30
+  },
+  "packages": {
+    "cargo-pod-hazmat": {
+      "previousPackageSha256": "6f82315e316f4174ef9af0f9b229f860c79575dc4ba9fa1a4fd82aa3d9571e58",
+      "currentPackageSha256": "51bee5ca923aad95559f1642fbd4160c8218f8c3a56c82c7c8e966df24b3dd72",
+      "renderBytesBefore": 189352,
+      "renderBytesAfter": 27696,
+      "renderGlbBytesSaved": 161656,
+      "sharedImageCountAdded": 1
+    },
+    "cargo-pod-standard-breached": {
+      "previousPackageSha256": "a0b1d0b1e3879cc45db295a70496a6afd216e6111cf81381c2dd74ccdf355c92",
+      "currentPackageSha256": "f5d86eab794e8965d1bcb26e6b8587c75a2b125418aeaba887dedc5aba0588fe",
+      "renderBytesBefore": 186088,
+      "renderBytesAfter": 24432,
+      "renderGlbBytesSaved": 161656,
+      "sharedImageCountAdded": 1
+    },
+    "comms-array": {
+      "previousPackageSha256": "b8b1be5f6f90c13db5769ba018b05cb1f8ac6317641739f9752eb309361b36e2",
+      "currentPackageSha256": "e78cb65aa779836633df625cb1a3bf22f246733c81cdd7e9a24131eee8806939",
+      "renderBytesBefore": 204084,
+      "renderBytesAfter": 42436,
+      "renderGlbBytesSaved": 161648,
+      "sharedImageCountAdded": 1
+    },
+    "construction-frame": {
+      "previousPackageSha256": "4e0c8074dd18adc6bec2659aa2e02913cb57ccf3e48289a1b280341d830af7c2",
+      "currentPackageSha256": "af71fcf94a9f6eb2c1c599232c9eedd8da94f86c8f066bcda3786f9646ca5d7d",
+      "renderBytesBefore": 227352,
+      "renderBytesAfter": 65720,
+      "renderGlbBytesSaved": 161632,
+      "sharedImageCountAdded": 1
+    },
+    "container-rack-abandoned": {
+      "previousPackageSha256": "46bfd76fff473844b18d8e73266a0f21c1577957128dab6d786f40a1e65414f3",
+      "currentPackageSha256": "86e76a28cf44c628478cc542a0961c00f4ead79aca8e97f7de9f35a1f225282e",
+      "renderBytesBefore": 293168,
+      "renderBytesAfter": 131544,
+      "renderGlbBytesSaved": 161624,
+      "sharedImageCountAdded": 1
+    },
+    "crusher-module": {
+      "previousPackageSha256": "693762d5bd005d83a4d8fb51acd7008c2608394b695fa157ea91bf5e35b94e35",
+      "currentPackageSha256": "b87af646052457450a25be0fdecf7af4b68aaac88711aaa949bcdd32d50aaec5",
+      "renderBytesBefore": 545360,
+      "renderBytesAfter": 42908,
+      "renderGlbBytesSaved": 502452,
+      "sharedImageCountAdded": 4,
+      "kitWearTransfer": {
+        "previousPackageSha256": "693762d5bd005d83a4d8fb51acd7008c2608394b695fa157ea91bf5e35b94e35",
+        "currentPackageSha256": "4dfa67a11517cdc4729739e78b4583f4ca597a0ad0e2d7f68948805ea319a346",
+        "renderBytesBefore": 545360,
+        "renderBytesAfter": 383740,
+        "renderGlbBytesSaved": 161620,
+        "sharedImageCountAdded": 1
+      },
+      "borrowedVoiceTransfer": {
+        "previousPackageSha256": "4dfa67a11517cdc4729739e78b4583f4ca597a0ad0e2d7f68948805ea319a346",
+        "currentPackageSha256": "b87af646052457450a25be0fdecf7af4b68aaac88711aaa949bcdd32d50aaec5",
+        "renderBytesBefore": 383740,
+        "renderBytesAfter": 42908,
+        "renderGlbBytesSaved": 340832,
+        "sharedImageCountAdded": 3,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/borrowed-voice-texture-delivery.json"
+      }
+    },
+    "customs-pylon": {
+      "previousPackageSha256": "ff49f9290d72e23bed8162f0e53aec86a6772d6cebd4f3345052d742a76df42d",
+      "currentPackageSha256": "3270bf04870c6008cc93567a0f8c352cc85c450ebf9330f0b8e6354919857e83",
+      "renderBytesBefore": 181656,
+      "renderBytesAfter": 20008,
+      "renderGlbBytesSaved": 161648,
+      "sharedImageCountAdded": 1
+    },
+    "drill-platform-cold": {
+      "previousPackageSha256": "a2b544e97a40872c5396a641b64332c9e8ac17ef50d185e30c5531f60637d8be",
+      "currentPackageSha256": "84a3e33be9aacf9cece5fe3c1b0317412457a1694d844e9f13a2eecfbc8f1bed",
+      "renderBytesBefore": 219736,
+      "renderBytesAfter": 58092,
+      "renderGlbBytesSaved": 161644,
+      "sharedImageCountAdded": 1
+    },
+    "habitat-pod": {
+      "previousPackageSha256": "547985cb0956b655a93cbcc788630845ae34a62a6798499b12874c25fd9a6cac",
+      "currentPackageSha256": "7f25214e7bae319b5a0e144a0f7097bfe752d091427ba8b025f06b6301699a80",
+      "renderBytesBefore": 278416,
+      "renderBytesAfter": 116772,
+      "renderGlbBytesSaved": 161644,
+      "sharedImageCountAdded": 1
+    },
+    "habitat-pod-derelict": {
+      "previousPackageSha256": "a34db255ed0c1cd74735a1c793b898b0694d801539ae8d38d3843819c9d943b4",
+      "currentPackageSha256": "4ef7984f78d6157e579c295a588d759e99b8b7dcf56312d15a30dd6271163df3",
+      "renderBytesBefore": 193292,
+      "renderBytesAfter": 31632,
+      "renderGlbBytesSaved": 161660,
+      "sharedImageCountAdded": 1
+    },
+    "hull-rack": {
+      "previousPackageSha256": "2249ec7d3a2c0ab63340213674c9234858a22f6f33b499924628cd14cccbb4f8",
+      "currentPackageSha256": "ff9d4cf1aa98019033a9c2877bcca4bfd68e7b975365bad3dbe8cf983305dcd8",
+      "renderBytesBefore": 262824,
+      "renderBytesAfter": 101184,
+      "renderGlbBytesSaved": 161640,
+      "sharedImageCountAdded": 1
+    },
+    "illicit-transfer-frame": {
+      "previousPackageSha256": "5d330e96301bc397c637772d74b6803732f329d1393e07a54dd94b7a062d23d4",
+      "currentPackageSha256": "96258ab06753683e10763f8b2eb14824c31bebdbeb2884b2842d9106a7a191a3",
+      "renderBytesBefore": 198860,
+      "renderBytesAfter": 37196,
+      "renderGlbBytesSaved": 161664,
+      "sharedImageCountAdded": 1
+    },
+    "inspection-platform": {
+      "previousPackageSha256": "7ca805aa761d1703648c017622fd618061938ec97c7854d0650801d00f2f359c",
+      "currentPackageSha256": "59b6da5ef408ee54c0dc2d61866449810b2ebb30eb05d7c520113672b33cfb5c",
+      "renderBytesBefore": 194088,
+      "renderBytesAfter": 32420,
+      "renderGlbBytesSaved": 161668,
+      "sharedImageCountAdded": 1
+    },
+    "observation-blister": {
+      "previousPackageSha256": "4a2d709bc9100b9249fc8d397bb581ce54c6a859dada0e69fd7f982155297a08",
+      "currentPackageSha256": "75f29b4389129d157fb029f487cd3e270467d4cb0160ffec85f2b30a85e1e6a1",
+      "renderBytesBefore": 207128,
+      "renderBytesAfter": 45484,
+      "renderGlbBytesSaved": 161644,
+      "sharedImageCountAdded": 1
+    },
+    "ore-bulk-container": {
+      "previousPackageSha256": "f492c797ed69ffd4530b294d3f9f7cf99383ff178fd19e0b0670bb845016e348",
+      "currentPackageSha256": "44d2df3ac46277a4c5c5a7ad4648f5878a427a4bfb2bc4952fbbe22d6d407969",
+      "renderBytesBefore": 684556,
+      "renderBytesAfter": 152776,
+      "renderGlbBytesSaved": 531780,
+      "sharedImageCountAdded": 5,
+      "kitWearTransfer": {
+        "previousPackageSha256": "f492c797ed69ffd4530b294d3f9f7cf99383ff178fd19e0b0670bb845016e348",
+        "currentPackageSha256": "315c059932724b68d9226c925f283285f16dc1d504f5e5c4701c14517b274ca4",
+        "renderBytesBefore": 684556,
+        "renderBytesAfter": 522936,
+        "renderGlbBytesSaved": 161620,
+        "sharedImageCountAdded": 1
+      },
+      "borrowedVoiceTransfer": {
+        "previousPackageSha256": "315c059932724b68d9226c925f283285f16dc1d504f5e5c4701c14517b274ca4",
+        "currentPackageSha256": "44d2df3ac46277a4c5c5a7ad4648f5878a427a4bfb2bc4952fbbe22d6d407969",
+        "renderBytesBefore": 522936,
+        "renderBytesAfter": 152776,
+        "renderGlbBytesSaved": 370160,
+        "sharedImageCountAdded": 4,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/borrowed-voice-texture-delivery.json"
+      }
+    },
+    "ore-sorter": {
+      "previousPackageSha256": "f58c0971d6f7bf2738ba6cea6d3caf62b4c777d548921047e205e44c25ced6ad",
+      "currentPackageSha256": "ecbeafb080c29277c6b5db27d9457971b24012783648713a094eabc0b34ccae3",
+      "renderBytesBefore": 556228,
+      "renderBytesAfter": 53796,
+      "renderGlbBytesSaved": 502432,
+      "sharedImageCountAdded": 4,
+      "kitWearTransfer": {
+        "previousPackageSha256": "f58c0971d6f7bf2738ba6cea6d3caf62b4c777d548921047e205e44c25ced6ad",
+        "currentPackageSha256": "4326a96186de7681c677c84e84a41808cc423ad8ceba870ad890730193dd23f0",
+        "renderBytesBefore": 556228,
+        "renderBytesAfter": 394608,
+        "renderGlbBytesSaved": 161620,
+        "sharedImageCountAdded": 1
+      },
+      "borrowedVoiceTransfer": {
+        "previousPackageSha256": "4326a96186de7681c677c84e84a41808cc423ad8ceba870ad890730193dd23f0",
+        "currentPackageSha256": "ecbeafb080c29277c6b5db27d9457971b24012783648713a094eabc0b34ccae3",
+        "renderBytesBefore": 394608,
+        "renderBytesAfter": 53796,
+        "renderGlbBytesSaved": 340812,
+        "sharedImageCountAdded": 3,
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/borrowed-voice-texture-delivery.json"
+      }
+    },
+    "parts-rack": {
+      "previousPackageSha256": "628dc4f82082b24c5ffbd4819f4197e9bfedd233fabedaf4caf519472ec9cf6b",
+      "currentPackageSha256": "a8592595b24bbfdf4049bb59dd85026633e80d9bc7a685dda99334eefff53709",
+      "renderBytesBefore": 192080,
+      "renderBytesAfter": 30408,
+      "renderGlbBytesSaved": 161672,
+      "sharedImageCountAdded": 1
+    },
+    "passenger-platform": {
+      "previousPackageSha256": "9e4be458392af11fa36eed79b161828750bf87ba5c2f75356d71e153a3673c8d",
+      "currentPackageSha256": "d3f13731dd4817fe57703282a2e5b10f3a77bc8b24ec8371067131d2c40164e7",
+      "renderBytesBefore": 196348,
+      "renderBytesAfter": 34692,
+      "renderGlbBytesSaved": 161656,
+      "sharedImageCountAdded": 1
+    },
+    "pirate-sensor-mast": {
+      "previousPackageSha256": "b5f8d15bfb956afd26b5d987b988f5a53b672112b1618082aa2a21e4ff858d38",
+      "currentPackageSha256": "79b2acbd3fd3a05a58d58b0c972ff9f0c686bdff24a625a29fe3a2072711863a",
+      "renderBytesBefore": 207448,
+      "renderBytesAfter": 45788,
+      "renderGlbBytesSaved": 161660,
+      "sharedImageCountAdded": 1
+    },
+    "power-skid": {
+      "previousPackageSha256": "eccc9dcc19649ccc4a524d2363cd3984df604a867ca36e41431ebb84824ab859",
+      "currentPackageSha256": "a6b6adc72a6fb5545a57c231c21799faf749b68b5b7844d6fa61a5e06ade5ab8",
+      "renderBytesBefore": 207904,
+      "renderBytesAfter": 46252,
+      "renderGlbBytesSaved": 161652,
+      "sharedImageCountAdded": 1
+    },
+    "power-skid-patched": {
+      "previousPackageSha256": "998af1360192e9f127abfa41af100e299599e73f2aa5329f0dc799baf8bce780",
+      "currentPackageSha256": "e6021c297dac10027a68a9ef1e23a455334f5d67f68131138c96cdbc8aaa2a6f",
+      "renderBytesBefore": 198912,
+      "renderBytesAfter": 37248,
+      "renderGlbBytesSaved": 161664,
+      "sharedImageCountAdded": 1
+    },
+    "repair-scaffold": {
+      "previousPackageSha256": "d1c1c25b2d46ce5b7f98419784ab5327616e360238e8b38b19375becb3cd1db8",
+      "currentPackageSha256": "cb6cc55d8a04351d885c4e0e5bcee7e89cf56145dd134229a962f0318044c040",
+      "renderBytesBefore": 186436,
+      "renderBytesAfter": 24796,
+      "renderGlbBytesSaved": 161640,
+      "sharedImageCountAdded": 1
+    },
+    "repair-scaffold-bent": {
+      "previousPackageSha256": "75974c927788498b7cd34c5f8c07ca4a400d9a96b217082d8f373d98f020505a",
+      "currentPackageSha256": "1e18fb77168e42bef0fb6d8533b21417775709315c350acec7108392dc9aa12b",
+      "renderBytesBefore": 182428,
+      "renderBytesAfter": 20784,
+      "renderGlbBytesSaved": 161644,
+      "sharedImageCountAdded": 1
+    },
+    "salvage-clamp": {
+      "previousPackageSha256": "d87b8df28f314e8b1c5259be1219c97e5b7fb95f7c6c7c6176d2e93ad98ecda2",
+      "currentPackageSha256": "6ae1a9a9adddfc71a02d338e88d6bf78a99bba9f38fb22224437aaf89c3644c7",
+      "renderBytesBefore": 185076,
+      "renderBytesAfter": 23424,
+      "renderGlbBytesSaved": 161652,
+      "sharedImageCountAdded": 1
+    },
+    "shuttle-dock": {
+      "previousPackageSha256": "c8cbf4ead96167dc7f244d729221f5cc77a16e1ce734d75bf95e77a09dccf2f7",
+      "currentPackageSha256": "e0b1dd0f1b5621cb73489eeb826795a17b4a6941d197c519b68c621771859b59",
+      "renderBytesBefore": 338012,
+      "renderBytesAfter": 176396,
+      "renderGlbBytesSaved": 161616,
+      "sharedImageCountAdded": 1
+    },
+    "solar-array": {
+      "previousPackageSha256": "c62ad29bd346ec35f28ee013942550e2775214d5f5b40485f33fdabf5589bfb9",
+      "currentPackageSha256": "08255f6a0237b3d01055e2fa597582a0553c209d17ccbbf473a487bb5b2921ce",
+      "renderBytesBefore": 286352,
+      "renderBytesAfter": 124720,
+      "renderGlbBytesSaved": 161632,
+      "sharedImageCountAdded": 1
+    },
+    "tanker-coupling": {
+      "previousPackageSha256": "2759cd8fd3f55d821fad1af19775faec4db756f9dfcc313c6c9d208f2f1642cb",
+      "currentPackageSha256": "bb9c12bcdff7d8b17da6db30d7eeb87620e89bea0a3924ece13ecf85715bc400",
+      "renderBytesBefore": 200112,
+      "renderBytesAfter": 38448,
+      "renderGlbBytesSaved": 161664,
+      "sharedImageCountAdded": 1
+    },
+    "traffic-signal": {
+      "previousPackageSha256": "f788b2148a2db177faab03cbd281fee1cb4ac299754cf6d15276fbab34fa95b5",
+      "currentPackageSha256": "52d0a7bc6abb37d674882768f4ca0fdf58c5648748c3256bc3ba300455c2320c",
+      "renderBytesBefore": 187108,
+      "renderBytesAfter": 25444,
+      "renderGlbBytesSaved": 161664,
+      "sharedImageCountAdded": 1
+    },
+    "utility-module": {
+      "previousPackageSha256": "4b17ba10d4f0f06b6b5f93f4a8e9db9ca1ae58a1b232b30ba73881871c0a43d3",
+      "currentPackageSha256": "96dfdbaaad783862b83a55ca18035691243272f6f768608430b6e7f3d20f1f36",
+      "renderBytesBefore": 191368,
+      "renderBytesAfter": 29688,
+      "renderGlbBytesSaved": 161680,
+      "sharedImageCountAdded": 1
+    },
+    "welding-drone": {
+      "previousPackageSha256": "d19e60a12065c7d3e6ef246cd9ce3a6ad39def3975e6ce631b6ef71470d4c5d7",
+      "currentPackageSha256": "68a06ff6f4781970fa2828940acbf57b0da123b12fa5dc6ed6c77ea05458692f",
+      "renderBytesBefore": 187436,
+      "renderBytesAfter": 25776,
+      "renderGlbBytesSaved": 161660,
+      "sharedImageCountAdded": 1
+    }
+  },
+  "remaining": "Shared image requests and the three mounted models were verified. Sustained frame time remains open."
+}

@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 
 import { createSimulation } from '../src/core/sim.js';
 import { uniqueWreckById } from '../src/data/uniqueWrecks.js';
+import { portraitAssetForContact } from '../src/data/portraits.js';
 import { RUMOR_EVENT_BY_CHANNEL, uniqueWrecks } from '../src/systems/uniqueWrecks.js';
 import { factions, relationWeightFor } from '../src/systems/factions.js';
 import { cargo } from '../src/systems/cargo.js';
@@ -87,6 +88,7 @@ test('Lost Ledger: buyer only at a matching berth; sale pays by intent, records 
     const contacts = generateContacts('station_helios', t.state);
     const buyer = contacts.find((c) => c.id === STORY_BUYER_CONTACT_PREFIX + LEDGER);
     assert.ok(buyer, 'the Concord docket officer is on the bar rail');
+    assert.equal(portraitAssetForContact(buyer), 'assets/portraits/portrait_concord_docket_officer.jpg');
     const choice = buyer.choices.find((c) => c.id === STORY_BUYER_CHOICE_PREFIX + 'file_concord');
     assert.ok(choice, 'file_concord offered');
     assert.match(choice.label, /3,500 cr/);

@@ -537,7 +537,7 @@
       "file": "var_station_trade_hub_mts_overlay_v01",
       "asset_id": "SF_PLACE_STATION_TRADE_HUB_MTS_OVERLAY",
       "part_id": "var_station_trade_hub_mts_overlay_v01",
-      "note": "Forge rebuild of the Meridian claim on the Helios hub: elevated halo ring on crowns and pylons, gold bands, lit text-free ad faces, gate arch over the harbour mouth."
+      "note": "Meridian overlay for the trade hub: an elevated halo, amber lighting and freight signage at the gate and courtyard pylons."
     },
     "var_station_trade_hub_scn_overlay_v01": {
       "layout": "place",

@@ -87,9 +87,18 @@ export class EventLightPool {
     if (!this.enabled) return;
     if (this._finalized) this.beginFrame();
     const drive = Math.max(0, finiteOr(throttle, 0));
+    const boostBlend = Math.max(0, Math.min(1, finiteOr(boost, 0)));
+    const L = this.lights[0];
+    // CX-086: no thruster light without force.
+    if (drive <= 0.001 && boostBlend <= 0.001) {
+      L.alive = false;
+      L.intensity = 0;
+      L.range = 0;
+      L.kind = 'main';
+      return;
+    }
     const sampled = sampleCurve(this.throttleScale, drive);
     const scale = Math.max(0, Math.min(1, finiteOr(sampled, 0)));
-    const boostBlend = Math.max(0, Math.min(1, finiteOr(boost, 0)));
     const a11y = Math.max(0, finiteOr(eventLightScale, eventLightScale == null ? 1 : 0));
     // Preserve authored headroom for the structural turbo read. Ordinary full throttle stays below
     // the recipe cap; a fully blended boost reaches (but never exceeds) it. Accessibility remains
@@ -105,7 +114,6 @@ export class EventLightPool {
       this.maxRange,
       this.maxRange * (0.45 + scale * 0.55) * Math.min(1, a11y + 0.25),
     ));
-    const L = this.lights[0];
     L.alive = intensity > 0.02;
     L.x = finiteOr(nozzle && nozzle.x, 0);
     L.y = finiteOr(nozzle && nozzle.y, 0);

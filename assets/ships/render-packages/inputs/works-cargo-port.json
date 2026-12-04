@@ -1,0 +1,308 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_works_cargo_port",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.works-cargo-port",
+    "dynamicNameIncludes": [],
+    "key": "works-cargo-port",
+    "kind": "part",
+    "metadataUrl": "assets/ships/release/render-packages/works-cargo-port/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/works-cargo-port",
+    "releaseAssetId": "place_works_cargo_port",
+    "releaseBytes": 891816,
+    "releaseSha256": "cfce63d909aa14142cba823daa69359ac222295c461f365c120d50ebb56f1488",
+    "rootNode": "SF_WORKS_CARGO_PORT_V1",
+    "runtimeAssetId": "place_works_cargo_port",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/works/place_works_cargo_port.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 18,
+    "id": "place_works_cargo_port",
+    "kind": "part:places",
+    "ktx2Textures": 3,
+    "meshoptBufferViews": 81,
+    "release": "assets/ships/release/parts/works/place_works_cargo_port.glb",
+    "releaseBytes": 891816,
+    "releaseSha256": "cfce63d909aa14142cba823daa69359ac222295c461f365c120d50ebb56f1488",
+    "source": "assets/ships/parts/works/place_works_cargo_port.glb",
+    "sourceBytes": 3677272,
+    "sourceSha256": "3bfcf6ac493b87f48aa5572983582e23daad143ccf6dcebf972f8bfb16cfb8fe",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 3
+  },
+  "runtime": {
+    "assetId": "place_works_cargo_port",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/works/place_works_cargo_port.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.works-cargo-port",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "part",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-cargo-port.mesh.lod0-cargo-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_cargo_port",
+        "node": "LOD0_cargo_port",
+        "parentId": "sf.render.works-cargo-port.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-cargo-port.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-cargo-port.mesh.lod0-cradle",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_cradle",
+        "node": "LOD0_cradle",
+        "parentId": "sf.render.works-cargo-port.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-cargo-port.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-cargo-port.mesh.lod0-crate-0",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_crate_0",
+        "node": "LOD0_crate_0",
+        "parentId": "sf.render.works-cargo-port.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-cargo-port.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-cargo-port.mesh.lod0-crate-1",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_crate_1",
+        "node": "LOD0_crate_1",
+        "parentId": "sf.render.works-cargo-port.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-cargo-port.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-cargo-port.mesh.lod0-crate-2",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_crate_2",
+        "node": "LOD0_crate_2",
+        "parentId": "sf.render.works-cargo-port.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-cargo-port.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-cargo-port.mesh.lod0-crate-3",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_crate_3",
+        "node": "LOD0_crate_3",
+        "parentId": "sf.render.works-cargo-port.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-cargo-port.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-cargo-port.mesh.lod0-crate-4",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_crate_4",
+        "node": "LOD0_crate_4",
+        "parentId": "sf.render.works-cargo-port.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-cargo-port.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-cargo-port.mesh.lod0-pod",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_pod",
+        "node": "LOD0_pod",
+        "parentId": "sf.render.works-cargo-port.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-cargo-port.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-cargo-port.mesh.lod0-pod-thruster",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_pod_thruster",
+        "node": "LOD0_pod_thruster",
+        "parentId": "sf.render.works-cargo-port.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-cargo-port.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-cargo-port.mesh.lod1-cargo-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_cargo_port",
+        "node": "LOD1_cargo_port",
+        "parentId": "sf.render.works-cargo-port.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-cargo-port.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-cargo-port.mesh.lod1-cradle",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_cradle",
+        "node": "LOD1_cradle",
+        "parentId": "sf.render.works-cargo-port.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-cargo-port.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-cargo-port.mesh.lod1-crate-0",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_crate_0",
+        "node": "LOD1_crate_0",
+        "parentId": "sf.render.works-cargo-port.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-cargo-port.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-cargo-port.mesh.lod1-crate-1",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_crate_1",
+        "node": "LOD1_crate_1",
+        "parentId": "sf.render.works-cargo-port.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-cargo-port.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-cargo-port.mesh.lod1-crate-2",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_crate_2",
+        "node": "LOD1_crate_2",
+        "parentId": "sf.render.works-cargo-port.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-cargo-port.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-cargo-port.mesh.lod1-crate-3",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_crate_3",
+        "node": "LOD1_crate_3",
+        "parentId": "sf.render.works-cargo-port.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-cargo-port.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-cargo-port.mesh.lod1-crate-4",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_crate_4",
+        "node": "LOD1_crate_4",
+        "parentId": "sf.render.works-cargo-port.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-cargo-port.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-cargo-port.mesh.lod1-pod",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_pod",
+        "node": "LOD1_pod",
+        "parentId": "sf.render.works-cargo-port.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-cargo-port.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-cargo-port.mesh.lod1-pod-thruster",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_pod_thruster",
+        "node": "LOD1_pod_thruster",
+        "parentId": "sf.render.works-cargo-port.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-cargo-port.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-cargo-port.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "SF_WORKS_CARGO_PORT_V1",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-cargo-port.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 891816,
+    "sha256": "cfce63d909aa14142cba823daa69359ac222295c461f365c120d50ebb56f1488",
+    "uri": "assets/ships/release/parts/works/place_works_cargo_port.glb"
+  }
+}

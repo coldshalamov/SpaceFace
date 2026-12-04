@@ -1,0 +1,217 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "wholeship_kilnback_cask_lod2",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.kilnback-cask-lod2",
+    "dynamicNameIncludes": [],
+    "key": "kilnback-cask-lod2",
+    "kind": "prop",
+    "metadataUrl": "assets/ships/release/render-packages/kilnback-cask-lod2/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/kilnback-cask-lod2",
+    "releaseAssetId": "wholeship_kilnback_cask_lod2",
+    "releaseBytes": 326284,
+    "releaseSha256": "11b4e358fdc7440d3403977621e8e3d1f70a10cd880f0e5f6e92d13d442ea85b",
+    "runtimeAssetId": "SF_PROP_KILNBACK_CASK",
+    "sceneRoot": true,
+    "sharedKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "slot": "pod",
+    "sourceUrl": "assets/ships/release/parts/wholeships/kilnback_cask_lod2.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 7,
+    "id": "wholeship_kilnback_cask_lod2",
+    "kind": "part:wholeships",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 23,
+    "release": "assets/ships/release/parts/wholeships/kilnback_cask_lod2.glb",
+    "releaseBytes": 326284,
+    "releaseSha256": "11b4e358fdc7440d3403977621e8e3d1f70a10cd880f0e5f6e92d13d442ea85b",
+    "source": "assets/ships/parts/wholeships/kilnback_cask_lod2.glb",
+    "sourceBytes": 281612,
+    "sourceSha256": "3a9f401ff206d5f6e92e624ba6a9fc5276f86746a58e3597faea36e796457473",
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_PROP_KILNBACK_CASK",
+    "motionBank": null,
+    "slot": "pod",
+    "sourceUrl": "assets/ships/release/parts/wholeships/kilnback_cask_lod2.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.kilnback-cask-lod2.anchor.socket-camera-focus",
+        "kind": "socket",
+        "node": "SOCKET_Camera_Focus",
+        "parentNodeId": "sf.render.kilnback-cask-lod2.node.sf-prop-kilnback-cask-root"
+      },
+      {
+        "id": "sf.render.kilnback-cask-lod2.anchor.socket-massline",
+        "kind": "socket",
+        "node": "SOCKET_Massline",
+        "parentNodeId": "sf.render.kilnback-cask-lod2.node.sf-prop-kilnback-cask-root"
+      }
+    ],
+    "assetId": "sf.render.kilnback-cask-lod2",
+    "collisions": [
+      {
+        "id": "sf.render.kilnback-cask-lod2.node.collision-kilnback-cask-cask.collision",
+        "nodeId": "sf.render.kilnback-cask-lod2.node.collision-kilnback-cask-cask",
+        "reference": "COLLISION_KILNBACK_CASK_CASK"
+      }
+    ],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "prop",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback-cask-lod2.node.collision-kilnback-cask-cask",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_KILNBACK_CASK_CASK",
+        "node": "COLLISION_KILNBACK_CASK_CASK",
+        "parentId": "sf.render.kilnback-cask-lod2.node.sf-prop-kilnback-cask-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kilnback-cask-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback-cask-lod2.node.lod2-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Armor",
+        "node": "LOD2_Armor",
+        "parentId": "sf.render.kilnback-cask-lod2.node.sf-prop-kilnback-cask-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kilnback-cask-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback-cask-lod2.node.lod2-ceramic",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Ceramic",
+        "node": "LOD2_Ceramic",
+        "parentId": "sf.render.kilnback-cask-lod2.node.sf-prop-kilnback-cask-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kilnback-cask-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback-cask-lod2.node.lod2-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Lights_Cyan",
+        "node": "LOD2_Lights_Cyan",
+        "parentId": "sf.render.kilnback-cask-lod2.node.sf-prop-kilnback-cask-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kilnback-cask-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback-cask-lod2.node.lod2-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Livery",
+        "node": "LOD2_Livery",
+        "parentId": "sf.render.kilnback-cask-lod2.node.sf-prop-kilnback-cask-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kilnback-cask-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback-cask-lod2.node.lod2-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MechanicalDark",
+        "node": "LOD2_MechanicalDark",
+        "parentId": "sf.render.kilnback-cask-lod2.node.sf-prop-kilnback-cask-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kilnback-cask-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback-cask-lod2.node.sf-prop-kilnback-cask-root",
+        "independentlyCulled": false,
+        "mergeBoundary": "SF_PROP_KILNBACK_CASK_ROOT",
+        "node": "SF_PROP_KILNBACK_CASK_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kilnback-cask-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback-cask-lod2.node.socket-camera-focus",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Camera_Focus",
+        "node": "SOCKET_Camera_Focus",
+        "parentId": "sf.render.kilnback-cask-lod2.node.sf-prop-kilnback-cask-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kilnback-cask-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback-cask-lod2.node.socket-massline",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Massline",
+        "node": "SOCKET_Massline",
+        "parentId": "sf.render.kilnback-cask-lod2.node.sf-prop-kilnback-cask-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kilnback-cask-lod2.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 326284,
+    "sha256": "11b4e358fdc7440d3403977621e8e3d1f70a10cd880f0e5f6e92d13d442ea85b",
+    "uri": "assets/ships/release/parts/wholeships/kilnback_cask_lod2.glb"
+  }
+}

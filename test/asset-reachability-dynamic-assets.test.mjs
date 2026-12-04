@@ -30,10 +30,19 @@ test('asset reachability reports every dynamic runtime media registry', () => {
   const report = JSON.parse(result.stdout);
   assert.equal(report.pass, true, JSON.stringify(report.issues));
   assert.ok(report.dynamicRegistries.modelTruthRuntime.includes(
-    'assets/ships/release/parts/places/place_ceres_second_measure.glb'));
+    'assets/ships/release/parts/places/place_ceres_section_cradle.glb'));
+  assert.equal(report.references.find(({ path }) => path.endsWith('/place_ceres_second_measure.glb'))?.packageMetadata,
+    'assets/ships/release/render-packages/ceres-second-measure/render-package.json');
+  assert.equal(report.references.find(({ path }) => path.endsWith('/tile.arena.cryo-drift@2x.webp'))?.physicallyBundled, true);
   assert.ok(!report.dynamicRegistries.modelTruthRuntime.includes(
     'assets/ships/parts/parts_manifest.json'));
-  assert.equal(report.dynamicRegistries.portraits.length, 23);
+  assert.equal(report.dynamicRegistries.portraits.length, 47);
+  assert.ok(report.dynamicRegistries.portraits.includes('assets/portraits/portrait_concord_docket_officer.jpg'));
+  assert.ok(report.dynamicRegistries.portraits.includes('assets/portraits/portrait_provost_march.jpg'));
+  assert.ok(report.dynamicRegistries.portraits.includes('assets/portraits/portrait_wex.jpg'));
+  assert.ok(report.dynamicRegistries.portraits.includes('assets/portraits/portrait_next_run_courier.jpg'));
+  assert.ok(report.dynamicRegistries.localPortraits.includes('assets/portraits/locals/barkeep_16.jpg'));
+  assert.ok(report.dynamicRegistries.localPortraits.includes('assets/portraits/locals/pilot_08.jpg'));
   assert.equal(report.dynamicRegistries.wreckCathedralEvidence.length, 5);
   assert.equal(report.dynamicRegistries.thrusterTextures.length, 9);
   assert.deepEqual(report.dynamicRegistries.flipbookSprites, Object.keys(FLIPBOOK_SHEETS).map(flipbookSheetPath));

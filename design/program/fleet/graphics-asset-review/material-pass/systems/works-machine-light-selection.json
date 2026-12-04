@@ -1,0 +1,28 @@
+{
+  "key": "works-machine-light-selection",
+  "updated": "2026-12-03",
+  "status": "native and deterministic lighting parity verified",
+  "source": "src/ui/asteroid/asteroidRenderer3d.js",
+  "sourceSha256": "184183a7dd2d51ff481b478dab39b5ba56a52cdbbc12e5d50d26090e817f50fa",
+  "models": [
+    "Works Massline Core",
+    "Works Extractor",
+    "Works Gas Tap",
+    "Works Refinery",
+    "Works Fabricator"
+  ],
+  "change": "Select the three Works lamps from bounded reusable rank groups in machine order. The highest rank still belongs to a running furnace, then other working equipment, then a faulted machine. The renderer reuses its status color and seen-ID set and removes retired map rows directly.",
+  "deterministicCheck": "In 144 paired scenes the three lamp colors, positions and intensities matched exactly, including the reduced-flash furnace intensity, unclaimed positions and the original tie order. At most 95 machines were eligible in a scene. The installed selector retained at most 9 references and uses no per-frame candidate records or sort. The 27 focused Works rendering and Gas Tap tests passed.",
+  "ordinaryInstallation": "The normal Continue, surface entry and Build controls installed and mounted the exact Gas Tap, Refinery and Fabricator in Sour Ferry. The opened Work frame shows those authored forms and the Core on their fitted seats. The production lamps were parked in that sample, so it only establishes the idle appearance and the mounted package identity.",
+  "ordinaryProduction": "Adventure Continue and the normal rover approach entered the producing Sour Ferry claim. Work and Site zooms mounted the exact Core, Extractor and Rover packages. The mounted Core and Extractor each chose the same warm work light under both selectors and the third light parked. All lamp positions, RGB values and intensities matched in three native comparisons. The Extractor piston changed local positions while production continued. The work views show the Core, shaft and moving cargo, while the nearer HUD partly covers the lower Extractor.",
+  "remaining": "Native sustained Fabricator progress and heat presentation remain open. Frame timing was unmeasured.",
+  "evidence": [
+    ".devshots/graphics-review-dec05/works-lamp-selection/selection.json",
+    ".devshots/graphics-review-dec05/works-lamp-selection/presented-work.png",
+    ".devshots/graphics-review-dec05/works-lamp-selection/presented-live-report.json",
+    ".devshots/graphics-review-dec05/works-lamp-selection/producing/work.png",
+    ".devshots/graphics-review-dec05/works-lamp-selection/producing/work-motion.png",
+    ".devshots/graphics-review-dec05/works-lamp-selection/producing/site.png",
+    ".devshots/graphics-review-dec05/works-lamp-selection/producing/report.json"
+  ]
+}

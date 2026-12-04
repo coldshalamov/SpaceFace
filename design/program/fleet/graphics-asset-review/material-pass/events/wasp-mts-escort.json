@@ -1,13 +1,25 @@
 {
   "packageKey": "wasp-mts-escort",
-  "packageSha256": "13e2171a0050d6609be946af9293b408b935cb616ce524c1040a5d4cccce1800",
+  "packageSha256": "061e10a211ef142a7bc6126f506c046691603fdfbcea44d42b043f82d0e125d3",
   "status": "needs follow-up",
   "reviewed": "Isolated inspect view and comparison with available LOD or faction variants. Cyan or faction-colored illuminated strips and hull treatment read consistently in this view.",
   "changes": "None.",
   "evidence": [
     ".devshots/ship-material-review-fighters/wasp_mts_escort_inspect.png",
-    ".devshots/ship-material-review-fighters/_sheet_inspect.png"
+    ".devshots/ship-material-review-fighters/_sheet_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/wasp_mts_escort_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/wasp_mts_escort_close.png"
   ],
   "remaining": "Inspect other sides and ordinary player-route presentation and LOD transitions; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 12 draws, close 12 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "Gold trim gives this Escort a strong cue while retaining the Wasp profile and wing panel structure.",
+  "previousVerifiedSha256": "13e2171a0050d6609be946af9293b408b935cb616ce524c1040a5d4cccce1800",
+  "textureDelivery": {
+    "previousPackageSha256": "bdf9d639075c045473bcfe294ca4654923476330333b2ce8ad2eca72117a2dbe",
+    "renderBytesBefore": 1138036,
+    "renderBytesAfter": 844868,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

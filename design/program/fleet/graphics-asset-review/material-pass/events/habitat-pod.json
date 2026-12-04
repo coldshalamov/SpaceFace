@@ -1,6 +1,6 @@
 {
   "packageKey": "habitat-pod",
-  "packageSha256": "547985cb0956b655a93cbcc788630845ae34a62a6798499b12874c25fd9a6cac",
+  "packageSha256": "7f25214e7bae319b5a0e144a0f7097bfe752d091427ba8b025f06b6301699a80",
   "status": "needs follow-up",
   "reviewed": "Baseline, staged and final packed isolated inspect views; package material and geometry structure checked. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the everyday-kit relief-normal pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (18 draws) through the packaged-file look harness, package sha256 547985cb0956.",
   "changes": "Added shared panel detail to the civic surface. Added shared solar cells and smoothed the curved hull normals.",
@@ -20,9 +20,27 @@
     ".devshots/habitat-construction-preview/_sheet_inspect.png",
     "test/habitat-construction-surface.test.mjs",
     ".devshots/habitat-smooth-preview/place_habitat_pod_inspect.png",
-    ".devshots/material-pass-capture/frames/habitat-pod-inspect.png"
+    ".devshots/material-pass-capture/frames/habitat-pod-inspect.png",
+    ".devshots/graphics-review-dec02/assets/place_habitat_pod_chase.png",
+    ".devshots/graphics-review-dec02/assets/place_habitat_pod_close.png",
+    ".devshots/graphics-review-lantern-ward-current/receipt.json",
+    ".devshots/graphics-review-lantern-ward-current/same-zoom-handoff.png",
+    ".devshots/graphics-review-lantern-ward-current/fixed/receipt.json",
+    ".devshots/graphics-review-lantern-ward-current/fixed/same-zoom-handoff.png",
+    ".devshots/graphics-review-lantern-ward-current/fixed/zoomed-later.png"
   ],
-  "remaining": "Inspect additional sides, ordinary player-route appearance and gameplay cost.",
+  "remaining": "Additional sides and gameplay frame time remain open.",
+  "lanternWardRoute": "Normal Adventure Continue from the Lantern Ward save, entity 209. The pod disappeared at unchanged zoom 144 at the old handoff. The fixed handoff kept the exact published package bound and visible at zoom 144 and later at zoom 330. The pale pressure shell and deep blue fins remain distinct at both scales. The live mount reports eight pooled leaves.",
   "previousVerifiedSha256": "c5d7e665998fa733be38457e3cb9444928ddde42529f17ab5e5e792995fbc899",
-  "performance": "Packed primitives unchanged; panel and solar images are shared with existing assets. Gameplay frame-time and GPU-memory impact unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 9 draws, close 9 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "The scuffed cream pressure shell and dark-blue photovoltaic cells make a clean pair. The cells use their own panel image.",
+  "kitWearTextureDelivery": {
+    "previousPackageSha256": "547985cb0956b655a93cbcc788630845ae34a62a6798499b12874c25fd9a6cac",
+    "currentPackageSha256": "7f25214e7bae319b5a0e144a0f7097bfe752d091427ba8b025f06b6301699a80",
+    "renderBytesBefore": 278416,
+    "renderBytesAfter": 116772,
+    "renderGlbBytesSaved": 161644,
+    "sharedImageCountAdded": 1,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+  }
 }

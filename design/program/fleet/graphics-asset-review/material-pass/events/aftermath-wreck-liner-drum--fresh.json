@@ -1,6 +1,6 @@
 {
   "packageKey": "aftermath-wreck-liner-drum--fresh",
-  "packageSha256": "4b4d0c31e6efa27cdea03137cfceb1cdd71509495b578b6f821af4f2057ea50e",
+  "packageSha256": "2a6cf7633a77cedd8c15b29f664c162ece4a2e25ae479d0050486710382deafc",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Fresh drum has lit windows and panelled hull, with broad dark cut surfaces. The existing machinery map was tested at a larger UV scale with a 12x scorch color lift. Matched isolated previews reveal fine structure on the cut faces while retaining the variant's exterior and window state. The authoring helper reproduces the candidate material and UVs. | Material-pass re-capture 2026-11-29: inspect (20 draws) through the packaged-file look harness, package sha256 4b4d0c31e6ef.",
   "changes": "Scaled the two cut-face UV sets and lifted the existing scorch color; no new image or geometry. The Blender export hook applies the same treatment.",
@@ -24,5 +24,13 @@
     ".devshots/material-pass-capture/frames/aftermath-wreck-liner-drum--fresh-inspect.png"
   ],
   "remaining": "Inspect ordinary player-route appearance and the cut faces from other angles; measure gameplay performance.",
-  "performance": "Both isolated previews used 10 draws. Six texture slots remain; release GLB grows from 353280 to 369508 bytes. Positions, normals and transforms match the originals. GPU residency and frame time remain unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Both isolated previews used 10 draws. Six texture slots remain; release GLB grows from 353280 to 369508 bytes. Positions, normals and transforms match the originals. GPU residency and frame time remain unmeasured.",
+  "textureDelivery": {
+    "previousPackageSha256": "4b4d0c31e6efa27cdea03137cfceb1cdd71509495b578b6f821af4f2057ea50e",
+    "renderBytesBefore": 279640,
+    "renderBytesAfter": 176116,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

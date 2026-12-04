@@ -1,0 +1,153 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "hull_starter",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.hull-starter",
+    "dynamicNameIncludes": [],
+    "key": "hull-starter",
+    "kind": "part",
+    "metadataUrl": "assets/ships/release/render-packages/hull-starter/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/hull-starter",
+    "releaseAssetId": "hull_starter",
+    "releaseBytes": 3044840,
+    "releaseSha256": "f539c24f188688b504fd09eb6d928ca6d9ef90d7556fd7ae4db6429a8869681f",
+    "rootNode": "HULL_STARTER_ROOT",
+    "runtimeAssetId": "SF_HULL_STARTER",
+    "sharedKtx2Hashes": [
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/hulls/hull_starter.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 11,
+    "id": "hull_starter",
+    "kind": "part:hulls",
+    "ktx2Textures": 4,
+    "meshoptBufferViews": 27,
+    "release": "assets/ships/release/parts/hulls/hull_starter.glb",
+    "releaseBytes": 3044840,
+    "releaseSha256": "f539c24f188688b504fd09eb6d928ca6d9ef90d7556fd7ae4db6429a8869681f",
+    "source": "assets/ships/parts/hulls/hull_starter.glb",
+    "sourceBytes": 3706376,
+    "sourceSha256": "d2b81c5c04694fddee0a832b08371e9f965198112ebefdfa07cdce39371267a9",
+    "textures": 4
+  },
+  "runtime": {
+    "assetId": "SF_HULL_STARTER",
+    "motionBank": null,
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/hulls/hull_starter.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.hull-starter.anchor.socket-trail-main",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Main",
+        "parentNodeId": "sf.render.hull-starter.root"
+      },
+      {
+        "id": "sf.render.hull-starter.anchor.socket-weapon-front",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Front",
+        "parentNodeId": "sf.render.hull-starter.root"
+      }
+    ],
+    "assetId": "sf.render.hull-starter",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "part",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-starter.mesh.lod0-det-nav-heat-band",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_nav_heat_band",
+        "node": "LOD0_DET_nav_heat_band",
+        "parentId": "sf.render.hull-starter.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-starter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-starter.mesh.lod0-hull-starter-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HULL_STARTER_MAIN",
+        "node": "LOD0_HULL_STARTER_MAIN",
+        "parentId": "sf.render.hull-starter.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-starter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-starter.mesh.lod1-hull-starter-silhouette",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HULL_STARTER_SILHOUETTE",
+        "node": "LOD1_HULL_STARTER_SILHOUETTE",
+        "parentId": "sf.render.hull-starter.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-starter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-starter.mesh.lod2-hull-starter-silhouette",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HULL_STARTER_SILHOUETTE",
+        "node": "LOD2_HULL_STARTER_SILHOUETTE",
+        "parentId": "sf.render.hull-starter.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-starter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-starter.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "HULL_STARTER_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-starter.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 3044840,
+    "sha256": "f539c24f188688b504fd09eb6d928ca6d9ef90d7556fd7ae4db6429a8869681f",
+    "uri": "assets/ships/release/parts/hulls/hull_starter.glb"
+  }
+}

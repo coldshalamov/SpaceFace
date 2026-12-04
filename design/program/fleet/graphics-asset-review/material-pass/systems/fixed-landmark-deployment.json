@@ -1,0 +1,357 @@
+{
+  "scope": "Adventure atlas points with an explicit authored model, through the actual sector and delegated Heist Facilities owners.",
+  "counts": {
+    "sectors": 25,
+    "placements": 198,
+    "distinctDeclared": 57,
+    "heroPlacements": 48,
+    "selectedPackages": 57,
+    "actorPlacements": 173,
+    "dressingPlacements": 25
+  },
+  "selection": "All 198 points resolve their declared model through the current place selector. The three Heist points own separate dressing rows. The numbers describe bindings and ownership. The package journals keep each model’s visual and route status.",
+  "structuralCost": "Each package row records encoded bytes and LOD0 primitives. No extra runtime draw or distance switching was added.",
+  "trace": ".devshots/graphics-review-dec05/fixed-landmark-deployment/trace.json",
+  "groupReview": [
+    {
+      "key": "resonant-cathedral",
+      "observation": "The twin spires and magenta bridge frame the amber windows. The 50-degree approach crops one end. The current exact cathedral fits in the 90-degree approach beside the Eighth Bell encounter and submits nine authored LOD1 leaves while the opening publication hold is still active. Forge Foundry still uses its stand-in in that wider view.",
+      "frame": ".devshots/graphics-review-dec05/vesta-resonant-approach/cathedral-overhead.png",
+      "receipt": ".devshots/graphics-review-dec05/vesta-resonant-approach/report.json",
+      "wideAdmission": ".devshots/graphics-review-dec05/hero-landmark-flight/resonant-cathedral-queue-publication-report.json",
+      "wideFrame": ".devshots/graphics-review-dec05/hero-landmark-flight/resonant-cathedral-queue-publication-overhead.png"
+    },
+    {
+      "key": "skerris-throne",
+      "observation": "The skull entry, spiked perimeter and stepped towers stand out against the violet ore field in stock Overhead at 90 degrees. The pilot reached the full view at 221 WU with full hull and 14 submitted leaves. The current package preserves the photographed nonzero faces and materials.",
+      "frame": ".devshots/graphics-review-dec05/hero-landmark-flight/skerris-throne-overhead.png",
+      "receipt": ".devshots/graphics-review-dec05/hero-landmark-flight/skerris-throne-report.json"
+    },
+    {
+      "key": "candle-fleet",
+      "observation": "The complete ring, individual amber flames, unlit plinth, spokes and inscribed plate read on the ordinary Helios flyby. The current exact package drew during motion at 158 WU. The open optional workshop prompt obscures several flames in the full HUD picture.",
+      "frame": ".devshots/graphics-review-dec05/candle-fleet-flight/flank-full-canvas.png",
+      "receipt": ".devshots/graphics-review-dec05/candle-fleet-flight/flank-report.json"
+    },
+    {
+      "key": "nav-buoy",
+      "observation": "A stock Tethys flight from a prepared Continue slot reached the queue with full hull. The two actual queue dressing rows drew on separate roots with 13 presented leaves and 2,680 triangles each. Their cyan lamps and warm supports were visible at the planned overhead viewpoint. Both owners still reported loading when the observer timed out, so the mounted package identity remains open. Concord Lawful Catcher and its fork were present as world rows outside the frame. The Catcher mount scale and interaction-point fit still need a close flight view.",
+      "frame": ".devshots/graphics-review-dec05/tethys-buoys-catcher/failure.png",
+      "receipt": ".devshots/graphics-review-dec05/tethys-buoys-catcher/report.json"
+    }
+  ],
+  "packages": [
+    {"key":"aftermath-wreck-liner-bow-authored-down","assetId":"sf.render.aftermath-wreck-liner-bow-authored-down","sha256":"b8c0d02ae1e300f342196c7474d6e4fa120804ae1a412f11cd29d35dc3983d79","bytes":484008,"lod0Primitives":5,"review":"design/program/fleet/graphics-asset-review/material-pass/events/aftermath-wreck-liner-bow-authored-down.json","source":"assets/ships/release/parts/places/place_aftermath_wreck_liner_bow_authored_down.glb","reviewStatus":"passed","locations":[
+      {"sector":"sector_kepler_scar","id":"poi_kepler_hulk","name":"The Flight Deck","role":"derelict","hero":true,"storage":"actor","x":-45016,"z":29392,"targetRadius":24}
+    ]},
+    {"key":"ash-pin","assetId":"sf.render.ash-pin","sha256":"3024e386c075721c04eef677e1faa0dfadb33a5453a025e8892f22b11f41a16f","bytes":152980,"lod0Primitives":7,"review":"design/program/fleet/graphics-asset-review/material-pass/events/ash-pin.json","source":"assets/ships/release/parts/places/place_ash_pin.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_helios_prime","id":"poi_helios_ash_pin","name":"Ash Pin — SPAN-HOLD","role":"derelict","hero":false,"storage":"actor","x":1642,"z":-792,"targetRadius":6},
+      {"sector":"sector_ceres_belt","id":"poi_ceres_ash_pin","name":"Ash Pin on the Pallas Leg","role":"beacon","hero":false,"storage":"actor","x":-13388,"z":10192,"targetRadius":6},
+      {"sector":"sector_io_reach","id":"poi_io_burn_stake","name":"Burn Claim Pin","role":"derelict","hero":false,"storage":"actor","x":19360,"z":20220,"targetRadius":6},
+      {"sector":"sector_ashfall_reach","id":"poi_ashfall_keykeeper","name":"Keykeeper’s Watch","role":"beacon","hero":false,"storage":"actor","x":15524,"z":46206,"targetRadius":6},
+      {"sector":"sector_orcus_shadow","id":"poi_orcus_measure_stake","name":"Measure Stake","role":"beacon","hero":false,"storage":"actor","x":-40176,"z":44840,"targetRadius":6},
+      {"sector":"sector_eris_margin","id":"poi_eris_watch_pin","name":"Watch Pin","role":"derelict","hero":false,"storage":"actor","x":4696,"z":56984,"targetRadius":6},
+      {"sector":"sector_triton_wake","id":"poi_triton_abandoned_survey","name":"Abandoned Survey","role":"derelict","hero":false,"storage":"actor","x":50028,"z":41304,"targetRadius":6}
+    ]},
+    {"key":"candle-fleet","assetId":"sf.render.candle-fleet","sha256":"fc4ba12700ba9e9ad99edea75272634578575954e34315ee5c52f1518b37d7af","bytes":2475500,"lod0Primitives":14,"review":"design/program/fleet/graphics-asset-review/material-pass/events/candle-fleet.json","source":"assets/ships/release/parts/places/place_landmark_candle_fleet.glb","reviewStatus":"passed","locations":[
+      {"sector":"sector_helios_prime","id":"poi_memorial","name":"The Candle Fleet","role":"beacon","hero":true,"storage":"actor","x":1680,"z":-820,"targetRadius":100}
+    ]},
+    {"key":"cargo-pod-standard","assetId":"sf.render.cargo-pod-standard","sha256":"9ca8000a53d742a026bf0c8691f3bd437903b950d88bede170d44692f9c54164","bytes":429076,"lod0Primitives":20,"review":"design/program/fleet/graphics-asset-review/material-pass/events/cargo-pod-standard.json","source":"assets/ships/release/parts/places/place_cargo_pod_standard.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_ceres_belt","id":"poi_ceres_short_ration","name":"Short-Ration Pod","role":"derelict","hero":false,"storage":"actor","x":-10888,"z":7042,"targetRadius":8},
+      {"sector":"sector_tethys_junction","id":"poi_tethys_tally_pod","name":"Seized Cargo Pod","role":"derelict","hero":false,"storage":"actor","x":11628,"z":7142,"targetRadius":8},
+      {"sector":"sector_tethys_junction","id":"poi_tethys_refused","name":"Refused Consignment","role":"derelict","hero":false,"storage":"actor","x":13848,"z":9892,"targetRadius":8}
+    ]},
+    {"key":"ceres-bait-wreck","assetId":"sf.render.ceres-bait-wreck","sha256":"63370188bc1685537b6394d9dbc7298b66d164513fae91bfb430a09d5ba6c327","bytes":270144,"lod0Primitives":12,"review":"design/program/fleet/graphics-asset-review/material-pass/events/ceres-bait-wreck.json","source":"assets/ships/release/parts/places/place_ceres_bait_wreck.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_ceres_belt","id":"poi_kettle_stern","name":"Kettle Line Stern","role":"wreck","hero":false,"storage":"actor","x":-12448,"z":6112,"targetRadius":48}
+    ]},
+    {"key":"ceres-grave-shard","assetId":"sf.render.ceres-grave-shard","sha256":"c9d1beb9e2fe9199cc767e21f6e71a16345746d77641b45c17157a5a65b271c1","bytes":186612,"lod0Primitives":13,"review":"design/program/fleet/graphics-asset-review/material-pass/events/ceres-grave-shard.json","source":"assets/ships/release/parts/places/place_ceres_grave_shard.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_ceres_belt","id":"poi_kettle_hopper","name":"Kettle Line Shard","role":"derelict","hero":false,"storage":"actor","x":-9768,"z":6942,"targetRadius":28}
+    ]},
+    {"key":"charon-colony-service-barge","assetId":"sf.render.charon-colony-service-barge","sha256":"39f2781de9a362cf833dcec11bf511d91aeee653ed4180e1525f09b75bf027d3","bytes":389964,"lod0Primitives":12,"review":"design/program/fleet/graphics-asset-review/material-pass/events/charon-colony-service-barge.json","source":"assets/ships/release/parts/places/place_charon_colony_service_barge.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_charon_expanse","id":"poi_colony","name":"Abandoned Mining Colony","role":"colony","hero":true,"storage":"actor","x":7572,"z":30092,"targetRadius":20}
+    ]},
+    {"key":"claim-outpost-relay","assetId":"sf.render.claim-outpost-relay","sha256":"364bf80c1cac2e32be4d0ed105c38da69e73b818d1cfb6e355534b0b039fc6ed","bytes":875920,"lod0Primitives":13,"review":"design/program/fleet/graphics-asset-review/material-pass/events/claim-outpost-relay.json","source":"assets/ships/release/parts/places/place_claim_outpost_relay.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_tethys_junction","id":"heist_launcher","name":"Tethys Surface Launcher","role":"beacon","hero":true,"storage":"dressing","owner":"heistFacilities","x":13803,"z":6180,"targetRadius":null}
+    ]},
+    {"key":"cold-locker","assetId":"sf.render.cold-locker","sha256":"1af0a647898315a958f60bd31a603f421cec5c82620767c5e7eb10644fae6b83","bytes":209392,"lod0Primitives":9,"review":"design/program/fleet/graphics-asset-review/material-pass/events/cold-locker.json","source":"assets/ships/release/parts/places/place_cold_locker.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_helios_prime","id":"poi_helios_locker","name":"Bonded Cold Locker","role":"cache","hero":false,"storage":"actor","x":772,"z":-302,"targetRadius":11},
+      {"sector":"sector_helios_prime","id":"poi_helios_bay7","name":"Helios Bay 7","role":"cache","hero":false,"storage":"actor","x":1360,"z":-420,"targetRadius":14},
+      {"sector":"sector_pallas_drift","id":"poi_pallas_off_books","name":"Off-Books Berth","role":"derelict","hero":false,"storage":"actor","x":-20230,"z":21830,"targetRadius":11},
+      {"sector":"sector_proteus_well","id":"poi_proteus_bearer_post","name":"Bearer Post","role":"beacon","hero":false,"storage":"actor","x":44040,"z":24000,"targetRadius":11}
+    ]},
+    {"key":"comms-array","assetId":"sf.render.comms-array","sha256":"e78cb65aa779836633df625cb1a3bf22f246733c81cdd7e9a24131eee8806939","bytes":42436,"lod0Primitives":7,"review":"design/program/fleet/graphics-asset-review/material-pass/events/comms-array.json","source":"assets/ships/release/parts/places/place_comms_array.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_eris_margin","id":"poi_eris_metronome","name":"The Metronome","role":"anomaly","hero":true,"storage":"actor","x":4036,"z":59044,"targetRadius":24}
+    ]},
+    {"key":"container-rack","assetId":"sf.render.container-rack","sha256":"682c30687ecdab8db4648588c70effe817b703bdc4b818f5f01cc9d3452965f4","bytes":627320,"lod0Primitives":12,"review":"design/program/fleet/graphics-asset-review/material-pass/events/container-rack.json","source":"assets/ships/release/parts/places/place_container_rack.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_helios_prime","id":"poi_helios_lost_freight","name":"Lost Freight Apron","role":"derelict","hero":false,"storage":"actor","x":576,"z":1390,"targetRadius":14},
+      {"sector":"sector_tethys_junction","id":"poi_tethys_tally_rack","name":"Held-for-Count Rack","role":"derelict","hero":false,"storage":"actor","x":11578,"z":7202,"targetRadius":14},
+      {"sector":"sector_vesta_forge","id":"poi_vesta_lead_hedge","name":"The Lead Hedge","role":"derelict","hero":false,"storage":"actor","x":-540,"z":16524,"targetRadius":14},
+      {"sector":"sector_vesta_forge","id":"poi_vesta_reject_run","name":"Reject Run","role":"derelict","hero":false,"storage":"actor","x":1500,"z":15484,"targetRadius":13},
+      {"sector":"sector_pallas_drift","id":"poi_pallas_mess_line","name":"The Mess Line","role":"derelict","hero":false,"storage":"actor","x":-19580,"z":19380,"targetRadius":13}
+    ]},
+    {"key":"customs-pylon","assetId":"sf.render.customs-pylon","sha256":"3270bf04870c6008cc93567a0f8c352cc85c450ebf9330f0b8e6354919857e83","bytes":20008,"lod0Primitives":5,"review":"design/program/fleet/graphics-asset-review/material-pass/events/customs-pylon.json","source":"assets/ships/release/parts/places/place_customs_pylon.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_dione_lane","id":"poi_dione_relay","name":"Lane Relay","role":"beacon","hero":true,"storage":"actor","x":33088,"z":-4516,"targetRadius":24}
+    ]},
+    {"key":"dead-hulk","assetId":"sf.render.dead-hulk","sha256":"d5391c006344b614c6f0921c5e263e22eb24f58ef41dd08838fa949d9b0d5c21","bytes":388164,"lod0Primitives":11,"review":"design/program/fleet/graphics-asset-review/material-pass/events/dead-hulk.json","source":"assets/ships/release/parts/places/place_dead_hulk.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_helios_prime","id":"poi_helios_yard","name":"Outer Yard Derelict","role":"derelict","hero":false,"storage":"actor","x":-1760,"z":-1260,"targetRadius":42},
+      {"sector":"sector_helios_prime","id":"poi_helios_overtime","name":"Overtime Berth","role":"derelict","hero":false,"storage":"actor","x":-644,"z":1617,"targetRadius":42},
+      {"sector":"sector_ceres_belt","id":"poi_driller","name":"Abandoned Driller","role":"derelict","hero":true,"storage":"actor","x":-13128,"z":7012,"targetRadius":42},
+      {"sector":"sector_tethys_junction","id":"poi_tethys_refiled","name":"The Re-filed Hull","role":"derelict","hero":false,"storage":"actor","x":10788,"z":9642,"targetRadius":14},
+      {"sector":"sector_vesta_forge","id":"poi_freighter","name":"Derelict Freighter","role":"derelict","hero":true,"storage":"actor","x":860,"z":15144,"targetRadius":42},
+      {"sector":"sector_pallas_drift","id":"poi_pwreck","name":"Pirate Wreckage","role":"wreck","hero":false,"storage":"actor","x":-19060,"z":21240,"targetRadius":42},
+      {"sector":"sector_pallas_drift","id":"poi_den_arch_a","name":"Archipelago Hulk","role":"wreck","hero":false,"storage":"actor","x":-21660,"z":21420,"targetRadius":12},
+      {"sector":"sector_pallas_drift","id":"poi_den_arch_c","name":"Split Freighter","role":"wreck","hero":false,"storage":"actor","x":-22000,"z":22200,"targetRadius":12},
+      {"sector":"sector_pallas_drift","id":"poi_den_arch_d","name":"Toll Hulk","role":"derelict","hero":false,"storage":"actor","x":-22180,"z":22620,"targetRadius":11},
+      {"sector":"sector_charon_expanse","id":"poi_charon_tether_wreck","name":"Snapped-Tether Hab-Pod","role":"wreck","hero":false,"storage":"actor","x":6912,"z":29032,"targetRadius":42},
+      {"sector":"sector_sker_haven","id":"poi_bounty","name":"Bounty Wrecks","role":"wreck","hero":false,"storage":"actor","x":-27492,"z":33688,"targetRadius":42},
+      {"sector":"sector_nyx_march","id":"poi_nyx_wreck","name":"Cut-Runner Wreck","role":"wreck","hero":true,"storage":"actor","x":-35744,"z":17144,"targetRadius":42},
+      {"sector":"sector_eris_margin","id":"poi_eris_wreck","name":"Toll-Runner Wreck","role":"wreck","hero":true,"storage":"actor","x":5376,"z":58064,"targetRadius":42},
+      {"sector":"sector_nereid_shoal","id":"poi_nereid_wreck","name":"Ice-Hull Wreck","role":"wreck","hero":true,"storage":"actor","x":38144,"z":13008,"targetRadius":42},
+      {"sector":"sector_triton_wake","id":"poi_triton_wreck","name":"Wake-Runner Hull","role":"wreck","hero":false,"storage":"dressing","x":50232,"z":41680,"targetRadius":42},
+      {"sector":"sector_eunomia_gulf","id":"poi_eunomia_hulk","name":"Gulf Hulk","role":"derelict","hero":true,"storage":"actor","x":42140,"z":58064,"targetRadius":42},
+      {"sector":"sector_the_bolus","id":"poi_bolus_manifest","name":"The Last Manifest","role":"derelict","hero":false,"storage":"actor","x":9892,"z":41780,"targetRadius":22}
+    ]},
+    {"key":"debris-chunk","assetId":"sf.render.debris-chunk","sha256":"e856c0e9dad2d35505f90df797f3ce5b7b1ab2851a504a37f524f1791e48438f","bytes":197156,"lod0Primitives":9,"review":"design/program/fleet/graphics-asset-review/material-pass/events/debris-chunk.json","source":"assets/ships/release/parts/places/place_debris_chunk.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_helios_prime","id":"poi_helios_pit_line","name":"The Pit Line","role":"cache","hero":false,"storage":"actor","x":2450,"z":-1600,"targetRadius":14},
+      {"sector":"sector_ceres_belt","id":"poi_survey","name":"Survey Cache","role":"cache","hero":false,"storage":"dressing","x":-13528,"z":7872,"targetRadius":26},
+      {"sector":"sector_ceres_belt","id":"poi_kettle_ribs","name":"Kettle Line Ribs","role":"derelict","hero":false,"storage":"actor","x":-11168,"z":8512,"targetRadius":26},
+      {"sector":"sector_ceres_belt","id":"poi_ceres_lapsed_cache","name":"Lapsed Claim Cache","role":"cache","hero":false,"storage":"actor","x":-12708,"z":9432,"targetRadius":10},
+      {"sector":"sector_vesta_forge","id":"poi_vesta_ore_cache","name":"Shift-End Ore Cache","role":"cache","hero":false,"storage":"actor","x":540,"z":17484,"targetRadius":26},
+      {"sector":"sector_pallas_drift","id":"poi_hcache","name":"Hidden Cache","role":"cache","hero":false,"storage":"actor","x":-22040,"z":20200,"targetRadius":26},
+      {"sector":"sector_pallas_drift","id":"poi_den_arch_b","name":"Gutted Lighter","role":"derelict","hero":false,"storage":"actor","x":-21810,"z":21780,"targetRadius":9},
+      {"sector":"sector_sker_haven","id":"poi_stash","name":"Stash Cache","role":"cache","hero":false,"storage":"actor","x":-29952,"z":32408,"targetRadius":26},
+      {"sector":"sector_ashfall_reach","id":"poi_vault","name":"Ancient Vault","role":"cache","hero":false,"storage":"actor","x":14904,"z":45376,"targetRadius":26},
+      {"sector":"sector_nyx_march","id":"poi_nyx_cache","name":"March Drop Cache","role":"cache","hero":false,"storage":"actor","x":-38344,"z":16104,"targetRadius":26},
+      {"sector":"sector_kepler_scar","id":"poi_kepler_stash","name":"Raider Stash","role":"cache","hero":false,"storage":"actor","x":-46376,"z":28312,"targetRadius":26},
+      {"sector":"sector_orcus_shadow","id":"poi_orcus_vault","name":"Shadow Vault","role":"cache","hero":false,"storage":"actor","x":-42440,"z":45376,"targetRadius":26},
+      {"sector":"sector_rhea_cinder","id":"poi_rhea_claim","name":"Burned Survey Cache","role":"cache","hero":false,"storage":"actor","x":-25956,"z":48872,"targetRadius":26},
+      {"sector":"sector_haumea_rift","id":"poi_haumea_probe","name":"Rift Probe Shell","role":"derelict","hero":false,"storage":"dressing","x":-11328,"z":56704,"targetRadius":26},
+      {"sector":"sector_eris_margin","id":"poi_eris_drop","name":"Quiet Drop Point","role":"cache","hero":false,"storage":"actor","x":2676,"z":56984,"targetRadius":26},
+      {"sector":"sector_eris_margin","id":"poi_eris_dead_drop","name":"Margin Dead Drop","role":"cache","hero":false,"storage":"actor","x":4516,"z":56244,"targetRadius":26},
+      {"sector":"sector_phoebe_echo","id":"poi_phoebe_vault","name":"Silent Vault","role":"cache","hero":false,"storage":"actor","x":6712,"z":74248,"targetRadius":26},
+      {"sector":"sector_nereid_shoal","id":"poi_nereid_cache","name":"Shoal Cache","role":"cache","hero":false,"storage":"actor","x":35444,"z":12008,"targetRadius":26},
+      {"sector":"sector_proteus_well","id":"poi_proteus_stash","name":"Below-Deck Cache","role":"cache","hero":false,"storage":"actor","x":46176,"z":25511,"targetRadius":26},
+      {"sector":"sector_eunomia_gulf","id":"poi_eunomia_debris","name":"Paint-Scar Debris","role":"wreck","hero":false,"storage":"dressing","x":41600,"z":56464,"targetRadius":26},
+      {"sector":"sector_sedna_dark","id":"poi_sedna_vault","name":"Sedna Vault","role":"cache","hero":false,"storage":"actor","x":19160,"z":61720,"targetRadius":26},
+      {"sector":"sector_dione_lane","id":"poi_dione_deaddrop","name":"Toll-Lane Dead Drop","role":"cache","hero":false,"storage":"actor","x":32628,"z":-3236,"targetRadius":26}
+    ]},
+    {"key":"drill-platform-cold","assetId":"sf.render.drill-platform-cold","sha256":"84a3e33be9aacf9cece5fe3c1b0317412457a1694d844e9f13a2eecfbc8f1bed","bytes":58092,"lod0Primitives":6,"review":"design/program/fleet/graphics-asset-review/material-pass/events/drill-platform-cold.json","source":"assets/ships/release/parts/places/place_drill_platform_cold.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_vesta_forge","id":"poi_vesta_cold_line","name":"Cold Drill Four","role":"derelict","hero":false,"storage":"actor","x":740,"z":16644,"targetRadius":24}
+    ]},
+    {"key":"graffiti","assetId":"sf.render.graffiti","sha256":"bd4e70eacadf402c664f472efc298dbb910e635ae8df821d33db7fb6450f9acc","bytes":436612,"lod0Primitives":11,"review":"design/program/fleet/graphics-asset-review/material-pass/events/graffiti.json","source":"assets/ships/release/parts/places/place_asteroid_graffiti.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_helios_prime","id":"poi_helios_seam_tag","name":"Seam Tag 19","role":"beacon","hero":false,"storage":"actor","x":-780,"z":700,"targetRadius":16},
+      {"sector":"sector_vesta_forge","id":"poi_vesta_gallery_rock","name":"Gallery Rock","role":"beacon","hero":false,"storage":"actor","x":180,"z":17324,"targetRadius":16},
+      {"sector":"sector_pallas_drift","id":"poi_pallas_tag_drift","name":"Drift Tag","role":"beacon","hero":false,"storage":"actor","x":-19560,"z":20960,"targetRadius":16},
+      {"sector":"sector_sker_haven","id":"poi_sker_marked_rock","name":"Marked Rock","role":"beacon","hero":false,"storage":"actor","x":-27892,"z":32288,"targetRadius":16},
+      {"sector":"sector_veil_nebula","id":"poi_veil_choir_tag","name":"Choir Tag","role":"beacon","hero":false,"storage":"actor","x":28452,"z":37564,"targetRadius":16},
+      {"sector":"sector_hyperion_cut","id":"poi_hyperion_tag_face","name":"Marked Face","role":"beacon","hero":false,"storage":"actor","x":-29432,"z":280,"targetRadius":16},
+      {"sector":"sector_kepler_scar","id":"poi_kepler_tow_marks","name":"Tow Marks","role":"beacon","hero":false,"storage":"actor","x":-45972,"z":29016,"targetRadius":16},
+      {"sector":"sector_orcus_shadow","id":"poi_orcus_shepherd_tag","name":"Shepherd’s Tag","role":"derelict","hero":false,"storage":"actor","x":-39864,"z":44260,"targetRadius":16},
+      {"sector":"sector_rhea_cinder","id":"poi_rhea_escort_tally","name":"Escort Tally","role":"beacon","hero":false,"storage":"actor","x":-25432,"z":48576,"targetRadius":16},
+      {"sector":"sector_haumea_rift","id":"poi_haumea_frost_tag","name":"Frost Mark","role":"beacon","hero":false,"storage":"actor","x":-12608,"z":57814,"targetRadius":16},
+      {"sector":"sector_eris_margin","id":"poi_eris_mark_stone","name":"Mark Stone","role":"beacon","hero":false,"storage":"actor","x":3676,"z":56524,"targetRadius":16},
+      {"sector":"sector_phoebe_echo","id":"poi_phoebe_struck_face","name":"Struck Face","role":"beacon","hero":false,"storage":"actor","x":9028,"z":72972,"targetRadius":16},
+      {"sector":"sector_proteus_well","id":"poi_proteus_strip_marks","name":"Strip Marks","role":"beacon","hero":false,"storage":"actor","x":45796,"z":24212,"targetRadius":16},
+      {"sector":"sector_sedna_dark","id":"poi_sedna_survey_etch","name":"Survey Etch","role":"beacon","hero":false,"storage":"actor","x":21136,"z":61224,"targetRadius":16},
+      {"sector":"sector_dione_lane","id":"poi_dione_way_tag","name":"Wayline Tag","role":"beacon","hero":false,"storage":"actor","x":32508,"z":-3476,"targetRadius":16}
+    ]},
+    {"key":"haumea-fracture-mouth","assetId":"sf.render.haumea-fracture-mouth","sha256":"d30fa9c7d1136514b79f3204d10973fa4d178b2ed45cca5606131918b10f140e","bytes":376048,"lod0Primitives":0,"review":"design/program/fleet/graphics-asset-review/material-pass/events/haumea-fracture-mouth.json","source":"assets/ships/release/parts/places/place_haumea_fracture_mouth.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_haumea_rift","id":"poi_haumea_fissure","name":"Ice Fissure Signal","role":"anomaly","hero":true,"storage":"actor","x":-12288,"z":57524,"targetRadius":48}
+    ]},
+    {"key":"hush-gap","assetId":"sf.render.hush-gap","sha256":"f4bfeaf1a700a9180d70dc1bd5e31fade373e7d90ebd7a6ae2260e5e085c941e","bytes":4048,"lod0Primitives":0,"review":"design/program/fleet/graphics-asset-review/material-pass/events/hush-gap.json","source":"assets/ships/release/parts/places/place_hush_gap.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_eunomia_gulf","id":"poi_hush","name":"The Hush","role":"anomaly","hero":true,"storage":"actor","x":40960,"z":55544,"targetRadius":420}
+    ]},
+    {"key":"hyperion-caved-shaft","assetId":"sf.render.hyperion-caved-shaft","sha256":"8aa0bfd6e7274aaf8de4c79cb289f852d31555f0444e2d90db950620b402509e","bytes":376100,"lod0Primitives":0,"review":"design/program/fleet/graphics-asset-review/material-pass/events/hyperion-caved-shaft.json","source":"assets/ships/release/parts/places/place_hyperion_caved_shaft.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_hyperion_cut","id":"poi_hyperion_driller","name":"The Caved Shaft","role":"derelict","hero":true,"storage":"actor","x":-28432,"z":-1180,"targetRadius":36}
+    ]},
+    {"key":"interdiction-buoy","assetId":"sf.render.interdiction-buoy","sha256":"503a76dedb86d56f6a8871aab8cd3dd6dd870a776bf1bf9e30d72ef7769abcc3","bytes":247500,"lod0Primitives":17,"review":"design/program/fleet/graphics-asset-review/material-pass/events/interdiction-buoy.json","source":"assets/ships/release/parts/places/place_interdiction_buoy.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_helios_prime","id":"poi_helios_picket","name":"Checkpoint Niner","role":"beacon","hero":false,"storage":"actor","x":-149,"z":555,"targetRadius":10}
+    ]},
+    {"key":"io-reach-wreck","assetId":"sf.render.io-reach-wreck","sha256":"07e6254fbe3a13d76be3b5594df79f436f36d56ce7f78fce45aba259330d7f26","bytes":136180,"lod0Primitives":2,"review":"design/program/fleet/graphics-asset-review/material-pass/events/io-reach-wreck.json","source":"assets/ships/release/parts/places/place_io_reach_wreck.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_io_reach","id":"poi_cruiser","name":"Derelict Cruiser","role":"derelict","hero":true,"storage":"actor","x":19060,"z":19560,"targetRadius":48}
+    ]},
+    {"key":"lane-beacon","assetId":"sf.render.lane-beacon","sha256":"8d9e963631df151b83a47bc05f00367a4502c1dabe7387744564a056762fbe8b","bytes":575820,"lod0Primitives":28,"review":"design/program/fleet/graphics-asset-review/material-pass/events/lane-beacon.json","source":"assets/ships/release/parts/places/place_lane_beacon.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_helios_prime","id":"poi_tutorial","name":"Tutorial Beacon","role":"beacon","hero":false,"storage":"dressing","x":380,"z":-120,"targetRadius":18},
+      {"sector":"sector_ceres_belt","id":"poi_ceres_throughline","name":"Throughline Weigh Beacon","role":"beacon","hero":true,"storage":"actor","x":-9248,"z":7272,"targetRadius":18},
+      {"sector":"sector_tethys_junction","id":"poi_tethys_weigh","name":"Weigh-Slip Buoy","role":"beacon","hero":false,"storage":"dressing","x":13008,"z":7212,"targetRadius":18},
+      {"sector":"sector_charon_expanse","id":"poi_charon_lung_marker","name":"Lung Marker","role":"beacon","hero":false,"storage":"dressing","x":8672,"z":27572,"targetRadius":18},
+      {"sector":"sector_hyperion_cut","id":"poi_hyperion_beacon","name":"Cut Lane Beacon","role":"beacon","hero":false,"storage":"dressing","x":-28992,"z":1280,"targetRadius":18},
+      {"sector":"sector_haumea_rift","id":"poi_haumea_buoy","name":"Rift Range Buoy","role":"beacon","hero":false,"storage":"dressing","x":-13528,"z":56824,"targetRadius":18},
+      {"sector":"sector_proteus_well","id":"poi_proteus_buoy","name":"Well Range Buoy","role":"beacon","hero":false,"storage":"dressing","x":45376,"z":23596,"targetRadius":18},
+      {"sector":"sector_triton_wake","id":"poi_triton_beacon","name":"Wake Marker","role":"beacon","hero":false,"storage":"dressing","x":47892,"z":40420,"targetRadius":18}
+    ]},
+    {"key":"lane-pin","assetId":"sf.render.lane-pin","sha256":"54fcfea96704e5d47babf11e6382436c6f8ca04919a7c84e3cd648ef1084bb21","bytes":224860,"lod0Primitives":8,"review":"design/program/fleet/graphics-asset-review/material-pass/events/lane-pin.json","source":"assets/ships/release/parts/places/place_lane_pin.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_helios_prime","id":"poi_helios_lane_pin","name":"Corridor Pin 44-C","role":"beacon","hero":false,"storage":"dressing","x":215,"z":-70,"targetRadius":10},
+      {"sector":"sector_helios_prime","id":"poi_helios_smear_pin","name":"Smear Marker 7","role":"beacon","hero":false,"storage":"actor","x":2027,"z":-1171,"targetRadius":6},
+      {"sector":"sector_tethys_junction","id":"poi_tethys_tally_gate_red","name":"Scan Gate — Red Side","role":"beacon","hero":false,"storage":"dressing","x":11188,"z":7397,"targetRadius":10},
+      {"sector":"sector_tethys_junction","id":"poi_tethys_tally_gate_green","name":"Scan Gate — Green Side","role":"beacon","hero":false,"storage":"dressing","x":11255,"z":7285,"targetRadius":10},
+      {"sector":"sector_pallas_drift","id":"poi_pallas_eighteenth","name":"The Eighteenth Mooring","role":"beacon","hero":false,"storage":"actor","x":-21580,"z":18930,"targetRadius":8}
+    ]},
+    {"key":"mark","assetId":"sf.render.mark","sha256":"cc8cd12a22a073eff2e6d2a32f3d3c2b818fe56da646fe4e5462d8e7cfd716dd","bytes":220996,"lod0Primitives":7,"review":"design/program/fleet/graphics-asset-review/material-pass/events/mark.json","source":"assets/ships/release/parts/places/place_claim_mark.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_helios_prime","id":"poi_helios_claim_mark","name":"Starter Seam Claim","role":"beacon","hero":false,"storage":"dressing","x":636,"z":-214,"targetRadius":5},
+      {"sector":"sector_ceres_belt","id":"poi_ceres_claim_tag","name":"Claim Forty-Tag","role":"beacon","hero":false,"storage":"actor","x":-11648,"z":7692,"targetRadius":6},
+      {"sector":"sector_ceres_belt","id":"poi_ceres_restake","name":"Re-stake on Forty","role":"beacon","hero":false,"storage":"actor","x":-11612,"z":7680,"targetRadius":5},
+      {"sector":"sector_ceres_belt","id":"poi_ceres_shaft_seven","name":"Shaft 7 Stake","role":"beacon","hero":false,"storage":"actor","x":-12888,"z":8492,"targetRadius":5},
+      {"sector":"sector_vesta_forge","id":"poi_vesta_hot_face","name":"Hot Face Claim","role":"beacon","hero":false,"storage":"actor","x":-480,"z":16064,"targetRadius":6},
+      {"sector":"sector_pallas_drift","id":"poi_pallas_faith_stake","name":"Faith Filing Ninth","role":"beacon","hero":false,"storage":"actor","x":-20740,"z":19920,"targetRadius":5},
+      {"sector":"sector_charon_expanse","id":"poi_charon_reader_stake","name":"Reader’s Stake","role":"beacon","hero":false,"storage":"actor","x":9252,"z":29012,"targetRadius":5},
+      {"sector":"sector_ashfall_reach","id":"poi_ashfall_kurtz_mark","name":"Kurtz’s Mark","role":"beacon","hero":false,"storage":"actor","x":17084,"z":44836,"targetRadius":5},
+      {"sector":"sector_nyx_march","id":"poi_nyx_forged_stakes","name":"Forged Stakes","role":"beacon","hero":false,"storage":"actor","x":-37440,"z":16768,"targetRadius":5},
+      {"sector":"sector_hyperion_cut","id":"poi_hyperion_stake_line","name":"Second Stake Line","role":"beacon","hero":false,"storage":"actor","x":-28232,"z":-580,"targetRadius":5},
+      {"sector":"sector_nereid_shoal","id":"poi_nereid_independent_flag","name":"Independent Flag","role":"beacon","hero":false,"storage":"actor","x":36008,"z":12732,"targetRadius":5},
+      {"sector":"sector_eunomia_gulf","id":"poi_eunomia_gulf_stake","name":"Gulf Stake","role":"beacon","hero":false,"storage":"actor","x":41220,"z":57674,"targetRadius":5}
+    ]},
+    {"key":"memorial-array","assetId":"sf.render.memorial-array","sha256":"2fdadeb9febcfe846cf88f3c1f0c1420cc076867f81a7147acb968683fc03b57","bytes":444648,"lod0Primitives":7,"review":"design/program/fleet/graphics-asset-review/material-pass/events/memorial-array.json","source":"assets/ships/release/parts/places/place_memorial_array.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_io_reach","id":"poi_io_cathedral_vigil","name":"Vigil Array","role":"beacon","hero":false,"storage":"actor","x":18920,"z":19820,"targetRadius":18}
+    ]},
+    {"key":"nav-buoy","assetId":"sf.render.nav-buoy","sha256":"1c55167afd59322862bcd8d64de92feaa219cfb4324d4c7d0cc8dd830d966a3d","bytes":463572,"lod0Primitives":13,"review":"design/program/fleet/graphics-asset-review/material-pass/events/nav-buoy.json","source":"assets/ships/release/parts/places/place_nav_buoy.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_helios_prime","id":"poi_helios_misdeclared","name":"Misdeclared Marker 12-K","role":"beacon","hero":false,"storage":"actor","x":1834,"z":586,"targetRadius":10},
+      {"sector":"sector_helios_prime","id":"poi_helios_pilgrim_moor","name":"Pilgrim Mooring","role":"beacon","hero":false,"storage":"actor","x":1560,"z":-700,"targetRadius":10},
+      {"sector":"sector_tethys_junction","id":"poi_blackmkt","name":"Black Market Contact","role":"cache","hero":false,"storage":"actor","x":10908,"z":8612,"targetRadius":12},
+      {"sector":"sector_tethys_junction","id":"poi_tethys_customs_log","name":"Customs Log Relay","role":"beacon","hero":false,"storage":"dressing","x":11368,"z":7552,"targetRadius":12},
+      {"sector":"sector_tethys_junction","id":"poi_tethys_tally_queue_head","name":"Queue Head Buoy","role":"beacon","hero":false,"storage":"dressing","x":10947,"z":7291,"targetRadius":10},
+      {"sector":"sector_tethys_junction","id":"poi_tethys_tally_queue_inner","name":"Queue Inner Buoy","role":"beacon","hero":false,"storage":"dressing","x":11043,"z":7127,"targetRadius":10},
+      {"sector":"sector_tethys_junction","id":"poi_tethys_marshal_nine","name":"Convoy Marshal Nine","role":"beacon","hero":false,"storage":"actor","x":13788,"z":9592,"targetRadius":10},
+      {"sector":"sector_tethys_junction","id":"poi_tethys_second_count","name":"Second Count Buoy","role":"beacon","hero":false,"storage":"actor","x":11288,"z":9342,"targetRadius":10},
+      {"sector":"sector_vesta_forge","id":"poi_vesta_slag_relay","name":"Slag-Choir Relay","role":"beacon","hero":false,"storage":"actor","x":-980,"z":16804,"targetRadius":12},
+      {"sector":"sector_vesta_forge","id":"poi_vesta_kilnward","name":"Kilnward Buoy","role":"beacon","hero":false,"storage":"actor","x":1600,"z":18784,"targetRadius":10},
+      {"sector":"sector_pallas_drift","id":"poi_quiessence","name":"The Quiessence","role":"anomaly","hero":true,"storage":"actor","x":-22380,"z":18780,"targetRadius":24},
+      {"sector":"sector_pallas_drift","id":"poi_pallas_sker_ward","name":"Skerward Ward-Buoy","role":"beacon","hero":false,"storage":"actor","x":-21880,"z":22580,"targetRadius":10},
+      {"sector":"sector_io_reach","id":"poi_merc","name":"Quiet Staging Berth","role":"colony","hero":false,"storage":"dressing","x":22000,"z":21260,"targetRadius":12},
+      {"sector":"sector_charon_expanse","id":"poi_charon_tether_memorial","name":"Tether Memorial","role":"beacon","hero":false,"storage":"actor","x":7052,"z":28972,"targetRadius":10},
+      {"sector":"sector_sker_haven","id":"poi_sker_penance_moor","name":"Penance Moor","role":"beacon","hero":false,"storage":"actor","x":-28152,"z":32068,"targetRadius":10},
+      {"sector":"sector_veil_nebula","id":"poi_veil_murmur_buoy","name":"Murmur Buoy","role":"beacon","hero":false,"storage":"actor","x":28332,"z":37444,"targetRadius":10},
+      {"sector":"sector_ashfall_reach","id":"poi_boss","name":"Boss Arena Signal","role":"anomaly","hero":true,"storage":"actor","x":16624,"z":46236,"targetRadius":12},
+      {"sector":"sector_nyx_march","id":"poi_nyx_runner_memorial","name":"Runner's Tally Post","role":"beacon","hero":false,"storage":"actor","x":-35864,"z":17214,"targetRadius":12},
+      {"sector":"sector_rhea_cinder","id":"poi_rhea_slag_memorial","name":"Slagman's Lantern","role":"beacon","hero":false,"storage":"actor","x":-23516,"z":49852,"targetRadius":12},
+      {"sector":"sector_haumea_rift","id":"poi_haumea_probe_memorial","name":"Probe-Keeper's Stake","role":"beacon","hero":false,"storage":"actor","x":-11198,"z":56784,"targetRadius":12},
+      {"sector":"sector_haumea_rift","id":"poi_haumea_listen_pin","name":"Listen Pin","role":"beacon","hero":false,"storage":"actor","x":-11488,"z":57644,"targetRadius":10},
+      {"sector":"sector_eris_margin","id":"poi_eris_toll_memorial","name":"Toll-Book Marker","role":"beacon","hero":false,"storage":"actor","x":5256,"z":58124,"targetRadius":12},
+      {"sector":"sector_phoebe_echo","id":"poi_phoebe_listener_post","name":"Listener’s Post","role":"beacon","hero":false,"storage":"actor","x":7376,"z":73552,"targetRadius":10},
+      {"sector":"sector_nereid_shoal","id":"poi_nereid_shoal_memorial","name":"Shoal Ledger Marker","role":"beacon","hero":false,"storage":"actor","x":38024,"z":13068,"targetRadius":12},
+      {"sector":"sector_triton_wake","id":"poi_triton_wake_memorial","name":"Wake-Bell Marker","role":"beacon","hero":false,"storage":"actor","x":50112,"z":41750,"targetRadius":12},
+      {"sector":"sector_triton_wake","id":"poi_triton_drift_log","name":"Drift Log Buoy","role":"beacon","hero":false,"storage":"actor","x":48236,"z":40644,"targetRadius":10},
+      {"sector":"sector_eunomia_gulf","id":"poi_eunomia_row_marker","name":"Gardener's Row Marker","role":"beacon","hero":false,"storage":"actor","x":42000,"z":58134,"targetRadius":12},
+      {"sector":"sector_eunomia_gulf","id":"poi_eunomia_ledger","name":"Gulf Ledger Plate","role":"beacon","hero":false,"storage":"dressing","x":40040,"z":57824,"targetRadius":12},
+      {"sector":"sector_eunomia_gulf","id":"poi_eunomia_bed_marker","name":"Painted-Bed Marker","role":"beacon","hero":false,"storage":"actor","x":41700,"z":56554,"targetRadius":12},
+      {"sector":"sector_sedna_dark","id":"poi_sedna_cadence","name":"Dark Cadence Beacon","role":"beacon","hero":true,"storage":"actor","x":21340,"z":60800,"targetRadius":12},
+      {"sector":"sector_the_bolus","id":"poi_bolus_rib_watch","name":"Rib Watch Buoy","role":"beacon","hero":false,"storage":"actor","x":7312,"z":40180,"targetRadius":10}
+    ]},
+    {"key":"orcus-signal-plinth","assetId":"sf.render.orcus-signal-plinth","sha256":"b4fe496880dd973f424dadfe14c3442af438a5d052521e7a2102588dc274a3f3","bytes":7008,"lod0Primitives":2,"review":"design/program/fleet/graphics-asset-review/material-pass/events/orcus-signal-plinth.json","source":"assets/ships/release/parts/places/place_orcus_signal_plinth.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_orcus_shadow","id":"poi_orcus_plinth","name":"Shadow Plinth","role":"beacon","hero":true,"storage":"actor","x":-39980,"z":44516,"targetRadius":36}
+    ]},
+    {"key":"outpost-catcher","assetId":"sf.render.outpost-catcher","sha256":"2385fc57ecf2f2c48dbf450d17967777c671a74d90f30f07cd0a9046b2de326a","bytes":965448,"lod0Primitives":13,"review":"design/program/fleet/graphics-asset-review/material-pass/events/outpost-catcher.json","source":"assets/ships/release/parts/places/place_claim_outpost_catcher.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_tethys_junction","id":"lawful_catcher","name":"Concord Lawful Catcher","role":"beacon","hero":true,"storage":"dressing","owner":"heistFacilities","x":11888,"z":6922,"targetRadius":null}
+    ]},
+    {"key":"outpost-fence","assetId":"sf.render.outpost-fence","sha256":"2b76d16897e7c2a325ed79c50d87975ed7c332fac0086ca68b237c72d4909392","bytes":983300,"lod0Primitives":12,"review":"design/program/fleet/graphics-asset-review/material-pass/events/outpost-fence.json","source":"assets/ships/release/parts/places/place_claim_outpost_fence.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_tethys_junction","id":"fence_receiver","name":"Quiet Fence Receiver","role":"cache","hero":true,"storage":"dressing","owner":"heistFacilities","x":10968,"z":8612,"targetRadius":null}
+    ]},
+    {"key":"phoebe-shard-sphere","assetId":"sf.render.phoebe-shard-sphere","sha256":"551a8d6cde545b72a8087e806003a6fcf4bf2aa3b180b7a28dbac8346bf02674","bytes":34076,"lod0Primitives":0,"review":"design/program/fleet/graphics-asset-review/material-pass/events/phoebe-shard-sphere.json","source":"assets/ships/release/parts/places/place_phoebe_shard_sphere.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_phoebe_echo","id":"poi_phoebe_echo","name":"The Shard Sphere","role":"anomaly","hero":true,"storage":"actor","x":8472,"z":72768,"targetRadius":120}
+    ]},
+    {"key":"pirate-sensor-mast","assetId":"sf.render.pirate-sensor-mast","sha256":"79b2acbd3fd3a05a58d58b0c972ff9f0c686bdff24a625a29fe3a2072711863a","bytes":45788,"lod0Primitives":10,"review":"design/program/fleet/graphics-asset-review/material-pass/events/pirate-sensor-mast.json","source":"assets/ships/release/parts/places/place_pirate_sensor_mast.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_io_reach","id":"poi_io_quiet_mast","name":"Quiet Mast","role":"derelict","hero":false,"storage":"actor","x":21080,"z":20060,"targetRadius":14}
+    ]},
+    {"key":"proteus-funnel","assetId":"sf.render.proteus-funnel","sha256":"4b737fdf5bce9573cf9c1d7feadbb088485175fe4c3f50dc5418760bbf167285","bytes":242624,"lod0Primitives":12,"review":"design/program/fleet/graphics-asset-review/material-pass/events/proteus-funnel.json","source":"assets/ships/release/parts/places/place_proteus_funnel.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_proteus_well","id":"poi_proteus_hulk","name":"The Funnel","role":"derelict","hero":true,"storage":"actor","x":46176,"z":25436,"targetRadius":40}
+    ]},
+    {"key":"resonant-cathedral","assetId":"sf.render.resonant-cathedral","sha256":"8fdf08c36a91674ab47a00f1d5e063a69911366ee112090cb6837be2059f1d22","bytes":1913952,"lod0Primitives":14,"review":"design/program/fleet/graphics-asset-review/material-pass/events/resonant-cathedral.json","source":"assets/ships/release/parts/places/place_landmark_resonant_cathedral.glb","reviewStatus":"passed","locations":[
+      {"sector":"sector_vesta_forge","id":"poi_vesta_resonant_cathedral","name":"The Resonant Cathedral","role":"anomaly","hero":true,"storage":"actor","x":-330,"z":17444,"targetRadius":110}
+    ]},
+    {"key":"rhea-slag-hauler","assetId":"sf.render.rhea-slag-hauler","sha256":"93fc8bdad8fe29b3fe62efe781e4c200e52804d6b1a5a69ab743f1efd1859063","bytes":384704,"lod0Primitives":12,"review":"design/program/fleet/graphics-asset-review/material-pass/events/rhea-slag-hauler.json","source":"assets/ships/release/parts/places/place_rhea_slag_hauler.glb","reviewStatus":"passed","locations":[
+      {"sector":"sector_rhea_cinder","id":"poi_rhea_slag","name":"Slag Hauler Hulk","role":"derelict","hero":true,"storage":"actor","x":-23396,"z":49792,"targetRadius":42}
+    ]},
+    {"key":"rock-cooked-rock-boulder","assetId":"sf.render.rock-cooked-rock-boulder","sha256":"455f0921966ba3467a362a27f2aa5e91ab98ba9326d12859177a4123d18fd4a0","bytes":279516,"lod0Primitives":3,"review":"design/program/fleet/graphics-asset-review/material-pass/events/rock-cooked-rock-boulder.json","source":"assets/ships/release/parts/places/place_rock_cooked_rock_boulder.glb","reviewStatus":"passed","locations":[
+      {"sector":"sector_rhea_cinder","id":"poi_claim_emberwake","name":"Emberwake Plot","role":"colony","hero":true,"storage":"actor","x":-22676,"z":50752,"targetRadius":20}
+    ]},
+    {"key":"rock-cooked-rock-monolith","assetId":"sf.render.rock-cooked-rock-monolith","sha256":"c36929c7a874e02b89f39f722c7a5e3cdbc47b0848c951be36868bca8cd8e115","bytes":366536,"lod0Primitives":3,"review":"design/program/fleet/graphics-asset-review/material-pass/events/rock-cooked-rock-monolith.json","source":"assets/ships/release/parts/places/place_rock_cooked_rock_monolith.glb","reviewStatus":"passed","locations":[
+      {"sector":"sector_kepler_scar","id":"poi_claim_scarline","name":"Scarline Hold","role":"colony","hero":true,"storage":"actor","x":-47256,"z":29572,"targetRadius":26}
+    ]},
+    {"key":"rock-crystal-monolith","assetId":"sf.render.rock-crystal-monolith","sha256":"46bd727e1a1eeed14fc07b19b2afb3e2a4909b38bb05e1a2b42342c10fb9a523","bytes":374172,"lod0Primitives":4,"review":"design/program/fleet/graphics-asset-review/material-pass/events/rock-crystal-monolith.json","source":"assets/ships/release/parts/places/place_rock_crystal_monolith.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_veil_nebula","id":"poi_claim_lacuna","name":"Lacuna Survey Moon","role":"colony","hero":true,"storage":"actor","x":26372,"z":38564,"targetRadius":32}
+    ]},
+    {"key":"rock-ice-boulder","assetId":"sf.render.rock-ice-boulder","sha256":"1c2b6f6a6fd4e94b54e75c7dbcdc92d1131b5eaaf64f58a397287e946c238847","bytes":310756,"lod0Primitives":4,"review":"design/program/fleet/graphics-asset-review/material-pass/events/rock-ice-boulder.json","source":"assets/ships/release/parts/places/place_rock_ice_boulder.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_sedna_dark","id":"poi_claim_far_ledger","name":"Far Ledger","role":"colony","hero":true,"storage":"actor","x":17880,"z":59740,"targetRadius":32}
+    ]},
+    {"key":"rock-ice-monolith","assetId":"sf.render.rock-ice-monolith","sha256":"f7a86c279353382edd93c2012b3bbd38fe8d217797b62c17a5c27887af6b627b","bytes":392108,"lod0Primitives":4,"review":"design/program/fleet/graphics-asset-review/material-pass/events/rock-ice-monolith.json","source":"assets/ships/release/parts/places/place_rock_ice_monolith.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_sker_haven","id":"poi_claim_morrow","name":"Morrow Freehold","role":"colony","hero":true,"storage":"actor","x":-26572,"z":31318,"targetRadius":26}
+    ]},
+    {"key":"rock-junk-boulder","assetId":"sf.render.rock-junk-boulder","sha256":"8d572f363eacac51339fe30ce4e7c22ddb34e6c4ed2e03b8a5cd4600ff8850df","bytes":331108,"lod0Primitives":6,"review":"design/program/fleet/graphics-asset-review/material-pass/events/rock-junk-boulder.json","source":"assets/ships/release/parts/places/place_rock_junk_boulder.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_dione_lane","id":"poi_claim_wayline","name":"Wayline Charter","role":"colony","hero":true,"storage":"actor","x":34268,"z":-5046,"targetRadius":20}
+    ]},
+    {"key":"rock-junk-monolith","assetId":"sf.render.rock-junk-monolith","sha256":"d0242b1eba11e96aefcc7d7c8b1afd96f691841ec549e45987df186c57999fc3","bytes":402132,"lod0Primitives":6,"review":"design/program/fleet/graphics-asset-review/material-pass/events/rock-junk-monolith.json","source":"assets/ships/release/parts/places/place_rock_junk_monolith.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_nereid_shoal","id":"poi_claim_shoal_exchange","name":"Shoal Exchange Rock","role":"colony","hero":true,"storage":"actor","x":35064,"z":13538,"targetRadius":26}
+    ]},
+    {"key":"rock-junk-pebble","assetId":"sf.render.rock-junk-pebble","sha256":"b58d753278ea2d146524979cf71fc3a6f21ecdbef7cf912a2240158f864b588b","bytes":189884,"lod0Primitives":5,"review":"design/program/fleet/graphics-asset-review/material-pass/events/rock-junk-pebble.json","source":"assets/ships/release/parts/places/place_rock_junk_pebble.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_nyx_march","id":"poi_claim_blackglass","name":"Blackglass Lease","role":"colony","hero":true,"storage":"actor","x":-38564,"z":14884,"targetRadius":20}
+    ]},
+    {"key":"rock-metallic-ore-boulder","assetId":"sf.render.rock-metallic-ore-boulder","sha256":"a38376cd40a7d857ad14ac8b2b70ea4d26ef7b40d0b68efc148d286d32720112","bytes":327532,"lod0Primitives":6,"review":"design/program/fleet/graphics-asset-review/material-pass/events/rock-metallic-ore-boulder.json","source":"assets/ships/release/parts/places/place_rock_metallic_ore_boulder.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_ceres_belt","id":"poi_claim_rookery","name":"Rookery Prospect","role":"colony","hero":true,"storage":"actor","x":-14188,"z":9292,"targetRadius":20}
+    ]},
+    {"key":"rock-metallic-ore-monolith","assetId":"sf.render.rock-metallic-ore-monolith","sha256":"1a60e4919131f97ae3315ed51ad1e3c78dbdf63c6378e25854f571c1bd83ff65","bytes":406552,"lod0Primitives":5,"review":"design/program/fleet/graphics-asset-review/material-pass/events/rock-metallic-ore-monolith.json","source":"assets/ships/release/parts/places/place_rock_metallic_ore_monolith.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_io_reach","id":"poi_claim_pallas","name":"Io Ore Moon","role":"colony","hero":true,"storage":"actor","x":20800,"z":21760,"targetRadius":26}
+    ]},
+    {"key":"rock-reef-metal-monolith","assetId":"sf.render.rock-reef-metal-monolith","sha256":"ad544b4e61ed8ddce058b1f99f487e150c32c81dd3b0844c673b4891ebcbf01f","bytes":407128,"lod0Primitives":5,"review":"design/program/fleet/graphics-asset-review/material-pass/events/rock-reef-metal-monolith.json","source":"assets/ships/release/parts/places/place_rock_reef_metal_monolith.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_pallas_drift","id":"poi_claim_drift_nine","name":"Drift Claim Nine","role":"colony","hero":true,"storage":"actor","x":-22530,"z":21730,"targetRadius":26}
+    ]},
+    {"key":"rock-silicate-monolith","assetId":"sf.render.rock-silicate-monolith","sha256":"3d2e0019accbf06acdb73871d52db708872a7b0e562294f9130acf6fad165ac8","bytes":353668,"lod0Primitives":3,"review":"design/program/fleet/graphics-asset-review/material-pass/events/rock-silicate-monolith.json","source":"assets/ships/release/parts/places/place_rock_silicate_monolith.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_hyperion_cut","id":"poi_claim_cutwater","name":"Cutwater Anchorage","role":"colony","hero":true,"storage":"actor","x":-26872,"z":-1200,"targetRadius":26}
+    ]},
+    {"key":"rock-slag-boulder","assetId":"sf.render.rock-slag-boulder","sha256":"ea528c5da8f91b72ec1f68c2959ac1bf7c7adc16695bd039b4433df199502fa8","bytes":312624,"lod0Primitives":5,"review":"design/program/fleet/graphics-asset-review/material-pass/events/rock-slag-boulder.json","source":"assets/ships/release/parts/places/place_rock_slag_boulder.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_vesta_forge","id":"poi_claim_kilnside","name":"Kilnside Lease","role":"colony","hero":true,"storage":"actor","x":1650,"z":17734,"targetRadius":20}
+    ]},
+    {"key":"rock-slag-monolith","assetId":"sf.render.rock-slag-monolith","sha256":"dcce5547c6a0eaa75c8d0d26476512d79a6572f692e78657766aa6b497412c10","bytes":396036,"lod0Primitives":5,"review":"design/program/fleet/graphics-asset-review/material-pass/events/rock-slag-monolith.json","source":"assets/ships/release/parts/places/place_rock_slag_monolith.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_ashfall_reach","id":"poi_claim_cinder_crown","name":"Cinder Crown","role":"colony","hero":true,"storage":"actor","x":18884,"z":43156,"targetRadius":32}
+    ]},
+    {"key":"seamed-asteroid","assetId":"sf.render.seamed-asteroid","sha256":"67a55f893eea2ff4c84bd9765606d44bc9a9d1b916c0975218008774faf86901","bytes":425744,"lod0Primitives":5,"review":"design/program/fleet/graphics-asset-review/material-pass/events/seamed-asteroid.json","source":"assets/ships/release/parts/places/place_asteroid_seamed.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_veil_nebula","id":"poi_anomaly","name":"The Resonance Obelisk","role":"anomaly","hero":true,"storage":"actor","x":28672,"z":36864,"targetRadius":18},
+      {"sector":"sector_ashfall_reach","id":"poi_vault_maw","name":"The Vault Maw","role":"anomaly","hero":true,"storage":"actor","x":15404,"z":46296,"targetRadius":18},
+      {"sector":"sector_orcus_shadow","id":"poi_orcus_anomaly","name":"Orcus Signal","role":"anomaly","hero":true,"storage":"actor","x":-40960,"z":45056,"targetRadius":18},
+      {"sector":"sector_triton_wake","id":"poi_triton_anomaly","name":"Wake Anomaly","role":"anomaly","hero":true,"storage":"actor","x":49192,"z":41080,"targetRadius":18}
+    ]},
+    {"key":"sedna-ringworld-arc","assetId":"sf.render.sedna-ringworld-arc","sha256":"e3b11fb21ff4800732280628a306b2180c4b519043544daccf5ebbffa682d67d","bytes":388456,"lod0Primitives":2,"review":"design/program/fleet/graphics-asset-review/material-pass/events/sedna-ringworld-arc.json","source":"assets/ships/release/parts/places/place_sedna_ringworld_arc.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_sedna_dark","id":"poi_sedna_ringworld","name":"The Ringworld Arc","role":"anomaly","hero":true,"storage":"actor","x":22080,"z":62540,"targetRadius":420}
+    ]},
+    {"key":"sensor-mast","assetId":"sf.render.sensor-mast","sha256":"4a69aa3c5e49a892cae140e0835bf46de6f85a7040c79a9a252cfdc8a22f8340","bytes":417244,"lod0Primitives":11,"review":"design/program/fleet/graphics-asset-review/material-pass/events/sensor-mast.json","source":"assets/ships/release/parts/places/place_sensor_mast.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_triton_wake","id":"poi_triton_field_lab","name":"Triton Field Lab","role":"anomaly","hero":false,"storage":"actor","x":50752,"z":40260,"targetRadius":10}
+    ]},
+    {"key":"skerris-throne","assetId":"sf.render.skerris-throne","sha256":"3ae2203448d6d2274234864ee844b8e6854e68e3ac9512df8d10659cbe430683","bytes":2170800,"lod0Primitives":16,"review":"design/program/fleet/graphics-asset-review/material-pass/events/skerris-throne.json","source":"assets/ships/release/parts/places/place_landmark_skerris_throne.glb","reviewStatus":"passed","locations":[
+      {"sector":"sector_sker_haven","id":"poi_sker_throne","name":"The Skerris Throne","role":"colony","hero":true,"storage":"actor","x":-28372,"z":32218,"targetRadius":150}
+    ]},
+    {"key":"slurry-tank","assetId":"sf.render.slurry-tank","sha256":"b92309dfd835bf88740c3a89218c8d2c3cc547ce97637cd108fab354fbce96aa","bytes":326564,"lod0Primitives":9,"review":"design/program/fleet/graphics-asset-review/material-pass/events/slurry-tank.json","source":"assets/ships/release/parts/places/place_slurry_tank.glb","reviewStatus":"passed","locations":[
+      {"sector":"sector_charon_expanse","id":"poi_charon_slurry","name":"Slurry Relic","role":"derelict","hero":false,"storage":"actor","x":7272,"z":28192,"targetRadius":16}
+    ]},
+    {"key":"tally-post","assetId":"sf.render.tally-post","sha256":"93a8aaa43e154ef0ff7c8aea87c4aecdd79fb400fd5c37040a161bd43a60b16c","bytes":161608,"lod0Primitives":11,"review":"design/program/fleet/graphics-asset-review/material-pass/events/tally-post.json","source":"assets/ships/release/parts/places/place_tally_post.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_helios_prime","id":"poi_helios_tally","name":"Helios Weigh-Point","role":"beacon","hero":false,"storage":"dressing","x":120,"z":180,"targetRadius":9},
+      {"sector":"sector_helios_prime","id":"poi_helios_shift_bell","name":"Shift Bell 3","role":"beacon","hero":false,"storage":"actor","x":-1288,"z":988,"targetRadius":9},
+      {"sector":"sector_ceres_belt","id":"poi_ceres_weigh_pin","name":"Inbound Weigh Pin","role":"beacon","hero":false,"storage":"actor","x":-12066,"z":7969,"targetRadius":8},
+      {"sector":"sector_tethys_junction","id":"poi_tethys_tally_post","name":"The Tally Post","role":"beacon","hero":false,"storage":"actor","x":11518,"z":7307,"targetRadius":12},
+      {"sector":"sector_tethys_junction","id":"poi_tethys_formup","name":"Form-Up Post","role":"beacon","hero":false,"storage":"actor","x":13938,"z":9752,"targetRadius":9},
+      {"sector":"sector_tethys_junction","id":"poi_tethys_braid_tally","name":"Braid Tally","role":"beacon","hero":false,"storage":"actor","x":11828,"z":8812,"targetRadius":9},
+      {"sector":"sector_vesta_forge","id":"poi_vesta_guild_stamps","name":"Guild Stamp Post","role":"beacon","hero":false,"storage":"actor","x":-700,"z":16804,"targetRadius":9},
+      {"sector":"sector_sker_haven","id":"poi_sker_tally_wall","name":"Vane’s Tally","role":"beacon","hero":false,"storage":"actor","x":-28012,"z":32408,"targetRadius":9},
+      {"sector":"sector_sker_haven","id":"poi_sker_bounty_tally","name":"Bounty Tally","role":"beacon","hero":false,"storage":"actor","x":-27372,"z":33618,"targetRadius":9},
+      {"sector":"sector_kepler_scar","id":"poi_kepler_price_post","name":"Price Post","role":"beacon","hero":false,"storage":"actor","x":-44312,"z":28316,"targetRadius":9},
+      {"sector":"sector_rhea_cinder","id":"poi_rhea_assay_board","name":"Scorch Assay Board","role":"beacon","hero":false,"storage":"actor","x":-24032,"z":48896,"targetRadius":9},
+      {"sector":"sector_nereid_shoal","id":"poi_nereid_rime_board","name":"Rime Board","role":"beacon","hero":false,"storage":"actor","x":37348,"z":11712,"targetRadius":9},
+      {"sector":"sector_sedna_dark","id":"poi_sedna_buoy_ledger","name":"Buoy Ledger","role":"beacon","hero":false,"storage":"actor","x":20394,"z":60354,"targetRadius":9},
+      {"sector":"sector_dione_lane","id":"poi_dione_convoy_tally","name":"Convoy Tally Post","role":"beacon","hero":false,"storage":"actor","x":32368,"z":-3626,"targetRadius":9}
+    ]},
+    {"key":"triton-aperture-monolith","assetId":"sf.render.triton-aperture-monolith","sha256":"387b56f9ed7318c73bff516870d7765967372e22e4c55412a6d50370ceb37be6","bytes":7492,"lod0Primitives":2,"review":"design/program/fleet/graphics-asset-review/material-pass/events/triton-aperture-monolith.json","source":"assets/ships/release/parts/places/place_triton_aperture_monolith.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_triton_wake","id":"poi_triton_watcher","name":"The Tide-Locked Watcher","role":"anomaly","hero":true,"storage":"actor","x":47452,"z":42460,"targetRadius":36}
+    ]},
+    {"key":"whistle","assetId":"sf.render.whistle","sha256":"25066d4de1f6913064b4cc84fecc08964eaf954a710592170bbe679107844f94","bytes":151612,"lod0Primitives":7,"review":"design/program/fleet/graphics-asset-review/material-pass/events/whistle.json","source":"assets/ships/release/parts/places/place_whistle.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_helios_prime","id":"poi_helios_whistle","name":"Outer Yard Whistle","role":"derelict","hero":false,"storage":"actor","x":-1704,"z":-1212,"targetRadius":6},
+      {"sector":"sector_pallas_drift","id":"poi_pallas_quiet_bell","name":"The Quiet Bell","role":"beacon","hero":false,"storage":"actor","x":-21430,"z":21180,"targetRadius":6}
+    ]},
+    {"key":"worklight-tower","assetId":"sf.render.worklight-tower","sha256":"cd256f381a92dcf2bbca0071fd71f455a067370da0af1b94b9ddd214656b146c","bytes":497808,"lod0Primitives":9,"review":"design/program/fleet/graphics-asset-review/material-pass/events/worklight-tower.json","source":"assets/ships/release/parts/places/place_worklight_tower.glb","reviewStatus":"needs follow-up","locations":[
+      {"sector":"sector_ceres_belt","id":"poi_ceres_flare_rack","name":"Refinery Flare Rack","role":"beacon","hero":false,"storage":"actor","x":-10744,"z":7125,"targetRadius":12},
+      {"sector":"sector_ceres_belt","id":"poi_ceres_vigil","name":"Cathedral Vigil","role":"beacon","hero":false,"storage":"actor","x":-11308,"z":10382,"targetRadius":9},
+      {"sector":"sector_ceres_belt","id":"poi_ceres_three_lamp","name":"Three-Lamp Corner","role":"derelict","hero":false,"storage":"actor","x":-11788,"z":7542,"targetRadius":12},
+      {"sector":"sector_tethys_junction","id":"poi_tethys_tally_light","name":"Count-Face Worklight","role":"beacon","hero":false,"storage":"dressing","x":11638,"z":7242,"targetRadius":8},
+      {"sector":"sector_ashfall_reach","id":"poi_ashfall_burn_lamp","name":"Burn Lamp","role":"derelict","hero":false,"storage":"actor","x":15324,"z":44196,"targetRadius":12},
+      {"sector":"sector_nyx_march","id":"poi_nyx_dark_lantern","name":"Dark Lantern","role":"beacon","hero":false,"storage":"actor","x":-36380,"z":15668,"targetRadius":12},
+      {"sector":"sector_eunomia_gulf","id":"poi_eunomia_lamp_row","name":"Lamp Row","role":"derelict","hero":false,"storage":"actor","x":41900,"z":58104,"targetRadius":12}
+    ]}
+  ]
+}

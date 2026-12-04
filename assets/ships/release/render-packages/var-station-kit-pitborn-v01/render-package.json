@@ -559,7 +559,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "a92df419d39b6e6f2508fb9791768cbc4416d587dab04b97ae892cbfed18eff6",
+  "contentHash": "c866dfae1393cc2b90da10ebd7ed40ff8e3ee789225e751a3d98877a591f2d9a",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -2815,14 +2815,52 @@
       "uri": "var_station_kit_pitborn_v01.glb"
     },
     "sourceManifest": {
-      "bytes": 18707,
-      "sha256": "5262963310440d61faede9a5ec92a205aa6e699e61db9cc7328f23b2b709267f",
+      "bytes": 19628,
+      "sha256": "86417461714500fd570539a8f5dd996acaef4412eeb1d2db0abad50015e5eae2",
       "uri": "assets/ships/render-packages/inputs/var-station-kit-pitborn-v01.json"
     }
   },
   "render": {
-    "bytes": 1164344,
-    "sha256": "f258542a4a50cb3420b2e720b12507c9c6d4dc4bcced29a5d9b6ae8b4e340053",
+    "bytes": 1045468,
+    "resources": [
+      {
+        "bytes": 10835,
+        "mimeType": "image/ktx2",
+        "sha256": "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+        "uri": "../_shared/images/26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9.ktx2"
+      },
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 13407,
+        "mimeType": "image/ktx2",
+        "sha256": "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+        "uri": "../_shared/images/622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0.ktx2"
+      },
+      {
+        "bytes": 23880,
+        "mimeType": "image/ktx2",
+        "sha256": "81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161",
+        "uri": "../_shared/images/81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161.ktx2"
+      },
+      {
+        "bytes": 29743,
+        "mimeType": "image/ktx2",
+        "sha256": "b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a",
+        "uri": "../_shared/images/b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "36c30b0f195c98eab5c539723529c0800f7311e22fb5f53d03cf350a7d16c61f",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4312,7 +4350,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/var_station_kit_pitborn_v01.glb"
   },
-  "runtimeHash": "6081ace3cc91e313169c034a1e2181870109b37658668a6b219dad7f47d17f7a",
+  "runtimeHash": "f7dfda0579be5cbaeec47e036d162b906b4afb9031dee4d5218dc9ce0a87bb35",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

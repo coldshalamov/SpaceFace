@@ -541,6 +541,26 @@ test('deterministic recovery after fail re-arms step with attemptMult floor path
   assert.equal(leafOf(h).attemptMult, 0.85);
 });
 
+test('restoring a save without ladder progress prepares its Hunter leaf before combat', () => {
+  const h = makeHarness();
+  h.ladders.deserialize(null);
+  const restored = leafOf(h);
+  assert.equal(restored.status, LADDER_STATUS.LATENT);
+
+  let progressReads = 0;
+  const getProgress = h.ladders.getProgress;
+  h.ladders.getProgress = function (careerId) {
+    progressReads++;
+    return getProgress.call(this, careerId);
+  };
+  h.hunter.update(1 / 60, h.state);
+  h.bus.emit(HUNTER_LADDER_LIVE_EVENTS.COMBAT_DAMAGE, { attackerId: h.state.playerId });
+  h.bus.emit(HUNTER_LADDER_LIVE_EVENTS.AI_TELEGRAPH, {});
+
+  assert.strictEqual(leafOf(h), restored);
+  assert.equal(progressReads, 0);
+});
+
 test('save-safe serialize/deserialize mid-step preserves hunter leaf + origins peer', () => {
   const h = makeHarness(4242);
   advanceTo(h, 'doctrine_pursuit');

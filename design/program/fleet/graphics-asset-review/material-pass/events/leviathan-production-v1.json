@@ -1,12 +1,26 @@
 {
   "packageKey": "leviathan-production-v1",
-  "packageSha256": "27ea80cdb331ce814a49d95cb5f4920a23f6a832e591a2b636c028324c68c1b7",
+  "packageSha256": "2a8cd754b75700f25a93d231236991b5d818a98ca0595d64bbfa6166140f871a",
   "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Large dark hull with blue strips and rows of lights reads clearly; fine plating is hard to judge at this scale.",
-  "changes": "None.",
+  "reviewed": "Matched close and shallow views show the same dark armor divisions, long cyan strip and small amber windows. The named Swarm fittings use the same hull and have separate live records.",
+  "changes": "Removed exact zero-area triangles from the compiled close-tier GLB. The face winding and attributes of every surviving triangle, primitive bounds, material maps, sockets, motion and collision helpers all match.",
   "evidence": [
-    ".devshots/wholeships-material-review-b/leviathan_production_v1_inspect.png"
+    ".devshots/wholeships-material-review-b/leviathan_production_v1_inspect.png",
+    ".devshots/graphics-review-dec02/heavy-hull-zero-area/geometry.json",
+    ".devshots/graphics-review-dec02/heavy-hull-zero-area/views/report.json",
+    ".devshots/graphics-review-dec02/heavy-hull-zero-area/views/inspection-match.jpg",
+    ".devshots/graphics-review-dec02/heavy-hull-zero-area/views/leviathan-production-v1-after-close.png",
+    ".devshots/graphics-review-dec02/heavy-hull-zero-area/views/leviathan-production-v1-after-inspect.png"
   ],
-  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The current geometry was shown at the close and inspect cameras. The stock Tidal Engine and Manifold Warden fight captures preceded this exact surface-preserving rebuild.",
+  "performance": "Both matched views submitted 23 draws. Render triangles fell from 53,040 to 44,237 and the package from 1,125,784 to 1,041,896 bytes.",
+  "previousVerifiedSha256": "27ea80cdb331ce814a49d95cb5f4920a23f6a832e591a2b636c028324c68c1b7",
+  "textureDelivery": {
+    "previousPackageSha256": "f23ddaf6164133b3ae1aa026ea66bd8c233aa35d7a12e3320e21a010d5585c87",
+    "renderBytesBefore": 1041896,
+    "renderBytesAfter": 748736,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

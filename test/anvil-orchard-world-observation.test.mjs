@@ -4,14 +4,16 @@ import {loadRapierCompatRuntime,orchardRapierBaseline} from '../src/core/rapierC
 import {createOrchardNativeLane,prepareOrchardNativeObservation} from '../src/core/anvilOrchardCollarQuery.js';
 import {createSimulation} from '../src/core/sim.js';
 import {createSg02DynamicBodyOwner} from '../src/core/sg02DynamicBodyOwner.js';
+import {createOrchardCollarState,orchardPartPose} from '../src/core/anvilOrchardNative.js';
+import {ORCHARD_GEOMETRY as G,orchardFrameBodySpec} from '../src/data/anvilOrchardBody.js';
 import {ready} from './fixtures/anvil-orchard-custody-ready.mjs';
 const R=await loadRapierCompatRuntime();
 async function station(){
  const sim=createSimulation(),owner=await createSg02DynamicBodyOwner({RAPIER:R});
  const entity=sim.spawn({type:'station',pos:{x:700,z:900},radius:42,mass:1e6,hull:1e6,collides:true,data:{stationId:'station_tethys'}});
- assert.equal(Object.hasOwn(entity,'physicsBody'),false);
+ assert.equal(entity.physicsBody,undefined);
  owner.rebuildWorldFromEntities([entity]);
- assert.equal(Object.hasOwn(entity,'physicsBody'),false,'scratch normalization must not fabricate original authoring');
+ assert.equal(entity.physicsBody,undefined,'scratch normalization must not fabricate original authoring');
  const lane=createOrchardNativeLane(R,owner.world,orchardRapierBaseline(R));
  return {sim,owner,entity,lane,close(){owner.dispose();sim.dispose();}};
 }
@@ -33,9 +35,48 @@ for(const change of ['own-getter','inherited-getter','inherited-value','absent-p
   if(change==='present-absent')delete h.entity.physicsBody;
   if(change==='prototype')Object.setPrototypeOf(h.entity,{});
   assert.throws(()=>observation.scan());assert.equal(calls,0);
-  if(change.endsWith('getter')||change==='inherited-value')assert.throws(()=>prepareOrchardNativeObservation(h.owner,h.lane));
+  // The live entity owns physicsBody:undefined, so an inherited accessor is shadowed and
+  // cannot run; an own accessor is still refused before dispatch.
+  if(change==='own-getter')assert.throws(()=>prepareOrchardNativeObservation(h.owner,h.lane));
   assert.equal(calls,0);
  }finally{h.close();}
+});
+test('a real frame lease installs observation for every authored part and teardown restores ordinary dispatch',async()=>{
+ const sim=createSimulation(),owner=await createSg02DynamicBodyOwner({RAPIER:R});
+ const nativeColliderSet=R.Collider.prototype.setTranslationWrtParent,nativeWorldStep=R.World.prototype.step;
+ try{
+  const frame=sim.spawn({type:'wreck',pos:{x:13200,z:8300},rot:.713,radius:G.radius,hull:300,physicsBody:orchardFrameBodySpec(),
+   data:{orchardId:'anvil_storm_orchard',orchardKind:'frame',worldRecordId:G.worldRecordId,masslineTetherable:false,orchardCollars:createOrchardCollarState([0,14,30])}});
+  assert.equal(R.Collider.prototype.setTranslationWrtParent,nativeColliderSet,'ordinary dispatch stays native before the lease');
+  owner.syncFromEntities([frame]);
+  assert.notEqual(R.Collider.prototype.setTranslationWrtParent,nativeColliderSet);
+  assert.notEqual(R.World.prototype.step,nativeWorldStep);
+  const lane=createOrchardNativeLane(R,owner.world,orchardRapierBaseline(R)),rec=owner.records.get(frame.id);
+  const body=prepareOrchardNativeObservation(owner,lane).scan().byHandle.get(rec.body.handle);
+  assert.equal(body.colliders.length,G.parts.length);
+  for(const rig of G.rigs){
+   const index=G.parts.findIndex(part=>part.id===rig.partId),pose=orchardPartPose(index,[0,14,30]);
+   assert.equal(body.colliders[index].handle,rec.colliders[index].handle);
+   assert.ok(Math.abs(body.colliders[index].local.x-pose.translation.x)<1e-5);
+  }
+  const rigIndex=G.parts.findIndex(part=>part.id===G.rigs[0].partId);
+  rec.colliders[rigIndex].setTranslationWrtParent({x:.125,y:0,z:-.25});
+  const moved=prepareOrchardNativeObservation(owner,lane).scan().byHandle.get(rec.body.handle);
+  assert.deepEqual(moved.colliders[rigIndex].local,{x:.125,y:0,z:-.25});
+  rec.colliders[rigIndex].setTranslationWrtParent(orchardPartPose(rigIndex,[0,14,30]).translation);
+  owner.step();owner.drainContactImpacts();
+  const snapshot=owner.exportWorldSnapshot();assert.ok(snapshot);
+  assert.equal(owner.adoptWorldSnapshot(snapshot,[frame]),true);
+  assert.notEqual(R.Collider.prototype.setTranslationWrtParent,nativeColliderSet,'re-adoption keeps the lease installed');
+  const restoredLane=createOrchardNativeLane(R,owner.world,orchardRapierBaseline(R));
+  assert.equal(prepareOrchardNativeObservation(owner,restoredLane).scan().bodies.length,1);
+  assert.ok(owner.readOrchardFramePose(frame));
+ }finally{
+  owner.dispose();
+  assert.equal(R.Collider.prototype.setTranslationWrtParent,nativeColliderSet,'teardown restores native dispatch');
+  assert.equal(R.World.prototype.step,nativeWorldStep);
+  sim.dispose();
+ }
 });
 test('released finite lot scalar Continue tolerates a newly materialized ordinary station without weakening custody',async()=>{
  const h=await ready();try{

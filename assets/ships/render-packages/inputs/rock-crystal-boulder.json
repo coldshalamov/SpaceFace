@@ -1,0 +1,342 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "17ef1cc6887e6110aa08f6942d450d59a5cf8848b5f48c961b3e03cc415ffb25",
+      "e0c0d663f25ac6d407b43d4be4b1f64c382914b9eb693deb13e21559a11c1720",
+      "f14b452b4c52f40193d8eb6b36fc204aed295c0c275e18c6d7151b77d46ad43f"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_rock_crystal_boulder",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.rock-crystal-boulder",
+    "dynamicNameIncludes": [
+      "HOOK_DRIVE",
+      "HOOK_NAV",
+      "HOOK_SECONDARY",
+      "HOOK_SENSOR",
+      "HOOK_ARMOR"
+    ],
+    "key": "rock-crystal-boulder",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/rock-crystal-boulder/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/rock-crystal-boulder",
+    "releaseAssetId": "place_rock_crystal_boulder",
+    "releaseBytes": 418804,
+    "releaseSha256": "6559c2195f8ff8e225f1e4fd993c85be52f97a97b547b30c25f521154a7d1594",
+    "rootNode": "SF_PLACE_ROCK_CRYSTAL_BOULDER_ROOT",
+    "runtimeAssetId": "SF_PLACE_ROCK_CRYSTAL_BOULDER",
+    "sharedKtx2Hashes": [
+      "17ef1cc6887e6110aa08f6942d450d59a5cf8848b5f48c961b3e03cc415ffb25",
+      "e0c0d663f25ac6d407b43d4be4b1f64c382914b9eb693deb13e21559a11c1720",
+      "f14b452b4c52f40193d8eb6b36fc204aed295c0c275e18c6d7151b77d46ad43f"
+    ],
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_rock_crystal_boulder.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 24,
+    "id": "place_rock_crystal_boulder",
+    "kind": "part:places",
+    "ktx2Textures": 4,
+    "meshoptBufferViews": 51,
+    "release": "assets/ships/release/parts/places/place_rock_crystal_boulder.glb",
+    "releaseBytes": 418804,
+    "releaseSha256": "6559c2195f8ff8e225f1e4fd993c85be52f97a97b547b30c25f521154a7d1594",
+    "source": "assets/ships/parts/places/place_rock_crystal_boulder.glb",
+    "sourceBytes": 1331168,
+    "sourceSha256": "3a9a6ca6941077667bdf2be8c9479d36f5cedde430aa7c140707834d0f6cdbe9",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 4
+  },
+  "runtime": {
+    "assetId": "SF_PLACE_ROCK_CRYSTAL_BOULDER",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_rock_crystal_boulder.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.rock-crystal-boulder.anchor.socket-camera-focus",
+        "kind": "socket",
+        "node": "SOCKET_Camera_Focus",
+        "parentNodeId": "sf.render.rock-crystal-boulder.root"
+      },
+      {
+        "id": "sf.render.rock-crystal-boulder.anchor.socket-cargo-ventral",
+        "kind": "socket",
+        "node": "SOCKET_Cargo_Ventral",
+        "parentNodeId": "sf.render.rock-crystal-boulder.root"
+      },
+      {
+        "id": "sf.render.rock-crystal-boulder.anchor.socket-engine-main",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Main",
+        "parentNodeId": "sf.render.rock-crystal-boulder.root"
+      },
+      {
+        "id": "sf.render.rock-crystal-boulder.anchor.socket-mining-front",
+        "kind": "socket",
+        "node": "SOCKET_Mining_Front",
+        "parentNodeId": "sf.render.rock-crystal-boulder.root"
+      },
+      {
+        "id": "sf.render.rock-crystal-boulder.anchor.socket-rcs-port",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Port",
+        "parentNodeId": "sf.render.rock-crystal-boulder.root"
+      },
+      {
+        "id": "sf.render.rock-crystal-boulder.anchor.socket-rcs-starboard",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Starboard",
+        "parentNodeId": "sf.render.rock-crystal-boulder.root"
+      },
+      {
+        "id": "sf.render.rock-crystal-boulder.anchor.socket-tether-massline",
+        "kind": "socket",
+        "node": "SOCKET_Tether_Massline",
+        "parentNodeId": "sf.render.rock-crystal-boulder.root"
+      },
+      {
+        "id": "sf.render.rock-crystal-boulder.anchor.socket-trail-main",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Main",
+        "parentNodeId": "sf.render.rock-crystal-boulder.root"
+      },
+      {
+        "id": "sf.render.rock-crystal-boulder.anchor.socket-trail-port",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Port",
+        "parentNodeId": "sf.render.rock-crystal-boulder.root"
+      },
+      {
+        "id": "sf.render.rock-crystal-boulder.anchor.socket-trail-starboard",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Starboard",
+        "parentNodeId": "sf.render.rock-crystal-boulder.root"
+      },
+      {
+        "id": "sf.render.rock-crystal-boulder.anchor.socket-utility-dorsal",
+        "kind": "socket",
+        "node": "SOCKET_Utility_Dorsal",
+        "parentNodeId": "sf.render.rock-crystal-boulder.root"
+      },
+      {
+        "id": "sf.render.rock-crystal-boulder.anchor.socket-weapon-front",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Front",
+        "parentNodeId": "sf.render.rock-crystal-boulder.root"
+      }
+    ],
+    "assetId": "sf.render.rock-crystal-boulder",
+    "collisions": [
+      {
+        "id": "sf.render.rock-crystal-boulder.collision",
+        "nodeId": "sf.render.rock-crystal-boulder.mesh.collision-hull",
+        "reference": "COLLISION_HULL"
+      }
+    ],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-crystal-boulder.mesh.collision-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_HULL",
+        "node": "COLLISION_HULL",
+        "parentId": "sf.render.rock-crystal-boulder.root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-crystal-boulder.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-crystal-boulder.mesh.lod0-amethyst",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Amethyst",
+        "node": "LOD0_Amethyst",
+        "parentId": "sf.render.rock-crystal-boulder.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-crystal-boulder.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-crystal-boulder.mesh.lod0-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Lights_Cyan",
+        "node": "LOD0_Lights_Cyan",
+        "parentId": "sf.render.rock-crystal-boulder.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-crystal-boulder.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-crystal-boulder.mesh.lod0-stone",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Stone",
+        "node": "LOD0_Stone",
+        "parentId": "sf.render.rock-crystal-boulder.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-crystal-boulder.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-crystal-boulder.mesh.lod0-stone-deep",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Stone_deep",
+        "node": "LOD0_Stone_deep",
+        "parentId": "sf.render.rock-crystal-boulder.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-crystal-boulder.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-crystal-boulder.mesh.lod1-amethyst",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Amethyst",
+        "node": "LOD1_Amethyst",
+        "parentId": "sf.render.rock-crystal-boulder.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-crystal-boulder.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-crystal-boulder.mesh.lod1-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Lights_Cyan",
+        "node": "LOD1_Lights_Cyan",
+        "parentId": "sf.render.rock-crystal-boulder.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-crystal-boulder.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-crystal-boulder.mesh.lod1-stone",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Stone",
+        "node": "LOD1_Stone",
+        "parentId": "sf.render.rock-crystal-boulder.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-crystal-boulder.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-crystal-boulder.mesh.lod1-stone-deep",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Stone_deep",
+        "node": "LOD1_Stone_deep",
+        "parentId": "sf.render.rock-crystal-boulder.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-crystal-boulder.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-crystal-boulder.mesh.lod2-amethyst",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Amethyst",
+        "node": "LOD2_Amethyst",
+        "parentId": "sf.render.rock-crystal-boulder.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-crystal-boulder.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-crystal-boulder.mesh.lod2-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Lights_Cyan",
+        "node": "LOD2_Lights_Cyan",
+        "parentId": "sf.render.rock-crystal-boulder.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-crystal-boulder.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-crystal-boulder.mesh.lod2-stone",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Stone",
+        "node": "LOD2_Stone",
+        "parentId": "sf.render.rock-crystal-boulder.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-crystal-boulder.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-crystal-boulder.mesh.lod2-stone-deep",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Stone_deep",
+        "node": "LOD2_Stone_deep",
+        "parentId": "sf.render.rock-crystal-boulder.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-crystal-boulder.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-crystal-boulder.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "SF_PLACE_ROCK_CRYSTAL_BOULDER_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-crystal-boulder.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 418804,
+    "sha256": "6559c2195f8ff8e225f1e4fd993c85be52f97a97b547b30c25f521154a7d1594",
+    "uri": "assets/ships/release/parts/places/place_rock_crystal_boulder.glb"
+  }
+}

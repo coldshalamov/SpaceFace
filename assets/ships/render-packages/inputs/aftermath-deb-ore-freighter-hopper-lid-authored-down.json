@@ -1,0 +1,181 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "77b99ad5b1f75e466ea5c04392daa668d62ddd795204b4e16547f90b1c02732a"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_aftermath_deb_ore_freighter_hopper_lid_authored_down",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.aftermath-deb-ore-freighter-hopper-lid-authored-down",
+    "dynamicNameIncludes": [],
+    "key": "aftermath-deb-ore-freighter-hopper-lid-authored-down",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/aftermath-deb-ore-freighter-hopper-lid-authored-down/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/aftermath-deb-ore-freighter-hopper-lid-authored-down",
+    "releaseAssetId": "place_aftermath_deb_ore_freighter_hopper_lid_authored_down",
+    "releaseBytes": 318664,
+    "releaseSha256": "3cf8e771f5fd04c261e5d122f4d14693def01f6177bdcba90c2463e465e8e102",
+    "runtimeAssetId": "place_aftermath_deb_ore_freighter_hopper_lid_authored_down",
+    "sceneRoot": true,
+    "sharedKtx2Hashes": [
+      "77b99ad5b1f75e466ea5c04392daa668d62ddd795204b4e16547f90b1c02732a"
+    ],
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_aftermath_deb_ore_freighter_hopper_lid_authored_down.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 6,
+    "id": "place_aftermath_deb_ore_freighter_hopper_lid_authored_down",
+    "kind": "part:places",
+    "ktx2Textures": 3,
+    "meshoptBufferViews": 10,
+    "release": "assets/ships/release/parts/places/place_aftermath_deb_ore_freighter_hopper_lid_authored_down.glb",
+    "releaseBytes": 318664,
+    "releaseSha256": "3cf8e771f5fd04c261e5d122f4d14693def01f6177bdcba90c2463e465e8e102",
+    "source": "assets/incubator/wreck_aftermath_pack/authored_down/deb_ore_freighter_hopper_lid.glb",
+    "sourceBytes": 795044,
+    "sourceSha256": "036c86b7e57c5c3dfbd2763ea2bd3ec1a2ef3b33b0ebc60416aa7844ccf985a4",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 3
+  },
+  "runtime": {
+    "assetId": "place_aftermath_deb_ore_freighter_hopper_lid_authored_down",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_aftermath_deb_ore_freighter_hopper_lid_authored_down.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.aftermath-deb-ore-freighter-hopper-lid-authored-down",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-ore-freighter-hopper-lid-authored-down.node.deb-ore-freighter-hopper-lid",
+        "independentlyCulled": false,
+        "mergeBoundary": "deb_ore_freighter_hopper_lid",
+        "node": "deb_ore_freighter_hopper_lid",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-ore-freighter-hopper-lid-authored-down.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-ore-freighter-hopper-lid-authored-down.node.deb-ore-freighter-hopper-lid-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "deb_ore_freighter_hopper_lid.001",
+        "node": "deb_ore_freighter_hopper_lid.001",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-ore-freighter-hopper-lid-authored-down.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-ore-freighter-hopper-lid-authored-down.node.lod0-deb-ore-freighter-hopper-lid",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_deb_ore_freighter_hopper_lid",
+        "node": "LOD0_deb_ore_freighter_hopper_lid",
+        "parentId": "sf.render.aftermath-deb-ore-freighter-hopper-lid-authored-down.node.deb-ore-freighter-hopper-lid-001",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-ore-freighter-hopper-lid-authored-down.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-ore-freighter-hopper-lid-authored-down.node.lod0-deb-ore-freighter-hopper-lid-material-insulation",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_deb_ore_freighter_hopper_lid_Material_Insulation",
+        "node": "LOD0_deb_ore_freighter_hopper_lid_Material_Insulation",
+        "parentId": "sf.render.aftermath-deb-ore-freighter-hopper-lid-authored-down.node.lod0-deb-ore-freighter-hopper-lid",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-ore-freighter-hopper-lid-authored-down.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-ore-freighter-hopper-lid-authored-down.node.lod1-deb-ore-freighter-hopper-lid",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_deb_ore_freighter_hopper_lid",
+        "node": "LOD1_deb_ore_freighter_hopper_lid",
+        "parentId": "sf.render.aftermath-deb-ore-freighter-hopper-lid-authored-down.node.deb-ore-freighter-hopper-lid-001",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-ore-freighter-hopper-lid-authored-down.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-ore-freighter-hopper-lid-authored-down.node.lod1-deb-ore-freighter-hopper-lid-material-insulation",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_deb_ore_freighter_hopper_lid_Material_Insulation",
+        "node": "LOD1_deb_ore_freighter_hopper_lid_Material_Insulation",
+        "parentId": "sf.render.aftermath-deb-ore-freighter-hopper-lid-authored-down.node.lod1-deb-ore-freighter-hopper-lid",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-ore-freighter-hopper-lid-authored-down.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-ore-freighter-hopper-lid-authored-down.node.lod2-deb-ore-freighter-hopper-lid",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_deb_ore_freighter_hopper_lid",
+        "node": "LOD2_deb_ore_freighter_hopper_lid",
+        "parentId": "sf.render.aftermath-deb-ore-freighter-hopper-lid-authored-down.node.deb-ore-freighter-hopper-lid-001",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-ore-freighter-hopper-lid-authored-down.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-deb-ore-freighter-hopper-lid-authored-down.node.lod2-deb-ore-freighter-hopper-lid-material-insulation",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_deb_ore_freighter_hopper_lid_Material_Insulation",
+        "node": "LOD2_deb_ore_freighter_hopper_lid_Material_Insulation",
+        "parentId": "sf.render.aftermath-deb-ore-freighter-hopper-lid-authored-down.node.lod2-deb-ore-freighter-hopper-lid",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-deb-ore-freighter-hopper-lid-authored-down.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 318664,
+    "sha256": "3cf8e771f5fd04c261e5d122f4d14693def01f6177bdcba90c2463e465e8e102",
+    "uri": "assets/ships/release/parts/places/place_aftermath_deb_ore_freighter_hopper_lid_authored_down.glb"
+  }
+}

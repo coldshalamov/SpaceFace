@@ -1,12 +1,23 @@
 {
   "packageKey": "warden-production-v1-lod1",
-  "packageSha256": "8ffd468e9fafc8c18f3d7e6c5219dc3eb726dd43f6701b19deb278a8ae798936",
+  "packageSha256": "2e65dcd16b9df963d4fee0d034fff30018a90e05960b8384862d34c219fb6c39",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged LOD1 inspect view: Long dark capital hull, bright spine and window rows remain legible. Packaged geometry has 26286 vertex references and 18685 indexed triangles; preview observed 20 draws.",
   "changes": "None.",
   "evidence": [
-    ".devshots/lod-material-review-c/warden_production_v1_lod1_inspect.png"
+    ".devshots/lod-material-review-c/warden_production_v1_lod1_inspect.png",
+    ".devshots/graphics-review-dec02/fleet-next-hardware/warden_production_v1_lod1_chase.png",
+    ".devshots/graphics-review-dec02/fleet-next-hardware/warden_production_v1_lod1_close.png"
   ],
   "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 20 draws, close 20 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "Outer ribs and rows of lights hold through the geometry change. The preview stays at 20 draws.",
+  "textureDelivery": {
+    "previousPackageSha256": "8ffd468e9fafc8c18f3d7e6c5219dc3eb726dd43f6701b19deb278a8ae798936",
+    "renderBytesBefore": 708540,
+    "renderBytesAfter": 415376,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

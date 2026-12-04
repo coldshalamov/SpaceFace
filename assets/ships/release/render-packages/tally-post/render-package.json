@@ -12,7 +12,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "cd45e48aefc3d5124694b2dc290db1ac18b312f4e2037894e437419656eb6ee3",
+  "contentHash": "7ac97ee0754726f8b9d340086074523c5759ec6cf108150c7833b823b2e99e8f",
   "dynamicGroups": [
     {
       "id": "sf.render.tally-post.node.lod0-hook-nav-port.dynamic",
@@ -2619,7 +2619,7 @@
     },
     "sourceManifest": {
       "bytes": 18956,
-      "sha256": "7787b566c0e7fd16803d2b9bb89a4b84c81ad4cec326be449c0f883f3980247f",
+      "sha256": "9a3755e2b7244211c35611add361e75b69569d979b7b44eb800427645ea404ab",
       "uri": "assets/ships/render-packages/inputs/tally-post.json"
     }
   },
@@ -3787,7 +3787,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_tally_post.glb"
   },
-  "runtimeHash": "27ef82ab3fe35d2c0531acb523c39f4f3f363e88afa2b9ddfb955b3daa8564cd",
+  "runtimeHash": "4531aa214253d2e0a21b3b792b3bc339a566b412529c318922f6ee5c071b29d0",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
