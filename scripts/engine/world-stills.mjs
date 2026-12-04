@@ -1,0 +1,202 @@
+#!/usr/bin/env node
+// WORLD STILLS (ENGINE_PLAN: render-side behaviour lock). Renders the real renderer over fixed simulation states
+// and compares PNGs + draw lists, so a render-port change can be judged without playing the game.
+//
+//   node scripts/engine/world-stills.mjs record [--only=id,id]
+//   node scripts/engine/world-stills.mjs check  [--only=id,id] [--threshold=N]
+//   node scripts/engine/world-stills.mjs show   <id>          (one still to .devshots/world-stills/<id>.png)
+//   node scripts/engine/world-stills.mjs scan   <replay> --step=100   (facts per tick, no render)
+//
+// USAGE NOTES. Loads only the real renderer (scripts/engine/world-stills/host.html) over a replayed simulation state; no
+// title, menus or loading screens. Pixels are pinned to this machine's GPU (headless Chromium, ANGLE/D3D11), so record and
+// check on the same machine, close together. Flags: --jobs=N (parallel browsers, default 4), --delta, --threshold (% of
+// pixels). Env: WS_NORENDER=1 (population digest only), WS_VERBOSE=1 (facts + scene diagnostics), WS_SOFTWARE=1 (SwiftShader).
+// A FAIL line with "SIM MOVED" means the simulation changed under the still (re-record); a machine busy with other work can
+// leave a scene unfinished at the load cap, in which case the still is retried once. Expected PNGs live in
+// design/program/engine/stills/ (kept untracked); diffs and actuals go to .devshots/world-stills/diff/.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
+import { startBenchServer } from '../lib/benchServer.mjs';
+import { loadPlaywright } from '../lib/load-playwright.mjs';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const MANIFEST = join(ROOT, 'design', 'program', 'engine', 'replays', 'manifest.json');
+const WORK = join(ROOT, '.devshots', 'world-stills');
+const [, , command, ...rest] = process.argv;
+const argv = Object.fromEntries(rest.filter((a) => a.startsWith('--')).map((a) => { const m = a.match(/^--([^=]+)(?:=(.*))?$/); return [m[1], m[2] ?? true]; }));
+
+// replay = behaviour-lock manifest id; ticks are lock checkpoint ticks (multiples of 100), so each still's simulation
+// state can be checked against design/program/engine/replays/<replay>.expected.json.
+export const STILLS = [
+  { id: 'foundry-r12-t300', replay: 'swarm-r12-tape', tick: 300, covers: 'Foundry round 12, crowded fight (early)' },
+  { id: 'foundry-r12-t700', replay: 'swarm-r12-tape', tick: 700, covers: 'Foundry round 12, crowded fight (late)' },
+  { id: 'foundry-r1-t100', replay: 'swarm-r1', tick: 100, covers: 'Foundry round 1 opening' },
+  { id: 'foundry-r1-t900', replay: 'swarm-r1', tick: 900, covers: 'Foundry round 1 fight' },
+  { id: 'boss-iron-maw-t800', replay: 'boss-iron_maw', tick: 800, covers: 'Swarm boss, Iron Maw round' },
+  { id: 'adv-helios-station-t500', replay: 'adv-sector-traffic', tick: 500, covers: 'Adventure flight beside a station' },
+  { id: 'adv-helios-traffic-t800', replay: 'adv-sector-traffic', tick: 800, covers: 'Adventure open-space traffic' },
+];
+
+const SOFTWARE_ARGS = ['--use-angle=swiftshader', '--use-gl=angle', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
+  '--force-color-profile=srgb', '--disable-lcd-text', '--font-render-hinting=none'];
+const GPU_ARGS = ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--force-color-profile=srgb', '--disable-lcd-text'];
+const CHROMIUM_ARGS = process.env.WS_SOFTWARE ? SOFTWARE_ARGS : GPU_ARGS;
+
+async function shootGroup(server, pw, replay, stills, log) {
+  const manifest = JSON.parse(readFileSync(MANIFEST, 'utf8'));
+  const spec = manifest.replays.find((r) => r.id === replay);
+  const browser = await pw.chromium.launch({ headless: true, args: CHROMIUM_ARGS });
+  const out = [];
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
+    page.on('console', (m) => { if (m.type() === 'error' || process.env.WS_VERBOSE) log(`  [${replay}] ${m.type()}: ${m.text().slice(0, 240)}`); });
+    page.on('pageerror', (e) => log(`  [${replay}] pageerror ${String(e).slice(0, 400)}`));
+    if (process.env.WS_VERBOSE) await page.addInitScript(() => { window.__verbose = true; });
+    if (process.env.WS_NORENDER) await page.addInitScript(() => { window.__noRender = true; });
+    await page.goto(server.baseUrl + 'scripts/engine/world-stills/host.html');
+    await page.waitForFunction(() => window.__WS__ && (window.__WS__.ready || window.__WS__.error), null, { timeout: 120000 });
+    const err = await page.evaluate(() => window.__WS__.error);
+    if (err) throw new Error(`host failed: ${err}`);
+    const t0 = Date.now();
+    const started = await page.evaluate((s) => window.__WS__.start(s, {}), spec);
+    if (process.env.WS_VERBOSE) console.log('started', JSON.stringify(started));
+    for (const still of stills) {
+      const t1 = Date.now();
+      await page.evaluate((t) => window.__WS__.stepTo(t), still.tick);
+      const simMs = Date.now() - t1;
+      const digest = await page.evaluate(() => window.__WS__.simDigest());
+      const pop = await page.evaluate(() => window.__WS__.popDigest());
+      const facts = await page.evaluate(() => window.__WS__.facts());
+      const t2 = Date.now();
+      if (process.env.WS_NORENDER) { console.log('digest-only', digest, JSON.stringify(await page.evaluate(() => window.__WS__.popDigest()))); continue; }
+      if (process.env.WS_VERBOSE) console.log('facts', JSON.stringify(facts));
+      await page.evaluate(() => window.__WS__.attach());
+      const settle = await page.evaluate(() => window.__WS__.settle());
+      const cap = await page.evaluate(() => window.__WS__.capture());
+      if (process.env.WS_VERBOSE) console.log('diag', still.id, JSON.stringify(await page.evaluate(() => window.__WS__.diag())), createHash('sha1').update(Buffer.from(cap.png.split(',')[1], 'base64')).digest('hex').slice(0, 8));
+      if (process.env.WS_SHOT) await page.screenshot({ path: join(WORK, `${still.id}.page.png`) });
+      out.push({ still, digest, pop, facts, settle, submittedFrame: cap.submittedFrame, draw: cap.draw, png: Buffer.from(cap.png.split(',')[1], 'base64'),
+        ms: { boot: t1 - t0, sim: simMs, render: Date.now() - t2 } });
+    }
+  } finally { await browser.close(); }
+  return out;
+}
+
+async function scan(replay, step) {
+  const server = await startBenchServer(); const pw = await loadPlaywright();
+  const spec = JSON.parse(readFileSync(MANIFEST, 'utf8')).replays.find((r) => r.id === replay);
+  const browser = await pw.chromium.launch({ headless: true, args: CHROMIUM_ARGS });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    await page.addInitScript(() => { window.__noRender = true; });
+    page.on('pageerror', (e) => console.log('pageerror', String(e).slice(0, 300)));
+    await page.goto(server.baseUrl + 'scripts/engine/world-stills/host.html');
+    await page.waitForFunction(() => window.__WS__ && (window.__WS__.ready || window.__WS__.error), null, { timeout: 120000 });
+    await page.evaluate((s) => window.__WS__.start(s, {}), spec);
+    for (let t = step; t <= spec.ticks; t += step) {
+      await page.evaluate((x) => window.__WS__.stepTo(x), t);
+      console.log(t, JSON.stringify(await page.evaluate(() => window.__WS__.facts())));
+    }
+  } finally { await browser.close(); await server.close(); }
+}
+
+
+import { PNG } from 'pngjs';
+const STILL_DIR = join(ROOT, 'design', 'program', 'engine', 'stills');
+const INDEX = join(STILL_DIR, 'stills.json');
+const PIXEL_DELTA = Number(argv.delta ?? 4);          // a pixel "changed" when any channel moves more than this (of 255)
+const FAIL_PCT = Number(argv.threshold ?? 0.05);       // FAIL when more than this % of pixels changed
+
+function diffPngs(expectedBuf, actualBuf) {
+  const a = PNG.sync.read(expectedBuf), b = PNG.sync.read(actualBuf);
+  if (a.width !== b.width || a.height !== b.height) return { pct: 100, max: 255, diff: null };
+  const out = new PNG({ width: a.width, height: a.height });
+  let n = 0, max = 0;
+  for (let i = 0; i < a.data.length; i += 4) {
+    let d = 0;
+    for (let c = 0; c < 3; c++) d = Math.max(d, Math.abs(a.data[i + c] - b.data[i + c]));
+    if (d > max) max = d;
+    const hit = d > PIXEL_DELTA;
+    if (hit) n++;
+    const g = Math.round((a.data[i] + a.data[i + 1] + a.data[i + 2]) / 3 * 0.35);
+    out.data[i] = hit ? 255 : g; out.data[i + 1] = hit ? 40 : g; out.data[i + 2] = hit ? 40 : g; out.data[i + 3] = 255;
+  }
+  return { pct: 100 * n / (a.width * a.height), max, diff: PNG.sync.write(out) };
+}
+
+const drawText = (d) => `${d.calls} calls ${d.triangles} tris ${d.programs} programs ${d.lights} lights`;
+
+async function runAll(wanted) {
+  const server = await startBenchServer();
+  const pw = await loadPlaywright();
+  const groups = new Map();
+  for (const s of wanted) groups.set(s.id, [s]);
+  const limit = Math.max(1, Number(argv.jobs) || 4);
+  const queue = [...groups]; const results = [];
+  const worker = async () => { while (queue.length) { const [, stills] = queue.shift();
+    // The checkout is shared and source files change under the server; one retry rides out a half-written file.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const got = await shootGroup(server, pw, stills[0].replay, stills, console.log);
+        // A scene that never finished loading inside the cap (machine busy) is not a picture to judge; try once more.
+        if (attempt < 2 && got.some((g) => g.settle && g.settle.settled === false)) { console.log(`  retry ${stills[0].id}: scene still loading at the cap`); continue; }
+        results.push(...got); break;
+      }
+      catch (error) {
+        const msg = String(error.message || error).split(String.fromCharCode(10))[0].slice(0, 200);
+        if (attempt >= 3) { results.push({ still: stills[0], error: msg }); break; }
+        console.log(`  retry ${stills[0].id}: ${msg}`);
+        await new Promise((r) => setTimeout(r, 4000));
+      }
+    } } };
+  try { await Promise.all(Array.from({ length: limit }, worker)); } finally { await server.close(); }
+  return results.sort((x, y) => STILLS.indexOf(x.still) - STILLS.indexOf(y.still));
+}
+
+async function main() {
+  mkdirSync(WORK, { recursive: true }); mkdirSync(STILL_DIR, { recursive: true });
+  const ids = typeof argv.only === 'string' ? new Set(argv.only.split(',')) : (command === 'show' ? new Set([rest[0]]) : null);
+  const wanted = STILLS.filter((st) => !ids || ids.has(st.id));
+  const t0 = Date.now();
+  const results = await runAll(wanted);
+  if (command === 'show') {
+    for (const r of results) {
+      if (r.error) { console.log(`${r.still.id}: ERROR ${r.error}`); continue; }
+      writeFileSync(join(WORK, `${r.still.id}.png`), r.png);
+      console.log(`${r.still.id}: pop ${r.pop.digest} n=${r.pop.n} settled=${r.settle.settled} frames=${r.settle.frames} draw: ${drawText(r.draw)} ms=${JSON.stringify(r.ms)}\n  ${join(WORK, `${r.still.id}.png`)}`);
+    }
+    return;
+  }
+  const index = existsSync(INDEX) ? JSON.parse(readFileSync(INDEX, 'utf8')) : { schema: 'spaceface.worldStills.v1', stills: {} };
+  let failures = 0;
+  for (const r of results) {
+    if (r.error) { failures++; console.log(`FAIL ${r.still.id}  could not render: ${r.error}`); continue; }
+    const id = r.still.id, file = join(STILL_DIR, `${id}.png`);
+    if (command === 'record') {
+      writeFileSync(file, r.png);
+      index.stills[id] = { replay: r.still.replay, tick: r.still.tick, covers: r.still.covers, pop: r.pop, draw: r.draw,
+        scene: { meshes: r.settle.scene.meshes, triangles: r.settle.scene.tris, authored: r.settle.scene.authored } };
+      console.log(`RECORDED ${id}  ${drawText(r.draw)}  pop ${r.pop.digest} (${r.pop.n} bodies)`);
+      continue;
+    }
+    const rec = index.stills[id];
+    if (!rec || !existsSync(file)) { failures++; console.log(`FAIL ${id}  no recorded still (run record)`); continue; }
+    const notes = [];
+    const simMoved = rec.pop.digest !== r.pop.digest || rec.pop.n !== r.pop.n;
+    if (simMoved) notes.push(`SIM MOVED pop ${rec.pop.digest}->${r.pop.digest}`);
+    for (const k of ['calls', 'triangles', 'programs', 'lights']) if (rec.draw[k] !== r.draw[k]) notes.push(`${k} ${rec.draw[k]}->${r.draw[k]}`);
+    const d = diffPngs(readFileSync(file), r.png);
+    const pass = !simMoved && d.pct <= FAIL_PCT;
+    if (!pass) { failures++; mkdirSync(join(WORK, 'diff'), { recursive: true }); if (d.diff) writeFileSync(join(WORK, 'diff', `${id}.diff.png`), d.diff); writeFileSync(join(WORK, 'diff', `${id}.actual.png`), r.png); }
+    console.log(`${pass ? 'PASS' : 'FAIL'} ${id}  ${d.pct.toFixed(3)}% px changed, max delta ${d.max}${notes.length ? `  [${notes.join('; ')}]` : ''}${pass ? '' : `  diff: .devshots/world-stills/diff/${id}.diff.png`}`);
+  }
+  if (command === 'record') writeFileSync(INDEX, JSON.stringify(index, null, 1) + '\n');
+  console.log(`${command.toUpperCase()} ${results.length} stills, ${failures} failures, ${((Date.now() - t0) / 1000).toFixed(0)}s wall`);
+  process.exitCode = failures ? 1 : 0;
+}
+if (command === 'check' && process.exitCode) { /* set above */ }
+if (command === 'scan') { await scan(rest[0], Number(argv.step) || 100); process.exit(0); }
+if (['record', 'check', 'show'].includes(command)) { await main(); process.exit(process.exitCode || 0); }
+console.log('usage: world-stills.mjs record|check|show');

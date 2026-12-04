@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" /><base href="/" />
+<title>world-stills host</title>
+<script type="importmap">
+{ "imports": {
+  "three": "/vendor/three.module.js",
+  "three/addons/": "/vendor/addons/",
+  "three.quarks": "/node_modules/three.quarks/dist/three.quarks.esm.js",
+  "quarks.core": "/node_modules/quarks.core/dist/quarks.core.esm.js",
+  "three-mesh-bvh": "/node_modules/three-mesh-bvh/build/index.module.js",
+  "@elemaudio/web-renderer": "/node_modules/@elemaudio/web-renderer/dist/index.js",
+  "@elemaudio/core": "/node_modules/@elemaudio/core/dist/index.js",
+  "shallowequal": "/vendor/elemaudio-deps/shallowequal.mjs",
+  "invariant": "/vendor/elemaudio-deps/invariant.mjs",
+  "eventemitter3": "/vendor/elemaudio-deps/eventemitter3.mjs",
+  "@dimforge/rapier3d-compat": "/vendor/rapier3d-compat/rapier.mjs",
+  "@floating-ui/dom": "/node_modules/@floating-ui/dom/dist/floating-ui.dom.browser.mjs",
+  "@floating-ui/core": "/node_modules/@floating-ui/core/dist/floating-ui.core.browser.mjs",
+  "@floating-ui/utils": "/node_modules/@floating-ui/utils/dist/floating-ui.utils.mjs",
+  "stats-gl": "/node_modules/stats-gl/dist/main.js",
+  "node:fs": "/scripts/engine/world-stills/node-fs-stub.mjs"
+} }
+</script>
+<style>html,body{margin:0;background:#000;overflow:hidden}#gl-canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}</style>
+</head>
+<body>
+<canvas id="gl-canvas"></canvas>
+<script>
+  // The checkout is shared: debug lines other agents leave in simulation files read process.env. A browser has no process.
+  if (typeof process === 'undefined') { const hr = () => [0, 0]; hr.bigint = () => 0n; window.process = { env: {}, stderr: { write() {} }, hrtime: hr, memoryUsage: () => ({}) }; }
+  // Stepped clock: after the replay reaches its tick the page's time only moves when a frame is pumped, and
+  // Math.random is a fixed generator, so animated materials and cosmetic particles repeat run to run.
+  (() => {
+    const c = window.__vclock = { on: false, t: 0 };
+    const realNow = performance.now.bind(performance), realDate = Date.now; c.real = realNow;
+    const base = realDate();
+    // Each read nudges the stepped clock forward 20 microseconds: a budgeted loop that waits on time (do work while now < deadline) must
+    // still end, and the frame step dominates, so the nudges never show in the picture.
+    performance.now = () => (c.on ? (c.frozen ? c.t : (c.t += 0.02)) : realNow());
+    Date.now = () => (c.on ? base + Math.floor(c.t) : realDate());
+    const realRandom = Math.random;
+    let a = 0x9e3779b9;
+    const seeded = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    Math.random = () => (c.on ? seeded() : realRandom());
+  })();
+</script>
+<script type="module">
+  window.__WS__ = { ready: false, error: null };
+  try {
+    const mod = await import('/scripts/engine/world-stills/host.mjs');
+    window.__WS__ = Object.assign(mod.api, { ready: true });
+  } catch (e) { window.__WS__ = { ready: false, error: String(e && e.stack || e) }; }
+</script>
+</body>
+</html>
