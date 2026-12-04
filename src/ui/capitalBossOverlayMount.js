@@ -177,6 +177,7 @@ export function mountCapitalBossOverlay({ root, bus, state, helpers }) {
     bus,
     worldToScreen: project,
     clockForFight,
+    presentationClock: () => (Number.isFinite(state?.simTime) ? state.simTime : 0) * 60,
     reducedMotion,
   });
   // uiRoot imports this module asynchronously — the first telegraph may already be behind us,
@@ -765,6 +766,7 @@ export function mountCapitalBossOverlay({ root, bus, state, helpers }) {
           bus,
           worldToScreen: project,
           clockForFight,
+          presentationClock: () => (Number.isFinite(state?.simTime) ? state.simTime : 0) * 60,
           reducedMotion,
         });
         const fights = (st && st.capitalBossEncounters && st.capitalBossEncounters.fights) || {};

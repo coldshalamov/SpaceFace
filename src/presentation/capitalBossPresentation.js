@@ -186,7 +186,7 @@ export function capitalBossReadouts(state,out,mouth=readIronMawMouth(state)) {
  if(n>1)list.sort(byFightId);
  return list;
 }
-export function createCapitalBossOverlay({canvas,bus,worldToScreen,clockForFight,reducedMotion=false}) {
+export function createCapitalBossOverlay({canvas,bus,worldToScreen,clockForFight,presentationClock,reducedMotion=false}) {
  if(!canvas?.getContext||!bus?.on||typeof worldToScreen!=='function'||typeof clockForFight!=='function')throw new TypeError('Capital overlay ports missing');
  const ctx=canvas.getContext('2d'),warnings=new Map(),off=[];
  // The overlay is empty through nearly all of flight; a fullscreen clearRect every frame is pure
@@ -221,7 +221,7 @@ export function createCapitalBossOverlay({canvas,bus,worldToScreen,clockForFight
   mawDeathSeam={ fightId:p.fightId,
     x:p.pos.x,z:p.pos.z,
     rot:Number(p.bossRot)||0,radius:Math.max(10,Number(p.bossRadius)||60),
-    until:clockForFight(p.fightId)+MAW_DEATH_SEAM_TICKS };
+    until:(typeof presentationClock==='function'&&Number.isFinite(presentationClock())?presentationClock():clockForFight(p.fightId))+MAW_DEATH_SEAM_TICKS };
  });
  const _platePt={x:0,z:0};
  let _holdText='',_holdT10=NaN,_holdH10=NaN;
@@ -242,7 +242,8 @@ export function createCapitalBossOverlay({canvas,bus,worldToScreen,clockForFight
   ctx.stroke();
  };
  const flareLive=()=>!!mawFlare&&clockForFight(mawFlare.fightId)<mawFlare.until;
- const deathSeamLive=()=>!!mawDeathSeam&&clockForFight(mawDeathSeam.fightId)<mawDeathSeam.until;
+ const deathClock=()=>typeof presentationClock==='function'&&Number.isFinite(presentationClock())?presentationClock():clockForFight(mawDeathSeam?.fightId);
+ const deathSeamLive=()=>!!mawDeathSeam&&deathClock()<mawDeathSeam.until;
  return {
   hasActiveCues(){return warnings.size>0||anchors.length>0||mouth!=null||flareLive()||deathSeamLive();},
   mouthAperture(aperture){mouth=aperture;},
@@ -256,7 +257,7 @@ export function createCapitalBossOverlay({canvas,bus,worldToScreen,clockForFight
   if(warnings.size===0&&anchors.length===0&&!mouth&&!flareLive()&&!deathSeamLive()){if(!blank){ctx.clearRect(0,0,canvas.width,canvas.height);blank=true;}return;}
   ctx.clearRect(0,0,canvas.width,canvas.height);blank=false;
   if(deathSeamLive()){
-   const clock=clockForFight(mawDeathSeam.fightId);
+   const clock=deathClock();
    const age=clock-(mawDeathSeam.until-MAW_DEATH_SEAM_TICKS);
    const k=Math.max(0,Math.min(1,age/MAW_DEATH_SEAM_TICKS));
    const fx=Math.cos(mawDeathSeam.rot),fz=Math.sin(mawDeathSeam.rot);

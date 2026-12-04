@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCapitalBossFight } from '../src/combat/capitalBossScore.js';
 import { requireCapitalBossEncounter } from '../src/data/encounters/capital-boss.js';
-import { capitalBossReadouts, createCapitalBossOverlay } from '../src/presentation/capitalBossPresentation.js';
+import { capitalBossReadouts, createCapitalBossOverlay, MAW_DEATH_SEAM_TICKS } from '../src/presentation/capitalBossPresentation.js';
 
 test('plate readouts reuse live cells and trim torn or absent plates', () => {
   const fight = createCapitalBossFight({
@@ -105,5 +105,27 @@ test('mouthAperture draws open caliper brackets, never a closed circle (no rings
   assert.equal(ops.includes('close'), false, 'no closed circle around Iron Maw mouth (no rings around things, owner 2026-11-23)');
   assert.equal(ops.includes('fill'), false, 'no filled disc around Iron Maw mouth');
   assert.ok(ops.includes('stroke') && ops.filter((o) => o === 'move').length >= 4, 'open twin jaw calipers + center crosshair ticks drawn');
+  overlay.destroy();
+});
+
+
+test('terminal Iron Maw death seam ages by presentation time after the fight clock stops', () => {
+  const listeners = {};
+  const bus = { on: (name, fn) => { listeners[name] = fn; return () => {}; } };
+  const canvas = { width: 800, height: 600, getContext: () => ({
+    clearRect() {}, save() {}, restore() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, fill() {}, stroke() {}, fillText() {},
+  }) };
+  let presentationTicks = 1197;
+  const overlay = createCapitalBossOverlay({
+    canvas, bus, worldToScreen: (p) => ({ x: 400 + p.x, y: 300 + p.z }),
+    clockForFight: () => 1197,
+    presentationClock: () => presentationTicks,
+  });
+  listeners['capitalBoss:mawDeath']({ fightId: 'swarm:w5', pos: { x: 0, z: 0 }, bossRot: 0, bossRadius: 60 });
+  assert.equal(overlay.hasActiveCues(), true);
+  presentationTicks += MAW_DEATH_SEAM_TICKS - 1;
+  assert.equal(overlay.hasActiveCues(), true);
+  presentationTicks += 1;
+  assert.equal(overlay.hasActiveCues(), false, 'death seam expires even when terminal victory freezes the score clock');
   overlay.destroy();
 });
