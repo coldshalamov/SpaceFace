@@ -1,4 +1,4 @@
-// NOCTURNE's fixed-residency forward backend. It owns a point-only census (the dynamic pool's 4
+// NOCTURNE's fixed-residency forward backend. It owns a point-only census (the dynamic pool's 2
 // lights, src/render/dynamicLightPool.js): spot and area sources are rendered as a point placed
 // where the beam lands. Logical source count never changes the shader's light count. Tiled/clustered rendering is an
 // optional future backend, not a reason to change the material pipeline without measurements.
@@ -16,6 +16,9 @@ const BEAM_POOL_SHARE = 0.5;
 const BEAM_POOL_MIN_HEIGHT = 14;
 const DEFAULT_FRAME_OPTIONS = Object.freeze({});
 function usable(source) {
+  // The player headlight has one dedicated GPU cone; never seat a round stand-in for it too.
+  if (source?.critical === true && source?.type === 'spot'
+    && typeof source?.id === 'string' && source.id.startsWith('headlight:')) return false;
   if (!source || !source.registered || !source.enabled || !(source.gain > 0)
     || !Number.isFinite(source.intensity) || !(source.intensity > 0)) return false;
   const p = source.position, c = source.color, t = source.target;
@@ -26,7 +29,7 @@ function usable(source) {
 
 export class NocturneDirector {
   constructor(scene, { registry = new NocturneRegistry(), pointLights = null, spotLights = null,
-    directionalLights = [], pointCount = 4, spotCount = 0, shadowCount = 1,
+    directionalLights = [], pointCount = 2, spotCount = 0, shadowCount = 1,
     shadowResolution = 512, renderer = null, selectionHz = 8, hysteresis = 0.3,
     maxDistance = 1400, fadeSeconds = 0.18, profile = false, shadowUpdateHz = 15 } = {}) {
     this.registry = registry;
