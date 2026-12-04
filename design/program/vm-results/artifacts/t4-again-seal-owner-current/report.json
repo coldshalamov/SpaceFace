@@ -1,0 +1,1258 @@
+{
+  "ok": false,
+  "runtime": "chromium",
+  "chromiumSoftware": false,
+  "chromiumHardware": true,
+  "desktopGraphics": null,
+  "webRoot": "C:\\Users\\Administrator\\repos\\spaceface-current",
+  "sourceRoot": true,
+  "frames": [
+    "01-title.png",
+    "04c-again-controlled.png"
+  ],
+  "resolutionEvidence": {
+    "requestedViewportCss": {
+      "width": 1280,
+      "height": 720
+    },
+    "viewportOverride": null,
+    "captures": {
+      "01-title.png": {
+        "png": {
+          "width": 1280,
+          "height": 720
+        },
+        "observedAtMs": 19919.27499999851,
+        "viewportCss": {
+          "width": 1280,
+          "height": 720
+        },
+        "devicePixelRatio": 1,
+        "canvasCss": {
+          "width": 1280,
+          "height": 720
+        },
+        "canvasBacking": {
+          "width": 1280,
+          "height": 720
+        },
+        "webglDrawingBuffer": {
+          "width": 1280,
+          "height": 720
+        },
+        "worldRaster": null,
+        "activePath": null,
+        "effectiveSceneScale": null,
+        "resolutionSetting": 720,
+        "configuredRenderScale": 1,
+        "pixelRatioCap": 2,
+        "renderScaleOverride": null,
+        "debugSubRectScale": null,
+        "gpu": {
+          "tier": "discrete",
+          "renderer": "ANGLE (NVIDIA, NVIDIA Tesla T4 (0x00001EB8) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "software": false
+        },
+        "postError": null
+      },
+      "04c-again-controlled.png": {
+        "png": {
+          "width": 1280,
+          "height": 720
+        },
+        "observedAtMs": 79447.2349999994,
+        "viewportCss": {
+          "width": 1280,
+          "height": 720
+        },
+        "devicePixelRatio": 1,
+        "canvasCss": {
+          "width": 1280,
+          "height": 720
+        },
+        "canvasBacking": {
+          "width": 1280,
+          "height": 720
+        },
+        "webglDrawingBuffer": {
+          "width": 1280,
+          "height": 720
+        },
+        "worldRaster": {
+          "width": 1280,
+          "height": 720
+        },
+        "activePath": "bloom",
+        "effectiveSceneScale": null,
+        "resolutionSetting": 720,
+        "configuredRenderScale": 1,
+        "pixelRatioCap": 2,
+        "renderScaleOverride": null,
+        "debugSubRectScale": null,
+        "gpu": {
+          "tier": "discrete",
+          "renderer": "ANGLE (NVIDIA, NVIDIA Tesla T4 (0x00001EB8) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "software": false
+        },
+        "postError": null,
+        "foundryLighting": {
+          "observedAtMs": 79475.06499999762,
+          "simTime": 1.1166666666666676,
+          "tick": 67,
+          "worldFrame": 75,
+          "arenaId": "helios_core",
+          "round": 1,
+          "status": "observed",
+          "gateOpen": 1,
+          "bake": {
+            "width": 1040,
+            "height": 800,
+            "bakeMs": 118.89000000059605,
+            "cacheHit": false
+          },
+          "deck": {
+            "name": "Foundry steel plating",
+            "materialType": "MeshBasicMaterial",
+            "programKey": "foundry-stored-floor",
+            "linkedProgramId": 154,
+            "storedLayerTexture": {
+              "width": 1040,
+              "height": 800
+            },
+            "dials": {
+              "house": 1,
+              "fire": 1.0629408277807564,
+              "gate": 1
+            },
+            "housePulse": 1
+          }
+        }
+      }
+    }
+  },
+  "openingEvidence": {
+    "SWARM": {
+      "flightVeilWaitMs": 47428,
+      "browserTiming": {
+        "timeOriginMs": 1796363971960.675,
+        "observedAtMs": 73045.80999999866,
+        "beforeLaunchAtMs": 25082.125,
+        "openingCookStartedAtMs": 28225.224999997765,
+        "flightEnteredAtMs": 71652.54499999806,
+        "firstFlightFrameAtMs": 71930.0549999997,
+        "firstDrawSubmittedAtMs": null,
+        "firstPlayableFrameAtMs": 72024.97999999672,
+        "veilShownAtMs": 25412,
+        "veilLiftAtMs": 72931,
+        "veilHideStartedAtMs": 72931,
+        "flightDomReadyAtMs": 72977.96999999881
+      },
+      "openingCookLedger": [
+        {
+          "step": "begin",
+          "ms": 0,
+          "outcome": "resolved",
+          "t": 0,
+          "kind": "implicit",
+          "wallMs": 1796364000185,
+          "startedAt": 28225.224999997765
+        },
+        {
+          "step": "live.upgradeQueueIdle",
+          "ms": 4142,
+          "outcome": "deferred",
+          "t": 5177,
+          "reason": "survival-boundary-settle"
+        },
+        {
+          "step": "live.openingComposition",
+          "ms": 4141,
+          "outcome": "resolved",
+          "t": 5177,
+          "pending": 0
+        },
+        {
+          "step": "live.pendingPipelines",
+          "ms": 4014,
+          "outcome": "timeout",
+          "t": 9195,
+          "captured": 25,
+          "remaining": 23,
+          "overlapped": true
+        },
+        {
+          "step": "cook.touchCompile",
+          "ms": 8672,
+          "outcome": "resolved",
+          "t": 16084,
+          "issued": 389,
+          "compileCalls": 45,
+          "unlinked": 0,
+          "yields": 13,
+          "minted": 25
+        },
+        {
+          "step": "cook.touch",
+          "ms": 513,
+          "outcome": "resolved",
+          "t": 16837,
+          "subjects": 389,
+          "firstPicture": 63,
+          "touched": 389,
+          "notReady": 0,
+          "noProgram": 0,
+          "switched": 0,
+          "touchMs": 87,
+          "maxTouchMs": 10,
+          "yields": 10,
+          "yieldWaitCount": 10,
+          "yieldWaitMs": 416,
+          "paceWaitMs": 0
+        },
+        {
+          "step": "cook.buffers",
+          "ms": 690,
+          "outcome": "resolved",
+          "t": 17531,
+          "roots": 122,
+          "textures": 106,
+          "yields": 16,
+          "yieldWaitCount": 16,
+          "yieldWaitMs": 504,
+          "residencySubmissions": 0,
+          "residencySubmissionMs": 0,
+          "residencySyncMs": 123
+        },
+        {
+          "step": "cook.layers",
+          "ms": 232,
+          "outcome": "resolved",
+          "t": 17763,
+          "roots": 276,
+          "yields": 6,
+          "yieldWaitCount": 7,
+          "yieldWaitMs": 182,
+          "residencySubmissions": 0,
+          "residencySubmissionMs": 0,
+          "residencySyncMs": 14
+        },
+        {
+          "step": "live.foundryFlightReserve",
+          "ms": 21612,
+          "outcome": "resolved",
+          "t": 22651,
+          "wave": 1,
+          "target": 41,
+          "staged": 41,
+          "missing": 0,
+          "shipTarget": 12,
+          "shipStaged": 12,
+          "shipMissing": 0,
+          "retained": 0
+        },
+        {
+          "step": "cook.fieldStock",
+          "ms": 7855,
+          "outcome": "resolved",
+          "t": 25618,
+          "stamped": 9,
+          "rockVariants": 0,
+          "keyedKeys": 0,
+          "poolRoots": 42
+        },
+        {
+          "step": "cook.crucibleWarm",
+          "ms": 543,
+          "outcome": "resolved",
+          "t": 26161,
+          "progress": "{\"profile\":\"crucible\",\"records\":60,\"instantiated\":58,\"packageInstances\":58,\"paletteSubjects\":27,\"chunkPromotions\":44,\"sh"
+        },
+        {
+          "step": "live.cook",
+          "ms": 33987,
+          "outcome": "resolved",
+          "t": 39182
+        },
+        {
+          "step": "cook.rockPools",
+          "ms": 12755,
+          "outcome": "resolved",
+          "t": 39182,
+          "roots": 91,
+          "units": 2415,
+          "issued": 2415,
+          "issueDedupeSkips": 2062,
+          "touched": 2415,
+          "hiddenTouchSkips": 2148,
+          "yields": 32,
+          "issueMs": 980,
+          "drainMs": 11646,
+          "touchMs": 104,
+          "readySkips": 120,
+          "issuedWarmVariant": 82,
+          "issuedCold": 151,
+          "issuedRoots": "SF_CrucibleBoundedWarm:190/detached:29/SF_AsteroidLeafPrewarm:5/GLTFKit_InstancePool_SF_K0_KESTREL_BORROWED_TIME_V4_LOD0_Beacon_Amber_beacon_0:2/GLTFKit_InstancePool_SF_K0_KESTREL_BORROWED_TIME_V4_LOD0_Lights_Cyan_0:2/GLTFKit_InstancePool_SF_WHOLESHIP_ASHLINE_DART_LOD0_MOTION_HULL_CORE_Lights_Cyan_0:1/GLTFKit_InstancePool_SF_WHOLESHIP_ASHLINE_DART_LOD1_MOTION_HULL_CORE_Lights_Cyan_0:1/GLTFKit_InstancePool_PlaceProp_place_rock_slag_pebble_0_0:1/GLTFKit_InstancePool_PlaceProp_place_rock_slag_pebble_1_0:1/GLTFKit_InstancePool_PlaceProp_place_rock_slag_pebble_2_0:1"
+        },
+        {
+          "step": "live.materialSettle",
+          "ms": 795,
+          "outcome": "resolved",
+          "t": 39977,
+          "unbound": 285,
+          "names": "DeepField_helios-ecliptic-dust/DeepField_helios-left-drift/DeepField_helios-outer-shepherd/Mesh/Mesh/Mesh/Mesh/Mesh/Mesh/Mesh/Mesh/Mesh"
+        },
+        {
+          "step": "live.postOpeningPipelines",
+          "ms": 2034,
+          "outcome": "resolved",
+          "t": 42314,
+          "queued": 0,
+          "lateRoots": 4778,
+          "colorSubjects": 2165,
+          "colorIssued": 2165,
+          "colorIssueDedupeSkips": 1869,
+          "colorTouched": 2165,
+          "colorPrepareMs": 76,
+          "colorIssueMs": 222,
+          "colorDrainMs": 500,
+          "colorReattachMs": 37,
+          "colorTouchMs": 1177,
+          "postEnvironmentMs": 0,
+          "postEntryMs": 3,
+          "postColorMs": 2023,
+          "postShadowMs": 4,
+          "postRescanMs": 0,
+          "postRescans": 0,
+          "postSpecimenMs": 2,
+          "depthSubjects": 0,
+          "depthSkipped": true,
+          "depthReason": "shadow depth disabled by active settings"
+        },
+        {
+          "step": "live.firstFramePoolCensus",
+          "ms": 2412,
+          "outcome": "skipped",
+          "t": 42389,
+          "reason": "exact opening admission and first-flight cook own residency",
+          "subjects": 0
+        },
+        {
+          "step": "exact.current-sector",
+          "ms": 42392,
+          "outcome": "resolved",
+          "t": 42392,
+          "budgetMs": 360000
+        },
+        {
+          "step": "exact.submission",
+          "ms": 295,
+          "outcome": "resolved",
+          "t": 42780,
+          "budgetMs": 180000
+        },
+        {
+          "step": "opening.postResources",
+          "ms": 523,
+          "outcome": "resolved",
+          "t": 43390,
+          "route": "bloom"
+        },
+        {
+          "step": "exact.residency",
+          "ms": 615,
+          "outcome": "resolved",
+          "t": 43396,
+          "budgetMs": 180000
+        }
+      ],
+      "openingStageMarks": [
+        {
+          "name": "stage:preparing-run",
+          "t": 25419.25,
+          "detail": "Preparing flight systems"
+        },
+        {
+          "name": "stage:authored-library",
+          "t": 26658.794999998063,
+          "detail": "Loading the ships"
+        },
+        {
+          "name": "gate:authored-library",
+          "t": 27119.58499999717,
+          "detail": "0ms"
+        },
+        {
+          "name": "stage:authored-visuals",
+          "t": 27119.71499999985,
+          "detail": "Building the opening scene"
+        },
+        {
+          "name": "gate:authored-visuals",
+          "t": 28073.304999999702,
+          "detail": "953ms"
+        },
+        {
+          "name": "stage:render-pipelines",
+          "t": 28073.39999999851,
+          "detail": "Preparing the visuals"
+        },
+        {
+          "name": "gate:render-pipelines",
+          "t": 71620.9149999991,
+          "detail": "43398ms"
+        },
+        {
+          "name": "stage:gpu-resources",
+          "t": 71621.05999999866,
+          "detail": "Preparing the opening route"
+        },
+        {
+          "name": "gate:gpu-resources",
+          "t": 71649.71999999881,
+          "detail": "0ms"
+        },
+        {
+          "name": "stage:physics-authority",
+          "t": 71649.84499999881,
+          "detail": "Preparing flight dynamics"
+        },
+        {
+          "name": "gate:physics-authority",
+          "t": 71650.8599999994,
+          "detail": "0ms"
+        },
+        {
+          "name": "stage:entering-flight",
+          "t": 71650.9299999997,
+          "detail": "Handing over flight control"
+        }
+      ],
+      "openingPaintMarks": [
+        {
+          "name": "opening-paint-armed",
+          "t": 71860.72499999776,
+          "detail": null
+        },
+        {
+          "name": "opening-paint-release",
+          "t": 72024.48999999836,
+          "detail": "flight"
+        }
+      ],
+      "openingFirstPicturePhase": {
+        "stage": "residency",
+        "startedAt": 71005.58499999717,
+        "budgetMs": 180000,
+        "outcome": "resolved",
+        "ms": 615
+      },
+      "openingPlanCaptureFailure": null,
+      "veilLiftReason": "first-draw",
+      "veilPreroll": {
+        "smoothRun": 4,
+        "framesSeen": 7,
+        "worstMs": 72,
+        "waitedMs": 225,
+        "capped": false
+      },
+      "openingSubmissionPreSubmitValidation": {
+        "ok": true,
+        "reason": null,
+        "pendingAdmissionHandles": null,
+        "refusedFrames": null
+      }
+    },
+    "SWARM_AGAIN": {
+      "browserTiming": {
+        "timeOriginMs": 1796363971960.675,
+        "observedAtMs": 78729.0399999991,
+        "beforeLaunchAtMs": 74740.64499999955,
+        "openingCookStartedAtMs": 75727.66000000015,
+        "flightEnteredAtMs": 77651.69999999925,
+        "firstFlightFrameAtMs": 77731.38499999791,
+        "firstDrawSubmittedAtMs": null,
+        "firstPlayableFrameAtMs": 77780.27499999851,
+        "veilShownAtMs": 74750,
+        "veilLiftAtMs": 78434,
+        "veilHideStartedAtMs": 78434,
+        "flightDomReadyAtMs": null
+      },
+      "openingCookLedger": [
+        {
+          "step": "begin",
+          "ms": 0,
+          "outcome": "resolved",
+          "t": 0,
+          "kind": "opening-recook",
+          "wallMs": 1796364047688,
+          "startedAt": 75727.66000000015,
+          "admissionRunGeneration": 2
+        },
+        {
+          "step": "exact.mesh-staging",
+          "ms": 0,
+          "outcome": "resolved",
+          "t": 0,
+          "budgetMs": 180000
+        },
+        {
+          "step": "live.sessionRecook",
+          "ms": 0,
+          "outcome": "skipped",
+          "t": 0
+        },
+        {
+          "step": "live.sessionRecookMeshDrain",
+          "ms": 0,
+          "outcome": "resolved",
+          "t": 4,
+          "pending": 0
+        },
+        {
+          "step": "live.sessionRecookPayloadCensus",
+          "ms": 1,
+          "outcome": "skipped",
+          "t": 5,
+          "reason": "no-detached-uploads"
+        },
+        {
+          "step": "live.sessionRecookPayloads",
+          "ms": 1,
+          "outcome": "resolved",
+          "t": 5
+        },
+        {
+          "step": "live.foundryFlightReserve",
+          "ms": 11,
+          "outcome": "resolved",
+          "t": 11,
+          "wave": 1,
+          "target": 41,
+          "staged": 41,
+          "missing": 0,
+          "shipTarget": 12,
+          "shipStaged": 12,
+          "shipMissing": 0,
+          "retained": 41
+        },
+        {
+          "step": "exact.current-sector",
+          "ms": 11,
+          "outcome": "resolved",
+          "t": 11,
+          "budgetMs": 360000
+        },
+        {
+          "step": "live.sessionRecookRehearsal",
+          "ms": 6,
+          "outcome": "resolved",
+          "t": 11,
+          "elapsedMs": 6
+        },
+        {
+          "step": "exact.seal",
+          "ms": 1325,
+          "outcome": "resolved",
+          "t": 1336,
+          "budgetMs": 180000
+        },
+        {
+          "step": "exact.capture",
+          "ms": 52,
+          "outcome": "resolved",
+          "t": 1389,
+          "budgetMs": 180000
+        },
+        {
+          "step": "exact.units",
+          "ms": 0,
+          "outcome": "resolved",
+          "t": 1414,
+          "requiredLeaves": 103,
+          "pooledLeaves": 323,
+          "deltaLeaves": 401,
+          "materials": 342,
+          "geometries": 370
+        },
+        {
+          "step": "exact.submission",
+          "ms": 364,
+          "outcome": "resolved",
+          "t": 1752,
+          "budgetMs": 180000
+        },
+        {
+          "step": "opening.rockSurfaceLibrary",
+          "ms": 0,
+          "outcome": "resolved",
+          "t": 1753
+        },
+        {
+          "step": "opening.firstPresentAdmission",
+          "ms": 0,
+          "outcome": "skipped",
+          "t": 1753
+        },
+        {
+          "step": "opening.residency",
+          "ms": 127,
+          "outcome": "resolved",
+          "t": 1880,
+          "subjects": 103,
+          "textureRefs": 27,
+          "textures": 61
+        },
+        {
+          "step": "opening.postResources",
+          "ms": 18,
+          "outcome": "resolved",
+          "t": 1897,
+          "route": "bloom"
+        },
+        {
+          "step": "opening.capturedPipelineDrain",
+          "ms": 0,
+          "outcome": "skipped",
+          "t": 1897,
+          "captured": 0,
+          "stillPending": 0
+        },
+        {
+          "step": "opening.receipt",
+          "ms": 2,
+          "outcome": "resolved",
+          "t": 1900
+        },
+        {
+          "step": "exact.residency",
+          "ms": 147,
+          "outcome": "resolved",
+          "t": 1900,
+          "budgetMs": 180000
+        }
+      ],
+      "openingStageMarks": [
+        {
+          "name": "stage:preparing-run",
+          "t": 74751.64499999955,
+          "detail": "Preparing flight systems"
+        },
+        {
+          "name": "stage:authored-library",
+          "t": 75379.26999999955,
+          "detail": "Loading the ships"
+        },
+        {
+          "name": "gate:authored-library",
+          "t": 75520.82499999925,
+          "detail": "0ms"
+        },
+        {
+          "name": "stage:authored-visuals",
+          "t": 75520.93999999762,
+          "detail": "Building the opening scene"
+        },
+        {
+          "name": "gate:authored-visuals",
+          "t": 75657.84999999776,
+          "detail": "1ms"
+        },
+        {
+          "name": "stage:render-pipelines",
+          "t": 75657.9849999994,
+          "detail": "Preparing the visuals"
+        },
+        {
+          "name": "gate:render-pipelines",
+          "t": 77627.33499999717,
+          "detail": "1900ms"
+        },
+        {
+          "name": "stage:gpu-resources",
+          "t": 77627.43499999866,
+          "detail": "Preparing the opening route"
+        },
+        {
+          "name": "gate:gpu-resources",
+          "t": 77650.13499999791,
+          "detail": "0ms"
+        },
+        {
+          "name": "stage:physics-authority",
+          "t": 77650.21499999985,
+          "detail": "Preparing flight dynamics"
+        },
+        {
+          "name": "gate:physics-authority",
+          "t": 77650.97999999672,
+          "detail": "0ms"
+        },
+        {
+          "name": "stage:entering-flight",
+          "t": 77651.04499999806,
+          "detail": "Handing over flight control"
+        }
+      ],
+      "openingPaintMarks": [
+        {
+          "name": "opening-paint-armed",
+          "t": 77720.87999999896,
+          "detail": null
+        },
+        {
+          "name": "opening-paint-release",
+          "t": 77780.18499999866,
+          "detail": "flight"
+        }
+      ],
+      "openingFirstPicturePhase": {
+        "stage": "residency",
+        "startedAt": 77480.19499999657,
+        "budgetMs": 180000,
+        "outcome": "resolved",
+        "ms": 147
+      },
+      "openingPlanCaptureFailure": null,
+      "openingLongWork": [
+        {
+          "kind": "longtask",
+          "startMs": 77780.70999999717,
+          "durationMs": 89,
+          "overlapMs": 89,
+          "scripts": []
+        },
+        {
+          "kind": "long-animation-frame",
+          "startMs": 77779.12999999896,
+          "durationMs": 88.09999999776483,
+          "overlapMs": 88.09999999776483,
+          "scripts": [
+            {
+              "duration": 81.25500000268221,
+              "invoker": "FrameRequestCallback",
+              "sourceURL": "http://127.0.0.1:8377/src/core/presentationRunner.js"
+            }
+          ]
+        },
+        {
+          "kind": "long-animation-frame",
+          "startMs": 77870.47999999672,
+          "durationMs": 75.05000000074506,
+          "overlapMs": 75.05000000074506,
+          "scripts": [
+            {
+              "duration": 66.08999999985099,
+              "invoker": "FrameRequestCallback",
+              "sourceURL": "http://127.0.0.1:8377/src/core/presentationRunner.js"
+            }
+          ]
+        },
+        {
+          "kind": "longtask",
+          "startMs": 77873.95499999821,
+          "durationMs": 73,
+          "overlapMs": 73,
+          "scripts": []
+        },
+        {
+          "kind": "longtask",
+          "startMs": 77678.17499999702,
+          "durationMs": 100,
+          "overlapMs": 46.78999999910593,
+          "scripts": []
+        }
+      ],
+      "veilLiftReason": "first-draw",
+      "veilPreroll": {
+        "smoothRun": 4,
+        "framesSeen": 4,
+        "worstMs": 27,
+        "waitedMs": 65,
+        "capped": false
+      },
+      "openingSubmissionPreSubmitValidation": {
+        "ok": true,
+        "reason": null,
+        "pendingAdmissionHandles": null,
+        "refusedFrames": null
+      }
+    }
+  },
+  "results": [
+    {
+      "name": "TITLE",
+      "pass": true,
+      "detail": "main menu visible"
+    },
+    {
+      "name": "CHROMIUM_HARDWARE",
+      "pass": true,
+      "detail": "ANGLE (NVIDIA, NVIDIA Tesla T4 (0x00001EB8) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+    },
+    {
+      "name": "SOURCE_OBSERVER",
+      "pass": true,
+      "detail": "window.SF=object"
+    },
+    {
+      "name": "SWARM_RUN_OVER",
+      "pass": true,
+      "detail": "retiring the run reaches the Run over plate with Again"
+    },
+    {
+      "name": "SWARM_AGAIN_TO_CONTROL",
+      "pass": false,
+      "detail": "3859 ms to submitted thrust (target 3000 ms)"
+    },
+    {
+      "name": "NO_CONSOLE_ERRORS",
+      "pass": true,
+      "detail": "console=0 page=0 requests=0"
+    }
+  ],
+  "failureState": null,
+  "swarmAgainEvidence": {
+    "status": "submitted",
+    "previousRun": 1,
+    "timeOriginMs": 1796363971960.675,
+    "clickAtMs": 74740.64499999955,
+    "reveal": {
+      "atMs": 78477.47499999776,
+      "worldFrame": 47,
+      "token": 2,
+      "id": 1,
+      "generation": 327,
+      "admission": 2,
+      "firstPlayableFrameAtMs": 77780.27499999851
+    },
+    "input": {
+      "atMs": 78489.33499999717,
+      "worldFrame": 47
+    },
+    "control": {
+      "atMs": 78599.41000000015,
+      "worldFrame": 50,
+      "movedWu": 0.4175425399701524,
+      "speed": 11.950974594620526
+    },
+    "padAdmissionTrace": {
+      "jobs": [
+        {
+          "phase": "request",
+          "detail": null,
+          "entityId": 302,
+          "rootUuid": "e14071f9-19ee-4f78-a3ad-5fb9731ec682",
+          "padId": "foundry-crate",
+          "padKind": "crate",
+          "file": "pods/pod_cargo_container.glb",
+          "atMs": 75464.51999999955
+        },
+        {
+          "phase": "request",
+          "detail": null,
+          "entityId": 303,
+          "rootUuid": "13b212f8-3ed5-4edf-a46d-d35511be5881",
+          "padId": "foundry-forge",
+          "padKind": "forge",
+          "file": "places/place_drill_platform.glb",
+          "atMs": 75464.93499999866
+        },
+        {
+          "phase": "decoded",
+          "detail": {
+            "available": true,
+            "contentHash": "387eb3698095cff8c3d3f923a18c994d03060f329a8747c02c40a0a0423869da"
+          },
+          "entityId": 302,
+          "rootUuid": "e14071f9-19ee-4f78-a3ad-5fb9731ec682",
+          "padId": "foundry-crate",
+          "padKind": "crate",
+          "file": "pods/pod_cargo_container.glb",
+          "atMs": 75470.50999999791
+        },
+        {
+          "phase": "decoded",
+          "detail": {
+            "available": true,
+            "contentHash": "d165930f8c4fbe0e37b95893036ec9f96fdf862070d25211c2624a5db3ff6e03"
+          },
+          "entityId": 303,
+          "rootUuid": "13b212f8-3ed5-4edf-a46d-d35511be5881",
+          "padId": "foundry-forge",
+          "padKind": "forge",
+          "file": "places/place_drill_platform.glb",
+          "atMs": 75470.60499999672
+        },
+        {
+          "phase": "request",
+          "detail": null,
+          "entityId": 304,
+          "rootUuid": "4aefa168-ec99-4e03-ab1e-21945b2c083e",
+          "padId": "foundry-tap-west",
+          "padKind": "tap",
+          "file": "places/place_slurry_tank.glb",
+          "atMs": 75487.12999999896
+        },
+        {
+          "phase": "request",
+          "detail": null,
+          "entityId": 305,
+          "rootUuid": "c5ea661f-f121-40fe-ae8d-d5079acb6e2b",
+          "padId": "foundry-tap-east",
+          "padKind": "tap",
+          "file": "places/place_slurry_tank.glb",
+          "atMs": 75487.44499999657
+        },
+        {
+          "phase": "decoded",
+          "detail": {
+            "available": true,
+            "contentHash": "2c043145d8d00100f304267063e4c02cfd5c400b74083b413300834281284169"
+          },
+          "entityId": 304,
+          "rootUuid": "4aefa168-ec99-4e03-ab1e-21945b2c083e",
+          "padId": "foundry-tap-west",
+          "padKind": "tap",
+          "file": "places/place_slurry_tank.glb",
+          "atMs": 75491.72499999776
+        },
+        {
+          "phase": "decoded",
+          "detail": {
+            "available": true,
+            "contentHash": "2c043145d8d00100f304267063e4c02cfd5c400b74083b413300834281284169"
+          },
+          "entityId": 305,
+          "rootUuid": "c5ea661f-f121-40fe-ae8d-d5079acb6e2b",
+          "padId": "foundry-tap-east",
+          "padKind": "tap",
+          "file": "places/place_slurry_tank.glb",
+          "atMs": 75491.86999999732
+        },
+        {
+          "phase": "detached-built",
+          "detail": {
+            "children": 10
+          },
+          "entityId": 303,
+          "rootUuid": "13b212f8-3ed5-4edf-a46d-d35511be5881",
+          "padId": "foundry-forge",
+          "padKind": "forge",
+          "file": "places/place_drill_platform.glb",
+          "atMs": 75574.16000000015
+        },
+        {
+          "phase": "detached-built",
+          "detail": {
+            "children": 5
+          },
+          "entityId": 302,
+          "rootUuid": "e14071f9-19ee-4f78-a3ad-5fb9731ec682",
+          "padId": "foundry-crate",
+          "padKind": "crate",
+          "file": "pods/pod_cargo_container.glb",
+          "atMs": 75574.75
+        },
+        {
+          "phase": "detached-built",
+          "detail": {
+            "children": 9
+          },
+          "entityId": 304,
+          "rootUuid": "4aefa168-ec99-4e03-ab1e-21945b2c083e",
+          "padId": "foundry-tap-west",
+          "padKind": "tap",
+          "file": "places/place_slurry_tank.glb",
+          "atMs": 75612.9149999991
+        },
+        {
+          "phase": "detached-built",
+          "detail": {
+            "children": 9
+          },
+          "entityId": 305,
+          "rootUuid": "c5ea661f-f121-40fe-ae8d-d5079acb6e2b",
+          "padId": "foundry-tap-east",
+          "padKind": "tap",
+          "file": "places/place_slurry_tank.glb",
+          "atMs": 75614.2899999991
+        },
+        {
+          "phase": "detached-prepared",
+          "detail": {
+            "policiesMs": 0,
+            "rendererChainMs": 189,
+            "followupResidencyMs": 0
+          },
+          "entityId": 304,
+          "rootUuid": "4aefa168-ec99-4e03-ab1e-21945b2c083e",
+          "padId": "foundry-tap-west",
+          "padKind": "tap",
+          "file": "places/place_slurry_tank.glb",
+          "atMs": 75803.48999999836
+        },
+        {
+          "phase": "detached-prepared",
+          "detail": {
+            "policiesMs": 0,
+            "rendererChainMs": 188,
+            "followupResidencyMs": 0
+          },
+          "entityId": 305,
+          "rootUuid": "c5ea661f-f121-40fe-ae8d-d5079acb6e2b",
+          "padId": "foundry-tap-east",
+          "padKind": "tap",
+          "file": "places/place_slurry_tank.glb",
+          "atMs": 75803.5
+        },
+        {
+          "phase": "attached-draw-request",
+          "detail": null,
+          "entityId": 304,
+          "rootUuid": "4aefa168-ec99-4e03-ab1e-21945b2c083e",
+          "padId": "foundry-tap-west",
+          "padKind": "tap",
+          "file": "places/place_slurry_tank.glb",
+          "atMs": 75803.54999999702
+        },
+        {
+          "phase": "published",
+          "detail": {
+            "status": "authored"
+          },
+          "entityId": 304,
+          "rootUuid": "4aefa168-ec99-4e03-ab1e-21945b2c083e",
+          "padId": "foundry-tap-west",
+          "padKind": "tap",
+          "file": "places/place_slurry_tank.glb",
+          "atMs": 75803.81999999657
+        },
+        {
+          "phase": "attached-draw-request",
+          "detail": null,
+          "entityId": 305,
+          "rootUuid": "c5ea661f-f121-40fe-ae8d-d5079acb6e2b",
+          "padId": "foundry-tap-east",
+          "padKind": "tap",
+          "file": "places/place_slurry_tank.glb",
+          "atMs": 75803.82999999821
+        },
+        {
+          "phase": "published",
+          "detail": {
+            "status": "authored"
+          },
+          "entityId": 305,
+          "rootUuid": "c5ea661f-f121-40fe-ae8d-d5079acb6e2b",
+          "padId": "foundry-tap-east",
+          "padKind": "tap",
+          "file": "places/place_slurry_tank.glb",
+          "atMs": 75804.02499999851
+        },
+        {
+          "phase": "attached-draw-result",
+          "detail": {
+            "ok": true,
+            "reason": null,
+            "nativeDrawObserved": true,
+            "drawnLeaves": 9
+          },
+          "entityId": 304,
+          "rootUuid": "4aefa168-ec99-4e03-ab1e-21945b2c083e",
+          "padId": "foundry-tap-west",
+          "padKind": "tap",
+          "file": "places/place_slurry_tank.glb",
+          "atMs": 75806.76499999687
+        },
+        {
+          "phase": "attached-draw-result",
+          "detail": {
+            "ok": true,
+            "reason": null,
+            "nativeDrawObserved": true,
+            "drawnLeaves": 9
+          },
+          "entityId": 305,
+          "rootUuid": "c5ea661f-f121-40fe-ae8d-d5079acb6e2b",
+          "padId": "foundry-tap-east",
+          "padKind": "tap",
+          "file": "places/place_slurry_tank.glb",
+          "atMs": 75807.22999999672
+        },
+        {
+          "phase": "detached-prepared",
+          "detail": {
+            "policiesMs": 0,
+            "rendererChainMs": 416,
+            "followupResidencyMs": 0
+          },
+          "entityId": 303,
+          "rootUuid": "13b212f8-3ed5-4edf-a46d-d35511be5881",
+          "padId": "foundry-forge",
+          "padKind": "forge",
+          "file": "places/place_drill_platform.glb",
+          "atMs": 75990.9849999994
+        },
+        {
+          "phase": "detached-prepared",
+          "detail": {
+            "policiesMs": 0,
+            "rendererChainMs": 416,
+            "followupResidencyMs": 0
+          },
+          "entityId": 302,
+          "rootUuid": "e14071f9-19ee-4f78-a3ad-5fb9731ec682",
+          "padId": "foundry-crate",
+          "padKind": "crate",
+          "file": "pods/pod_cargo_container.glb",
+          "atMs": 75990.9849999994
+        },
+        {
+          "phase": "attached-draw-request",
+          "detail": null,
+          "entityId": 303,
+          "rootUuid": "13b212f8-3ed5-4edf-a46d-d35511be5881",
+          "padId": "foundry-forge",
+          "padKind": "forge",
+          "file": "places/place_drill_platform.glb",
+          "atMs": 75991.02499999851
+        },
+        {
+          "phase": "published",
+          "detail": {
+            "status": "authored"
+          },
+          "entityId": 303,
+          "rootUuid": "13b212f8-3ed5-4edf-a46d-d35511be5881",
+          "padId": "foundry-forge",
+          "padKind": "forge",
+          "file": "places/place_drill_platform.glb",
+          "atMs": 75991.5399999991
+        },
+        {
+          "phase": "attached-draw-request",
+          "detail": null,
+          "entityId": 302,
+          "rootUuid": "e14071f9-19ee-4f78-a3ad-5fb9731ec682",
+          "padId": "foundry-crate",
+          "padKind": "crate",
+          "file": "pods/pod_cargo_container.glb",
+          "atMs": 75991.6649999991
+        },
+        {
+          "phase": "published",
+          "detail": {
+            "status": "authored"
+          },
+          "entityId": 302,
+          "rootUuid": "e14071f9-19ee-4f78-a3ad-5fb9731ec682",
+          "padId": "foundry-crate",
+          "padKind": "crate",
+          "file": "pods/pod_cargo_container.glb",
+          "atMs": 75991.98999999836
+        },
+        {
+          "phase": "attached-draw-result",
+          "detail": {
+            "ok": true,
+            "reason": null,
+            "nativeDrawObserved": true,
+            "drawnLeaves": 10
+          },
+          "entityId": 303,
+          "rootUuid": "13b212f8-3ed5-4edf-a46d-d35511be5881",
+          "padId": "foundry-forge",
+          "padKind": "forge",
+          "file": "places/place_drill_platform.glb",
+          "atMs": 75997.48999999836
+        },
+        {
+          "phase": "attached-draw-result",
+          "detail": {
+            "ok": true,
+            "reason": null,
+            "nativeDrawObserved": true,
+            "drawnLeaves": 5
+          },
+          "entityId": 302,
+          "rootUuid": "e14071f9-19ee-4f78-a3ad-5fb9731ec682",
+          "padId": "foundry-crate",
+          "padKind": "crate",
+          "file": "pods/pod_cargo_container.glb",
+          "atMs": 75997.5
+        }
+      ],
+      "sealWalks": [
+        {
+          "atMs": 75839.43499999866,
+          "pending": [
+            {
+              "kind": "authored-upgrade",
+              "entityId": 1,
+              "entityType": "ship",
+              "rootUuid": "13518511-93fb-4795-a8f4-7028ea93688e",
+              "rootName": "ship_kestrel_DirectAuthoredAdmission_AuthoredAssetBoundary",
+              "authoredAssetState": "compiling-pipelines",
+              "padId": null,
+              "padKind": null,
+              "file": null
+            }
+          ]
+        },
+        {
+          "atMs": 76991.18999999762,
+          "pending": []
+        },
+        {
+          "atMs": 76995.51499999687,
+          "pending": []
+        },
+        {
+          "atMs": 77059.04999999702,
+          "pending": []
+        },
+        {
+          "atMs": 77063.875,
+          "pending": []
+        }
+      ],
+      "dropped": 0
+    },
+    "gpuWork": {
+      "status": "observed",
+      "scope": "page WebGL API calls",
+      "createProgramCalls": 4,
+      "compileShaderCalls": 8
+    },
+    "veilLiftCost": {
+      "at": 78434,
+      "release": true,
+      "holdMs": 0,
+      "classMs": 0,
+      "artMs": 0.1,
+      "releaseMs": 0,
+      "hideMs": 0.1
+    },
+    "veilHideCost": null,
+    "networkWork": {
+      "status": "observed",
+      "scope": "page CDP HTTP(S) request starts, including possible cache hits",
+      "requestStarts": 4,
+      "assetRequestStarts": 1
+    },
+    "targetMs": 3000,
+    "againToRevealMs": 3736.829999998212,
+    "revealToInputDispatchMs": 11.859999999403954,
+    "inputToMotionSubmitMs": 110.07500000298023,
+    "againToFirstControlMs": 3858.765000000596
+  },
+  "swarmSpaceStageEvidence": null,
+  "scope": "swarm-again",
+  "consoleErrors": [],
+  "pageErrors": [],
+  "failedRequests": [],
+  "httpErrors": [
+    "404 http://127.0.0.1:8377/__spaceface_player_store"
+  ],
+  "serverLog": ""
+}
