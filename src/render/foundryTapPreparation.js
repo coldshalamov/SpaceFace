@@ -3,7 +3,7 @@
 import { openingPreparedLeafKey } from './runtime/openingAdmissionPlanning.js';
 import { authoredBoundaryPreparationSignature } from './runtime/sectorBoundaryLifecycle.js';
 import { currentResidencyContextGeneration, geometryGpuResident } from './residencyManager.js';
-import { detachedGeometryUploadPending } from './packageCpuDetach.js';
+import { detachPackageGeometry, detachedGeometryUploadPending } from './packageCpuDetach.js';
 import { materialTextureFault } from './textureReadiness.js';
 
 const proofsByRenderer = new WeakMap();
@@ -23,7 +23,7 @@ function sameScope(a, b) {
     && a.record === b.record && a.settings === b.settings;
 }
 
-function collectLeaves(root, { renderer, record }) {
+function collectLeaves(root, { renderer, record }, settleCpuMirrors = false) {
   const leaves = [];
   let valid = true;
   root.traverseVisible((leaf) => {
@@ -41,14 +41,18 @@ function collectLeaves(root, { renderer, record }) {
       valid = false;
       return;
     }
-    const input = openingPreparedLeafKey(leaf);
     const props = renderer.properties?.get(material);
     const program = props?.currentProgram;
-    if (!input || props?.__version !== material.version || !program?.program
+    if (props?.__version !== material.version || !program?.program
         || !renderer.info?.programs?.includes(program) || program.isReady?.() === false) {
       valid = false;
       return;
     }
+    // A complete native draw proves this renderer's VBOs. Settle any eligible package
+    // CPU mirror release before snapshotting its strict backing-array identities.
+    if (settleCpuMirrors) detachPackageGeometry(geometry, renderer);
+    const input = openingPreparedLeafKey(leaf);
+    if (!input) { valid = false; return; }
     leaves.push({ geometry, material, input, program });
   });
   return valid && leaves.length ? leaves : null;
@@ -92,7 +96,7 @@ export async function proveFoundryTapReuse(root, { isActive, touch, prepare, obs
 export function rememberFoundryTapPreparation(root, owner, receipt) {
   if (!foundryTapDrawComplete(root, receipt)) return false;
   const scope = scopeFor(owner);
-  const leaves = scope && collectLeaves(root, owner);
+  const leaves = scope && collectLeaves(root, owner, true);
   if (!leaves) return false;
   const { renderer, record } = owner;
   clearFoundryTapPreparation(renderer);

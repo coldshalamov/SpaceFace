@@ -5,6 +5,10 @@ import {
   clearFoundryTapPreparation, hasFoundryTapPreparation, proveFoundryTapReuse, rememberFoundryTapPreparation,
 } from '../src/render/foundryTapPreparation.js';
 import { stampGeometryGpuResident } from '../src/render/residencyManager.js';
+import {
+  createPackageDetachManifest, detachPackageGeometry, detachedGeometryUploadPending,
+  dropGeometryGpuResidencyLedger, dropPackageDetachManifest, retainPackageGeometryCpu,
+} from '../src/render/packageCpuDetach.js';
 
 function fixture(t) {
   const geometry = new BoxGeometry();
@@ -73,6 +77,52 @@ test('resident draw proof refuses changed inputs, a retired package and disrupte
   for (const release of f.stale) release();
   assert.equal(hasFoundryTapPreparation(f.next, f.owner), false);
   assert.equal(f.stale.size, 0);
+});
+
+function registerTapCpuMirror(t, geometry) {
+  const contentHash = 'f'.repeat(64);
+  const manifest = createPackageDetachManifest({ contentHash, resources: [geometry] }, {
+    redecode: () => assert.fail('an intact native proof does not need to re-decode the package'),
+    collectResources: () => [geometry],
+  });
+  t.after(() => dropPackageDetachManifest(contentHash, manifest));
+}
+
+test('a proven Tap snapshots stable upload inputs before the next resident mirror sweep', (t) => {
+  const f = fixture(t);
+  registerTapCpuMirror(t, f.geometry);
+  const normal = f.geometry.attributes.normal;
+  const normalVersion = normal.version;
+  assert.ok(normal.array.byteLength > 0);
+  assert.equal(rememberFoundryTapPreparation(f.old, f.owner, f.receipt(f.old)), true);
+  // This is a native-resident package sweep. It can retire CPU arrays without mutating the
+  // resident mesh, material, program, attribute object or upload version.
+  detachPackageGeometry(f.geometry, f.renderer);
+  assert.equal(normal.array.byteLength, 0);
+  assert.equal(normal.version, normalVersion);
+  assert.equal(detachedGeometryUploadPending(f.geometry, f.renderer), false);
+  assert.equal(hasFoundryTapPreparation(f.next, f.owner), true);
+
+  const position = f.geometry.attributes.position;
+  const originalArray = position.array;
+  position.array = originalArray.slice();
+  assert.equal(hasFoundryTapPreparation(f.next, f.owner), false, 'replaced live vertex bytes invalidate the proof');
+  position.array = originalArray;
+  assert.equal(hasFoundryTapPreparation(f.next, f.owner), true);
+  dropGeometryGpuResidencyLedger(f.renderer);
+  assert.equal(hasFoundryTapPreparation(f.next, f.owner), false, 'a dead VBO receipt cannot be reused');
+});
+
+test('remembering a Tap proof respects a live package CPU reader', (t) => {
+  const f = fixture(t);
+  registerTapCpuMirror(t, f.geometry);
+  const release = retainPackageGeometryCpu([f.geometry]);
+  t.after(release);
+  assert.equal(rememberFoundryTapPreparation(f.old, f.owner, f.receipt(f.old)), true);
+  assert.ok(f.geometry.attributes.normal.array.byteLength > 0, 'the reader still owns the CPU mirror');
+  release();
+  assert.equal(detachPackageGeometry(f.geometry, f.renderer), true);
+  assert.equal(hasFoundryTapPreparation(f.next, f.owner), false, 'a deferred mirror release remains fail-closed');
 });
 
 test('each fresh Tap must submit its own complete attached draw, with one normal recovery', async (t) => {
