@@ -195,9 +195,18 @@ function playerBundlePresent() {
   return existsSync(path.join(BUNDLE_DIR, 'index.html'));
 }
 
+// The commit the build was made from. A newer commit may change bytes the content hash does not
+// watch (release assets are copied into the bundle), so the stamp records it too.
+function gitHead() {
+  const result = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8', windowsHide: true });
+  return result.status === 0 ? String(result.stdout || '').trim() || null : null;
+}
+
 export async function ensurePlayerBundle({ log = console.log, dryBuild = false } = {}) {
   const stamp = playerStamp();
-  if (playerBundlePresent() && stamp?.hash && stamp.hash === sourceHash()) {
+  const head = gitHead();
+  const sameCommit = !head || !stamp?.sourceCommit || stamp.sourceCommit === head;
+  if (playerBundlePresent() && stamp?.hash && stamp.hash === sourceHash() && sameCommit) {
     log(`The player version is up to date (built ${stamp.builtAt || 'earlier'}).`);
     return BUNDLE_DIR;
   }
@@ -220,7 +229,7 @@ export async function ensurePlayerBundle({ log = console.log, dryBuild = false }
   });
   const hash = sourceHash();
   mkdirSync(path.dirname(STAMP_PATH), { recursive: true });
-  writeFileSync(STAMP_PATH, `${JSON.stringify({ hash, builtAt: new Date().toISOString() })}\n`, 'utf8');
+  writeFileSync(STAMP_PATH, `${JSON.stringify({ hash, sourceCommit: head, builtAt: new Date().toISOString() })}\n`, 'utf8');
   log('The player version is ready.');
   return BUNDLE_DIR;
 }
@@ -397,10 +406,11 @@ function captureChildOutput(child) {
 function refreshElectronPackage() {
   const project = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   const declared = project?.devDependencies?.electron || project?.dependencies?.electron;
+  if (!declared) throw new Error('package.json does not declare the Electron version');
   let installed = null;
   try { installed = JSON.parse(readFileSync(path.join(ROOT, 'node_modules', 'electron', 'package.json'), 'utf8')).version; }
   catch { installed = null; }
-  if (declared && installed === declared) return;
+  if (installed === declared) return;
   console.log('Installing the required packages (a minute the first time)…');
   const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
   const result = spawnSync(npm, ['install'], {
