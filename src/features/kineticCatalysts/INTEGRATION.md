@@ -20,8 +20,8 @@ owns integration into the current local tree and Adventure player-truth acceptan
   unchanged. Only the commission's three permitted path scopes contain additions.
 
 The candidate deliberately leaves shared registrations, module catalog, saves, renderer
-and worker mirrors for Codex. The entry point is `src/features/kineticCatalysts/index.js`.
-Import individual feature modules from shared owners to keep dependency edges narrow.
+and worker mirrors for Codex. Import individual feature modules directly; the retired barrel
+had no consumers.
 No new dependency, key binding, power verb, body model or replacement physics owner is required.
 
 ## What the three fittings do
