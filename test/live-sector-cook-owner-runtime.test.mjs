@@ -2267,8 +2267,6 @@ test('LOAD-02 flag-on: survival preflight seals the exact in-view picture and re
   // The deferred tail leg was kicked with its marker option.
   assert.equal(f.tailCalls.length, 1);
   assert.equal(f.tailCalls[0].deferredAfterFirstPicture, true);
-  assert.equal(typeof f.tailCalls[0].yieldToMain, 'function',
-    'the deferred tail must keep present-aware GPU pacing instead of unpaced browser yields');
   assert.equal(f.state.render.openingVfxFrozen, true, 'survival finally arms the VFX hold');
 });
 

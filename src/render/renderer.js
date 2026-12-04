@@ -17604,7 +17604,6 @@ export const render = {
             isActive: () => true,
             deferredAfterFirstPicture: true,
             admissionGeneration: tailAdmissionGeneration,
-            yieldToMain: yieldAndFlushLiveSectorGpu,
           }));
           observePipelineAdmission(deferredTail);
           state.render.swarmFirstPictureTail = deferredTail;
