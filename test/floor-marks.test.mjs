@@ -8,7 +8,9 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import {
+  FLOOR_MARK_BURNING_MAX_LIFE_S,
   FLOOR_MARK_CAPACITY,
+  FLOOR_MARK_COLORS,
   FLOOR_MARK_DENT_FILL,
   FLOOR_MARK_DENT_MASSIVE_MOMENTUM,
   FLOOR_MARK_DENT_MAX_SIZE_WU,
@@ -18,6 +20,7 @@ import {
   FLOOR_MARK_GLOW_TRAIL_S,
   FLOOR_MARK_KIND,
   FLOOR_MARK_KIND_COUNT,
+  FLOOR_MARKS_FRAGMENT_SHADER,
   FLOOR_MARK_PRESS_FILL,
   FLOOR_MARK_PRESS_GLOW_S,
   FLOOR_MARK_RETIRE_FADE_S,
@@ -37,6 +40,7 @@ import {
   FOUNDRY_FLOOR_LAMPS,
   FOUNDRY_FLOOR_OBSTACLES,
   FOUNDRY_FLOOR_THROATS,
+  SHADOW_APPEAR_S,
   SHADOW_FOOTPRINT_ATLAS_PX,
   SHADOW_FOOTPRINT_SLOT_PX,
   FloorMarkRing,
@@ -1110,8 +1114,10 @@ test('a kind is measured between frames, never on the frame it first appears', a
   assert.equal(fm.stats.shadowPending, 2, 'both kinds wait for the slice between frames');
   assert.equal(baker.baked.length, 0);
 
-  // The slice the game runs between frames: it measures, then bakes what it measured.
-  await new Promise(resolve => setTimeout(resolve, 15));
+  // The slices the game runs between frames: they measure, then bake what they measured, in as many
+  // slices as their budgets need. Wait for the work, never for a clock: on a slow or coarsely timed
+  // machine (a Windows timer tick is up to 15.6 ms) the first slice can end after one footprint.
+  for (let i = 0; i < 200 && fm.stats.shadowPending > 0; i++) await new Promise((resolve) => setTimeout(resolve, 20));
   assert.ok(measured >= 1, 'the slice between frames read the bounds');
   assert.equal(baker.baked.length, 2, 'and baked both footprints');
   assert.equal(fm.stats.shadowPending, 0);
@@ -1133,6 +1139,74 @@ test('a kind is measured between frames, never on the frame it first appears', a
   fm.update(1 / 60, ctx);
   assert.equal(fm.stats.shadowBodies, 3);
   fm.dispose();
+});
+
+test("a kind's shadows fade in over 0.15 s once its footprint is published, and a body no light reaches lays none", async (t) => {
+  const scene = new THREE.Scene();
+  const baker = makeStubBaker(4);
+  const fm = createFloorMarksSystem(scene, { footprintBaker: baker });
+  t.after(() => fm.dispose());
+  // Two bodies of one kind: they share a template, so one footprint and one draw.
+  const template = makeShipMesh('wasp', 0);
+  const makeCaster = (id, x) => {
+    const mesh = cloneShipMesh(template);
+    mesh.position.set(x, 0, 0);
+    scene.add(mesh);
+    return { visible: true, viewCulled: false, entity: { id, alive: true, type: 'ship', shipId: 'wasp', radius: 10, pos: mesh.position }, mesh };
+  };
+  // The stored light: full east of the hall's centre, none west of it.
+  const field = (strengthAt) => ({ sample(x, z, o) { o.awayX = 0; o.awayZ = 1; o.shear = 0; o.strength = strengthAt(x); return o; } });
+  fm.setLightDirectionField(field((x) => (x < 0 ? 0 : 1)));
+  const lit = makeCaster(1, 300);
+  const dark = makeCaster(2, -300);
+  const ctx = { active: true, floorY: FOUNDRY_FLOOR_TOP_Y, hallCenter: { x: 0, z: 0 }, entityFrame: { records: [lit, dark] }, keyLightOffset: KEY_LIGHT };
+  fm.update(1 / 60, ctx);
+  assert.equal(fm.stats.shadowBodies, 0, 'a kind casts nothing before its footprint is baked');
+
+  fm.flushPendingFootprints();
+  const strengthOf = () => decodeInstance(fm.bucketList[0].mesh.instanceMatrix.array, 0).strength;
+  fm.update(1 / 60, ctx);
+  assert.ok(strengthOf() > 0 && strengthOf() < 0.2, `the first frame after the bake starts a fade, not a pop (${strengthOf().toFixed(3)})`);
+  assert.equal(fm.stats.shadowBodies, 1, 'the body no light reaches lays no quad');
+  for (let i = 0; i < 4; i++) fm.update(1 / 60, ctx);
+  assert.ok(strengthOf() > 0.5 && strengthOf() < 1, `the fade is under way (${strengthOf().toFixed(3)})`);
+  for (let i = 0; i < 30; i++) fm.update(1 / 60, ctx);
+  assert.equal(strengthOf(), 1, `full strength ${SHADOW_APPEAR_S} s after the bake`);
+
+  // A new run starts the run clock over: the kind fades in again, it does not stay faded out.
+  const bus = createMiniBus();
+  fm.bindBus(bus, {});
+  for (let i = 0; i < 600; i++) fm.update(1 / 60, ctx);
+  bus.emit('run:started', {});
+  fm.update(1 / 60, ctx);
+  assert.ok(strengthOf() > 0 && strengthOf() < 0.2, `a new run fades its shadows in again (${strengthOf().toFixed(3)})`);
+  for (let i = 0; i < 30; i++) fm.update(1 / 60, ctx);
+  assert.equal(strengthOf(), 1, 'and they come back');
+
+  // The same body, with light under it, casts.
+  fm.setLightDirectionField(field(() => 1));
+  fm.update(1 / 60, ctx);
+  assert.equal(fm.stats.shadowBodies, 2, 'with light under it the second body casts too');
+});
+
+test('a cold mark is soot on the deck: its colours are linear-light values, darker than the deck they lie on', () => {
+  // The deck runs from about 17 to 68 of 255 under the Foundry's stored light, and the house curve
+  // passes its shadows through linearly, so a linear value shows as its sRGB encoding. Written
+  // raw into the shader, the old "brown-black" (0.075, 0.036, 0.016) showed as rust at 77 of 255,
+  // about twice the deck: every scorch brightened the floor it lay on.
+  const shown = (v) => Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055));
+  assert.ok(shown(0.075) > 68, 'a raw 0.075 is brighter than the whole deck: the bug this stands against');
+  for (const name of ['scorchHeart', 'scorchSoot', 'scrapeGrime', 'dentDish', 'slagStain', 'pressPlate']) {
+    const brightest = Math.max(...FLOOR_MARK_COLORS[name].map(shown));
+    assert.ok(brightest <= 17, `${name} shows as ${brightest} of 255: never lighter than the deck's darkest plate`);
+  }
+  // The shader takes every colour from that table.
+  for (const [name, rgb] of Object.entries(FLOOR_MARK_COLORS)) {
+    assert.ok(FLOOR_MARKS_FRAGMENT_SHADER.includes(`vec3(${rgb.map((v) => v.toFixed(5)).join(', ')})`), `${name} is the shader's colour`);
+  }
+  // Bare steel is a reflectance, not a light: at full lamplight it shows about as bright as a lamp pool.
+  const steel = Math.max(...FLOOR_MARK_COLORS.steel.map(shown));
+  assert.ok(steel >= 90 && steel <= 140, `bare steel shows as ${steel} of 255 at full light`);
 });
 
 test('a big model is bound to the bake program one leaf per draw, between frames, and drawn whole at the end', async (t) => {
@@ -1294,7 +1368,8 @@ test('event wiring lays real marks at real positions and clears on run start', (
   bus.emit('entity:killed', { id: 77, type: 'asteroid', pos: { x: 10, z: 20 } });
   // 3) A Heavy blow against a wall (>= 6,000) -> a dent, its bright lip away from the light.
   bus.emit('physics:impact', { aId: 10, bId: 99, dp: 8500, pos: { x: 50, z: 60 } });
-  // 4) A room kill by fire -> a 60 WU slag splash.
+  // 4) A room kill by fire, as the Adventure room killers report it -> a 60 WU slag splash. (The
+  //    Foundry's own fire kills arrive another way: see 4b.)
   bus.emit('stageKiller:kill', { killerId: 'smelter', damageType: 'fire', pos: { x: -80, z: 40 } });
   // 5) A press kill -> the press throat's own rectangle (CX-181 §1: the start press is at
   // hall-local (0, 430), so the body is crushed at that throat). This one crushed a body that
@@ -1323,6 +1398,64 @@ test('event wiring lays real marks at real positions and clears on run start', (
   assert.equal(fm.ring.kind[5], FLOOR_MARK_KIND.scorch);
   assert.ok(Math.abs(fm.ring.sizeX[5] * FLOOR_MARK_SCORCH_FILL - 50 * 0.8 * 2) < 1e-3, 'a scorch is the blast radius x 0.8');
   assert.ok(FOUNDRY_FLOOR_OBSTACLES.length > 200, 'the deck solid feet are known for the towed-body scrape');
+
+  // 4b) The Foundry's kill by fire, as the sim reports it. The hearth puts Burning on a body; the
+  //     body dies through that status, and its kill event carries `cause: 'wasted'`, the label of
+  //     every damage-over-time end (killEndLabelFor). It was on fire, so it burned: one slag
+  //     splash where it died and no scorch, whoever is credited with the kill.
+  const countOf = (kind) => {
+    let n = 0;
+    for (let i = 0; i < fm.ring.capacity; i++) if (fm.ring.active[i] === 1 && fm.ring.kind[i] === kind) n += 1;
+    return n;
+  };
+  const newestOf = (kind) => {
+    let best = -1;
+    for (let i = 0; i < fm.ring.capacity; i++) if (fm.ring.active[i] === 1 && fm.ring.kind[i] === kind && (best < 0 || fm.ring.birthOrder[i] > fm.ring.birthOrder[best])) best = i;
+    return best;
+  };
+  let slag = countOf(FLOOR_MARK_KIND.slagSplash);
+  let soot = countOf(FLOOR_MARK_KIND.scorch);
+  bus.emit('combat:statusApplied', { attackerId: 'helios_core', targetId: 31, statusId: 'status_burning', stacks: 1, expiresTick: 900 });
+  bus.emit('entity:killed', { id: 31, type: 'ship', killerId: 1, cause: 'wasted', pos: { x: -40, z: 90 } });
+  assert.equal(countOf(FLOOR_MARK_KIND.slagSplash), slag + 1, 'a hull that was on fire when it died leaves one slag splash');
+  assert.equal(countOf(FLOOR_MARK_KIND.scorch), soot, 'and no scorch: it did not merely blow up');
+  const burned = newestOf(FLOOR_MARK_KIND.slagSplash);
+  assert.ok(Math.abs(fm.ring.worldX[burned] + 40) < 1e-6 && Math.abs(fm.ring.worldZ[burned] - 90) < 1e-6, 'the slag lies where it burned');
+  assert.ok(Math.abs(fm.ring.sizeX[burned] * FLOOR_MARK_SLAG_FILL - FLOOR_MARK_SLAG_SIZE_WU) < 1e-3, 'and is 60 WU');
+  assert.equal(fm.ring.heat0[burned], 1, 'molten when laid');
+  //     The same `wasted` end on a body that was not on fire is not a burn: soot, not slag.
+  bus.emit('entity:killed', { id: 32, type: 'ship', killerId: 1, cause: 'wasted', pos: { x: 60, z: 90 } });
+  assert.equal(countOf(FLOOR_MARK_KIND.scorch), soot + 1, 'a damage-over-time end of a body that was not on fire is a scorch');
+  assert.equal(countOf(FLOOR_MARK_KIND.slagSplash), slag + 1);
+  //     Cryo puts a fire out (the sim clears Burning without a word): what dies after it did not burn.
+  bus.emit('combat:statusApplied', { targetId: 33, statusId: 'status_burning' });
+  bus.emit('combat:statusApplied', { targetId: 33, statusId: 'status_cryo_lock' });
+  bus.emit('entity:killed', { id: 33, type: 'ship', cause: 'wasted', pos: { x: 80, z: 90 } });
+  assert.equal(countOf(FLOOR_MARK_KIND.scorch), soot + 2, 'after Cryo the body is no longer on fire');
+  //     An expired burn is over too...
+  bus.emit('combat:statusApplied', { targetId: 35, statusId: 'status_burning' });
+  bus.emit('combat:statusExpired', { targetId: 35, statusId: 'status_burning' });
+  bus.emit('entity:killed', { id: 35, type: 'ship', cause: 'wasted', pos: { x: 80, z: 90 } });
+  assert.equal(countOf(FLOOR_MARK_KIND.scorch), soot + 3, 'an expired burn is over');
+  //     ...and so is one older than any Burning can last.
+  bus.emit('combat:statusApplied', { targetId: 34, statusId: 'status_burning' });
+  for (let i = 0; i < Math.ceil(FLOOR_MARK_BURNING_MAX_LIFE_S * 60) + 2; i++) fm.update(1 / 60, { active: true, state, lamps: [] });
+  bus.emit('entity:killed', { id: 34, type: 'ship', cause: 'wasted', pos: { x: 80, z: 90 } });
+  assert.equal(countOf(FLOOR_MARK_KIND.scorch), soot + 4, 'a burn older than any Burning lasts is over');
+  assert.equal(countOf(FLOOR_MARK_KIND.slagSplash), slag + 1, 'one slag splash for the one body that burned');
+  //     Stone never burns, on fire or not.
+  bus.emit('combat:statusApplied', { targetId: 36, statusId: 'status_burning' });
+  const marksBeforeStone = fm.ring.activeCount;
+  bus.emit('entity:killed', { id: 36, type: 'asteroid', cause: 'wasted', pos: { x: 80, z: 90 } });
+  assert.equal(fm.ring.activeCount, marksBeforeStone, 'mineral rock shatters; on fire or not it leaves nothing');
+  // 4c) The sim's kill event carries no radius. A death is as wide as the body that died: the
+  //     body is still in the state at the instant it dies.
+  const giant = { id: 40, alive: false, type: 'ship', radius: 30, pos: { x: 0, z: 0 } };
+  state.entities.set(40, giant);
+  bus.emit('entity:killed', { id: 40, type: 'ship', killerId: 1, cause: 'kinetic', pos: { x: -60, z: -60 } });
+  const giantsBurn = newestOf(FLOOR_MARK_KIND.scorch);
+  assert.ok(Math.abs(fm.ring.sizeX[giantsBurn] * FLOOR_MARK_SCORCH_FILL - 30 * 1.55 * 0.8 * 2) < 1e-3, 'a 30 WU body scorch spans its own blast radius x 0.8');
+  assert.ok(Math.abs(fm.ring.worldX[giantsBurn] + 60) < 1e-6, 'laid at the death, not where the husk drifted');
 
   // 8) A tumbling body over 60 WU/s lays a scrape every 40 WU; a loaded swing lays a glow trail.
   fm.update(1 / 60, { active: true, state, lamps: [] });

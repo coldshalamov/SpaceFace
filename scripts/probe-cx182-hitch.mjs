@@ -73,19 +73,7 @@ try {
     // Every idle callback is timed; the floor-marks slices are told apart by the system's own
     // slice counter moving while they run. Slow ones are marked for the trace.
     const native = window.requestIdleCallback;
-    window.__hitch = { windows: [], slow: 0, beats: [], draws: [] };
-    // A worker of this page beats every 4 ms on its own clock. If it kept beating through a slow
-    // slice, only the main thread was held; if it fell silent too, the whole process was starved.
-    try {
-      const worker = new Worker(URL.createObjectURL(new Blob(
-        ['const tick = () => { postMessage(performance.timeOrigin + performance.now()); setTimeout(tick, 4); }; tick();'],
-        { type: 'text/javascript' },
-      )));
-      worker.onmessage = (e) => {
-        window.__hitch.beats.push(e.data);
-        if (window.__hitch.beats.length > 6000) window.__hitch.beats.splice(0, 2000);
-      };
-    } catch (_) { /* a page that forbids blob workers reports no beats */ }
+    window.__hitch = { windows: [], slow: 0, draws: [] };
     if (typeof native === 'function') {
       window.requestIdleCallback = (callback, options) => native((deadline) => {
         const fm = window.SF?.state?.render?.floorMarks;
@@ -272,7 +260,7 @@ try {
   const anchor = await page.evaluate(() => {
     const now = performance.now();
     performance.mark('cx182-hitch-clock');
-    return { now, unix: Date.now(), windows: window.__hitch.windows, stats: { ...window.SF.state.render.floorMarks.stats }, bakeTimings: window.SF.state.render.floorMarks.baker ? JSON.parse(JSON.stringify(window.SF.state.render.floorMarks.baker.timings)) : null, glTotals: window.__hitch.glTotals || null, glSlow: window.__hitch.glSlow || [], glLinks: window.__hitch.glLinks || [], beats: window.__hitch.beats || [], draws: window.__hitch.draws || [] };
+    return { now, unix: Date.now(), windows: window.__hitch.windows, stats: { ...window.SF.state.render.floorMarks.stats }, bakeTimings: window.SF.state.render.floorMarks.baker ? JSON.parse(JSON.stringify(window.SF.state.render.floorMarks.baker.timings)) : null, glTotals: window.__hitch.glTotals || null, glSlow: window.__hitch.glSlow || [], glLinks: window.__hitch.glLinks || [], draws: window.__hitch.draws || [] };
   });
   if (sampler) { clearInterval(sampler); }
   report.machine = machine;
@@ -308,20 +296,11 @@ try {
     if (last && g.start <= last.end) { if (g.end > last.end) last.end = g.end; } else merged.push({ start: g.start, end: g.end });
   }
   const overlap = (w) => merged.reduce((sum, g) => sum + Math.max(0, Math.min(g.end, w.end) - Math.max(g.start, w.start)), 0);
-  // What the worker's clock did across a window: its beats in and around it, and the longest
-  // silence between two of them.
-  const heartbeat = (w) => {
-    const beats = (anchor.beats || []).filter((b) => b > w.start - 30 && b < w.end + 30);
-    let gap = 0;
-    for (let i = 1; i < beats.length; i++) gap = Math.max(gap, beats[i] - beats[i - 1]);
-    return { beats: beats.length, inside: (anchor.beats || []).filter((b) => b >= w.start && b <= w.end).length, longestSilenceMs: Math.round(gap * 10) / 10 };
-  };
   const windows = anchor.windows.map((w) => {
     const covered = overlap(w);
     const names = gc.filter((g) => g.start < w.end && g.end > w.start).map((g) => g.name);
     const accounted = w.kind === 'slice' ? (w.measureMs || 0) + (w.bakeMs || 0) * (w.slices || 1) : null;
     const draws = (anchor.draws || []).filter((d) => d.start < w.end && d.start + d.ms > w.start);
-    const heart = heartbeat(w);
     return {
       kind: w.kind, ms: w.ms, start: Math.round(w.start), end: Math.round(w.end), dt: w.dt == null ? null : Number(w.dt.toFixed(4)), sim: w.sim, mode: w.mode,
       pending: w.pending, kinds: w.kinds, bodies: w.bodies, marks: w.marks, slices: w.slices, againMs: w.againMs,
@@ -330,7 +309,6 @@ try {
       // The GL calls over 1 ms that ran inside this window, worst first.
       glSlow: (anchor.glSlow || []).filter((g) => g.start < w.end && g.end > w.start).sort((a, b) => b.ms - a.ms).slice(0, 6),
       draws: { count: draws.length, ms: Math.round(draws.reduce((sum, d) => sum + d.ms, 0) * 100) / 100, worst: draws.sort((a, b) => b.ms - a.ms).slice(0, 3) },
-      heartbeat: heart,
       gcInsideMs: Math.round(covered * 100) / 100, unexplainedMs: Math.round((w.ms - covered) * 100) / 100,
       verdict: covered > w.ms * 0.5 ? 'a collection ran inside it' : (w.againMs != null && w.againMs < w.ms * 0.25 ? 'a pause: the same call repeated at once is fast' : (w.kind === 'slice' ? 'slice work' : 'work or an untraced pause')),
       gcEvents: [...new Set(names)],
@@ -380,7 +358,7 @@ try {
     log(`  ${w.mode || '?'}: a ${w.ms} ms slice (measure ${w.measureMs}, bake ${w.bakeMs}, render step ${w.bakeStep ? w.bakeStep.render : '-'})`);
   }
   for (const w of flight) {
-    log(`  ${w.kind.padEnd(6)} ${String(w.ms).padStart(7)} ms  sim ${String(w.sim == null ? '-' : w.sim.toFixed(2)).padStart(6)}  ${w.kind === 'slice' ? `measure ${String(w.measureMs).padStart(5)}  bake ${String(w.bakeMs).padStart(5)}  publish ${String(w.publishMs).padStart(5)} (admit ${String(w.admitMs).padStart(4)})  render-step ${String(w.bakeStep ? w.bakeStep.render : '-').padStart(5)}  draws ${w.draws.count} in ${w.draws.ms} ms  worker beats ${w.heartbeat.inside}, longest silence ${w.heartbeat.longestSilenceMs}  ` : `bodies ${String(w.bodies).padStart(2)}  again ${String(w.againMs ?? '-').padStart(5)}  `}gc inside ${String(w.gcInsideMs).padStart(5)}  ${w.verdict}${w.gcEvents.length ? `  [${w.gcEvents.slice(0, 3).join(', ')}]` : ''}`);
+    log(`  ${w.kind.padEnd(6)} ${String(w.ms).padStart(7)} ms  sim ${String(w.sim == null ? '-' : w.sim.toFixed(2)).padStart(6)}  ${w.kind === 'slice' ? `measure ${String(w.measureMs).padStart(5)}  bake ${String(w.bakeMs).padStart(5)}  publish ${String(w.publishMs).padStart(5)} (admit ${String(w.admitMs).padStart(4)})  render-step ${String(w.bakeStep ? w.bakeStep.render : '-').padStart(5)}  draws ${w.draws.count} in ${w.draws.ms} ms  ` : `bodies ${String(w.bodies).padStart(2)}  again ${String(w.againMs ?? '-').padStart(5)}  `}gc inside ${String(w.gcInsideMs).padStart(5)}  ${w.verdict}${w.gcEvents.length ? `  [${w.gcEvents.slice(0, 3).join(', ')}]` : ''}`);
     for (const g of w.glSlow) log(`          gl.${g.name} ${g.ms} ms  ${g.what}`);
     for (const d of w.draws.worst) log(`          draw leaves ${d.first}+${d.count} of ${d.leaves}: ${d.ms} ms (prepare ${d.prepare}, bind ${d.bind}, render ${d.render}, unbind ${d.unbind})`);
     const m = machine.filter((s) => s.unix >= anchor.unix - anchor.now + w.start - 1500 && s.unix <= anchor.unix - anchor.now + w.end + 1500);
