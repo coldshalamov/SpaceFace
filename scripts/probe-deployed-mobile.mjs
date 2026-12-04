@@ -337,6 +337,13 @@ const snapshot = async (page, includeCamera = false) => {
   }
   return result;
 };
+const captureDeferredFlightDiagnostics = async (page, { report, stage, screenshotPath, screenshotName }) => {
+  const observerStartedAt = performance.now();
+  stage.cameraWitness = await boundedBrowserRead(() => page.evaluate(collectMobileCameraWitness))
+    .catch(error => ({ available: false, reason: 'flight-camera-witness-read-failed', error: String(error?.message || error) }));
+  stage.cameraWitness.observerElapsedMs = Math.max(0, performance.now() - observerStartedAt);
+  await page.screenshot({ path: screenshotPath }).catch(error => report.finalDiagnosticErrors.push({ kind: 'stage-screenshot', name: screenshotName, at: new Date().toISOString(), error: String(error?.message || error) }));
+};
 async function captureFailureDiagnostics(page, { report, snapshot, screenshotPath }) {
   try { report.final = await snapshot(page, true); }
   catch (diagnosticError) {
@@ -700,7 +707,8 @@ try {
           previousSimTime = simTime;
         }
       }
-      report.observations.push({ route, elapsedMs: Date.now() - launchAt, ...state });
+      const observation = { route, elapsedMs: Date.now() - launchAt, ...state };
+      report.observations.push(observation);
       if (observations++ % 5 === 0) {
         console.log(JSON.stringify({ engine, route, elapsedMs: Date.now() - launchAt,
           loading: state.loading, flight: state.flight,
@@ -747,7 +755,8 @@ try {
           && state.alerts.some(text => /could not finish loading|did not finish preparing|could not start/i.test(text)))
         throw new Error(`Game refused mobile startup: ${state.alerts.filter(Boolean).join(' ')}`);
       if (state.flight === '1' && !state.loading.length
-          && Number.isFinite(state.runtime?.post?.firstPlayableFrameAt) && advanced) return Date.now() - launchAt;
+          && Number.isFinite(state.runtime?.post?.firstPlayableFrameAt) && advanced)
+        return observation.elapsedMs;
       if (leftMenu && mode === 'menu' && !state.loading.length
           && Date.now() - launchAt > 5000 && await visible(page, menu)) {
         const feedback = publicRecoveryFeedback(state);
@@ -779,8 +788,8 @@ try {
   await tapControl('.sf-ng-launch');
   report.launchMs = await waitForFlight('new-game', Date.now());
   actorStage = 'new-game-flight-controls';
-  report.stages.push({ stage: 'flight', ...await snapshot(page, true) });
-  await page.screenshot({ path: join(out, '03-flight.png') }).catch(error => report.finalDiagnosticErrors.push({ kind: 'stage-screenshot', name: '03-flight.png', at: new Date().toISOString(), error: String(error?.message || error) }));
+  const flightStage = { stage: 'flight', ...report.observations.at(-1) };
+  report.stages.push(flightStage);
   // Only the player-facing DOM is read. Keyboard labels alone are not mobile acceptance.
   for (const selector of ['.mf-gun', '.mf-tether', '.mf-edge', '.mf-pause']) {
     if (!(await visible(page, selector))) throw new Error(`Missing visible touch control: ${selector}`);
@@ -797,6 +806,8 @@ try {
     if (!report.flightControl.passed)
       throw new Error(`Touch flight control failed: ${report.flightControl.reason}`);
     await page.screenshot({ path: join(out, '03b-touch-flight.png') });
+    await captureDeferredFlightDiagnostics(page, { report, stage: flightStage,
+      screenshotPath: join(out, '03-flight.png'), screenshotName: '03-flight.png' });
   }
   actorStage = 'new-game-powers';
   await tapControl('.mf-edge');
@@ -804,6 +815,10 @@ try {
   await page.screenshot({ path: join(out, '04-powers.png') }).catch(error => report.finalDiagnosticErrors.push({ kind: 'stage-screenshot', name: '04-powers.png', at: new Date().toISOString(), error: String(error?.message || error) }));
   await page.touchscreen.tap(100, 320);
   await page.locator('.mf-wheel').waitFor({ state: 'hidden' });
+  if (!checkFlightControl) {
+    await captureDeferredFlightDiagnostics(page, { report, stage: flightStage,
+      screenshotPath: join(out, '03-flight.png'), screenshotName: '03-flight.png' });
+  }
   actorStage = 'new-game-pause';
   await tapControl('.mf-pause');
   await page.locator('[data-screen="pause"]').waitFor({ state: 'visible' });
@@ -921,8 +936,8 @@ try {
       throw new Error('Continue public tap was not delivered to an enabled Continue control');
     report.continueLaunchMs = await waitForFlight('continue', Date.now());
     actorStage = 'continue-flight-controls';
-    report.stages.push({ stage: 'continue-flight', ...await snapshot(page, true) });
-    await page.screenshot({ path: join(out, '08-continue-flight.png') }).catch(error => report.finalDiagnosticErrors.push({ kind: 'stage-screenshot', name: '08-continue-flight.png', at: new Date().toISOString(), error: String(error?.message || error) }));
+    const continueFlightStage = { stage: 'continue-flight', ...report.observations.at(-1) };
+    report.stages.push(continueFlightStage);
     for (const selector of ['.mf-gun', '.mf-tether', '.mf-pause']) {
       if (!(await visible(page, selector))) throw new Error(`Continue is missing a visible touch control: ${selector}`);
     }
@@ -933,6 +948,8 @@ try {
         throw new Error(`Continue touch flight control failed: ${report.continue.flightControl.reason}`);
       await page.screenshot({ path: join(out, '08b-continue-touch-flight.png') });
     }
+    await captureDeferredFlightDiagnostics(page, { report, stage: continueFlightStage,
+      screenshotPath: join(out, '08-continue-flight.png'), screenshotName: '08-continue-flight.png' });
     assertContinuePageHealth(report.pageErrors, continuePageErrorsBefore);
     report.workerObservedFailures = observedWorkerFailures(report.responses, report.workerUrls,
       report.workerResponseFailures, report.workerResponseSuccesses);
