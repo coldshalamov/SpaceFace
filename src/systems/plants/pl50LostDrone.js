@@ -17,8 +17,13 @@ export const PL50_TUNING = Object.freeze({
   rewardCr: 1400,
 });
 
+// The two sectors the drone plays in: update()'s opening guard and the runtime's sector
+// activation list both read them.
+const PL50_SECTORS = Object.freeze(['sector_ceres_belt', 'sector_vesta_forge']);
+
 export const pl50LostDrone = {
   modes: ['flight'],
+  sectors: PL50_SECTORS,
   name: 'plants50',
 
   init(ctx) {
@@ -36,7 +41,7 @@ export const pl50LostDrone = {
     if (!state || state.mode !== 'flight') return;
     if (state.run && state.run.kind === 'survival') return;
     const sectorId = state.world && state.world.currentSectorId;
-    if (sectorId !== 'sector_ceres_belt' && sectorId !== 'sector_vesta_forge') return;
+    if (!PL50_SECTORS.includes(sectorId)) return;
     const player = state.entities && state.entities.get(state.playerId);
     if (!player || !player.pos || !player.vel) return;
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;

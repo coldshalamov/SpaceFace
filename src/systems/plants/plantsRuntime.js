@@ -655,6 +655,51 @@ function liveDoorFor(state) {
     ? 'swarm' : 'flight';
 }
 
+// Sector activation (lean-sim D1). A plant may declare `sectors: [...]` only when its update()
+// opens with a pure mode/sector guard that returns for every other sector: no write, timer,
+// spawn or emit before that return. The guard stays in the plant as the source of truth; the
+// declaration only lets the runtime skip a call that would have returned untouched. Plants
+// without a declaration are on every sector's list. test/plants-activation.test.mjs checks
+// each declaration against its plant's own guard.
+function plantSectorsOf(plant) {
+  const sectors = plant && plant.sectors;
+  return Array.isArray(sectors) && sectors.length > 0 ? sectors : null;
+}
+
+// One door list narrowed to one sector, in the door list's own order. `at` keeps each entry's
+// index in the door list so profiler keys and a mid-pass fallback stay aligned with it.
+function sectorListFor(doorList, sectorId) {
+  const plants = [];
+  const at = [];
+  for (let i = 0; i < doorList.length; i++) {
+    const sectors = plantSectorsOf(doorList[i]);
+    if (sectors === null || sectors.includes(sectorId)) {
+      plants.push(doorList[i]);
+      at.push(i);
+    }
+  }
+  return { plants, at };
+}
+
+// The profiler row id for a walked plant, built once per list instead of per call.
+function profileKeysFor(list) {
+  return list.map((plant, i) => `plants.${plant.name || i}`);
+}
+
+// The ordered tick can reach every child. Isolate failures at the call so a routine update
+// does not allocate a callback for each plant.
+function runPlantUpdate(plant, key, dt, state, prof, profActive) {
+  if (typeof plant.update !== 'function') return;
+  const t0 = profActive ? nowNs() : 0;
+  try {
+    plant.update(dt, state);
+    // Per-plant attribution (no-freeze world speed): only while the profiler is armed.
+    if (profActive) prof.record(key, nowNs() - t0);
+  } catch (err) {
+    reportPlantFailure(plant.name, err);
+  }
+}
+
 // Returns true when the plant came up clean. Init failures are logged and the child is
 // simply not owned; one bad plant never takes the boot down.
 function safeRun(name, fn) {
@@ -768,30 +813,49 @@ export const plantsRuntime = {
         this._plantsByDoor.flight.push(p);
       }
     }
+    this._profileKeysByDoor = {
+      flight: profileKeysFor(this._plantsByDoor.flight),
+      swarm: profileKeysFor(this._plantsByDoor.swarm),
+    };
+    // Per-(door, sectorId) activation lists, built the first time a sector is flown.
+    this._sectorLists = { flight: new Map(), swarm: new Map() };
   },
   update(dt, state) {
     if (!ownsContext(this) || state !== this._ctx.state) return;
     if (isRacingCorridorSession(state)) return;
-    // Only plants that have an update are walked (most are event-only), and only the list
-    // for the live door: a survival-ruleset run walks 'swarm', everything else 'flight'.
-    const door = liveDoorFor(state);
-    const plants = this._boundPlants === this._initBoundPlants
-      ? this._plantsByDoor[door]
-      : this._boundPlants;
     const prof = getSimStepProfiler();
     const profActive = prof.active;
-    for (let i = 0; i < plants.length; i++) {
-      const plant = plants[i];
-      if (typeof plant.update !== 'function') continue;
-      // The ordered tick can reach every child. Isolate failures at the call so a
-      // routine update does not allocate a callback for each plant.
-      const t0 = profActive ? nowNs() : 0;
-      try {
-        plant.update(dt, state);
-        // Per-plant attribution (no-freeze world speed): only while the profiler is armed.
-        if (profActive) prof.record(`plants.${plant.name || i}`, nowNs() - t0);
-      } catch (err) {
-        reportPlantFailure(plant.name, err);
+    if (this._boundPlants !== this._initBoundPlants) {
+      const plants = this._boundPlants;
+      for (let i = 0; i < plants.length; i++) {
+        runPlantUpdate(plants[i], `plants.${plants[i].name || i}`, dt, state, prof, profActive);
+      }
+      return;
+    }
+    // Only plants that have an update are walked (most are event-only), only the list for
+    // the live door (a survival-ruleset run walks 'swarm', everything else 'flight'), and
+    // only the plants active in the live sector.
+    const door = liveDoorFor(state);
+    const doorList = this._plantsByDoor[door];
+    const keys = this._profileKeysByDoor[door];
+    const world = state.world;
+    const sectorId = world ? world.currentSectorId : undefined;
+    const cache = this._sectorLists[door];
+    let active = cache.get(sectorId);
+    if (active === undefined) {
+      active = sectorListFor(doorList, sectorId);
+      cache.set(sectorId, active);
+    }
+    const { plants, at } = active;
+    for (let k = 0; k < plants.length; k++) {
+      runPlantUpdate(plants[k], keys[at[k]], dt, state, prof, profActive);
+      if (state.world !== world || (world && world.currentSectorId !== sectorId)) {
+        // A plant moved the sector mid-pass. Every later plant gets its call, as before, so
+        // its own guard reads the new sector.
+        for (let i = at[k] + 1; i < doorList.length; i++) {
+          runPlantUpdate(doorList[i], keys[i], dt, state, prof, profActive);
+        }
+        return;
       }
     }
   },
@@ -812,6 +876,8 @@ export const plantsRuntime = {
     this._boundPlants = [];
     this._initBoundPlants = null;
     this._updatablePlants = null;
+    this._sectorLists = null;
+    this._profileKeysByDoor = null;
     this._ctx = null;
   },
 };

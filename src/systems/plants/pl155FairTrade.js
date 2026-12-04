@@ -61,6 +61,8 @@ export function hatchPositions(anchor, t = FAIR_TRADE_TUNING) {
 export function createPl155FairTrade() {
   return {
     name: 'plantsPl155',
+    // update() opens with a pure guard on this same sector.
+    sectors: Object.freeze([FAIR_TRADE_TUNING.sectorId]),
     init(ctx) {
       this.destroy();
       this.state = ctx.state;

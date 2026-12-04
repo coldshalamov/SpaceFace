@@ -15,8 +15,13 @@ export const PL43_TUNING = Object.freeze({
   rewardCr: 1000,
 });
 
+// The one sector this scene plays in: update()'s opening guard and the runtime's sector
+// activation list both read it.
+const PL43_SECTOR = 'sector_ceres_belt';
+
 export const pl43JunoHeavyLoad = {
   modes: ['flight'],
+  sectors: Object.freeze([PL43_SECTOR]),
   name: 'plants43',
 
   init(ctx) {
@@ -35,7 +40,7 @@ export const pl43JunoHeavyLoad = {
   update(dt, state) {
     if (!state || state.mode !== 'flight') return;
     if (state.run && state.run.kind === 'survival') return;
-    if ((state.world && state.world.currentSectorId) !== 'sector_ceres_belt') return;
+    if ((state.world && state.world.currentSectorId) !== PL43_SECTOR) return;
     const player = state.entities && state.entities.get(state.playerId);
     if (!player || !player.pos) return;
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;

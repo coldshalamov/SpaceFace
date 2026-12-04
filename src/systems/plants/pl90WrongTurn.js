@@ -16,6 +16,8 @@ export const PL90_TUNING = Object.freeze({
 export const pl90WrongTurn = {
   modes: ['flight'],
   name: 'plants90',
+  // update() opens with a pure guard on this same sector.
+  sectors: Object.freeze([PL90_TUNING.sector]),
 
   init(ctx) {
     this.destroy();

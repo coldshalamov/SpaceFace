@@ -14,8 +14,13 @@ export const PL37_TUNING = Object.freeze({
   rewardCr: 750,
 });
 
+// The one sector this scene plays in: update()'s opening guard and the runtime's sector
+// activation list both read it.
+const PL37_SECTOR = 'sector_tethys_junction';
+
 export const pl37SlippingLoad = {
   modes: ['flight'],
+  sectors: Object.freeze([PL37_SECTOR]),
   name: 'plants37',
 
   init(ctx) {
@@ -34,7 +39,7 @@ export const pl37SlippingLoad = {
   update(dt, state) {
     if (!state || state.mode !== 'flight') return;
     if (state.run && state.run.kind === 'survival') return;
-    if ((state.world && state.world.currentSectorId) !== 'sector_tethys_junction') return;
+    if ((state.world && state.world.currentSectorId) !== PL37_SECTOR) return;
     const player = state.entities && state.entities.get(state.playerId);
     if (!player || !player.pos) return;
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;

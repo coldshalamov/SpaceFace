@@ -60,6 +60,8 @@ export function mirrorRockSpec(sectorId, t = MIRROR_ROCK_TUNING) {
 export function createPl196MirrorRock() {
   return {
     name: 'plantsPl196',
+    // update() opens with a pure guard on this same sector.
+    sectors: Object.freeze([MIRROR_ROCK_TUNING.sectorId]),
     init(ctx) {
       this.destroy();
       this.state = ctx.state;

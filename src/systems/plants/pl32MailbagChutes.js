@@ -20,8 +20,13 @@ function thrownByPlayer(data, playerId, now) {
   return false;
 }
 
+// The one sector this scene plays in: update()'s opening guard and the runtime's sector
+// activation list both read it.
+const PL32_SECTOR = 'sector_io_reach';
+
 export const pl32MailbagChutes = {
   modes: ['flight'],
+  sectors: Object.freeze([PL32_SECTOR]),
   name: 'plants32',
 
   init(ctx) {
@@ -38,7 +43,7 @@ export const pl32MailbagChutes = {
   update(dt, state) {
     if (!state || state.mode !== 'flight') return;
     if (state.run && state.run.kind === 'survival') return;
-    if ((state.world && state.world.currentSectorId) !== 'sector_io_reach') return;
+    if ((state.world && state.world.currentSectorId) !== PL32_SECTOR) return;
     const player = state.entities && state.entities.get(state.playerId);
     if (!player || !player.pos) return;
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;

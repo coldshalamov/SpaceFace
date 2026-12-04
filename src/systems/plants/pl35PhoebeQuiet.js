@@ -22,8 +22,13 @@ export function pl35QuietActive(state) {
   return (now % PL35_TUNING.quietCycleS) < PL35_TUNING.quietWindowS;
 }
 
+// The one sector this scene plays in: update()'s opening guard and the runtime's sector
+// activation list both read it.
+const PL35_SECTOR = 'sector_phoebe_echo';
+
 export const pl35PhoebeQuiet = {
   modes: ['flight'],
+  sectors: Object.freeze([PL35_SECTOR]),
   name: 'plants35',
 
   init(ctx) {
@@ -41,7 +46,7 @@ export const pl35PhoebeQuiet = {
   update(dt, state) {
     if (!state || state.mode !== 'flight') return;
     if (state.run && state.run.kind === 'survival') return;
-    if ((state.world && state.world.currentSectorId) !== 'sector_phoebe_echo') return;
+    if ((state.world && state.world.currentSectorId) !== PL35_SECTOR) return;
     const player = state.entities && state.entities.get(state.playerId);
     if (!player || !player.pos || !player.vel) return;
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;

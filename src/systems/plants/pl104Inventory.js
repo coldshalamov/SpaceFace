@@ -70,6 +70,8 @@ export function chalkStockNumber(sectorId) {
 export function createPl104Inventory() {
   return {
     name: 'plantsPl104',
+    // update() opens with a pure guard on this same sector.
+    sectors: Object.freeze([INVENTORY_TUNING.sectorId]),
     init(ctx) {
       this.destroy();
       this.state = ctx.state;

@@ -65,6 +65,8 @@ export function bypassEndsFor(sectorId, t = PARKED_LIGHT_TUNING) {
 export function createPl124ParkedLight() {
   return {
     name: 'plantsPl124',
+    // update() opens with a pure guard on this same sector.
+    sectors: Object.freeze([PARKED_LIGHT_TUNING.sectorId]),
     init(ctx) {
       this.destroy();
       this.state = ctx.state;

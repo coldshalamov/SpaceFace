@@ -18,8 +18,13 @@ export const PL39_TUNING = Object.freeze({
   handoverRewardCr: 600,
 });
 
+// The one sector this scene plays in: update()'s opening guard and the runtime's sector
+// activation list both read it.
+const PL39_SECTOR = 'sector_ceres_belt';
+
 export const pl39HoldThis = {
   modes: ['flight'],
+  sectors: Object.freeze([PL39_SECTOR]),
   name: 'plants39',
 
   init(ctx) {
@@ -38,7 +43,7 @@ export const pl39HoldThis = {
   update(dt, state) {
     if (!state || state.mode !== 'flight') return;
     if (state.run && state.run.kind === 'survival') return;
-    if ((state.world && state.world.currentSectorId) !== 'sector_ceres_belt') return;
+    if ((state.world && state.world.currentSectorId) !== PL39_SECTOR) return;
     const player = state.entities && state.entities.get(state.playerId);
     if (!player || !player.pos) return;
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;

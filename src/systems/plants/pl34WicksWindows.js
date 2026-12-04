@@ -15,8 +15,13 @@ function payloadIsAshfallRelief(p) {
   return hay.includes('ashfall');
 }
 
+// The one sector this scene plays in: update()'s opening guard and the runtime's sector
+// activation list both read it.
+const PL34_SECTOR = 'sector_ashfall_reach';
+
 export const pl34WicksWindows = {
   modes: ['flight'],
+  sectors: Object.freeze([PL34_SECTOR]),
   name: 'plants34',
 
   init(ctx) {
@@ -66,7 +71,7 @@ export const pl34WicksWindows = {
   update(dt, state) {
     if (!state || state.mode !== 'flight') return;
     if (state.run && state.run.kind === 'survival') return;
-    if ((state.world && state.world.currentSectorId) !== 'sector_ashfall_reach') return;
+    if ((state.world && state.world.currentSectorId) !== PL34_SECTOR) return;
     const player = state.entities && state.entities.get(state.playerId);
     if (!player || !player.pos) return;
 

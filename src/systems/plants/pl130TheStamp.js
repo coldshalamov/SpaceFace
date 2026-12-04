@@ -24,6 +24,12 @@ import { insertDressingRow, dropDressingRow } from '../../world/dressingTable.js
 import { stampSolidDressing } from '../../world/solidDressing.js';
 import { plantStationById } from '../plantEntityViews.js';
 
+// plantStationById's own row test (plantEntityViews.js), for the cached lane rows.
+function isAnchorStation(entity, stationId) {
+  return entity && entity.alive !== false && entity.type === 'station'
+    && (entity.data?.stationId || entity.id) === stationId;
+}
+
 export const PL_130_STAMPED_EVENT = 'plants:pl130:stamped';
 export const PL_130_HELD_EVENT = 'plants:pl130:held';
 
@@ -134,8 +140,40 @@ export function createPl130TheStamp() {
       const player = state && state.entities && typeof state.entities.get === 'function'
         ? state.entities.get(state.playerId) : null;
       if (!player || !player.pos) return null;
-      // Entity-index fast path; plantStationById keeps the no-index fallbacks internally.
-      return plantStationById(state, THE_STAMP_TUNING.anchorStationId);
+      // The ready index answers as plantStationById does: the byStationId row when it is a live
+      // station, else the first live row in lane order. That second step reads the anchor's
+      // cached lane rows instead of scanning every station each tick (the Forge is usually in
+      // another sector, so the byStationId miss is the common case). plantStationById keeps
+      // the no-index fallbacks.
+      const id = THE_STAMP_TUNING.anchorStationId;
+      const index = state.entityIndex;
+      if (index?.__spacefaceEntityIndexV1 && index.ready === true && Array.isArray(index.stations)) {
+        const indexed = index.byStationId?.get?.(id);
+        if (isAnchorStation(indexed, id)) return indexed;
+        return this._anchorRows(index).find((entity) => isAnchorStation(entity, id)) || null;
+      }
+      return plantStationById(state, id);
+    },
+
+    // The anchor's candidate rows, in lane order, from one pass over the stations lane that is
+    // kept until the lane changes: its array, epoch or stations version moves on every push,
+    // removal and rebuild. A lane without version counters is walked whole.
+    _anchorRows(idx) {
+      const lane = idx.stations;
+      const versions = idx.laneVersions;
+      if (!versions || typeof versions !== 'object') return lane;
+      const version = versions.stations;
+      const c = this._anchorCache;
+      if (c && c.lane === lane && c.versions === versions && c.version === version && c.epoch === idx.laneEpoch) {
+        return c.rows;
+      }
+      const id = THE_STAMP_TUNING.anchorStationId;
+      const rows = [];
+      for (const entity of lane) {
+        if (entity && (entity.data?.stationId || entity.id) === id) rows.push(entity);
+      }
+      this._anchorCache = { lane, versions, version, epoch: idx.laneEpoch, rows };
+      return rows;
     },
 
     _ensurePlate(station) {

@@ -87,6 +87,8 @@ export function crossingPropsSpec(layout, t = CROSSING_SHADOW_TUNING) {
 export function createPl248CrossingShadow() {
   return {
     name: 'plantsPl248',
+    // update() opens with a pure guard on this same sector.
+    sectors: Object.freeze([CROSSING_SHADOW_TUNING.sectorId]),
     init(ctx) {
       this.destroy();
       this.state = ctx.state;

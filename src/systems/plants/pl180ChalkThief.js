@@ -131,7 +131,7 @@ export function createPl180ChalkThief() {
       if (!player || !player.pos) return null;
       const idx = state.entityIndex;
       const list = (idx && Array.isArray(idx.stations) && idx.stations.length)
-        ? idx.stations
+        ? this._anchorRows(idx)
         : (Array.isArray(state.entityList) ? state.entityList : [...(state.entities ? state.entities.values() : [])]);
       let best = null;
       let bestD2 = Infinity;
@@ -142,6 +142,27 @@ export function createPl180ChalkThief() {
         if (d2 < bestD2) { bestD2 = d2; best = st; }
       }
       return best;
+    },
+
+    // The anchor's candidate rows, from one pass over the stations lane that is kept until the
+    // lane changes: its array, epoch or stations version moves on every push, removal and
+    // rebuild. _station() still checks alive, type and id on each row and keeps the nearest,
+    // so it answers exactly as the full scan did. A lane without version counters is walked whole.
+    _anchorRows(idx) {
+      const lane = idx.stations;
+      const versions = idx.laneVersions;
+      if (!versions || typeof versions !== 'object') return lane;
+      const version = versions.stations;
+      const c = this._anchorCache;
+      if (c && c.lane === lane && c.versions === versions && c.version === version && c.epoch === idx.laneEpoch) {
+        return c.rows;
+      }
+      const rows = [];
+      for (const st of lane) {
+        if (st && (st.data && st.data.stationId || st.id) === CHALK_THIEF_TUNING.anchorStationId) rows.push(st);
+      }
+      this._anchorCache = { lane, versions, version, epoch: idx.laneEpoch, rows };
+      return rows;
     },
 
     _ensureBoard(station) {
