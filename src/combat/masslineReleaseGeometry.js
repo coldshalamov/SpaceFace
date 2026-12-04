@@ -54,19 +54,24 @@ export function solveCadenceRelease(payload, aim, opts = {}) {
   const horizon = clamp(finite(opts.horizon, 6), 0, 6);
   const contact = sweptDiskContact(px, pz, vx, vz, combinedRadius, horizon);
   if (!contact.valid) return invalid();
+  // The disk sweep also reports existing overlaps. A payload already leaving
+  // the target's footprint has no upcoming contact to release into.
+  const departingOverlap = contact.impactTime === 0 && px * vx + pz * vz > 0;
+  const ballisticImpactTime = departingOverlap ? null : contact.impactTime;
+  const ballisticHit = ballisticImpactTime != null;
   const valid = relativeSpeed > 1e-6;
   const distance = Math.hypot(px, pz);
   const errorRad = valid ? wrap(Math.atan2(pz, px) - Math.atan2(-vz, -vx)) : Math.PI;
   const tolRad = distance > 0 ? Math.asin(Math.min(1, combinedRadius / distance)) : Math.PI;
-  const time = contact.impactTime ?? contact.closestTime;
+  const time = ballisticImpactTime ?? contact.closestTime;
   const targetX = aim.pos.x + av.x * time, targetZ = aim.pos.z + av.z * time;
   const heading = Math.atan2(payload.vel.z, payload.vel.x);
   const interceptAngle = Math.atan2(targetZ - payload.pos.z, targetX - payload.pos.x);
   const result = {
-    valid, onSolution: valid && contact.hit, hit: contact.hit, errorRad, tolRad,
+    valid, onSolution: valid && ballisticHit, hit: ballisticHit, errorRad, tolRad,
     interceptAngle, payloadSpeed, relativeSpeed,
-    timeToSolution: contact.hit ? 0 : null, // A ray has no future orbital clock. Only the coast model supplies one.
-    timeOfFlight: time, impactTime: contact.impactTime, closestTime: contact.closestTime,
+    timeToSolution: ballisticHit ? 0 : null, // A ray has no future orbital clock. Only the coast model supplies one.
+    timeOfFlight: time, impactTime: ballisticImpactTime, closestTime: contact.closestTime,
     missDistance: Math.max(0, contact.distance - combinedRadius),
     clearance: combinedRadius - contact.distance,
     predicted: { x: payload.pos.x + payload.vel.x * time, z: payload.pos.z + payload.vel.z * time },
@@ -96,7 +101,8 @@ export function solveCadenceRelease(payload, aim, opts = {}) {
       closest = seg.distance; closestTime = t0 + seg.closestTime;
       closestX = x + ux * seg.closestTime; closestZ = z + uz * seg.closestTime;
     }
-    if (impactTime == null && seg.hit) {
+    // A bending path can still make a new entry after leaving that overlap.
+    if (impactTime == null && seg.hit && (!departingOverlap || seg.impactTime > 0)) {
       impactTime = t0 + seg.impactTime;
       impactPosition = { x: x + ux * seg.impactTime, z: z + uz * seg.impactTime };
       // The preview replaces this sample with the contact point; the full path

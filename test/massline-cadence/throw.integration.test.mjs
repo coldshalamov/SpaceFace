@@ -176,6 +176,32 @@ test('overlap with a real hostile still counts as current contact', () => {
   assert.equal(runtime.aimTargetId, f.victim.id);
   assert.equal(runtime.solution.onSolution, true);
 });
+test('an Easy throw departing an existing station contact cannot open the ready window', () => {
+  const f = setup();
+  // Easy seed 73311, tick 2612, translated to the payload origin. The native
+  // station manifolds already existed while the Wasp was moving past its rim.
+  f.state.settings.gameplay.difficulty = 'casual';
+  f.payload.type = 'ship';
+  f.payload.pos = { x: 0, z: 0 };
+  f.payload.vel = { x: -0.00002510278682166245, z: -38.08522033691406 };
+  f.payload.radius = 12;
+  f.victim.type = 'station';
+  f.victim.pos = { x: 10.6279296875, z: 1.53076171875 };
+  f.victim.radius = 80.15609770940699;
+
+  f.step();
+  const runtime = f.state.massline2.throw;
+  assert.equal(runtime.aimTargetId, f.victim.id);
+  assert.equal(runtime.solution.windowOpen, false);
+  assert.equal(runtime.solution.impactTime, null);
+  assert.equal(f.bus.count('massline:releaseWindow'), 0);
+
+  tick(f); f.press(); f.step();
+  assert.equal(f.bus.count('massline:throw'), 1);
+  assert.equal(runtime.lastThrow.mode, 'snap-manual');
+  assert.equal(runtime.lastThrow.prediction.onSolution, false);
+  assert.deepEqual(f.payload.vel, { x: -0.00002510278682166245, z: -38.08522033691406 });
+});
 test('arm requires a fresh explicit edge and current contact', () => {
   const f = setup('arm'); f.victim.pos.x = -100; f.press(); f.step();
   assert.equal(f.attachments.calls.length, 0);
