@@ -195,18 +195,24 @@ function playerBundlePresent() {
   return existsSync(path.join(BUNDLE_DIR, 'index.html'));
 }
 
-// The commit the build was made from. A newer commit may change bytes the content hash does not
-// watch (release assets are copied into the bundle), so the stamp records it too.
-function gitHead() {
-  const result = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8', windowsHide: true });
+// The commit-level fingerprints of the big copied trees. The content hash watches source files;
+// these catch an asset or vendor change that the source hash cannot see, without rebuilding for a
+// document-only commit.
+function gitTreeHash(tree) {
+  const result = spawnSync('git', ['rev-parse', `HEAD:${tree}`], { cwd: ROOT, encoding: 'utf8', windowsHide: true });
   return result.status === 0 ? String(result.stdout || '').trim() || null : null;
+}
+
+function inputTrees() {
+  return { assetsTree: gitTreeHash('assets'), vendorTree: gitTreeHash('vendor') };
 }
 
 export async function ensurePlayerBundle({ log = console.log, dryBuild = false } = {}) {
   const stamp = playerStamp();
-  const head = gitHead();
-  const sameCommit = !head || !stamp?.sourceCommit || stamp.sourceCommit === head;
-  if (playerBundlePresent() && stamp?.hash && stamp.hash === sourceHash() && sameCommit) {
+  const trees = inputTrees();
+  const sameTrees = (!trees.assetsTree || stamp?.assetsTree === trees.assetsTree)
+    && (!trees.vendorTree || stamp?.vendorTree === trees.vendorTree);
+  if (playerBundlePresent() && stamp?.hash && stamp.hash === sourceHash() && sameTrees) {
     log(`The player version is up to date (built ${stamp.builtAt || 'earlier'}).`);
     return BUNDLE_DIR;
   }
@@ -229,7 +235,7 @@ export async function ensurePlayerBundle({ log = console.log, dryBuild = false }
   });
   const hash = sourceHash();
   mkdirSync(path.dirname(STAMP_PATH), { recursive: true });
-  writeFileSync(STAMP_PATH, `${JSON.stringify({ hash, sourceCommit: head, builtAt: new Date().toISOString() })}\n`, 'utf8');
+  writeFileSync(STAMP_PATH, `${JSON.stringify({ hash, ...trees, builtAt: new Date().toISOString() })}\n`, 'utf8');
   log('The player version is ready.');
   return BUNDLE_DIR;
 }
@@ -403,6 +409,18 @@ function captureChildOutput(child) {
 }
 
 // ── the desktop route ────────────────────────────────────────────────────────────────────────
+function npmCommand() {
+  if (process.env.npm_execpath) return { file: process.execPath, base: [process.env.npm_execpath] };
+  const directories = [path.dirname(process.execPath), ...(process.env.PATH || '').split(path.delimiter)];
+  for (const directory of directories) {
+    const root = directory.trim().replace(/^"(.*)"$/, '$1');
+    if (!root) continue;
+    const cli = path.resolve(root, 'node_modules', 'npm', 'bin', 'npm-cli.js');
+    if (existsSync(cli)) return { file: process.execPath, base: [cli] };
+  }
+  return { file: process.platform === 'win32' ? 'npm.cmd' : 'npm', base: [] };
+}
+
 function refreshElectronPackage() {
   const project = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   const declared = project?.devDependencies?.electron || project?.dependencies?.electron;
@@ -412,9 +430,12 @@ function refreshElectronPackage() {
   catch { installed = null; }
   if (installed === declared) return;
   console.log('Installing the required packages (a minute the first time)…');
-  const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-  const result = spawnSync(npm, ['install'], {
-    cwd: ROOT, stdio: 'inherit', windowsHide: true, shell: process.platform === 'win32',
+  const { file, base } = npmCommand();
+  const result = spawnSync(file, [...base, 'install'], {
+    cwd: ROOT,
+    stdio: 'inherit',
+    windowsHide: true,
+    shell: process.platform === 'win32' && file.toLowerCase().endsWith('.cmd'),
   });
   if (result.error) throw result.error;
   if (result.status !== 0) {
@@ -738,6 +759,13 @@ function freePort() {
 
 async function waitForTitle(page, log) {
   await page.waitForLoadState('domcontentloaded', { timeout: SMOKE_TITLE_TIMEOUT_MS }).catch(() => {});
+  // The desktop shell may raise the cinematic splash over the title; a real key press is the
+  // player's own dismissal (the same press check-game-playable and the packaged checks use).
+  const splash = page.locator('#cinematic-splash');
+  if (await splash.isVisible().catch(() => false)) {
+    await page.keyboard.press('Space');
+    await splash.waitFor({ state: 'hidden', timeout: 8_000 }).catch(() => {});
+  }
   const title = page.locator(TITLE_SELECTOR).first();
   await title.waitFor({ state: 'visible', timeout: SMOKE_TITLE_TIMEOUT_MS });
   await page.waitForTimeout(1200);
@@ -746,6 +774,8 @@ async function waitForTitle(page, log) {
 }
 
 async function smokeDesktop({ build, webRoot, shot, log }) {
+  refreshElectronPackage();
+  provisionElectronRuntime({ root: ROOT });
   const { _electron: electron } = await loadPlaywright();
   const isolated = createIsolatedElectronLaunch({
     root: ROOT,
