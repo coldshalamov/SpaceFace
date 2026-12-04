@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { mountOrreryCluster, readOrdnanceModel } from '../src/ui/orrery/hudAdapter.js';
 import { previewOrdnanceState } from '../src/ui/orrery/flightPreview.js';
 import { fakeDom, findAll } from './helpers/fake-dom.mjs';
+import { enableHtmlMarkup } from './helpers/fake-dom-markup.mjs';
 
 function installDom() {
   const previousDoc = globalThis.document;
   const previousWin = globalThis.window;
-  const doc = fakeDom();
+  const doc = enableHtmlMarkup(fakeDom()); // the visor readouts build markup and query it back
   const create = doc.createElement;
   doc.createElement = (tag) => {
     const node = create(tag);

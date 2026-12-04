@@ -9,10 +9,11 @@ import { passPressToFlight } from '../src/ui/orrery/flightCluster.js';
 import { previewOrdnanceState } from '../src/ui/orrery/flightPreview.js';
 import { PLANET_REGION_RANK } from '../src/data/planets.js';
 import { fakeDom, findAll } from './helpers/fake-dom.mjs';
+import { enableHtmlMarkup } from './helpers/fake-dom-markup.mjs';
 
 function installDom() {
   const previous = globalThis.document;
-  const doc = fakeDom();
+  const doc = enableHtmlMarkup(fakeDom()); // the visor readouts build markup and query it back
   const create = doc.createElement;
   doc.createElement = (tag) => {
     const node = create(tag);
