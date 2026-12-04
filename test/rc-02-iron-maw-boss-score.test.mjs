@@ -187,11 +187,14 @@ test('the landed champion opens the Iron Maw score and the script moves', () => 
   // what telegraphs and fires — the script's own named moves, not generic AI shots.
   tick(h, 700);
   assert.equal(fight.started, true, 'the score is running on the live pair');
-  assert.ok(named(h, 'capitalBoss:started').length > 0);
   assert.equal(fight.actIndex, 0, 'act I · THE BEARING is the entered act');
+  const [started] = named(h, 'capitalBoss:started');
   const telegraphs = named(h, 'capitalBoss:telegraph');
   const attacks = named(h, 'capitalBoss:attack');
   assert.ok(telegraphs.length > 0, 'the script telegraphs');
+  assert.equal(started?.payload.lesson, 'Rope and throw debris');
+  assert.ok(h.emitted.indexOf(started) < h.emitted.indexOf(telegraphs[0]),
+    'the pilot receives the throw hint before the sounding shot');
   assert.ok(attacks.length > 0, 'the script fires authored beats');
   const beatIds = new Set([...telegraphs, ...attacks].map((e) => e.payload.beatId));
   assert.ok(beatIds.size > 0 && [...beatIds].every((id) => IRON_MAW_BEATS.has(id)),
