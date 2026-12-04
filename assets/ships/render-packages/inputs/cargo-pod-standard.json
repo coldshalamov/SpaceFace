@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/cargo-pod-standard/render-package.json",
     "outputDir": "assets/ships/release/render-packages/cargo-pod-standard",
     "releaseAssetId": "place_cargo_pod_standard",
-    "releaseBytes": 453608,
-    "releaseSha256": "eec9672d4f859554665204e18beb4c9365b78aca4c9757ceadb2ea644bc296e7",
+    "releaseBytes": 433624,
+    "releaseSha256": "ce19c4b5c028bcea659f8899e45ecad86a959a201ecad76022ded11a5732a896",
     "rootNode": "SF_PLACE_CARGO_POD_STANDARD_ROOT",
     "runtimeAssetId": "place_cargo_pod_standard",
     "sharedKtx2Hashes": [
@@ -61,11 +61,11 @@
     "ktx2Textures": 6,
     "meshoptBufferViews": 202,
     "release": "assets/ships/release/parts/places/place_cargo_pod_standard.glb",
-    "releaseBytes": 453608,
-    "releaseSha256": "eec9672d4f859554665204e18beb4c9365b78aca4c9757ceadb2ea644bc296e7",
+    "releaseBytes": 433624,
+    "releaseSha256": "ce19c4b5c028bcea659f8899e45ecad86a959a201ecad76022ded11a5732a896",
     "source": "assets/ships/parts/places/place_cargo_pod_standard.glb",
-    "sourceBytes": 1410204,
-    "sourceSha256": "4125372f6e72739e7815d540916b26315b9b48b7c5d88e13d9715e55421ae2b1",
+    "sourceBytes": 1344740,
+    "sourceSha256": "f3739ad9d837da1dc5151d522272bd693f468748d7ebc607ac90a3735e6b60bf",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -974,8 +974,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 453608,
-    "sha256": "eec9672d4f859554665204e18beb4c9365b78aca4c9757ceadb2ea644bc296e7",
+    "bytes": 433624,
+    "sha256": "ce19c4b5c028bcea659f8899e45ecad86a959a201ecad76022ded11a5732a896",
     "uri": "assets/ships/release/parts/places/place_cargo_pod_standard.glb"
   }
 }
