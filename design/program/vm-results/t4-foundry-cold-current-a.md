@@ -9,7 +9,7 @@ The measured critical path is still `render-pipelines` / `exact.current-sector`:
 - Measured source: `dd80bea09248e4a811d2786e76fe6b0c470ea333`
 - Command shape: ordinary title -> Swarm setup -> Round 1 launch, `--route-only --swarm-launch-only --chromium-hardware`, 6 s title dwell and 4 s setup dwell, existing game lock
 - Renderer: `ANGLE (NVIDIA, NVIDIA Tesla T4 (0x00001EB8) Direct3D11 vs_5_0 ps_5_0, D3D11)`
-- Raw evidence: [t4-foundry-cold-current-a.zip](https://app.devin.ai/attachments/6509db70-2366-4f54-bfac-8dc0e97529e6/t4-foundry-cold-current-a.zip)
+- Raw evidence: [t4-foundry-cold-current-b.zip](https://app.devin.ai/attachments/08016aa6-0525-485d-ad56-2d4311a21fee/t4-foundry-cold-current-b.zip)
 
 ## First picture versus first accepted thrust
 
@@ -60,17 +60,19 @@ GLTFKit_InstancePool_PlaceProp_place_rock_slag_pebble_2_0:1
 
 ## First-uncovered landmark inspection
 
-The first-uncovered probe ran before any `KeyW` camera switch. It observed Foundry Round 1 in flight, viewport 1280x720 and world raster 1280x720 on the bloom path. All four hard checks passed.
+The first-uncovered projection probe ran before any `KeyW` camera switch. It observed Foundry Round 1 in flight, viewport 1280x720 and world raster 1280x720 on the bloom path. All four hard checks passed.
+
+The cold-launch probe's own `02-swarm-reveal.png` is captured only after the separate trusted `KeyW` control input, so it is not valid evidence for the establishing-camera tally inspection. I therefore ran a second ordinary title -> Swarm -> Launch round 1 inspection that never pressed `KeyW`; its pre-input frame and scene query are in `t4-foundry-tally-inspect-a/` in the archive.
 
 | landmark | screen position | inspection |
 |---|---|---|
-| opening press throat | x=589.1, y=139.6 | Projection and clear-rect check passed. In the captured first frame the glowing press/throat structure is visible, but the transient “New threat · Wasp Swarmer” banner overlaps the exact throat area. |
+| opening press throat | x=589.1, y=139.6 in the first-uncovered projection | Projection and clear-rect check passed. The press/throat structure is visible in the pre-input frame, with the transient threat banner still overlapping the upper throat area. |
 | gatehouse door point | x=845.9, y=254.6 | Projection and clear-rect check passed. |
 | throwables | 3 in the clear rect, 4 total observed | Passed. |
 | hearth rim | rim edge intersects clear rect | Passed. |
-| gatehouse-roof tally board | derived projected span approximately x=867-998, y=195-246 | I could not identify the tally board in the captured frame or crop; that region reads as bare floor/arena surface. This is a visual visibility miss or a first-frame mounting/visibility gap, not a probe projection failure. |
+| gatehouse-roof tally board | x=932.53, y=219.90 for the board center in the pre-input scene query | Passed visually: the board is mounted, visible, on-screen, and clearly reads as a large gold round digit with lamp rows on the gatehouse roof. |
 
-The tally crop and press crop are included beside the full `02-swarm-reveal.png` in the raw archive. The full frame itself remains the primary evidence.
+The supplemental scene query confirms `Kiln's tally board` is visible with local position `[-354, 56.5, 260]`, world position `[-2254, 56.5, -2200]`, a 512x256 canvas texture, and the gatehouse roof visible. No first-frame tally mounting or visibility defect is evidenced.
 
 ## Caveats
 
