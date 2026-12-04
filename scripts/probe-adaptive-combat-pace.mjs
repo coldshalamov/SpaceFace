@@ -720,6 +720,11 @@ async function readRetentionSnapshot(page) {
       const module = await import('/src/render/staticBatchGeometryCache.js');
       cache = module.staticBatchGeometryCacheStats();
     } catch (_) { /* exact older sources may not export this census */ }
+    let rigidMergeCache = null;
+    try {
+      const module = await import('/src/render/visualFactory.js');
+      rigidMergeCache = module.staticMergeGeometryCacheStats?.() ?? null;
+    } catch (_) { /* exact older sources may not export this census */ }
     return {
       mode: state?.mode ?? null,
       phase: state?.run?.phase ?? null,
@@ -738,6 +743,7 @@ async function readRetentionSnapshot(page) {
         triangles: info.render?.triangles ?? null,
       } : null,
       staticBatchCache: cache,
+      rigidMergeCache,
       objectCounts,
       samples,
     };
