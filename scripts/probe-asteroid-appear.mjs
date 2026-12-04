@@ -32,6 +32,7 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const HEADLESS = process.argv.includes('--headless');
 const OPENING_RAM = process.argv.includes('--opening-ram');
 const RAM_ONLY = process.argv.includes('--ram-only') || OPENING_RAM;
+const ORDINARY_TITLE = process.argv.includes('--ordinary-title');
 const browserPath = process.env.SF_PROBE_BROWSER
   || [
     'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -44,8 +45,14 @@ const SIM_LANE = (process.argv.find((arg) => arg.startsWith('--sim-lane=')) || '
 if (SIM_LANE && !['main', 'worker'].includes(SIM_LANE)) throw new Error('invalid sim-lane');
 const FLIGHT_BUDGET_MS = Number(
   (process.argv.find((arg) => arg.startsWith('--flight-ms=')) || '--flight-ms=175000').slice(12));
-if (!Number.isSafeInteger(SEED) || SEED <= 0 || !Number.isFinite(FLIGHT_BUDGET_MS)) {
-  throw new Error('invalid seed or flight-ms');
+const VIEWPORT_WIDTH = Number(
+  (process.argv.find((arg) => arg.startsWith('--width=')) || '--width=1600').slice(8));
+const VIEWPORT_HEIGHT = Number(
+  (process.argv.find((arg) => arg.startsWith('--height=')) || '--height=900').slice(9));
+if (!Number.isSafeInteger(SEED) || SEED <= 0 || !Number.isFinite(FLIGHT_BUDGET_MS)
+  || !Number.isSafeInteger(VIEWPORT_WIDTH) || VIEWPORT_WIDTH <= 0
+  || !Number.isSafeInteger(VIEWPORT_HEIGHT) || VIEWPORT_HEIGHT <= 0) {
+  throw new Error('invalid seed, flight-ms, or viewport');
 }
 const OUT_DIR = `${ROOT}.devshots/asteroid-appear`;
 const POLL_MS = 110;
@@ -1117,7 +1124,7 @@ try {
       '--window-size=1600,900',
     ],
   });
-  const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+  const page = await browser.newPage({ viewport: { width: VIEWPORT_WIDTH, height: VIEWPORT_HEIGHT } });
   page.on('pageerror', (error) => consoleErrors.push(`[pageerror] ${String(error).slice(0, 300)}`));
   page.on('console', (msg) => {
     if (msg.type() !== 'error') return;
@@ -1142,8 +1149,27 @@ try {
     { waitUntil: 'domcontentloaded', timeout: 120_000 });
   await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus, null, { timeout: 300_000 });
 
-  // Developer launch (not the title/New Game interaction); the opening-ram leg itself uses WASD.
-  await page.evaluate((seed) => window.SF.bus.emit('game:new', { name: 'Asteroid Appear', seed }), SEED);
+  if (ORDINARY_TITLE) {
+    // Public title route: New Game, any returning-profile confirmation, then Launch.
+    await page.getByRole('button', { name: 'New Game', exact: true }).click({ timeout: 90_000 });
+    const branch = await page.waitForFunction(() => {
+      const confirm = document.querySelector('.sf-confirm');
+      if (confirm && confirm.offsetParent !== null) return 'confirm';
+      const next = document.querySelector('[data-screen="newGame"]');
+      return (next && next.offsetParent !== null) ? 'newGame' : null;
+    }, null, { timeout: 90_000 }).then((handle) => handle.jsonValue());
+    if (branch === 'confirm') {
+      await page.locator('.sf-confirm__ok').first().click({ timeout: 30_000 });
+      await page.waitForFunction(() => {
+        const next = document.querySelector('[data-screen="newGame"]');
+        return !!(next && next.offsetParent !== null);
+      }, null, { timeout: 90_000 });
+    }
+    await page.getByRole('button', { name: 'Launch', exact: true }).click({ timeout: 90_000 });
+  } else {
+    // Developer launch (not the title/New Game interaction); the opening-ram leg itself uses WASD.
+    await page.evaluate((seed) => window.SF.bus.emit('game:new', { name: 'Asteroid Appear', seed }), SEED);
+  }
   await page.waitForFunction(() => {
     const state = window.SF && window.SF.state;
     return state && state.mode === 'flight'
@@ -1162,7 +1188,8 @@ try {
   // lane; on the worker lane dormant rows ride the aux read model instead.
   routeIdentity.laneGuess = SIM_LANE
     || (routeIdentity.fieldRocks > 0 || routeIdentity.fieldResidentMirrors === 0 ? 'main?' : 'worker?');
-  console.log(`route=adventure seed=${SEED} simLane=${SIM_LANE} ${JSON.stringify(routeIdentity)}`);
+  const runSeed = routeIdentity.seed ?? (ORDINARY_TITLE ? null : SEED);
+  console.log(`route=adventure seed=${runSeed} simLane=${SIM_LANE} ${JSON.stringify(routeIdentity)}`);
 
   const install = await page.evaluate(installAsteroidAppearProbe);
   console.log(`  probe install: ${JSON.stringify(install)}`);
@@ -1814,7 +1841,7 @@ try {
     at: new Date().toISOString(),
     head,
     headless: HEADLESS,
-    route: 'adventure', launch: 'developer game:new event', openingRam: OPENING_RAM, seed: SEED, simLane: SIM_LANE, routeIdentity,
+    route: 'adventure', launch: ORDINARY_TITLE ? 'ordinary title New Game -> Launch' : 'developer game:new event', openingRam: OPENING_RAM, seed: runSeed, simLane: SIM_LANE, routeIdentity,
     staging,
     groundTruth: { ok: groundTruthOk, validation },
     contactDraw: probeOut ? {
