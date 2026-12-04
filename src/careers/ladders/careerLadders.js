@@ -225,9 +225,15 @@ export function createCareerLaddersSystem() {
     },
 
     deserialize(blob) {
-      return deserializeCareerLadders(this.state, blob, {
+      const ladders = deserializeCareerLadders(this.state, blob, {
         getDef: (id) => definitions.get(id),
       });
+      if (!ladders) return null;
+      // Older saves can predate a registered career. Hydrate it before resumed event readers run.
+      for (const def of definitions.list()) {
+        if (!ladders[def.careerId]) ensureLadderLeaf(this.state, def);
+      }
+      return ladders;
     },
 
     registerDefinition(def) {
