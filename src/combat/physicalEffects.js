@@ -2,7 +2,7 @@
 import { hasActiveSpatialHash } from '../core/spatialQuery.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { queryCombatTableEntities, COMBAT_TABLE_FLAGS } from '../core/combatTable.js';
-import { resolvePhysicsBodySpec, queuePhysicsImpulse, prepareExternalPhysicsImpulse } from '../core/physicsAuthority.js';
+import { resolvePhysicsBodySpec, queuePhysicsImpulse, prepareExternalPhysicsImpulse, prepareExternalPhysicsImpulseTransient } from '../core/physicsAuthority.js';
 import { environmentResponse, isEnvironmentalBody, isAnchoredPhysicalBody, isPhysicalMissionBody, PHYSICAL_REFERENCE_MASS } from '../core/physicalResponse.js';
 import { queryAsteroidField, getAsteroidFieldRock, promoteAsteroidFieldRock,
   asteroidFieldCollisionRadiusBound, physicalBodyCollisionRadius } from '../world/asteroidField.js';
@@ -266,7 +266,7 @@ export function deliverContinuousImpulseInto(state, entity, impulse, evidence, d
       tag: evidence.tag || evidence.kind || 'physical_effect', tick };
   }
   meta.provenance = provenance;
-  const prepared = prepareExternalPhysicsImpulse(entity, resolved, meta);
+  const prepared = prepareExternalPhysicsImpulseTransient(entity, resolved, meta);
   if (!prepared || Math.hypot(prepared.x, prepared.z) === 0) return out;
   meta.externalProtected = true;
   const accepted = queuePhysicsImpulse(entity, prepared, meta);

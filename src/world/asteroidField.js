@@ -419,12 +419,59 @@ export function* queryAsteroidFieldNearestSteps(state, pos, out = [], batchRows 
   return out;
 }
 
+// Synchronous twin of queryAsteroidFieldSteps (same cells, same row order, same filter) with no
+// generator, no closure and a retained key scratch: the force-field and impulse gathers call this
+// every step, and the generator drain allocated an iterator, a bucket closure and (on the
+// oversize-disc path) a fresh key array each time.
+const _queryKeyScratch = [];
 export function queryAsteroidField(state, pos, radius, out = []) {
-  const iterator = queryAsteroidFieldSteps(state, pos, radius, out, Infinity);
-  for (;;) {
-    if (iterator.next().done) break;
+  out.length = 0;
+  const field = state && state.world && state.world.asteroidField;
+  if (!field || !pos || !Number.isFinite(radius) || !(radius > 0)) return out;
+  const grid = field.grid;
+  if (!grid || grid.size === 0) return out;
+  const x = finite(pos.x);
+  const z = finite(pos.z);
+  const r = radius;
+  const minC = Math.floor((x - r) / ASTEROID_FIELD_CELL);
+  const maxC = Math.floor((x + r) / ASTEROID_FIELD_CELL);
+  const minR = Math.floor((z - r) / ASTEROID_FIELD_CELL);
+  const maxR = Math.floor((z + r) / ASTEROID_FIELD_CELL);
+  const cellSpan = (maxC - minC + 1) * (maxR - minR + 1);
+  if (!Number.isSafeInteger(minC) || !Number.isSafeInteger(maxC)
+      || !Number.isSafeInteger(minR) || !Number.isSafeInteger(maxR)
+      || !Number.isFinite(cellSpan) || cellSpan > grid.size) {
+    const keys = _queryKeyScratch;
+    keys.length = 0;
+    for (const key of grid.keys()) {
+      const cx = Math.floor(key / CELL_KEY_STRIDE) - CELL_KEY_OFFSET;
+      const cz = (key % CELL_KEY_STRIDE) - CELL_KEY_OFFSET;
+      if (cx >= minC && cx <= maxC && cz >= minR && cz <= maxR) keys.push(key);
+    }
+    keys.sort(_numericAscending);
+    for (let i = 0; i < keys.length; i++) collectBucketInRadius(grid.get(keys[i]), x, z, r, out);
+    keys.length = 0;
+    return out;
+  }
+  for (let cx = minC; cx <= maxC; cx++) {
+    const rowBase = (cx + CELL_KEY_OFFSET) * CELL_KEY_STRIDE + CELL_KEY_OFFSET;
+    for (let cz = minR; cz <= maxR; cz++) collectBucketInRadius(grid.get(rowBase + cz), x, z, r, out);
   }
   return out;
+}
+
+function _numericAscending(a, b) { return a - b; }
+
+function collectBucketInRadius(bucket, x, z, r, out) {
+  if (!bucket) return;
+  for (let i = 0; i < bucket.length; i++) {
+    const rec = bucket[i];
+    if (!rec || rec.alive === false || rec.liveEntityId != null || !rec.pos) continue;
+    const dx = rec.pos.x - x;
+    const dz = rec.pos.z - z;
+    const reach = r + finite(rec.radius);
+    if (dx * dx + dz * dz <= reach * reach) out.push(rec);
+  }
 }
 
 // ── Massline obstruction (AL-HF-08, SEED-HF-08) ──────────────────────────────────────────────

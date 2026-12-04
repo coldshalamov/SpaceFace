@@ -2229,16 +2229,21 @@ export const fields = {
   _collectFieldCandidates(field, state, out) {
     const envelope = (field.kind === FIELD_KINDS.SHEET || field.kind === FIELD_KINDS.LANE)
       ? Math.hypot(finite(field.radius, 0), finite(field.halfWidth, 0)) : finite(field.radius, 0);
-    return queryPhysicalBodies(state, field.center, envelope, this.helpers, out, {
+    // One retained options record: the predicate reads the field being gathered from
+    // `_gatherField`, so a step allocates neither the options object nor the closure.
+    this._gatherField = field;
+    const opts = this._gatherOpts || (this._gatherOpts = {
       contains: e => {
-        const inside = fieldContainsPoint(field, e.pos.x, e.pos.z);
+        const gathered = this._gatherField;
+        const inside = fieldContainsPoint(gathered, e.pos.x, e.pos.z);
         // queryPhysicalBodies drops non-dynamic bodies upstream of the force loop, so the
         // kinematic refusal never reaches the gather below. Noting it here — inside the
         // pre-eligibility predicate — keeps the pin read's 'kinematic' row honest.
-        if (inside) this._noteFamilyPin(field, e, true);
+        if (inside) this._noteFamilyPin(gathered, e, true);
         return inside;
       },
     });
+    return queryPhysicalBodies(state, field.center, envelope, this.helpers, out, opts);
   },
 
   _profileFor(e, state) {

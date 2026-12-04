@@ -30,6 +30,24 @@ export function anchoredPhysicsImpulseRevision() {
   return anchoredImpulseRevision;
 }
 
+// Reused result records for callers that read the prepared impulse and drop it before the next
+// call: the unbudgeted path (every non-player target, every protected resubmission) is a plain
+// finite copy, so it needs no fresh object. The budgeted player path still returns a fresh record.
+const _preparedScratchQueue = { x: 0, y: 0, z: 0 };
+const _preparedScratchDeliver = { x: 0, y: 0, z: 0 };
+function externalBudgetApplies(entity, evidence) {
+  return !(!evidence?.externalEffect || evidence.externalProtected || evidence.motionIntent === 'player_maneuver'
+    || !(entity?.isPlayer === true || evidence.isPlayerTarget));
+}
+/** Same value as prepareExternalPhysicsImpulse; the returned record is only valid until the next
+ * call of this function and must not be retained (the continuous-delivery lane reads it at once). */
+export function prepareExternalPhysicsImpulseTransient(entity, impulse, evidence = null) {
+  if (externalBudgetApplies(entity, evidence)) return prepareExternalPhysicsImpulse(entity, impulse, evidence);
+  const out = _preparedScratchDeliver;
+  out.x = finite(impulse && impulse.x); out.y = finite(impulse && impulse.y); out.z = finite(impulse && impulse.z);
+  return out;
+}
+
 export function prepareExternalPhysicsImpulse(entity, impulse, evidence = null, tickOverride = null) {
   const out = { x: finite(impulse && impulse.x), y: finite(impulse && impulse.y), z: finite(impulse && impulse.z) };
   if (!evidence?.externalEffect || evidence.externalProtected || evidence.motionIntent === 'player_maneuver'
@@ -229,7 +247,12 @@ export function takeConsumedPhysicsControlReceipt(entity, command) {
 /** Queue a world-space linear impulse. The physics owner applies it on its next tick. */
 export function queuePhysicsImpulse(entity, impulse, evidence = null) {
   if (!entity || typeof entity !== 'object') return false;
-  const prepared = prepareExternalPhysicsImpulse(entity, impulse, evidence);
+  let prepared;
+  if (externalBudgetApplies(entity, evidence)) prepared = prepareExternalPhysicsImpulse(entity, impulse, evidence);
+  else {
+    prepared = _preparedScratchQueue;
+    prepared.x = finite(impulse && impulse.x); prepared.y = finite(impulse && impulse.y); prepared.z = finite(impulse && impulse.z);
+  }
   if (!prepared || (evidence?.externalEffect && Math.hypot(prepared.x, prepared.z) === 0)) return false;
   if (isAnchoredPhysicalBody(entity)) {
     // Authored fixed roots retain landmark semantics but cannot acquire recoil state.
@@ -246,7 +269,7 @@ export function queuePhysicsImpulse(entity, impulse, evidence = null) {
     return true;
   }
   const command = commandFor(entity);
-  command.impulses.push(pooledVector3(prepared, evidence && { ...evidence, externalProtected: true }));
+  command.impulses.push(pooledVector3(prepared, evidence, true));
   return true;
 }
 
@@ -820,7 +843,7 @@ function commandFor(entity) {
   return command;
 }
 
-function pooledVector3(source, evidence) {
+function pooledVector3(source, evidence, forceProtected = false) {
   const value = VECTOR_POOL.pop() || { x: 0, y: 0, z: 0 };
   value.x = finite(source && source.x);
   value.y = finite(source && source.y);
@@ -831,7 +854,7 @@ function pooledVector3(source, evidence) {
     value.kind = evidence.kind;
     if (evidence.externalEffect) {
       value.externalEffect = true;
-      value.externalProtected = evidence.externalProtected === true;
+      value.externalProtected = forceProtected || evidence.externalProtected === true;
     } else { delete value.externalEffect; delete value.externalProtected; }
   } else if ('provenance' in value || 'tick' in value || 'kind' in value) {
     // A pooled object keeps the exact fresh-object shape: evidence fields exist only when
