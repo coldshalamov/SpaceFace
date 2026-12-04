@@ -58,29 +58,34 @@ test('a mirrored worker undock wakes the main UI pause owner after the station p
   assert.deepEqual(f.resumeSignals, [{ source: 'sim-lane-domain-mirror' }]);
 });
 
-test('the worker bridge marks a drawn dormant root only for its authoritative promotion', async (t) => {
+test('the worker bridge presents only its authoritative promotion before removing the dormant root', async (t) => {
   const { state, receive, firstFlight } = await fixture(t);
   state.mode = 'flight';
   state.world = { currentSectorId: 'sector_ceres_belt' };
-  const roots = new Map([299, 300].map(id => [id, {
-    parent: {}, visible: true, userData: { sfAdmittedOnce: true },
-  }]));
-  state.render = { meshes: roots };
-  applyAsteroidFieldPresentationDelta(state, [299, 300].map(id => ({ kind: 'rock', id })));
-  for (const [id, root] of roots) state.world.asteroidField.byId.get(id).mesh = root;
+  const ids = [299, 300, 301];
+  const roots = new Map(ids.map(id => [id, { userData: { geometryPending: true } }]));
+  const promotions = [];
+  state.render = {
+    meshes: roots,
+    rememberFieldPromotionPose(root, id, life, lifecycle) {
+      assert.equal(state.world.asteroidField.byId.get(id).mesh, root);
+      promotions.push({ root, id, life, lifecycle });
+    },
+  };
+  applyAsteroidFieldPresentationDelta(state, ids.map(id => ({ kind: 'rock', id })));
+  for (const id of [299, 300]) state.world.asteroidField.byId.get(id).mesh = roots.get(id);
+  state.world.asteroidField.byId.get(301).mesh = {};
   receive({
     kind: 'tickDone', seq: firstFlight.seq, stateTick: 1, lifecycleGeneration: 0,
     spawnInfos: [
       { entityId: 299, type: 'asteroid', occupantGeneration: 41, promotedFieldRock: true },
       { entityId: 300, type: 'asteroid', occupantGeneration: 42 },
+      { entityId: 301, type: 'asteroid', occupantGeneration: 43, promotedFieldRock: true },
     ],
-    auxRemovals: [299, 300],
+    auxRemovals: ids,
   });
   assert.equal(state.world.asteroidField.rocks.length, 0);
-  assert.deepEqual(roots.get(299).userData.fieldPromotionPose, {
-    id: 299, life: 41, sector: 'sector_ceres_belt', lifecycle: 0,
-  });
-  assert.equal(roots.get(300).userData.fieldPromotionPose, undefined);
+  assert.deepEqual(promotions, [{ root: roots.get(299), id: 299, life: 41, lifecycle: 0 }]);
 });
 
 test('cold main-thread work is excluded even when WebKit dispatches timers before a queued worker reply', async (t) => {

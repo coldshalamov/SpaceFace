@@ -720,6 +720,7 @@ import {
 } from './startupGpuResidency.js';
 import {
   createResidencyManager,
+  currentResidencyContextGeneration,
   geometryGpuResident,
   invalidateResidencyContextGeneration,
   RESIDENCY_HELD,
@@ -2149,6 +2150,26 @@ function presentationBindingStableKey(state, entity, data, packetActor) {
 function fieldRootMatchesCurrentWorld(origin, state) {
   return origin.sector === state.world?.currentSectorId && origin.enterSerial === state.world?.enterSerial
     && origin.admission === state.render?.admissionRunGeneration && origin.context === state.contextRestoreSeq;
+}
+
+function canKeepFieldPromotionBody(mesh, body, pool, id) {
+  if (body?.parent !== mesh || mesh.userData.asteroidInstanceBody !== body
+      || !geometryGpuResident(body.geometry)) return false;
+  if (body.visible === true && body.__sfPresentedMaterial === body.material
+      && body.__sfPresentedMaterialGeometry === body.geometry
+      && body.__sfPresentedMaterialContext === currentResidencyContextGeneration()) return true;
+  // An already admitted pooled body retains the existing pose bridge only while its own
+  // instance is in a drawable batch. A shared batch's ready state alone says nothing about this leaf.
+  if (mesh.userData.sfAdmittedOnce !== true || !pool || pool.disposed) return false;
+  const owned = pool.byEntity.get(id);
+  if (owned?.record.ownerRoot !== mesh || owned.record.leaf !== body) return false;
+  const { bucket, record } = owned;
+  if (bucket.geometry !== body.geometry || bucket.material !== body.material) return false;
+  const retiring = bucket.retiring;
+  return (bucket.mesh?.parent === pool.scene && bucket.mesh.visible === true
+      && bucket.mesh.userData.pipelinesPending !== true && bucket.submittedRecords.includes(record))
+    || (retiring?.mesh.parent === pool.scene && retiring.mesh.visible === true
+      && retiring.submittedRecords.has(record));
 }
 
 /** A numeric id may be reused; a mesh belongs to its occupant or an explicit restore identity. */
@@ -12826,6 +12847,8 @@ export const render = {
     state.render.worldSubmittedFrames = 0;
     state.render.camera = cam.obj;
     state.render.meshes = this._meshes;
+    state.render.rememberFieldPromotionPose = (mesh, id, life, laneGeneration) => lifecycle.isActive()
+      && this._rememberFieldPromotionPose(mesh, id, life, laneGeneration);
     if (SF_DEBUG) {
       // Player-truth transition diagnostics need the pool's canonical per-entity submission
       // receipt. Keep the pool private; this read-only delegate returns only the bounded scalar
@@ -33012,6 +33035,21 @@ export const render = {
       || generations[index] === (expectedGeneration >>> 0);
   },
 
+  _rememberFieldPromotionPose(mesh, id, life, lifecycle) {
+    if (this.state.mode !== 'flight' || this._contextLost === true
+        || mesh.parent !== this.scene || mesh.visible !== true) return false;
+    const body = mesh.userData?.asteroidInstanceBody;
+    if (!canKeepFieldPromotionBody(mesh, body, this._asteroidInstancePool, id)) return false;
+    // Dormant rows can draw their own warm body while the root's async admission is pending.
+    // Catch that exact source before the worker's auxiliary delta removes the dormant row.
+    mesh.userData.fieldPromotionPose = {
+      id, life, lifecycle, body, geometry: body.geometry, material: body.material,
+      sector: this.state.world?.currentSectorId, enterSerial: this.state.world?.enterSerial,
+      admission: this.state.render?.admissionRunGeneration, context: this.state.contextRestoreSeq,
+    };
+    return true;
+  },
+
   _keepFieldPromotionPose(slot, mesh, entity, posed) {
     const promotion = mesh.userData?.fieldPromotionPose;
     if (!promotion) return false;
@@ -33019,11 +33057,15 @@ export const render = {
     const served = fence?.latestSnapshot();
     const newest = fence?.newestSnapshot();
     // The live slot may arrive before the delayed bracket reaches its spawn. Keep the
-    // already-admitted dormant pose for that exact occupant until the bracket catches up.
-    if (posed || !mesh.visible || !mesh.parent || entity?.id !== promotion.id
+    // last drawn dormant pose for that exact occupant until the live pose takes over.
+    const body = promotion.body;
+    if (posed || !mesh.visible || mesh.parent !== this.scene || this._contextLost === true
+      || !canKeepFieldPromotionBody(mesh, body, this._asteroidInstancePool, promotion.id)
+      || body.geometry !== promotion.geometry || body.material !== promotion.material
+      || entity?.id !== promotion.id
       || entity.occupantGeneration !== promotion.life || entity.alive !== true
       || mesh.userData.presentationOccupantGeneration !== promotion.life || this.state.mode !== 'flight'
-      || promotion.sector !== this.state.world?.currentSectorId
+      || !fieldRootMatchesCurrentWorld(promotion, this.state)
       || promotion.lifecycle !== this._posePackLifecycleGeneration
       || !served || !newest || served.poseEpoch !== newest.poseEpoch
       || !snapshotHasEntityGeneration(newest, entity.id, this._presentationWorld.slotGenerations[slot], slot)) {
