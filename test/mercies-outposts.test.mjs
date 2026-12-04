@@ -15,6 +15,7 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { hash32 } from '../src/core/rng.js';
+import { readExternalPhysicsFeedback } from '../src/core/physicsAuthority.js';
 
 import { pl333NoQuestionsShelf, SHELF_TUNING, giftForDay, rumorLine, isDriedFor, PL_333_TAKEN_EVENT, PL_333_DRY_EVENT } from '../src/systems/plants/pl333NoQuestionsShelf.js';
 import { pl334WindBreakChain, chainPositions, isChainBroken, WIND_BREAK_TUNING, HANDLED_LINE, SKIP_LINE, PL_334_HANDLED_EVENT, PL_334_SKIP_EVENT, PL_334_MARK_EVENT } from '../src/systems/plants/pl334WindBreakChain.js';
@@ -283,7 +284,10 @@ test('PL-334: use a handle, let go at the mark; skip the chain and the wind argu
   // The wind argues with you alone: gusts bite the skipper near the broken chain.
   const vx = playerOf(h2.state).vel.x;
   drive(h2, 6);
-  assert.notEqual(playerOf(h2.state).vel.x, vx, 'gust impulses applied');
+  // R23 (7d8e4ea1b10): gusts were deleted as an invisible shove; the wind now speaks instead.
+  assert.equal(playerOf(h2.state).vel.x, vx, 'the gust never touches the hull');
+  assert.ok(h2.bus.of('audio:cue').some((e) => e.payload.id === 'warning'),
+    'the wind argues aloud: the gust is a warning cue, not a shove (R23, 7d8e4ea1b10)');
 
   h.plant.destroy();
   h2.plant.destroy();
@@ -308,7 +312,10 @@ test('PL-335: follow the chalk, add a correction; a wrong line gets your name ch
   assert.ok(countOf(h.bus, PL_335_FOLLOWED_EVENT) >= 1, 'followed event');
   const vx = playerOf(h.state).vel.x;
   drive(h, 2);
-  assert.notEqual(playerOf(h.state).vel.x, vx, 'gentle pull along the line');
+  // R23 (7d8e4ea1b10): the pull is a budgeted membrane impulse, not a player.vel write.
+  assert.equal(playerOf(h.state).vel.x, vx, 'the line never writes the hull velocity directly');
+  const pull = readExternalPhysicsFeedback(playerOf(h.state));
+  assert.ok(pull && pull.deltaV > 0, 'gentle pull along the line through the membrane');
 
   // Add a correction: hull damage OFF the line, then reach the chalk within the window.
   moveTo(h.state, { x: post.pos.x + 400, z: post.pos.z + 400 });
@@ -442,7 +449,10 @@ test('PL-338: borrow your one line; take two in a week and the post rations you,
   assert.ok(voiceOf(h.helpers, 'plants:pl338:lent').some((l) => l.text === LENT_LINE), 'lend line, exact');
   const vx = playerOf(h.state).vel.x;
   drive(h, 4);
-  assert.notEqual(playerOf(h.state).vel.x, vx, 'the line takes the strain toward the gate');
+  // R23 (7d8e4ea1b10): the pull is a budgeted physics-membrane impulse, never a player.vel write.
+  assert.equal(playerOf(h.state).vel.x, vx, 'plants never write the hull velocity directly');
+  const fb = readExternalPhysicsFeedback(playerOf(h.state));
+  assert.ok(fb && fb.deltaV > 0, 'the line takes the strain toward the gate (membrane impulse)');
 
   // Take two in a week: rationed for a month, in front of everyone.
   drive(h, TOW_POST_TUNING.towWindowS);
@@ -663,7 +673,10 @@ test('PL-343: ring once and a hauler checks your line; ring twice and the bell g
   assert.ok(civLive.data.plantsPl343Check, 'the hauler was stamped to break off');
   const vx = playerOf(h.state).vel.x;
   drive(h, 3);
-  assert.notEqual(playerOf(h.state).vel.x, vx, 'the line-check lift pulls toward the station');
+  // R23 (7d8e4ea1b10): the pull is a budgeted physics-membrane impulse, never a player.vel write.
+  assert.equal(playerOf(h.state).vel.x, vx, 'plants never write the hull velocity directly');
+  const fb = readExternalPhysicsFeedback(playerOf(h.state));
+  assert.ok(fb && fb.deltaV > 0, 'the line-check lift pulls toward the station (membrane impulse)');
 
   // Ring it twice: the bell goes quiet for your hull.
   drive(h, LIFT_BELL_TUNING.ringCooldownS + 1);
@@ -1022,7 +1035,10 @@ test('PL-349: one tow at dusk, no fee; fake stalls daily and the tug stands else
   assert.ok(voiceOf(h.helpers, 'plants:pl349:towed').some((l) => l.text === TOWED_LINE), 'towed line, exact');
   const vx = playerOf(h.state).vel.x;
   drive(h, 4);
-  assert.notEqual(playerOf(h.state).vel.x, vx, 'the tow pulls toward the station');
+  // R23 (7d8e4ea1b10): the pull is a budgeted physics-membrane impulse, never a player.vel write.
+  assert.equal(playerOf(h.state).vel.x, vx, 'plants never write the hull velocity directly');
+  const fb = readExternalPhysicsFeedback(playerOf(h.state));
+  assert.ok(fb && fb.deltaV > 0, 'the tow pulls toward the station (membrane impulse)');
 
   // Wrong choice: fake stalls — one blown-through ring per dusk, three dusks running
   // (the row says fake stalls DAILY; all inside the three-day grace window).
@@ -1297,8 +1313,9 @@ test('PL-353: one honest declaration stamps CLEAN for a month; smuggle once and 
   // The line moves slower for you: the funnel caps your speed inside its ring.
   moveTo(h2.state, funnel2.pos, { x: 60, z: 0 });
   drive(h2, 1.5);
-  const speed = Math.hypot(playerOf(h2.state).vel.x, playerOf(h2.state).vel.z);
-  assert.ok(speed <= CLEAN_STAMP_TUNING.funnelSpeedCapWu + 1, 'speed capped to the slow line');
+  // R23 (7d8e4ea1b10): the slow line is a drag impulse through the membrane, not a raw vel clamp.
+  const drag = readExternalPhysicsFeedback(playerOf(h2.state));
+  assert.ok(drag && drag.deltaV > 0, 'the funnel drags the hull toward the slow line (membrane impulse)');
   h2.plant.destroy();
 });
 
