@@ -256,7 +256,7 @@ test('continuous sector handoff defers the seam recovery scan through the visual
   assert.deepEqual(calls, ['poll']);
 });
 
-test('idle residency enqueues a dormant rock as the camera sweeps onto it', () => {
+test('an empty mesh queue discovers a dormant rock even while a retained poll is running', t => {
   const player = entity(1, { type: 'ship', x: 0, z: 0 });
   const state = {
     mode: 'flight',
@@ -276,6 +276,7 @@ test('idle residency enqueues a dormant rock as the camera sweeps onto it', () =
   const promoted = entity(superseded.id, { x: 5000, z: 0 });
   state.entities.set(promoted.id, promoted);
   state.entityList.push(promoted);
+  let drains = 0;
   const owner = {
     state,
     _renderResidencyPollS: 1,
@@ -284,17 +285,30 @@ test('idle residency enqueues a dormant rock as the camera sweeps onto it', () =
     _meshBuildQueuedIds: new Set(),
     _meshes: new Map([[player.id, {}]]),
     reconcileMeshResidency() { assert.fail('fixture must take the quiet-frame path'); },
-    _drainPendingMeshBuilds() {},
+    _drainPendingMeshBuilds() { drains++; },
   };
 
   assert.equal(serviceRenderMeshResidency(owner, 1 / 60), 'idle');
+  let nowMs = performance.now();
+  t.mock.method(performance, 'now', () => nowMs);
+  const retainedPoll = (function* () {
+    nowMs += 5;
+    yield;
+    assert.fail('the retained poll must stop after its first slice');
+  })();
+  owner._residencyPollIter = retainedPoll;
+  owner._residencyPollEpoch = null;
   state.camera.focus.x = 0;
-  assert.equal(serviceRenderMeshResidency(owner, 1 / 60), 'drain');
+  assert.equal(serviceRenderMeshResidency(owner, 1 / 60), 'poll');
+  assert.equal(owner._residencyPollIter, retainedPoll);
   assert.deepEqual(owner._meshBuildQueue, [seen.id]);
+  assert.equal(drains, 1, 'discover and drain the on-glass arrival on the poll frame');
   assert.equal(owner._meshBuildQueuedIds.has(elsewhere.id), false);
   assert.equal(owner._meshBuildQueuedIds.has(retired.id), false);
   assert.equal(owner._meshBuildQueuedIds.has(superseded.id), false);
   assert.equal(state.entities.has(seen.id), false, 'visual admission must not promote the rock');
+  retainedPoll.return();
+  owner._residencyPollIter = null;
   serviceRenderMeshResidency(owner, 1 / 60);
   assert.deepEqual(owner._meshBuildQueue, [seen.id], 'repeat discovery deduplicates the pending build');
 });

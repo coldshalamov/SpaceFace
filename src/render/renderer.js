@@ -4076,6 +4076,14 @@ export function serviceRenderMeshResidency(owner, frameDt) {
     }
     notePacedFrameSpend(now() - reserveSliceStart);
   }
+  // A retained reconcile or poll can spend this frame walking rows without enqueueing any.
+  // Give an empty queue its current-glass slice before either early return. A nonempty queue
+  // uses the same discovery in its drain so due arrivals can still be hoisted ahead of the tail.
+  if (owner.state?.mode === 'flight' && owner._meshBuildQueueHead >= owner._meshBuildQueue.length) {
+    const discoveryStart = now();
+    runGlassSweptMeshDiscovery(owner, makeHoldExemptScanContext(owner.state));
+    notePacedFrameSpend(now() - discoveryStart);
+  }
   // Both collectors ride staged generators across frames: a fat-sector walk
   // (sweep + chunked collect + classify + decode kick + ~20 warm scans) ran the
   // whole pass inside one presented frame — the hold/exempt machinery carries
@@ -4222,20 +4230,6 @@ export function serviceRenderMeshResidency(owner, frameDt) {
     }
     if (owner._meshBuildQueueHead < owner._meshBuildQueue.length) owner._drainPendingMeshBuilds();
     return 'poll';
-  }
-  // The quiet-queue half of swept-on-glass discovery: when neither the reconcile
-  // nor the poll ran this frame the drain above never minted its scan context, so
-  // an empty queue would leave a swept entity poll-bound (~0.25 s). One bounded
-  // slice per idle-ish frame keeps discovery at frame cadence — the scan context
-  // is minted fresh each call (stale camera terms would lie about the glass) —
-  // and anything it enqueues sits at the head of the (empty) queue below.
-  const discoveryStart = now();
-  const sweptDiscovered = runGlassSweptMeshDiscovery(
-    owner, makeHoldExemptScanContext(owner.state));
-  notePacedFrameSpend(now() - discoveryStart);
-  if (sweptDiscovered > 0) {
-    owner._drainPendingMeshBuilds();
-    return 'drain';
   }
   if (owner._meshBuildQueueHead < owner._meshBuildQueue.length) {
     owner._drainPendingMeshBuilds();
