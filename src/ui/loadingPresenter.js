@@ -6,6 +6,7 @@ import { NEW_GAME } from '../data/newGameDefaults.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { COMBAT_LAB_ARENAS } from '../data/combatLabSetups.js';
 import { createVeilPreroll } from './veilPreroll.js';
+import { SWARM_ARENA_ART } from './swarmArenaArt.js';
 import {
   FLIGHT_CARD_FOOTER,
   FLIGHT_CARD_TITLE,
@@ -59,17 +60,9 @@ const assetUrl = (rel) => {
   try { return new URL('../../' + rel, import.meta.url).href; } catch { return rel; }
 };
 export const LOADING_SCENE_ART = Object.freeze({
-  swarm: 'assets/ui/kit/assets/tiles/tile.arena.ricochet-foundry@2x.webp',
+  swarm: SWARM_ARENA_ART.helios_core,
   adventure: 'assets/ui/generated/stations/station_helios.webp',
   space: 'assets/ui/backdrops/backdrop-space.jpg',
-});
-// Each Swarm room's own picture (the same renders the Swarm setup screen shows).
-const SWARM_ARENA_ART = Object.freeze({
-  helios_core: 'assets/ui/kit/assets/tiles/tile.arena.ricochet-foundry@2x.webp',
-  lagrange_crucible: 'assets/ui/kit/assets/tiles/tile.arena.lagrange-crucible@2x.webp',
-  cinder_sluice: 'assets/ui/kit/assets/tiles/tile.arena.cinder-sluice@2x.webp',
-  cryo_drift: 'assets/ui/kit/assets/tiles/tile.arena.cryo-drift@2x.webp',
-  storm_lattice: 'assets/ui/kit/assets/tiles/tile.arena.storm-lattice@2x.webp',
 });
 export const LOADING_SCENE_LINE = Object.freeze({
   // The launch's own words (setScene) win over these kind defaults; the swarm entry is the
@@ -130,6 +123,7 @@ const PLAIN_STAGE_LABELS = Object.freeze({
 });
 export function plainStageLabel(stage) {
   const id = String((stage && stage.id) || '');
+  if (id === 'opening-screen' && typeof stage?.label === 'string' && stage.label.trim()) return stage.label.trim();
   if (PLAIN_STAGE_LABELS[id]) return PLAIN_STAGE_LABELS[id];
   return id.startsWith('boot-') ? 'Getting ready' : 'Getting the ship ready';
 }
@@ -683,24 +677,21 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     // Row 473: the initial boot stages are the command deck coming up, not a place in the world.
     // The discriminator is the same one the mode:changed handler uses for boot stages.
     const bootStage = String(stage.id || '').startsWith('boot-');
-    if (bootStage) {
+    const openingScreenStage = String(stage.id || '') === 'opening-screen';
+    if (bootStage || openingScreenStage) {
       ordinarySectorName = '';
       ordinarySectorUnnamed = false;
-      setDestination(null, BOOT_DESTINATION);
+      setDestination(null, openingScreenStage ? (stage.destination || '') : BOOT_DESTINATION);
       scene = null; sceneArt = ''; sceneLine = '';
     }
-    // LOADING-02: a launch with a known place shows it; the boot film never plays under it.
-    const placeShown = !bootStage && !!scene;
+    // Keep the in-memory loading video playing across every loading screen (cold boot, launches,
+    // and screen-open waits); the place art stays wired as fallback when video is not live.
+    const placeShown = !bootStage && !openingScreenStage && !!scene;
     applyScene(placeShown);
     ring?.report(stage, { reset: fresh }); ring?.start();
     if (!ring || !raf) {
       const amount = Math.max(0, Math.min(.997, Number(stage.progress) || 0));
       paint(amount, `${Math.min(99, Math.floor(amount * 100))}%`);
-    }
-    if (placeShown) {
-      // The film stays paused under a place; its owner is kept for the next cold boot.
-      if (terminalArt) { terminalArt.stop(); detachPointer(); }
-      return;
     }
     const needsStart = wasHidden || !terminalArt;
     const art = artwork(); if (needsStart) art.start(); attachPointer();
@@ -1053,7 +1044,6 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       ? String(messageValue.message) : String(messageValue ?? 'No technical detail was provided.');
     return { code, stage, message };
   }
-    delete overlay.dataset.firstPlayableFrameAt;
   function showStartupFailure(payload = {}) {
     if (disposed || startupFailure || !eventMatchesCurrentGeneration(payload)) return false;
     finishOpeningArmoryReview(false);
@@ -1063,6 +1053,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     hideTimer = null;
     startupFailure = startupFailureCopy(payload);
     activeStage = null;
+    delete overlay.dataset.firstPlayableFrameAt;
     // Row 473: a failed launch has no destination to promise.
     resetDestination();
     if (overlay.dataset) delete overlay.dataset.veilScene;
@@ -1172,6 +1163,12 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       finishOpeningArmoryReview(false);
       newGamePending = false;
       if (clearStartupFailure()) hide({ completed: false });
+      resetDestination();
+    }),
+    bus.on('ui:screenLoadingDone', () => {
+      if (activeStage?.id !== 'opening-screen' || startupFailure) return;
+      activeStage = null;
+      hide({ completed: true });
       resetDestination();
     }),
     bus.on('save:error', (payload = {}) => {

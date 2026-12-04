@@ -79,6 +79,26 @@ test('PresentationWorld reuses dense slots without accepting stale handles', () 
   assert.equal(world.activeCount, 1);
 });
 
+test('a complete live pose roster keeps independently published dressing on the glass', () => {
+  const world = createPresentationWorld();
+  const dressing = { ...entity(5, { type: 'fx' }), dressingResident: true };
+  const ship = entity(6);
+  for (const row of [dressing, ship]) {
+    world.allocateRecord({ entityId: row.id, generation: 1, sequence: row.id, x: 0, z: 0 }, row);
+    bind(world, row);
+  }
+  const queries = createPresentationQueries(world);
+  const visible = () => queries.query({ bounds: { x: 0, z: 0, halfX: 40, halfZ: 40 } })
+    .visibleSlots.map(slot => world.entityIds[slot]);
+  assert.deepEqual(visible(), [dressing.id, ship.id]);
+
+  world.applySharedPoseTable({ count: 0, journalEnd: 6, rows: new Float64Array(0) });
+  assert.deepEqual(visible(), [dressing.id]);
+  assert.equal(world.doomed[world.getSlotForEntityId(ship.id)], 1);
+  assert.equal(world.retire(dressing.id, 1), true);
+  assert.deepEqual(visible(), []);
+});
+
 test('stepped clear does not retire a same-id replacement minted while it is paused', () => {
   const world = createPresentationWorld({ capacity: 16 });
   world.allocateEntity(entity(1), 1);

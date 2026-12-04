@@ -238,6 +238,22 @@ html.sf-reduce-motion #modal-backdrop { transition: none; }
 }
 
 body.ui-modal-open #hud { opacity: 0; pointer-events: none; }
+/* Flight HUD and comms chrome belong to live/paused flight only — never expose a blank 0 M/S /
+   0% HUD or COMMS button during boot, menu, or loading gaps when no modal covers the viewport. */
+body:not([data-game-mode="flight"]):not([data-game-mode="paused"]) #hud,
+body:not([data-game-mode="flight"]):not([data-game-mode="paused"]) #sf-comms,
+body:not([data-game-mode="flight"]):not([data-game-mode="paused"]) .sf-comm-backlog-btn,
+body:not([data-game-mode="flight"]):not([data-game-mode="paused"]) .sf-comm-backlog,
+body:not([data-game-mode="flight"]):not([data-game-mode="paused"]) #sf-command-bar,
+body:not([data-game-mode="flight"]):not([data-game-mode="paused"]) #sf-contact-hail,
+body:not([data-game-mode="flight"]):not([data-game-mode="paused"]) .sf-contact-hail__panel,
+body:not([data-game-mode="flight"]):not([data-game-mode="paused"]) #sf-stage-speaker,
+body:not([data-game-mode="flight"]):not([data-game-mode="paused"]) #aim-reticle,
+body:not([data-game-mode="flight"]):not([data-game-mode="paused"]) #pilot-portrait {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
 body.ui-modal-open #modal-backdrop { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity 200ms var(--ease, ease), visibility 0s; }
 body.ui-modal-open #sf-onboarding,
 body.ui-modal-open .sf-ob-intro { display: none; }

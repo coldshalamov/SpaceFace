@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -7,7 +8,8 @@ import {
   EmbeddedKtx2TexturePlugin,
   registerEmbeddedKtx2Textures,
 } from '../src/render/embeddedKtx2Textures.js';
-import { resetImageSourceDedupeForTests } from '../src/render/imageSourceDedupe.js';
+import { imageSourceDedupeStats, resetImageSourceDedupeForTests } from '../src/render/imageSourceDedupe.js';
+import { fetchVerifiedRenderResources } from '../src/render/renderPackageLoader.js';
 
 function fakeParser({ images, textures, samplers, ktx2Loader, extensionsRequired } = {}) {
   const bufferViews = new Map();
@@ -172,26 +174,41 @@ test('preverified external KTX2 bytes use the existing transcoder and texture-so
   resetImageSourceDedupeForTests();
   const payload = new Uint8Array([0xab, 0x4b, 0x54, 0x58, 4, 5, 6]);
   const ktx2Loader = fakeKtx2Loader();
+  let transcodes = 0;
   ktx2Loader.parse = (buffer, onLoad) => {
+    transcodes++;
     assert.deepEqual([...new Uint8Array(buffer)], [...payload]);
     structuredClone(buffer, { transfer: [buffer] });
     onLoad(new THREE.CompressedTexture([{ data: new Uint8Array(16), width: 4, height: 4 }], 4, 4));
   };
-  const uri = '../_shared/images/abc.ktx2';
-  const parser = fakeParser({
-    ktx2Loader,
-    images: [{ uri, mimeType: 'image/ktx2', extras: { shared: true } }],
-    textures: [{ name: 'sharedAtlas', sampler: 0, extensions: { KHR_texture_basisu: { source: 0 } } }],
-    samplers: [{ magFilter: 9728, minFilter: 9728, wrapS: 33071, wrapT: 33648 }],
-  });
-  parser.verifiedExternalKtx2Resources = new Map([[uri, payload]]);
-  const texture = await new EmbeddedKtx2TexturePlugin(parser).loadTexture(0);
+  const sha256 = createHash('sha256').update(payload).digest('hex');
+  const mimeType = 'image/ktx2';
+  const uri = `../_shared/images/${sha256}.ktx2`;
+  const metadata = { assetId: 'fixture', render: { resources: [{ uri, sha256, bytes: payload.length, mimeType }] } };
+  const fetchImpl = async () => ({ ok: true, arrayBuffer: async () => payload.slice().buffer });
+  const load = async (packageKey) => {
+    const parser = fakeParser({
+      ktx2Loader,
+      images: [{ uri, mimeType, extras: { shared: true } }],
+      textures: [{ name: 'sharedAtlas', sampler: 0, extensions: { KHR_texture_basisu: { source: 0 } } }],
+      samplers: [{ magFilter: 9728, minFilter: 9728, wrapS: 33071, wrapT: 33648 }],
+    });
+    parser.verifiedExternalKtx2Resources = await fetchVerifiedRenderResources(
+      fetchImpl, `https://game.test/packages/${packageKey}/render.glb`, metadata,
+    );
+    const texture = await new EmbeddedKtx2TexturePlugin(parser).loadTexture(0);
+    assert.deepEqual([...parser.verifiedExternalKtx2Resources.get(uri)], [...payload]);
+    return texture;
+  };
+  const texture = await load('first');
+  assert.equal((await load('second')).source, texture.source);
   assert.equal(texture.name, 'sharedAtlas');
   assert.equal(texture.magFilter, THREE.NearestFilter);
   assert.equal(texture.wrapS, THREE.ClampToEdgeWrapping);
   assert.equal(texture.wrapT, THREE.MirroredRepeatWrapping);
   assert.equal(texture.userData.shared, true);
-  assert.deepEqual(ktx2Loader.parsed, []);
+  assert.equal(transcodes, 1);
+  assert.equal(imageSourceDedupeStats().digests, 0, 'verified payloads keep their SHA-256 source key');
 });
 
 test('registered on the vendored GLTFLoader it replaces the built-in KHR_texture_basisu handler', async () => {

@@ -206,6 +206,12 @@ test('Item 2: top-centre Round Plate, between-round countdown, Boss Machine-Plat
     assert.equal(d.bossFill.style.transform, 'scaleX(0.65)');
     assert.equal(d.bossFill.style.width, '', 'boss bar fills by scaleX, never width');
     assert.equal(swarmJuiceHud._dom.boss.hidden, true, 'no duplicate boss bar in swarmJuiceHud');
+    bus.emit('swarm:bossMove', { word: 'SOUNDING SHOT', instruction: 'Cross the bow.', ttl: 1 });
+    swarmJuiceHud.update(DT, state);
+    survivalHud.update(DT, state);
+    assert.equal(d.bossName.textContent, "Dreadnought 'Iron Maw'");
+    assert.equal(d.bossInst.hidden, false);
+    assert.equal(d.bossInst.textContent, 'SOUNDING SHOT · Cross the bow.');
 
     // A round banner is an EVENT LINE below the header, never a replacement for it
     // (Swarm stranger pass, owner demo 2026-11-23: the header always keeps round + hostiles left).

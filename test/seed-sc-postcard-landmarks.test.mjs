@@ -4,6 +4,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { MeshoptDecoder } from 'meshoptimizer';
+import { Matrix4, Vector3 } from 'three';
 
 import { resolveLandmarkBleed } from '../src/data/bandRadio.js';
 import {
@@ -19,6 +23,9 @@ import { resolvePlaceFileForEntity } from '../src/render/partsLibrary.js';
 import { renderPackagePilotForSourceUrl } from '../src/render/renderPackageManifest.js';
 
 const ROOT = resolve(fileURLToPath(new URL('../', import.meta.url)));
+const postcardIo = new NodeIO()
+  .registerExtensions(ALL_EXTENSIONS)
+  .registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
 
 function mergedSector(id) {
   return applySectorAnchors(SOUTH_SECTORS.find((sector) => sector.id === id));
@@ -36,23 +43,31 @@ function landmarkFile(placeId) {
   });
 }
 
-function readPostcard(releaseUrl) {
+async function readPostcard(releaseUrl) {
   const buf = readFileSync(resolve(ROOT, releaseUrl));
   assert.equal(buf.readUInt32LE(0), 0x46546c67, `${releaseUrl} is a glTF binary`);
   assert.equal(buf.readUInt32LE(4), 2);
   const jsonLength = buf.readUInt32LE(12);
   const json = JSON.parse(buf.subarray(20, 20 + jsonLength).toString('utf8'));
-  const binStart = 20 + jsonLength + 8;
+  await MeshoptDecoder.ready;
+  const root = (await postcardIo.readBinary(buf)).getRoot();
+  const scene = root.getDefaultScene() ?? root.listScenes()[0];
   const positions = [];
-  for (const primitive of json.meshes[0].primitives) {
-    const accessor = json.accessors[primitive.attributes.POSITION];
-    const view = json.bufferViews[accessor.bufferView];
-    const start = binStart + (view.byteOffset || 0) + (accessor.byteOffset || 0);
-    for (let i = 0; i < accessor.count; i += 1) {
-      const offset = start + i * (view.byteStride || 12);
-      positions.push([buf.readFloatLE(offset), buf.readFloatLE(offset + 4), buf.readFloatLE(offset + 8)]);
+  const world = new Matrix4();
+  const position = new Vector3();
+  const coordinates = [];
+  scene.traverse((node) => {
+    const mesh = node.getMesh();
+    if (!mesh) return;
+    world.fromArray(node.getWorldMatrix());
+    for (const primitive of mesh.listPrimitives()) {
+      const accessor = primitive.getAttribute('POSITION');
+      for (let i = 0; i < accessor.getCount(); i++) {
+        accessor.getElement(i, coordinates);
+        positions.push(position.fromArray(coordinates).applyMatrix4(world).toArray());
+      }
     }
-  }
+  });
   return { json, positions };
 }
 
@@ -87,7 +102,7 @@ function largestAngularGap(positions, minRadius) {
   return gap;
 }
 
-test('SEED-SC-18 The Hush is a dark occluding disc at the same world site', () => {
+test('SEED-SC-18 The Hush is a dark occluding disc at the same world site', async () => {
   const sector = mergedSector('sector_eunomia_gulf');
   const poi = sector.pois.find((row) => row.id === 'poi_hush');
   assert.equal(poi.pos.x, 0);
@@ -115,7 +130,7 @@ test('SEED-SC-18 The Hush is a dark occluding disc at the same world site', () =
 
   const releaseUrl = POSTCARD_LANDMARK_RELEASE_URL_BY_ID.place_hush_gap;
   assert.ok(existsSync(resolve(ROOT, releaseUrl)), releaseUrl);
-  const { json, positions } = readPostcard(releaseUrl);
+  const { json, positions } = await readPostcard(releaseUrl);
   assert.equal(json.materials.length, 1);
   assert.equal(json.materials[0].name, 'HushVoidDisc');
   assert.ok(json.materials[0].pbrMetallicRoughness.baseColorFactor[0] < 0.05);
@@ -137,7 +152,7 @@ test('SEED-SC-18 The Hush is a dark occluding disc at the same world site', () =
   assert.equal(rimBins.size, 24, 'the disc closes all the way around');
 });
 
-test('SEED-SC-20 the Ringworld Arc is a megastructure curve at the same world site', () => {
+test('SEED-SC-20 the Ringworld Arc is a megastructure curve at the same world site', async () => {
   const sector = mergedSector('sector_sedna_dark');
   const poi = sector.pois.find((row) => row.id === 'poi_sedna_ringworld');
   assert.equal(poi.pos.x, 1600);
@@ -165,7 +180,7 @@ test('SEED-SC-20 the Ringworld Arc is a megastructure curve at the same world si
 
   const releaseUrl = POSTCARD_LANDMARK_RELEASE_URL_BY_ID.place_sedna_ringworld_arc;
   assert.ok(existsSync(resolve(ROOT, releaseUrl)), releaseUrl);
-  const { json, positions } = readPostcard(releaseUrl);
+  const { json, positions } = await readPostcard(releaseUrl);
   assert.deepEqual(
     json.materials.map((material) => material.name).sort(),
     ['RingworldArcShell', 'RingworldCityGrid'],

@@ -694,7 +694,8 @@ export const WORLD_ONE_OFFS = Object.freeze([
     radius: 12,
     cluster: Object.freeze({
       props: Object.freeze([
-        Object.freeze({ placeId: 'place_aftermath_wreck_liner_boatbay', dx: 60, dz: -20, rot: 2.0, radius: 30 }),
+        // Put the bay on the Den side of the rack, with space to approach the stash around it.
+        Object.freeze({ placeId: 'place_aftermath_wreck_liner_boatbay', dx: -58, dz: -26, rot: 2.0, radius: 30 }),
         Object.freeze({ placeId: 'place_ore_bulk_container', dx: -28, dz: 18, rot: 1.4, radius: 10 }),
         Object.freeze({ placeId: 'place_cold_locker', dx: 18, dz: 42, rot: 3.9, radius: 8 }),
       ]),

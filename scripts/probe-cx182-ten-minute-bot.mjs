@@ -48,8 +48,11 @@ function snapshotFloor(fm, vis) {
     const v = ring.computeSlotVisual(i, vis);
     if (!v.active || v.alpha <= 0.001) continue;
     byKind[v.kind] += 1;
+    // Each mark as it stands at this moment: its kind and shape, where and how big, the heat it
+    // was laid with, and how old it is now (the age is what a replay must restore, or every
+    // cooled trail would stand on the floor as if just laid).
     marks.push([v.kind, v.shape, r2(v.worldX), r2(v.worldZ), r2(v.sizeX), r2(v.sizeZ), r3(v.angle),
-      r3(ring.heat0[i]), r2(v.age), v.retiring ? 1 : 0, r2(ring.retireElapsed[i])]);
+      r3(ring.heat0[i]), r2(ring.age[i]), v.retiring ? 1 : 0, r2(ring.retireElapsed[i])]);
   }
   return { active: ring.activeCount, reused: ring.reusedCount, byKind, marks };
 }

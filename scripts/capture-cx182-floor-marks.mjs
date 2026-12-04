@@ -28,6 +28,7 @@ import { requireGameLock } from './lib/gameLockOwnership.mjs';
 import { loadPlaywright } from './lib/load-playwright.mjs';
 import { acquireVisualProbeServer } from './lib/visualProbeServer.mjs';
 import { bootToMenu } from './player-truth/routes.mjs';
+import { FOUNDRY_FLOOR_OBSTACLES } from '../src/render/floorMarks.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 requireGameLock('node scripts/fleet/game-lock.mjs run -- node scripts/capture-cx182-floor-marks.mjs');
@@ -555,7 +556,8 @@ try {
   if (stagedCells.length) await writeFile(path.join(OUT, '07-staged-marks.png'), buildGrid(stagedCells, 2, 6));
   report.stagedMarks = staged;
   report.diagnostics.push({ stage: 'staged-marks', ...await sceneDiag() });
-  notes.push('The ten-minute rigger persona never produced a fire kill, a press kill or a loaded Line swing, so the two room-kill marks were raised as the same stageKiller:kill bus events at the real hearth and the real start press, and the swing was fed to the real poller; the frames are labelled staged and the marks cool through the shipped code.');
+  const botGlow = bot.byKindTotals?.[3] || 0;
+  notes.push(`The ten-minute rigger persona laid ${botGlow} glow-trail marks of its own through the loaded-swing poller, but no fire kill and no press kill, so the two room-kill marks were raised as the same stageKiller:kill bus events at the real hearth and the real start press; the frames are labelled staged and the marks cool through the shipped code.`);
   receipt('07-staged-marks.png', 'Two real room-kill events the bot never got: a fire kill at the hearth (molten, then a black stain) and a crush at the start press (hot rim, then dull plate), each through the shipped bus listener at its real world position.');
 
   // ---- 4. A tumbling Wasp over 8 frames ----
@@ -582,15 +584,36 @@ try {
       await new Promise((resolve) => setTimeout(resolve, 120));
     }
     let target = real;
+    let choice = 'real tumble';
     if (!target) {
-      // Pick the farthest hostile, not the nearest: the strip needs clear deck around the body,
-      // and the near pack crowds the frame with other hulls and shadows.
-      let best = -1;
+      // Pick a hostile the frozen camera can see: on the open deck round the player, clear of every
+      // other hull, and not standing behind one of the hall's solids. The camera looks north and
+      // down, so a body just north of a solid is hidden by it; one run picked the farthest hostile
+      // and photographed the door sign that stood in front of it.
+      const hostiles = [];
       for (const e of state.entityList || []) {
-        if (!isShipBody(e) || e.id === state.playerId) continue;
-        const d = Math.hypot(e.pos.x - window.__CX182_CAM__.basePose.fx, e.pos.z - window.__CX182_CAM__.basePose.fz);
-        if (d > best) { best = d; target = e; }
+        if (!isShipBody(e) || e.id === state.playerId || !e.pos) continue;
+        hostiles.push(e);
       }
+      const playerPos = (state.player && state.player.pos) || null;
+      const distToPlayer = (e) => (playerPos ? Math.hypot(e.pos.x - playerPos.x, e.pos.z - playerPos.z) : 0);
+      const hallCenter = renderSys._floorMarksCtx?.hallCenter || { x: 0, z: 0 };
+      const behindSolid = (p, clearance) => {
+        const lx = p.x - hallCenter.x;
+        const lz = p.z - hallCenter.z;
+        for (let i = 0; i < solids.length; i++) {
+          const s = solids[i];
+          if (Math.abs(lx - s.x) > s.hx + clearance) continue;
+          const north = lz - (s.z + s.hz);
+          if (north > -clearance && north < 80) return true;
+        }
+        return false;
+      };
+      const crowded = (e) => hostiles.some((o) => o !== e && Math.hypot(o.pos.x - e.pos.x, o.pos.z - e.pos.z) < 55);
+      hostiles.sort((a, b) => distToPlayer(a) - distToPlayer(b));
+      const open = hostiles.find((e) => distToPlayer(e) >= 60 && distToPlayer(e) <= 240 && !crowded(e) && !behindSolid(e.pos, 18));
+      target = open || hostiles.find((e) => distToPlayer(e) >= 60 && !behindSolid(e.pos, 18)) || hostiles[0] || null;
+      choice = !target ? 'none' : open ? 'open deck' : 'nearest';
     }
     if (!target) {
       const counts = {};
@@ -614,15 +637,19 @@ try {
       stage.held = { x: px, y: py, z: pz };
     }
     window.__CX182_TUMBLE__ = stage;
-    return { id: target.id, type: target.type, staged: stage.staged, mesh: !!mesh, hull: !!hull };
-  });
+    return { id: target.id, type: target.type, staged: stage.staged, mesh: !!mesh, hull: !!hull, choice };
+  }, FOUNDRY_FLOOR_OBSTACLES);
+  log(`tumbling strip target: ${tumbling && tumbling.choice}`);
   const tumbleCells = [];
   if (tumbling && !tumbling.none) {
-    const target = await page.evaluate((id) => {
-      const e = window.SF.state.entities.get(id);
-      return e ? { x: e.pos.x, z: e.pos.z } : { x: window.__CX182_TUMBLE__.mesh.position.x, z: window.__CX182_TUMBLE__.mesh.position.z };
-    }, tumbling.id);
-    await aimCamera(target, 1.1);
+    // On the held body itself, and close: the shadow has to be read, not found.
+    const target = await page.evaluate(() => {
+      const stage = window.__CX182_TUMBLE__;
+      const p = stage.held || stage.mesh.position;
+      return { x: p.x, z: p.z };
+    });
+    await aimCamera(target, 0.6);
+    await waitFrames(page, 4);
     for (let f = 0; f < 8; f++) {
       const info = await page.evaluate((idx) => {
         const stage = window.__CX182_TUMBLE__;
@@ -656,8 +683,9 @@ try {
       await waitFrames(page, 3);
       const cropW = 460;
       const cropH = 340;
+      // The shadow lies below the hull on screen: the crop is centred a little under the body.
       const cx = (info.x + info.hx) / 2;
-      const cy = (info.y + info.hy) / 2;
+      const cy = (info.y + info.hy) / 2 + 34;
       const x0 = Math.max(0, Math.min(WIDTH - cropW, Math.round(cx - cropW / 2)));
       const y0 = Math.max(0, Math.min(HEIGHT - cropH, Math.round(cy - cropH / 2)));
       await setLabel(page, `frame ${f + 1}/8  ·  hull pitch ${info.pitchDeg}°  ·  ${tumbling.staged ? 'turn and spot held' : 'real tumble'}`, { x: x0 + 6, y: y0 + 6 });
@@ -935,36 +963,51 @@ try {
     let alone = null;
     if (ext) {
       // A) The whole scene pass with and without floor marks, interleaved frame by frame, paired.
+      // The order alternates every pair, so "the second render of a pair" can never be mistaken
+      // for the cost, and the trimmed mean drops the wildest tenth at either end.
       const pairs = [];
-      for (let i = 0; i < 110; i++) {
-        fm.root.visible = false;
-        const off = await timed(() => renderer.render(renderSys.scene, cam));
-        fm.root.visible = true;
-        const on = await timed(() => renderer.render(renderSys.scene, cam));
-        if (on != null && off != null) pairs.push({ on, off, delta: on - off });
+      for (let i = 0; i < 220; i++) {
+        const legs = {};
+        const order = (i & 1) === 1 ? [true, false] : [false, true];
+        for (const withMarks of order) {
+          fm.root.visible = withMarks;
+          legs[withMarks ? 'on' : 'off'] = await timed(() => renderer.render(renderSys.scene, cam));
+        }
+        if (legs.on != null && legs.off != null) pairs.push(legs);
       }
       fm.root.visible = true;
-      const d = pairs.map((p) => p.delta);
+      const d = pairs.map((p) => p.on - p.off);
       const sorted = [...d].sort((a, b) => a - b);
+      const trim = Math.floor(sorted.length * 0.1);
+      const kept = sorted.slice(trim, sorted.length - trim);
       sceneDelta = {
         sceneWithoutMs: quantiles(pairs.map((p) => p.off)),
         sceneWithMs: quantiles(pairs.map((p) => p.on)),
-        pairedDeltaMs: { ...quantiles(d), p25: r(sorted[Math.floor(sorted.length * 0.25)], 3), p75: r(sorted[Math.floor(sorted.length * 0.75)], 3) },
+        pairedDeltaMs: { ...quantiles(d), p25: r(sorted[Math.floor(sorted.length * 0.25)], 3), p75: r(sorted[Math.floor(sorted.length * 0.75)], 3), trimmedMean: r(kept.reduce((a, b) => a + b, 0) / Math.max(1, kept.length), 3) },
         pairs: pairs.length,
       };
       // B) Floor marks and laid shadows alone, full frame, nothing to reject them: an upper bound.
+      // Paired the same way against the same scene emptied, so the clear and the swap are not in it.
       const aux = new renderSys.scene.constructor();
       const home = fm.root.parent;
       home.remove(fm.root);
       aux.add(fm.root);
-      const samples = [];
+      const alonePairs = [];
       for (let i = 0; i < 110; i++) {
-        const ms = await timed(() => renderer.render(aux, cam));
-        if (ms != null) samples.push(ms);
+        const legs = {};
+        const order = (i & 1) === 1 ? ['full', 'empty'] : ['empty', 'full'];
+        for (const leg of order) {
+          fm.root.visible = leg === 'full';
+          legs[leg] = await timed(() => renderer.render(aux, cam));
+        }
+        if (legs.full != null && legs.empty != null) alonePairs.push(legs);
       }
+      fm.root.visible = true;
       aux.remove(fm.root);
       home.add(fm.root);
-      alone = quantiles(samples);
+      alone = quantiles(alonePairs.map((p) => p.full));
+      const aloneDelta = alonePairs.map((p) => p.full - p.empty);
+      alone.pairedWithEmptySceneMs = { ...quantiles(aloneDelta), mean: r(aloneDelta.reduce((a, b) => a + b, 0) / Math.max(1, aloneDelta.length), 3), pairs: alonePairs.length };
     }
     return {
       gpu: null,
@@ -1022,26 +1065,24 @@ try {
     '## Targets',
     '',
     `- Marks and shadows in one deck pass: ${report.performance?.measuredWith?.marksOnFloor ?? '?'} marks, ${report.performance?.measuredWith?.bodies ?? '?'} shadow bodies, ${report.performance?.measuredWith?.shadowDraws ?? '?'} shadow draws, ${report.performance?.measuredWith?.marksDraws ?? '?'} mark draw.`,
-    `- Main-thread cost: p50 ${report.performance?.cpuMainThreadMs?.p50 ?? '?'} ms, p95 ${report.performance?.cpuMainThreadMs?.p95 ?? '?'} ms (target ≤ 0.3 ms).`,
-    `- Paired scene delta: p50 ${report.performance?.scenePass?.pairedDeltaMs?.p50 ?? '?'} ms, p95 ${report.performance?.scenePass?.pairedDeltaMs?.p95 ?? '?'} ms over ${report.performance?.scenePass?.pairs ?? '?'} pairs (target ≤ 1.0 ms on the chip).`,
-    `- Retained heap over 600 presented frames: ${report.retainedHeap.deltaBytes} bytes (${report.retainedHeap.bytesPerFrame} bytes/frame) with --expose-gc=${report.retainedHeap.exposeGc}.`,
-    '',
-    '## Why the previous receipts were blank',
-    '',
-    '- The camera helper returned `{ x, z }` but the aimer read `basePose.fx` / `basePose.fz`, so every history and swing camera became `NaN`: the before/after frames and the filmstrip rendered only the clear colour, and the loaded swing laid its marks at `NaN` and cropped from `NaN`.',
-    '- The old run reached the tumble strip with no hostile ship (its own report says so) and its swing frame was black; an idle pilot under the round-1 pack is the likely cause.',
-    '- The first swing was laid in the middle of the live fight and had cooled past its 1.2 s glow before the screenshot.',
-    '- The press print was staged under the crusher\u2019s anvil, which hid the floor rectangle entirely.',
-    '',
-    'The fixes: the camera pose returns and reads the same `fx`/`fz` focus fields; the pilot is kept invulnerable for the capture only; the swing is laid on a quiet dark patch and its cooling is scrubbed at chosen ages with the poller\u2019s ageing held at zero; the press print is staged at the start press before the pack arrives; and every frame carries its own burned-in caption.',
+    `- Main-thread cost: p50 ${report.performance?.cpuMainThreadMs?.p50 ?? '?'} ms, p95 ${report.performance?.cpuMainThreadMs?.p95 ?? '?'} ms, max ${report.performance?.cpuMainThreadMs?.max ?? '?'} ms over ${report.performance?.cpuMainThreadMs?.n ?? '?'} live frames (target ≤ 0.3 ms).`,
+    `- On the chip, shadows and marks alone over the full frame with nothing to reject them (an upper bound): p50 ${report.performance?.floorMarksAloneMs?.p50 ?? '?'} ms, p95 ${report.performance?.floorMarksAloneMs?.p95 ?? '?'} ms, max ${report.performance?.floorMarksAloneMs?.max ?? '?'} ms (target ≤ 1.0 ms).`,
+    `- Paired scene delta, interleaved frame by frame: p50 ${report.performance?.scenePass?.pairedDeltaMs?.p50 ?? '?'} ms, p25 ${report.performance?.scenePass?.pairedDeltaMs?.p25 ?? '?'} ms, p75 ${report.performance?.scenePass?.pairedDeltaMs?.p75 ?? '?'} ms over ${report.performance?.scenePass?.pairs ?? '?'} pairs. Read with the scene's own time: p50 ${report.performance?.scenePass?.sceneWithoutMs?.p50 ?? '?'} ms without them. A p25 below zero means the pairs were noisier than the thing measured.`,
+    `- Retained heap over 600 presented frames, whole page, forced GC either side: ${report.retainedHeap.deltaBytes} bytes (${report.retainedHeap.bytesPerFrame} bytes/frame). Who allocates is in \`heap.json\` (scripts/probe-cx182-heap.mjs).`,
     '',
     '## What is still wrong or unverified',
     '',
-    '- Step 0 (a second round blob quad in `shipMarkers.js`) was NOT built: the tree already carries the better Part 1 laid outline shadows from `floorMarks.js`, and adding the blob beneath them would double-darken every body or replace the outline with the blob. The shipped contrast pool in `shipMarkers.js` is unchanged.',
-    '- The Foundry draws nothing through the contact-shadow pool (`contactShadowBlobCount` above).',
+    '- The plan\u2019s step 0 (a second round blob quad from the shipped pool in `shipMarkers.js`) was not built: this work went straight to the Part 1 outline, as the brief asked. The shipped contrast pool under each hull is unchanged; it sits on the play plane and still does its own job.',
+    '- The Foundry draws nothing through the contact-shadow pool (`contactShadowBlobCount` above), so nothing there was folded in: the pool needs the `floorGravity` flag or a declared receiver, and the deck declares none.',
     ...(report.tumblingWasp?.none ? [`- No hostile ship was alive for the tumble strip: ${report.tumblingWasp.why}.`] : []),
-    ...(report.tenMinuteRun?.some((row) => row.reused > 0) ? [] : ['- The ten-minute bot run never filled the 512-mark ring (max 418), so ring reuse is proven by the unit test, not by this run.']),
-    '- The bot run produced no glow trail, slag splash or press print; those three were raised through the shipped event path and labelled staged.',
+    ...(report.tenMinuteRun?.some((row) => row.reused > 0)
+      ? []
+      : [`- The ten-minute bot run never filled the 512-mark ring (most on the floor: ${Math.max(...bot.snapshots.map((snap) => snap.marks.length))}), so ring reuse is proven by the unit test, not by this run.`]),
+    (() => {
+      const missing = (bot.kindNames || KIND_NAMES).filter((_, k) => !(bot.byKindTotals?.[k] > 0));
+      if (!missing.length) return '- The ten-minute bot run laid every kind of mark.';
+      return `- The ten-minute bot run laid no ${missing.join(' or ')}: ${missing.length > 1 ? 'those were' : 'that was'} raised through the shipped event path and the frames are labelled staged. Everything else on the after-round-5 floor came from the bot\u2019s own play.`;
+    })(),
     '',
   ].join('\n');
   await writeFile(path.join(OUT, 'RECEIPT.md'), `${receiptMarkdown}\n`);

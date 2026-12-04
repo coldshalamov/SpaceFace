@@ -10,8 +10,9 @@
 import {
   FOUNDRY_FLOOR_TOP_Y, FOUNDRY_FREIGHT_LANE_Z, FOUNDRY_FREIGHT_STRIP_HALF, FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z,
   FOUNDRY_BAYS, FOUNDRY_GATEHOUSE, FOUNDRY_GATE_BACK_X, FOUNDRY_GATE_FACE_X, FOUNDRY_HALL_SIDES, FOUNDRY_OBSTACLE_KINDS, FOUNDRY_PARTITION_GAPS, FOUNDRY_PARTITION_X,
-  FOUNDRY_RACK_PITCH, FOUNDRY_TUNNEL_DEPTH, FOUNDRY_WALL_HALF_DEPTH, FOUNDRY_WALL_TOP_Y, planFoundryHall,
+  FOUNDRY_RACK_PITCH, FOUNDRY_START_PRESS_ID, FOUNDRY_TUNNEL_DEPTH, FOUNDRY_WALL_HALF_DEPTH, FOUNDRY_WALL_TOP_Y, planFoundryHall,
 } from '../../data/foundryHall.js';
+import { hash32 } from '../../core/rng.js';
 
 const FLOOR = FOUNDRY_FLOOR_TOP_Y;
 const HX = FOUNDRY_HALL_HALF_X;
@@ -20,7 +21,7 @@ const D = FOUNDRY_WALL_HALF_DEPTH;
 
 // Structural steel sits dark (the floor plates' worn-steel map reads about albedo 0.02, and a wall
 // several times brighter than the floor reads as white plastic under the hall's exposure); hazard
-// paint and ingots keep their colour and are the bright accents.
+// paint carries the bright accents.
 export const LEVEL_COLORS = Object.freeze({
   wall: 0x25282b,
   wallDark: 0x1b1d20,
@@ -44,8 +45,6 @@ export const LEVEL_COLORS = Object.freeze({
   bed: 0x373e43,
   roller: 0x565d62,
   edge: 0x6a7075,
-  ingot: 0x8e6a45,
-  ingotDark: 0x6f4f33,
   pipe: 0x2f3438,
   buttress: 0x222528,
   tank: 0x272b2f,
@@ -55,6 +54,13 @@ export const LEVEL_COLORS = Object.freeze({
   paint: 0x5c4620,
   paintPale: 0x3f3c35,
 });
+
+// Cast iron keeps a cool edge. Stable stack identities choose a narrow range of alloy values.
+const INGOT_TINTS = [
+  [0x9eabb8, 0xb0bfcb],
+  [0xa3b0bd, 0xb5c3cf],
+  [0xa8b5c2, 0xbac8d4],
+];
 
 /** Authored prop heights in the level (WU): racks and gantries are squat enough to fly beside. */
 export const FOUNDRY_PROP_HEIGHT = Object.freeze({ rack: 50, gantry: 40, truss: 20 });
@@ -226,11 +232,12 @@ function obstacleRows(o, rows, hot, lamps, props) {
     }
     case 'ingots':
     default: {
+      const [dark, edge] = INGOT_TINTS[hash32(o.id) % INGOT_TINTS.length];
       for (let layer = 0; layer < 3; layer++) {
         const y = FLOOR + 5 + layer * 9;
         const crossX = layer % 2 === 0;
         for (let i = -1; i <= 1; i++) {
-          const color = (i + layer) % 2 === 0 ? LEVEL_COLORS.ingot : LEVEL_COLORS.ingotDark;
+          const color = (i + layer) % 2 === 0 ? edge : dark;
           rows.push(crossX
             ? [x, y, z + i * (hz * 2 / 3), hx * 2, 8, hz * 2 / 3 - 2, color]
             : [x + i * (hx * 2 / 3), y, z, hx * 2 / 3 - 2, 8, hz * 2, color]);
@@ -409,7 +416,7 @@ function dashedLine(rows, layer, x0, z0, x1, z1, width, dash, gap, hexA, hexB = 
   }
 }
 
-function floorZoneRows(plan) {
+function floorZoneRows(plan, steel) {
   const rows = [];
   // The flush die bed and striped thresholds show where a body can pass
   // between the two ends of each press.
@@ -417,7 +424,9 @@ function floorZoneRows(plan) {
     const { x, z } = press.local;
     const { halfX: hx, halfZ: hz } = press;
     const alongX = hx > hz;
-    rows.push([x, PAINT_Y + LAYER.grate, z, hx * 2, PAINT_H, hz * 2, LEVEL_COLORS.grate]);
+    // The opening press has a steel die bed between its painted hazard strips.
+    const bedRows = press.id === FOUNDRY_START_PRESS_ID ? steel : rows;
+    bedRows.push([x, PAINT_Y + LAYER.grate, z, hx * 2, PAINT_H, hz * 2, LEVEL_COLORS.grate]);
     const tile = 2 * Math.max(hx, hz) / 8;
     for (const side of [-1, 1]) {
       for (let i = 0; i < 8; i++) {
@@ -501,10 +510,14 @@ export function buildFoundryLevelRows(plan = FOUNDRY_LEVEL_PLAN) {
   const hot = [];
   const lamps = [];
   const openings = [];
+  const billetRanges = [];
   const props = { racks: [], gantries: [], trusses: [], cargo: [] };
   for (const piece of plan.solids) {
-    if (piece.hallPiece === 'obstacle') obstacleRows(piece, blocks, hot, lamps, props);
-    else if (piece.hallPiece !== 'gatehouse') wallRows(piece, blocks);
+    if (piece.hallPiece === 'obstacle') {
+      const start = blocks.length;
+      obstacleRows(piece, blocks, hot, lamps, props);
+      if (piece.obstacle === 'ingots') billetRanges.push([start, blocks.length]);
+    } else if (piece.hallPiece !== 'gatehouse') wallRows(piece, blocks);
   }
   const roof = [];
   gatehouseRows(blocks, lamps, hot, roof);
@@ -518,12 +531,12 @@ export function buildFoundryLevelRows(plan = FOUNDRY_LEVEL_PLAN) {
     lamps.push([sx * (HX + D), FOUNDRY_WALL_TOP_Y.east + 1, z, 5, 2, 18]);
     lamps.push([sx * FOUNDRY_PARTITION_X, FOUNDRY_WALL_TOP_Y.partition + 1, z, 5, 2, 18]);
   }
-  const paint = floorZoneRows(plan);
+  const paint = floorZoneRows(plan, blocks);
   // Every lit lens gets a dark housing under it, in the same machinery batch: a bare emissive card
   // on a machine top or the floor read as a coloured marker, not as a lamp. Its top laps 0.1 into
   // the lens (hidden by it) and stands 0.1 off any surface plane, so no two faces share a plane.
   for (const [x, y, z, w, h, d] of lamps) {
     blocks.push([x, y - h / 2 - 1.1, z, w + 3.2, 2.4, d + 3.2, LEVEL_COLORS.wallDark]);
   }
-  return { blocks, hot, lamps, openings, props, paint, roof };
+  return { blocks, hot, lamps, openings, props, paint, roof, billetRanges };
 }

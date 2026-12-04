@@ -14,7 +14,9 @@ import { readPlayerVisualRevision } from '../core/playerVisualRevision.js';
 import { applyRockSubstance, authoredRockPlaceId, ROCK_BODIES, ROCK_SUBSTANCES } from '../data/rockSubstances.js';
 import { environmentSurfaceData } from '../data/environmentMaterials.js';
 import { foundryPlateShape } from '../data/foundryPlate.js';
+import { ARENA_BOSS_IDS, arenaBossIdentityFor } from '../data/arenaBossIdentities.js';
 import { COMBAT_LAB_STARTER_PACKAGES } from '../data/combatLabSetups.js';
+import { ENEMY_TYPES } from '../data/enemies.js';
 import { SHIPS } from '../data/ships.js';
 import { offerDraft } from '../data/survivalDraft.js';
 import { swarmCharacterFor, swarmCharacterStamp } from '../data/swarmCharacter.js';
@@ -48,8 +50,16 @@ const NOT_TETHERABLE = 4096;
 const ROCK_CHUNK = 8192;
 const ROCK_FRAGMENT = 16384;
 const ROCK_FRACTURED = 32768;
-// Low 16 bits are flags. The remaining exact bits in the Float64 carry the dormant source life.
-const FIELD_LIFE_SHIFT = 65536;
+// Low 16 bits are flags. The remaining bits in the Float64 carry rock source life or ship dressing.
+const FLAG_DETAIL_RADIX = 65536;
+const bossDressings = [undefined,
+  ...ARENA_BOSS_IDS.flatMap((law) => {
+    const { dressing: kind } = arenaBossIdentityFor(law);
+    return kind ? [Object.freeze({ kind, law })] : [];
+  }),
+  ...ENEMY_TYPES.flatMap(({ bossDressing }) => bossDressing ? [Object.freeze({ ...bossDressing })] : []),
+];
+const bossDressingCodes = new Map(bossDressings.slice(1).map(({ kind }, index) => [kind, index + 1]));
 const recipes = [];
 const rockRecipes = new Map();
 const swarmHostileRecipes = new Map();
@@ -309,6 +319,11 @@ function shipMatches(entity, recipe) {
     && weaponsMatch(data.weapons, expected.weapons);
 }
 
+function bossDressingCode(dressing) {
+  const code = bossDressingCodes.get(dressing.kind);
+  return code && bossDressings[code].law === dressing.law ? code : 0;
+}
+
 /** Select only authored recipes this scope can reconstruct from its own rows. */
 export function representativeCombatRecipeForEntity(entity) {
   const data = entity?.data;
@@ -327,7 +342,8 @@ export function representativeCombatRecipeForEntity(entity) {
     }
     if (data.pl61Stowaway === true) return swarmHostileRecipes.get('wasp_swarmer');
     const hostile = data.runCohort === 'survival' ? swarmHostileRecipes.get(data.lootTableId) : undefined;
-    if (hostile && !data.trafficRole && !data.hullDefId && !data.visualRadius && !data.spawnFallbackFor) {
+    if (hostile && !data.trafficRole && !data.hullDefId && !data.visualRadius && !data.spawnFallbackFor
+        && (!data.bossDressing || bossDressingCode(data.bossDressing))) {
       if (entity.radius === hostile.radius && data.visualTier === hostile.data.visualTier
         && fieldsMatch(data.swarmCharacter, hostile.data.swarmCharacter, CHARACTER_FIELDS)
         && shipMatches(entity, hostile)) return hostile;
@@ -380,8 +396,9 @@ function encodeFlags(entity) {
     | bit(data.swarmChampion, CHAMPION)
     | bit(data.masslineTetherable, TETHERABLE) | bit(data.masslineTetherable === false, NOT_TETHERABLE)
     | bit(data.isChunk, ROCK_CHUNK) | bit(data.materialFragment, ROCK_FRAGMENT) | bit(data.fractured, ROCK_FRACTURED);
-  const sourceLife = entity.type === 'asteroid' ? promotedFieldRockSourceLife(entity) : 0;
-  return flagsWord + sourceLife * FIELD_LIFE_SHIFT;
+  const detail = entity.type === 'asteroid' ? promotedFieldRockSourceLife(entity)
+    : entity.type === 'ship' && data.bossDressing ? bossDressingCode(data.bossDressing) : 0;
+  return flagsWord + detail * FLAG_DETAIL_RADIX;
 }
 
 /** Append a complete representative roster after existing packet rows. */
@@ -617,7 +634,8 @@ function updateGeometry(e, rows, at, interpolate, time = NaN) {
 }
 
 function updateAppearance(e, recipe, rows, at) {
-  if (e.visualRecipe !== recipe) e.data = { ...recipe.data };
+  const changedRecipe = e.visualRecipe !== recipe;
+  if (changedRecipe) e.data = { ...recipe.data };
   const flags = rows[at + ROW.FLAGS];
   e.flags.noInterp = Boolean(flags & NO_INTERP);
   e.flags.boosting = Boolean(flags & BOOSTING);
@@ -625,7 +643,7 @@ function updateAppearance(e, recipe, rows, at) {
   e.flags.forceRender = Boolean(flags & FORCE_RENDER);
   e.flags.neverCull = Boolean(flags & NEVER_CULL);
   e.type = recipe.type;
-  e.fieldRockSourceLife = recipe.type === 'asteroid' ? Math.floor(flags / FIELD_LIFE_SHIFT) : 0;
+  e.fieldRockSourceLife = recipe.type === 'asteroid' ? Math.floor(flags / FLAG_DETAIL_RADIX) : 0;
   e.isPlayer = recipe.isPlayer;
   e.factionId = recipe.factionId;
   e.homeSectorId = recipe.data.homeSectorId;
@@ -650,6 +668,10 @@ function updateAppearance(e, recipe, rows, at) {
     e.data.fractured = Boolean(flags & ROCK_FRACTURED);
   } else if (recipe.type === 'ship') {
     e.data.swarmChampion = Boolean(flags & CHAMPION);
+    // A fitting belongs to this actor's life. Bind it when the facade first receives its recipe.
+    if (changedRecipe && flags >= FLAG_DETAIL_RADIX) {
+      e.data.bossDressing = bossDressings[Math.floor(flags / FLAG_DETAIL_RADIX)];
+    }
   } else if (recipe.type === 'station') {
     e.collides = true;
     if (recipe.data.roomKind === 'plate') {

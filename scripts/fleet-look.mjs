@@ -18,7 +18,7 @@
 // Output: .devshots/fleet-look/<name>_<view>.png (+ report.json). Crops chase/close to the ship.
 import { spawn } from 'node:child_process';
 import { createServer as createNetServer } from 'node:net';
-import { existsSync, mkdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { loadPlaywright } from './lib/load-playwright.mjs';
@@ -150,7 +150,22 @@ function cropBox(buf, PNG, pad = 24) {
   return { width, height, minX, minY, maxX, maxY };
 }
 
+const VIEWPORT = { width: 1600, height: 1000 };
 const CROPS = { chase: [480, 300], close: [1000, 620] };
+
+async function cropFrame(buffer, crop) {
+  if (!crop) return buffer;
+  const frame = sharp(buffer);
+  const { width, height } = await frame.metadata();
+  // The game can render a smaller backing buffer than the browser viewport.
+  const scale = Math.min(width / VIEWPORT.width, height / VIEWPORT.height);
+  const croppedWidth = Math.max(1, Math.round(crop[0] * scale));
+  const croppedHeight = Math.max(1, Math.round(crop[1] * scale));
+  return frame.extract({
+    left: Math.floor((width - croppedWidth) / 2), top: Math.floor((height - croppedHeight) / 2),
+    width: croppedWidth, height: croppedHeight,
+  }).png().toBuffer();
+}
 const sharp = (await import('sharp')).default;
 
 async function contactSheet(view, entries) {
@@ -189,7 +204,7 @@ export async function runFleetLookPreview({ chromium, start = startServer, env =
     });
     const browser = await chromium.connect(browserServer.wsEndpoint(), { timeout: lifecycleMs });
     const page = await within(
-      () => browser.newPage({ viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 1 }),
+      () => browser.newPage({ viewport: VIEWPORT, deviceScaleFactor: 1 }),
       lifecycleMs, 'page creation',
     );
     return await capture(page, server);
@@ -393,7 +408,7 @@ async function captureFleetLook(page, server) {
       const shotState = { stage: 'prepare', expired: false, timeoutError: null };
       try {
         const shot = await withFleetLookShotDeadline(async () => {
-          let res;
+          let res, frame;
           for (let attempt = 0; attempt < 4; attempt++) {
             const attemptLabel = attempt + 1;
             shotState.stage = `prepare-shot-${attemptLabel}`;
@@ -429,12 +444,8 @@ async function captureFleetLook(page, server) {
             // starfield passes any full-frame threshold, which is how the first cold body of a
             // fleet run once shipped an empty chase frame (hornet, 2026-10-24: zero warm pixels).
             shotState.stage = `inspect-render-${attemptLabel}`;
-            let frame = sharp(Buffer.from(res.url.split(',')[1], 'base64'));
-            if (CROPS[view]) {
-              const [cw, ch] = CROPS[view];
-              frame = frame.extract({ left: Math.round((1600 - cw) / 2), top: Math.round((1000 - ch) / 2), width: cw, height: ch });
-            }
-            const stats = await frame.stats();
+            frame = await cropFrame(Buffer.from(res.url.split(',')[1], 'base64'), CROPS[view]);
+            const stats = await sharp(frame).stats();
             if (shotState.expired) throw shotState.timeoutError;
             const lit = stats.channels.slice(0, 3).reduce((a, c) => a + c.max, 0);
             const spread = stats.channels.slice(0, 3).reduce((a, c) => a + c.stdev, 0);
@@ -449,26 +460,9 @@ async function captureFleetLook(page, server) {
             throw new Error(`fleet-look produced no target draws after retries: ${name}/${view} `
               + JSON.stringify({ authored: res?.authoredVerdict ?? null, draws: res?.drawObservation?.draws ?? null }));
           }
-          const buf = Buffer.from(res.url.split(',')[1], 'base64');
           const file = `${OUT}${name}_${view}.png`;
-          const crop = CROPS[view];
-          if (crop) {
-            shotState.stage = 'write-cropped-image';
-            const left = Math.round((1600 - crop[0]) / 2), top = Math.round((1000 - crop[1]) / 2);
-            const pendingFile = `${file}.pending-${RUN_ID}`;
-            try {
-              await sharp(buf).extract({ left, top, width: crop[0], height: crop[1] }).png().toFile(pendingFile);
-              if (shotState.expired) throw shotState.timeoutError;
-              renameSync(pendingFile, file);
-            } catch (error) {
-              try { unlinkSync(pendingFile); } catch (_) { /* no temporary image was created */ }
-              throw error;
-            }
-          } else {
-            shotState.stage = 'write-image';
-            if (shotState.expired) throw shotState.timeoutError;
-            writeFileSync(file, buf);
-          }
+          shotState.stage = 'write-image';
+          writeFileSync(file, frame);
           return { res, file };
         }, {
           timeoutMs: SHOT_TIMEOUT_MS,

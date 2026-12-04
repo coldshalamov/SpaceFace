@@ -1,10 +1,14 @@
-// SEED-SC-01 — Io's approach wreck is a broken nave that exists only here, not the Ceres cathedral.
+// SEED-SC-01 — Io's Adventure approach uses its own broken-nave wreck.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { MeshoptDecoder } from 'meshoptimizer';
+import { Matrix4, Vector3 } from 'three';
 
 import {
   EVERYDAY_SPACE_KIT_LEGAL_IDS,
@@ -13,6 +17,8 @@ import {
 } from '../src/data/everydaySpaceKitDressing.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { SECTOR_ANCHORS } from '../src/data/sectorAnchors.js';
+import { compileOpticStructure, OPTIC_STRUCTURES } from '../src/data/opticStructures.js';
+import { sectorGlobalOrigin } from '../src/data/sectorCoordinates.js';
 import { WORLD_SITE_MANIFESTS } from '../src/data/worldSiteManifests.js';
 import { resolvePlaceFileForEntity } from '../src/render/partsLibrary.js';
 import { renderPackagePilotForSourceUrl } from '../src/render/renderPackageManifest.js';
@@ -21,7 +27,7 @@ import { world } from '../src/systems/world.js';
 const ROOT = resolve(fileURLToPath(new URL('../', import.meta.url)));
 const WRECK = 'place_io_reach_wreck';
 const CERES = 'place_landmark_wreck_cathedral';
-const PIN = { x: -1420, z: -780 };
+const PIN = { x: -1420, z: -920 };
 
 function materializePois(sector) {
   const spawned = [];
@@ -53,26 +59,36 @@ function materializePois(sector) {
   return spawned;
 }
 
-function readGlb(releaseUrl) {
+async function readGlb(releaseUrl) {
   const buf = readFileSync(resolve(ROOT, releaseUrl));
   assert.equal(buf.readUInt32LE(0), 0x46546c67, `${releaseUrl} is a glTF binary`);
-  const jsonLength = buf.readUInt32LE(12);
-  const json = JSON.parse(buf.subarray(20, 20 + jsonLength).toString('utf8'));
-  const binStart = 20 + jsonLength + 8;
+  const io = new NodeIO()
+    .registerExtensions(ALL_EXTENSIONS)
+    .registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
+  await MeshoptDecoder.ready;
+  const root = (await io.readBinary(buf)).getRoot();
+  const scene = root.getDefaultScene() ?? root.listScenes()[0];
   const positions = [];
-  for (const mesh of json.meshes) {
-    const accessor = json.accessors[mesh.primitives[0].attributes.POSITION];
-    const view = json.bufferViews[accessor.bufferView];
-    const start = binStart + (view.byteOffset || 0);
-    for (let i = 0; i < accessor.count; i += 1) {
-      const offset = start + i * 12;
-      positions.push([buf.readFloatLE(offset), buf.readFloatLE(offset + 4), buf.readFloatLE(offset + 8)]);
+  const world = new Matrix4();
+  const position = new Vector3();
+  const coordinates = [];
+  scene.traverse((node) => {
+    const mesh = node.getMesh();
+    if (!mesh) return;
+    world.fromArray(node.getWorldMatrix());
+    for (const primitive of mesh.listPrimitives()) {
+      const accessor = primitive.getAttribute('POSITION');
+      for (let i = 0; i < accessor.getCount(); i++) {
+        accessor.getElement(i, coordinates);
+        positions.push(position.fromArray(coordinates).applyMatrix4(world).toArray());
+      }
     }
-  }
-  return { json, positions, sha: createHash('sha256').update(buf).digest('hex') };
+  });
+  const materials = root.listMaterials().map((material) => material.getName()).sort();
+  return { materials, positions, sha: createHash('sha256').update(buf).digest('hex') };
 }
 
-test('Io reach wreck is a broken nave that only Io uses, seed 4242', () => {
+test('Io Reach Adventure uses a distinct broken-nave wreck, seed 4242', async () => {
   const sector = SECTORS.find((row) => row.id === 'sector_io_reach');
   const poi = sector.pois.find((row) => row.id === 'poi_cruiser');
   assert.ok(poi, 'the cruiser is on the live sector');
@@ -83,6 +99,12 @@ test('Io reach wreck is a broken nave that only Io uses, seed 4242', () => {
   assert.notEqual(poi.landmarkGlb, 'place_dead_hulk');
   assert.equal(poi.landmark, true);
   assert.ok(!EVERYDAY_SPACE_KIT_LEGAL_IDS.includes(WRECK));
+
+  const bolthole = OPTIC_STRUCTURES.find((structure) => structure.id === 'optic_io_bolthole');
+  for (const cell of compileOpticStructure(bolthole)) {
+    const distance = Math.hypot(bolthole.origin.x + cell.x - poi.pos.x, bolthole.origin.z + cell.z - poi.pos.z);
+    assert.ok(distance > poi.placeTargetRadius + cell.radius + 24, `leave space around optic cell ${cell.ix},${cell.iz}`);
+  }
 
   const merc = sector.pois.find((row) => row.id === 'poi_merc');
   assert.equal(merc.landmarkGlb, 'place_nav_buoy');
@@ -105,6 +127,8 @@ test('Io reach wreck is a broken nave that only Io uses, seed 4242', () => {
   const spawned = materializePois(sector);
   const body = spawned.find((ent) => ent.data && ent.data.poiId === 'poi_cruiser');
   assert.ok(body, 'world._spawnPOIs places the wreck');
+  const sectorOrigin = sectorGlobalOrigin(sector.id);
+  assert.deepEqual(body.pos, { x: sectorOrigin.x + PIN.x, z: sectorOrigin.z + PIN.z });
   assert.equal(body.data.landmark, true);
   assert.equal(body.data.placeId, WRECK);
   assert.equal(resolvePlaceFileForEntity(body), POSTCARD_LANDMARK_PLACE_FILE_BY_ID[WRECK]);
@@ -116,10 +140,10 @@ test('Io reach wreck is a broken nave that only Io uses, seed 4242', () => {
   assert.ok(pilot, 'the Io wreck has a render-package pilot');
   assert.equal(pilot.sourceUrl, releaseUrl);
 
-  const { json, positions, sha } = readGlb(releaseUrl);
+  const { materials, positions, sha } = await readGlb(releaseUrl);
   const cathedralSha = createHash('sha256').update(readFileSync(resolve(ROOT, `assets/ships/release/parts/places/${CERES}.glb`))).digest('hex');
   assert.notEqual(sha, cathedralSha, 'the Io wreck is not the Ceres cathedral mesh');
-  assert.deepEqual(json.materials.map((material) => material.name).sort(), ['NaveHull', 'TranseptStub']);
+  assert.deepEqual(materials, ['NaveHull', 'TranseptStub']);
   let minX = Infinity; let minY = Infinity; let minZ = Infinity;
   let maxX = -Infinity; let maxY = -Infinity; let maxZ = -Infinity;
   for (const [x, y, z] of positions) {

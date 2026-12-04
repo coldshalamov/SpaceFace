@@ -186,7 +186,7 @@ export function capitalBossReadouts(state,out,mouth=readIronMawMouth(state)) {
  if(n>1)list.sort(byFightId);
  return list;
 }
-export function createCapitalBossOverlay({canvas,bus,worldToScreen,clockForFight,reducedMotion=false}) {
+export function createCapitalBossOverlay({canvas,bus,worldToScreen,clockForFight,simulationTick=clockForFight,reducedMotion=false}) {
  if(!canvas?.getContext||!bus?.on||typeof worldToScreen!=='function'||typeof clockForFight!=='function')throw new TypeError('Capital overlay ports missing');
  const ctx=canvas.getContext('2d'),warnings=new Map(),off=[];
  // The overlay is empty through nearly all of flight; a fullscreen clearRect every frame is pure
@@ -206,13 +206,14 @@ export function createCapitalBossOverlay({canvas,bus,worldToScreen,clockForFight
  };
  listen('capitalBoss:telegraph',remember);listen('capitalBoss:attack',remember);
  listen('capitalBoss:telegraphEnd',c=>warnings.delete(c.castId));
+ // Intake and death fire are scene transients. They expire after the boss stops advancing its score.
  listen('capitalBoss:mawSwallowed',p=>{
   if(!p||!p.pos||!p.bossPos)return;
   mawFlare={ fightId:p.fightId,
     x:p.pos.x,z:p.pos.z,
     bossX:p.bossPos.x,bossZ:p.bossPos.z,
     rot:Number(p.bossRot)||0,radius:Math.max(10,Number(p.bossRadius)||60),
-    until:clockForFight(p.fightId)+MAW_SEAM_FIRE_TICKS };
+    until:simulationTick(p.fightId)+MAW_SEAM_FIRE_TICKS };
  });
  // CX-113 death: fire runs bow to stern along the keel seam for 0.8 s. Light on the body and
  // the floor under it, never a screen effect.
@@ -221,7 +222,7 @@ export function createCapitalBossOverlay({canvas,bus,worldToScreen,clockForFight
   mawDeathSeam={ fightId:p.fightId,
     x:p.pos.x,z:p.pos.z,
     rot:Number(p.bossRot)||0,radius:Math.max(10,Number(p.bossRadius)||60),
-    until:clockForFight(p.fightId)+MAW_DEATH_SEAM_TICKS };
+    until:simulationTick(p.fightId)+MAW_DEATH_SEAM_TICKS };
  });
  const _platePt={x:0,z:0};
  let _holdText='',_holdT10=NaN,_holdH10=NaN;
@@ -241,8 +242,8 @@ export function createCapitalBossOverlay({canvas,bus,worldToScreen,clockForFight
   }
   ctx.stroke();
  };
- const flareLive=()=>!!mawFlare&&clockForFight(mawFlare.fightId)<mawFlare.until;
- const deathSeamLive=()=>!!mawDeathSeam&&clockForFight(mawDeathSeam.fightId)<mawDeathSeam.until;
+ const flareLive=()=>!!mawFlare&&simulationTick(mawFlare.fightId)<mawFlare.until;
+ const deathSeamLive=()=>!!mawDeathSeam&&simulationTick(mawDeathSeam.fightId)<mawDeathSeam.until;
  return {
   hasActiveCues(){return warnings.size>0||anchors.length>0||mouth!=null||flareLive()||deathSeamLive();},
   mouthAperture(aperture){mouth=aperture;},
@@ -256,7 +257,7 @@ export function createCapitalBossOverlay({canvas,bus,worldToScreen,clockForFight
   if(warnings.size===0&&anchors.length===0&&!mouth&&!flareLive()&&!deathSeamLive()){if(!blank){ctx.clearRect(0,0,canvas.width,canvas.height);blank=true;}return;}
   ctx.clearRect(0,0,canvas.width,canvas.height);blank=false;
   if(deathSeamLive()){
-   const clock=clockForFight(mawDeathSeam.fightId);
+   const clock=simulationTick(mawDeathSeam.fightId);
    const age=clock-(mawDeathSeam.until-MAW_DEATH_SEAM_TICKS);
    const k=Math.max(0,Math.min(1,age/MAW_DEATH_SEAM_TICKS));
    const fx=Math.cos(mawDeathSeam.rot),fz=Math.sin(mawDeathSeam.rot);
@@ -282,7 +283,7 @@ export function createCapitalBossOverlay({canvas,bus,worldToScreen,clockForFight
    }
   }
   if(flareLive()){
-   const clock=clockForFight(mawFlare.fightId);
+   const clock=simulationTick(mawFlare.fightId);
    const age=clock-(mawFlare.until-MAW_SEAM_FIRE_TICKS);
    const k=Math.max(0,Math.min(1,age/MAW_SEAM_FIRE_TICKS));
    const fade=1-k;
@@ -328,17 +329,19 @@ export function createCapitalBossOverlay({canvas,bus,worldToScreen,clockForFight
    // (no rings around things, owner 2026-11-23). Keeps the exact spatial throw target.
    _platePt.x=mouth.x;_platePt.z=mouth.z;
    const c=worldToScreen(_platePt);
+   // The HUD projector reuses its result for the edge sample.
+   const centerX=c?.x,centerY=c?.y;
    _platePt.x=mouth.x+mouth.radius;_platePt.z=mouth.z;
    const edge=worldToScreen(_platePt);
    if(c&&edge) {
-    const rPx=Math.max(10,Math.hypot(edge.x-c.x,edge.y-c.y));
+    const rPx=Math.max(10,Math.hypot(edge.x-centerX,edge.y-centerY));
     const arm=Math.max(6,rPx*0.42);
     ctx.save();
     ctx.strokeStyle='#9df1dd';ctx.lineWidth=2.2;
     ctx.beginPath();
-    ctx.moveTo(c.x-rPx+arm,c.y-rPx*0.72);ctx.lineTo(c.x-rPx,c.y-rPx*0.72);ctx.lineTo(c.x-rPx,c.y+rPx*0.72);ctx.lineTo(c.x-rPx+arm,c.y+rPx*0.72);
-    ctx.moveTo(c.x+rPx-arm,c.y-rPx*0.72);ctx.lineTo(c.x+rPx,c.y-rPx*0.72);ctx.lineTo(c.x+rPx,c.y+rPx*0.72);ctx.lineTo(c.x+rPx-arm,c.y+rPx*0.72);
-    ctx.moveTo(c.x-5,c.y);ctx.lineTo(c.x+5,c.y);ctx.moveTo(c.x,c.y-5);ctx.lineTo(c.x,c.y+5);
+    ctx.moveTo(centerX-rPx+arm,centerY-rPx*0.72);ctx.lineTo(centerX-rPx,centerY-rPx*0.72);ctx.lineTo(centerX-rPx,centerY+rPx*0.72);ctx.lineTo(centerX-rPx+arm,centerY+rPx*0.72);
+    ctx.moveTo(centerX+rPx-arm,centerY-rPx*0.72);ctx.lineTo(centerX+rPx,centerY-rPx*0.72);ctx.lineTo(centerX+rPx,centerY+rPx*0.72);ctx.lineTo(centerX+rPx-arm,centerY+rPx*0.72);
+    ctx.moveTo(centerX-5,centerY);ctx.lineTo(centerX+5,centerY);ctx.moveTo(centerX,centerY-5);ctx.lineTo(centerX,centerY+5);
     ctx.stroke();
     ctx.restore();
    }

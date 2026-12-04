@@ -117,6 +117,23 @@ test('an existing F10 flight rebind keeps F10 and provides Ctrl+F10 HUD access',
   } finally {f.close();}
 });
 
+test('dock range publishes the nearby station until the ship clears the berth', () => {
+  const f = setup();
+  try {
+    f.bus.emit('dock:range', { stationId: 'station_helios', inRange: true });
+    assert.equal(f.state.ui.dockInRange, true);
+    assert.equal(f.state.ui.dockInRangeStationId, 'station_helios');
+    f.bus.emit('dock:range', { stationId: 'station_helios', inRange: false });
+    assert.equal(f.state.ui.dockInRange, false);
+    assert.equal(f.state.ui.dockInRangeStationId, null);
+    f.bus.emit('dock:range', { stationId: 'station_ceres', inRange: true });
+    assert.equal(f.state.ui.dockInRange, true);
+    assert.equal(f.state.ui.dockInRangeStationId, 'station_ceres');
+  } finally {
+    f.close();
+  }
+});
+
 test('focus fallback also respects rebound modifier keys',()=>{
   const f=setup();try {
     const summary=f.control();

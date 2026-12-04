@@ -4,6 +4,7 @@ import { isLastArgument } from '../data/lastArgumentBody.js';
 import { LAST_ARGUMENT_SCORE } from '../data/encounters/capital-boss/last-argument.js';
 import { refreshStaticTransform } from './staticChildMatrices.js';
 const beats = new Map(LAST_ARGUMENT_SCORE.score.beats.map(b => [b.id,b]));
+const rigHook = /^HOOK_(SECONDARY|ARMOR|SENSOR|DRIVE)_LA_/;
 const clamp = x => Math.max(0,Math.min(1,Number.isFinite(x)?x:0));
 const smooth = x => { const a=clamp(x);return a*a*(3-2*a); };
 const dead = (e,id) => {
@@ -36,7 +37,8 @@ export function createLastArgumentVisualDriver(root, entity) {
   const bound=[];let disposed=false;const pose={};
   // Bind all authored LOD copies. An LOD swap cannot reset or duplicate the firing clock.
   root.traverse(node=>{
-    if(!/^HOOK_(SECONDARY|ARMOR|SENSOR|DRIVE)_LA_/.test(node.name||''))return;
+    // Named surface groups inherit their pivot's motion. Driving both would apply it twice.
+    if(!rigHook.test(node.name||'')||rigHook.test(node.parent?.name||''))return;
     bound.push({node,name:node.name,position:[node.position.x,node.position.y,node.position.z],
       rotation:[node.rotation.x,node.rotation.y,node.rotation.z],scale:[node.scale.x,node.scale.y,node.scale.z],
       auto:node.matrixAutoUpdate});node.matrixAutoUpdate=true;

@@ -24,6 +24,8 @@ import { createRunState } from '../src/core/runState.js';
 import { makeBudgetApi } from '../src/systems/spawnBudget.js';
 import { survivalWave } from '../src/systems/survivalWave.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
+import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
+import { foundryPressApproachPoint } from '../src/systems/foundryGate.js';
 import {
   SWARM_COURSE_CAST,
   swarmCastFor,
@@ -222,6 +224,48 @@ test('boss rounds keep their champions — cadence, flag and bodies intact', () 
       `wave ${w} champion composition is the boss row's own`,
     );
   }
+});
+
+test('Foundry round 1 routes only the owed river through the start-press throat', () => {
+  const h = room(SEED, 1);
+  h.state.run.arenaId = ARENA;
+  const hall = ensureFoundryHall(h.state);
+  const press = hall.presses.find((row) => row.id === 'foundry_start_press');
+  beginWave(h, 1, SEED);
+  tick(h);
+
+  const opening = liveHostiles(h).filter((entity) => entity.type === 'ship');
+  assert.equal(opening.length, 3, 'the calm opening count is unchanged');
+  const firstWaypoint = {};
+  assert.equal(foundryPressApproachPoint(h.state, opening[0], firstWaypoint), false,
+    'the held opening trio does not take the press route');
+
+  kill(h, opening[0]);
+  tick(h);
+  const follow = materialized(h).at(-1).payload;
+  assert.equal(follow.admitted, 7, 'the opening beat still releases all seven owed Wasps');
+  const river = liveHostiles(h).filter((entity) => {
+    const out = {};
+    return entity.type === 'ship' && foundryPressApproachPoint(h.state, entity, out);
+  });
+  assert.equal(river.length, 7, 'only the seven newly owed Wasps receive the press approach');
+
+  const first = {};
+  assert.equal(foundryPressApproachPoint(h.state, river[0], first), true,
+    'the owed group has a live AI approach destination');
+  const waypoints = [{ ...first }];
+  river[0].pos = { ...first };
+  while (foundryPressApproachPoint(h.state, river[0], first)) {
+    waypoints.push({ ...first });
+    river[0].pos = { ...first };
+  }
+  assert.deepEqual(waypoints, [
+    { x: hall.at.x - 150, z: hall.at.z + 280 },
+    { x: hall.at.x, z: hall.at.z + 350 },
+    { x: press.pos.x, z: press.pos.z + 170 },
+  ], 'the gatehouse river is routed around the start and through the throat to beyond the press');
+  assert.ok(press.pos.z > waypoints[1].z && press.pos.z < waypoints[2].z,
+    'the final route leg crosses the press throat');
 });
 
 test('the materialization path fields exactly the cast — scheduled and stream alike', () => {

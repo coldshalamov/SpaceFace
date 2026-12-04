@@ -5,15 +5,15 @@
 // Existing pebbles, lesson hull/well and the arena tier remain their owners' work.
 const STATIONS = Object.freeze([
   // Near shoulders leave the bank-only X strip open; crosswise throws meet a bank.
-  [150, -100, 'rock'], [150, 100, 'metal'],
-  [-150, -100, 'cryo'], [-150, 100, 'debris'],
+  [150, -100, 'rock'], [60, 80, 'metal'],
+  [-180, -80, 'cryo'], [-150, 100, 'debris'],
   [30, -230, 'rock'], [180, 225, 'volatile'],
   [-80, -245, 'calcite'], [-175, 235, 'metal'],
   // Round two stretches the same court onto flanks rather than filling its exits.
-  [270, -130, 'metal'], [225, 165, 'rock'], [-210, -210, 'debris'],
+  [250, -150, 'metal'], [210, 180, 'rock'], [-210, -210, 'debris'],
   // Bank centers stay inside the T0 300wu band, away from the positive-Z optic fuse.
   // Round three's outer bank gives a longer throw somewhere to end.
-  [-230, 170, 'metal'], [100, -275, 'rock'], [235, 100, 'metal'],
+  [-230, 170, 'metal'], [100, -275, 'rock'], [140, 190, 'metal'],
 ].map(([x, z, material], index) => Object.freeze({ x, z, material, index })));
 
 /** Other arenas, mutators and upgraded line tiers keep their existing layouts. */

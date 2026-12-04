@@ -113,18 +113,21 @@ test('commodity drops read by emissive silhouette with no orbiting beacon ring (
   for (const v of [ore, mystery, crate]) {
     assert.equal(v.userData.pickupHalo, null, 'no rings around things, owner 2026-11-23');
   }
-  assert.ok(ore.userData.gem && ore.userData.gem.material.emissiveIntensity >= 1.5, 'gem reads through emissive glint');
+  assert.ok(ore.userData.gem && ore.userData.gem.material.emissiveIntensity >= 1.0, 'CX-093: gem reads through material glint without flat-sticker flood');
   assert.notEqual(ore.userData.gem.material, mystery.userData.gem.material, 'glint material is per-drop');
   const payload = factory.build({ id: 114, type: 'payload', radius: 2.2, pos: { x: 0, z: 0 }, data: {} });
   assert.ok(!payload.userData.pickupHalo, 'payloads stay unmarked');
-  // The custody canister looks like solid cargo, so its takeable read moves onto its own light:
-  // a pod-green transponder on a per-pod material. Ordinary tow cargo keeps the shared cyan lamp.
+  // CX-093: cargo canisters and custody pods read by their amber placard light and warm amber transponder.
+  const cratePlacard = crate.getObjectByName('CargoAmberPlacard');
+  const payloadPlacard = payload.getObjectByName('CargoAmberPlacard');
+  assert.ok(cratePlacard && payloadPlacard, 'cargo canisters carry an amber placard light');
+  assert.equal(payloadPlacard.material.emissive.getHexString(), 'ffaa2b', 'cargo placard emits amber light');
   const crateLamp = crate.getObjectByName('PayloadTransponder');
   const payloadLamp = payload.getObjectByName('PayloadTransponder');
   assert.ok(crateLamp && payloadLamp, 'both canisters carry a transponder');
   assert.equal(crate.userData.custodyBeacon, 'transponder');
-  assert.equal(crateLamp.material.emissive.getHexString(), '4fbf8f', 'custody beacon burns pod green');
+  assert.equal(crateLamp.material.emissive.getHexString(), 'ffaa2b', 'custody cargo beacon burns amber');
   assert.notEqual(crateLamp.material, payloadLamp.material, 'the beacon is a per-pod clone');
-  assert.equal(payloadLamp.material.emissive.getHexString(), '2abbd8', 'tow cargo keeps the shared transponder');
+  assert.equal(payloadLamp.material.emissive.getHexString(), 'ff9b1f', 'cargo transponder uses warm amber');
   assert.equal(payload.userData.custodyBeacon, undefined, 'tow cargo carries no takeable beacon');
 });

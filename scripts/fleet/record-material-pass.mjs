@@ -23,21 +23,6 @@ if (!reportArg) throw new Error('Usage: node scripts/fleet/record-material-pass.
 const reportPath = path.resolve(ROOT, reportArg.slice(9));
 const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
 
-// A matched gameplay measurement, when one exists, belongs in every event's performance field: the
-// per-package draw count says what one prop costs, and the route measurement says what the frame
-// actually ran at. Written by .devshots/zcode-esk/measure-gameplay-perf.mjs.
-const PERF_PATH = '.devshots/material-pass-capture/gameplay-perf.json';
-let gameplayPerf = null;
-try {
-  const perf = JSON.parse(fs.readFileSync(path.join(ROOT, PERF_PATH), 'utf8'));
-  if (Number.isFinite(perf.fps)) {
-    gameplayPerf = `${perf.fps} fps / ${perf.meanFrameMs} ms mean frame (p50 ${perf.p50} ms, p95 ${perf.p95} ms) `
-      + `on ${perf.gpu?.renderer || 'unknown GPU'} at ${perf.viewport}, ${perf.mode} mode, ${perf.drawCalls} draws / `
-      + `${perf.triangles} triangles, ${perf.geometries} geometries, ${perf.textures} textures `
-      + `(${perf.measuredAt.slice(0, 10)})`;
-  }
-} catch { /* no gameplay measurement captured; the per-package number stands alone */ }
-
 // Windows surfaces an antivirus/indexer scan of a freshly written event file as UNKNOWN/EPERM/EBUSY.
 // The render-package compiler retries the same codes for the same reason; a bounded retry keeps a
 // whole batch from failing at one file while a non-transient code still throws immediately.
@@ -51,8 +36,6 @@ function writeFileWithRetry(file, contents) {
     }
   }
 }
-const captureRoot = path.dirname(reportPath);
-
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const packages = fs.readFileSync(path.join(ROOT, PASS, 'packages.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
 const packageByKey = new Map(packages.map((p) => [p.key, p]));
@@ -127,16 +110,22 @@ const skipped = [];
 for (const capture of report.captured || []) {
   const pkg = packageByKey.get(capture.key);
   if (!pkg) { skipped.push({ key: capture.key, why: 'not a material-pass package' }); continue; }
+  const capturedSha256 = capture.packageSha256;
+  if (!/^[a-f0-9]{64}$/.test(capturedSha256 || '')) {
+    skipped.push({ key: capture.key, why: 'capture has no package hash' });
+    continue;
+  }
 
   // The capture report's image paths are relative to the repo when written by the fleet script and
   // absolute for some older harnesses; accept both.
   const frames = (capture.views || [])
     .map((view) => {
+      if (view.sha256 !== capturedSha256) return null;
       const candidate = path.isAbsolute(view.image) ? view.image : path.resolve(ROOT, view.image);
       return fs.existsSync(candidate) ? { view: view.view, file: candidate, draws: view.draws } : null;
     })
     .filter(Boolean);
-  if (!frames.length) { skipped.push({ key: capture.key, why: 'no frame on disk' }); continue; }
+  if (!frames.length) { skipped.push({ key: capture.key, why: 'no matching frame on disk' }); continue; }
 
   const eventPath = path.join(ROOT, PASS, 'events', `${pkg.key}.json`);
   let event = {};
@@ -144,41 +133,46 @@ for (const capture of report.captured || []) {
 
   const answers = byteAnswers(pkg.key);
   if (!answers) { skipped.push({ key: pkg.key, why: 'package bytes unreadable' }); continue; }
+  if (answers.sha256 !== capturedSha256) {
+    skipped.push({ key: pkg.key, why: 'served package hash differs from current package' });
+    continue;
+  }
+  const samePackage = event.packageSha256 === answers.sha256;
 
   const relativeFrames = frames.map((frame) => path.relative(ROOT, frame.file).replace(/\\/g, '/'));
   const evidence = [...new Set([...(event.evidence || []), ...relativeFrames])];
   const viewText = frames.map((f) => `${f.view} (${f.draws ?? '?'} draws)`).join(', ');
+  const drawViews = frames.filter((frame) => Number.isInteger(frame.draws))
+    .map((frame) => `${frame.draws} draws in the ${frame.view} view`);
+  const captureCost = drawViews.length ? `Packaged preview submitted ${drawViews.join(', ')}.` : '';
+  const performance = event.performance || '';
 
   const ruleLines = [];
   ruleLines.push(`R1/R2 ${answers.bare.length ? `untextured ${answers.bare.join(', ')}` : 'every structural surface carries albedo'}`
     + (answers.reliefless.length ? `; albedo without relief on ${answers.reliefless.join(', ')}` : '; every mapped structural surface carries relief'));
-  ruleLines.push(`R3 no 4x4 or neutral placeholder bound in a live slot`);
   ruleLines.push(`R4 ${answers.tinted.length ? `tinted albedo on ${answers.tinted.join(', ')}` : 'albedo factors are near-white'}`);
-  ruleLines.push(`R9 colour maps sRGB, normal and ORM linear`);
   ruleLines.push(`R13 ${answers.emissiveWithMaps.length ? `emissive also binds ${answers.emissiveWithMaps.join(', ')}` : 'emissive materials bind no albedo or normal'}`);
-  ruleLines.push(`R14/15 ${answers.materials} materials, ${frames[0]?.draws ?? '?'} draws at the inspect framing`);
+  ruleLines.push(`R14/15 ${answers.materials} materials${drawViews.length ? `, ${drawViews.join(', ')}` : ''}`);
   ruleLines.push(`R22 ${answers.uncompressedViews === 0 ? 'every buffer view is meshopt-compressed' : `${answers.uncompressedViews} uncompressed buffer views`}`);
   const sizes = [...new Set(answers.images.map((i) => `${i.width}x${i.height}`))].join(', ');
   ruleLines.push(`R5/R6 map sizes in use: ${sizes || 'none'}`);
 
-  const reviewed = [event.reviewed, `Material-pass re-capture ${new Date().toISOString().slice(0, 10)}: ${viewText} through the packaged-file look harness, package sha256 ${answers.sha256.slice(0, 12)}.`]
-    .filter(Boolean).join(' | ');
+  const captureReview = `Packaged preview of ${answers.sha256.slice(0, 12)} at ${viewText}.`;
+  const reviewed = event.reviewed?.includes(captureReview)
+    ? event.reviewed : [event.reviewed, captureReview].filter(Boolean).join(' | ');
 
   const next = {
+    ...event,
     packageKey: pkg.key,
     packageSha256: answers.sha256,
-    status: 'needs follow-up',
+    status: (samePackage && event.status) || 'needs follow-up',
     reviewed,
     changes: event.changes || 'None.',
-    ruleAnswers: ruleLines,
+    ruleAnswers: (samePackage && event.ruleAnswers) || ruleLines,
     evidence,
     remaining: event.remaining || 'Inspect the ordinary player route and measure gameplay cost.',
-    performance: [
-      `${frames[0]?.draws ?? '?'} draws at the inspect framing (this package alone).`,
-      gameplayPerf ? `Matched gameplay frame: ${gameplayPerf}.` : 'Gameplay frame time unmeasured for this batch.',
-      event.performance && !/draws? at the inspect framing/i.test(event.performance) ? `Prior note: ${event.performance}` : null,
-    ].filter(Boolean).join(' '),
-    ...(event.previousVerifiedSha256 ? { previousVerifiedSha256: event.previousVerifiedSha256 } : {}),
+    performance: performance.includes(captureCost) ? performance : [performance, captureCost].filter(Boolean).join(' '),
+    ...(!samePackage && event.packageSha256 ? { previousVerifiedSha256: event.packageSha256 } : {}),
   };
 
   if (!DRY) writeFileWithRetry(eventPath, `${JSON.stringify(next, null, 2)}\n`);

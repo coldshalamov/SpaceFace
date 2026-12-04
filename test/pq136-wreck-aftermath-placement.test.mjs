@@ -9,6 +9,7 @@ import test from 'node:test';
 import { createSimulation } from '../src/core/sim.js';
 import {
   WRECK_AFTERMATH_FAMILY_SHED,
+  WRECK_AFTERMATH_APPROACH_CLEARANCE,
   WRECK_AFTERMATH_HERO_IDS,
   WRECK_AFTERMATH_MAX_BATTLE_PER_SECTOR,
   WRECK_AFTERMATH_MAX_CORE_PER_SECTOR,
@@ -58,7 +59,9 @@ function dist2(a, b) {
 
 function capFor(sectorId) {
   if (sectorId === 'sector_tethys_junction') return WRECK_AFTERMATH_MAX_CORE_PER_SECTOR;
-  if (sectorId === 'sector_pallas_drift') return WRECK_AFTERMATH_MAX_BATTLE_PER_SECTOR;
+  if (sectorId === 'sector_ceres_belt' || sectorId === 'sector_pallas_drift') {
+    return WRECK_AFTERMATH_MAX_BATTLE_PER_SECTOR;
+  }
   return WRECK_AFTERMATH_MAX_PER_SECTOR;
 }
 
@@ -87,14 +90,19 @@ function collectWrecks(seed, sectorId) {
       file: resolvePlaceFileForEntity(ent),
       x: Number(ent.pos && ent.pos.x),
       z: Number(ent.pos && ent.pos.z),
+      radius: ent.radius,
       kind: model && model.kind,
       family: model && model.family,
       stem: model && model.stem,
       grammar: model && model.grammar,
     });
   }
+  const namedWrecks = (active.pois || []).filter((row) => row.type === 'wreck' || row.type === 'derelict').map((row) => {
+    const carrier = residents.find((entry) => entry?.id === row.id);
+    return { id: row.poiId, ...row.pos, radius: carrier?.radius ?? 0, collides: carrier?.collides };
+  });
   sim.dispose();
-  return { wrecks, stations };
+  return { wrecks, stations, namedWrecks };
 }
 
 test('all 45 pack models are routed through the place resolver', () => {
@@ -129,12 +137,21 @@ test('ordinary Ceres belt places pack wrecks deterministically within the sector
   const a = collectWrecks(47, 'sector_ceres_belt');
   const b = collectWrecks(47, 'sector_ceres_belt');
   assert.ok(a.wrecks.length >= 1, 'Ceres must spawn authored wreck packing');
-  assert.ok(a.wrecks.length <= WRECK_AFTERMATH_MAX_PER_SECTOR);
+  assert.ok(a.wrecks.length <= capFor('sector_ceres_belt'));
   assert.deepEqual(a.wrecks, b.wrecks);
   for (const wreck of a.wrecks) {
     assert.ok(isWreckAftermathPlaceId(wreck.placeId));
     assert.equal(wreck.file, WRECK_AFTERMATH_PLACE_FILE_BY_ID[wreck.placeId]);
   }
+});
+
+test('the ore hopper leaves a flight gap beside Vesta’s named freighter', () => {
+  const { wrecks, namedWrecks } = collectWrecks(101, 'sector_vesta_forge');
+  const freighter = namedWrecks.find((row) => row.id === 'poi_freighter');
+  const hopper = wrecks.find((row) => row.placeId === 'place_aftermath_wreck_ore_freighter_hopper_authored_down');
+  assert.ok(freighter.collides && hopper);
+  const clearance = Math.sqrt(dist2(freighter, hopper)) - freighter.radius - hopper.radius;
+  assert.ok(clearance >= WRECK_AFTERMATH_APPROACH_CLEARANCE && clearance <= 75, `Vesta clearance is ${clearance}`);
 });
 
 test('Helios tutorial sector does not spawn wreck packing over the memorial', () => {

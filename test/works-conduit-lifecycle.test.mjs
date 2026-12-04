@@ -10,6 +10,100 @@ import {
   isolateWorksConduitMaterials,
   worksConduitRegisterSemantics,
 } from '../src/ui/asteroid/asteroidRenderer3d.js';
+import { centeredWorksConduitPorts, createWorksPartLoader } from '../src/ui/asteroid/worksPartLoader.js';
+
+test('shared conduit mouths meet centered ports and reuse fitted geometry on remount', async () => {
+  const cols = 5;
+  const center = 12;
+  const neighbors = [[1, 7], [2, 13], [4, 17], [8, 11]];
+  const fitRequests = [];
+  for (const family of ['lane', 'power']) {
+    for (const [bit, neighbor] of neighbors) {
+      const shared = new Set([center, ...neighbors.map(([, idx]) => idx).filter(idx => idx !== neighbor)]);
+      const centered = centeredWorksConduitPorts(15, 2, 2, cols, cols, shared);
+      assert.equal(centered, bit, 'the shared part centers exactly its unshifted neighbor face');
+      fitRequests.push({
+        assetId: `place_works_conduit_${family}_cross`, centered, rotation: 0,
+        offset: family === 'lane' ? -0.44 : 0.44, halfCell: 1.1,
+        halfWidth: family === 'lane' ? 0.55 : 0.24,
+      });
+    }
+  }
+  const terminal = {
+    assetId: 'place_works_conduit_lane_end', offset: -0.44, rotation: Math.PI / 2,
+    halfCell: 1.1, halfWidth: 0.55,
+    centered: centeredWorksConduitPorts(1, 2, 2, cols, cols, new Set([center])),
+  };
+  assert.equal(terminal.centered, 1, 'a machine without an overlay converges on its centered socket');
+  fitRequests.push(terminal);
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Int16BufferAttribute([
+    0, 8192, 0,                   // shared body center
+    0, 8192, -32767,              // north
+    32767, 8192, 0,               // east
+    0, 8192, 32767,               // south
+    -32767, 8192, 0,              // west
+    4096, 8192, -32767,           // off-center mouth samples
+    32767, 8192, 4096,
+    -4096, 8192, 32767,
+    -32767, 8192, -4096,
+  ], 3, true));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute([
+    0, 0, 0, 1, 1, 1, 1, 0, 0.5, 0.5, 0.1, 0.9, 0.9, 0.9, 0.9, 0.1, 0.4, 0.6,
+  ], 2));
+  geometry.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 1]);
+  const pose = new THREE.Matrix4().makeScale(1.1, 0.24, 1.1);
+  const prim = {
+    geometry, matrix: pose, name: 'LOD0_Merged_Material_Atlas',
+    material: new THREE.MeshStandardMaterial(), tags: { lod: 'lod0' },
+  };
+  const blueprint = { primitives: [prim], markers: [] };
+  let clones = 0;
+  const clone = geometry.clone.bind(geometry);
+  geometry.clone = () => { clones++; return clone(); };
+  const loader = createWorksPartLoader({
+    renderer: {},
+    lease: { load: async () => blueprint, release() {}, isActive: () => true },
+  });
+  const ids = [...new Set(fitRequests.map(fit => fit.assetId))];
+  const first = await loader.acquireWorksConduitTemplates(ids, { portFits: fitRequests });
+  const fittedByRequest = new Map();
+  for (const fit of fitRequests) {
+    const group = first.instantiate(fit.assetId, fit);
+    const mesh = group.children[0];
+    fittedByRequest.set(fit, mesh.geometry);
+    assert.equal(mesh.material, prim.material, 'port alignment retains the authored atlas material');
+    assert.deepEqual(mesh.geometry.index.array, geometry.index.array);
+    assert.deepEqual(mesh.geometry.getAttribute('uv').array, geometry.getAttribute('uv').array);
+    const frame = new THREE.Matrix4().makeRotationZ(fit.rotation)
+      .multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2)).multiply(pose);
+    const read = (buffer, i) => new THREE.Vector3().fromBufferAttribute(buffer.getAttribute('position'), i).applyMatrix4(frame);
+    const sourceFace = fit === terminal ? 2 : fit.centered;
+    const vertexFaces = [0, 1, 2, 4, 8, 1, 2, 4, 8];
+    for (let i = 0; i < vertexFaces.length; i++) {
+      const before = read(geometry, i);
+      const after = read(mesh.geometry, i);
+      const expectedOffset = vertexFaces[i] === sourceFace ? 0 : fit.offset;
+      assert.ok(Math.abs(after.x + fit.offset - before.x - expectedOffset) < 1e-6);
+      assert.ok(Math.abs(after.y + fit.offset - before.y - expectedOffset) < 1e-6);
+      assert.ok(Math.abs(after.z - before.z) < 1e-6, 'fitting a mouth retains the authored height');
+    }
+    loader.releaseWorksPart(group);
+  }
+  first.release();
+  const allocated = clones;
+  assert.equal(allocated, fitRequests.length);
+  const second = await loader.acquireWorksConduitTemplates(ids, { portFits: fitRequests });
+  for (const fit of fitRequests) {
+    const group = second.instantiate(fit.assetId, fit);
+    assert.equal(group.children[0].geometry, fittedByRequest.get(fit), 'same layout shares its previously fitted geometry');
+    loader.releaseWorksPart(group);
+  }
+  assert.equal(clones, allocated, 'unchanged remount does not clone geometry again');
+  second.release();
+  loader.dispose();
+});
 
 test('authored conduit lifecycle atomically swaps clones before releasing their templates', async () => {
   const events = [];
@@ -134,7 +228,7 @@ test('register and resize semantics preserve resident conduit placement without 
   const work = worksConduitRegisterSemantics('work', 120);
   const site = worksConduitRegisterSemantics('site', 19);
   assert.equal(work.laneOffset, site.laneOffset, 'register flip does not reposition resident seats');
-  assert.equal(work.laneOffset, 0.2 * 2.2, 'shared-cell lateral split is the fixed 0.20*S offset');
+  assert.equal(work.laneOffset, 0.2 * 2.2, 'shared cells split by the same 0.20*S on both board axes');
   assert.equal(work.laneWidthWu, 1.10, 'work register reports the authored 1.10 WU lane envelope');
   assert.equal(site.laneWidthWu, 1.10, 'site register reports the same authored lane envelope');
   assert.equal(work.laneWidth, site.laneWidth);

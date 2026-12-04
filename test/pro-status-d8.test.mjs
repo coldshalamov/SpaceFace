@@ -42,11 +42,12 @@ test('ionized has three four-segment 6–10 WU arcs, re-seeded each six ticks, w
     assert.ok(length>=6&&length<=10);
   }
   const f=fixture('status_ionized'),detail=f.owner.slots[0].detail;
-  assert.equal(detail.arcs.length,3);
-  for(const arc of detail.arcs){
-    assert.equal(arc.geometry.index.count,24);assert.equal(arc.userData.segments,4);
-    assert.equal(arc.material.color.getHex(),0xbfe6ff);assert.equal(arc.material.blending,THREE.AdditiveBlending);
-  }
+  const { arcMesh } = detail;
+  assert.deepEqual(detail.root.children.filter(mesh => mesh.visible), [arcMesh]);
+  assert.equal(arcMesh.geometry.index.count, 3 * 4 * 6);
+  assert.equal(arcMesh.geometry.attributes.position.count, 3 * 4 * 4);
+  assert.equal(arcMesh.material.color.getHex(), 0xbfe6ff);
+  assert.equal(arcMesh.material.blending, THREE.AdditiveBlending);
   f.state.tick=24;f.state.simTime=.4;f.owner.update(f.state);
   assert.equal(f.owner.live,0);assert.equal(detail.root.visible,false);f.owner.dispose();
 });
@@ -75,38 +76,75 @@ test('a burning thrown rock remains attached to the unchanged burn construction'
   assert.equal(f.owner.slots[0].x,60);assert.equal(f.owner.batch.count,6);assert.ok(f.owner.mesh.visible);f.owner.dispose();
 });
 
-test('fire brazier builds without a GPU and the existing factory routes fire to that visual',()=>{
+test('fire brazier packs three curved chamber flames into one factory mesh',()=>{
   const entity={id:87,type:'prop',radius:24,pos:{x:0,z:0},data:{hazardTotem:'fire'}};
   const before=JSON.stringify(entity),root=buildFireBrazierVisual(entity);
   const body=root.userData.hazardFire;
-  assert.equal(body.radius,24);assert.equal(body.cones.length,3);
+  assert.equal(body.radius,24);
   assert.equal(root.getObjectByName('brazier-drum').material.color.getHex(),0x2b2b2e);
   assert.equal(root.getObjectByName('brazier-emissive-rim').material.emissive.getHex(),0xff7a1a);
-  assert.deepEqual(body.cones.map(cone=>cone.hz),[8,10,12]);
+  const fan = root.getObjectByName('brazier-flame-fan');
+  assert.ok(fan.isInstancedMesh);
+  assert.equal(fan.count, 3);
+  assert.equal(fan.geometry.index.count / 3, 36);
+  assert.deepEqual(body.flames.map(flame => flame.hz), [8, 10, 12]);
   const mockRenderer={compile(scene){let meshes=0;scene.traverse(node=>{if(node.isMesh){assert.ok(node.geometry);assert.ok(node.material);meshes++;}});return meshes;}};
-  assert.ok(mockRenderer.compile(root)>=5);
-  const vf=installHazardTotemVisuals({build:()=>null});assert.equal(vf.build({...entity,id:88}).name,'HazardFireBrazier');
+  assert.equal(mockRenderer.compile(root), 3);
+  const vf = installHazardTotemVisuals({ build: () => null });
+  const factoryRoot = vf.build({ ...entity, id: 88 });
+  assert.equal(factoryRoot.name, 'HazardFireBrazier');
+  factoryRoot.userData.disposeOwned();
   assert.equal(JSON.stringify(entity),before);root.userData.disposeOwned();
 });
 
-test('fire wake uses defensive event snapshots and fades each point over 90 ticks',()=>{
+test('one wake batch follows defensive event snapshots and fades and retires its points independently',()=>{
   const scene=new THREE.Scene(),bus=createBus(),state={tick:6};
   const host={scene,bus,state,_frameMembrane:{origin:{x:100,z:0}}};
   updateFireBrazierVisuals(host,.1,1/60,{});
-  const points=[{x:125,z:4,tick:6}];bus.emit('hazard:fireWake',{entityId:99,kind:'fire',tick:6,points});
+  const points = [{ x: 125, z: 4, tick: 6 }, { x: 145, z: 4, tick: 12 }];
+  bus.emit('hazard:fireWake', { entityId: 99, kind: 'fire', tick: 12, points });
   points[0].x=999;updateFireBrazierVisuals(host,.1,1/60,{});
-  const wake=scene.getObjectByName('hazard-fire-wake'),quad=wake.children[0];
-  assert.equal(quad.position.x,125);assert.equal(wake.position.x,-100);assert.equal(wake.children.length,15);
-  const opacity=quad.material.opacity;state.tick=51;updateFireBrazierVisuals(host,.85,1/60,{});
-  assert.equal(quad.material.opacity,opacity*.5);
-  state.tick=96;updateFireBrazierVisuals(host,1.6,1/60,{});assert.equal(wake.visible,false);
+  const wake = scene.getObjectByName('hazard-fire-wake');
+  const matrix = new THREE.Matrix4();
+  const tint = new THREE.Color();
+  assert.ok(wake.isInstancedMesh);
+  assert.equal(wake.children.length, 0);
+  assert.equal(wake.count, 2);
+  assert.equal(wake.instanceMatrix.count, FIRE_BRAZIER.charged.pointLimit);
+  assert.equal(wake.geometry.index.count / 3, 12);
+  wake.getMatrixAt(0, matrix);
+  assert.equal(matrix.elements[12], 125);
+  assert.equal(wake.position.x, -100);
+  wake.getColorAt(0, tint);
+  const brightness = tint.r;
+  const matrixVersion = wake.instanceMatrix.version;
+  state.tick = 51;
+  updateFireBrazierVisuals(host, .85, 1 / 60, {});
+  wake.getColorAt(0, tint);
+  assert.equal(tint.r, brightness * .5);
+  assert.equal(wake.instanceMatrix.version, matrixVersion, 'Fading a stationary point updates only its color.');
+  state.tick = 96;
+  updateFireBrazierVisuals(host, 1.6, 1 / 60, {});
+  assert.equal(wake.count, 1);
+  wake.getMatrixAt(0, matrix);
+  assert.equal(matrix.elements[12], 145, 'The surviving point moves into the submitted range.');
+  state.tick = 102;
+  updateFireBrazierVisuals(host, 1.7, 1 / 60, {});
+  assert.equal(wake.visible, false);
+  assert.equal(wake.count, 0);
   bus.emit('game:started',{});
+  assert.equal(wake.parent, null);
 });
 
 test('the existing precompile keepalive includes every new status and fire material family',()=>{
   const warm=readFileSync(new URL('../src/render/precompile.js',import.meta.url),'utf8');
   assert.match(warm,/group\.add\(createStatusMatterPrewarmGroup\(\), createFireHazardPrewarmGroup\(\)\)/);
   assert.equal(createStatusMatterPrewarmGroup().children.length,3);
-  assert.equal(createFireHazardPrewarmGroup().children.length,4);
+  const group = createFireHazardPrewarmGroup();
+  assert.equal(group.children.length, 4);
+  const [chamber, wake] = group.children.filter(mesh => mesh.isInstancedMesh);
+  assert.equal(chamber.material, wake.material);
+  assert.equal(chamber.instanceColor.count, 1);
+  assert.equal(wake.instanceColor.count, 1);
   assert.equal(FIRE_BRAZIER.charged.pointLifetimeTicks,90);
 });

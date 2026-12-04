@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile, mkdir, writeFile, rename, rm } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
 
-import { Accessor, Logger, NodeIO, PropertyType } from '@gltf-transform/core';
+import { Accessor, Logger, NodeIO, Primitive, PropertyType } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import {
   compactPrimitive,
@@ -22,7 +22,6 @@ import { SINGLE_SIDE_REPORT_SCHEMA, singleSideWatertightOpaque } from './singleS
 import { compactUniformNormalTextures } from './compactUniformNormal.mjs';
 import { compactUniformOrmTextures } from './compactUniformOrm.mjs';
 import { compactUniformWhiteAlbedoTextures } from './compactUniformWhiteAlbedo.mjs';
-
 import {
   RENDER_PACKAGE_COMPILER_NAME,
   RENDER_PACKAGE_COMPILER_VERSION,
@@ -35,6 +34,54 @@ import {
   stableJsonStringify,
   stableJsonValue,
 } from '../../src/contracts/renderPackage.js';
+
+const EXACT_ZERO_AREA_CLEANUP_ASSETS = new Set([
+  'place_claim_outpost_catcher',
+  'place_claim_outpost_fence',
+  'place_claim_outpost_relay',
+  'place_landmark_candle_fleet',
+  'place_landmark_resonant_cathedral',
+  'place_landmark_skerris_throne',
+  'place_landmark_wreck_cathedral',
+  'place_nav_buoy',
+  'wholeship_leviathan_production_v1',
+  'wholeship_saucer_production_v1',
+]);
+
+function omitZeroAreaStaticTriangles(document) {
+  for (const mesh of document.getRoot().listMeshes()) {
+    for (const primitive of mesh.listPrimitives()) {
+      if (primitive.getMode() !== Primitive.Mode.TRIANGLES || primitive.listTargets().length
+        || primitive.getAttribute('JOINTS_0')) continue;
+      const indices = primitive.getIndices();
+      const source = indices?.getArray();
+      const positions = primitive.getAttribute('POSITION')?.getArray();
+      if (!source || !positions) continue;
+
+      const kept = new source.constructor(source.length);
+      let count = 0;
+      for (let i = 0; i < source.length; i += 3) {
+        const a = source[i] * 3;
+        const b = source[i + 1] * 3;
+        const c = source[i + 2] * 3;
+        const abX = positions[b] - positions[a];
+        const abY = positions[b + 1] - positions[a + 1];
+        const abZ = positions[b + 2] - positions[a + 2];
+        const acX = positions[c] - positions[a];
+        const acY = positions[c + 1] - positions[a + 1];
+        const acZ = positions[c + 2] - positions[a + 2];
+        if (abY * acZ === abZ * acY && abZ * acX === abX * acZ && abX * acY === abY * acX) continue;
+        kept[count++] = source[i];
+        kept[count++] = source[i + 1];
+        kept[count++] = source[i + 2];
+      }
+      if (!count || count === source.length) continue;
+      primitive.setIndices(indices.clone().setArray(kept.slice(0, count)));
+      if (indices.listParents().length <= 1) indices.dispose();
+      compactPrimitive(primitive);
+    }
+  }
+}
 
 const RENDER_FILE_NAME = 'render.glb';
 const METADATA_FILE_NAME = 'render-package.json';
@@ -145,6 +192,11 @@ export async function compileRenderPackage(options = {}) {
       reorder({ encoder: MeshoptEncoder, target: 'performance', cleanup: true }),
       meshopt({ encoder: MeshoptEncoder, ...RELEASE_MESHOPT_OPTIONS }),
     );
+  }
+  if (EXACT_ZERO_AREA_CLEANUP_ASSETS.has(options.sourceAssetId)) {
+    // Keep the source and collision artifact intact. Remove only faces that
+    // have no surface area in the final quantized render streams.
+    omitZeroAreaStaticTriangles(document);
   }
   for (const [node, { marker }] of dynamicMeshCarriers) {
     node.removeChild(marker);

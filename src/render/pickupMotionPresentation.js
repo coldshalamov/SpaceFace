@@ -390,40 +390,19 @@ export function createPickupMotionTracker() {
       scale.setScalar(s);
     }
 
-    // Beacon ring: precesses with the drop's phase, flashes on the transponder beat, and rides
-    // the same scaleRatio so it shrinks into the scoop with the body. Deterministic per drop.
-    // The worth read (pickupWorthRead.js) grades the ring's floor and kick off the lot's value,
-    // so a rich pod reads as worth the chase and a junk chunk stops competing for the eye.
-    const worthRead = worthReadFor(mesh.userData && mesh.userData.worthTier);
+    // CX-093: no drawn rims, rings, or orbiting halos on pickups — material light on the body
+    // carries the read. If a legacy fixture ever attaches pickupHalo/worthBand, keep it hidden.
     const halo = mesh.userData && mesh.userData.pickupHalo;
-    if (halo && unlitDrop) {
+    if (halo) {
+      halo.visible = false;
       const mat = halo.material;
       if (mat && 'opacity' in mat) mat.opacity = 0;
-    } else if (halo) {
-      const pose = resolvePickupHaloPose(rec.animTime, rec.phase, reducedMotion, haloPoseScratch,
-        worthRead.haloFloor, worthRead.haloKick, reducedFlash);
-      halo.rotation.x = pose.spinX;
-      halo.rotation.y = pose.spinY;
-      const base = halo.userData && halo.userData.baseScale ? halo.userData.baseScale : 1;
-      if (typeof halo.scale.setScalar === 'function') {
-        halo.scale.setScalar(base * rec.scaleRatio * (1 + pose.kick * 0.08));
-      }
-      const mat = halo.material;
-      if (mat && 'opacity' in mat) mat.opacity = Math.min(1, pose.glow);
-      // The rich tier's second inner band counter-precesses against the ring and shares its
-      // glow — one more read of "that one" at flight range, gone inside the scoop with the rest.
-      const band = mesh.userData && mesh.userData.worthBand;
-      if (band) {
-        band.rotation.x = -pose.spinX * 0.7;
-        band.rotation.y = pose.spinY * 1.3;
-        if (typeof band.scale.setScalar === 'function') {
-          band.scale.setScalar(base * rec.scaleRatio * (1 + pose.kick * 0.08));
-        }
-        const bandMat = band.material;
-        if (bandMat && 'opacity' in bandMat) {
-          bandMat.opacity = unlitDrop ? 0 : Math.min(1, pose.glow * 0.7);
-        }
-      }
+    }
+    const band = mesh.userData && mesh.userData.worthBand;
+    if (band) {
+      band.visible = false;
+      const bandMat = band.material;
+      if (bandMat && 'opacity' in bandMat) bandMat.opacity = 0;
     }
   }
 

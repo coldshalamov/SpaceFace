@@ -47,6 +47,9 @@ export function swarmOpticLayout(arenaId) {
       origin: { x: 0, z: 142 },
       heading: Math.PI / 2,
       cells: sortedCells(map),
+      // The start press owns the straight shot from spawn. Seat the
+      // complete fuse beyond the gatehouse flank, clear of that shot and the banks.
+      openingPreferredOffset: { x: -6 * OPTIC_LATTICE_SPACING, z: 2 * OPTIC_LATTICE_SPACING },
       // The two rear side lanes fit the whole fuse when room fixtures and retained
       // wreckage fill the usual seats. The live clearance check still owns admission.
       openingFallbackOffsets: [
@@ -110,6 +113,7 @@ export function compileSwarmOptic(arenaId) {
     origin: layout.origin,
     heading: layout.heading,
     bodies: compileOpticCells(layout.cells, OPTIC_LATTICE_SPACING, layout.heading),
+    ...(layout.openingPreferredOffset ? { openingPreferredOffset: layout.openingPreferredOffset } : {}),
     ...(layout.openingFallbackOffsets ? { openingFallbackOffsets: layout.openingFallbackOffsets } : {}),
   };
 }

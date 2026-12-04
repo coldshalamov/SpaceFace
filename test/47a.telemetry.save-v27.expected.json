@@ -273,6 +273,7 @@
     "2026-12-01 deliberate re-record: SHIP-TRIAD-1 retunes the Adventure Hitch starter fit and yaw control, so the 47-A Hitch flight intentionally moved. Prior hash 4dac41d0fdfa01057c5226c239f0e7b268065daaa05a3fe259431ab9333838cc.",
     "SHIP-TRIAD-1 count update: combat:damage 4->2 follows the intentional Hitch starter retune; the input tape and scenario are unchanged.",
     "SHIP-TRIAD-1 count completion (lead, 2026-11-30): projectile:hit 4->2 and presentation:cue/cueApplied 6->4 are the same two dropped hits and their cue fanout; 4220e07412 left them stale.",
-    "Run sha256 after the Hitch retune: 1abc1d302514cd8c1df1173019efa7911a930ffeb9d47995d17f1aee6635cd2b (was 4dac41d0fdfa01057c5226c239f0e7b268065daaa05a3fe259431ab9333838cc)."
+    "Run sha256 after the Hitch retune: 1abc1d302514cd8c1df1173019efa7911a930ffeb9d47995d17f1aee6635cd2b (was 4dac41d0fdfa01057c5226c239f0e7b268065daaa05a3fe259431ab9333838cc).",
+    "2026-12-02 CX-181 re-record check: the Swarm Foundry now runs the press, hearth, and smelter hazards. The 47-A Adventure tape ran 20 times with reload at tick 600 and reproduced the existing hash and trace counts."
   ]
 }

@@ -202,6 +202,8 @@ export function createArenaStagePrecompileGroup() {
   // 4. Animated direct solid metal & pulsing emissive accent (unpatched canonical Standard).
   addSpec('SF_Precompile_StageMoverMetal', box, makeSolidMetalMaterial(0x2a2f36, noopOwn),
     { instanced: false, receiveShadow: true });
+  addSpec('SF_Precompile_StageMoverMetalInst', box, makeSolidMetalMaterial(0x2a2f36, noopOwn),
+    { instanced: true, receiveShadow: true });
   addSpec('SF_Precompile_StageAccentDirect', box, makeEmissiveAccentMaterial(0x1a1e24, 0xffb347, 1.0, noopOwn),
     { instanced: false, receiveShadow: false });
   addSpec('SF_Precompile_StageAccentInst', box, makeEmissiveAccentMaterial(0x1a1e24, 0xffb347, 1.0, noopOwn),
@@ -691,8 +693,8 @@ function buildCinderSluice(ctx) {
 
   propJobs.push(
     ['place_claim_outpost_refinery', [
-      { x: -240, z: -245, yaw: 0, fit: 112, maxHeight: 42 },
-      { x: 240, z: 245, yaw: Math.PI, fit: 112, maxHeight: 42 },
+      { x: -240, z: -245, yaw: 0, fit: 112, maxHeight: 54 },
+      { x: 240, z: 245, yaw: Math.PI, fit: 112, maxHeight: 54 },
     ], 'Cinder smelter refineries'],
     ['place_slurry_tank', [
       { x: -80, z: -245, yaw: 0, fit: 68, maxHeight: 36 },
@@ -705,8 +707,8 @@ function buildCinderSluice(ctx) {
       { x: -130, z: 255, yaw: Math.PI + 0.15, fit: 118, maxHeight: 40 },
     ], 'Cinder slag haulers'],
     ['place_conveyor_truss', [
-      { x: -340, z: -155, yaw: 0, fit: 120, maxHeight: 28 },
-      { x: 340, z: 155, yaw: Math.PI, fit: 120, maxHeight: 28 },
+      { x: -365, z: -215, yaw: 0, fit: 120, maxHeight: 28 },
+      { x: 365, z: 215, yaw: Math.PI, fit: 120, maxHeight: 28 },
     ], 'Cinder slag trusses'],
   );
 }
@@ -833,7 +835,7 @@ function buildCryoDrift(ctx) {
 
 function buildStormLattice(ctx) {
   const { deck, plateRows, steelRows, hdrHotRows, hdrAuxRows, lightDefs, propJobs,
-    simpleBox, unitCyl, accentMat, trimMetalMat, spin, pulse } = ctx;
+    simpleBox, unitCyl, accentMat, trimMetalMat, spin, pulse, own } = ctx;
   const finishes = [0x1c2132, 0x181c2b, 0x20263a, 0x161a28];
   const half = 7;
   for (let r = -half; r <= half; r++) {
@@ -898,21 +900,21 @@ function buildStormLattice(ctx) {
     const cap = new THREE.Mesh(unitCyl, trimMetalMat);
     cap.scale.set(14, 5, 14);
     cap.receiveShadow = true;
+    freezeStaticMatrix(cap);
     rotor.add(cap);
+    const fins = [];
+    const tips = [];
     for (let v = 0; v < 3; v++) {
       const a = (v / 3) * TWO_PI;
-      const fin = new THREE.Mesh(simpleBox, trimMetalMat);
-      fin.scale.set(22, 4.5, 4.2);
-      fin.position.set(Math.cos(a) * 14, 0, Math.sin(a) * 14);
-      fin.rotation.y = -a;
-      fin.receiveShadow = true;
-      rotor.add(fin);
-      const tip = new THREE.Mesh(simpleBox, accentMat);
-      tip.scale.set(4.5, 5.2, 4.8);
-      tip.position.set(Math.cos(a) * 25, 0, Math.sin(a) * 25);
-      tip.rotation.y = -a;
-      rotor.add(tip);
+      const x = Math.cos(a);
+      const z = Math.sin(a);
+      fins.push([x * 14, 0, z * 14, 22, 4.5, 4.2, null, -a]);
+      tips.push([x * 25, 0, z * 25, 4.5, 5.2, 4.8, null, -a]);
     }
+    buildInstancedBlocks(rotor, 'storm-transformer-fins', simpleBox, trimMetalMat, fins,
+      { colored: false, own });
+    buildInstancedBlocks(rotor, 'storm-transformer-tips', simpleBox, accentMat, tips,
+      { receiveShadow: false, colored: false, own });
     deck.add(rotor);
     spin(rotor, 0.48 * sx * sz, 'y', 0.12 * sx * sz);
   }
@@ -948,7 +950,8 @@ function buildStormLattice(ctx) {
 
 function buildAsteroidMill(ctx) {
   const { deck, plateRows, steelRows, hdrHotRows, hdrAuxRows, lightDefs, propJobs,
-    simpleBox, unitCyl, accentMat, trimMetalMat, spin, pulse } = ctx;
+    simpleBox, unitCyl, accentMat, trimMetalMat, spin, pulse, own } = ctx;
+  trimMetalMat.color.setHex(0x56534d);
   const finishes = [0x332f2b, 0x2c2824, 0x39342f, 0x282420];
   const half = 7;
   for (let r = -half; r <= half; r++) {
@@ -988,42 +991,26 @@ function buildAsteroidMill(ctx) {
     hub.scale.set(34, 8, 34);
     hub.receiveShadow = true;
     wheel.add(hub);
-    const centerCap = new THREE.Mesh(simpleBox, accentMat);
-    centerCap.scale.set(10, 1.6, 10);
-    centerCap.position.y = 4.4;
-    wheel.add(centerCap);
+    freezeStaticMatrix(hub);
+    const forgedParts = [];
+    const wearStrips = [[0, 4.4, 0, 10, 1.6, 10]];
     // Six massive radial spokes + 12 hardened forged-iron crusher teeth with subtle ember wear-edges.
     for (let s = 0; s < 6; s++) {
       const a = (s / 6) * TWO_PI;
-      const spoke = new THREE.Mesh(simpleBox, trimMetalMat);
-      spoke.scale.set(66, 4.2, 9);
-      spoke.position.set(Math.cos(a) * 35, 0, Math.sin(a) * 35);
-      spoke.rotation.y = -a;
-      spoke.receiveShadow = true;
-      wheel.add(spoke);
+      forgedParts.push([Math.cos(a) * 35, 0, Math.sin(a) * 35, 66, 4.2, 9, null, -a]);
     }
     for (let t = 0; t < 12; t++) {
       const a = (t / 12) * TWO_PI;
-      const seg = new THREE.Mesh(simpleBox, trimMetalMat);
-      seg.scale.set(16, 6.5, 36);
-      seg.position.set(Math.cos(a) * 63, 0, Math.sin(a) * 63);
-      seg.rotation.y = -a;
-      seg.receiveShadow = true;
-      wheel.add(seg);
-      const tooth = new THREE.Mesh(simpleBox, trimMetalMat);
-      tooth.scale.set(13, 5.4, 10);
-      tooth.position.set(Math.cos(a) * 74, 0.8, Math.sin(a) * 74);
-      tooth.rotation.y = -a;
-      tooth.receiveShadow = true;
-      wheel.add(tooth);
+      forgedParts.push([Math.cos(a) * 63, 0, Math.sin(a) * 63, 16, 6.5, 36, null, -a]);
+      forgedParts.push([Math.cos(a) * 74, 0.8, Math.sin(a) * 74, 13, 5.4, 10, null, -a]);
       if (t % 3 === 0) {
-        const wearStrip = new THREE.Mesh(simpleBox, accentMat);
-        wearStrip.scale.set(3.4, 1.4, 6.8);
-        wearStrip.position.set(Math.cos(a) * 79, 2.2, Math.sin(a) * 79);
-        wearStrip.rotation.y = -a;
-        wheel.add(wearStrip);
+        wearStrips.push([Math.cos(a) * 79, 2.2, Math.sin(a) * 79, 3.4, 1.4, 6.8, null, -a]);
       }
     }
+    buildInstancedBlocks(wheel, 'mill-crusher-forged-parts', simpleBox, trimMetalMat, forgedParts,
+      { colored: false, own });
+    buildInstancedBlocks(wheel, 'mill-crusher-wear-strips', simpleBox, accentMat, wearStrips,
+      { receiveShadow: false, colored: false, own });
     deck.add(wheel);
     spin(wheel, 0.38 * dir, 'y', 0.09 * dir);
   }
@@ -1302,7 +1289,7 @@ export function createArenaStageSet(scene, arenaId, opts = {}) {
     if (builder) {
       builder({
         deck, spec, plateRows, hexPlateRows, steelRows, hdrHotRows, hdrAuxRows,
-        lightDefs, propJobs, simpleBox, unitCyl, accentMat, trimMetalMat, spin, slide, pulse,
+        lightDefs, propJobs, simpleBox, unitCyl, accentMat, trimMetalMat, spin, slide, pulse, own,
       });
     }
 

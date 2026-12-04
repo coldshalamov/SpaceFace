@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { firstDockHandoffVisible } from '../src/ui/station/stationDepartureModel.js';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const departureModelPath = join(ROOT, 'src/ui/station/stationDepartureModel.js');
@@ -50,10 +51,12 @@ assert.match(modelSource, /function firstDockDepartureTarget\(chips\)/,
   'handoff departure step must reuse Departure Check chips instead of inventing launch readiness');
 assert.match(modelSource, /departureReadinessChips\(state\)/,
   'handoff departure step must read shared departure readiness');
-assert.match(modelSource, /beatDoneAt\.dock/,
-  'handoff sell step must complete from the live B4 receipt');
-assert.match(modelSource, /beatDoneAt\.choice/,
-  'handoff must hide/complete from the live B5 receipt');
+const liveJob = { missions: { active: [{ status: 'active' }] } };
+assert.equal(firstDockHandoffVisible({ ...liveJob, onboarding: { active: true } }, 'station_helios'), true);
+assert.equal(firstDockHandoffVisible({ ...liveJob, onboarding: { active: true, beatDoneAt: { dock: 0 } } }, 'station_helios'), false,
+  'handoff ends when the dock step and an active job are present');
+assert.equal(firstDockHandoffVisible({ onboarding: { active: true, beatDoneAt: { choice: 0 } } }, 'station_helios'), false,
+  'handoff ends when the opening choice is complete');
 assert.doesNotMatch(modelSource, /ob\.done|done\.sell|done\.next/,
   'handoff must not consume the obsolete onboarding.done shape');
 

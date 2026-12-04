@@ -122,7 +122,7 @@ export const LANTERN_WARD_KIT_DRESSING = freeze([
   { id: 'apron_goods', placeId: 'place_freight_platform', name: 'Nessa’s Parts Apron', offset: point(-55, 171), rot: 0.12, radius: 14 },
   { id: 'steps_home_a', placeId: 'place_habitat_pod', name: 'Lantern Steps · Engine-Bell Home', offset: point(-85, 154), rot: -0.36, radius: 8 },
   { id: 'steps_home_b', placeId: 'place_habitat_pod', name: 'Lantern Steps · Patchwork Home', offset: point(-123, 124), rot: -0.65, radius: 8 },
-  { id: 'steps_garden', placeId: 'place_observation_blister', name: 'Steps Garden Blister', offset: point(-139, 112), rot: 0.25, radius: 8 },
+  { id: 'steps_garden', placeId: 'place_observation_blister', name: 'Steps Garden Blister', offset: point(-122, 91), rot: 0.25, radius: 8 },
   { id: 'steps_home_c', placeId: 'place_habitat_pod', name: 'Lantern Steps · Upper Home', offset: point(-160, 58), rot: -1.18, radius: 8 },
   { id: 'steps_solar', placeId: 'place_solar_array', name: 'Steps Shared Shade', offset: point(-191, 28), rot: -0.18, radius: 12 },
   { id: 'steps_home_d', placeId: 'place_habitat_pod', name: 'Lantern Steps · North Home', offset: point(-164, -74), rot: -2.12, radius: 8 },

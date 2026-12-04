@@ -127,7 +127,8 @@ const CHANGES = {
     orbitAssistStrength: 'off',
     targetAssistStrength: 'light',
     damageNumbers: true,
-    stuntMoments: 'flow',
+    stuntMoments: 'cinematic',
+    stuntMomentsDefaultVersion: 1,
     gameSpeed: 0.8,
     velocityVectoring: false,
     pauseOnFocusLoss: false,
@@ -144,8 +145,8 @@ const CHANGES = {
   },
 };
 
-// controlSchemeV2 is a one-way migration flag that is true on every profile, never a player choice.
-const FLAG_ONLY_KEYS = new Set(['controlSchemeV2']);
+// controlSchemeV2 and stuntMomentsDefaultVersion are one-way migration flags, never player choices.
+const FLAG_ONLY_KEYS = new Set(['controlSchemeV2', 'stuntMomentsDefaultVersion']);
 
 test('the change list covers every profile-carried key and moves each off its default', () => {
   assert.deepEqual(Object.keys(CHANGES.gameplay).sort(), [...PROFILE_GAMEPLAY_KEYS].sort());

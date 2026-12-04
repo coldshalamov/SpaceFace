@@ -14,12 +14,16 @@ import {
 import { touchSubjectOnExactTarget } from '../src/render/openingGpuAdmission.js';
 import { warmScenePipelinesForRenderTarget } from '../src/render/bloom.js';
 import { createShadowDepthStagingSession } from '../src/render/shadowDepthAdmission.js';
+import {
+  createFoundryStoredLight, FOUNDRY_BODY_LIGHT_PROGRAM, makeFoundryBodyLightMaterial,
+} from '../src/render/arenaSets/foundryStoredLightMaterial.js';
 import { createPackageDetachManifest, detachPackageGeometry, rehydrateDetachedGeometries,
   resetPackageDetachManifestsForTests } from '../src/render/packageCpuDetach.js';
 import { installIllustratedSurface } from '../src/render/illustratedSurface.js';
 import { cloneMaterialPreservingShaderHooks } from '../src/render/materialClone.js';
 import { markPlowRim, PLOW_RIM_STRENGTH } from '../src/render/forceLanguage/plowRim.js';
 import { PowerFx } from '../src/render/vfx/kit/powerFx.js';
+import { rigidOpaqueMaterialProgramKey } from '../src/render/rigidOpaqueBatchPolicy.js';
 import { attachRetroMounts } from '../src/render/thruster/retroMounts.js';
 import { render as renderSystem, applyFirstPlayablePaintRelease, freezeOpeningGraphPublication,
   releaseOpeningGraphPublication } from '../src/render/renderer.js';
@@ -1753,6 +1757,83 @@ test('one Plow update hands back multiple held hulls in one retained publication
       source.material.dispose();
     }
   }
+});
+
+test('retained Foundry hulls sample their exact direct-light seats and share only their own hall', async t => {
+  const scene = new THREE.Scene();
+  scene.position.set(-180, 9, 240);
+  scene.rotation.y = 0.62;
+  const [first, second, other] = [makeRoot(), makeRoot(), makeRoot()];
+  first.root.position.set(60, 2, 80);
+  second.root.position.set(-44, 5, -25);
+  scene.add(first.root, second.root, other.root);
+  scene.updateMatrixWorld(true);
+  const bake = { width: 2, height: 2, minX: -500, minZ: -500, maxX: 500, maxZ: 500 };
+  const lighting = createFoundryStoredLight({ ...bake, layers: new Uint8Array(16) }, texture => texture);
+  const otherLighting = createFoundryStoredLight({ ...bake, layers: new Uint8Array(16) }, texture => texture);
+  t.after(() => { lighting.uniforms.foundryLayers.value.dispose(); otherLighting.uniforms.foundryLayers.value.dispose(); });
+  lighting.worldToHall.makeRotationY(-0.3).setPosition(57, 2, -34);
+  const baseProgram = first.a.material.customProgramCacheKey();
+  for (const row of [first, second, other]) {
+    for (const leaf of [row.a, row.b]) {
+      const base = leaf.material;
+      leaf.material = makeFoundryBodyLightMaterial(base, row === other ? otherLighting : lighting);
+      t.after(() => { base.dispose(); leaf.material.dispose(); leaf.geometry.dispose(); });
+    }
+  }
+  const specimens = planRigidOpaqueBatchSpecimenGroups([first.root, second.root, other.root]);
+  assert.equal(specimens.groups.length, 2);
+  assert.equal(specimens.groups[0].key, specimens.groups[1].key, 'hall identity does not split the prewarm family');
+  const controller = createRetainedRigidOpaqueBatchController({ scene, prepare: () => true });
+  t.after(() => controller.dispose());
+  const ready = await controller.sync([first.root, second.root, other.root]);
+  assert.equal(ready.status, 'active');
+  assert.equal(ready.groups, 2);
+  assert.equal(ready.instances, 6);
+  const active = new Map();
+  controller.visitActiveSources((source, mesh, slot) => active.set(source, { mesh, slot }));
+  const batch = active.get(first.a).mesh;
+  assert.equal(active.get(second.a).mesh, batch);
+  assert.notEqual(active.get(other.a).mesh, batch);
+  assert.equal(active.get(other.a).mesh.material.customProgramCacheKey(), batch.material.customProgramCacheKey());
+  assert.notEqual(batch.material.customProgramCacheKey(), baseProgram);
+  assert.ok(batch.material.customProgramCacheKey().split('|').includes(FOUNDRY_BODY_LIGHT_PROGRAM));
+  const copied = cloneMaterialPreservingShaderHooks(first.a.material);
+  t.after(() => copied.dispose());
+  copied.onBeforeCompile = () => {};
+  assert.equal(rigidOpaqueMaterialProgramKey(copied, true), null);
+
+  const compile = material => {
+    const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
+    material.onBeforeCompile(shader);
+    return shader;
+  };
+  const directShader = compile(first.a.material);
+  const retainedShader = compile(batch.material);
+  const otherShader = compile(active.get(other.a).mesh.material);
+  for (const [name, uniform] of Object.entries(lighting.uniforms)) {
+    assert.equal(retainedShader.uniforms[name], uniform);
+    assert.equal(directShader.uniforms[name], uniform);
+    assert.notEqual(otherShader.uniforms[name], uniform);
+  }
+  assert.match(retainedShader.vertexShader,
+    /#ifdef USE_BATCHING\s+seat = batchingMatrix \* seat;[\s\S]*foundryWorldToHall \* modelMatrix \* seat/);
+  scene.updateMatrixWorld(true);
+  const instance = new THREE.Matrix4();
+  for (const source of [first.a, first.b, second.a, second.b]) {
+    batch.getMatrixAt(active.get(source).slot, instance);
+    const directSeat = new THREE.Vector3().applyMatrix4(source.matrixWorld).applyMatrix4(lighting.worldToHall);
+    const retainedSeat = new THREE.Vector3().applyMatrix4(instance).applyMatrix4(batch.matrixWorld)
+      .applyMatrix4(lighting.worldToHall);
+    assert.ok(directSeat.distanceTo(retainedSeat) < 0.0001);
+  }
+  lighting.dials.set(0.2, 0.4, 0.8);
+  assert.deepEqual(retainedShader.uniforms.foundryDials.value.toArray(), [0.2, 0.4, 0.8]);
+  markPlowRim(first.root);
+  assert.equal(first.a.layers.mask, 1);
+  first.a.material.onBeforeRender(null, null, null, first.a.geometry, first.a);
+  assert.equal(directShader.uniforms.sfPlowRim.value, PLOW_RIM_STRENGTH);
+  assert.equal(second.a.layers.mask, 0);
 });
 
 test('new roots stay direct for the active cohort lifetime', async () => {

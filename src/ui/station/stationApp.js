@@ -70,6 +70,7 @@ import { clearTradeExpectation, consumeStationTradeReceipt, TRADE_EXPECTATION_KE
 import { consumeFitCapabilityMilestone } from '../ship/capabilityMilestone.js';
 import { counted, pluralWord } from '../numberFormat.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
+import { stationArrivalDestination } from '../../presentation/stationBerthStage.js';
 
 
 export function stationReceiptOverlapsControls(receiptRect, controls) {
@@ -150,8 +151,16 @@ function createBerth(canvas, ctx) {
       // so changing ship changes what is in the berth.
       ctx.state.ui.stageRequest = { ...request, hullDefId: defId, __lastStatus: undefined };
     },
-    /** Retained for callers that used to hide a second canvas. The world behind a screen is the world. */
-    setActive() {},
+    setActive(destination) {
+      const request = stageRequest();
+      if (request?.scene !== 'berth') return;
+      const covered = destination !== 'concourse';
+      if ((request.berthCovered === true) === covered) return;
+      request.berthCovered = covered;
+      // Bring back the shell's existing plate as soon as the player enters a work door.
+      request.__lastStatus = covered ? 'plate' : undefined;
+      if (covered) request.onStatus?.('plate');
+    },
     dispose() {
       if (canvas) canvas.hidden = true;
     },
@@ -903,9 +912,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     }
   }
 
-  // The register per destination (Task C §1.2): the market and the ledger are dense (the deeper
-  // scrim); the name drops from hero to title where the stage needs the room; the berth mount
-  // sleeps on Shipworks because the shared stage shows the hull there.
+  // Market and Ledger use a deeper scrim. The Concourse shows the live bay.
   const DENSE = new Set(['market', 'ledger']);
   const TITLE_SIZED = new Set(['market', 'shipworks', 'contracts']);
   let arriving = false;
@@ -921,7 +928,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     crestName.classList.toggle('fh-hero', hero);
     crestName.classList.toggle('fh-title', !hero);
     titleBlock.classList.toggle('sxb-berth--clear', TITLE_SIZED.has(id));
-    berth.setActive(id !== 'shipworks');
+    berth.setActive(id);
   }
 
   // Arrival (moment 4): the name stamps in, then the news line, then the foot words, then the
@@ -1913,21 +1920,6 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     bodyEl.classList.add('k-out');
   });
 
-  /** Where a fresh dock arrives: the job board while the first-hour loop still owes its first
-   *  job at this berth, the hub otherwise. */
-  function arrivalDestination() {
-    let firstDock = false;
-    try {
-      // The opening's own story contract (47-A) is already aboard when a new pilot first docks;
-      // what the first dock owes is the first job from the board, so only desk jobs count here.
-      const active = state().missions && Array.isArray(state().missions.active) ? state().missions.active : [];
-      const deskJobs = active.filter((m) => m && (m.status == null || m.status === 'active')
-        && !(typeof m.storyTag === 'string' && m.storyTag.startsWith('campaign47a:')));
-      firstDock = !!firstDockHandoffVisible(state(), stationId()) && deskJobs.length === 0;
-    } catch (_) { firstDock = false; }
-    return firstDock && RAIL_ORDER.includes('contracts') ? 'contracts' : 'concourse';
-  }
-
   /** Back out of a door to the hub. True when it moved (Esc and the rail's Back both land here). */
   function back() {
     if (!shown) return false;
@@ -1960,20 +1952,20 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       shown = true; commands.setEnabled(true); effects.show();
       lawFineDesk.setActive(true);
       // A child screen such as Manifest covers this same dock. Returning resumes the player's
-      // active view; a fresh dock arrival always opens on the Concourse.
+      // active view.
       const enteringDock = pendingArrival;
       bodyEl.classList.remove('k-out');
       footEl.classList.remove('k-out');
       // A stranger's first dock has one obvious next action: the job board, with the recommended
       // job selected. Every later dock arrives in the bay (the hub).
-      const arrivalDoor = enteringDock ? arrivalDestination() : null;
+      const arrivalDoor = enteringDock ? stationArrivalDestination(state(), stationId()) : null;
       if (arrivalDoor && activeId !== arrivalDoor) {
         // A door that cannot mount must never strand the arrival: the hub always can.
         try { navigate(arrivalDoor); } catch (_) { navigate('concourse'); }
       }
       renderStatus();
       berth.show(state());
-      berth.setActive(activeId !== 'shipworks');
+      berth.setActive(activeId);
       // Arrival (moment 4) on the station's first show after dock:docked.
       if (pendingArrival) { pendingArrival = false; arrive(); }
       // Berth-service receipts that posted before this show (dock toll, scan-adjacent charges)
@@ -2026,7 +2018,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       dock.setAttention(null);
       restoreDestinationGloss();
       lastMissionAttention = null;
-      berth.setActive(false);
+      berth.setActive(null);
       const scr = activeScreen();
       if (kiteOpen) closeKite(false);
       else if (scr && typeof scr.onHide === 'function') { try { scr.onHide(); } catch (_) {} }

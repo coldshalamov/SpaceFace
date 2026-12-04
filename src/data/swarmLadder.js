@@ -343,7 +343,7 @@ export function applySwarmLadderResult(ladder, facts = {}) {
  */
 export function swarmRoundPreview({ arenaId, wave, seed } = {}) {
   const w = Number.isInteger(wave) && wave > 0 ? wave : 1;
-  const block = swarmPlanBlock(w);
+  const block = swarmPlanBlock(w, undefined, undefined, arenaId);
   const zone = swarmZoneFor(w);
   // Names map the whole roster, not just the unlocked slice — a cast round may field a
   // silhouette ahead of its roster clock, and the card should still name it properly.
@@ -359,7 +359,7 @@ export function swarmRoundPreview({ arenaId, wave, seed } = {}) {
     ...swarmSpecialistBriefForEnemy(specialistEntry.enemyId),
   } : null;
   const event = swarmEventFor({ arenaId, wave: w, seed });
-  const course = swarmCourseFor(w);
+  const course = swarmCourseFor(w, arenaId);
   return {
     wave: w,
     zone,

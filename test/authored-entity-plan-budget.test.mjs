@@ -972,6 +972,95 @@ test(`current identity owns admission independently of speculative work: ${scena
 
 }
 
+test('the prepared Seed Ark publishes after first paint when it is in view', async () => {
+  const renderer = {};
+  const scene = new THREE.Scene();
+  const player = { id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 } };
+  const ark = {
+    id: 628, type: 'ship', alive: true, occupantGeneration: 97, radius: 21.15,
+    pos: { x: 9000, z: 9000 },
+    data: { defId: 'ship_hawser', authoredAssetId: 'SF_SHIP_ILEX_ARK', persistenceOwner: 'ilexArk' },
+  };
+  let releasePublication;
+  const publication = new Promise(resolve => { releasePublication = resolve; });
+  const state = {
+    mode: 'loading', playerId: player.id, camera: { zoom: 144 },
+    entities: new Map([[player.id, player], [ark.id, ark]]), entityList: [player, ark],
+    world: { currentSectorId: 'sector_tethys_junction' },
+    render: {
+      scene, renderer, admissionRunGeneration: 1, openingGraphPublicationFrozen: true,
+      waitForOpeningGraphPublicationRelease: () => publication,
+      compileObjectPipelines: async () => ({ skipped: false }),
+      prepareAuthoredGpuResidency: async () => ({ skipped: false }),
+    },
+  };
+  const loadAuthoredPart = async url => {
+    const record = fixtureRecord(url);
+    if (relativeFile(url) === 'wholeships/ilex_ark.glb') {
+      record.assetId = 'SF_SHIP_ILEX_ARK';
+      record.markers = Array.from({ length: 6 }, (_, index) => ({
+        name: `MOTION_ILEX_VAULT_${index + 1}`, matrix: new THREE.Matrix4(), tags: {},
+      }));
+    }
+    return record;
+  };
+  const options = { releaseMode: true, loadAuthoredPart };
+  const frames = [];
+  const oldRaf = globalThis.requestAnimationFrame;
+  const oldScheduler = globalThis.scheduler;
+  globalThis.requestAnimationFrame = fn => { frames.push(fn); return frames.length; };
+  globalThis.scheduler = { postTask: fn => { frames.push(fn); return frames.length; } };
+  const pump = async count => {
+    for (let step = 0; step < count; step++) {
+      for (const fn of frames.splice(0)) fn();
+      await Promise.resolve();
+    }
+  };
+  const unbind = partsLibrary.bindAuthoredPartsRuntime(renderer, scene, () => state);
+  let completion;
+  try {
+    await partsLibrary.preloadAuthoredPartLibrary(renderer, options);
+    const fallback = fallbackShip();
+    fallback.userData.authoredAdmissionSubstrate = true;
+    const boundary = partsLibrary.wrapShipWithAuthoredParts(ark, fallback, options);
+    Object.assign(boundary.userData, {
+      presentationEntityId: ark.id, presentationOccupantGeneration: ark.occupantGeneration,
+      presentationEntityType: ark.type,
+    });
+    ark.mesh = boundary;
+    scene.add(boundary);
+    completion = boundary.userData.requestAuthoredUpgrade(renderer, scene);
+    await pump(300);
+    assert.equal(boundary.userData.authoredPreparePhase, 'awaiting-publication');
+    ark.pos.x = 42;
+    ark.pos.z = 0;
+    await pump(20);
+    assert.notEqual(boundary.userData.authoredAssetState, 'authored', 'the first picture still owns loading');
+    ark.pos.x = 9000;
+    state.mode = 'flight';
+    state.render.firstPlayableFrameAt = 1;
+    await pump(20);
+    assert.notEqual(boundary.userData.authoredAssetState, 'authored', 'off-camera preparation remains parked');
+    ark.pos.x = 42;
+    await pump(120);
+    assert.equal(boundary.userData.authoredAssetState, 'authored', 'visible Ark publishes without releasing the frozen graph');
+    assert.equal(state.render.openingGraphPublicationFrozen, true);
+    assert((await completion).result);
+  } finally {
+    partsLibrary.cancelAuthoredUpgradeQueue(scene);
+    state.render.openingGraphPublicationFrozen = false;
+    releasePublication();
+    await pump(120);
+    await completion;
+    unbind();
+    partsLibrary.invalidatePartsLibraryCaches(renderer);
+    if (oldRaf === undefined) delete globalThis.requestAnimationFrame;
+    else globalThis.requestAnimationFrame = oldRaf;
+    if (oldScheduler === undefined) delete globalThis.scheduler;
+    else globalThis.scheduler = oldScheduler;
+  }
+});
+
 test('pipeline substage observation reports actual waits and cannot change success or error', async () => {
   for (const broken of [false, true]) {
     const phases=[];let releaseCompile,releaseResidency;

@@ -20,6 +20,7 @@ import {
 import { RENDER_PACKAGE_PILOTS } from '../src/render/renderPackageManifest.js';
 import { SAMPLE_MANIFEST } from '../src/audio/sampleLibrary.js';
 import { BLIND_REGISTER_CLIPS, enumerateDeliveredBarkWavs } from '../src/audio/barkVoice.js';
+import { helpHullArt } from '../src/ui/orrery/helpInstruments.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -53,6 +54,38 @@ test('release copy map includes only the live thruster texture runtime subtree',
     false,
     'authoring-only FX contact sheets must remain outside the retail bundle',
   );
+});
+
+test('the retail UI keeps active chart, medal and Help artwork and omits the authoring alternatives', async () => {
+  const mappings = RELEASE_COPY_MAPPINGS.filter(({ source }) => source === 'assets/ui');
+  const [ui] = await createReleaseCopyPlans({ root: ROOT, mappings });
+  const omissions = new Map(ui.omissions.map(({ path, reason }) => [path, reason]));
+  const helpHullIds = ['ship_drifter', 'ship_hawser', 'ship_mule', 'ship_ranger'];
+  for (const path of [
+    'kit/assets/radar/_contact-sheet.png',
+    'generated/achievements/medal-better-than-last-time.webp',
+    'generated/achievements/medal-paper-trail.webp',
+    'generated/achievements/medal-paperwork-filed.webp',
+    'generated/achievements/medal-signed-and-delivered.webp',
+    'generated/achievements/medal-six-figures.webp',
+    ...helpHullIds.map(id => `generated/help/hulls/${id}.hero.webp`),
+  ]) {
+    assert.equal(omissions.get(path), 'exclude', path);
+  }
+  const activeHelp = helpHullIds.map(id => {
+    const path = `renders/hulls/${id}.hero.webp`;
+    assert.ok(helpHullArt(id)?.endsWith('/assets/ui/' + path), id);
+    return path;
+  });
+  for (const path of [
+    'generated/chart/sector_the_bolus.webp',
+    'generated/achievements/medal-base.webp',
+    'generated/achievements/medal-berth-assigned.webp',
+    ...activeHelp,
+  ]) {
+    assert.ok(existsSync(join(ROOT, ui.mapping.source, path)), path);
+    assert.equal(omissions.has(path), false, path);
+  }
 });
 
 test('release copy map ships the authored audio tree used by the sample manifest', () => {

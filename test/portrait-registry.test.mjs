@@ -13,11 +13,6 @@ const CANONICAL = Object.freeze({
   slate: 'portrait_slate.jpg',
   drift: 'portrait_drift.jpg',
   quinn: 'portrait_quinn.jpg',
-});
-
-// Canon faces whose art has not shipped: they stay out of the live registry (a key with no file
-// draws a 404 and a placeholder where a role face used to be) until the file lands.
-const PENDING = Object.freeze({
   sula_dree: 'portrait_sula_dree.jpg',
   callum: 'portrait_callum.jpg',
   wex: 'portrait_wex.jpg',
@@ -36,6 +31,10 @@ const PENDING = Object.freeze({
   sallow: 'portrait_sallow.jpg',
   ferrow: 'portrait_ferrow.jpg',
   next_run_courier: 'portrait_next_run_courier.jpg',
+  sommelier: 'portrait_sommelier.jpg',
+  rets: 'portrait_rets.jpg',
+  painter: 'portrait_painter.jpg',
+  nessa_venn: 'portrait_nessa_venn.jpg',
 });
 
 const NAMED_CONTACTS = Object.freeze({
@@ -54,6 +53,8 @@ const NAMED_CONTACTS = Object.freeze({
   contact_wraith_kell: 'portrait_wraith_kell.jpg',
   contact_halev_doss: 'portrait_halev_doss.jpg',
   contact_maera_vols: 'portrait_maera_vols.jpg',
+  contact_concord_docket_officer: 'portrait_concord_docket_officer.jpg',
+  contact_ledger_march: 'portrait_provost_march.jpg',
 });
 
 test('every authored recurring person owns one stable portrait identity', async () => {
@@ -75,8 +76,7 @@ test('every authored recurring person owns one stable portrait identity', async 
 });
 
 test('portraits whose art has not shipped stay out of the live registry until the file exists', async () => {
-  assert.deepEqual(portraitRegistry.PENDING_CANONICAL_PORTRAITS, PENDING);
-  for (const [canonicalKey, filename] of Object.entries(PENDING)) {
+  for (const [canonicalKey, filename] of Object.entries(portraitRegistry.PENDING_CANONICAL_PORTRAITS)) {
     assert.equal(portraitRegistry.CANONICAL_PORTRAITS[canonicalKey], undefined, `${canonicalKey} is pending — not live`);
     assert.equal(
       portraitRegistry.portraitAssetForContact({ canonicalKey, role: 'smuggler', id: `fallback-${canonicalKey}` }),

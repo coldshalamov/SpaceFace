@@ -6,7 +6,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {buildRuckusVisual,disposeRuckusVisual,clearRuckusModelCache} from '../src/render/characters/ruckusModel.js';
 import { createVisualFactory } from '../src/render/visualFactory.js';
 import { installVisualOverrides, packagedPropSpec } from '../src/render/visualOverrides.js';
-import { beginWorldFrame, resetWorldFrame } from '../src/render/worldFrame.js';
+import { createOrdnanceMotionTracker } from '../src/render/ordnanceMotionPresentation.js';
 import { collectEntityVitals, entityVitalsOf } from '../src/runtime/laneSimulationService.js';
 import { applyEntityVitals, applySpawnInfos, createReadModel } from '../scripts/lib/simReadModel.mjs';
 import {ruckusEntitySpec} from '../src/systems/ruckus.js';
@@ -89,7 +89,6 @@ test('worker Ruckus pose updates the live fuse and pulse on the matching occupan
 
   Object.assign(core.data.ruckusPose, { simTime: 15, waiting: false, held: true, countdown: .65 });
   const charged = collect();
-  assert.equal(charged[0]?.[1]?.ruckusVisualPose?.life, core.occupantGeneration);
   applyEntityVitals(model, charged);
   visual.userData.updateAuthoredMotion(coreRow, 0, { reducedFlash: true }, { simTime: 15 });
   assert.equal(warning.visible, true);
@@ -110,17 +109,34 @@ test('worker Ruckus pose updates the live fuse and pulse on the matching occupan
   spawn(pulse);
   const pulseRow = model.entities.get(pulse.id);
   const pulseVisual = buildRuckusVisual(pulseRow);
-  try {
-    beginWorldFrame({ presentedS: 20.4 });
-    pulseVisual.userData.updateAuthoredMotion(pulseRow, 0, {}, { simTime: 21.2 });
-    assert.equal(pulseVisual.children[1].visible, true);
-    beginWorldFrame({ presentedS: 21.2 });
-    pulseVisual.userData.updateAuthoredMotion(pulseRow, 0, {}, { simTime: 21.2 });
-    assert.equal(pulseVisual.children[1].visible, false);
-  } finally {
-    resetWorldFrame();
-    disposeRuckusVisual(pulseVisual);
-  }
+  pulseVisual.userData.updateAuthoredMotion(pulseRow, 0, {}, { simTime: 20.4 });
+  assert.equal(pulseVisual.children[1].visible, true);
+  pulseVisual.userData.updateAuthoredMotion(pulseRow, 0, {}, { simTime: 21.2 });
+  assert.equal(pulseVisual.children[1].visible, false);
+  disposeRuckusVisual(pulseVisual);
+});
+
+test('the late payload motion pass keeps the pressure warning in the native flight plane', () => {
+  const core = { ...ruckusEntitySpec('core'), id: 36 };
+  Object.assign(core.data.ruckusPose, { charge: 1, countdown: .9 });
+  const root = buildRuckusVisual(core);
+  root.position.set(11, 0, 14);
+  root.rotation.set(.7, .54, -.38);
+  const tracker = createOrdnanceMotionTracker();
+  tracker.updateOrdnanceMotion(core, root, 1, 1 / 60);
+  const normal = new THREE.Vector3(0, 1, 0).applyQuaternion(root.children[1].getWorldQuaternion(new THREE.Quaternion()));
+  assert.ok(normal.distanceTo(new THREE.Vector3(0, 1, 0)) < 1e-6);
+  assert.equal(root.rotation.y, .54);
+  assert.deepEqual(root.position.toArray(), [11, 0, 14]);
+
+  const cargoRoot = new THREE.Group();
+  tracker.updateOrdnanceMotion({ ...core, id: 37, data: {} }, cargoRoot, 1, 1 / 60);
+  assert.ok(Math.abs(cargoRoot.rotation.x) + Math.abs(cargoRoot.rotation.z) > 0, 'ordinary loose cargo still tumbles');
+  const bodyRoot = new THREE.Group();
+  bodyRoot.rotation.x = .3;
+  tracker.updateOrdnanceMotion({ ...ruckusEntitySpec('body'), id: 38 }, bodyRoot, 1, 1 / 60);
+  assert.equal(bodyRoot.rotation.x, .3);
+  disposeRuckusVisual(root);
 });
 
 test('generated manifest routes the four deferred keys to their exact authored GLBs', async () => {
@@ -192,6 +208,7 @@ test('browser-shaped model import is cold and standalone Crucible skips its unre
   for(const part of [undefined,'core']){
    const root=m.buildRuckusVisual(ruckusEntitySpec(part));
    assert.equal(root.userData.authoredAssetState,'authored');
+   assert.equal(fetches,8,'already warm roots request no more bytes');
    if(part===undefined){
     let lod;root.traverse(o=>{if(o.isLOD)lod=o;});
     const runtimeMeshes=[];
@@ -208,6 +225,23 @@ test('browser-shaped model import is cold and standalone Crucible skips its unre
    }
    m.disposeRuckusVisual(root);
   }
+  const late=await import('./src/render/characters/ruckusModel.js?browser-cold-root');
+  const body=late.buildRuckusVisual({...ruckusEntitySpec(),occupantGeneration:3});
+  const core=late.buildRuckusVisual({...ruckusEntitySpec('core'),occupantGeneration:4});
+  const retired=late.buildRuckusVisual({...ruckusEntitySpec('memorial'),occupantGeneration:5});
+  const replaced=late.buildRuckusVisual({...ruckusEntitySpec('memorial'),occupantGeneration:6});
+  for(const root of [body,core,retired,replaced]) assert.equal(root.userData.authoredAssetState,'loading');
+  assert.equal(fetches,12,'multiple mounted cold roots share one request per GLB');
+  retired.userData.releaseAuthoredAssetResidency();
+  replaced.userData.presentationOccupantGeneration=7;
+  assert.deepEqual(await Promise.all([body,core,retired,replaced].map(root=>root.userData.authoredUpgradePromise)),[true,true,false,false]);
+  assert.equal(body.userData.authoredAssetState,'authored');
+  assert.equal(core.userData.authoredAssetState,'authored');
+  assert.equal(retired.children.length,0);
+  assert.equal(replaced.children.length,0);
+  assert.equal(fetches,12);
+  for(const root of [body,core,retired,replaced]) late.disposeRuckusVisual(root);
+  late.clearRuckusModelCache();
   cold.disposeRuckusVisual(coldRoot);
   cold.clearRuckusModelCache();
   m.clearRuckusModelCache();

@@ -15,7 +15,7 @@ export const BORROWED_VOICE_RECORDERS = Object.freeze([
   Object.freeze({ id:'b', evidenceId:'borrowed-voice:fragment-b', name:'Shift register · fork antenna',
     text:'—not a second crew. Same words. Wrong order—', offset:Object.freeze({x:14,z:20}), rot:-.4 }),
   Object.freeze({ id:'c', evidenceId:'borrowed-voice:fragment-c', name:'Maintenance recorder · missing mast',
-    text:'—leave the recorder attached. We need to know what it remembers—', offset:Object.freeze({x:6,z:-25}), rot:2.5 }),
+    text:'—leave the recorder attached. We need to know what it remembers—', offset:Object.freeze({x:16,z:-20}), rot:2.94 }),
 ]);
 const ids=new Set(BORROWED_VOICE_RECORDERS.map(r=>r.evidenceId));
 const outcomes=new Set(['unseen','live','shelved','destroyed','lost']);

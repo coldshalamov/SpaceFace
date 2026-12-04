@@ -57,6 +57,7 @@ import {
   makeCrateStackGeo, makeFlowDotGeo, makeJunctionNodeGeo, makeWhyGlyphPlateGeo, makeSeatBracketGeo,
 } from '../../render/asteroidInteriorPreview.js';
 import {
+  centeredWorksConduitPorts,
   createWorksPartLoader,
   resolveWorksConduitPiece,
   WORKS_CONDUIT_TEMPLATE_IDS,
@@ -451,7 +452,7 @@ export function createConduitMountLifecycle({
     };
     try {
       const ids = [...new Set(desired.map((part) => part.assetId))];
-      templates = await acquireTemplates(ids);
+      templates = await acquireTemplates(ids, desired);
       if (!templates) throw new Error('authored conduit templates are unavailable');
       // Templates flowed again: the watchdog budget is whole for any future stall.
       watchdogRetriesLeft = watchdogMaxRetries;
@@ -462,7 +463,7 @@ export function createConduitMountLifecycle({
       }
       for (let i = 0; i < desired.length; i++) {
         const rec = desired[i];
-        const source = templates.instantiate(rec.assetId);
+        const source = templates.instantiate(rec.assetId, rec.portFit);
         if (!source) throw new Error(`authored conduit clone is unavailable for ${rec.assetId}`);
         if (cancelled(attempt)) {
           release({ source, desired: rec });
@@ -792,6 +793,7 @@ export function bindAuthoredCargoPort(group) {
   });
   if (!thrusterMaterials.length) throw new Error('Cargo port hooks own no thruster materials');
   const crates = [hooks.crate_0, hooks.crate_1, hooks.crate_2, hooks.crate_3, hooks.crate_4];
+  group.rotation.x = Math.PI / 2;
   group.position.set(0, 0, 0);
   group.scale.set(1, 1, 1);
   return {
@@ -875,6 +877,7 @@ export function bindAuthoredFabricator(group) {
   });
   if (!lampMaterials.length) throw new Error('Fabricator hooks own no lens status materials');
   const headBase = hooks.gantry_head.position.x;
+  group.rotation.x = Math.PI / 2;
   group.position.set(0, 0, 0);
   group.scale.set(1, 1, 1);
   return {
@@ -5590,12 +5593,14 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     rec.arms = arms;
   }
 
-  function statusColorHex(status) {
-    return new THREE.Color(STATUS_COLORS[(status && status.state) || 'idle'] || STATUS_COLORS.idle).getHex();
+  const machineStatusColor = new THREE.Color();
+  function statusColorHex(state) {
+    return machineStatusColor.set(STATUS_COLORS[state] || STATUS_COLORS.idle).getHex();
   }
 
   let indexedProjectionMachines = null;
   const projectionMachinesById = new Map();
+  const seenMachineIds = new Set();
   function syncMachines(site, projection, timeS, dt = 0) {
     // The screen replaces this array when the projection changes. Index once per update,
     // rather than scanning the complete factory again for every machine on every frame.
@@ -5605,11 +5610,11 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
       projectionMachinesById.clear();
       for (const machine of projectedMachines || []) projectionMachinesById.set(machine.id, machine);
     }
-    const seen = new Set();
+    seenMachineIds.clear();
     wantChipsUsed = 0;
     if (site) {
       for (const m of site.machines) {
-        seen.add(m.id);
+        seenMachineIds.add(m.id);
         let rec = machines.get(m.id);
         if (!rec || rec.defId !== m.defId || rec.col !== m.col || rec.row !== m.row) {
           if (rec) removeMachine(m.id);
@@ -5644,7 +5649,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
           // chip has nothing to ask for. That one keeps a lit CORAL lamp (§3.2 "cost you can't
           // pay"). Hungry machines keep .07's dark housing exactly as shipped.
           const coral = !settling && CORAL_FAULTS.has(state);
-          const hex = settling ? 0x7cd9a2 : statusColorHex(status);
+          const hex = settling ? 0x7cd9a2 : statusColorHex(state);
           const intensity = settling ? 1.2 : (coral ? 0.62 : (fault ? 0.06 : 0.9));
           if (rec.dyn.setLamp) rec.dyn.setLamp(hex, intensity);
           else {
@@ -5720,8 +5725,8 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
         }
       }
     }
-    for (const id of [...machines.keys()]) {
-      if (!seen.has(id)) removeMachine(id);
+    for (const id of machines.keys()) {
+      if (!seenMachineIds.has(id)) removeMachine(id);
     }
     syncMachineLights(timeS);
   }
@@ -5729,36 +5734,42 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   // Claim the fixed light pool for the machines that most deserve a real lamp: a running furnace
   // first (it has an open fire in it), then anything else that is running, then faults so a dark
   // machine still has a colour on the rock beside it. Everything unclaimed parks at intensity 0.
-  const lightPick = [];
+  const machineLightRanks = [[], [], [], []];
   function syncMachineLights(timeS) {
-    lightPick.length = 0;
-    for (const [, rec] of machines) {
-      const anchor = rec.dyn.furnaceAnchor || rec.dyn.lampAnchor;
-      if (!anchor) continue;
+    for (const group of machineLightRanks) group.length = 0;
+    // Three lamps can never consume the fourth candidate of any rank. Keep insertion order
+    // within each rank so machines of equal importance keep the original tie-break.
+    for (const rec of machines.values()) {
+      if (!(rec.dyn.furnaceAnchor || rec.dyn.lampAnchor)) continue;
       const st = rec.lightState || 'idle';
       let rank = 0;
       if (rec.dyn.furnace && rec.lightRunning) rank = 3;
       else if (rec.lightRunning) rank = 2;
       else if (FAULT_STATES.has(st)) rank = 1;   // a dim ember so a dark housing is still an object
-      if (!rank) continue;
-      lightPick.push({ rec, anchor, rank, st });
+      if (rank && machineLightRanks[rank].length < machineLights.length) machineLightRanks[rank].push(rec);
     }
-    lightPick.sort((a, b) => b.rank - a.rank);
+    let rank = 3;
+    let candidate = 0;
     for (let i = 0; i < machineLights.length; i++) {
       const l = machineLights[i];
-      const pick = lightPick[i];
-      if (!pick) { l.intensity = 0; l.position.set(0, 0, -900); continue; }
-      pick.anchor.getWorldPosition(l.position);
+      while (rank && candidate === machineLightRanks[rank].length) {
+        rank--;
+        candidate = 0;
+      }
+      if (!rank) { l.intensity = 0; l.position.set(0, 0, -900); continue; }
+      const picked = machineLightRanks[rank][candidate++];
+      const anchor = picked.dyn.furnaceAnchor || picked.dyn.lampAnchor;
+      anchor.getWorldPosition(l.position);
       l.position.z += S * 0.16;
-      if (pick.rank === 3) {
+      if (rank === 3) {
         l.color.setHex(0xff8a30);
         l.intensity = flashPresentation.steadyLamps ? 5.2 : 4.4 + 1.4 * Math.sin(timeS * 5);
       } else {
-        l.color.setHex(pick.rank === 2 ? 0xffc07a : statusColorHex({ state: pick.st }));
+        l.color.setHex(rank === 2 ? 0xffc07a : statusColorHex(picked.lightState));
         // Law §5 "Machine starved/unpowered": the machine GOES DARK. Its hue still says which
         // fault (that is .03's language, untouched) — it just stops being a beacon, because the
         // gold want chip above it is now the thing carrying the attention.
-        l.intensity = pick.rank === 2 ? 2.1 : 0.45;
+        l.intensity = rank === 2 ? 2.1 : 0.45;
       }
     }
   }
@@ -6011,7 +6022,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     return meshes;
   }
 
-  function resolveAuthoredOverlayPieces(desired) {
+  function resolveAuthoredOverlayPieces(desired, shared, widths) {
     // One actual four-port cell per family/network earns the quiet service lid. It never alters
     // connectivity or substitutes for a three-port T.
     const serviceCellByNetwork = new Map();
@@ -6027,7 +6038,17 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
       const piece = resolveWorksConduitPiece(rec.family, rec.mask, { service });
       // A painted isolated tile does not invent an end direction; it stays absent until it has a
       // real machine or neighbouring run to connect to.
-      if (piece) resolved.push({ ...rec, ...piece });
+      if (!piece) continue;
+      const centered = rec.off ? centeredWorksConduitPorts(rec.mask, rec.c, rec.r, COLS, ROWS, shared) : 0;
+      const portFit = centered ? {
+        assetId: piece.assetId,
+        rotation: piece.rotation,
+        centered,
+        offset: rec.off,
+        halfCell: S / 2,
+        halfWidth: widths[rec.family] / 2,
+      } : null;
+      resolved.push({ ...rec, ...piece, portFit });
     }
     return resolved;
   }
@@ -6045,10 +6066,10 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
       { name: 'power', cells: new Set(site.overlays.power) },
     ];
     const shared = new Set([...families[0].cells].filter((idx) => families[1].cells.has(idx)));
-    // This is placement only, never an authored scale change. The full source envelopes are
-    // 1.10WU lane and 0.48WU power. A fixed 0.20*S split keeps both authored bodies distinct
-    // within a shared 2.2WU cell at both registers.
-    const { laneOffset: laneOff } = refreshAuthoredOverlayRegisterMetrics();
+    // The full source envelopes are 1.10WU lane and 0.48WU power. The fixed 0.20*S split
+    // on both board axes keeps parallel runs distinct horizontally and vertically. Fitted
+    // mouths ease back to the original grid seam where the adjacent port is centered.
+    const { laneOffset: laneOff, laneWidthWu, powerWidthWu } = refreshAuthoredOverlayRegisterMetrics();
     const desired = [];
     for (const family of families) {
       const has = (c, r) => {
@@ -6070,7 +6091,11 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
         });
       }
     }
-    return { desired: resolveAuthoredOverlayPieces(desired), shared, laneOff };
+    return {
+      desired: resolveAuthoredOverlayPieces(desired, shared, { lane: laneWidthWu, power: powerWidthWu }),
+      shared,
+      laneOff,
+    };
   }
 
   function prepareAuthoredOverlay(source, rec, _index, scope) {
@@ -6086,7 +6111,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     source.scale.set(1, 1, 1);
     const seat = new THREE.Group();
     seat.name = `authored_${rec.assetId}_${rec.idx}`;
-    seat.position.set(worldX(rec.c), worldY(rec.r) + rec.off, Z.overlay);
+    seat.position.set(worldX(rec.c) + rec.off, worldY(rec.r) + rec.off, Z.overlay);
     seat.rotation.z = rec.rotation;
     seat.add(source);
     const prepared = {
@@ -6107,9 +6132,10 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   function ensureConduitMountLifecycle() {
     if (conduitMountLifecycle) return conduitMountLifecycle;
     conduitMountLifecycle = createConduitMountLifecycle({
-      async acquireTemplates(ids) {
+      async acquireTemplates(ids, desired) {
         const loader = ensureWorksLoader();
-        return loader ? loader.acquireWorksConduitTemplates(ids) : null;
+        const portFits = desired.map((part) => part.portFit).filter(Boolean);
+        return loader ? loader.acquireWorksConduitTemplates(ids, { portFits }) : null;
       },
       createScope: () => createWorksConduitMaterialScope(),
       releaseScope: (scope) => scope?.dispose?.(),
@@ -6147,7 +6173,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     const plan = overlayBuildPlan(site, projection);
     laneFlows.length = 0;
     flowDots.count = 0;
-    rebuildLaneFlows(site, projection, plan.shared, plan.laneOff);
+    rebuildLaneFlows(site, projection, plan.shared, plan.laneOff, true);
     void ensureConduitMountLifecycle().rebuild(plan.desired).then((result) => {
       // An authored mount or a cleared board means templates flowed: the fault strip goes away.
       // A stale-attempt 'cancelled' must NOT clear it — the live attempt may still be failed.
@@ -6162,14 +6188,13 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   // length. The sink is the cargo port; with no port on that network the goods are heading for the
   // entry shaft, which is the only other way off this rock. Dots then ride arc length, so the
   // direction on the glass is the direction the economy actually moves stock.
-  function rebuildLaneFlows(site, projection, shared, laneOff) {
+  function rebuildLaneFlows(site, projection, shared, laneOff, fitAuthoredMouths = false) {
     laneFlows.length = 0;
     if (!site || !projection) return;
     const portCells = new Set();
     for (const m of site.machines) {
       if (m.defId === 'sm_cargo_port') portCells.add(tileIndex(m.col, m.row));
     }
-    const py = (idx) => worldY(Math.floor(idx / COLS)) - (shared.has(idx) ? laneOff : 0);
     for (const comp of projection.lanes) {
       const cells = new Set(comp.cells);
       let sink = -1;
@@ -6205,8 +6230,17 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
         const pts = [];
         let cur = idx;
         for (let guard = 0; cur >= 0 && guard < 4096; guard++) {
-          pts.push([worldX(cur % COLS), py(cur)]);
-          cur = parent.has(cur) ? parent.get(cur) : -1;
+          const x = worldX(cur % COLS);
+          const y = worldY(Math.floor(cur / COLS));
+          const offset = shared.has(cur) ? laneOff : 0;
+          pts.push([x - (fitAuthoredMouths ? offset : 0), y - offset]);
+          const next = parent.has(cur) ? parent.get(cur) : -1;
+          if (fitAuthoredMouths && next >= 0 && shared.has(cur) !== shared.has(next)) {
+            const nextX = worldX(next % COLS);
+            const nextY = worldY(Math.floor(next / COLS));
+            pts.push([(x + nextX) / 2, (y + nextY) / 2]);
+          }
+          cur = next;
         }
         if (pts.length < 2) continue;
         const cum = [0];
@@ -7652,6 +7686,8 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
         scale: pod.scale.clone(),
       };
       scene.attach(pod);
+      // The detached courier climbs along board +Y in its authored flight pose.
+      pod.quaternion.copy(climbPod.quaternion);
       pod.visible = true;
     } else {
       if (!podMesh) {

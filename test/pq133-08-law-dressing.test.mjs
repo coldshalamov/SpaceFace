@@ -411,6 +411,38 @@ test('tidal_engine dressing attaches under the hull and its drums counter-rotate
   assert.ok(group, 'dressing attached under the hull');
   const drums = group.children.filter((c) => c.name === 'tidal_vane_drum');
   assert.equal(drums.length, 2);
+  assert.equal(meshesUnder(group).length, 12, 'shared paddles and tips each submit once per drum');
+  const batches = [];
+  let disposed = 0;
+  for (const drum of drums) {
+    const paddle = drum.getObjectByName('tidal_vane_paddle');
+    const tip = drum.getObjectByName('tidal_vane_tip');
+    assert.equal(tip.material, group.getObjectByName('tidal_engine_seam').material);
+    for (const batch of [paddle, tip]) {
+      assert.ok(batch.isInstancedMesh && batch.count === 6);
+      assert.ok(batch.boundingSphere && batch.material.depthWrite && !batch.material.transparent);
+      assert.ok(!batch.castShadow && !batch.receiveShadow);
+      batches.push({ batch, version: batch.instanceMatrix.version });
+      batch.addEventListener('dispose', () => { disposed++; });
+    }
+    const referencePaddle = new THREE.Object3D();
+    const referenceTip = new THREE.Object3D();
+    referencePaddle.add(referenceTip);
+    referencePaddle.scale.set(60 * 0.075, 60 * 0.14, 60 * 0.042);
+    referenceTip.position.y = 0.517;
+    referenceTip.scale.set(0.76, 0.09, 0.58);
+    const matrix = new THREE.Matrix4();
+    for (let i = 0; i < 6; i++) {
+      const angle = i * Math.PI * 2 / 6;
+      referencePaddle.position.set(0, Math.cos(angle) * 60 * 0.22 * 1.04, Math.sin(angle) * 60 * 0.22 * 1.04);
+      referencePaddle.rotation.x = angle;
+      referencePaddle.updateMatrixWorld(true);
+      for (const [batch, expected] of [[paddle, referencePaddle], [tip, referenceTip]]) {
+        batch.getMatrixAt(i, matrix);
+        assert.ok(matrix.elements.every((v, c) => Math.abs(v - expected.matrixWorld.elements[c]) < 1e-6));
+      }
+    }
+  }
   for (let i = 1; i <= 90; i++) dressing.updateBossDressing(entity, mesh, i / 60, 1 / 60, {});
   assert.ok(drums[0].rotation.x !== 0, 'vane drums spin');
   assert.ok(Math.sign(drums[0].rotation.x) !== Math.sign(drums[1].rotation.x),
@@ -418,6 +450,11 @@ test('tidal_engine dressing attaches under the hull and its drums counter-rotate
   for (const m of meshesUnder(group)) {
     assert.ok(m.geometry.type !== 'PlaneGeometry' && m.type !== 'Sprite', 'real geometry');
   }
+  dressing.updateBossDressing(entity, mesh, 2, 1 / 60, { flashReduce: true });
+  assert.equal(group.getObjectByName('tidal_vane_tip').material.emissiveIntensity, 0.8);
+  for (const { batch, version } of batches) assert.equal(batch.instanceMatrix.version, version);
+  dressing.prune(new Set());
+  assert.equal(disposed, 4, 'each instance buffer is retired with its boss');
 });
 
 test('chain_tug dressing carries winch drums and releases on kill', () => {

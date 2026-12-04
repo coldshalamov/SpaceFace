@@ -112,6 +112,7 @@ export const RELEASE_COPY_MAPPINGS = Object.freeze([
       'kit/assets/tapes/',
       'kit/assets/wear/',
       'kit/assets/windows/',
+      'kit/assets/radar/_contact-sheet.png',
       'kit/assets/radar/radar-glyphs.svg',
       'kit/assets/radar/radar.bezel.png',
       'kit/assets/radar/radar.bezel@2x.png',
@@ -123,6 +124,7 @@ export const RELEASE_COPY_MAPPINGS = Object.freeze([
       'kit/assets/radar/radar.wanted-face@2x.png',
       'kit/assets/plates/_contact-sheet.png',
       'kit/assets/plates/plate.backdrop.berth-bay-cold.png',
+      'kit/assets/plates/plate.backdrop.berth-bay.png', // authoring source for the lossless WebP
       'kit/assets/plates/plate.backdrop.hangar-wall-cold.png',
       'kit/assets/plates/plate.backdrop.hangar-wall.png',
       'kit/assets/plates/plate.backdrop.workshop-bench-cold.png',
@@ -152,6 +154,12 @@ export const RELEASE_COPY_MAPPINGS = Object.freeze([
       'kit/assets/plates/plate.row.selected.png',
       'kit/assets/plates/plate.row.selected@2x.png',
       'kit/assets/tiles/_contact-sheet.png',
+      // Each high resolution arena picture ships once as WebP for the picker and loading veil.
+      'kit/assets/tiles/tile.arena.cinder-sluice@2x.png',
+      'kit/assets/tiles/tile.arena.cryo-drift@2x.png',
+      'kit/assets/tiles/tile.arena.lagrange-crucible@2x.png',
+      'kit/assets/tiles/tile.arena.ricochet-foundry@2x.png',
+      'kit/assets/tiles/tile.arena.storm-lattice@2x.png',
       'kit/assets/tiles/tile.arena.cinder-sluice-masked.png',
       'kit/assets/tiles/tile.arena.cinder-sluice-masked@2x.png',
       'kit/assets/tiles/tile.arena.cryo-drift-masked.png',
@@ -182,6 +190,17 @@ export const RELEASE_COPY_MAPPINGS = Object.freeze([
       'hud/ship-condition-scout.png',
       // Texture baking scripts; the runtime reads the baked textures beside them.
       'deckplate/tools/',
+      // These achievement IDs use the shared medallion with drawn emblems or hidden artwork.
+      'generated/achievements/medal-better-than-last-time.webp',
+      'generated/achievements/medal-paper-trail.webp',
+      'generated/achievements/medal-paperwork-filed.webp',
+      'generated/achievements/medal-signed-and-delivered.webp',
+      'generated/achievements/medal-six-figures.webp',
+      // Help now resolves all four of these hulls through the shared hero poster registry.
+      'generated/help/hulls/ship_drifter.hero.webp',
+      'generated/help/hulls/ship_hawser.hero.webp',
+      'generated/help/hulls/ship_mule.hero.webp',
+      'generated/help/hulls/ship_ranger.hero.webp',
     ]),
   }),
   // The foundry fallback is deep_space_2k.hdr (foundryEnvironment.js). The industrial-workshop

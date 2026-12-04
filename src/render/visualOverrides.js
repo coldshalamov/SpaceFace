@@ -1,7 +1,9 @@
 import { cinderglassJobLatchPaint } from '../features/cinderglassJob/physical.js';
+import { isRigWorkshopBody } from '../features/rigWorkshop/render.js';
 import { LAST_SHIFT, lastShiftBodyKey } from '../data/lastShift.js';
 import { isOrchardFrame } from '../data/anvilOrchardIdentity.js';
 import { isLanternWardHardwareEntity } from '../data/lanternWardHardware.js';
+import { isPowerChargeEntity, isRepairCanisterEntity } from '../core/pickupKind.js';
 import { isLatchActor } from './latchNineVisuals.js';
 import { isTallyThreeAssessor } from './tallyThreeVisuals.js';
 import { isCeresWorkfleetPlace } from './ceresWorkfleetVisuals.js';
@@ -1278,11 +1280,10 @@ export function packagedPropSpec(entity) {
     // Ruckus closes its articulated jaws around this authored pressure core.
     // The generic travel pod would hide the core and its fuse cues.
     if (data.ruckusPart === 'core') return null;
-    // The finite Ward machinery already has its production body from visualFactory.
-    // Replacing that graph with the ambient cargo pod hides its sockets, live brace
-    // and lamp, and gives the rendered object a different collision silhouette.
+    // Workshop parts and Ward machinery already have authored visual owners in the factory.
+    // The generic tow override would replace their requests and draw a cargo pod over them.
     // Explicit authored recipes above retain their normal admission priority.
-    if (isLanternWardHardwareEntity(entity)) return null;
+    if (isRigWorkshopBody(entity) || isLanternWardHardwareEntity(entity)) return null;
     // The producer's containment bottle carries the volatile class in its shape
     // and lamp. A generic freight replacement would hide both warnings.
     if (data.volatileClass || data.volatileLamp) return null;
@@ -1293,6 +1294,9 @@ export function packagedPropSpec(entity) {
     // (hideImmediately is false here, so both bodies drew). The remain keeps its own
     // body only.
     if (isBroodRemainPayload(data)) return null;
+    // CX-093: power charges (violet core) and repair canisters (green-white lit band) keep their
+    // own factory bodies rather than being swapped out for the generic cargo container GLB.
+    if (isPowerChargeEntity(entity) || isRepairCanisterEntity(entity)) return null;
     return {
       file: GENERIC_TOW_PACKAGED_PROP.file,
       slot: GENERIC_TOW_PACKAGED_PROP.slot,
@@ -1774,6 +1778,31 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
       detachBoundaryResolvingMarker(root);
       hideProceduralPropDrawables(root);
       root.add(packaged);
+      // CX-093: keep the cargo container's amber placard light seated flush on top of the authored
+      // pod_cargo_container so cargo reads immediately from its amber placard light at flight range.
+      if (spec.file === GENERIC_TOW_PACKAGED_PROP.file) {
+        const placard = root.getObjectByName('CargoAmberPlacard');
+        if (placard) {
+          root.updateMatrixWorld(true);
+          const worldBox = new THREE.Box3().setFromObject(packaged);
+          const rootWorldPos = new THREE.Vector3();
+          root.getWorldPosition(rootWorldPos);
+          // Procedural children sit inside ProceduralPropScaleFrame (scaled by R) while root.scale is 1.
+          const parentScale = new THREE.Vector3(1, 1, 1);
+          if (placard.parent && typeof placard.parent.getWorldScale === 'function') {
+            placard.parent.getWorldScale(parentScale);
+          }
+          const scaleY = Math.max(1e-3, Math.abs(parentScale.y) || 1);
+          const rawTop = Number.isFinite(worldBox.max.y)
+            ? (worldBox.max.y - rootWorldPos.y) / scaleY
+            : 0.28;
+          const localTop = Math.min(0.65, Math.max(0.12, rawTop));
+          placard.visible = true;
+          placard.position.set(0, localTop + 0.015, 0);
+          placard.scale.set(1.05, 1.0, 1.1);
+          placard.updateMatrix();
+        }
+      }
       if (claimLamp && root.userData.jettisonClaimLamp === claimLamp.previous) {
         // The claim can expire while admission waits; never revive a retired record.
         claimLamp.next.material.emissiveIntensity = claimLamp.next.base

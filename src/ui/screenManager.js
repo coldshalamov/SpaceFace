@@ -559,6 +559,10 @@ export function createScreenManager(ctx) {
       }
     }
     const mode = effectiveMode();
+    if (document.body && document.body.dataset) {
+      const nextGameMode = String(mode || '');
+      if (document.body.dataset.gameMode !== nextGameMode) document.body.dataset.gameMode = nextGameMode;
+    }
     const wantPause = state.ui.docked === true || stack.length > 0;
     if (wantPause) timeEffects.set('ui:pausing-screen', PAUSE_REQUEST);
     else timeEffects.clear('ui:pausing-screen');
@@ -590,6 +594,12 @@ export function createScreenManager(ctx) {
     if (prev && prev.onHide) { try { prev.onHide(ctx); } catch (e) { console.error(e); } }
     if (prevId) captureScroll(prevId, registry.get(prevId));
     const rec = build(id);
+    if (!rec || !rec.el) {
+      focusStack.pop();
+      if (prev && prev.onShow) { try { prev.onShow(ctx); } catch (e) { console.error(e); } }
+      syncVisibility();
+      return false;
+    }
     stack.push(id);
     syncVisibility();
     if (rec && rec.def.onShow) { try { rec.def.onShow(ctx); } catch (e) { console.error(e); } }

@@ -16,8 +16,9 @@ export const LAGRANGE_HALF_Z = 1600;
 export const LAGRANGE_START = Object.freeze({ x: 80, z: 220 });
 export const LAGRANGE_CORE = Object.freeze({ x: -1050, z: 0 });
 export const LAGRANGE_FORGE = Object.freeze({ x: -1720, z: 0 });
+// Keep the visible shelf 60 WU below flight, including where the planet meets the east lane.
 export const LAGRANGE_PLANET = Object.freeze({
-  x: 2150, z: 180, radius: 980, centerY: -640, planetType: 'scorched', seed: 1,
+  x: 2150, z: 180, radius: 980, centerY: -1040, planetType: 'scorched', seed: 1,
   innerRadius: 960, innerSoft: 220, fieldRadius: 1950, strength: 135,
 });
 
@@ -78,8 +79,10 @@ function roomSetpieces() {
       id: 'place_sensor_mast', instance: 'spine-sensor', x: 420, z: -600, yaw: 0, fit: 96,
       solidMode: 'solid', extra: { spaceStructure: 'mast' },
     }),
+    // Turn the radiator's warm slats into a landmark beside the south ore approach.
+    // The fitted footprint stays outside the launch pocket and the cove's chevron trail.
     solidsForSetpiece({
-      id: 'place_radiator_bank', instance: 'spine-radiator', x: 420, z: 600, yaw: Math.PI / 2, fit: 150,
+      id: 'place_radiator_bank', instance: 'spine-radiator', x: 300, z: 360, yaw: 1.13, fit: 150,
       solidMode: 'solid', extra: { spaceStructure: 'radiator' },
     }),
     solidsForSetpiece({

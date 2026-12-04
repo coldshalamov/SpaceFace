@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 test('station kits preserve their packed draw groups and images while mapping the shell', () => {
@@ -13,12 +14,22 @@ test('station kits preserve their packed draw groups and images while mapping th
     const part = manifest.parts.find((entry) => entry.id === id);
     assert.ok(part, id);
     assert.equal(readFileSync(new URL(`../assets/ships/parts/${part.file}`, import.meta.url)).length, part.bytes, id);
-    const bytes = readFileSync(new URL(`../assets/ships/release/render-packages/${key}/render.glb`, import.meta.url));
+    const packageUrl = new URL(`../assets/ships/release/render-packages/${key}/`, import.meta.url);
+    const bytes = readFileSync(new URL('render.glb', packageUrl));
     const gltf = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)));
-    // The review embeds one base + one relief map per surface family; the understory kit adds
-    // stone and soil. Every map must be a real embedded KTX2 image, never an external link.
+    // Each mapped surface family keeps its released KTX2 images, including shared sidecars.
+    const { render } = JSON.parse(readFileSync(new URL('render-package.json', packageUrl), 'utf8'));
+    const shared = new Map((render.resources ?? []).map(resource => [resource.uri, resource]));
     assert.ok(gltf.images.length >= 6, key);
-    assert.ok(gltf.images.every((image) => image.mimeType === 'image/ktx2' && Number.isInteger(image.bufferView)), key);
+    for (const image of gltf.images) {
+      assert.equal(image.mimeType, 'image/ktx2', `${key}/${image.name}`);
+      if (Number.isInteger(image.bufferView)) continue;
+      const resource = shared.get(image.uri);
+      assert.ok(resource, `${key}/${image.name} needs a declared shared image`);
+      const imageBytes = readFileSync(new URL(resource.uri, packageUrl));
+      assert.equal(imageBytes.length, resource.bytes, `${key}/${image.name}`);
+      assert.equal(createHash('sha256').update(imageBytes).digest('hex'), resource.sha256, `${key}/${image.name}`);
+    }
     assert.equal(gltf.meshes.reduce((n, mesh) => n + mesh.primitives.length, 0), expected, key);
     for (const name of ['Material_Armor', 'Material_Hull']) {
       const materialIndex = gltf.materials.findIndex((m) => m.name === name);

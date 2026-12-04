@@ -91,8 +91,8 @@ function actForWave(wave) {
  * Returns `{ arenaId, act, label, line, dressing, trickId }`.
  */
 export function arenaBossIdentityFor(arenaId, wave = 10) {
+  if (!Object.hasOwn(ARENA_BOSS_IDENTITIES, arenaId)) return null;
   const row = ARENA_BOSS_IDENTITIES[arenaId];
-  if (!row) return null;
   const act = actForWave(wave);
   return {
     arenaId,

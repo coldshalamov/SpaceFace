@@ -99,9 +99,9 @@ test('ordinary pickups keep the ordinary magnet, and the flag off restores the o
     far.state.simTime = 5;
     for (let i = 0; i < 30; i++) mining.update(DT, far.state);
     assert.equal(far.pickup.vel.x, 0, 'flag off: no home-from-anywhere');
-    const near = harness({ pickupX: 300, pickupData: COMBAT_ORE({ homeAt: 99 }) });
+    const near = harness({ pickupX: 60, pickupData: COMBAT_ORE({ homeAt: 99 }) });
     for (let i = 0; i < 30; i++) mining.update(DT, near.state);
-    assert.ok(near.pickup.vel.x < 0, 'flag off: inside the magnet it homes at once, beat or no beat (the old rule)');
+    assert.ok(near.pickup.vel.x < 0, 'flag off: inside the CX-093 80 WU magnet it homes at once, beat or no beat');
   });
 });
 

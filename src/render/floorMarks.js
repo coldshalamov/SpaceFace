@@ -7,13 +7,16 @@
 //      55% dark at the body, 0 at the tip, the outline crisp (2 WU) at the body and dissolved (8 WU)
 //      at the tip. One draw per body kind; a pixel is darkened once, never twice.
 //   2. Floor marks. One instanced batch of 512 quads, one draw, alive for the whole run. When full,
-//      the oldest mark fades over 2 s and its slot is reused. Six code-baked shapes per kind.
+//      the oldest mark fades over 2 s and its slot is reused. Six code-baked shapes per kind. A
+//      scorch is soot and never glows; only slag, the glow trail and the press rim carry heat.
+//      Instance `i` is ring slot `i`, so a frame rewrites only the marks that changed.
 //
 // Presentation only: reads the bus, never writes the sim, saved nowhere. Nothing on the frame path
 // allocates after init; new kinds are baked between frames.
 //
 // Light, in order (the CX-181 §4.3 seam):
 //   the hall's stored light-direction field, then the hall's own lamps, then the key light.
+//   While the field answers, of the hall's lamps only its low fires are visited (for reach).
 
 import * as THREE from 'three';
 import { FOUNDRY_FLOOR_TOP_Y, FOUNDRY_HALL_SIDES } from '../data/foundryHall.js';
@@ -29,7 +32,6 @@ export const FLOOR_MARK_RETIRE_FADE_S = 2.0;
 export const FLOOR_MARK_GLOW_TRAIL_S = 1.2;
 export const FLOOR_MARK_SLAG_COOL_S = 4.0;
 export const FLOOR_MARK_PRESS_GLOW_S = 2.0;
-export const FLOOR_MARK_SCORCH_COOL_S = 1.1;
 
 export const FLOOR_MARK_DENT_MIN_MOMENTUM = 6000;
 export const FLOOR_MARK_DENT_MASSIVE_MOMENTUM = 20000;
@@ -41,7 +43,8 @@ export const FLOOR_MARK_SCRAPE_WIDTH_WU = 8;
 export const FLOOR_MARK_SCRAPE_STEP_WU = 40;
 export const FLOOR_MARK_SCRAPE_OBSTACLE_DIST_WU = 20;
 
-export const FLOOR_MARK_GLOW_MIN_LOAD = 0.6;
+// The Line reaches its amber at 0.55 (vfx.js load colour: cool to warm over 0..0.55).
+export const FLOOR_MARK_GLOW_MIN_LOAD = 0.55;
 export const FLOOR_MARK_GLOW_WIDTH_WU = 10;
 export const FLOOR_MARK_GLOW_STEP_WU = 18;
 
@@ -81,10 +84,11 @@ const PENDING_CAPACITY = 32;
 const SCRAPE_TRACKER_CAPACITY = 64;
 const THROWN_TRACK_TTL_S = 2.6;
 
-// How far a mark's painted shape reaches inside its quad, as a share of the half-extent.
-export const FLOOR_MARK_SCORCH_FILL = 0.76;
+// How far a mark's painted shape reaches inside its quad, as a share of the half-extent (the
+// visible edge of the painted art, so a mark on the deck is the size the table gives).
+export const FLOOR_MARK_SCORCH_FILL = 0.50;
 export const FLOOR_MARK_DENT_FILL = 0.90;
-export const FLOOR_MARK_SLAG_FILL = 0.72;
+export const FLOOR_MARK_SLAG_FILL = 0.60;
 export const FLOOR_MARK_PRESS_FILL = 0.94;
 
 // Footprint atlas: 64 slots, each a 112 px shape in an 8 px guard.
@@ -97,6 +101,31 @@ const SHADOW_MAX_BUCKETS = 60;
 const SHADOW_SWEEP_TAPS = 8;
 const SHADOW_BUCKET_CAPACITY = 48;
 const SHADOW_MAX_LOD = 3.8;
+// An axis seen edge-on still lays this share of its footprint, so a flat hull lays a thin line.
+const SHADOW_MIN_PLAN_SHARE = 0.08;
+// The edge dissolve never exceeds this share of the body's own span: the full 8 WU for a
+// 31 WU hull, proportionally less for a fighter or a rock, so none dissolves to nothing.
+const SHADOW_BLUR_SPAN_SHARE = 0.25;
+// An idle slice may spend this long measuring new kinds (after the first two), so a frame that
+// precedes it is never held.
+const SHADOW_MEASURE_SLICE_MS = 1.5;
+// A bake is only started into a frame that still has this much idle time, and a slice stops
+// baking past this length.
+const SHADOW_BAKE_MIN_IDLE_MS = 2.5;
+const SHADOW_SLICE_MS = 4;
+// ...and before it has used up the frame's idle time: a slice that is still busy when the next
+// frame is due makes that frame late.
+const SHADOW_BAKE_KEEP_IDLE_MS = 1;
+// Between frames a big model is drawn one leaf at a time, and the slice stops at its budget: what
+// binding a geometry to the bake program for the first time costs is not known before it is done
+// (a quarter of a millisecond for most of a ship's parts, a few for one of its big ones), so no
+// group of leaves can be promised cheap. A ship's first bake then costs no frame more than the
+// budget and its heaviest leaf, whatever its parts weigh.
+// ...but never for longer than this. A kind that finds no quiet frame is baked anyway, once.
+const SHADOW_BAKE_MAX_WAIT_MS = 300;
+
+const clockNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
+  ? performance.now() : 0);
 
 const ATLAS_TILE_PX = 64;
 
@@ -213,6 +242,13 @@ export const FOUNDRY_FLOOR_LAMPS = Object.freeze((() => {
 
 // ---- Light at a point on the deck ----------------------------------------------------------------
 
+/** True when the stored field has a shape that can answer for every point of the deck. */
+function storedFieldCanAnswer(field) {
+  if (!field) return false;
+  if (typeof field.sample === 'function') return true;
+  return !!(field.data && field.width > 0 && field.height > 0);
+}
+
 function readStoredLightField(field, x, z, target) {
   if (!field) return false;
   if (typeof field.sample === 'function') {
@@ -236,6 +272,52 @@ function readStoredLightField(field, x, z, target) {
   return true;
 }
 
+// The strongest flood and the strongest low fire in reach of a deck point, weighted exactly as the
+// light bake weights them (strength x the square of the light remaining at this distance). Module
+// scratch: the walk is synchronous and never re-entered.
+const LAMP_WALK = {
+  houseX: 0, houseZ: 0, houseW: 0, fireX: 0, fireZ: 0, fireW: 0, fireShear: FLOOR_MARK_SHADOW_MIN_SHEAR,
+};
+const NO_LAMPS = [];
+
+/** Walk `lamps` for the deck point (x, z). Floods are visited only when asked for. */
+function walkLamps(lamps, x, z, withFloods) {
+  const w = LAMP_WALK;
+  w.houseX = 0;
+  w.houseZ = 0;
+  w.houseW = 0;
+  w.fireX = 0;
+  w.fireZ = 0;
+  w.fireW = 0;
+  w.fireShear = FLOOR_MARK_SHADOW_MIN_SHEAR;
+  for (let i = 0; i < lamps.length; i++) {
+    const lamp = lamps[i];
+    const fire = !!lamp.fire;
+    if (!fire && !withFloods) continue;
+    const dx = x - lamp.x;
+    const dz = z - lamp.z;
+    const remaining = 1 - (dx * dx + dz * dz) / (lamp.radius * lamp.radius);
+    if (!(remaining > 0)) continue;
+    const weight = lamp.strength * remaining * remaining * (fire ? 1.25 : 1);
+    if (fire) {
+      if (weight > w.fireW) {
+        w.fireW = weight;
+        w.fireX = dx;
+        w.fireZ = dz;
+        w.fireShear = clamp(Math.hypot(dx, dz) / 18, FLOOR_MARK_SHADOW_MIN_SHEAR, FLOOR_MARK_SHADOW_MAX_SHEAR);
+      }
+    } else if (weight > w.houseW) {
+      w.houseW = weight;
+      w.houseX = dx;
+      w.houseZ = dz;
+    }
+  }
+  const houseLen = Math.hypot(w.houseX, w.houseZ);
+  if (houseLen > 1e-4) { w.houseX /= houseLen; w.houseZ /= houseLen; } else { w.houseW = 0; }
+  const fireLen = Math.hypot(w.fireX, w.fireZ);
+  if (fireLen > 1e-4) { w.fireX /= fireLen; w.fireZ /= fireLen; } else { w.fireW = 0; }
+}
+
 /**
  * Where a shadow points at hall-local (x, z), how far it is laid, and how strong the light is there.
  * Writes `{ awayX, awayZ, shear, strength }` into `out` and returns it (`lamp` too, when `out` has it).
@@ -244,10 +326,11 @@ function readStoredLightField(field, x, z, target) {
  *   1. `field` — the hall's stored light-direction field: `{ sample(x, z, out) }`, or a grid
  *      `{ width, height, minX, maxX, minZ, maxZ, data }` with 4 channels per texel
  *      (awayX, awayZ, strength, shear). It decides direction and strength; an invalid texel has
- *      strength 0 and lays no shadow.
- *   2. `lamps` — the hall's lamps. A low fire lays a longer shadow the further its light reaches
- *      (shear up to 6); a flood lays 1.2.
- *   3. The key light's direction, for any deck without a field.
+ *      strength 0 and lays no shadow. It carries no elevation, so of the hall's lamps only its low
+ *      fires are still visited, to lengthen a shadow in their reach (shear up to 6); a flood lays 1.2.
+ *   2. `lamps` — the hall's lamps, for a deck the field cannot answer for: the lamp whose light
+ *      reaches furthest decides the direction, and the light reaching the deck decides the strength.
+ *   3. The key light's direction, for any deck without a field and without lamps.
  */
 export function sampleLightDirectionField(field, x, z, keyLightDir, out, lamps = null) {
   const target = out || { awayX: 0, awayZ: 1, shear: FLOOR_MARK_SHADOW_MIN_SHEAR, strength: 1 };
@@ -263,48 +346,9 @@ export function sampleLightDirectionField(field, x, z, keyLightDir, out, lamps =
     keyZ = -kz / keyHoriz;
     keyShear = clamp(keyHoriz / ky, FLOOR_MARK_SHADOW_MIN_SHEAR, FLOOR_MARK_SHADOW_MAX_SHEAR);
   }
+  const lampList = lamps && lamps.length > 0 ? lamps : null;
 
-  // The strongest flood and the strongest low fire in reach, weighted exactly as the light bake
-  // weights them (strength x the square of the light remaining at this distance).
-  let houseX = 0;
-  let houseZ = 0;
-  let houseW = 0;
-  let fireX = 0;
-  let fireZ = 0;
-  let fireW = 0;
-  let fireShear = FLOOR_MARK_SHADOW_MIN_SHEAR;
-  const hasLamps = !!(lamps && lamps.length > 0);
-  if (hasLamps) {
-    for (let i = 0; i < lamps.length; i++) {
-      const lamp = lamps[i];
-      const dx = x - lamp.x;
-      const dz = z - lamp.z;
-      const remaining = 1 - (dx * dx + dz * dz) / (lamp.radius * lamp.radius);
-      if (!(remaining > 0)) continue;
-      const weight = lamp.strength * remaining * remaining * (lamp.fire ? 1.25 : 1);
-      if (lamp.fire) {
-        if (weight > fireW) {
-          fireW = weight;
-          fireX = dx;
-          fireZ = dz;
-          fireShear = clamp(Math.hypot(dx, dz) / 18, FLOOR_MARK_SHADOW_MIN_SHEAR, FLOOR_MARK_SHADOW_MAX_SHEAR);
-        }
-      } else if (weight > houseW) {
-        houseW = weight;
-        houseX = dx;
-        houseZ = dz;
-      }
-    }
-    const houseLen = Math.hypot(houseX, houseZ);
-    if (houseLen > 1e-4) { houseX /= houseLen; houseZ /= houseLen; } else { houseW = 0; }
-    const fireLen = Math.hypot(fireX, fireZ);
-    if (fireLen > 1e-4) { fireX /= fireLen; fireZ /= fireLen; } else { fireW = 0; }
-  }
-  const lampW = clamp01(houseW + fireW);
-  const fireOwn = smoothstep(0.04, 0.45, fireW);
-  const lampShear = FLOOR_MARK_SHADOW_MIN_SHEAR + (fireShear - FLOOR_MARK_SHADOW_MIN_SHEAR) * fireOwn;
-
-  if (readStoredLightField(field, x, z, target)) {
+  if (field != null && readStoredLightField(field, x, z, target)) {
     const len = Math.hypot(finite(target.awayX), finite(target.awayZ));
     if (len > 1e-5) {
       target.awayX /= len;
@@ -314,9 +358,29 @@ export function sampleLightDirectionField(field, x, z, keyLightDir, out, lamps =
       target.awayZ = keyZ;
     }
     // The field stores no elevation: a low fire in reach still decides how far the shadow is laid.
+    // The floods are not visited: the field has already said where the light comes from.
+    let lampShear = FLOOR_MARK_SHADOW_MIN_SHEAR;
+    if (lampList) {
+      walkLamps(lampList, x, z, false);
+      lampShear = FLOOR_MARK_SHADOW_MIN_SHEAR
+        + (LAMP_WALK.fireShear - FLOOR_MARK_SHADOW_MIN_SHEAR) * smoothstep(0.04, 0.45, LAMP_WALK.fireW);
+    }
     target.shear = Math.max(clamp(finite(target.shear, FLOOR_MARK_SHADOW_MIN_SHEAR), FLOOR_MARK_SHADOW_MIN_SHEAR, FLOOR_MARK_SHADOW_MAX_SHEAR), lampShear);
     return target;
   }
+
+  // No field, or one that cannot answer here: the lamps own the deck. Always walked, even when
+  // there are none, so the scratch never carries an earlier point's lamps into this one.
+  walkLamps(lampList || NO_LAMPS, x, z, true);
+  const houseX = LAMP_WALK.houseX;
+  const houseZ = LAMP_WALK.houseZ;
+  const houseW = LAMP_WALK.houseW;
+  const fireX = LAMP_WALK.fireX;
+  const fireZ = LAMP_WALK.fireZ;
+  const fireW = LAMP_WALK.fireW;
+  const lampW = clamp01(houseW + fireW);
+  const fireOwn = smoothstep(0.04, 0.45, fireW);
+  const lampShear = FLOOR_MARK_SHADOW_MIN_SHEAR + (LAMP_WALK.fireShear - FLOOR_MARK_SHADOW_MIN_SHEAR) * fireOwn;
 
   let dirX = keyX * (1 - lampW);
   let dirZ = keyZ * (1 - lampW);
@@ -333,8 +397,8 @@ export function sampleLightDirectionField(field, x, z, keyLightDir, out, lamps =
   target.shear = Math.max(lampShear, keyShear * (1 - lampW));
   // With lamps on the deck the shadow is as strong as the light that reaches it; with none, the key
   // light owns the deck and lays its full 55%.
-  target.strength = hasLamps ? 0.42 + 0.58 * Math.sqrt(lampW) : 1;
-  if ('lamp' in target) target.lamp = hasLamps ? clamp(0.3 + 0.7 * Math.sqrt(lampW), 0.3, 1) : 1;
+  target.strength = lampList ? 0.42 + 0.58 * Math.sqrt(lampW) : 1;
+  if ('lamp' in target) target.lamp = lampList ? clamp(0.3 + 0.7 * Math.sqrt(lampW), 0.3, 1) : 1;
   return target;
 }
 
@@ -348,7 +412,14 @@ export class FloorMarkRing {
     this.writeHead = 0;
     this.serial = 0;
     this.reusedCount = 0;
-    this.dirty = false;
+    // Which slots changed since the ring was last written to the GPU. The ring's own writes flag
+    // only the slots they touched; `dirty` set from outside means "any slot may have changed".
+    this.fullSync = true;
+    this._dirty = false;
+    this.changedFlag = new Uint8Array(cap);
+    this.changedList = new Uint16Array(cap);
+    this.changedCount = 0;
+    this.syncedVisible = new Uint8Array(cap);
 
     this.active = new Uint8Array(cap);
     this.kind = new Uint8Array(cap);
@@ -377,18 +448,38 @@ export class FloorMarkRing {
     this._pendCount = 0;
   }
 
+  /** True when something changed since the ring was last written out. Setting it from outside asks for every slot to be written. */
+  get dirty() { return this._dirty; }
+  set dirty(value) {
+    this._dirty = value === true;
+    if (this._dirty) this.fullSync = true;
+  }
+
+  /** Flag slot `i` as changed: its instance is rewritten once, on the next sync. */
+  _touch(i) {
+    if (this.changedFlag[i] === 1) return;
+    this.changedFlag[i] = 1;
+    this.changedList[this.changedCount] = i;
+    this.changedCount += 1;
+    this._dirty = true;
+  }
+
   clear() {
     this.active.fill(0);
     this.retiring.fill(0);
     this.age.fill(0);
     this.retireElapsed.fill(0);
     this.birthOrder.fill(0);
+    this.changedFlag.fill(0);
+    this.changedCount = 0;
+    this.syncedVisible.fill(0);
     this.activeCount = 0;
     this.writeHead = 0;
     this._pendHead = 0;
     this._pendTail = 0;
     this._pendCount = 0;
-    this.dirty = true;
+    this._dirty = true;
+    this.fullSync = true;
   }
 
   /**
@@ -411,7 +502,6 @@ export class FloorMarkRing {
       if (slot >= 0) {
         this._writeSlot(slot, k, x, z, w, across, ang, h0);
         this.activeCount += 1;
-        this.dirty = true;
         return slot;
       }
     }
@@ -420,7 +510,6 @@ export class FloorMarkRing {
     if (finished >= 0) {
       this._writeSlot(finished, k, x, z, w, across, ang, h0);
       this.reusedCount += 1;
-      this.dirty = true;
       return finished;
     }
 
@@ -439,12 +528,25 @@ export class FloorMarkRing {
     this._pendHeat[pi] = h0;
     this._pendTail = (this._pendTail + 1) % this._pendCap;
     this._pendCount += 1;
-    this.dirty = true;
+    this._dirty = true;
     return -1;
+  }
+
+  /**
+   * Take back a mark laid this same instant, before it has been shown: for when a truer event
+   * arrives right after it (a body the jaws closed on was crushed; it did not burn).
+   */
+  release(i) {
+    if (!(i >= 0) || i >= this.capacity || this.active[i] !== 1 || this.age[i] > 0 || this.retiring[i] === 1) return false;
+    this.active[i] = 0;
+    this.activeCount = Math.max(0, this.activeCount - 1);
+    this._touch(i);
+    return true;
   }
 
   /** Advance ages, cooling and 2 s retirement fades. Returns true when any mark's look changed. */
   step(dt) {
+    if (this.activeCount === 0 && this._pendCount === 0) return false;
     const stepDt = Number.isFinite(dt) && dt > 0 ? dt : 0;
     if (stepDt <= 0 && this._pendCount === 0) return false;
     let changed = false;
@@ -459,12 +561,14 @@ export class FloorMarkRing {
       const k = this.kind[i];
       if ((k === FLOOR_MARK_KIND.slagSplash && prevAge < FLOOR_MARK_SLAG_COOL_S)
         || (k === FLOOR_MARK_KIND.pressPrint && prevAge < FLOOR_MARK_PRESS_GLOW_S)
-        || (k === FLOOR_MARK_KIND.glowTrail && prevAge < FLOOR_MARK_GLOW_TRAIL_S)
-        || (k === FLOOR_MARK_KIND.scorch && this.heat0[i] > 0 && prevAge < FLOOR_MARK_SCORCH_COOL_S)) {
+        || (k === FLOOR_MARK_KIND.glowTrail && prevAge < FLOOR_MARK_GLOW_TRAIL_S)) {
+        // Cooling: its instance changes every step until it is cold.
+        this._touch(i);
         changed = true;
       }
       if (this.retiring[i] === 1) {
         this.retireElapsed[i] += stepDt;
+        this._touch(i);
         changed = true;
         if (this.retireElapsed[i] >= FLOOR_MARK_RETIRE_FADE_S) {
           if (this._pendCount > 0) {
@@ -496,7 +600,7 @@ export class FloorMarkRing {
       }
     }
 
-    if (changed) this.dirty = true;
+    if (changed) this._dirty = true;
     return changed;
   }
 
@@ -522,11 +626,10 @@ export class FloorMarkRing {
 
     let heat = 0;
     let steelMix = 0;
+    // A scorch is soot from its first frame and never glows: only slag, the glow trail and the
+    // press rim carry heat.
     if (k === FLOOR_MARK_KIND.scorch) {
-      if (h0 > 0 && age < FLOOR_MARK_SCORCH_COOL_S) {
-        const rem = 1.0 - age / FLOOR_MARK_SCORCH_COOL_S;
-        heat = h0 * rem * rem;
-      }
+      steelMix = 0;
     } else if (k === FLOOR_MARK_KIND.scrape) {
       steelMix = 1.0;
     } else if (k === FLOOR_MARK_KIND.dent) {
@@ -602,6 +705,7 @@ export class FloorMarkRing {
     if (bestIdx >= 0) {
       this.retiring[bestIdx] = 1;
       this.retireElapsed[bestIdx] = 0;
+      this._touch(bestIdx);
     }
     return bestIdx;
   }
@@ -621,11 +725,12 @@ export class FloorMarkRing {
     this.heat0[slot] = h0;
     this.age[slot] = 0;
     this.birthOrder[slot] = this.serial;
+    this._touch(slot);
   }
 }
 
 function defaultHeatForKind(kind) {
-  return kind === FLOOR_MARK_KIND.scorch ? 0.55 : (kind === FLOOR_MARK_KIND.scrape || kind === FLOOR_MARK_KIND.dent ? 0 : 1);
+  return kind === FLOOR_MARK_KIND.scrape || kind === FLOOR_MARK_KIND.dent || kind === FLOOR_MARK_KIND.scorch ? 0 : 1;
 }
 
 // ---- The mark atlas: 6 kinds x 6 shapes, baked from code in small slices -------------------------
@@ -657,14 +762,16 @@ const TAU = Math.PI * 2;
 
 /**
  * Paint the six shapes of one kind into `data` (RGBA, 6 x 6 tiles of `tilePx`, one row per kind).
- * Channels: R dark stain, G bare steel, B hot (ember core, molten slag, glowing rim), A coverage.
+ * Channels: R dark stain, G bare steel, B hot (molten slag, glowing rim, hot trail), A coverage.
  * Coordinates run -1..1 across a tile; the mark's nominal extent is 1.
+ * `onlyVariant` paints just that one of the six shapes (the idle slices paint a shape at a time).
  */
-export function paintFloorMarkKind(kind, data, tilePx = ATLAS_TILE_PX) {
+export function paintFloorMarkKind(kind, data, tilePx = ATLAS_TILE_PX, onlyVariant = -1) {
   const size = tilePx * FLOOR_MARK_SHAPES_PER_KIND;
   const N = tilePx;
   const inv = 2 / N;
   for (let variant = 0; variant < FLOOR_MARK_SHAPES_PER_KIND; variant++) {
+    if (onlyVariant >= 0 && variant !== onlyVariant) continue;
     const seed = (kind * 7919 + variant * 104729 + 1337) >>> 0;
     const n1 = makeNoise(seed + 11, 3);
     const n2 = makeNoise(seed + 977, 7);
@@ -675,8 +782,11 @@ export function paintFloorMarkKind(kind, data, tilePx = ATLAS_TILE_PX) {
     const sinP = Math.sin(phase);
 
     if (kind === FLOOR_MARK_KIND.scorch) {
-      // A filled, lobed burn with a brown-black heart and a ragged sooty edge, plus a few splatter rays.
+      // A burn: a dense brown-black heart inside a softer soot halo, with an asymmetric, ragged
+      // fringe and two thin splatter rays. It is cold: nothing here outshines the lamp pool.
       const spokes = 5 + (variant % 4);
+      const n3 = makeNoise(seed + 3313, 13);
+      const skewPhase = hash01(seed + 23) * TAU;
       const rayA = hash01(seed + 61) * TAU;
       const rayB = rayA + 1.7 + hash01(seed + 62) * 1.6;
       const cosA = Math.cos(-3 * rayA);
@@ -693,28 +803,32 @@ export function paintFloorMarkKind(kind, data, tilePx = ATLAS_TILE_PX) {
           const ang = Math.atan2(dy, dx);
           const n = n1(u, v);
           const wob = n2(u, v) - 0.5;
-          const lobe = 0.5 + 0.5 * Math.cos(spokes * ang + phase + (n - 0.5) * 1.8);
-          const reach = 0.50 + 0.27 * lobe + 0.07 * wob;
-          const soot = 1 - smoothstep(reach - 0.26, reach + 0.02, dist + wob * 0.1);
+          const rag = n3(u, v) - 0.5;
+          const lobe = 0.5 + 0.5 * Math.cos(spokes * ang + phase + (n - 0.5) * 2.6);
+          const skew = Math.cos(2 * ang + skewPhase);
+          const reach = 0.54 + 0.12 * lobe + 0.06 * skew + 0.10 * wob + 0.07 * rag;
+          const halo = 1 - smoothstep(reach - 0.22, reach + 0.02, dist + wob * 0.12);
+          const coreReach = reach * 0.62;
+          const dense = 1 - smoothstep(coreReach - 0.10, coreReach + 0.06, dist + wob * 0.14 + rag * 0.1);
           const rayReach = 1 - smoothstep(0.62, 0.98, dist);
           const ray = Math.max(
             Math.pow(Math.max(0, Math.cos(3 * ang) * cosA - Math.sin(3 * ang) * sinA), 70),
             Math.pow(Math.max(0, Math.cos(3 * ang) * cosB - Math.sin(3 * ang) * sinB), 70),
           ) * rayReach * (0.35 + 0.3 * n2(u * 0.7, v * 0.7));
-          const core = (1 - smoothstep(0.16, 0.70, dist / Math.max(0.45, reach) + wob * 0.3)) * (0.6 + 0.4 * n2(u, v));
-          const dark = Math.max(soot, ray * 0.5);
+          const dark = Math.max(halo * (0.6 + 0.3 * n), dense * (0.92 + 0.08 * n), ray * 0.5);
           const o = ((oy + py) * size + (ox + px)) * 4;
           data[o] = clamp01(dark) * 255;
           data[o + 1] = 0;
-          data[o + 2] = clamp01(core) * 255;
-          data[o + 3] = clamp01(Math.max(soot, ray)) * 255;
+          data[o + 2] = 0;
+          data[o + 3] = clamp01(Math.max(halo, ray)) * 255;
         }
       }
       continue;
     }
 
     if (kind === FLOOR_MARK_KIND.scrape || kind === FLOOR_MARK_KIND.glowTrail) {
-      // Fine interrupted scratches (bare steel) with a faint haze; the glow trail adds a hot core.
+      // Long, straight interrupted scratches (bare steel) with a faint haze; the glow trail adds a
+      // hot core. Each mark is one segment of a body's path, so the lines run true along the tile.
       const glow = kind === FLOOR_MARK_KIND.glowTrail;
       const offsets = glow ? [-0.30, 0.34] : [-0.5, 0.02, 0.46];
       const widths = glow ? [0.11, 0.09] : [0.10, 0.15, 0.09];
@@ -730,7 +844,7 @@ export function paintFloorMarkKind(kind, data, tilePx = ATLAS_TILE_PX) {
           const taper = 1 - smoothstep(taperEnd, 0.98, Math.abs(dx));
           let steel = 0;
           for (let l = 0; l < lines; l++) {
-            const wave = 0.07 * Math.sin(dx * 6.5 + l * 2.1 + phase);
+            const wave = 0.012 * Math.sin(dx * 4.0 + l * 2.1 + phase);
             const dLine = Math.abs(dy - offsets[l] - wave);
             const broken = 0.25 + 0.75 * smoothstep(0.25, 0.62, n2(u * 0.9 + l * 0.37, v));
             const w = widths[l];
@@ -952,9 +1066,10 @@ const FLOOR_MARKS_FRAGMENT_SHADER = /* glsl */`
     vec3 rgb = vec3(0.0);
     float alpha = 0.0;
     if (vKind < 0.5) {
-      // Scorch: soot with a brown-black heart; embers for a moment.
+      // Scorch: soot, brown-black where it is thickest. It never glows.
+      float heart = smoothstep(0.55, 1.0, dark);
       alpha = dark * 0.78;
-      rgb = mix(vec3(0.014, 0.013, 0.012), vec3(0.075, 0.036, 0.016), tex.b * 0.85) * shade * alpha + glow * 0.55;
+      rgb = mix(vec3(0.014, 0.013, 0.012), vec3(0.075, 0.036, 0.016), heart) * shade * alpha;
     } else if (vKind < 1.5) {
       // Scrape: bare steel shows through in thin lines, with a little grime.
       float light = steel * 0.66;
@@ -1021,10 +1136,17 @@ export function isShadowCasterEntity(entity) {
   return true;
 }
 
-/** An opaque leaf: a plain mesh that writes colour. Glass, glow, sprites and lines are not. */
+/**
+ * An opaque leaf: a plain mesh that writes colour. Glass, glow, sprites and lines are not.
+ * A leaf that a shared instanced pool draws in its place still counts: the pool only clears the
+ * mesh flag and leaves the geometry and the transform here, which is all a footprint needs.
+ */
 function isSolidLeaf(node) {
-  if (!node.isMesh || node.isInstancedMesh || node.isBatchedMesh || node.isSkinnedMesh
+  if (node.isInstancedMesh || node.isBatchedMesh || node.isSkinnedMesh
     || node.isLine || node.isPoints || node.isSprite) return false;
+  const userData = node.userData;
+  if (!node.isMesh && !(userData && (userData.spacefaceInstanceProxy === true
+    || userData.spacefaceStaticBatchProxy === true))) return false;
   const geometry = node.geometry;
   if (!geometry || !geometry.isBufferGeometry) return false;
   const materials = Array.isArray(node.material) ? node.material : [node.material];
@@ -1095,6 +1217,30 @@ function boxFromLeaves(leaves) {
 }
 
 /**
+ * A geometry as the footprint bake draws it: its positions and index and nothing else, sharing the
+ * game's own buffers (nothing is copied or uploaded twice). Every kind's bake then presents one
+ * and the same program key (no normals, no morphs, no fog), so the warm-up links the one program
+ * and no bake ever links another while the game is running. A first use of a new program blocks
+ * the main thread until it is linked, which on a busy frame cost up to 160 ms.
+ */
+const _shadowViews = new WeakMap();
+function shadowViewOf(geometry) {
+  if (!geometry || typeof geometry.getAttribute !== 'function') return null;
+  let view = _shadowViews.get(geometry);
+  if (view) return view;
+  const position = geometry.getAttribute('position');
+  if (!position) return null;
+  view = new THREE.BufferGeometry();
+  view.setAttribute('position', position);
+  const index = geometry.getIndex();
+  if (index) view.setIndex(index);
+  view.setDrawRange(geometry.drawRange.start, geometry.drawRange.count);
+  view.name = 'sf-footprint-view';
+  _shadowViews.set(geometry, view);
+  return view;
+}
+
+/**
  * The solid leaves of `poseNode`'s model in the pose node's frame, with their box.
  * A stable `fingerprint` identifies the model (its solid leaves' geometries), so every body that
  * shares a model shares one footprint.
@@ -1109,8 +1255,9 @@ export function collectShadowLeaves(poseNode) {
       if (node.visible === false && !(node.userData && node.userData.poolLeafVisible === true)) return;
       if (isSolidLeaf(node)) {
         const box = geometryBox(node.geometry);
-        if (box) {
-          leaves.push({ geometry: node.geometry, box, matrix: new THREE.Matrix4().multiplyMatrices(inverse, node.matrixWorld) });
+        const view = box ? shadowViewOf(node.geometry) : null;
+        if (box && view) {
+          leaves.push({ geometry: view, box, matrix: new THREE.Matrix4().multiplyMatrices(inverse, node.matrixWorld) });
           hash = Math.imul(hash ^ node.geometry.id, 16777619);
           hash = Math.imul(hash ^ leaves.length, 16777619);
         }
@@ -1128,8 +1275,9 @@ export function collectShadowLeaves(poseNode) {
 /** The same box for one instanced pool geometry, drawn at the identity. */
 export function shadowBoxForGeometry(geometry) {
   const box = geometryBox(geometry);
-  if (!box) return null;
-  const leaves = [{ geometry, box, matrix: new THREE.Matrix4() }];
+  const view = box ? shadowViewOf(geometry) : null;
+  if (!box || !view) return null;
+  const leaves = [{ geometry: view, box, matrix: new THREE.Matrix4() }];
   const out = boxFromLeaves(leaves);
   out.fingerprint = `g${geometry.id}`;
   return { leaves, ...out };
@@ -1143,7 +1291,7 @@ const _bakeColor = new THREE.Color();
  * Draws a kind's own geometry straight down into one slot of a shared atlas. The atlas is made once
  * with the system and never again; a slot is borrowed per kind and returned when the kind retires.
  */
-export function createFootprintBaker(renderer, scene = null) {
+export function createFootprintBaker(renderer) {
   const slotsPerSide = Math.floor(SHADOW_FOOTPRINT_ATLAS_PX / SHADOW_FOOTPRINT_SLOT_PX);
   const target = new THREE.WebGLRenderTarget(SHADOW_FOOTPRINT_ATLAS_PX, SHADOW_FOOTPRINT_ATLAS_PX, {
     depthBuffer: false,
@@ -1153,6 +1301,10 @@ export function createFootprintBaker(renderer, scene = null) {
     magFilter: THREE.LinearFilter,
   });
   target.texture.name = 'sf-floor-shadow-footprints';
+  // The bake scene never has fog, whether or not the game's scene does. The footprint is ink, not
+  // something to fog, and (it matters more) whether a scene has fog is part of three's program
+  // key: with the game's fog copied in, the warm-up linked one program in the menu and the first
+  // bake of a flight linked another, blocking the main thread until it was ready.
   const bakeScene = new THREE.Scene();
   const root = new THREE.Group();
   bakeScene.add(root);
@@ -1187,11 +1339,6 @@ export function createFootprintBaker(renderer, scene = null) {
     return [(slot % slotsPerSide) * side + guard, Math.floor(slot / slotsPerSide) * side + guard, shape, shape];
   }
 
-  // The program key depends on whether the scene has fog, so the bake scene keeps the game's.
-  function syncFog() {
-    bakeScene.fog = scene ? scene.fog : null;
-  }
-
   function setFrustum(box) {
     const half = box.span * 0.5;
     camera.left = -half;
@@ -1202,6 +1349,14 @@ export function createFootprintBaker(renderer, scene = null) {
     camera.lookAt(box.cx, 0, box.cz);
     camera.updateProjectionMatrix();
   }
+
+  // How long each step of a bake took on the main thread, in ms: the last one and the worst.
+  const timings = { last: { prepare: 0, bind: 0, render: 0, unbind: 0 }, max: { prepare: 0, bind: 0, render: 0, unbind: 0 } };
+  const mark = (step, started) => {
+    const ms = clockNow() - started;
+    timings.last[step] = ms;
+    if (ms > timings.max[step]) timings.max[step] = ms;
+  };
 
   function withSlot(slot, draw) {
     const previousTarget = renderer.getRenderTarget();
@@ -1216,23 +1371,34 @@ export function createFootprintBaker(renderer, scene = null) {
       target.viewport.set(ox, oy, SHADOW_FOOTPRINT_SLOT_PX, SHADOW_FOOTPRINT_SLOT_PX);
       target.scissor.copy(target.viewport);
       target.scissorTest = true;
+      const bindStarted = clockNow();
       renderer.setRenderTarget(target);
       renderer.autoClear = false;
       renderer.setClearColor(0x000000, 0);
       renderer.clear(true, false, false);
+      mark('bind', bindStarted);
+      const renderStarted = clockNow();
       draw();
+      mark('render', renderStarted);
     } finally {
+      const unbindStarted = clockNow();
       renderer.setClearColor(_bakeColor, previousClearAlpha);
       renderer.autoClear = previousAutoClear;
       renderer.setRenderTarget(previousTarget);
+      mark('unbind', unbindStarted);
     }
   }
 
-  /** Draw `box.leaves` top-down into `slot`. Call between frames only. */
-  function bake(box, slot) {
+  /**
+   * Draw `box.leaves` top-down into `slot`: leaves `first` to `first + count` of them, or all of
+   * them. A partial draw exists for the slices that bind a big model's geometries one at a time.
+   * Call between frames only.
+   */
+  function bake(box, slot, first = 0, count = box.leaves.length) {
     if (disposed || slot < 0) return false;
-    syncFog();
-    for (let i = 0; i < box.leaves.length; i++) {
+    const prepareStarted = clockNow();
+    const end = Math.min(box.leaves.length, first + count);
+    for (let i = first; i < end; i++) {
       let proxy = proxies[i];
       if (!proxy) {
         proxy = new THREE.Mesh(box.leaves[i].geometry, material);
@@ -1244,20 +1410,24 @@ export function createFootprintBaker(renderer, scene = null) {
       proxy.geometry = box.leaves[i].geometry;
       proxy.matrix.copy(box.leaves[i].matrix);
       proxy.matrixWorldNeedsUpdate = true;
-      proxy.visible = true;
     }
-    for (let i = box.leaves.length; i < proxies.length; i++) proxies[i].visible = false;
+    for (let i = 0; i < proxies.length; i++) proxies[i].visible = i >= first && i < end;
     setFrustum(box);
+    mark('prepare', prepareStarted);
     withSlot(slot, () => renderer.render(bakeScene, camera));
     return true;
   }
 
-  /** Link the bake program once, before any kind needs it. */
+  /**
+   * Link the bake program once, before any kind needs it. The triangle has positions only, like
+   * every footprint view, so this is the very program every bake uses: none of them links another.
+   * The link is started here and waited for without holding the thread: the first draw into the
+   * atlas is made once it is done.
+   */
   function warm() {
     if (warmed || disposed) return;
     warmed = true;
     try {
-      syncFog();
       let proxy = proxies[0];
       if (!proxy) {
         proxy = new THREE.Mesh(triangle, material);
@@ -1271,7 +1441,13 @@ export function createFootprintBaker(renderer, scene = null) {
       proxy.matrixWorldNeedsUpdate = true;
       for (let i = 1; i < proxies.length; i++) proxies[i].visible = false;
       setFrustum({ span: 2, cx: 0, cz: 0 });
-      withSlot(warmSlot, () => renderer.render(bakeScene, camera));
+      const compiled = typeof renderer.compileAsync === 'function'
+        ? renderer.compileAsync(bakeScene, camera)
+        : Promise.resolve();
+      compiled.then(() => {
+        if (disposed) return;
+        withSlot(warmSlot, () => renderer.render(bakeScene, camera));
+      }, () => { /* the first real bake links it instead */ });
     } catch (_) { /* the first real bake links it instead */ }
   }
 
@@ -1285,12 +1461,14 @@ export function createFootprintBaker(renderer, scene = null) {
 
   return {
     texture: target.texture,
+    target,
     slotCount: slotsPerSide * slotsPerSide - 1,
     acquireSlot,
     releaseSlot,
     slotUniform,
     bake,
     warm,
+    timings,
     dispose,
   };
 }
@@ -1301,10 +1479,12 @@ export function createFootprintBaker(renderer, scene = null) {
  * The 16 floats of one shadow quad (column-major, written at `base`), from the pose node's world
  * matrix `m` at `sourceOffset` and its kind's box (`span`, centre `cx, cz`, lowest point `minY`).
  *
- * The quad's own 3x3 is the footprint's axes laid flat and dilated. The slots a rigid transform
- * never uses carry everything else, so one draw needs no second buffer:
- *   [3] [13] squash x, z (a hull seen edge-on), [4] [5] sweep x, z, [6] throw stretch,
- *   [7] blur margin, [1] [9] throw direction, [11] lamp strength.
+ * The quad's own basis lays the kind's footprint tile over the deck at its true size: one tile unit
+ * is the whole `span` along one of the body's own axes as seen from above. A tilted axis keeps only
+ * the share of its length that shows, so a hull seen edge-on lays a thin line. The slots a rigid
+ * transform never uses carry everything else, so one draw needs no second buffer:
+ *   [4] [5] sweep x, z (tile units), [6] throw stretch, [7] soft margin, [1] [9] throw direction,
+ *   [11] lamp strength, [15] the body's span in WU.
  */
 export function computeShadowInstance(m, box, vx, vz, light, floorY, out, base = 0, sourceOffset = 0) {
   const { span, cx, cz, minY } = box;
@@ -1316,15 +1496,31 @@ export function computeShadowInstance(m, box, vx, vz, light, floorY, out, base =
   const bz = m[sourceOffset + 10]; // the local z axis, in world
   const fullX = Math.hypot(ax, ay, az) || 1;
   const fullZ = Math.hypot(bx, by, bz) || 1;
-  const det = ax * bz - bx * az;
-  if (!(Math.abs(det) > 1e-9)) return false;
-  const invDet = 1 / det;
 
-  // Seen from above, each axis keeps this share of its length (signed, so a flip mirrors).
-  const planX = Math.hypot(ax, az) / fullX;
-  const planZ = Math.hypot(bx, bz) / fullZ;
-  const squashX = (Math.abs(ax) >= Math.abs(az) ? Math.sign(ax) || 1 : Math.sign(az) || 1) * planX;
-  const squashZ = (Math.abs(bx) >= Math.abs(bz) ? Math.sign(bx) || 1 : Math.sign(bz) || 1) * planZ;
+  // Each axis as the deck sees it: its ground direction times the share of its length that shows.
+  // An axis seen edge-on keeps a sliver, so the quad never closes up.
+  const groundX = Math.hypot(ax, az);
+  const groundZ = Math.hypot(bx, bz);
+  const kx = Math.max(1, (SHADOW_MIN_PLAN_SHARE * fullX) / Math.max(1e-9, groundX));
+  const kz = Math.max(1, (SHADOW_MIN_PLAN_SHARE * fullZ) / Math.max(1e-9, groundZ));
+  let ux = ax * kx;
+  let uz = az * kx;
+  let hx = bx * kz;
+  let hz = bz * kz;
+  if (!(groundX > 1e-9)) {
+    // x points straight up or down: on the deck it lies at right angles to z.
+    const k = (SHADOW_MIN_PLAN_SHARE * fullX) / Math.max(1e-9, groundZ);
+    ux = -bz * k;
+    uz = bx * k;
+  }
+  if (!(groundZ > 1e-9)) {
+    const k = (SHADOW_MIN_PLAN_SHARE * fullZ) / Math.max(1e-9, groundX);
+    hx = az * k;
+    hz = -ax * k;
+  }
+  const det = ux * hz - hx * uz;
+  if (!(Math.abs(det) > 1e-12)) return false;
+  const invDet = 1 / det;
 
   const bodyLen = Math.max(4, span * Math.max(fullX, fullZ));
   const scaleY = Math.hypot(m[sourceOffset + 4], m[sourceOffset + 5], m[sourceOffset + 6]) || 1;
@@ -1332,8 +1528,9 @@ export function computeShadowInstance(m, box, vx, vz, light, floorY, out, base =
   const sweepLen = Math.min(hover * light.shear, bodyLen * FLOOR_MARK_SHADOW_MAX_LEN_MULT);
   const sweepWX = light.awayX * sweepLen;
   const sweepWZ = light.awayZ * sweepLen;
-  const sweepX = (bz * sweepWX - bx * sweepWZ) * invDet / span;
-  const sweepZ = (-az * sweepWX + ax * sweepWZ) * invDet / span;
+  // Everything the shader places is in tile units: one unit is `span` along an axis.
+  const sweepX = (hz * sweepWX - hx * sweepWZ) * invDet / span;
+  const sweepZ = (-uz * sweepWX + ux * sweepWZ) * invDet / span;
 
   let throwX = 0;
   let throwZ = 0;
@@ -1342,8 +1539,8 @@ export function computeShadowInstance(m, box, vx, vz, light, floorY, out, base =
   if (speed > FLOOR_MARK_SHADOW_VEL_START_WU) {
     const wx = vx / speed;
     const wz = vz / speed;
-    throwX = (bz * wx - bx * wz) * invDet;
-    throwZ = (-az * wx + ax * wz) * invDet;
+    throwX = (hz * wx - hx * wz) * invDet;
+    throwZ = (-uz * wx + ux * wz) * invDet;
     const throwLen = Math.hypot(throwX, throwZ) || 1;
     throwX /= throwLen;
     throwZ /= throwLen;
@@ -1351,41 +1548,44 @@ export function computeShadowInstance(m, box, vx, vz, light, floorY, out, base =
       / (FLOOR_MARK_SHADOW_VEL_FULL_WU - FLOOR_MARK_SHADOW_VEL_START_WU)) * FLOOR_MARK_SHADOW_MAX_VEL_STRETCH;
   }
 
-  const margin = FLOOR_MARK_SHADOW_EDGE_TIP_WU / span;
+  const margin = FLOOR_MARK_SHADOW_EDGE_TIP_WU / bodyLen;
   const extX = 1 + Math.abs(sweepX) + 2 * margin;
   const extZ = 1 + Math.abs(sweepZ) + 2 * margin;
-  const half = span * 0.5;
 
-  out[base] = ax * half * extX;
+  out[base] = ux * span * extX;
   out[base + 1] = throwZ;
-  out[base + 2] = az * half * extX;
-  out[base + 3] = squashX;
+  out[base + 2] = uz * span * extX;
+  out[base + 3] = 0;
   out[base + 4] = sweepX;
   out[base + 5] = sweepZ;
   out[base + 6] = stretch;
   out[base + 7] = margin;
-  out[base + 8] = bx * half * extZ;
+  out[base + 8] = hx * span * extZ;
   out[base + 9] = throwX;
-  out[base + 10] = bz * half * extZ;
+  out[base + 10] = hz * span * extZ;
   out[base + 11] = light.strength;
-  out[base + 12] = m[sourceOffset + 12] + ax * cx + bx * cz + (ax * sweepX + bx * sweepZ) * span * 0.5;
-  out[base + 13] = squashZ;
-  out[base + 14] = m[sourceOffset + 14] + az * cx + bz * cz + (az * sweepX + bz * sweepZ) * span * 0.5;
-  out[base + 15] = 0;
+  out[base + 12] = m[sourceOffset + 12] + ax * cx + bx * cz + (ux * sweepX + hx * sweepZ) * span * 0.5;
+  out[base + 13] = 0;
+  out[base + 14] = m[sourceOffset + 14] + az * cx + bz * cz + (uz * sweepX + hz * sweepZ) * span * 0.5;
+  // The body's own span in WU: a small body's edge dissolves over less than a large one's.
+  out[base + 15] = bodyLen;
   return true;
 }
 
+// One quad per body. Its basis (columns 0 and 2) lays the kind's footprint tile over the deck:
+// column 0 is the tile's x axis in world units, column 2 its z axis. Everything else the shader
+// needs rides in the slots a rigid transform never uses (see computeShadowInstance).
 const LAID_SHADOW_VERTEX_SHADER = /* glsl */`
   uniform float uShadowY;
-  uniform float uTexelsPerWu;
+  uniform float uTileTexels;   // texels across one footprint tile
 
   varying vec2 vLocal;
   varying vec2 vSweep;
-  varying vec2 vSquash;
   varying vec2 vThrow;
   varying float vStretch;
   varying float vStrength;
   varying vec2 vLod;
+  varying float vBlurCap;
 
   void main() {
     vec4 c0 = instanceMatrix[0];
@@ -1401,13 +1601,14 @@ const LAID_SHADOW_VERTEX_SHADER = /* glsl */`
     // Where this vertex sits in the footprint's own units (the shape spans -0.5..0.5).
     vLocal = ext * position.xz + sweep * 0.5;
     vSweep = sweep;
-    vSquash = vec2(c0.w, c3.y);
     vThrow = vec2(c2.y, c0.y);
     vStretch = c1.z;
     vStrength = c2.w;
-    // Blur is chosen in world units: footprint texels per WU, and the distance between taps in WU.
+    vBlurCap = c3.w > 0.0 ? float(${SHADOW_BLUR_SPAN_SHARE}) * c3.w : 1.0e3;
+    // Blur is chosen in world units: the tile's texels per WU (it spans ext tile units over the
+    // basis vectors), and the distance between taps in WU.
     vec2 sweepWorld = b0 * (sweep.x / ext.x) + b2 * (sweep.y / ext.y);
-    vLod = vec2(0.5 * uTexelsPerWu * (ext.x / max(1e-5, length(b0)) + ext.y / max(1e-5, length(b2))),
+    vLod = vec2(0.5 * uTileTexels * (ext.x / max(1e-5, length(b0)) + ext.y / max(1e-5, length(b2))),
       length(sweepWorld) / ${SHADOW_SWEEP_TAPS}.0);
 
     vec3 world = vec3(c3.x, uShadowY, c3.z) + vec3(b0.x, 0.0, b0.y) * position.x + vec3(b2.x, 0.0, b2.y) * position.z;
@@ -1423,11 +1624,11 @@ const LAID_SHADOW_FRAGMENT_SHADER = /* glsl */`
 
   varying vec2 vLocal;
   varying vec2 vSweep;
-  varying vec2 vSquash;
   varying vec2 vThrow;
   varying float vStretch;
   varying float vStrength;
   varying vec2 vLod;
+  varying float vBlurCap;
 
   float footprint(vec2 s, float lod) {
     vec2 q = clamp(vec2(s.x + 0.5, 0.5 - s.y), vec2(0.0), vec2(1.0));
@@ -1440,25 +1641,29 @@ const LAID_SHADOW_FRAGMENT_SHADER = /* glsl */`
     // A thrown body's shadow stretches along its throw.
     p -= vThrow * dot(p, vThrow) * (vStretch / (1.0 + vStretch));
 
-    // The footprint is swept from under the body out to the tip. It is fully dark wherever the
-    // body is and fades linearly to the tip; the outline is crisp (2 WU) at the body and
-    // dissolves (8 WU) toward the tip.
-    vec2 invSquash = sign(vSquash) / max(abs(vSquash), vec2(0.08));
-    float acc = 0.0;
-    float wacc = 0.0;
+    // The footprint is swept from under the body out to the tip of its shadow. Each tap is the body
+    // one step further out, and weighs less the further it is: under the body the full darkness,
+    // at the tip nothing. A pixel takes the darkest tap that covers it, so along the sweep the
+    // darkness falls in a straight line from the body to the tip. The edge is the coverage of a
+    // blurred footprint: crisp (2 WU) at the body, dissolving (8 WU) toward the tip, and never
+    // wider than a share of the body itself, so a fighter is not dissolved to nothing.
+    // (The quad's basis already carries the body's tilt, so the tile is read as it was baked.)
+    float best = 0.0;
     for (int i = 0; i < ${SHADOW_SWEEP_TAPS}; i++) {
       float t = (float(i) + 0.5) / ${SHADOW_SWEEP_TAPS}.0;
-      vec2 s = (p - t * vSweep) * invSquash;
-      float blurWu = max(mix(${FLOOR_MARK_SHADOW_EDGE_NEAR_WU}.0, ${FLOOR_MARK_SHADOW_EDGE_TIP_WU}.0, t), vLod.y * 1.1);
+      vec2 s = p - t * vSweep;
+      float blurWu = min(max(mix(${FLOOR_MARK_SHADOW_EDGE_NEAR_WU}.0, ${FLOOR_MARK_SHADOW_EDGE_TIP_WU}.0, t), vLod.y * 0.5), vBlurCap);
       float lod = min(log2(max(1.0, blurWu * vLod.x)), ${SHADOW_MAX_LOD});
       float cov = footprint(s, lod);
-      if (t > 0.25) cov = mix(cov, footprint(s, ${SHADOW_MAX_LOD}), smoothstep(0.25, 1.0, t));
-      float w = 1.0 - t;
-      acc += cov * w;
-      wacc += cov;
+      // Toward the tip the outline also gives up its detail.
+      if (t > 0.25) {
+        float softLod = min(log2(max(1.0, min(${FLOOR_MARK_SHADOW_EDGE_TIP_WU}.0, vBlurCap) * vLod.x)), ${SHADOW_MAX_LOD});
+        cov = mix(cov, footprint(s, softLod), smoothstep(0.25, 1.0, t));
+      }
+      best = max(best, cov * (1.0 - float(i) / ${SHADOW_SWEEP_TAPS}.0));
     }
-    if (wacc < 0.02) discard;
-    float darkness = uMaxDarkness * vStrength * min(1.0, 2.0 * acc / wacc);
+    if (best < 0.01) discard;
+    float darkness = uMaxDarkness * vStrength * best;
     if (darkness <= 0.004) discard;
     gl_FragColor = vec4(mix(vec3(1.0), uShadowColor, darkness), 1.0);
   }
@@ -1491,7 +1696,7 @@ function shadowMaterialFor(slotUniform, shared) {
       uShadowColor: shared.uShadowColor,
       uMaxDarkness: shared.uMaxDarkness,
       uShadowY: shared.uShadowY,
-      uTexelsPerWu: shared.uTexelsPerWu,
+      uTileTexels: shared.uTileTexels,
     },
     vertexShader: LAID_SHADOW_VERTEX_SHADER,
     fragmentShader: LAID_SHADOW_FRAGMENT_SHADER,
@@ -1514,7 +1719,7 @@ export function createFloorMarksSystem(scene, options = {}) {
   const capacity = options.capacity || FLOOR_MARK_CAPACITY;
   const renderer = options.renderer || null;
   const onMeshCreated = typeof options.onMeshCreated === 'function' ? options.onMeshCreated : null;
-  const baker = options.footprintBaker || (renderer ? createFootprintBaker(renderer, scene) : null);
+  const baker = options.footprintBaker || (renderer ? createFootprintBaker(renderer) : null);
   const ring = new FloorMarkRing(capacity);
 
   const root = new THREE.Group();
@@ -1522,9 +1727,10 @@ export function createFloorMarksSystem(scene, options = {}) {
   root.visible = false;
   if (scene && typeof scene.add === 'function') scene.add(root);
 
+  // Idle time between frames; a callback is told how much of it is left (none, on a busy frame).
   const idle = typeof requestIdleCallback === 'function'
-    ? (fn) => requestIdleCallback(() => fn(), { timeout: 120 })
-    : (fn) => setTimeout(fn, 0);
+    ? (fn) => requestIdleCallback((deadline) => fn(deadline), { timeout: 120 })
+    : (fn) => setTimeout(() => fn(null), 0);
 
   // ---- Marks: one instanced batch, one draw ----
   const blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1);
@@ -1589,17 +1795,23 @@ export function createFloorMarksSystem(scene, options = {}) {
     uShadowColor: { value: new THREE.Color(FLOOR_MARK_SHADOW_COLOR_HEX) },
     uMaxDarkness: { value: FLOOR_MARK_SHADOW_MAX_DARKNESS },
     uShadowY: { value: FOUNDRY_FLOOR_TOP_Y + SHADOW_Y_OFFSET },
-    // 112 texels span the kind's box, so a kind sets this once; the shared value suits a 20 WU body.
-    uTexelsPerWu: { value: SHADOW_FOOTPRINT_PX / 20 },
+    // The same for every kind: one footprint tile is always this many texels across.
+    uTileTexels: { value: SHADOW_FOOTPRINT_PX },
   };
   const buckets = new Map();
   const bucketList = [];
   const poseKeys = new WeakMap();
+  // The scorch each death laid this instant (entity id -> slot), so a crush that follows can take it back.
+  const deathScorch = new Map();
+  let deathScorchFrame = -1;
   const poolBoxes = new WeakMap();
   const pendingBakes = [];
+  // Kinds seen for the first time and not yet measured (pose-key records).
+  const pendingMeasure = [];
   let bakeScheduled = false;
   let atlasData = null;
   let atlasKind = 0;
+  let atlasShape = 0;
   let disposed = false;
 
   let active = false;
@@ -1610,6 +1822,10 @@ export function createFloorMarksSystem(scene, options = {}) {
   let originZ = 0;
   let lightDirectionField = null;
   let lamps = FOUNDRY_FLOOR_LAMPS;
+  // Only the low fires are visited while the field answers (it has said where the light comes from;
+  // a fire only lengthens the shadow in its reach). Rebuilt when the lamps change, never per frame.
+  let fireLamps = lamps.filter((lamp) => lamp.fire);
+  let fieldAnswers = false;
   let bus = null;
   let boundState = null;
   const unsubs = [];
@@ -1636,6 +1852,7 @@ export function createFloorMarksSystem(scene, options = {}) {
   const _instance = new Float32Array(16);
   let frameStamp = 0;
   let lightSamples = 0;
+  let marksShown = 0;
 
   const stats = {
     active: false,
@@ -1651,7 +1868,40 @@ export function createFloorMarksSystem(scene, options = {}) {
     lightSource: 'key',
     lastUpdateMs: 0,
     maxUpdateMs: 0,
+    // The between-frame slices (a shape painted, kinds measured, footprints baked).
+    idleSlices: 0,
+    lastIdleSliceMs: 0,
+    maxIdleSliceMs: 0,
+    lastMeasureMs: 0,
+    maxMeasureMs: 0,
+    maxMeasureKey: '',
+    lastBakeMs: 0,
+    maxBakeMs: 0,
+    maxBakeKey: '',
+    // The longest single leaf draw of a staged bake, and which leaf it was.
+    lastDrawMs: 0,
+    maxDrawMs: 0,
+    maxDrawKey: '',
+    lastPublishMs: 0,
+    maxPublishMs: 0,
+    maxPublishKey: '',
+    // ...and of that, the renderer's own admission of the new mesh (the synchronous part).
+    lastAdmitMs: 0,
+    maxAdmitMs: 0,
+    maxAdmitKey: '',
   };
+
+  /** Time one between-frame slice, so its cost is on record next to the frame's own. */
+  function timedSlice(fn) {
+    const started = clockNow();
+    try {
+      return fn();
+    } finally {
+      stats.idleSlices += 1;
+      stats.lastIdleSliceMs = clockNow() - started;
+      if (stats.lastIdleSliceMs > stats.maxIdleSliceMs) stats.maxIdleSliceMs = stats.lastIdleSliceMs;
+    }
+  }
 
   function stampFloorPool(mesh, recipe, meshCapacity) {
     const geometry = mesh.geometry;
@@ -1669,17 +1919,31 @@ export function createFloorMarksSystem(scene, options = {}) {
 
   function atlasSlice() {
     if (disposed) return;
-    if (!_atlasBytes) _atlasBytes = new Uint8Array(ATLAS_TILE_PX * FLOOR_MARK_SHAPES_PER_KIND * ATLAS_TILE_PX * FLOOR_MARK_KIND_COUNT * 4);
-    atlasData = _atlasBytes;
-    paintFloorMarkKind(atlasKind, atlasData, ATLAS_TILE_PX);
-    atlasKind += 1;
-    if (atlasKind < FLOOR_MARK_KIND_COUNT) idle(atlasSlice);
+    timedSlice(() => {
+      if (!_atlasBytes) _atlasBytes = new Uint8Array(ATLAS_TILE_PX * FLOOR_MARK_SHAPES_PER_KIND * ATLAS_TILE_PX * FLOOR_MARK_KIND_COUNT * 4);
+      atlasData = _atlasBytes;
+      // One shape at a time: each slice stays far inside a frame, and the atlas is whole long
+      // before any deck is.
+      const kind = Math.floor(atlasShape / FLOOR_MARK_SHAPES_PER_KIND);
+      paintFloorMarkKind(kind, atlasData, ATLAS_TILE_PX, atlasShape % FLOOR_MARK_SHAPES_PER_KIND);
+      atlasShape += 1;
+      atlasKind = Math.min(FLOOR_MARK_KIND_COUNT, Math.floor(atlasShape / FLOOR_MARK_SHAPES_PER_KIND));
+      if (atlasShape < FLOOR_MARK_KIND_COUNT * FLOOR_MARK_SHAPES_PER_KIND) idle(atlasSlice);
+      else publishAtlas();
+    });
+  }
+
+  function publishAtlas() {
+    if (marksUniforms.uAtlas.value !== blank || !atlasData || atlasKind < FLOOR_MARK_KIND_COUNT) return;
+    marksUniforms.uAtlas.value = createFloorMarkAtlasTexture(atlasData, options.anisotropy || 1);
+    // Marks that waited for it are drawn on the next frame.
+    ring.dirty = true;
   }
 
   function ensureAtlas() {
     if (marksUniforms.uAtlas.value !== blank) return;
     if (!atlasData || atlasKind < FLOOR_MARK_KIND_COUNT) {
-      // First activation beat the slices (only possible right after boot): finish it now.
+      // Only tools and tests come here: the slices have not finished, so finish them now.
       if (!_atlasBytes) _atlasBytes = new Uint8Array(ATLAS_TILE_PX * FLOOR_MARK_SHAPES_PER_KIND * ATLAS_TILE_PX * FLOOR_MARK_KIND_COUNT * 4);
       atlasData = _atlasBytes;
       while (atlasKind < FLOOR_MARK_KIND_COUNT) {
@@ -1687,7 +1951,7 @@ export function createFloorMarksSystem(scene, options = {}) {
         atlasKind += 1;
       }
     }
-    marksUniforms.uAtlas.value = createFloorMarkAtlasTexture(atlasData, options.anisotropy || 1);
+    publishAtlas();
   }
 
   // ---- Shadow buckets: one footprint and one instanced draw per body kind ----
@@ -1710,62 +1974,179 @@ export function createFloorMarksSystem(scene, options = {}) {
     mesh.userData.floorMarksSystem = true;
     root.add(mesh);
     stampFloorPool(mesh, bucket.key, bucket.capacity);
-    if (onMeshCreated) onMeshCreated(mesh);
+    if (onMeshCreated) {
+      const admitStarted = clockNow();
+      onMeshCreated(mesh);
+      stats.lastAdmitMs = clockNow() - admitStarted;
+      if (stats.lastAdmitMs > stats.maxAdmitMs) {
+        stats.maxAdmitMs = stats.lastAdmitMs;
+        stats.maxAdmitKey = bucket.key;
+      }
+    }
     return mesh;
   }
 
-  function finishBucket(bucket) {
-    if (bucket.failed || bucket.ready || !baker) return;
-    bucket.slot = baker.acquireSlot();
-    if (bucket.slot < 0 || bucket.box.leaves.length === 0 || !baker.bake(bucket.box, bucket.slot)) {
-      bucket.failed = true;
-      if (bucket.slot >= 0) baker.releaseSlot(bucket.slot);
-      bucket.slot = -1;
-      return;
+  /**
+   * Bake a kind's footprint. Between frames a model with more than one leaf (a ship: about fifty)
+   * is drawn one leaf per draw, across as many slices as the budget needs, and the whole footprint
+   * in the last; a flush draws it whole at once. Returns true once the kind is ready to draw (or
+   * has given up).
+   */
+  function finishBucket(bucket, whole = false, sliceStarted = 0, deadline = null) {
+    if (bucket.failed || bucket.ready || !baker) return true;
+    const leaves = bucket.box.leaves.length;
+    if (bucket.slot < 0) {
+      bucket.slot = leaves > 0 ? baker.acquireSlot() : -1;
+      bucket.bound = 0;
+      if (bucket.slot < 0) {
+        bucket.failed = true;
+        return true;
+      }
     }
-    // One kind, one uniform object of its own: every body of the kind shares it.
-    bucket.texels = { value: SHADOW_FOOTPRINT_PX / bucket.box.span };
-    const shared = Object.assign({}, sharedShadowUniforms, { uTexelsPerWu: bucket.texels });
-    bucket.material = shadowMaterialFor(baker.slotUniform(bucket.slot), shared);
+    const giveUp = () => {
+      baker.releaseSlot(bucket.slot);
+      bucket.slot = -1;
+      bucket.failed = true;
+      return true;
+    };
+    if (!whole && leaves > 1) {
+      while (bucket.bound < leaves) {
+        const drawStarted = clockNow();
+        if (!baker.bake(bucket.box, bucket.slot, bucket.bound, 1)) return giveUp();
+        bucket.bound += 1;
+        stats.lastDrawMs = clockNow() - drawStarted;
+        if (stats.lastDrawMs > stats.maxDrawMs) {
+          stats.maxDrawMs = stats.lastDrawMs;
+          stats.maxDrawKey = `${bucket.key}#${bucket.bound - 1}`;
+        }
+        // Out of this slice's time: the rest waits for the next one.
+        if (bucket.bound < leaves && sliceOutOfTime(sliceStarted, deadline)) return false;
+      }
+    }
+    if (!baker.bake(bucket.box, bucket.slot)) return giveUp();
+    // One kind, one uniform object of its own (its slot in the atlas): every body of the kind shares it.
+    const publishStarted = clockNow();
+    bucket.material = shadowMaterialFor(baker.slotUniform(bucket.slot), sharedShadowUniforms);
     bucket.capacity = bucket.wantedCapacity || SHADOW_BUCKET_CAPACITY;
     bucket.mesh = publishBucket(bucket);
     bucket.ready = true;
     bucketList.push(bucket);
     stats.shadowKinds = bucketList.length;
+    // Publishing a kind's mesh hands it to the renderer, which admits its pipeline.
+    stats.lastPublishMs = clockNow() - publishStarted;
+    if (stats.lastPublishMs > stats.maxPublishMs) {
+      stats.maxPublishMs = stats.lastPublishMs;
+      stats.maxPublishKey = bucket.key;
+    }
+    return true;
   }
 
-  // Between frames the idle slice bakes two kinds at a time; a flush (tools, tests, the opening)
-  // bakes everything that is waiting.
-  function runPendingBakes(budget = 2) {
+  // A slice's time is up when it has spent its budget, or when the frame's idle time is nearly
+  // gone, whichever comes first: the frame that follows is never made late by a bake.
+  function sliceOutOfTime(started, deadline) {
+    if (clockNow() - started > SHADOW_SLICE_MS) return true;
+    return !!(deadline && typeof deadline.timeRemaining === 'function'
+      && deadline.timeRemaining() < SHADOW_BAKE_KEEP_IDLE_MS);
+  }
+
+  // Between frames the idle slice measures waiting kinds for a small share of a frame and bakes
+  // waiting footprints. A bake is only started while the frame still has idle time for it and the
+  // slice is still short, so a pack arriving on a frame with none does not get a longer one; a
+  // kind that has waited too long for a quiet frame is baked anyway, into the budget. A flush
+  // (tools, tests, the opening) measures and bakes everything waiting, whatever the frame.
+  function runPendingBakes(budget = 2, measureAll = false, deadline = null) {
     if (disposed) return;
-    bakeScheduled = false;
-    let left = budget;
-    while (pendingBakes.length > 0 && left > 0) {
-      const bucket = pendingBakes.pop();
-      left -= 1;
-      try {
-        finishBucket(bucket);
-      } catch (_) {
-        bucket.failed = true;
+    timedSlice(() => {
+      bakeScheduled = false;
+      const sliceStarted = clockNow();
+      const measureStarted = sliceStarted;
+      measurePendingKinds(measureAll ? Infinity : SHADOW_MEASURE_SLICE_MS);
+      stats.lastMeasureMs = clockNow() - measureStarted;
+      let left = budget;
+      while (pendingBakes.length > 0 && left > 0) {
+        const bucket = pendingBakes[pendingBakes.length - 1];
+        const forced = clockNow() - bucket.queuedAt >= SHADOW_BAKE_MAX_WAIT_MS;
+        if (!measureAll && !forced && deadline && typeof deadline.timeRemaining === 'function'
+          && deadline.timeRemaining() < SHADOW_BAKE_MIN_IDLE_MS) {
+          break;
+        }
+        pendingBakes.pop();
+        left -= 1;
+        const bakeStarted = clockNow();
+        let finished = true;
+        try {
+          finished = finishBucket(bucket, measureAll, sliceStarted, forced ? null : deadline);
+        } catch (_) {
+          bucket.failed = true;
+        }
+        if (!finished) pendingBakes.push(bucket);
+        stats.lastBakeMs = clockNow() - bakeStarted;
+        if (stats.lastBakeMs > stats.maxBakeMs) {
+          stats.maxBakeMs = stats.lastBakeMs;
+          stats.maxBakeKey = bucket.key;
+        }
+        // Two light bakes fit a slice; a heavy one ends it.
+        if (!measureAll && sliceOutOfTime(sliceStarted, deadline)) left = 0;
       }
+      if (pendingBakes.length > 0 || pendingMeasure.length > 0) {
+        bakeScheduled = true;
+        idle((next) => runPendingBakes(budget, measureAll, next));
+      }
+      stats.shadowPending = pendingBakes.length + pendingMeasure.length;
+    });
+  }
+
+  function scheduleSlice() {
+    if (bakeScheduled) return;
+    bakeScheduled = true;
+    idle((deadline) => runPendingBakes(2, false, deadline));
+  }
+
+  // Measuring a model reads the bounds of every leaf its body is drawn from: the costly first
+  // step for a kind. It runs between frames, never on the frame a body first appears. A slice
+  // always measures at least two, then goes on only while it stays inside `budgetMs`.
+  function measurePendingKinds(budgetMs) {
+    const started = clockNow();
+    let measured = 0;
+    while (pendingMeasure.length > 0) {
+      if (measured >= 2 && clockNow() - started > budgetMs) break;
+      const cached = pendingMeasure.shift();
+      measured += 1;
+      // Superseded: the same node now shows another kind of body.
+      if (poseKeys.get(cached.node) !== cached) continue;
+      let box = null;
+      const kindStarted = clockNow();
+      try {
+        box = collectShadowLeaves(cached.node);
+      } catch (_) { /* a model that cannot be measured casts nothing */ }
+      const kindMs = clockNow() - kindStarted;
+      if (kindMs > stats.maxMeasureMs) {
+        stats.maxMeasureMs = kindMs;
+        stats.maxMeasureKey = cached.prefix;
+      }
+      cached.box = box;
+      cached.key = box ? `${cached.prefix}#${box.fingerprint}` : null;
+      if (!cached.key) continue;
+      let bucket = buckets.get(cached.key);
+      if (bucket === undefined) {
+        evictIfNeeded();
+        bucket = makeBucket(cached.key, box);
+        buckets.set(cached.key, bucket);
+        bucket.queuedAt = clockNow();
+        pendingBakes.push(bucket);
+      }
+      bucket.used = cached.asked;
     }
-    if (pendingBakes.length > 0) {
-      bakeScheduled = true;
-      idle(() => runPendingBakes());
-    }
-    stats.shadowPending = pendingBakes.length;
   }
 
   function requestBake(bucket) {
     if (bucket.failed || bucket.ready || pendingBakes.indexOf(bucket) >= 0) return;
     if (!baker) { bucket.failed = true; return; }
     evictIfNeeded();
+    bucket.queuedAt = clockNow();
     pendingBakes.push(bucket);
-    stats.shadowPending = pendingBakes.length;
-    if (!bakeScheduled) {
-      bakeScheduled = true;
-      idle(() => runPendingBakes());
-    }
+    stats.shadowPending = pendingBakes.length + pendingMeasure.length;
+    scheduleSlice();
   }
 
   function evictIfNeeded() {
@@ -1801,18 +2182,26 @@ export function createFloorMarksSystem(scene, options = {}) {
     stats.shadowKinds = bucketList.length;
   }
 
-  /** The body kind a pose node's model belongs to: its type, its ship kind and the model itself. */
+  /**
+   * The bucket a body's kind casts from: its type, its ship kind and the model itself. A kind seen
+   * for the first time is only queued here; its model is measured and its footprint baked between
+   * frames, so it casts from its second or third frame on and no frame pays for a new kind.
+   */
   function bucketFor(entity, poseNode) {
+    if (!baker) return null;
     const data = entity.data || NO_DATA;
     const shipId = entity.shipId || data.shipId || data.role || data.kind || '';
     let cached = poseKeys.get(poseNode);
     if (!cached || cached.type !== entity.type || cached.shipId !== shipId) {
-      const box = collectShadowLeaves(poseNode);
       const prefix = entity.type === 'ship' || entity.type === 'drone' || entity.type === 'freighter'
         ? `ship:${shipId}` : entity.type;
-      cached = { type: entity.type, shipId, key: box ? `${prefix}#${box.fingerprint}` : null, box };
+      cached = { type: entity.type, shipId, prefix, key: null, box: null, node: poseNode, asked: frameStamp };
       poseKeys.set(poseNode, cached);
+      pendingMeasure.push(cached);
+      stats.shadowPending = pendingBakes.length + pendingMeasure.length;
+      scheduleSlice();
     }
+    cached.asked = frameStamp;
     if (!cached.key) return null;
     let bucket = buckets.get(cached.key);
     if (bucket === undefined) {
@@ -1873,7 +2262,8 @@ export function createFloorMarksSystem(scene, options = {}) {
   }
 
   function lightAt(x, z) {
-    return sampleLightDirectionField(lightDirectionField, x - hallCenterX, z - hallCenterZ, _key, _light, lamps);
+    return sampleLightDirectionField(lightDirectionField, x - hallCenterX, z - hallCenterZ, _key, _light,
+      fieldAnswers ? fireLamps : lamps);
   }
 
   function markLampAt(x, z) {
@@ -1912,9 +2302,9 @@ export function createFloorMarksSystem(scene, options = {}) {
     return dt === 'crush' || kid.includes('press') || kid.includes('crusher') || kid.includes('ram');
   }
 
-  function addScorch(x, z, blastRadius, heat) {
+  function addScorch(x, z, blastRadius) {
     const size = clamp(finite(blastRadius, 24), 8, 90) * 0.8 * 2 / FLOOR_MARK_SCORCH_FILL;
-    ring.add(FLOOR_MARK_KIND.scorch, x, z, size, deterministicAngle(x, z), heat);
+    return ring.add(FLOOR_MARK_KIND.scorch, x, z, size, deterministicAngle(x, z), 0);
   }
 
   function addPressPrintAt(x, z, p) {
@@ -1948,7 +2338,7 @@ export function createFloorMarksSystem(scene, options = {}) {
     ring.add(FLOOR_MARK_KIND.dent, x, z, dentSize / FLOOR_MARK_DENT_FILL, ang, 0);
     // CX-018: a Massive blow (> 20,000) leaves both a dent and a scorch.
     if (momentum >= FLOOR_MARK_DENT_MASSIVE_MOMENTUM) {
-      ring.add(FLOOR_MARK_KIND.scorch, x, z, dentSize * 0.85 / FLOOR_MARK_SCORCH_FILL, ang + 0.7, 0.55);
+      ring.add(FLOOR_MARK_KIND.scorch, x, z, dentSize * 0.85 / FLOOR_MARK_SCORCH_FILL, ang + 0.7, 0);
     }
   }
 
@@ -1966,14 +2356,24 @@ export function createFloorMarksSystem(scene, options = {}) {
     }
     // Mineral rock shatters; it does not burn. Ships, drones, husks and containers do.
     if (p.type === 'asteroid') return;
-    addScorch(pos.x, pos.z, finite(p.blastRadius, finite(p.radius, 14) * 1.55), 0.75);
+    // The room takes credit for a kill only when no pilot's shove put the body there: that is a
+    // machine kill, and its own event raises the press print or the slag. Nothing burned.
+    const arenaId = boundState && boundState.run && boundState.run.arenaId;
+    if (arenaId && (p.killerId === arenaId || p.cause === arenaId)) return;
+    const slot = addScorch(pos.x, pos.z, finite(p.blastRadius, finite(p.radius, 14) * 1.55));
+    // Kept for this instant only: a crush event that follows at once takes it back.
+    if (deathScorchFrame !== frameStamp) {
+      deathScorch.clear();
+      deathScorchFrame = frameStamp;
+    }
+    deathScorch.set(p.id, slot);
   }
 
   function onExplosion(p) {
     if (!active || !p) return;
     const pos = p.pos || p.position;
     if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return;
-    addScorch(pos.x, pos.z, finite(p.blastRadius, finite(p.radius, 34)), 0.85);
+    addScorch(pos.x, pos.z, finite(p.blastRadius, finite(p.radius, 34)));
   }
 
   function onStageKillerKill(p) {
@@ -1985,15 +2385,22 @@ export function createFloorMarksSystem(scene, options = {}) {
     } else if (isFireRoomKill(p)) {
       ring.add(FLOOR_MARK_KIND.slagSplash, pos.x, pos.z, FLOOR_MARK_SLAG_SIZE_WU / FLOOR_MARK_SLAG_FILL, deterministicAngle(pos.x, pos.z), 1.0);
     } else {
-      addScorch(pos.x, pos.z, 27, 0.8);
+      addScorch(pos.x, pos.z, 27);
     }
   }
 
   function onCrushed(p) {
     if (!active || !p) return;
-    const pos = p.pos || entityPos(boundState, p.victimId || p.entityId || p.targetId);
+    const id = p.victimId || p.entityId || p.targetId;
+    const pos = p.pos || entityPos(boundState, id);
     if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return;
     addPressPrintAt(pos.x, pos.z, p);
+    // The jaws closed on it: crushed, not burned. Take back the scorch its death just laid.
+    const slot = deathScorch.get(id);
+    if (slot !== undefined) {
+      ring.release(slot);
+      deathScorch.delete(id);
+    }
   }
 
   function onHearthVent(p) {
@@ -2001,7 +2408,7 @@ export function createFloorMarksSystem(scene, options = {}) {
     const x = p && Number.isFinite(p.x) ? p.x : hallCenterX;
     const z = p && Number.isFinite(p.z) ? p.z : hallCenterZ;
     const radius = finite(p && p.radius, 70);
-    ring.add(FLOOR_MARK_KIND.scorch, x, z, radius * 0.8 * 2 / FLOOR_MARK_SCORCH_FILL, deterministicAngle(x, z), 0.95);
+    ring.add(FLOOR_MARK_KIND.scorch, x, z, radius * 0.8 * 2 / FLOOR_MARK_SCORCH_FILL, deterministicAngle(x, z), 0);
   }
 
   function onVfxBurst(p) {
@@ -2257,8 +2664,8 @@ export function createFloorMarksSystem(scene, options = {}) {
       }
     }
 
-    // 3. The towed body: a glow trail on a loaded swing (CX-010 load >= 0.6), 10 WU wide along the
-    //    arc, and a scrape when towed > 60 WU/s within 20 WU of the floor's obstacles.
+    // 3. The towed body: a glow trail on a loaded swing (the Line's amber, load >= 0.55), 10 WU wide
+    //    along the arc, and a scrape when towed > 60 WU/s within 20 WU of the floor's obstacles.
     const player = state.player;
     const tether = (player && player.tether) || state.tether;
     if (!tether || !tether.active || tether.targetId == null) {
@@ -2303,34 +2710,66 @@ export function createFloorMarksSystem(scene, options = {}) {
 
   // ---- Per-frame GPU writes ----
 
-  function syncMarks() {
-    let drawn = 0;
-    for (let i = 0; i < ring.capacity; i++) {
-      if (ring.active[i] === 0) continue;
-      const vis = ring.computeSlotVisual(i, _visual);
-      if (!vis.active || vis.alpha <= 0.001) continue;
-      const r = drawn * 4;
-      rectArray[r] = vis.worldX - originX;
-      rectArray[r + 1] = vis.worldZ - originZ;
-      rectArray[r + 2] = vis.sizeX;
-      rectArray[r + 3] = vis.sizeZ;
-      paramsArray[r] = vis.angle;
-      paramsArray[r + 1] = vis.kind;
-      paramsArray[r + 2] = vis.shape;
-      paramsArray[r + 3] = vis.alpha;
-      stateArray[drawn * 3] = vis.heat;
-      stateArray[drawn * 3 + 1] = vis.steelMix;
-      stateArray[drawn * 3 + 2] = markLampAt(vis.worldX, vis.worldZ);
-      drawn += 1;
+  /** Write ring slot `i` into instance `i`. Returns 1 when that instance now shows a mark. */
+  function writeMarkInstance(i) {
+    const vis = ring.computeSlotVisual(i, _visual);
+    const r = i * 4;
+    if (!vis.active || vis.alpha <= 0.001) {
+      // No mark here: alpha 0 parks the quad off-screen in the vertex shader.
+      paramsArray[r + 3] = 0;
+      return 0;
     }
-    markGeo.instanceCount = drawn;
-    marksMesh.visible = drawn > 0;
+    rectArray[r] = vis.worldX - originX;
+    rectArray[r + 1] = vis.worldZ - originZ;
+    rectArray[r + 2] = vis.sizeX;
+    rectArray[r + 3] = vis.sizeZ;
+    paramsArray[r] = vis.angle;
+    paramsArray[r + 1] = vis.kind;
+    paramsArray[r + 2] = vis.shape;
+    paramsArray[r + 3] = vis.alpha;
+    stateArray[i * 3] = vis.heat;
+    stateArray[i * 3 + 1] = vis.steelMix;
+    stateArray[i * 3 + 2] = markLampAt(vis.worldX, vis.worldZ);
+    return 1;
+  }
+
+  /**
+   * Put the ring on the GPU. Instance `i` is ring slot `i`, so a mark that changed is rewritten on
+   * its own: only the slots the ring flagged since the last sync are visited, and every other mark
+   * keeps the instance it already has. A whole floor costs no more per frame than its newest mark.
+   */
+  function syncMarks() {
+    let drawn = marksShown;
+    if (ring.fullSync) {
+      drawn = 0;
+      for (let i = 0; i < ring.capacity; i++) {
+        const shown = writeMarkInstance(i);
+        ring.syncedVisible[i] = shown;
+        drawn += shown;
+      }
+      ring.changedFlag.fill(0);
+      ring.changedCount = 0;
+      ring.fullSync = false;
+    } else {
+      for (let c = 0; c < ring.changedCount; c++) {
+        const i = ring.changedList[c];
+        ring.changedFlag[i] = 0;
+        const shown = writeMarkInstance(i);
+        drawn += shown - ring.syncedVisible[i];
+        ring.syncedVisible[i] = shown;
+      }
+      ring.changedCount = 0;
+    }
+    marksShown = drawn;
+    // Every slot is an instance; the empty ones never leave the vertex shader.
+    markGeo.instanceCount = ring.capacity;
+    marksMesh.visible = drawn > 0 && marksUniforms.uAtlas.value !== blank;
     if (drawn > 0) {
       rectAttr.needsUpdate = true;
       paramsAttr.needsUpdate = true;
       stateAttr.needsUpdate = true;
     }
-    ring.dirty = false;
+    ring._dirty = false;
     stats.marksActive = ring.activeCount;
     stats.marksReused = ring.reusedCount;
     stats.marksDraws = drawn > 0 ? 1 : 0;
@@ -2428,7 +2867,9 @@ export function createFloorMarksSystem(scene, options = {}) {
 
   function setActive(nextActive) {
     const flag = nextActive === true;
-    if (flag) ensureAtlas();
+    // A deck reached before the between-frame slices have painted the atlas draws no marks until
+    // they have: the floor is clean for a moment longer, and nothing waits inside this frame.
+    if (flag) publishAtlas();
     active = flag;
     root.visible = flag;
     stats.active = flag;
@@ -2461,6 +2902,13 @@ export function createFloorMarksSystem(scene, options = {}) {
   /** CX-181 §4.3 seam: hand over the hall's stored light-direction field. */
   function setLightDirectionField(field) {
     lightDirectionField = field || null;
+    fieldAnswers = storedFieldCanAnswer(lightDirectionField);
+  }
+
+  /** The hall's lamps, from the light bake's own spec. Not a per-frame call: the fires are picked out once. */
+  function setLamps(next) {
+    lamps = next || FOUNDRY_FLOOR_LAMPS;
+    fireLamps = lamps.filter((lamp) => lamp.fire);
   }
 
   function update(dt, context = {}) {
@@ -2475,7 +2923,12 @@ export function createFloorMarksSystem(scene, options = {}) {
 
     if (Number.isFinite(context.floorY)) setFloorY(context.floorY);
     if (context.hallCenter) setHallCenter(context.hallCenter.x, context.hallCenter.z);
-    if (context.lamps !== undefined) lamps = context.lamps || FOUNDRY_FLOOR_LAMPS;
+    if (context.lamps !== undefined && context.lamps !== lamps) {
+      const nextLamps = context.lamps || FOUNDRY_FLOOR_LAMPS;
+      // Two empty lists differ in nothing worth a new array for.
+      if (nextLamps.length > 0 || lamps.length > 0) setLamps(nextLamps);
+      else lamps = nextLamps;
+    }
 
     let rebased = false;
     const origin = context.frameOrigin;
@@ -2512,7 +2965,9 @@ export function createFloorMarksSystem(scene, options = {}) {
 
     const state = context.state || boundState;
     if (state) pollContinuousMarks(state);
-    if (ring.step(stepDt) || ring.dirty || rebased) syncMarks();
+    // A new frame origin moved every mark relative to it: every instance is rewritten once.
+    if (rebased) ring.dirty = true;
+    if (ring.step(stepDt) || ring._dirty) syncMarks();
     syncShadows(context.entityFrame, context.asteroidPool);
 
     if (started > 0) {
@@ -2553,6 +3008,7 @@ export function createFloorMarksSystem(scene, options = {}) {
     for (let i = bucketList.length - 1; i >= 0; i--) retireBucket(bucketList[i]);
     buckets.clear();
     pendingBakes.length = 0;
+    pendingMeasure.length = 0;
     if (baker) baker.dispose();
     atlasData = null;
   }
@@ -2579,13 +3035,12 @@ export function createFloorMarksSystem(scene, options = {}) {
     setFloorY,
     setHallCenter,
     setLightDirectionField,
-    setLamps(next) { lamps = next || FOUNDRY_FLOOR_LAMPS; },
+    setLamps,
     bindBus,
     unbindBus,
     update,
-    /** Bake every waiting footprint now. Only call between frames. */
-    /** Run one idle slice of footprint bakes now (two kinds). Only call between frames. */
-    flushPendingFootprints(budget = 2) { runPendingBakes(budget); },
+    /** Measure every waiting kind and bake up to `budget` footprints now. Only call between frames. */
+    flushPendingFootprints(budget = 2) { runPendingBakes(budget, true); },
     /** Finish the mark atlas now (tools and tests). */
     ensureAtlas,
     getCompileSubjects,

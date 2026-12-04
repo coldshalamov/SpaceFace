@@ -159,3 +159,169 @@ test('failed candidate packet post retires staging and preserves ordinary packet
   assert.equal(writer.takeTransfer().sequence, 1);
 });
 
+function fakePort() {
+  const messages = [];
+  const transfers = [];
+  const port = {
+    messages,
+    transfers,
+    onmessage: null,
+    onmessageerror: null,
+    closed: false,
+    postMessage(message, transfer = []) {
+      if (transfer.length) messages.push(structuredClone(message, { transfer }));
+      else messages.push(message);
+      transfers.push(transfer);
+    },
+    close() { port.closed = true; },
+    packets: () => messages.filter(message => message.kind === 'combatDrawPacket'),
+  };
+  return port;
+}
+
+function receiveLeasePacket(port, reader) {
+  const index = port.messages.findIndex(message => message.kind === 'combatDrawPacket');
+  if (index < 0) return null;
+  const [message] = port.messages.splice(index, 1);
+  const credit = reader.acceptTransfer(message);
+  assert.ok(credit);
+  port.onmessage({ data: { ...credit, kind: 'combatDrawCredit' } });
+  return { frame: reader.read(), credit };
+}
+
+test('a transfer lease holds one complete picture through a backlog and resumes at the newest generation', () => {
+  const port = fakePort();
+  const writer = createCombatDrawPacketWriter(null, layout);
+  const reader = createCombatDrawPacketReader();
+  const source = stageCombatPictureSource(port, identity, null, () => 20);
+  for (let tick = 1; tick <= 5; tick++) {
+    assert.equal(write(writer, 11, tick), tick);
+    assert.equal(source.publish(writer), true);
+    assert.equal(receiveLeasePacket(port, reader).frame.coverageTick, tick);
+  }
+
+  // A renderer backlog: 30 completes pass while the host reads nothing. The lease may keep
+  // only the one picture it already posted; every newer one coalesces into the writer's pending.
+  for (let tick = 6; tick <= 35; tick++) {
+    assert.equal(write(writer, 11, tick), tick);
+    source.publish(writer);
+  }
+  assert.equal(port.packets().length, 1, 'one complete picture waits in the backlog');
+  assert.equal(port.packets()[0].sequence, 6);
+  assert.equal(port.transfers.filter(transfer => transfer.length).length, 6);
+
+  // The host catches up: it receives the picture it already owed, returns its buffer, and the
+  // lease resumes at the newest complete picture, not the one that was queued before the backlog.
+  const caughtUp = receiveLeasePacket(port, reader);
+  assert.equal(caughtUp.frame.coverageTick, 6);
+  assert.equal(write(writer, 11, 36), 36);
+  assert.equal(source.publish(writer), true);
+  const resumed = receiveLeasePacket(port, reader);
+  assert.equal(resumed.frame.coverageTick, 36, 'the newest complete picture after the backlog');
+  const resumedTransfer = port.transfers.at(-1);
+  assert.equal(resumedTransfer[0], caughtUp.credit.buffer, 'the returned lease buffer is recycled');
+  assert.equal(port.transfers.filter(transfer => transfer.length).length, 7);
+  source.retire('test');
+  assert.equal(port.closed, true);
+  assert.equal(port.onmessage, null, 'a retired lease ignores a late credit');
+});
+
+test('a lease releases its posting slot when a matching credit cannot recycle its buffer', () => {
+  const port = fakePort();
+  const writer = createCombatDrawPacketWriter(null, layout);
+  const source = stageCombatPictureSource(port, identity, null, () => 20);
+  assert.equal(write(writer, 11, 1), 1);
+  assert.equal(source.publish(writer), true);
+  // A host that copies the usable bytes into a smaller buffer returns a buffer the lease cannot
+  // use as its next copy target. The credit still proves delivery of the complete picture.
+  port.onmessage({ data: { kind: 'combatDrawCredit', epoch: 11, sequence: 1, buffer: new ArrayBuffer(8) } });
+  assert.equal(write(writer, 11, 2), 2);
+  assert.equal(source.publish(writer), true, 'a non-recyclable credit frees the only posting slot');
+  assert.equal(port.packets().at(-1).sequence, 2, 'the lease resumes at the newest complete picture');
+  assert.notEqual(port.packets().at(-1).buffer.byteLength, 8, 'the small returned buffer is not the copy target');
+  source.retire('test');
+});
+
+test('an ordinary transfer keeps the newest complete picture through a backlog and recycles its buffer', () => {
+  const port = fakePort();
+  const writer = createCombatDrawPacketWriter(null, layout);
+  const reader = createCombatDrawPacketReader();
+  const flush = () => postCombatPictureTransfer(port, writer, admissionGeneration, () => 10,
+    () => assert.fail('unexpected synchronous refusal'));
+  assert.equal(write(writer, 11, 1), 1);
+  flush();
+  assert.equal(port.packets().length, 1);
+  for (let tick = 2; tick <= 30; tick++) {
+    assert.equal(write(writer, 11, tick), tick);
+    flush();
+  }
+  assert.equal(port.packets().length, 1, 'one transfer stays posted while the rest coalesce');
+  assert.equal(writer.takeTransfer(), null);
+
+  const firstCredit = reader.acceptTransfer(port.packets()[0]);
+  assert.equal(reader.read().coverageTick, 1);
+  assert.equal(writer.returnCredit(firstCredit), true);
+  flush();
+  assert.equal(port.packets().length, 2);
+  assert.equal(port.packets()[1].sequence, 30, 'the newest complete picture after the backlog');
+  const secondCredit = reader.acceptTransfer(port.packets()[1]);
+  assert.equal(reader.read().coverageTick, 30);
+  assert.equal(writer.returnCredit(secondCredit), true);
+
+  assert.equal(write(writer, 11, 31), 31);
+  flush();
+  assert.equal(port.packets().length, 3, 'the next written generation is posted after credit');
+  assert.equal(port.packets()[2].sequence, 31);
+});
+
+test('a shared lease held through a backlog reads the newest published bank, not the held one', () => {
+  const descriptor = createSharedCombatDrawPacket(layout.capacity, layout);
+  const port = fakePort();
+  const writer = createCombatDrawPacketWriter(descriptor);
+  const source = stageCombatPictureSource(port, { ...identity, transport: 'shared' }, descriptor, () => 20);
+  const shared = port.messages.find(message => message.kind === 'combatDrawShared');
+  const reader = createCombatDrawPacketReader();
+  assert.ok(reader.bindShared(shared.descriptor));
+  for (let tick = 1; tick <= 30; tick++) assert.equal(write(writer, 11, tick), tick);
+  assert.equal(reader.read().coverageTick, 30, 'no intermediate read is needed to reach the newest bank');
+  assert.equal(write(writer, 11, 31), 31);
+  assert.equal(reader.read().coverageTick, 31);
+  assert.equal(port.packets().length, 0, 'the shared lease sends no transfer pictures');
+  source.retire('test');
+});
+
+test('a replacement lease starts at the newest complete picture and keeps its own credit', () => {
+  const firstPort = fakePort();
+  const writer = createCombatDrawPacketWriter(null, layout);
+  const firstReader = createCombatDrawPacketReader();
+  const first = stageCombatPictureSource(firstPort, identity, null, () => 20);
+  for (let tick = 1; tick <= 5; tick++) {
+    assert.equal(write(writer, 11, tick), tick);
+    assert.equal(first.publish(writer), true);
+    assert.equal(receiveLeasePacket(firstPort, firstReader).frame.coverageTick, tick);
+  }
+  assert.equal(write(writer, 11, 6), 6);
+  assert.equal(first.publish(writer), true, 'the old lease holds the pre-change picture');
+  assert.equal(firstPort.packets().length, 1);
+
+  first.retire('source-changed');
+  assert.equal(firstPort.messages.at(-1).status, 'retired');
+  assert.equal(firstPort.closed, true);
+
+  const secondPort = fakePort();
+  const second = stageCombatPictureSource(secondPort, { ...identity, token: 'replacement' }, null, () => 21);
+  assert.equal(secondPort.messages[0].status, 'attached');
+  assert.equal(write(writer, 11, 7), 7);
+  assert.equal(second.publish(writer), true);
+  assert.deepEqual(secondPort.messages.map(message => message.kind),
+    ['combatPictureSource', 'combatDrawPacket']);
+  assert.equal(secondPort.packets()[0].sequence, 7, 'a replacement lease starts at the newest complete picture');
+  const pending = writer.copyPendingTransfer();
+  assert.deepEqual(new Uint8Array(secondPort.packets()[0].buffer), new Uint8Array(pending.buffer),
+    'the replacement copied the writer pending, not the retired lease copy');
+  // A late credit for the retired lease's sequence cannot free the replacement's sole posting slot.
+  secondPort.onmessage({ data: { kind: 'combatDrawCredit', epoch: 11, sequence: 6, buffer: new ArrayBuffer(16) } });
+  assert.equal(second.publish(writer), false, 'a stale credit does not free the replacement slot');
+  second.retire('test');
+});
+

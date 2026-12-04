@@ -419,9 +419,23 @@ const FOUNDRY_PRESS_CAST = Object.freeze({
   }),
 });
 
+// Round 1's owed seven enter through the gatehouse and cross the start press throat.
+// The opening three keep their calm hold; this route is only attached after that beat ends.
+const FOUNDRY_OPENING_PRESS_CAST = Object.freeze({
+  ...SWARM_COURSE_CAST[0],
+  pressApproaches: Object.freeze({
+    ne: Object.freeze({
+      doorId: 'door_gate',
+      via: Object.freeze([Object.freeze({ x: -150, z: 280 }), Object.freeze({ x: 0, z: 350 })]),
+      offset: Object.freeze({ x: 0, z: 170 }),
+    }),
+  }),
+});
+
 /** The authored cast row for a course wave — literal rounds 1..30 only. */
 export function swarmCastFor(wave, arenaId = null) {
   const w = Number.isInteger(wave) ? wave : 0;
+  if (w === 1 && arenaId === FOUNDRY_ARENA_ID) return FOUNDRY_OPENING_PRESS_CAST;
   if (w === 4 && arenaId === FOUNDRY_ARENA_ID) return FOUNDRY_PRESS_CAST;
   return w >= 1 && w <= SWARM_COURSE_CAST.length ? SWARM_COURSE_CAST[w - 1] : null;
 }

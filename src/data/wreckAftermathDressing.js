@@ -11,6 +11,7 @@ export const WRECK_AFTERMATH_MAX_PER_SECTOR = 4;
 export const WRECK_AFTERMATH_MAX_BATTLE_PER_SECTOR = 6;
 export const WRECK_AFTERMATH_MAX_CORE_PER_SECTOR = 2;
 export const WRECK_AFTERMATH_STATION_APRON = 480;
+export const WRECK_AFTERMATH_APPROACH_CLEARANCE = 24;
 export const WRECK_AFTERMATH_HEAVY_MESH_LIMIT = 90;
 export const WRECK_AFTERMATH_SKIP_SECTORS = Object.freeze(['sector_helios_prime']);
 
@@ -292,6 +293,40 @@ function clearOfStations(pos, stations, minDist) {
   return stations.every((station) => dist2(pos, station) >= limit);
 }
 
+function spaceWreckRows(rows, stations, wrecks, fieldAngle) {
+  const occupied = wrecks
+    .filter((row) => !isLaneFurniturePoi(row))
+    .flatMap((row) => {
+      const pos = finitePos(row && (row.pos || row));
+      return pos ? [{ pos, radius: Math.max(0, Number(row.radius) || 0) }] : [];
+    });
+  return rows.map((row) => {
+    const required = (other) => row.radius + other.radius + WRECK_AFTERMATH_APPROACH_CLEARANCE;
+    const conflict = (pos) => occupied.find((other) => dist2(pos, other.pos) < required(other) ** 2);
+    const blocker = conflict(row.pos);
+    if (!blocker) {
+      occupied.push(row);
+      return row;
+    }
+    // Stay beside the existing wreck. Fan out from the original bearing so the
+    // pieces keep their seeded arrangement wherever the approach has room.
+    const bearing = dist2(row.pos, blocker.pos) < 1e-6
+      ? fieldAngle
+      : Math.atan2(row.pos.z - blocker.pos.z, row.pos.x - blocker.pos.x);
+    for (const extra of [1, 25, 49]) {
+      for (const step of [0, 1, -1, 2, -2, 3, -3, 4]) {
+        const pos = offsetFrom(blocker.pos, bearing + step * Math.PI / 4, required(blocker) + extra);
+        if (!clearOfStations(pos, stations, WRECK_AFTERMATH_STATION_APRON) || conflict(pos)) continue;
+        const spaced = Object.freeze({ ...row, pos: Object.freeze(pos) });
+        occupied.push(spaced);
+        return spaced;
+      }
+    }
+    occupied.push(row);
+    return row;
+  });
+}
+
 function familyFromHints(rng, klass, battleSite, wreckName) {
   const name = String(wreckName || '').toLowerCase();
   if (/ore|hopper|freighter|driller|barge|seam/.test(name)) return 'ore_freighter';
@@ -415,5 +450,6 @@ export function wreckAftermathDressingForSector(sectorId, paletteClass, rng, anc
     ));
   }
 
-  return Object.freeze(rows.filter((row) => clearOfStations(row.pos, stations, WRECK_AFTERMATH_STATION_APRON)).slice(0, cap));
+  const admitted = rows.filter((row) => clearOfStations(row.pos, stations, WRECK_AFTERMATH_STATION_APRON)).slice(0, cap);
+  return Object.freeze(spaceWreckRows(admitted, stations, anchors.wrecks || [], fieldAngle));
 }

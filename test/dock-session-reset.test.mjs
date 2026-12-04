@@ -29,6 +29,7 @@ test('a fresh GameState declares the dock session fields', () => {
   assert.equal(ui.docked, false);
   assert.equal(ui.dockedStationId, null, 'dockedStationId is declared so reset-by-assign can clear it');
   assert.equal(ui.dockInRange, false, 'dockInRange is declared so reset-by-assign can clear it');
+  assert.equal(ui.dockInRangeStationId, null);
 });
 
 test('resetRunState clears the quit-while-docked session flags', () => {
@@ -37,10 +38,12 @@ test('resetRunState clears the quit-while-docked session flags', () => {
   state.ui.docked = true;
   state.ui.dockedStationId = 'station_helios';
   state.ui.dockInRange = true;
+  state.ui.dockInRangeStationId = 'station_helios';
   resetRunState(state, { seed: 77 });
   assert.equal(state.ui.docked, false, 'docked clears');
   assert.equal(state.ui.dockedStationId, null, 'the last berth id must not leak into the new run');
   assert.equal(state.ui.dockInRange, false, 'the range latch must not leak into the new run');
+  assert.equal(state.ui.dockInRangeStationId, null);
 });
 
 test('economy.newGame() drops the session berth latches', () => {

@@ -548,13 +548,16 @@ export function generateContacts(stationId, state = {}, opts = {}) {
         canonical.choices = choices;
       }
     }
+    let patron = canonical;
     if (canonical.role === 'barkeep') {
+      patron = contacts[0];
       contacts[0] = canonical;
-    } else {
-      contacts.splice(insertAt, 0, canonical);
-      insertAt += 1;
-      if (contacts.length > 4) contacts.pop();
+      // Keep the current host without dropping an authored host who also works here.
+      if (!patron?.canonicalKey) continue;
     }
+    contacts.splice(insertAt, 0, patron);
+    insertAt += 1;
+    if (contacts.length > 4) contacts.pop();
   }
 
   const endingCourier = isChoiceECourierReady(state, stationId)
@@ -666,6 +669,7 @@ export function storyBuyerContacts(state, stationId) {
       factionId: barStationInfo(stationId, state)?.station?.factionId || null,
       line: first.line,
       canonicalKey: 'story_buyer',
+      portraitKey: first.portraitKey,
       storyBuyer: { rewardId: offer.rewardId, itemName: offer.itemName, choiceIds: [...offer.choiceIds] },
       choices,
     });

@@ -131,14 +131,17 @@ test('Fabricator hierarchy preserves pose and isolates only the lamp lens materi
   const authored = bindAuthoredFabricator(group);
   assert.equal(authored.group, group);
   assert.equal(group.scale.x, 1);
+  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(group.quaternion);
+  assert.ok(up.distanceTo(new THREE.Vector3(0, 0, 1)) < 1e-9, 'the bed faces the Works camera');
   // The gantry head lives under its pivot and slides the authored rail without leaving it.
   const head = group.getObjectByName('gantry_head');
   const headChild = head.getObjectByName('LOD0_Gantry');
   assert.ok(headChild, 'gantry mesh not bound under the gantry_head pivot');
   const baseX = head.position.x;
+  const start = headChild.getWorldPosition(new THREE.Vector3());
   authored.dyn.progressBar.position.x = baseX + 0.7;
-  assert.equal(headChild.getWorldPosition(new THREE.Vector3()).x
-    - headChild.getWorldPosition(new THREE.Vector3()).x, 0, 'head pose must be stable across reads');
+  const travel = headChild.getWorldPosition(new THREE.Vector3()).sub(start);
+  assert.ok(travel.distanceTo(new THREE.Vector3(0.7, 0, 0)) < 1e-9, 'seating preserves the authored +X rail travel');
   assert.equal(authored.dyn.progressBase, baseX);
   assert.equal(authored.dyn.progressTravel, 1.4);
   // Only the two lamp shells are instance-owned; the atlas shell stays shared.

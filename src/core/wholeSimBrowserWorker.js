@@ -664,6 +664,9 @@ function publishRestorePicture(state, identity, journal, captureWorkerRestore) {
   writePoseTable(state, journal);
   postPoseTableTransfer();
   const receipt = { kind: 'continuePictureStaged', ...identity, epoch: combatDrawEpoch, packetSequence };
+  const ilexArkMotionFrame = host.registry.get('ilexArk')?.readRestoredCarrierVaultMotionFrame();
+  // The held picture can reach the renderer before the compatibility vitals reply.
+  if (ilexArkMotionFrame) receipt.ilexArkMotionFrame = ilexArkMotionFrame;
   pendingContinuePicture = receipt;
   postContinuePicture();
   return receipt;

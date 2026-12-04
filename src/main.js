@@ -566,6 +566,15 @@ async function boot() {
     // otherwise kept rendering into the hidden canvas for the rest of the session.
     bus.emit('game:loadingProgress', { id: 'boot-menu', progress: .96, ceiling: .997,
       label: 'Opening the command deck', detail: 'All systems online' });
+    // Keep the boot loading overlay up until the title screen is actually on the stack when
+    // booting into menu mode — lifting earlier exposes empty space / a blank HUD before mainMenu mounts.
+    const uiSys = registry.get('ui');
+    if (state.mode === 'menu' && uiSys?.screenManager && !uiSys.screenManager.isOpen?.()) {
+      const waitDeadline = nowMs() + 5000;
+      while (state.mode === 'menu' && !uiSys.screenManager.isOpen?.() && nowMs() < waitDeadline) {
+        await new Promise((resolve) => setTimeout(resolve, 40));
+      }
+    }
     await nextPaint();
     bootMark('title-paint');
     loadingPresenter.hide();

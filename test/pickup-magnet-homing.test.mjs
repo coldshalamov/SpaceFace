@@ -79,16 +79,16 @@ function harness({ playerVelX = 180, pickupX = 120, pickupData = null } = {}) {
   return { state, player, pickup, collected, grants, cargoWrites };
 }
 
-test('magnet constants expose a combat-viable relative approach band', () => {
-  assert.ok(MAGNET_RANGE >= 400);
+test('magnet constants expose CX-093 80 WU small-pickup range and combat-viable relative approach band', () => {
+  assert.equal(MAGNET_RANGE, 80);
   assert.ok(MAGNET_APPROACH_MIN >= 80);
   assert.ok(MAGNET_APPROACH_MAX > MAGNET_APPROACH_MIN);
   assert.ok(MAGNET_APPROACH_MAX >= 200, 'approach must be able to close from a flyby');
 });
 
-test('magnetized scrap inherits player velocity and accelerates toward the ship', () => {
-  const { state, player, pickup } = harness({ playerVelX: 180, pickupX: 100 });
-  assert.ok(pickup.pos.x < MAGNET_RANGE, 'setup: pickup starts inside magnet range');
+test('magnetized scrap within 80 WU inherits player velocity and accelerates toward the ship', () => {
+  const { state, player, pickup } = harness({ playerVelX: 180, pickupX: 65 });
+  assert.ok(pickup.pos.x <= MAGNET_RANGE, 'setup: pickup starts inside CX-093 80 WU magnet range');
 
   // Enough ticks for MAGNET_ACCEL to fully settle onto the desired seek velocity.
   for (let i = 0; i < 90; i++) mining.update(DT, state);

@@ -16,7 +16,7 @@ test('live pickup reduced flash keeps a steady worth glint without rings (no rin
   assert.equal(root.userData.worthBand, undefined, 'no double torus ring around rich pickups');
   assert.equal(gem.geometry,otherGem.geometry, 'geometry remains shared');
   assert.notEqual(gem.material,otherGem.material, 'per-pickup glint material is private');
-  const baseIntensity = (worth.doubleBand ? 2.4 : 1.9) * worth.glintHeat;
+  const baseIntensity = (worth.doubleBand ? 1.55 : 1.15) * worth.glintHeat;
   const sample=(time, options) => {
     tracker.updatePickupMotion(e,root,time,.016,null,options);
     setFactoryPresentationNow(time); gem.onBeforeRender();

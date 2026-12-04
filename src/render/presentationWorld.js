@@ -887,6 +887,10 @@ export function createPresentationWorld(options = {}) {
       if (world.alive[slot] !== 1 || world.doomed[slot] === 1) continue;
       if (seen[slot] === sharedPoseStamp) continue;
       if (seen[slot] !== sharedPoseStamp + 1) {
+        // Adventure dressing is published by its own table. The live pose
+        // roster can omit those rows even when it covers their spawn sequence.
+        const entity = world.entityRefs[slot];
+        if (entity?.dressingResident === true && entity.alive !== false) continue;
         // A structural spawn can reach the renderer ahead of the pose feed. Absence is
         // only evidence for lives already covered by this complete roster.
         const spawnSequence = world.spawnSequences[slot];

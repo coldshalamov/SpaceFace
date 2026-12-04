@@ -12,6 +12,9 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
+import { NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { MeshoptDecoder } from 'meshoptimizer';
 import * as THREE from 'three';
 
 import { AUTHORED_TRANSFORM_SKEW_EPSILON, authoredTransformIssue } from '../src/render/assetLoader.js';
@@ -21,20 +24,12 @@ const PART_ID = 'place_landmark_wreck_cathedral';
 const PART_FILE = `places/${PART_ID}.glb`;
 const SOURCE_PATH = `assets/ships/parts/${PART_FILE}`;
 const RELEASE_PATH = `assets/ships/release/parts/${PART_FILE}`;
+const RENDER_PATH = 'assets/ships/release/render-packages/wreck-cathedral/render.glb';
 
-// The reviewed source candidate is frozen at admission. Any change here invalidates the source
-// evidence set in assets/ships/parts/revamp-evidence/place_landmark_wreck_cathedral/.
-// Re-author candidate (outer cladding plates, casemate section lips, denser rooted rupture,
-// multi-zone materials) superseding REVISE baseline f335935f… and prior d77097b7….
-// Re-frozen 2026-10-12 (D187): the 2026-09-25 re-measure (6ff452c31) landed a new reviewed
-// source without re-freezing this pin. The release was restored to its 6de8743a… bytes (exact
-// triangle parity with this source) after the graphics-bar repair pass dropped 65,821 of its
-// triangles — only 24,444 of them provably degenerate.
-// Re-frozen 2026-10-19 (D226): the LOD1 re-author restores 69 disconnected shells that the
-// original decimation dropped outright — in-place collapse-decimated copies, no channel or
-// envelope growth (bounds unchanged to centimeter float drift). Source gains 5,094 triangles.
-const SOURCE_SHA256 = '7a7e4b02b7ed37814a402b6e7b33f900533bb10f10c074bd9f9a08574d53d05f';
-const SOURCE_BYTES = 19620348;
+// Re-encoding the D226 source preserved the geometry, textures and exact release GLB bytes.
+// Pin the reviewed authoring file that now reproducibly generates the admitted landmark.
+const SOURCE_SHA256 = '18192b2dbf9e44de519b93560b74d4f0901fd21b6266847c075066ae21349897';
+const SOURCE_BYTES = 19616480;
 
 // Every marker the later PQ-018 phases bind against. Release optimization must not rename, merge,
 // or drop any of them, and their local transforms must survive byte-for-byte.
@@ -92,8 +87,38 @@ const release = readGlb(RELEASE_PATH);
 const partsManifest = JSON.parse(readFileSync('assets/ships/parts/parts_manifest.json', 'utf8'));
 const releaseManifest = JSON.parse(readFileSync('assets/ships/release/release_manifest.json', 'utf8'));
 
+test('the Cathedral render package omits zero-area faces at every detail level', async () => {
+  await MeshoptDecoder.ready;
+  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS)
+    .registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
+  const root = (await io.read(RENDER_PATH)).getRoot();
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  const detailLevels = new Set();
+  for (const node of root.listNodes()) {
+    const level = node.getName().match(/^LOD[012]/)?.[0];
+    const mesh = node.getMesh();
+    if (!level || !mesh) continue;
+    detailLevels.add(level);
+    for (const primitive of mesh.listPrimitives()) {
+      const positions = primitive.getAttribute('POSITION').getArray();
+      const indices = primitive.getIndices().getArray();
+      let zeroArea = 0;
+      for (let i = 0; i < indices.length; i += 3) {
+        a.fromArray(positions, indices[i] * 3);
+        b.fromArray(positions, indices[i + 1] * 3).sub(a);
+        c.fromArray(positions, indices[i + 2] * 3).sub(a);
+        if (b.cross(c).lengthSq() === 0) zeroArea++;
+      }
+      assert.equal(zeroArea, 0, node.getName());
+    }
+  }
+  assert.deepEqual([...detailLevels].sort(), ['LOD0', 'LOD1', 'LOD2']);
+});
+
 test('the reviewed source candidate is the exact asset being admitted', () => {
-  assert.equal(source.sha256, SOURCE_SHA256, 'source GLB hash is frozen by the PQ-018 packet');
+  assert.equal(source.sha256, SOURCE_SHA256, 'source GLB hash matches the reviewed authoring file');
   assert.equal(source.bytes.length, SOURCE_BYTES);
   assert.equal(source.json.asset?.extras?.spacefaceAsset?.partId, PART_ID);
   assert.equal(source.json.asset?.extras?.spacefaceAsset?.slot, 'place');

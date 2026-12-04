@@ -8,7 +8,7 @@
 // capability-limited constructor that accepts only that inert getter and rejects all other source.
 
 import { perfNow } from './perfRuntime.js';
-import { captureOrchardRapierBaseline, installOrchardMutationObservation } from './anvilOrchardCollarQuery.js';
+import { captureOrchardRapierBaseline, installOrchardMutationObservation, quiesceOrchardMutationObservation } from './anvilOrchardCollarQuery.js';
 
 // Preserve the public worker route, where document import maps are unavailable.
 const DEFAULT_RAPIER_IMPORT = async () => {
@@ -142,6 +142,10 @@ async function initializeRapierCompatRuntime({ importModule, globalObject }) {
         }
       }
       catch (_) { /* Optional collar trust cannot fail ordinary physics bootstrap. */ }
+      finally {
+        // The baseline proves the wrapper identities; live Orchard leases reinstall them.
+        try { quiesceOrchardMutationObservation(RAPIER); } catch (_) { /* keep bootstrap alive */ }
+      }
     }
     return RAPIER;
   }, globalObject, {

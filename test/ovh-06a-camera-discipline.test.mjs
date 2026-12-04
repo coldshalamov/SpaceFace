@@ -79,14 +79,15 @@ test('a seeded busy fight of fifty collisions and kills that do not involve the 
   assert.ok(refused.explosion >= 50 && refused.kill >= 50 && refused.untagged >= 50, 'refusals are counted per cause');
 });
 
-test('a 10 % blow to the player admits one kick toward the hit side and one edge pulse; a 5 % blow admits none', () => {
+test('a 10 % blow to the player admits one directional edge pulse and zero camera kick (CX-019); a 5 % blow admits none', () => {
   const { state, bus, host, count, edge, gate } = rig();
   bus.emit('combat:damage', { attackerId: 2, targetId: 1, hullHit: true, hullDamage: 100, amount: 100, pos: { x: 100, z: 0 } });
-  assert.equal(count('kick'), 1, 'one kick');
+  assert.equal(count('kick'), 0, 'CX-019 hard law: zero impact kick offsets');
   assert.equal(count('edge'), 1, 'one edge pulse');
   assert.equal(edge.style.display, 'block');
   assert.ok(edge.style.background.includes('105.0%'), 'the pulse sits on the right edge, the side the blow came from');
-  assert.ok(state.camera.trauma === 0, 'a hit is a kick, not a shake');
+  assert.ok(state.camera.trauma === 0, 'a hit never adds camera trauma');
+  assert.equal(state.camera.kickOffset.length(), 0, 'zero camera kick offset');
   host.frame(0.5, state);
   assert.ok(Number(edge.style.opacity) < 0.55, 'the pulse decays');
 

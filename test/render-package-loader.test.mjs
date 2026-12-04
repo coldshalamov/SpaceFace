@@ -18,6 +18,7 @@ import { loadAuthoredRenderPackagePilot } from '../src/render/assetLoader.js';
 import {
   assertRenderResourceBindings,
   createRenderPackageLoader,
+  createVerifiedRenderResourceCache,
   fetchVerifiedRenderResources,
 } from '../src/render/renderPackageLoader.js';
 import { installVisualOverrides } from '../src/render/visualOverrides.js';
@@ -64,6 +65,112 @@ test('shared KTX2 fetch resolves package-relative URLs and fails closed on missi
   await assert.rejects(fetchVerifiedRenderResources(async () => ({
     ok: true, arrayBuffer: async () => Buffer.from('stale').buffer,
   }), 'https://game.test/packages/fixture/render.glb', metadata), /byte length mismatch|SHA-256 mismatch/);
+});
+
+function sharedResource(payload, uri = null) {
+  const sha256 = createHash('sha256').update(payload).digest('hex');
+  return { uri: uri ?? `../_shared/images/${sha256}.ktx2`, mimeType: 'image/ktx2', sha256, bytes: payload.length };
+}
+
+test('distinct shared KTX2 reads overlap and a joined package hears the same streaming progress', async () => {
+  const common = Uint8Array.of(1, 2, 3);
+  const other = Uint8Array.of(8, 9);
+  const commonResource = sharedResource(common);
+  const otherResource = sharedResource(other);
+  const reads = [];
+  let release;
+  const barrier = new Promise(resolve => { release = resolve; });
+  const cache = createVerifiedRenderResourceCache();
+  const fetchImpl = async url => {
+    reads.push(url);
+    await barrier;
+    return new Response(url.endsWith(commonResource.sha256 + '.ktx2') ? common : other);
+  };
+  const firstProgress = [], secondProgress = [];
+  const first = fetchVerifiedRenderResources(fetchImpl, 'https://assets.test/packages/a/render.glb',
+    { assetId: 'a', render: { resources: [commonResource, otherResource] } }, n => firstProgress.push(n), cache);
+  const second = fetchVerifiedRenderResources(fetchImpl, 'https://assets.test/packages/b/render.glb',
+    { assetId: 'b', render: { resources: [commonResource] } }, n => secondProgress.push(n), cache);
+  const startedBeforeRelease = reads.length;
+  release();
+  const [a, b] = await Promise.all([first, second]);
+  assert.equal(startedBeforeRelease, 2, 'both distinct requests start before either resolves');
+  assert.deepEqual(firstProgress.sort(), [2, 3]);
+  assert.deepEqual(secondProgress, [3], 'the independent decoder hears progress on its joined fetch');
+  assert.equal(a.get(commonResource.uri), b.get(commonResource.uri), 'joins reuse the exact verified byte view');
+  const c = await fetchVerifiedRenderResources(fetchImpl, 'https://assets.test/packages/c/render.glb',
+    { assetId: 'c', render: { resources: [commonResource] } }, null, cache);
+  assert.equal(c.get(commonResource.uri), a.get(commonResource.uri));
+  assert.equal(reads.length, 2);
+  cache.dispose();
+});
+
+test('failed shared resource verification can retry and only successful bytes survive eviction rules', async () => {
+  const common = Uint8Array.of(1, 2, 3);
+  const other = Uint8Array.of(4, 5, 6);
+  const request = sharedResource(common);
+  const replacement = sharedResource(other, request.uri);
+  const cache = createVerifiedRenderResourceCache({ maxEntries: 2, maxBytes: 4 });
+  const modes = [];
+  let payload = Uint8Array.of(9, 9, 9);
+  let status = 200;
+  const fetchImpl = async (_url, { cache: mode }) => {
+    modes.push(mode);
+    return new Response(payload, { status });
+  };
+  const fetchResource = (resource = request, origin = 'https://assets.test') => fetchVerifiedRenderResources(
+    fetchImpl, origin + '/packages/a/render.glb', { assetId: 'a', render: { resources: [resource] } }, null, cache);
+
+  const bad = await Promise.allSettled([fetchResource(), fetchResource()]);
+  assert.ok(bad.every(result => result.status === 'rejected' && /SHA-256 mismatch/.test(result.reason.message)));
+  assert.deepEqual(modes, ['force-cache', 'reload'], 'joined corrupt payload gets one retry');
+
+  status = 404;
+  await assert.rejects(fetchResource(), /HTTP 404/);
+  status = 200;
+  payload = common;
+  const good = (await fetchResource()).get(request.uri);
+  assert.deepEqual(good, common, 'the next load is allowed to verify after the errors');
+  assert.equal((await fetchResource()).get(request.uri), good);
+  payload = other;
+  assert.deepEqual((await fetchResource(replacement)).get(request.uri), other, 'same URL with a different digest is not a hit');
+  payload = common;
+  assert.notEqual((await fetchResource()).get(request.uri), good, 'the four-byte budget evicted the older three-byte entry');
+  const beforeOtherOrigin = modes.length;
+  await fetchResource(request, 'https://other.test');
+  assert.equal(modes.length, beforeOtherOrigin + 1, 'equal checked bytes at another URL have a separate receipt');
+  cache.dispose();
+});
+
+test('a default GLTF configuration hook cannot mutate retained shared resource bytes', async () => {
+  const payload = Uint8Array.of(21, 22, 23);
+  const resource = sharedResource(payload);
+  const glb = glbJson({ asset: { version: '2.0' }, images: [{ uri: resource.uri, mimeType: resource.mimeType }] });
+  const metadata = packageMetadata();
+  metadata.render = {
+    uri: 'render.glb', sha256: createHash('sha256').update(glb).digest('hex'), bytes: glb.length, resources: [resource],
+  };
+  metadata.contentHash = createHash('sha256').update(stableJsonStringify(renderPackageContentIdentity(metadata))).digest('hex');
+  let imageReads = 0;
+  const loader = createRenderPackageLoader({
+    async fetchImpl(url) {
+      if (url.endsWith('.ktx2')) { imageReads++; return new Response(payload); }
+      return new Response(glb);
+    },
+    configureGltfLoader(_loader, _metadata, { resources }) {
+      assert.deepEqual(resources.get(resource.uri), payload);
+      resources.get(resource.uri)[0] = 0;
+      resources.clear();
+      throw new Error('stop after observing configured resource copies');
+    },
+  });
+  try {
+    for (let i = 0; i < 2; i++) {
+      await assert.rejects(loader.load(metadata, { baseUrl: 'https://assets.test/packages/fixture/' }),
+        /stop after observing configured resource copies/);
+    }
+    assert.equal(imageReads, 1, 'the second decode reused verified bytes despite the first hook mutating its view');
+  } finally { loader.dispose(); }
 });
 
 test('render GLB external KTX2 URI set must match the hash-bound resource descriptors', () => {

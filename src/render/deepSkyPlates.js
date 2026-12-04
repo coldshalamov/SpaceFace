@@ -170,6 +170,7 @@ export class DeepSkyPlateResidency {
     this.pendingId = null;
     this.pendingTexture = null;
     this.pendingDecoded = false;
+    this.pendingUploaded = false;
     this.uploaded = false;
     this.failedIds = new Set();
     this.lateSkips = 0;
@@ -279,30 +280,30 @@ export class DeepSkyPlateResidency {
   /**
    * Advance the transition. Call once per rendered frame, before the sky strength is computed.
    * Performs at most one GPU upload, and only on a frame that has room for it.
+   * prepareOnly keeps the active plate available while a jump blends the two.
    */
-  pump(options = {}) {
+  pump(options) {
     if (this.disposed || !this.pendingId || !this.pendingDecoded) return false;
+    if (this.pendingUploaded) return options?.prepareOnly ? false : this._promotePending();
     const lastPresentDtMs = this.state && this.state.render
       ? this.state.render.lastPresentDtMs : undefined;
     const gate = shouldStartHeavyAdmissionEventually(lastPresentDtMs, this.lateSkips);
     // A forced start still needs room on the forced wallet — the same consult
     // the mesh-build gates got. Forced-but-broke defers without resetting the
     // skip streak, so the next frame's consult re-earns the start at once.
-    const beforeFlight = options.beforeFlight === true && this.state?.mode === 'loading';
+    const beforeFlight = options?.beforeFlight === true && this.state?.mode === 'loading';
     const startAllowed = beforeFlight || (gate.start && forcedFrameSpend() < FORCED_FRAME_BUDGET_MS);
     if (!startAllowed) {
       if (!gate.start) this.lateSkips = gate.skippedCount;
       return false;
     }
     this.lateSkips = gate.skippedCount;
-    const texture = this.pendingTexture;
-    const id = this.pendingId;
     const started = now();
     if (this.renderer && typeof this.renderer.initTexture === 'function') {
       const gl = this.renderer.getContext?.();
       if (gl?.isContextLost?.()) return false;
       try {
-        this.renderer.initTexture(texture);
+        this.renderer.initTexture(this.pendingTexture);
       } catch {
         // Retain both the incoming decoded texture and the last valid active plate.
         noteForcedFrameSpend(Math.min(now() - started, FORCED_FRAME_BUDGET_MS));
@@ -313,16 +314,22 @@ export class DeepSkyPlateResidency {
     this.lastUploadMs = Math.round((now() - started) * 100) / 100;
     this.uploadMs += this.lastUploadMs;
     this.uploads++;
+    this.pendingUploaded = true;
+    // The consult that released this upload honored the forced wallet — debit
+    // the measured span so sibling forced lanes read this frame as spent.
+    noteForcedFrameSpend(Math.min(now() - started, FORCED_FRAME_BUDGET_MS));
+    return options?.prepareOnly === true || this._promotePending();
+  }
+
+  _promotePending() {
     this._releaseActive();
-    this.activeId = id;
-    this.activeTexture = texture;
+    this.activeId = this.pendingId;
+    this.activeTexture = this.pendingTexture;
     this.uploaded = true;
     this.pendingId = null;
     this.pendingTexture = null;
     this.pendingDecoded = false;
-    // The consult that released this upload honored the forced wallet — debit
-    // the measured span so sibling forced lanes read this frame as spent.
-    noteForcedFrameSpend(Math.min(now() - started, FORCED_FRAME_BUDGET_MS));
+    this.pendingUploaded = false;
     return true;
   }
 
@@ -344,6 +351,7 @@ export class DeepSkyPlateResidency {
     this.pendingTexture = null;
     this.pendingId = null;
     this.pendingDecoded = false;
+    this.pendingUploaded = false;
   }
 
   _releaseActive() {

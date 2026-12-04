@@ -95,12 +95,18 @@ export function writeIonizedArcPoints(out,entityId,tick,arcIndex){
   return length;
 }
 
-function arcGeometry(){
-  const geometry=new THREE.BufferGeometry();
-  geometry.setAttribute('position',new THREE.BufferAttribute(new Float32Array(ION_SEGMENTS*12),3).setUsage(THREE.DynamicDrawUsage));
-  const indices=[];
-  for(let i=0;i<ION_SEGMENTS;i++){const v=i*4;indices.push(v,v+1,v+2,v+2,v+1,v+3);}
-  geometry.setIndex(indices);return geometry;
+function ionizedArcGeometry() {
+  const segmentCount = ION_ARCS * ION_SEGMENTS;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(segmentCount * 12), 3)
+    .setUsage(THREE.DynamicDrawUsage));
+  const indices = [];
+  for (let i = 0; i < segmentCount; i++) {
+    const vertex = i * 4;
+    indices.push(vertex, vertex + 1, vertex + 2, vertex + 2, vertex + 1, vertex + 3);
+  }
+  geometry.setIndex(indices);
+  return geometry;
 }
 
 function visibleTo(object,boundary){
@@ -110,16 +116,18 @@ function visibleTo(object,boundary){
 
 function newDetails(parent,materials){
   const root=new THREE.Group();root.name='status-ion-cryo';root.visible=false;parent.add(root);
-  const arcs=Array.from({length:ION_ARCS},(_,i)=>{
-    const mesh=new THREE.Mesh(arcGeometry(),materials.arc);mesh.name=`ionized-arc-${i}`;
-    mesh.frustumCulled=false;mesh.renderOrder=8;root.add(mesh);return mesh;
-  });
+  // The three ribbons share a receiver transform, blend state and update cadence.
+  const arcMesh = new THREE.Mesh(ionizedArcGeometry(), materials.arc);
+  arcMesh.name = 'ionized-arcs';
+  arcMesh.frustumCulled = false;
+  arcMesh.renderOrder = 8;
+  root.add(arcMesh);
   const sparkleGeometry=new THREE.OctahedronGeometry(.7,0);
   const sparkles=Array.from({length:CRYO_SPARKLES},(_,i)=>{
     const mesh=new THREE.Mesh(sparkleGeometry,materials.sparkle);mesh.name=`cryo-sparkle-${i}`;
     mesh.scale.y=.52;mesh.renderOrder=8;root.add(mesh);return mesh;
   });
-  return {root,arcs,sparkles,sparkleGeometry,overlays:new Map(),owner:null,seated:false,bucket:-1,
+  return {root,arcMesh,sparkles,sparkleGeometry,overlays:new Map(),owner:null,seated:false,bucket:-1,
     points:new Float32Array(10),seats:Array.from({length:CRYO_SPARKLES},()=>new THREE.Vector3()),
     inverse:new THREE.Matrix4(),ray:new THREE.Raycaster(),hits:[],position:new THREE.Vector3(),
     direction:new THREE.Vector3(0,-1,0)};
@@ -311,7 +319,7 @@ export class StatusMatterVfx {
     const d=s.detail||(s.detail=newDetails(this.mesh,this.detailMaterials));
     d.root.visible=true;this.detailLive++;
     const ion=s.kind==='ionized';
-    for(const arc of d.arcs)arc.visible=ion;
+    d.arcMesh.visible=ion;
     for(const sparkle of d.sparkles)sparkle.visible=!ion;
     if(ion){
       const bucket=Math.floor(finite(state.tick)/6);
@@ -319,23 +327,26 @@ export class StatusMatterVfx {
       d.root.position.set(this.local.x,0,this.local.z);d.root.rotation.y=-s.angle;
       if(d.bucket===bucket)return;
       d.bucket=bucket;
+      const positions = d.arcMesh.geometry.attributes.position;
       for(let a=0;a<ION_ARCS;a++){
-        const arc=d.arcs[a],points=d.points;
-        const length=writeIonizedArcPoints(points,s.id,state.tick,a);
+        const points=d.points;
+        writeIonizedArcPoints(points,s.id,state.tick,a);
         const angle=a*TAU/ION_ARCS+s.seed*TAU;
         const x=Math.cos(angle)*s.hx*.98,z=Math.sin(angle)*s.hz*.98;
         const tx=-Math.sin(angle),tz=Math.cos(angle),nx=-tz,nz=tx;
-        const positions=arc.geometry.attributes.position.array;
         for(let i=0;i<ION_SEGMENTS;i++){
           const ax=x+tx*points[i*2]+nx*points[i*2+1],az=z+tz*points[i*2]+nz*points[i*2+1];
           const bx=x+tx*points[i*2+2]+nx*points[i*2+3],bz=z+tz*points[i*2+2]+nz*points[i*2+3];
           const span=Math.hypot(bx-ax,bz-az)||1,wx=-(bz-az)/span*.32,wz=(bx-ax)/span*.32;
-          const k=i*12,y=s.top+.8;
-          positions.set([ax+wx,y,az+wz,ax-wx,y,az-wz,bx+wx,y,bz+wz,bx-wx,y,bz-wz],k);
+          const vertex = (a * ION_SEGMENTS + i) * 4;
+          const y = s.top + .8;
+          positions.setXYZ(vertex, ax + wx, y, az + wz);
+          positions.setXYZ(vertex + 1, ax - wx, y, az - wz);
+          positions.setXYZ(vertex + 2, bx + wx, y, bz + wz);
+          positions.setXYZ(vertex + 3, bx - wx, y, bz - wz);
         }
-        arc.userData.lengthWu=length;arc.userData.segments=ION_SEGMENTS;
-        arc.geometry.attributes.position.needsUpdate=true;
       }
+      positions.needsUpdate = true;
       return;
     }
     d.root.position.set(0,0,0);d.root.rotation.set(0,0,0);
@@ -551,7 +562,7 @@ export class StatusMatterVfx {
   dispose(){
     if(this.disposed)return;this.clear();
     for(const s of this.slots)if(s.detail){
-      for(const arc of s.detail.arcs)arc.geometry.dispose();s.detail.sparkleGeometry.dispose();
+      s.detail.arcMesh.geometry.dispose();s.detail.sparkleGeometry.dispose();
       this.mesh.remove(s.detail.root);s.detail=null;
     }
     for(const material of Object.values(this.detailMaterials))material.dispose();

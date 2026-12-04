@@ -441,19 +441,28 @@ test('actual audio adapter critical-squelch silent drop retries, then delivers',
   critical = false; h.timers.step(600); assert.equal(h.receipts.length, 1); h.presenter.dispose();
 });
 
-test('live station onShow preserves berth request and delivers via the existing receipt/history', (t) => {
+test('live station onShow seats the hull in the Concourse and puts the plate behind a work door', (t) => {
   const restore = installDom();
   const timers = clock();
   t.mock.method(globalThis, 'setTimeout', timers.setTimeout);
   t.mock.method(globalThis, 'clearTimeout', timers.clearTimeout);
   const state = fixture(), bus = createBus();
   state.ui.stageRequest = { scene: 'berth', hullDefId: state.player.ownedShips[state.player.activeShipIndex].defId };
-  const expectedStage = { ...state.ui.stageRequest };
+  const statuses = [];
+  state.ui.stageRequest.onStatus = status => statuses.push(status);
+  const expectedStage = state.ui.stageRequest;
   bus.on('barkDirector:voice', (p) => bus.emit('presentation:caption', { shape: 'radio', text: p.text }));
   const ctx = { state, bus, screenMemory: { read: () => null, write() {}, get: () => null, set() {} } };
   const app = createStationApp(new FakeEl(), ctx, { arrivalTimers: timers, serviceQuote: () => ({ amount: 0, cost: 0, detail: 'ok', buttonLabel: 'Do', disabled: false, chips: [] }) });
   t.after(() => { try { app.dispose(); } finally { restore(); } }); app.onShow();
-  assert.deepEqual(state.ui.stageRequest, expectedStage);
+  assert.equal(state.ui.stageRequest, expectedStage);
+  assert.notEqual(state.ui.stageRequest.berthCovered, true);
+  app.navigate('bar');
+  assert.equal(state.ui.stageRequest.berthCovered, true);
+  assert.equal(statuses.at(-1), 'plate');
+  app.navigate('concourse');
+  assert.equal(state.ui.stageRequest.berthCovered, false);
+  assert.equal(state.ui.stageRequest.hullDefId, state.player.ownedShips[state.player.activeShipIndex].defId);
   timers.step(4000);
   const receipt = app.el.querySelector('.sx-receipt');
   assert.equal(receipt.hidden, false);

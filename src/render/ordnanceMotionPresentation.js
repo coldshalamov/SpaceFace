@@ -330,10 +330,9 @@ export function createOrdnanceMotionTracker() {
     const cfg = resolveOrdnanceKindConfig(kind);
     if (!cfg) return;
     lastSimTime = simTime;
-    if (isLanternWardHardwareEntity(entity)) {
-      // These finite workpieces use the native planar pose, including while
-      // towed. Cosmetic tumble/unfold would move their visible sockets away
-      // from the real clamp and turn fixed seats edge-on after their own update.
+    if (isLanternWardHardwareEntity(entity) || (kind === 'payload' && entity.data?.ruckusPart === 'core')) {
+      // The Ward hardware's sockets and the pressure core's warning radius
+      // both follow the native planar pose, including while a line is attached.
       const previous = meshMotion.get(mesh);
       let changed = false;
       if (mesh.rotation && (mesh.rotation.x !== 0 || mesh.rotation.z !== 0)) {

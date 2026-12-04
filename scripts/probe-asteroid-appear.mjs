@@ -782,12 +782,12 @@ async function installAsteroidAppearProbe() {
       if (!t.episode) t.episode = openEpisode(id, item, now, dist);
       const ep = t.episode;
       const verdict = evaluateItem(id, item, frame, af);
+      const rescue = item.kind === 'rock:ast_rescue_rock';
+      const color = rescue && pass.rescue?.id === id && pass.rescue.generation === generation ? pass.rescue : null;
       const wasDrawnPriorFrame = t.lastProbeWorldFrame === pass.worldFrame - 1 && t.lastProbeDrawn === true
         && t.generation === generation;
       const priorDraw = t.lastDraw || null;
       if (!verdict.drawn && wasDrawnPriorFrame && rec.missTransitions.length < 80) {
-        const rescue = item.kind === 'rock:ast_rescue_rock';
-        const color = rescue && pass.rescue?.id === id && pass.rescue.generation === generation ? pass.rescue : null;
         const newlyMasked = color && priorRescue?.worldFrame === pass.worldFrame - 1 && priorRescue.id === id
           && priorRescue.generation === generation && priorRescue.rootUuid === color.rootUuid
           ? color.leaves.filter(leaf => leaf.layerTest === false && leaf.uploadPending === true
@@ -882,6 +882,7 @@ async function installAsteroidAppearProbe() {
           ep.firstReason = verdict.reason;
           ep.firstFlags = verdict.flags || null;
           ep.firstDetail = verdict.detail || null;
+          if (rescue) ep.firstColorPass = color ? { ...color, evaluatedRootUuid: verdict.root?.uuid ?? null } : null;
           ep.firstProjection = {
             centerOnScreen: frustum.containsPoint(sphere.center),
             x: pos.x, z: pos.z, radius: sphere.radius, originX: ox, originZ: oz,

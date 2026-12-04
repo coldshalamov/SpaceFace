@@ -112,6 +112,19 @@ test('a hold that never clears fails instead of returning a partial picture', as
   assert.equal(mesh.visible, false);
 });
 
+test('a rendered lamp does not make a packed preview ready while its body is missing', async () => {
+  const root = { traverse(callback) { callback(this); } };
+  let captures = 0, draws = 0;
+  const result = await captureReadyFleetLookFrame({
+    root, isActive: () => true,
+    draw: () => ++draws === 1 ? { draws: 1, missingMeshes: ['Hull'] } : { draws: 2, missingMeshes: [] },
+    settle: async () => {}, maxAttempts: 2,
+    capture: () => { captures++; return 'complete frame'; },
+  });
+  assert.equal(captures, 1);
+  assert.equal(result.drawObservation.draws, 2);
+});
+
 function actualFleetLookFunction(name) {
   const source = readFileSync(new URL('../scripts/fleet-look.mjs', import.meta.url), 'utf8');
   const start = source.indexOf(`export function ${name}(`);

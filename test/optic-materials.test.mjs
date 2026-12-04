@@ -100,15 +100,17 @@ test('the three live kinds produce measurably different body materials', () => {
     'a forged reflector catches the environment without blowing out');
   assert.equal(metal.transmission || 0, 0);
 
-  // diamond — the prism (OPTIC-LOOK-1 new rule): transmission glass that samples
-  // the opaque scene behind it with normal-offset refraction, fresnel edge and
-  // iridescent dispersion. The old "transmission 0 alpha octahedron" rule is gone.
+  // diamond — transmission glass with normal-offset refraction and visible growth bands.
   assert.ok(diamond.transmission >= 0.5, `OPTIC-LOOK-1: prism refracts (transmission ${diamond.transmission})`);
   assert.equal(diamond.transparent, false, 'transmission owns the queue');
   assert.equal(diamond.opacity, 1);
   assert.ok(diamond.isMeshPhysicalMaterial, 'the prism uses the physical material path');
   assert.ok(diamond.ior > 1.3 && diamond.thickness > 0.5, 'refraction offset is authored');
-  assert.ok((diamond.iridescence || 0) > 0, 'dispersion sparkle is present');
+  assert.equal(diamond.iridescence, 0, 'one material shades the polished crystal');
+  const shader = { ...THREE.ShaderLib.physical, uniforms: {} };
+  diamond.onBeforeCompile(shader);
+  assert.match(shader.vertexShader, /vSfPrismLocal = position/);
+  assert.match(shader.fragmentShader, /sfGrowth/, 'the polished crystal shades object-space bands');
 
   // Pairwise gaps a stranger can see without numbers: matte-vs-polished and clear-vs-solid.
   assert.ok(stone.roughness - metal.roughness >= 0.5, 'matte vs mirror must be unmissable');
@@ -132,8 +134,6 @@ test('spent prism is measurably dead beside the live diamond', () => {
   assert.ok(spent.emissiveIntensity < live.emissiveIntensity * 0.5,
     'the dead prism loses its internal light');
   assert.equal(spent.emissiveIntensity, 0, 'sooty cracked stone is lightless');
-  assert.ok((spent.iridescence || 0) < (live.iridescence || 0),
-    'the dead prism loses the spectral film');
   assert.equal(spent.iridescence || 0, 0);
 });
 
