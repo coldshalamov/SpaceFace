@@ -109,7 +109,8 @@ export function createCombatKernel(ctx, options = {}) {
   admitRestoredShipjackStatus();
 
   const hooks = { onKill: typeof options.onKill === 'function' ? options.onKill : null };
-  const context = { state, bus, helpers, registry: ctx.registry || null, catalog, currentAttackerId: null };
+  const context = { state, bus, helpers, registry: ctx.registry || null, catalog, currentAttackerId: null,
+    simLane: ctx.simLane };
   const attachments = createAttachmentService(context);
   const attachmentContext = { ...context, attachments };
   const statusesRaw = createStatusService(context);

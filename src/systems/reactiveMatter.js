@@ -13,6 +13,7 @@ import {
 import { DEFAULT_MASSLINE_DEF } from '../core/constraints/masslineController.js';
 import { REACTIVE_DT } from '../data/reactiveMatter/budgets.js';
 import { getCombatKernel } from '../combat/kernel.js';
+import { noteAttachmentRosterChanged } from '../combat/runtime.js';
 import { reactiveHabitatFor } from '../data/reactiveMatter/habitats.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { ADHESIVE, ADHESIVE_LINES } from '../data/reactiveMatter/adhesive.js';
@@ -284,7 +285,10 @@ function applyDemo(state, world, dt, owner) {
       hitch.alive = false;
       hitch.broken = 'cut';
       const attachment = byId[hitch.id];
-      if (attachment) attachment.state = 'cut';
+      if (attachment && attachment.state !== 'cut') {
+        attachment.state = 'cut';
+        noteAttachmentRosterChanged(state.combat.attachments);
+      }
       owner?.cutAttachment?.({ attachmentId: hitch.id, reason: 'cut', tick: world.tick });
     }
     if (tape.reel && hitch.alive && hitch.ownerId === 'player') {
@@ -425,7 +429,10 @@ function commitRetargets(state, world, result, owner, attachments) {
       attachment.targetId = next?.id ?? retarget.toId;
       attachment.lugLocalX = hitch ? hitch.lugLocalX : 0;
       attachment.lugLocalZ = hitch ? hitch.lugLocalZ : 0;
-      attachment.state = 'active';
+      if (attachment.state !== 'active') {
+        attachment.state = 'active';
+        noteAttachmentRosterChanged(state.combat.attachments);
+      }
     }
     if (owner?.cutAttachment && owner?.createAttachment && attachment) {
       owner.syncFromEntities?.(state.entityList);
@@ -451,7 +458,10 @@ function commitRetargets(state, world, result, owner, attachments) {
   for (let i = 0; i < result.towClears.length; i++) {
     const clear = result.towClears[i];
     const attachment = byId[clear.hitchId];
-    if (attachment) attachment.state = 'broken';
+    if (attachment && attachment.state !== 'broken') {
+      attachment.state = 'broken';
+      noteAttachmentRosterChanged(state.combat.attachments);
+    }
     owner?.cutAttachment?.({ attachmentId: clear.hitchId, reason: 'fracture', tick: world.tick });
   }
 }

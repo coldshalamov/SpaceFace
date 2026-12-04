@@ -57,6 +57,12 @@ export function ensureCombatState(state) {
   return combat;
 }
 
+// Membership and active-state changes invalidate the ordered views. Reel and
+// telemetry updates keep the same record in the roster.
+export function noteAttachmentRosterChanged(attachments) {
+  attachments.revision = (attachments.revision || 0) + 1;
+}
+
 export function ensureCombatant(state, entity, catalog) {
   if (!entity || entity.id == null) return null;
   // Quiet hit: warm combat table + stable profile id skips ensureCombatState's

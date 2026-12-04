@@ -1,6 +1,6 @@
 import { orchardAttachmentRefusal } from '../world/anvilOrchardTowAssist.js';
 import { entityLocalPointToWorld, socketLocalPosition, socketWorldPosition, worldPointToEntityLocal } from './geometry.js';
-import { ensureCombatant, entityKey } from './runtime.js';
+import { ensureCombatant, entityKey, noteAttachmentRosterChanged } from './runtime.js';
 import { appendCombatTrace } from './trace.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { createMasslineRuntime, stepMassline, scaleMasslineDefForClass } from '../core/constraints/masslineController.js';
@@ -395,38 +395,34 @@ function masslineDefFor(def, tetherPolicy = null, automaticBreak = true) {
 export function createAttachmentService(context) {
   const { state, catalog, helpers, bus } = context;
 
-  // Ordered attachment view. The byId map is materialized + re-sorted in several
-  // per-tick passes; keep one sorted array instead. Rebuilt when a service write
-  // marks it dirty, when the combat.attachments container is replaced (save
-  // restore), or when an external poke changes the key count.
-  let orderedCache = null;
+  // Physics uses the current roster. Keep broken lines available for history
+  // reads without visiting them in each reconcile and telemetry pass.
+  let orderedCache = EMPTY_ATTACHMENTS;
+  let activeCache = EMPTY_ATTACHMENTS;
   let orderedFor = null;
   let orderedMap = null;
-  let orderedKeys = -1;
-  let orderedDirty = true;
+  let orderedRevision = -1;
 
-  function markOrderedDirty() {
-    orderedDirty = true;
-  }
-
-  function orderedAttachments() {
+  function orderedAttachments(activeOnly = false) {
     const container = state.combat && state.combat.attachments;
     const map = container && container.byId;
     if (!map || typeof map !== 'object') return EMPTY_ATTACHMENTS;
-    let count = 0;
-    for (const id in map) {
-      if (Object.prototype.hasOwnProperty.call(map, id)) count++;
+    const revision = container.revision;
+    if (context.simLane === 'worker' || !Number.isSafeInteger(revision)) {
+      // The presentation facade merges combat rows in place. Its worker's
+      // revision can repeat across a restore, so read the mirrored map live.
+      if (!hasAttachmentKeys(map)) return EMPTY_ATTACHMENTS;
+      const rows = Object.values(map);
+      return (activeOnly ? rows.filter(isActiveAttachment) : rows).sort(byId);
     }
-    if (orderedCache && !orderedDirty && orderedFor === container
-      && orderedMap === map && orderedKeys === count) {
-      return orderedCache;
+    if (orderedFor !== container || orderedMap !== map || orderedRevision !== revision) {
+      orderedCache = Object.values(map).sort(byId);
+      activeCache = orderedCache.filter(isActiveAttachment);
+      orderedFor = container;
+      orderedMap = map;
+      orderedRevision = revision;
     }
-    orderedCache = Object.values(map).sort(byId);
-    orderedFor = container;
-    orderedMap = map;
-    orderedKeys = count;
-    orderedDirty = false;
-    return orderedCache;
+    return activeOnly ? activeCache : orderedCache;
   }
 
   // Telemetry probed by reconcilePhysics is reused by updateTelemetryAndBreak so a
@@ -496,8 +492,8 @@ export function createAttachmentService(context) {
     if (!sourceSocket) return fail('source_socket_unavailable');
     if (!targetSocket) return fail('target_socket_unavailable');
 
-    const activeOwned = orderedAttachments()
-      .filter((attachment) => attachment.state === 'active' && attachment.ownerId === owner.id && attachment.defId === def.id).length;
+    const activeOwned = orderedAttachments(true)
+      .filter((attachment) => attachment.ownerId === owner.id && attachment.defId === def.id).length;
     if (def.limits && Number.isInteger(def.limits.maxPerOwner) && activeOwned >= def.limits.maxPerOwner) return fail('owner_attachment_limit');
 
     const id = `att_${String(state.combat.attachments.nextId++).padStart(6, '0')}`;
@@ -547,7 +543,7 @@ export function createAttachmentService(context) {
     if (!physicsResult.ok) return fail(physicsResult.reason, physicsResult.error);
     attachment.physicsHandle = serializableHandle(physicsResult.physicsHandle);
     state.combat.attachments.byId[id] = attachment;
-    markOrderedDirty();
+    noteAttachmentRosterChanged(state.combat.attachments);
     appendCombatTrace(state.combat, state.tick, 'attachment.created', {
       actorId: owner.id,
       ...(controller ? { controllerId: controller.id } : {}),
@@ -675,6 +671,7 @@ export function createAttachmentService(context) {
       return fail('physics_port_unavailable');
     }
     attachment.state = 'broken';
+    noteAttachmentRosterChanged(state.combat.attachments);
     attachment.brokenTick = state.tick;
     attachment.breakReason = reason;
     if (telemetry) {
@@ -705,14 +702,14 @@ export function createAttachmentService(context) {
       impulse: attachment.lastImpulse,
       cueId: def && def.cues && def.cues.broken,
     });
-    pruneBrokenAttachmentHistory(state.combat.attachments.byId);
-    markOrderedDirty();
+    const roster = state.combat.attachments;
+    if (pruneBrokenAttachmentHistory(roster.byId)) noteAttachmentRosterChanged(roster);
     return { ok: true, attachment };
   }
 
   function breakOwnedBy(ownerId, reason = 'owner_disabled') {
     const broken = [];
-    for (const attachment of orderedAttachments()) {
+    for (const attachment of orderedAttachments(true)) {
       if (attachment.state !== 'active'
           || (attachment.ownerId !== ownerId && attachment.controllerId !== ownerId)) continue;
       const result = breakAttachment(attachment, reason, ownerId);
@@ -726,7 +723,7 @@ export function createAttachmentService(context) {
   // before physics reconcile so a dead-ended joint is cut instead of resurrected.
   function breakOrphans() {
     let broken = 0;
-    for (const attachment of orderedAttachments()) {
+    for (const attachment of orderedAttachments(true)) {
       if (!attachment || attachment.state !== 'active') continue;
       const owner = entity(attachment.ownerId);
       const target = entity(attachment.targetId);
@@ -751,9 +748,8 @@ export function createAttachmentService(context) {
   }
 
   function reconcilePhysics() {
-    // Quiet Ceres never deploys a line — byId stays {}. Skip orphan walk, Map.clear,
-    // and orderedAttachments materialize until something is actually attached.
-    if (!hasAttachmentKeys(state.combat && state.combat.attachments && state.combat.attachments.byId)) {
+    if (orderedAttachments(true).length === 0) {
+      tickTelemetry.clear();
       return { recreated: 0, pending: 0 };
     }
     const physics = combatPhysics();
@@ -765,7 +761,7 @@ export function createAttachmentService(context) {
     telemetryTick = state.tick;
     let recreated = 0;
     let pending = 0;
-    for (const attachment of orderedAttachments()) {
+    for (const attachment of orderedAttachments(true)) {
       if (!attachment || attachment.state !== 'active') continue;
       let telemetry = null;
       try {
@@ -922,9 +918,8 @@ export function createAttachmentService(context) {
     if (!sourceSocket) return fail('source_socket_unavailable');
     if (!targetSocket) return fail('target_socket_unavailable');
 
-    const activeOwned = orderedAttachments()
+    const activeOwned = orderedAttachments(true)
       .filter((candidate) => candidate.id !== attachment.id
-        && candidate.state === 'active'
         && candidate.ownerId === nextOwner.id
         && candidate.defId === nextDef.id).length;
     if (nextDef.limits && Number.isInteger(nextDef.limits.maxPerOwner)
@@ -1025,13 +1020,11 @@ export function createAttachmentService(context) {
   }
 
   function updateTelemetryAndBreak() {
-    // Same quiet empty-byId gate as reconcilePhysics — no active or historic lines.
-    if (!hasAttachmentKeys(state.combat && state.combat.attachments && state.combat.attachments.byId)) {
-      return;
-    }
+    const active = orderedAttachments(true);
+    if (active.length === 0) return;
     const physics = combatPhysics();
     if (!physics || typeof physics.getAttachmentTelemetry !== 'function') return;
-    for (const attachment of orderedAttachments()) {
+    for (const attachment of active) {
       if (attachment.state !== 'active') continue;
       const def = catalog.attachments.get(attachment.defId);
       if (!def) continue;
@@ -1249,14 +1242,13 @@ export function createAttachmentService(context) {
   }
 
   function listForEntity(entityId, activeOnly = true) {
-    return orderedAttachments()
-      .filter((attachment) => (!activeOnly || attachment.state === 'active') && (attachment.ownerId === entityId || attachment.targetId === entityId));
+    return orderedAttachments(activeOnly)
+      .filter((attachment) => attachment.ownerId === entityId || attachment.targetId === entityId);
   }
 
   function listControlledBy(controllerId, activeOnly = true) {
-    return orderedAttachments()
-      .filter((attachment) => (!activeOnly || attachment.state === 'active')
-        && attachment.controllerId === controllerId);
+    return orderedAttachments(activeOnly)
+      .filter((attachment) => attachment.controllerId === controllerId);
   }
 
   return Object.freeze({ get, breakPolicy, reelPolicy, physicsContract, create, reel, cut, breakAttachment, breakOwnedBy, breakOrphans, reconcilePhysics, transfer, rebind, updateTelemetryAndBreak, listForEntity, listControlledBy, targetSocketBlocker });
@@ -1496,9 +1488,13 @@ function byId(a, b) {
   return compareText(String(a.id), String(b.id));
 }
 
+function isActiveAttachment(attachment) {
+  return attachment?.state === 'active';
+}
+
 function pruneBrokenAttachmentHistory(byId) {
   const broken = Object.values(byId || {}).filter((attachment) => attachment && attachment.state === 'broken');
-  if (broken.length <= BROKEN_ATTACHMENT_HISTORY_LIMIT) return;
+  if (broken.length <= BROKEN_ATTACHMENT_HISTORY_LIMIT) return false;
   broken.sort((a, b) => {
     const aTick = Number.isInteger(a.brokenTick) ? a.brokenTick : -1;
     const bTick = Number.isInteger(b.brokenTick) ? b.brokenTick : -1;
@@ -1506,6 +1502,7 @@ function pruneBrokenAttachmentHistory(byId) {
   });
   const remove = broken.length - BROKEN_ATTACHMENT_HISTORY_LIMIT;
   for (let i = 0; i < remove; i++) delete byId[broken[i].id];
+  return true;
 }
 
 function finiteOrZero(value) {

@@ -1,6 +1,6 @@
 import { hasOrchardWorkDamage, isCanonicalOrchardDamageActor } from './orchardWorkDamage.js';
 import { COMBAT_SCHEMA_VERSION } from '../data/combatDefs.js';
-import { ensureCombatState, ensureCombatant, entityKey, createCombatCatalog, resolveCombatProfile } from './runtime.js';
+import { ensureCombatState, ensureCombatant, entityKey, createCombatCatalog, resolveCombatProfile, noteAttachmentRosterChanged } from './runtime.js';
 import { CERES_WORKFLEET_CONTRACT as CERES } from '../data/ceresWorkfleet.js';
 import { ceresWorkfleetRoleForEntity } from '../data/ceresWorkfleetIdentity.js';
 import { ceresWorkfleetHardwareRoleForRecord } from '../data/ceresWorkfleetHardware.js';
@@ -435,7 +435,7 @@ export function resumeCeresWorkfleetAttachments(state) {
     combat.attachments.byId[id] = attachment;
     if(entry.playerOwner&&entry.saved.controllerRef)attachment.controllerId=owner.id;
     if(entry.hostileOwner||entry.playerOwner)incomingConstraintLives.set(attachment,{state,owner,target,ownerLife:owner.occupantGeneration,targetLife:target.occupantGeneration});
-    combat.attachments.revision = (combat.attachments.revision || 0) + 1;
+    noteAttachmentRosterChanged(combat.attachments);
     pending.delete(id); summary.restoredAttachments++;
   }
   summary.pending = pending.size;
@@ -682,6 +682,7 @@ function restoreAttachments(state, combat, savedAttachments, resolveEntityRef, e
     attachment.lastTension = positiveNumber(attachment.lastTension, 0);
     attachment.lastImpulse = positiveNumber(attachment.lastImpulse, 0);
     combat.attachments.byId[attachment.id] = attachment;
+    noteAttachmentRosterChanged(combat.attachments);
     summary.restoredAttachments++;
   }
 }

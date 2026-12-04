@@ -1,7 +1,7 @@
 import { serializeCombatState, restoreCombatState } from '../../combat/persistence.js';
 import { RIG_JOB_DEFS } from './jobs.js';
 import { worldLedgerHoldsId } from '../../core/entity.js';
-import { ensureCombatState } from '../../combat/runtime.js';
+import { ensureCombatState, noteAttachmentRosterChanged } from '../../combat/runtime.js';
 import { RIG_LIMITS, PARTS, RIG_ATTACHMENT_DEF, RIG_CAPTURE_DEF } from './parts.js';
 
 export const RIG_WORKSHOP_SAVE_VERSION = 1;
@@ -301,6 +301,7 @@ export function restoreRigWorkshop(state, raw, adapter, { entityIdRemap = state.
   for (const [id, a] of Object.entries(staging.combat.attachments.byId)) {
     if (state.combat.attachments.byId[id]?.state === 'active') continue;
     state.combat.attachments.byId[id] = a;
+    noteAttachmentRosterChanged(state.combat.attachments);
   }
   state.combat.attachments.nextId = Math.max(state.combat.attachments.nextId, staging.combat.attachments.nextId);
   for (const saved of snapshot.bodies) {
