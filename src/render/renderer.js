@@ -10961,13 +10961,14 @@ export const render = {
     // Thin fog for gentle depth cueing only — the old 0.00085 erased the entire backdrop, leaving a
     // black void. This keeps the nebula + far stars visible while still fading the deep distance.
     scene.fog = new THREE.FogExp2(corePalette.fog, corePalette.fogDensity);
-    // The whole scene's static light set: one key directional and one hemisphere. The authored
-    // ambient/rim/fill channels stay as colour records on the palette rig and are folded into the
-    // hemisphere (foldSectorRigHemisphere). Every local light is the dynamic pool's constant 4
-    // points, mounted below with NocturneRuntime. Total: 6 lights, never changing.
+    // The whole scene's static light set: key and rim directionals plus one hemisphere. The authored
+    // ambient/fill channels stay as colour records on the palette rig and are folded into the
+    // hemisphere with the resident planet's bounce (foldSectorRigHemisphere). Local light is the
+    // dynamic pool's constant 2 points plus the hero rim and player headlight cones mounted below.
+    // Desktop total: 7 lights, never changing.
     const ambient = { color: new THREE.Color(corePalette.ambient), intensity: SECTOR_LIGHT_INTENSITIES.ambient };
     const key = new THREE.DirectionalLight(corePalette.key, SECTOR_LIGHT_INTENSITIES.key); key.position.set(60, 140, 40); scene.add(key);
-    const rim = { color: new THREE.Color(corePalette.rim), intensity: SECTOR_LIGHT_INTENSITIES.rim, position: new THREE.Vector3(-70, 50, -60) };
+    const rim = new THREE.DirectionalLight(corePalette.rim, SECTOR_LIGHT_INTENSITIES.rim); rim.position.set(-70, 50, -60); scene.add(rim);
     const fill = { color: new THREE.Color(corePalette.fill), intensity: SECTOR_LIGHT_INTENSITIES.fill, position: new THREE.Vector3(20, 30, 120) };
     const hemisphere = new THREE.HemisphereLight(0xffffff, 0xffffff, 1); hemisphere.name = 'SF_SectorHemisphere'; scene.add(hemisphere);
     // DUST P3b — hero rim rake for the player hull (src/render/heroRig.js). Mounted with the
@@ -34622,7 +34623,12 @@ export const render = {
   _updateSectorPaletteTransition(frameDt) {
     updateLook(frameDt);
     const rig = this._sectorPaletteRig;
-    if (!rig || !rig.active) return;
+    if (!rig) return;
+    rig.planetLight = this.spaceBg?.planetLight || null;
+    if (!rig.active) {
+      foldSectorRigHemisphere(rig);
+      return;
+    }
     const dt = Number.isFinite(frameDt) ? Math.max(0, frameDt) : 0;
     rig.elapsed = Math.min(SECTOR_PALETTE_LERP_SECONDS, rig.elapsed + dt);
     const rawT = SECTOR_PALETTE_LERP_SECONDS > 0 ? rig.elapsed / SECTOR_PALETTE_LERP_SECONDS : 1;
@@ -40055,26 +40061,29 @@ function finiteInRange(value, min, max, fallback) {
   return Math.max(min, Math.min(max, n));
 }
 
-// Rim and fill no longer exist as GPU lights. Their energy joins the ambient in the one hemisphere:
-// the sky side (faces turned up, toward the top-down camera) takes the ambient plus the share of
-// rim and fill that arrives from above the horizon; the ground side takes the ambient plus a
-// smaller bounce. Energy = colour x intensity, so a sector's authored tints still tint the shade.
-const HEMI_RIM_SKY = 0.4;
-const HEMI_FILL_SKY = 0.45;
-const HEMI_RIM_GROUND = 0.12;
-const HEMI_FILL_GROUND = 0.2;
+// Rim is a real directional light again. Fill is the low, broad bounce: it joins ambient in the
+// one hemisphere, and the resident planet tints that bounce without adding a light to the census.
+const HEMI_FILL_SKY = 0.18;
+const HEMI_FILL_GROUND = 0.82;
+const HEMI_AMBIENT_GROUND = 0.55;
+const HEMI_PLANET_SKY = 0.35;
 function foldSectorRigHemisphere(rig) {
-  const { ambient, rim, fill, hemisphere } = rig.lights;
+  const { ambient, fill, hemisphere } = rig.lights;
   if (!hemisphere) return;
-  const a = ambient.intensity, r = rim.intensity, f = fill.intensity;
+  const a = ambient.intensity, f = fill.intensity;
+  const planet = rig.planetLight;
+  const pi = planet && planet.visible !== false ? Math.max(0, planet.intensity || 0) : 0;
+  const pr = pi > 0 ? planet.color.r * pi : 0;
+  const pg = pi > 0 ? planet.color.g * pi : 0;
+  const pb = pi > 0 ? planet.color.b * pi : 0;
   hemisphere.color.setRGB(
-    ambient.color.r * a + rim.color.r * r * HEMI_RIM_SKY + fill.color.r * f * HEMI_FILL_SKY,
-    ambient.color.g * a + rim.color.g * r * HEMI_RIM_SKY + fill.color.g * f * HEMI_FILL_SKY,
-    ambient.color.b * a + rim.color.b * r * HEMI_RIM_SKY + fill.color.b * f * HEMI_FILL_SKY);
+    ambient.color.r * a + fill.color.r * f * HEMI_FILL_SKY + pr * HEMI_PLANET_SKY,
+    ambient.color.g * a + fill.color.g * f * HEMI_FILL_SKY + pg * HEMI_PLANET_SKY,
+    ambient.color.b * a + fill.color.b * f * HEMI_FILL_SKY + pb * HEMI_PLANET_SKY);
   hemisphere.groundColor.setRGB(
-    ambient.color.r * a + rim.color.r * r * HEMI_RIM_GROUND + fill.color.r * f * HEMI_FILL_GROUND,
-    ambient.color.g * a + rim.color.g * r * HEMI_RIM_GROUND + fill.color.g * f * HEMI_FILL_GROUND,
-    ambient.color.b * a + rim.color.b * r * HEMI_RIM_GROUND + fill.color.b * f * HEMI_FILL_GROUND);
+    ambient.color.r * a * HEMI_AMBIENT_GROUND + fill.color.r * f * HEMI_FILL_GROUND + pr,
+    ambient.color.g * a * HEMI_AMBIENT_GROUND + fill.color.g * f * HEMI_FILL_GROUND + pg,
+    ambient.color.b * a * HEMI_AMBIENT_GROUND + fill.color.b * f * HEMI_FILL_GROUND + pb);
   hemisphere.intensity = 1;
 }
 
