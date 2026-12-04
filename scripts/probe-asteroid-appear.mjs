@@ -33,6 +33,7 @@ const HEADLESS = process.argv.includes('--headless');
 const OPENING_RAM = process.argv.includes('--opening-ram');
 const RAM_ONLY = process.argv.includes('--ram-only') || OPENING_RAM;
 const ORDINARY_TITLE = process.argv.includes('--ordinary-title');
+const GPU_RECOVERY = process.argv.includes('--gpu-recovery');
 const browserPath = process.env.SF_PROBE_BROWSER
   || [
     'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -1107,6 +1108,7 @@ async function installAsteroidAppearProbe() {
   window.__SF_ASTEROID_PROBE__ = {
     probe,
     rec,
+    track,
     validate,
     snapshot,
     stop: () => {
@@ -1680,9 +1682,216 @@ try {
     await fly({ name: 'open-cruise', target: ahead, pastDist: 400, limitMs: 45_000 });
   }
 
+  // --- Optional deliberate GPU recovery seam -------------------------------
+  // Select an already visible/drawn dormant ordinary rock, lose and restore the
+  // real presented WebGL context, then use the normal ram leg below to promote
+  // that exact occupant. The probe track/episodes provide root continuity.
+  let gpuRecovery = null;
+  if (GPU_RECOVERY) {
+    staging.gpuRecoveryRelocate = await page.evaluate(async () => {
+      const s = window.SF.state;
+      const p = s.entities.get(s.playerId);
+      const rows = [];
+      const consider = (row) => {
+        if (!row || row.alive === false || row.liveEntityId != null || !row.pos) return;
+        rows.push({
+          id: row.id,
+          x: row.pos.x,
+          z: row.pos.z,
+          radius: row.radius,
+          ordinary: !(row.data && row.data.opticStructureId),
+          dist: Math.hypot(row.pos.x - p.pos.x, row.pos.z - p.pos.z),
+        });
+      };
+      for (const row of s.world?.asteroidField?.rocks || []) consider(row);
+      for (const e of s.entityList || []) {
+        if (e && e.alive !== false && e.type === 'asteroid' && e.fieldResident === true) consider(e);
+      }
+      rows.sort((a, b) => ((b.ordinary === true) - (a.ordinary === true)) || (a.dist - b.dist));
+      const target = rows[0];
+      if (!target) return { ok: false, reason: 'no dormant asteroid row available' };
+      const heading = Math.atan2(target.z - p.pos.z, target.x - p.pos.x);
+      const pose = {
+        x: target.x - Math.cos(heading) * 180,
+        z: target.z - Math.sin(heading) * 180,
+        heading,
+      };
+      const { laneCommandSink, laneRpc } = await import('/src/core/simLaneCommands.js');
+      const opts = { reason: 'asteroid-appear-gpu-recovery-stage' };
+      let ok;
+      if (laneCommandSink()) {
+        const receipt = await laneRpc('worldCall', { method: 'relocatePlayerInSector', pose, opts });
+        ok = receipt?.ok === true && receipt.result?.ok === true && receipt.result.result === true;
+      } else {
+        ok = window.SF.registry.get('world').relocatePlayerInSector(pose, opts) === true;
+      }
+      return { ok, target, pose };
+    });
+    console.log(`  gpu recovery staging: ${JSON.stringify(staging.gpuRecoveryRelocate)}`);
+    if (!staging.gpuRecoveryRelocate || staging.gpuRecoveryRelocate.ok !== true) {
+      throw new Error(`GPU recovery staging failed: ${JSON.stringify(staging.gpuRecoveryRelocate)}`);
+    }
+    await page.waitForTimeout(2500);
+    gpuRecovery = await page.evaluate((stagedTargetId) => {
+      const pr = window.__SF_ASTEROID_PROBE__;
+      const s = window.SF && window.SF.state;
+      const render = window.SF.registry && window.SF.registry.get('render');
+      const renderer = render && render.renderer;
+      const gl = renderer && typeof renderer.getContext === 'function' ? renderer.getContext() : null;
+      const ext = gl && typeof gl.getExtension === 'function' ? gl.getExtension('WEBGL_lose_context') : null;
+      if (!pr || !s || !renderer || !gl || !ext) return { ok: false, reason: 'probe/state/WebGL lose-context unavailable' };
+      const p = s.entities && s.entities.get(s.playerId);
+      const candidates = [];
+      for (const [id, t] of pr.track || []) {
+        if (!t || t.onScreen !== true || t.dormantPrev !== true) continue;
+        const ep = t.episode;
+        if (!ep || ep.dormantAtEntry !== true) continue;
+        if (String(ep.kind).includes('rescue')) continue;
+        const row = s.world?.asteroidField?.byId?.get?.(id) || null;
+        const e = s.entities?.get?.(id) || null;
+        const pos = (row && row.pos) || (e && e.pos) || null;
+        if (!pos) continue;
+        candidates.push({
+          id,
+          generation: t.generation ?? e?.occupantGeneration ?? row?.occupantGeneration ?? null,
+          kind: ep.kind,
+          radius: Number((row || e)?.radius) || null,
+          dist: p && p.pos ? Math.round(Math.hypot(pos.x - p.pos.x, pos.z - p.pos.z)) : null,
+          x: pos.x,
+          z: pos.z,
+          probeFrame: pr.rec.frames,
+          probeWorldFrame: t.lastProbeWorldFrame ?? null,
+          preLossDrawn: t.lastProbeDrawn === true,
+          ordinary: String(ep.kind || '').startsWith('rock:'),
+        });
+      }
+      candidates.sort((a, b) => (
+        (b.preLossDrawn === true) - (a.preLossDrawn === true)
+        || (b.ordinary === true) - (a.ordinary === true)
+        || (a.dist ?? 1e9) - (b.dist ?? 1e9)
+      ));
+      let target = candidates[0] || null;
+      if (!target && Number.isSafeInteger(stagedTargetId)) {
+        const row = s.world?.asteroidField?.byId?.get?.(stagedTargetId) || null;
+        const e = s.entities?.get?.(stagedTargetId) || null;
+        const source = row || e;
+        const tracked = pr.track ? pr.track.get(stagedTargetId) : null;
+        if (source && source.pos) {
+          target = {
+            id: stagedTargetId,
+            generation: tracked?.generation ?? e?.occupantGeneration ?? row?.occupantGeneration ?? null,
+            kind: tracked?.episode?.kind || 'staged-dormant',
+            radius: Number(source.radius) || null,
+            dist: p && p.pos ? Math.round(Math.hypot(source.pos.x - p.pos.x, source.pos.z - p.pos.z)) : null,
+            x: source.pos.x,
+            z: source.pos.z,
+            probeFrame: pr.rec.frames,
+            probeWorldFrame: tracked?.lastProbeWorldFrame ?? null,
+            preLossDrawn: tracked?.lastProbeDrawn === true,
+            ordinary: true,
+            selection: 'staged-target-without-current-track-episode',
+            trackState: tracked ? {
+              onScreen: tracked.onScreen === true,
+              dormant: tracked.dormantPrev === true,
+              drawn: tracked.lastProbeDrawn === true,
+              episode: !!tracked.episode,
+            } : null,
+          };
+        }
+      }
+      if (!target) return { ok: false, reason: 'no dormant asteroid in the current camera frustum' };
+      const before = {
+        frame: pr.rec.frames,
+        worldSubmittedFrames: s.render?.worldSubmittedFrames ?? null,
+        contextRestoreSeq: Number(s.contextRestoreSeq) || 0,
+        recovery: s.render?.contextRecovery ? { ...s.render.contextRecovery } : null,
+      };
+      try {
+        ext.loseContext();
+        setTimeout(() => {
+          try { ext.restoreContext(); } catch (_) { /* restore retry path owns failure */ }
+        }, 120);
+      } catch (error) {
+        return { ok: false, reason: `loseContext failed: ${error && error.message ? error.message : error}`, target, before };
+      }
+      return { ok: true, target, before };
+    }, staging.gpuRecoveryRelocate.target.id);
+    console.log(`  gpu recovery target: ${JSON.stringify(gpuRecovery)}`);
+    if (!gpuRecovery || gpuRecovery.ok !== true) throw new Error(`GPU recovery setup failed: ${JSON.stringify(gpuRecovery)}`);
+    const recoveredState = await page.waitForFunction((before) => {
+      const s = window.SF && window.SF.state;
+      const cr = s && s.render && s.render.contextRecovery;
+      return !!(cr && cr.losses > 0 && cr.restores > 0 && cr.pending !== true
+        && (Number(s.contextRestoreSeq) || 0) > (before.contextRestoreSeq || 0));
+    }, gpuRecovery.before, { timeout: 90_000, polling: 250 }).then(() => true).catch(() => false);
+    gpuRecovery.recoveredState = recoveredState;
+    if (!recoveredState) throw new Error('WebGL context did not finish its restored-state rebuild');
+    const firstRecovered = await page.waitForFunction((before) => {
+      const pr = window.__SF_ASTEROID_PROBE__;
+      const s = window.SF && window.SF.state;
+      if (!pr || !s || s.mode !== 'flight') return null;
+      if (!(pr.rec.frames > before.frame)) return null;
+      const cr = s.render && s.render.contextRecovery;
+      return {
+        frame: pr.rec.frames,
+        worldSubmittedFrames: s.render?.worldSubmittedFrames ?? null,
+        contextRestoreSeq: Number(s.contextRestoreSeq) || 0,
+        recovery: cr ? { ...cr } : null,
+      };
+    }, gpuRecovery.before, { timeout: 30_000, polling: 100 }).then((h) => h.jsonValue()).catch(() => null);
+    gpuRecovery.firstAcceptedRecoveredFrame = firstRecovered;
+    if (!firstRecovered) throw new Error('no accepted recovered flight frame arrived');
+    gpuRecovery.sameLifeAtRecovery = await page.evaluate((target) => {
+      const pr = window.__SF_ASTEROID_PROBE__;
+      const t = pr && pr.track ? pr.track.get(target.id) : null;
+      return t ? {
+        id: target.id,
+        generation: t.generation ?? null,
+        expectedGeneration: target.generation ?? null,
+        sameGeneration: target.generation == null || t.generation === target.generation,
+        onScreen: t.onScreen === true,
+        drawn: t.lastProbeDrawn === true,
+        probeWorldFrame: t.lastProbeWorldFrame ?? null,
+        dormant: t.dormantPrev === true,
+      } : { id: target.id, missingTrack: true };
+    }, gpuRecovery.target);
+    await page.keyboard.down('KeyW');
+    const control = await page.waitForFunction((before) => {
+      const s = window.SF && window.SF.state;
+      const p = s && s.entities && s.entities.get(s.playerId);
+      const pr = window.__SF_ASTEROID_PROBE__;
+      const speed = p && p.vel ? Math.hypot(p.vel.x, p.vel.z) : 0;
+      return speed > 5 ? {
+        speed,
+        frame: pr ? pr.rec.frames : null,
+        worldSubmittedFrames: s.render?.worldSubmittedFrames ?? null,
+        framesAfterLoss: pr ? pr.rec.frames - before.frame : null,
+      } : null;
+    }, gpuRecovery.before, { timeout: 8000, polling: 100 }).then((h) => h.jsonValue()).catch(() => null);
+    await page.keyboard.up('KeyW').catch(() => {});
+    gpuRecovery.firstFlightControlFrame = control;
+  }
+
   // --- Ram leg: a dormant ordinary rock (radius >= 8) near the cluster,
   // flown straight into until it promotes. -------------------------------
-  const ramTarget = OPENING_RAM ? openingTarget : await page.evaluate((stageApproach) => {
+  const forcedRecoveryTarget = gpuRecovery && gpuRecovery.target
+    ? await page.evaluate((targetId) => {
+      const s = window.SF.state;
+      const row = s.world?.asteroidField?.byId?.get?.(targetId) || null;
+      const e = s.entities?.get?.(targetId) || null;
+      const source = row || e;
+      if (!source || source.alive === false || !source.pos) return null;
+      const drift = Number.isFinite(source.lastExactT) ? Math.max(0, s.simTime - source.lastExactT) : 0;
+      return {
+        id: targetId,
+        x: source.pos.x + (source.vel?.x || 0) * drift,
+        z: source.pos.z + (source.vel?.z || 0) * drift,
+        radius: source.radius,
+        forcedByGpuRecovery: true,
+      };
+    }, gpuRecovery.target.id)
+    : null;
+  const ramTarget = OPENING_RAM ? openingTarget : forcedRecoveryTarget || await page.evaluate((stageApproach) => {
     const s = window.SF.state;
     const p = s.entities.get(s.playerId);
     let best = null;
@@ -1887,6 +2096,7 @@ try {
     } : { status: 'unknown-probe-unavailable' },
     calibration: { headingOffsetDeg: Math.round(headingOffset * 180 / Math.PI * 10) / 10, aSign },
     waypoints,
+    gpuRecovery,
     phases,
     modeLeaves,
     contextLosses,
