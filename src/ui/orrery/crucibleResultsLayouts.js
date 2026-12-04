@@ -430,7 +430,6 @@ export function injectCrucibleResultsLayouts(doc = globalThis.document) {
 const RUN_OVER_STYLE_ID = 'sf-run-over-style';
 const RUN_OVER_SCREEN = 'body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover';
 const RO = `html ${RUN_OVER_SCREEN}`;
-const PHONE_RO = `html[data-sf-mobile="1"][data-sf-phone="1"] ${RUN_OVER_SCREEN}`;
 export const RUN_OVER_CSS = `
 ${RO} { display:block !important; padding:0 !important; margin:0 !important; overflow:hidden !important;
   background:linear-gradient(90deg, rgb(9 9 10 / .95) 0%, rgb(9 9 10 / .9) 44%, rgb(9 9 10 / .62) 100%) !important;
@@ -478,7 +477,10 @@ ${RO} .sf-runover__build { margin:0; padding:0; background:none; border:0; borde
 ${RO} .sf-runover__build:hover { color:var(--dp-lamp-hot, #ffd98c); border-color:var(--dp-lamp, #f2b950); }
 ${RO} .sf-runover__build:focus-visible { outline:2px solid var(--dp-lamp, #f2b950); outline-offset:4px; }
 ${RO} .sf-runover__take { margin:12px 0 0; font:400 14px/1.4 var(--dp-face-read, "Instrument Sans", sans-serif); color:var(--dp-ink-dim, #b4b5ba); }
-${RO} .sf-runover__foot { margin-top:24px; display:flex; flex-wrap:wrap; gap:8px; align-items:stretch; }
+/* The first-tap action stays in view while the report scrolls in its original reading order. */
+${RO} .sf-runover__foot { position:sticky; bottom:0; z-index:1; flex-shrink:0; margin-top:24px; padding:8px;
+  display:flex; flex-wrap:wrap; gap:8px; align-items:stretch;
+  background:rgb(12 12 13); border-top:1px solid rgb(255 255 255 / .14); }
 ${RO} .sf-runover__again { flex:1 1 240px; height:56px; margin:0; display:flex; align-items:center; justify-content:center; gap:16px;
   cursor:pointer; border:0; border-radius:8px; color:#121213; background:#f2b950;
   font:700 20px/1 var(--dp-face-read, "Instrument Sans", sans-serif); letter-spacing:0; text-transform:none;
@@ -578,11 +580,6 @@ ${RO} .sf-runover__summary-rematch { margin:0; color:var(--dp-ink-dim, #b4b5ba);
   ${RO} .sf-runover__again { flex-basis:100%; }
   ${RO} .sf-runover__quiet { flex:1 1 0; padding:0 12px; }
   ${RO} > .sf-runover__dial { display:none; }
-}
-@media (orientation:landscape) and (max-height:600px) {
-  /* Keep the first-tap action in view while the report scrolls in its original reading order. */
-  ${PHONE_RO} .sf-runover__foot { position:sticky; bottom:0; z-index:1; flex-shrink:0;
-    padding:8px; background:rgb(12 12 13); border-top:1px solid rgb(255 255 255 / .14); }
 }
 @media (prefers-reduced-motion:reduce) {
   ${RO} :is(.sf-runover__again, .sf-runover__quiet, .sf-runover__build) { transition:none; }
