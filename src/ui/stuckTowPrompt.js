@@ -37,9 +37,10 @@ export const stuckTowPrompt = {
     deck.offerDecision({
       id: DECK_ID,
       kind: 'warn',
-      sender: 'TRAFFIC CONTROL',
+      sender: 'Traffic control',
       statusFlag: 'WEDGED',
-      headline: 'HULL IS FAST',
+      // sentence case like its own choice keys; "HULL IS FAST" in caps read as a speed, not stuck fast
+      headline: 'Hull stuck fast',
       detail: `Your ship has been wedged for ${Math.round(Number(p.stuckS) || 0)}s. `
         + `A tow to ${where} runs ${cost || 'a berth fee'} — the shortfall goes on the note if you can't cover it.`,
       choices: [

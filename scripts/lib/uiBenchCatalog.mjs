@@ -129,6 +129,8 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'footprint-marked', screen: 'footprint', backdrop: 'world', footprint: 'marked' },
   { id: 'footprint-clean', screen: 'footprint', backdrop: 'world', footprint: 'clean' },
   { id: 'range', screen: 'range', backdrop: 'world' },
+  // The drone bestiary drawer, opened as a player would with its Bestiary key: the pilot's card for a drone.
+  { id: 'range-bestiary', screen: 'range', backdrop: 'world', focus: 'Bestiary' },
   // The chart over the paused flight it was opened from: Helios Prime with its stations, the starter
   // seam's rocks and local traffic (tools/ui-bench-chart.js). `route` plots a course with the game's
   // own planner, the way ENGAGE ROUTE would find it.

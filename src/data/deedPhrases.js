@@ -169,10 +169,10 @@ const LINES = {
     ],
   },
   tumble_rake: {
-    neutral: [(c) => `Raked ${c.n} hulls with a tumbling wreck at ${c.place}.`],
+    neutral: [(c) => `Raked ${c.n} ${Number(c.n) === 1 ? 'hull' : 'hulls'} with a tumbling wreck at ${c.place}.`],
     grievance: [],
     praise: [
-      (c) => `${c.n} hulls off one tumbling wreck at ${c.place}. Pilots here still argue about the angle.`,
+      (c) => `${c.n} ${Number(c.n) === 1 ? 'hull' : 'hulls'} off one tumbling wreck at ${c.place}. Pilots here still argue about the angle.`,
     ],
   },
   kill_thrown: {

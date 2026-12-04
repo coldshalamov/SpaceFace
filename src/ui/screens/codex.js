@@ -1139,6 +1139,14 @@ function codexPlate(entry) {
   const id = String(entry && entry.id || '');
   const beat = /^beat:(\d+)$/.exec(id);
   if (beat && Number(beat[1]) <= 7) return CODEX_PLATE_ROOT + 'beat' + beat[1] + '.webp';
+  // An act's page opens on the plate of the act's first beat; without it the frame stood empty.
+  // A locked act's aperture carries is-locked, the same treatment a locked beat's plate gets.
+  const act = /^act:(\w+)$/.exec(id);
+  if (act) {
+    const row = JOURNEY_ACTS.find((a) => String(a.num) === act[1]);
+    const first = row && Array.isArray(row.beats) && row.beats.length ? Math.min(...row.beats) : null;
+    if (first != null && first >= 0 && first <= 7) return CODEX_PLATE_ROOT + 'beat' + first + '.webp';
+  }
   const ending = /^endgame:([A-E])$/.exec(id);
   if (ending) return CODEX_ENTRY_ROOT + 'ending-' + ending[1].toLowerCase() + '.webp';
   return null;

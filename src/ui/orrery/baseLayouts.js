@@ -103,7 +103,9 @@ ${page} .base-spec .k-word { margin-top:auto; }
 ${page} .base-ledger { display:grid; gap:12px; background:var(--base-panel); border:1px solid var(--base-line); border-radius:7px; padding:16px; }
 ${page} .base-ledger h3 { margin:0; }
 ${page} .base-ledger-hero { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; }
-${page} :is(.base-ledger-heronum,.base-ledger-v,.meta) { font-family:var(--dp-face-num,"Spline Sans Mono",monospace); font-variant-numeric:tabular-nums; }
+/* numbers read in the station's number face (Instrument Sans, tabular figures): the global mono set
+   words like "In flight" and "15 cr per minute" in a typewriter face that broke them over two lines */
+${page} :is(.base-ledger-heronum,.base-ledger-v,.meta) { font-family:"Instrument Sans",system-ui,sans-serif; font-variant-numeric:tabular-nums; }
 ${page} .base-ledger-heronum { font-size:32px; line-height:1.1; color:#eef2e9; }
 ${page} .base-ledger-herok, ${page} .base-receipt { font-size:13px; color:var(--base-dim); }
 ${page} .base-ledger-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr)); gap:12px; }

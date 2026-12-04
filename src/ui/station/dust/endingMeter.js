@@ -58,13 +58,13 @@ export function endingMeterModel(state) {
     },
     {
       gate: 'standing', label: 'Faction trust',
-      figure: sealStanding ? 'sealed by request' : `${integerText(facts.branchRep)} / ${integerText(ENDGAME_REP_MIN)}`,
+      figure: sealStanding ? 'Sealed by request' : `${integerText(facts.branchRep)} / ${integerText(ENDGAME_REP_MIN)}`,
       value: sealStanding ? null : Math.max(0, facts.branchRep), max: ENDGAME_REP_MIN,
       met: standingMet, sealed: sealStanding,
     },
     {
       gate: 'branch', label: 'Ending path',
-      figure: facts.branch ? (BRANCH_LABELS[facts.branch] || factionShort(facts.branchFactionId)) : 'not chosen yet',
+      figure: facts.branch ? (BRANCH_LABELS[facts.branch] || factionShort(facts.branchFactionId)) : 'Not chosen yet',
       value: null, max: null, met: facts.branch != null,
     },
   ];

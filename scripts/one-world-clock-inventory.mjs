@@ -1,5 +1,10 @@
 // Inventory for scripts/check-one-world-clock.mjs. Keep it SHORT and honest.
 //
+// OVERLAYS: each lean-frame track may keep its own file in scripts/one-world-clock/<track>.mjs
+//        exporting ALLOW and/or DEBT. Overlay entries replace the base entry for that file; null
+//        deletes it. Two overlays may not name the same file, so tracks never edit each other's lines.
+//        ALLOW and DEBT below are base + overlays; BASE_ALLOW and BASE_DEBT are this file alone.
+//
 // ALLOW: a file may read a clock other than the WorldFrame, with the reason. `max` pins the count
 //        where the file also holds world motion, so a new read there still fails the gate.
 // DEBT:  world-space layers that still read the old clocks. Counts may only go down. Every entry
@@ -12,7 +17,7 @@ export const EXCLUDED = /(pipelineReadiness|openingGpuAdmission|graphicsLab|stat
 const TELEMETRY = 'cost telemetry or a work budget, not animation';
 const THROTTLE = 'retry or admission throttle, not animation';
 
-export const ALLOW = {
+export const BASE_ALLOW = {
   // --- camera, screen-space feel, UI: wall time by design ---
   'camera.js': {
     sim: 'camera smoothing and cinematic gates; the camera runs on wall time by design',
@@ -83,5 +88,65 @@ export const ALLOW = {
 // NOT YET ON THE WORLD CLOCK. These read the main mirror's simTime, which only moves when a worker
 // reply lands, so they can still hold and then jump. Most compare against sim-stamped frames by
 // equality or expiry and need a per-site rewrite, not a rename. Lower a count when you move a read.
-export const DEBT = {
+export const BASE_DEBT = {
 };
+
+const MAPS = ['ALLOW', 'DEBT'];
+
+function isMap(value) {
+  return value != null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/**
+ * Merge overlays ({ name, ALLOW?, DEBT? }) over the base maps. A value replaces the entry, null
+ * deletes it. Throws when two overlays name the same file or an overlay map is not an object.
+ * The base is not mutated.
+ */
+export function mergeClockOverlays(base, overlays = []) {
+  const out = { ALLOW: { ...base.ALLOW }, DEBT: { ...base.DEBT } };
+  const owner = new Map();
+  for (const overlay of overlays) {
+    const name = overlay?.name ?? '(unnamed overlay)';
+    const named = new Set();
+    for (const key of MAPS) {
+      const map = overlay?.[key];
+      if (map === undefined) continue;
+      if (!isMap(map)) throw new Error(`${name}: ${key} must be an object of file -> entry`);
+      for (const [file, entry] of Object.entries(map)) {
+        named.add(file);
+        if (entry === null) delete out[key][file];
+        else out[key][file] = entry;
+      }
+    }
+    for (const file of named) {
+      const prior = owner.get(file);
+      if (prior !== undefined) throw new Error(`one-world-clock overlays ${prior} and ${name} both name ${file}`);
+      owner.set(file, name);
+    }
+  }
+  return out;
+}
+
+/** Load every *.mjs overlay in a folder, in name order. A missing folder gives no overlays. */
+export async function loadClockOverlays(dir) {
+  const { existsSync, readdirSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { pathToFileURL } = await import('node:url');
+  if (!existsSync(dir)) return [];
+  const names = readdirSync(dir).filter((n) => n.endsWith('.mjs')).sort();
+  const overlays = [];
+  for (const name of names) {
+    const mod = await import(pathToFileURL(join(dir, name)).href);
+    overlays.push({ name, ALLOW: mod.ALLOW, DEBT: mod.DEBT });
+  }
+  return overlays;
+}
+
+const OVERLAY_DIR = new URL('./one-world-clock/', import.meta.url);
+const merged = mergeClockOverlays(
+  { ALLOW: BASE_ALLOW, DEBT: BASE_DEBT },
+  await loadClockOverlays((await import('node:url')).fileURLToPath(OVERLAY_DIR)),
+);
+
+export const ALLOW = merged.ALLOW;
+export const DEBT = merged.DEBT;
