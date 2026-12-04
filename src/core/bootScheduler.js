@@ -66,7 +66,7 @@ export function createBootScheduler({ budgetMs = 4, now = clock, yieldToMain = p
 let bootInputListenersHost = null;
 let bootLastInputAt = -Infinity;
 function noteBootInput() { bootLastInputAt = clock(); }
-export function waitForBootInputIdle({ host = globalThis, idleMs = 250,
+export function waitForBootInputIdle({ host = globalThis, idleMs = 250, maxWaitMs = 1500, isActive = null,
   yieldToMain = yieldForBootPaint, isInputPending = () => globalThis.navigator?.scheduling?.isInputPending?.() === true } = {}) {
   if (host !== bootInputListenersHost && typeof host.addEventListener === 'function') {
     bootInputListenersHost = host;
@@ -75,8 +75,13 @@ export function waitForBootInputIdle({ host = globalThis, idleMs = 250,
     }
   }
   const idle = Math.max(0, Number(idleMs) || 0);
+  // A bound, so a pointer that never rests cannot starve the warm, and an owner check, so the gate
+  // stops holding as soon as the title is gone (the Launch press is itself an input).
+  const startedAt = clock();
+  const cap = Math.max(0, Number(maxWaitMs) || 0);
   return (async () => {
     for (;;) {
+      if ((typeof isActive === 'function' && !isActive()) || clock() - startedAt >= cap) return;
       let pending = false;
       try { pending = isInputPending(); } catch { /* optional browser hint */ }
       if (!pending && clock() - bootLastInputAt >= idle) return;

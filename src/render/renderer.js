@@ -25548,7 +25548,7 @@ export const render = {
       let buildSliceAt = buildStartedAt;
       let buildLastDebitAt = buildStartedAt;
       const paceIfDue = async () => {
-        if (state?.mode === 'menu') await waitForBootInputIdle();
+        if (state?.mode === 'menu') await waitForBootInputIdle({ isActive: () => state?.mode === 'menu' });
         const buildTick = buildNow();
         if (buildTick - buildSliceAt <= 4 && pacedFrameSpend() < PACED_FRAME_BUDGET_MS) return;
         notePacedFrameSpend(buildTick - buildLastDebitAt);
@@ -26723,7 +26723,7 @@ export const render = {
       let cursor = 0;
       const worker = async () => {
         while (cursor < requests.length && alive()) {
-          await waitForBootInputIdle();
+          await waitForBootInputIdle({ isActive: () => alive() && state.mode === 'menu' });
           if (!alive()) break;
           const request = requests[cursor++];
           let record = null;
@@ -27882,7 +27882,7 @@ export const render = {
       for (const unit of units) {
         if (!set.root.parent || state.mode !== 'menu' || this._contextLost === true
             || !titleSwarmWarmEnabled()) break;
-        await waitForBootInputIdle();
+        await waitForBootInputIdle({ isActive: () => state.mode === 'menu' });
         if (!set.root.parent || state.mode !== 'menu') break;
         const unitStarted = performance.now();
         let issueMs = 0;
@@ -28064,7 +28064,7 @@ export const render = {
       stockScope: 'foundry',
       reportKey: 'titleFlightReserve',
       sliceYield: async () => {
-        await waitForBootInputIdle();
+        if (state.mode === 'menu') await waitForBootInputIdle({ isActive: () => state.mode === 'menu' });
         await nextPresentedFrame();
       },
       finishActive: () => !warm.cancelled && this.state === state
@@ -28411,7 +28411,7 @@ export const render = {
       let nextPlanned = 0;
       const stoppedRows = new Set();
       const prepareOne = async ({ row, counts, workIndex, index, mayFinish }) => {
-        if (state.mode === 'menu') await waitForBootInputIdle();
+        if (state.mode === 'menu') await waitForBootInputIdle({ isActive: () => state.mode === 'menu' });
         if (!windowOpen() || stoppedRows.has(row)) return;
         const spec = createFoundryFlightPreparationEntity({
           ...row.exemplar, id: `${role}:${group.id}:${row.key}:${index}`,

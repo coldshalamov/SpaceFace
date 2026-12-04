@@ -81,6 +81,19 @@ test('startup input-idle gate waits for pending input and installs passive liste
   }
 });
 
+test('startup input-idle gate is bounded and stops holding once its owner is gone', async () => {
+  const host={addEventListener(){},setTimeout,clearTimeout,document:{hidden:true}};
+  let yields=0;
+  await waitForBootInputIdle({host,maxWaitMs:0,isInputPending:()=>true,yieldToMain:()=>{yields++;return Promise.resolve();}});
+  assert.equal(yields,0,'a spent cap never holds the warm');
+  let live=3;yields=0;
+  await waitForBootInputIdle({host,isActive:()=>live-->0,isInputPending:()=>true,yieldToMain:()=>{yields++;return Promise.resolve();}});
+  assert.equal(yields,3,'the gate lets go as soon as the title is gone, even with input pending');
+  yields=0;
+  await waitForBootInputIdle({host,maxWaitMs:20,isInputPending:()=>true,yieldToMain:()=>{yields++;return new Promise(r=>setTimeout(r,5));}});
+  assert.ok(yields>=1&&yields<20,`a pointer that never rests holds the warm for at most the cap, got ${yields} yields`);
+});
+
 test('ordered async initialization preserves context, order and before-call rollback ownership',async()=>{
   const ctx={},calls=[],attempted=[];let time=0;let yields=0;
   const systems=[{name:'a',init(c){assert.equal(c,ctx);calls.push('a');time+=5;}},
