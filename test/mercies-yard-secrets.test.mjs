@@ -263,7 +263,7 @@ test('PL-366/368 pure: token vs need picks; the slate engraves what it weighs', 
   assert.ok(REGISTRY_HATCH_TUNING.needCmdtys.includes(need));
   assert.equal(shortPartFor(7), shortPartFor(7));
   assert.ok(THANK_YOU_SLATE_TUNING.partCmdtys.includes(shortPartFor(7)));
-  assert.equal(engravingFor('cmdty_alloys', 3, 7), 'cmdty_alloys — 3 u — tag 7');
+  assert.equal(engravingFor('cmdty_alloys', 3, 7), 'cmdty_alloys — 3 units — tag 7');
   assert.equal(SLATE_THANKS_WORD, 'THANKS');
   assert.equal(isJunkForSlate('cmdty_silicate'), true);
   const h = hatchSpec({ x: 0, z: 0 }, false);
