@@ -1,5 +1,6 @@
 // Core system: owns the entity store + lifecycle, the per-step prelude (tick/time/snapshot),
 // the end-of-step lifetime sweep, and the cross-cutting helpers exposed via ctx.helpers (§4.3).
+import { bindEntityTransform, releaseEntityTransform } from './transformTable.js';
 import { allocateEntityId, makeEntity, sealFastEntity, stampOccupantGeneration, stampAttackSource, worldLedgerHoldsId, clearEntityRuntime } from './entity.js';
 import { isDynamicPhysicsBodyEntity, shouldSyncPhysicsBodyEntity } from './physicsAuthority.js';
 import { mulberry32, hash32, wrapAngle } from './rng.js';
@@ -375,7 +376,8 @@ export const core = {
 
     let privateSpawnEpoch = {};
     const constructEntity = (spec, fence = null) => {
-      const e = makeEntity(spec);
+      const e = makeEntity(spec, state.transforms);
+      try {
       if(fence && !fence())throw new Error('staged_spawn_superseded');
       // Measured skins ride fixed bodies and eligible solid dynamics alike; authored physicsBody
       // geometry (shape, collisionProxyManifest, useMeasuredSkin:false) opts out — Package C.
@@ -410,6 +412,7 @@ export const core = {
         ? reserved
         : allocateEntityId(state);
       e.id = id;
+      bindEntityTransform(state.transforms, e, id);
       // A reserved id and a freeIds recycle are both a new occupant of that number.
       stampOccupantGeneration(state, e);
       stampAttackSource(state, e);
@@ -417,6 +420,7 @@ export const core = {
       // with every other spec shape; once that transition tree deprecates, the next read of a
       // station migrates it to dictionary mode. The sealed literal is not part of that tree.
       return sealFastEntity(e);
+      } catch (error) { releaseEntityTransform(state.transforms, e); throw error; }
     };
     const spawnEntity = (spec) => {
       const index = ensureEntityIndex(state);
@@ -445,7 +449,7 @@ export const core = {
           if(!Number.isSafeInteger(length))return false;
           for(let i=0;i<length;i++){const d=Object.getOwnPropertyDescriptor(list,String(i));if(!d || !('value' in d))return false;if(d.value===entity)present=true;}
           return phase==='committed'?present:!present;})();
-      const abort=()=>{if(phase==='committed' || abortAttempted)return false;abortAttempted=true;phase='aborted';if(prepared)Reflect.apply(prepared.abort,prepared.receiver,[]);return true;};
+      const abort=()=>{if(phase==='committed' || abortAttempted)return false;abortAttempted=true;phase='aborted';releaseEntityTransform(state.transforms,entity);if(prepared)Reflect.apply(prepared.abort,prepared.receiver,[]);return true;};
       const commit=(contract)=>{
         if(phase!=='pending')return false;phase='preparing';
         try {
@@ -746,6 +750,7 @@ export const core = {
     noteRemovalReason(destroyed, e, opts);
     this.bus.queue('entity:destroyed', destroyed);
     state.entities.delete(e.id);
+    releaseEntityTransform(state.transforms, e);
     // Far shelving writes its row before removing the body, and dressing/field rows can hold an
     // id too. Recycling a held id let the next spawn or row take it, so two world objects shared
     // one mesh and presentation slot. The id comes back once that row promotes and the body dies.
@@ -788,6 +793,7 @@ export const core = {
       noteRemovalReason(destroyed, e, opts);
       this.bus.queue('entity:destroyed', destroyed);
       state.entities.delete(e.id);
+      releaseEntityTransform(state.transforms, e);
       // Same recycle guard as the single path: ledger-held ids come back when the row dies.
       if (!worldLedgerHoldsId(state.world, e.id)) {
         recycledIds.add(e.id);

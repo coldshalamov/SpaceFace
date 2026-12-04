@@ -79,6 +79,7 @@ import {
 } from './profileSettings.js';
 import { stampSlotCard, boundSlotThumbnail } from './slotStill.js';
 import { clearEntityRuntime, worldLedgerHoldsId, scrubRestoredNumericFields } from '../core/entity.js';
+import { resetEntityTransforms } from '../core/transformTable.js';
 import { indexedWorldRecordEntity } from '../world/livingWorldViews.js';
 import {
   createCatalogStationRestore, restoredCatalogStation,
@@ -8886,7 +8887,7 @@ export const save = {
         sliceStart = nowMs();
       }
     }
-    state.entities.clear();
+    state.entities.clear(); resetEntityTransforms(state);
     state.entityList.length = 0;
     state.freeIds.length = 0;
     state.nextEntityId = 1;

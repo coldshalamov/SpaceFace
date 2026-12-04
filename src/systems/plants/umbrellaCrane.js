@@ -147,7 +147,7 @@ export const umbrellaCranePlant = {
       const d = Math.hypot(dx, dz);
       const step = Math.min(d, UMBRELLA_CRANE_TUNING.gantrySpeedWu);
       if (d > 1e-6) {
-        gantry.pos = { x: finite(gantry.pos.x) + (dx / d) * step, z: finite(gantry.pos.z) + (dz / d) * step };
+        gantry.pos.set(finite(gantry.pos.x) + (dx / d) * step, gantry.pos.y, finite(gantry.pos.z) + (dz / d) * step);
       }
       enc.shadowing = this._dist(gantry.pos, player.pos) <= UMBRELLA_CRANE_TUNING.shadowRangeWu;
 

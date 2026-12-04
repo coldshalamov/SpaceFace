@@ -259,7 +259,7 @@ export function scrubRestoredNumericFields(spec) {
 }
 
 /** Build a fully-formed simulation entity from a partial spec. Does not assign or insert an id. */
-export function makeEntity(spec = {}) {
+export function makeEntity(spec = {}, transforms = null) {
   // One literal holds every default field. Copying 45 fields onto an empty Object.create() shell
   // (the legacy shape) tips V8 into dictionary mode, so every `entity.x` read in every system was a
   // hash-table probe. Re-parenting the literal itself keeps it a fast object whose default fields
@@ -270,6 +270,16 @@ export function makeEntity(spec = {}) {
   const fast = simCoreFlag('fastEntityShape');
   const stable = simCoreFlag('fastLiveEntities');
   const fields = stable ? stableEntityFields(spec) : baseEntityFields(spec);
+  // Column transforms: pos/prevPos/vel are views onto one slot of state.transforms (TARGET.md section 1).
+  // Callers without a state (unit harnesses) or a full table get plain vectors rather than a failed spawn.
+  let colPrev = null;
+  if (transforms && transforms.count < transforms.capacity) {
+    const slot = transforms.allocSlot(0);
+    const pos = transforms.vec('pos', slot), vel = transforms.vec('vel', slot);
+    pos.copy(fields.pos); vel.copy(fields.vel);
+    colPrev = transforms.vec('prevPos', slot);
+    fields.pos = pos; fields.vel = vel; fields.prevPos = colPrev;
+  }
   const e = fast
     ? Object.setPrototypeOf(fields, ENTITY_PROTO)
     : Object.assign(Object.create(ENTITY_PROTO), fields);
@@ -279,6 +289,7 @@ export function makeEntity(spec = {}) {
     e[k] = spec[k];
   }
   if (e.collisionMask === 0) e.collisionMask = DEFAULT_MASK[e.type] || 0;
+  if (colPrev !== null && e.prevPos !== colPrev) { colPrev.copy(e.prevPos); e.prevPos = colPrev; }
   e.prevPos.copy(e.pos);
   e.prevRot = e.rot;
   e.prevBank = e.bank;

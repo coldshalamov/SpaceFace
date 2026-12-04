@@ -3,6 +3,7 @@
 // safe empty defaults so any system can read any field at boot without hitting `undefined`.
 import { mulberry32 } from './rng.js';
 import { SpatialHash } from './spatialHash.js';
+import { createEntityTransforms } from './transformTable.js';
 import { CURRENT_VERSION } from '../data/saveVersion.js';
 import { AI_CONTRACT_VERSION } from '../ai/contracts.js';
 import { AUDIO_DEFAULT_MUTE_VERSION, AUTO_FRAME_CAP_VERSION, GAME_MOTION_DEFAULT_VERSION, SHADOWS_DEFAULT_VERSION, STUNT_MOMENTS_DEFAULT_VERSION } from './graphicsProfileBootstrap.js';
@@ -195,6 +196,7 @@ export function createGameState(seed) {
 
     // --- core sim runtime ---
     entities: new Map(),
+    transforms: createEntityTransforms(),
     entityList: [],
     nextEntityId: 1,
     freeIds: [],

@@ -3463,7 +3463,7 @@ export const traffic = {
     ent.data.trafficRole = 'tourist';
     ent.data.tourist = true;
     ent.data.trafficLabel = def.label;
-    ent.pos = spec.pos;
+    ent.pos.copy(spec.pos);
     if (!this._active) this._active = [];
     this._active.push(ent.id);
     const station = (stations && stations[0]) || null;

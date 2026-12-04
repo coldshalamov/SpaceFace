@@ -113,42 +113,65 @@ export class TransformTable {
  * The constructor's finite check is intentionally not applied to columns (slot starts at 0).
  */
 export class ColumnVec3 {
+  #X; #Y; #Z; #s; #T;
+
+  // x/y/z are OWN enumerable accessors (shared getter/setter functions, so every view has one hidden
+  // class). That keeps `{ ...e.pos }`, Object.assign({}, v), Object.keys, JSON.stringify and
+  // structuredClone producing a plain {x,y,z} of the current values, exactly like SimVector3, while
+  // the column arrays and slot stay private.
+  static #XYZ = {
+    x: { get() { return this.#X[this.#s]; }, set(v) { this.#X[this.#s] = v; }, enumerable: true, configurable: true },
+    y: { get() { return this.#Y[this.#s]; }, set(v) { this.#Y[this.#s] = v; }, enumerable: true, configurable: true },
+    z: { get() { return this.#Z[this.#s]; }, set(v) { this.#Z[this.#s] = v; }, enumerable: true, configurable: true },
+  };
+
   constructor(table, columnSet, slot) {
-    this.X = columnSet.x; this.Y = columnSet.y; this.Z = columnSet.z;
-    this.s = slot;
+    this.#T = table;
+    this.#X = columnSet.x; this.#Y = columnSet.y; this.#Z = columnSet.z;
+    this.#s = slot;
+    Object.defineProperties(this, ColumnVec3.#XYZ);
   }
 
-  get x() { return this.X[this.s]; }
-  set x(v) { this.X[this.s] = v; }
-  get y() { return this.Y[this.s]; }
-  set y(v) { this.Y[this.s] = v; }
-  get z() { return this.Z[this.s]; }
-  set z(v) { this.Z[this.s] = v; }
+  /** The table this view belongs to, or null for anything that is not a ColumnVec3. */
+  static tableOf(v) { return v instanceof ColumnVec3 ? v.#T : null; }
+  static slotOf(v) { return v instanceof ColumnVec3 ? v.#s : -1; }
 
-  set(x, y, z) { const s = this.s; this.X[s] = x; this.Y[s] = y; this.Z[s] = z; return this; }
-  setScalar(v) { const s = this.s; this.X[s] = v; this.Y[s] = v; this.Z[s] = v; return this; }
-  setX(v) { this.X[this.s] = v; return this; }
-  setY(v) { this.Y[this.s] = v; return this; }
-  setZ(v) { this.Z[this.s] = v; return this; }
-  copy(v) { const s = this.s; this.X[s] = v.x || 0; this.Y[s] = v.y || 0; this.Z[s] = v.z || 0; return this; }
-  clone() { return new SimVector3(this.X[this.s], this.Y[this.s], this.Z[this.s]); }
+  /**
+   * The slot is being handed back: this view keeps its last values in private storage of its own
+   * and stops touching the table. Anything still holding the view (an event payload, a record
+   * that aliased entity.pos) reads the final value forever, never the slot's next tenant.
+   */
+  static retire(v) {
+    const x = v.#X[v.#s], y = v.#Y[v.#s], z = v.#Z[v.#s];
+    v.#X = new Float64Array(1); v.#Y = new Float64Array(1); v.#Z = new Float64Array(1);
+    v.#X[0] = x; v.#Y[0] = y; v.#Z[0] = z;
+    v.#s = 0; v.#T = null;
+  }
 
-  add(v) { const s = this.s; this.X[s] += v.x; this.Y[s] += v.y; this.Z[s] += v.z; return this; }
-  addScalar(v) { const s = this.s; this.X[s] += v; this.Y[s] += v; this.Z[s] += v; return this; }
-  addVectors(a, b) { const s = this.s; this.X[s] = a.x + b.x; this.Y[s] = a.y + b.y; this.Z[s] = a.z + b.z; return this; }
+  set(x, y, z) { const s = this.#s; this.#X[s] = x; this.#Y[s] = y; this.#Z[s] = z; return this; }
+  setScalar(v) { const s = this.#s; this.#X[s] = v; this.#Y[s] = v; this.#Z[s] = v; return this; }
+  setX(v) { this.#X[this.#s] = v; return this; }
+  setY(v) { this.#Y[this.#s] = v; return this; }
+  setZ(v) { this.#Z[this.#s] = v; return this; }
+  copy(v) { const s = this.#s; this.#X[s] = v.x || 0; this.#Y[s] = v.y || 0; this.#Z[s] = v.z || 0; return this; }
+  clone() { return new SimVector3(this.#X[this.#s], this.#Y[this.#s], this.#Z[this.#s]); }
+
+  add(v) { const s = this.#s; this.#X[s] += v.x; this.#Y[s] += v.y; this.#Z[s] += v.z; return this; }
+  addScalar(v) { const s = this.#s; this.#X[s] += v; this.#Y[s] += v; this.#Z[s] += v; return this; }
+  addVectors(a, b) { const s = this.#s; this.#X[s] = a.x + b.x; this.#Y[s] = a.y + b.y; this.#Z[s] = a.z + b.z; return this; }
   addScaledVector(v, scale) {
-    const s = this.s;
-    this.X[s] += v.x * scale; this.Y[s] += v.y * scale; this.Z[s] += v.z * scale;
+    const s = this.#s;
+    this.#X[s] += v.x * scale; this.#Y[s] += v.y * scale; this.#Z[s] += v.z * scale;
     return this;
   }
-  sub(v) { const s = this.s; this.X[s] -= v.x; this.Y[s] -= v.y; this.Z[s] -= v.z; return this; }
-  subVectors(a, b) { const s = this.s; this.X[s] = a.x - b.x; this.Y[s] = a.y - b.y; this.Z[s] = a.z - b.z; return this; }
-  multiplyScalar(v) { const s = this.s; this.X[s] *= v; this.Y[s] *= v; this.Z[s] *= v; return this; }
+  sub(v) { const s = this.#s; this.#X[s] -= v.x; this.#Y[s] -= v.y; this.#Z[s] -= v.z; return this; }
+  subVectors(a, b) { const s = this.#s; this.#X[s] = a.x - b.x; this.#Y[s] = a.y - b.y; this.#Z[s] = a.z - b.z; return this; }
+  multiplyScalar(v) { const s = this.#s; this.#X[s] *= v; this.#Y[s] *= v; this.#Z[s] *= v; return this; }
   divideScalar(v) { return this.multiplyScalar(v !== 0 ? 1 / v : 0); }
-  negate() { const s = this.s; this.X[s] = -this.X[s]; this.Y[s] = -this.Y[s]; this.Z[s] = -this.Z[s]; return this; }
+  negate() { const s = this.#s; this.#X[s] = -this.#X[s]; this.#Y[s] = -this.#Y[s]; this.#Z[s] = -this.#Z[s]; return this; }
 
-  dot(v) { const s = this.s; return this.X[s] * v.x + this.Y[s] * v.y + this.Z[s] * v.z; }
-  lengthSq() { const s = this.s, x = this.X[s], y = this.Y[s], z = this.Z[s]; return x * x + y * y + z * z; }
+  dot(v) { const s = this.#s; return this.#X[s] * v.x + this.#Y[s] * v.y + this.#Z[s] * v.z; }
+  lengthSq() { const s = this.#s, x = this.#X[s], y = this.#Y[s], z = this.#Z[s]; return x * x + y * y + z * z; }
   length() { return Math.sqrt(this.lengthSq()); }
   normalize() { return this.divideScalar(this.length() || 1); }
   setLength(length) { return this.normalize().multiplyScalar(length); }
@@ -158,28 +181,66 @@ export class ColumnVec3 {
   }
 
   distanceToSquared(v) {
-    const s = this.s;
-    const dx = this.X[s] - v.x, dy = this.Y[s] - v.y, dz = this.Z[s] - v.z;
+    const s = this.#s;
+    const dx = this.#X[s] - v.x, dy = this.#Y[s] - v.y, dz = this.#Z[s] - v.z;
     return dx * dx + dy * dy + dz * dz;
   }
   distanceTo(v) { return Math.sqrt(this.distanceToSquared(v)); }
   lerp(v, alpha) {
-    const s = this.s;
-    this.X[s] += (v.x - this.X[s]) * alpha;
-    this.Y[s] += (v.y - this.Y[s]) * alpha;
-    this.Z[s] += (v.z - this.Z[s]) * alpha;
+    const s = this.#s;
+    this.#X[s] += (v.x - this.#X[s]) * alpha;
+    this.#Y[s] += (v.y - this.#Y[s]) * alpha;
+    this.#Z[s] += (v.z - this.#Z[s]) * alpha;
     return this;
   }
   lerpVectors(a, b, alpha) {
-    const s = this.s;
-    this.X[s] = a.x + (b.x - a.x) * alpha;
-    this.Y[s] = a.y + (b.y - a.y) * alpha;
-    this.Z[s] = a.z + (b.z - a.z) * alpha;
+    const s = this.#s;
+    this.#X[s] = a.x + (b.x - a.x) * alpha;
+    this.#Y[s] = a.y + (b.y - a.y) * alpha;
+    this.#Z[s] = a.z + (b.z - a.z) * alpha;
     return this;
   }
 
-  equals(v) { const s = this.s; return this.X[s] === v.x && this.Y[s] === v.y && this.Z[s] === v.z; }
-  fromArray(a, offset = 0) { const s = this.s; this.X[s] = a[offset]; this.Y[s] = a[offset + 1]; this.Z[s] = a[offset + 2]; return this; }
-  toArray(a = [], offset = 0) { const s = this.s; a[offset] = this.X[s]; a[offset + 1] = this.Y[s]; a[offset + 2] = this.Z[s]; return a; }
+  equals(v) { const s = this.#s; return this.#X[s] === v.x && this.#Y[s] === v.y && this.#Z[s] === v.z; }
+  fromArray(a, offset = 0) { const s = this.#s; this.#X[s] = a[offset]; this.#Y[s] = a[offset + 1]; this.#Z[s] = a[offset + 2]; return this; }
+  toArray(a = [], offset = 0) { const s = this.#s; a[offset] = this.#X[s]; a[offset + 1] = this.#Y[s]; a[offset + 2] = this.#Z[s]; return a; }
 }
 Object.defineProperty(ColumnVec3.prototype, 'isVector3', { value: true, enumerable: false });
+
+/** Record which entity owns an entity's transform slot (the table's entityId column). */
+export function bindEntityTransform(table, entity, id) {
+  const p = entity && entity.pos;
+  if (table && ColumnVec3.tableOf(p) === table) table.entityIds[ColumnVec3.slotOf(p)] = id;
+}
+
+/**
+ * An entity left the world: give its slot back, exactly once. Its views are retired (they keep
+ * their last values), so a receipt or queued event that still reads entity.pos after the removal
+ * sees what it saw before the table existed, never a reused slot's new tenant.
+ * Returns true when a slot was freed.
+ */
+export function releaseEntityTransform(table, entity) {
+  if (!table || !entity) return false;
+  let slot = -1;
+  for (const f of FIELD_NAMES) {
+    const v = entity[f];
+    if (ColumnVec3.tableOf(v) === table) { if (slot < 0) slot = ColumnVec3.slotOf(v); ColumnVec3.retire(v); }
+  }
+  return slot >= 0 && table.freeSlot(slot);
+}
+
+/** Slots per GameState: far above the worst fight (60 ships, 300 rocks, 2,000 bullets) with headroom. */
+export const ENTITY_TRANSFORM_CAPACITY = 16384;
+
+/** The table a GameState owns. */
+export function createEntityTransforms() {
+  return new TransformTable({ capacity: ENTITY_TRANSFORM_CAPACITY });
+}
+
+/**
+ * Call right after state.entities.clear(): every entity is gone, so the whole table starts over.
+ * Old corpses keep their views onto the old table's arrays, which stay alive while referenced.
+ */
+export function resetEntityTransforms(state) {
+  if (state) state.transforms = createEntityTransforms();
+}
