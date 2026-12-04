@@ -15,7 +15,7 @@ import {
   residencyPrefetchRadius,
 } from '../src/render/tabletopPolicy.js';
 import { insertFarActor } from '../src/world/farActorTable.js';
-import { insertAsteroidFieldRock } from '../src/world/asteroidField.js';
+import { applyAsteroidFieldPresentationDelta, insertAsteroidFieldRock } from '../src/world/asteroidField.js';
 
 function entity(id, {
   type = 'asteroid',
@@ -311,6 +311,33 @@ test('an empty mesh queue discovers a dormant rock even while a retained poll is
   owner._residencyPollIter = null;
   serviceRenderMeshResidency(owner, 1 / 60);
   assert.deepEqual(owner._meshBuildQueue, [seen.id], 'repeat discovery deduplicates the pending build');
+});
+
+test('a same-cell field update cannot restart the visible-rock discovery slice', () => {
+  const player = entity(1, { type: 'ship' });
+  const state = {
+    mode: 'flight', simTime: 60, playerId: player.id, entities: new Map([[player.id, player]]),
+    entityList: [player], world: {},
+    camera: { focus: { x: 0, z: 0 }, zoom: 144, fov: 50, aspect: 16 / 9 },
+    render: { firstPlayableFrameAt: 1, activityFrame: { complete: true } },
+  };
+  const outside = insertAsteroidFieldRock(state, { pos: { x: -270, z: 0 } });
+  for (let index = 1; index < 256; index++) {
+    insertAsteroidFieldRock(state, { pos: { x: -270, z: 0 } });
+  }
+  const inside = insertAsteroidFieldRock(state, { pos: { x: 33, z: 0 } });
+  const owner = {
+    state, _renderResidencyPollS: 1, _meshBuildQueue: [], _meshBuildQueueHead: 0,
+    _meshBuildQueuedIds: new Set(), _meshes: new Map([[player.id, {}]]),
+    _drainPendingMeshBuilds() {},
+  };
+
+  assert.equal(serviceRenderMeshResidency(owner, 1 / 60), 'idle');
+  applyAsteroidFieldPresentationDelta(state, [{
+    id: outside.id, kind: 'rock', x: -269, z: 0, radius: outside.radius, lastExactT: state.simTime,
+  }]);
+  assert.equal(serviceRenderMeshResidency(owner, 1 / 60), 'drain');
+  assert.deepEqual(owner._meshBuildQueue, [inside.id]);
 });
 
 test('hold-expiry releases the pinned incoming sector prewarm instead of faulting', () => {

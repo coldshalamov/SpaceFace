@@ -1730,16 +1730,20 @@ function runGlassSweptFieldDiscovery(owner, scan) {
   // searches the current glass neighborhood, plus one cell of dormant drift.
   const driftPad = Math.min(ASTEROID_FIELD_CELL, age * (field.maxRockSpeed || 0));
   const needed = Math.hypot(halfX + TABLE_FRAME_SKIRT_WU, halfZ + TABLE_FRAME_SKIRT_WU) + driftPad;
-  if (nearby.version !== field.version
-      || Math.hypot(nearby.x - x, nearby.z - z) + needed > nearby.radius) {
+  const movedOutsideNeighborhood = Math.hypot(nearby.x - x, nearby.z - z) + needed > nearby.radius;
+  if (movedOutsideNeighborhood) {
     // The cell pad lets nearby camera positions share the same broad-phase result.
-    const radius = needed + ASTEROID_FIELD_CELL;
-    queryAsteroidField(state, scan.lookOrigin, radius, nearby.rows);
-    nearby.version = field.version;
     nearby.x = x;
     nearby.z = z;
-    nearby.radius = radius;
+    nearby.radius = needed + ASTEROID_FIELD_CELL;
     nearby.cursor = 0;
+  }
+  if (movedOutsideNeighborhood || nearby.version !== field.version) {
+    // Worker pose updates can change the candidates without moving the camera's search area.
+    // Keep scanning through that area instead of starving the rows after the first slice.
+    queryAsteroidField(state, nearby, nearby.radius, nearby.rows);
+    nearby.version = field.version;
+    nearby.cursor = nearby.rows.length > 0 ? nearby.cursor % nearby.rows.length : 0;
   }
   const len = nearby.rows.length;
   if (len === 0) return 0;
