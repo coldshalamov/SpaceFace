@@ -3160,8 +3160,11 @@ const _impactPayload = {
 
 // Pair keys are interned per unordered id pair — the nested lookup allocates nothing, so a
 // contact storm pays the `${a}\0${b}` template once per pair instead of once per contact.
+// Bound the total too, since a long-lived station can contact many distinct arrivals.
 const _impactPairKeys = new Map();
 const _IMPACT_PAIR_KEY_MAX_OUTER = 1024;
+const _IMPACT_PAIR_KEY_MAX_PAIRS = 4096;
+let impactPairKeyCount = 0;
 
 function impactPairKeyFor(aKey, bKey) {
   const lo = aKey < bKey ? aKey : bKey;
@@ -3170,13 +3173,20 @@ function impactPairKeyFor(aKey, bKey) {
   if (inner) {
     const hit = inner.get(hi);
     if (hit !== undefined) return hit;
-  } else {
-    if (_impactPairKeys.size >= _IMPACT_PAIR_KEY_MAX_OUTER) _impactPairKeys.clear();
+  }
+  if (impactPairKeyCount >= _IMPACT_PAIR_KEY_MAX_PAIRS
+    || (!inner && _impactPairKeys.size >= _IMPACT_PAIR_KEY_MAX_OUTER)) {
+    _impactPairKeys.clear();
+    impactPairKeyCount = 0;
+    inner = undefined;
+  }
+  if (!inner) {
     inner = new Map();
     _impactPairKeys.set(lo, inner);
   }
   const key = `${lo}\u0000${hi}`;
   inner.set(hi, key);
+  impactPairKeyCount += 1;
   return key;
 }
 
