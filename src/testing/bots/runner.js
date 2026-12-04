@@ -21,6 +21,20 @@ function round3(v) {
   return Math.round((Number(v) || 0) * 1000) / 1000;
 }
 
+function entityFrame(entity) {
+  if (!entity) return null;
+  return {
+    id: entity.id ?? null,
+    generation: entity.occupantGeneration ?? null,
+    type: entity.type ?? null,
+    pos: entity.pos ? { x: round3(entity.pos.x), z: round3(entity.pos.z) } : null,
+    vel: entity.vel ? { x: round3(entity.vel.x), z: round3(entity.vel.z) } : null,
+    hull: Number.isFinite(entity.hull) ? round3(entity.hull) : null,
+    shield: Number.isFinite(entity.shield) ? round3(entity.shield) : null,
+    alive: entity.alive !== false,
+  };
+}
+
 function emptyGrades() {
   return { razor: 0, clean: 0, good: 0, messy: 0, total: 0 };
 }
@@ -190,6 +204,12 @@ function trackThrow(metrics, state, payload) {
       ? { x: predicted.x, z: predicted.z } : null,
     windowOpen: payload.windowOpen === true || payload.prediction?.onSolution === true,
     hadHostileInRange: hostileInRange(state, body, THROW_TARGET_RANGE_WU),
+    releaseFrame: {
+      tick: Number.isInteger(state.tick) ? state.tick : null,
+      player: entityFrame(state.entities.get(state.playerId)),
+      payload: entityFrame(body),
+      aimTarget: entityFrame(aimTarget),
+    },
     hit: false,
     hitT: null,
     blocked: false,
@@ -270,6 +290,7 @@ function resolveThrowTrackers(metrics, now, { final = false } = {}) {
         windowOpen: tr.windowOpen,
         blockedT: tr.blockedT == null ? null : round3(tr.blockedT),
         hadHostileInRange: tr.hadHostileInRange,
+        releaseFrame: tr.releaseFrame,
       });
     }
   }
@@ -295,6 +316,7 @@ function finalizeMetrics(metrics, extra, finalSimTime = 0) {
     schema: 'spaceface.botMetrics.v1',
     ...extra,
     roundsCleared: metrics.roundsCleared,
+    deaths: metrics.deaths.slice(0, 100),
     kills: {
       total: killTotal,
       room: metrics.roomKills,
@@ -392,7 +414,15 @@ export async function runBotSession({
     if (cls === 'room') metrics.roomKills += 1;
     else if (cls === 'bullets') metrics.bulletKills += 1;
     else metrics.otherKills += 1;
-    metrics.kills.push({ t: round3(state.simTime), id: p.id, type: p.type, class: cls, cause: p.cause || null });
+    metrics.kills.push({
+      t: round3(state.simTime), id: p.id, type: p.type, class: cls, cause: p.cause || null,
+      frame: {
+        tick: Number.isInteger(state.tick) ? state.tick : null,
+        player: entityFrame(state.entities.get(state.playerId)),
+        victim: entityFrame(state.entities.get(p.id)),
+        impactor: entityFrame(state.entities.get(p.impactorId)),
+      },
+    });
     markReaction(metrics, state.simTime, 'kill', { id: p.id, class: cls });
   });
   on('combat:damage', (p = {}) => {
@@ -428,7 +458,13 @@ export async function runBotSession({
   on('tether:whipImpact', (p = {}) => noteWhipContact(metrics, state, p));
   on('tether:releaseRated', (p = {}) => noteReleaseGrade(metrics, p));
   on('player:death', (p = {}) => {
-    metrics.deaths.push({ t: round3(state.simTime), wave: state.run?.wave ?? null, cause: p.cause || null });
+    metrics.deaths.push({
+      t: round3(state.simTime), wave: state.run?.wave ?? null, cause: p.cause || null,
+      frame: {
+        tick: Number.isInteger(state.tick) ? state.tick : null,
+        player: entityFrame(state.entities.get(state.playerId)),
+      },
+    });
   });
   const instrumentCleanup = typeof instrumentation === 'function'
     ? instrumentation({ rt, state, bus: rt.bus, metrics, bot, bridge })
