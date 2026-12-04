@@ -27344,9 +27344,13 @@ export const render = {
       result ? { target: result.target, staged: result.staged, missing: result.missing } : { target: 0, deferred: deferredRows.length });
     if (deferredRows.length && typeof postPictureIsActive === 'function' && typeof postPictureReady === 'function') {
       const warm = (async () => {
+        const pictureExists = picture !== 'exact'
+          || await waitForAdventureDeferredStockOpen(
+            () => Number.isFinite(state.render.firstPlayableFrameAt), yieldToBrowser,
+            { isActive: postPictureIsActive });
+        if (!pictureExists) return null;
         const open = await waitForAdventureDeferredStockOpen(postPictureReady, yieldToBrowser, {
           isActive: postPictureIsActive,
-          waitMs: 55000,
         });
         if (!open) return null;
         const warmDeadline = performance.now() + flightStockReserveBudgetMs();
