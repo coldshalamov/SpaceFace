@@ -474,7 +474,7 @@ function finalDispositionDossierHtml(mission, filing, options = {}) {
 const CT_STAND = { cx: 264, cy: 106, r: 46, half: 40, keyY: 86, labelY: 86, labelL: 232, labelR: 314, flatY: 50 };
 const CT_STAND_COMPACT = { cx: 192, cy: 88, r: 40, half: 40, keyY: 63, labelY: 63, labelL: 158, labelR: 226, flatY: 40 };
 /** The risk track's two end stops, the range a reading is placed against. */
-const RISK_SCALE_ENDS = Object.freeze({ left: 'ROUTINE', right: 'SEVERE' });
+const RISK_SCALE_ENDS = Object.freeze({ left: 'Routine', right: 'Severe' });
 
 /**
  * The consequences as instruments of light (ORRERY §3.2: a quantity is an arc or a scale): RISK
@@ -496,7 +496,7 @@ export function consequenceScalesSvg(m, state, { compact = false } = {}) {
   // risk: a banded track with a lit stretch and a blade cursor
   const rx0 = compact ? 84 : 96; const rx1 = compact ? 300 : 336; const ry = compact ? 14 : 20;
   const rxc = rx0 + ((rx1 - rx0) * r) / 5;
-  out += `<text class="orr-ct-scale__key" x="0" y="${ry + 4}">RISK</text>`;
+  out += `<text class="orr-ct-scale__key" x="0" y="${ry + 4}">Risk</text>`;
   // the band and the blade take their colour from the sheet (station-contractsLayouts.js):
   // bone track under the lit stretch; the blade threat-red only at the high stops
   out += `<path class="orr-ct-scale__band" d="M ${rx0} ${ry} L ${rx1} ${ry}" fill="none" stroke-width="7" stroke-linecap="butt"/>`;
@@ -510,7 +510,7 @@ export function consequenceScalesSvg(m, state, { compact = false } = {}) {
   // POLISH-2: at either end stop the reading IS that end's caption ("ROUTINE" directly above
   // "ROUTINE" read as a duplication glitch). The blade parked on the stop and the caption name it,
   // so the word is printed only where it adds a value the scale does not already say.
-  const reading = String(RISK_LABEL[r] || '').toUpperCase();
+  const reading = String(RISK_LABEL[r] || '');
   const atLeftStop = !compact && Math.abs(rxc - rx0) < 0.5 && reading === RISK_SCALE_ENDS.left;
   const atRightStop = !compact && Math.abs(rxc - rx1) < 0.5 && reading === RISK_SCALE_ENDS.right;
   if (!atLeftStop && !atRightStop) out += `<text class="orr-ct-scale__word" x="${f(rxc)}" y="${ry - 12}" text-anchor="middle">${escapeHtml(reading)}</text>`;
@@ -529,20 +529,20 @@ export function consequenceScalesSvg(m, state, { compact = false } = {}) {
     out += `<path class="orr-core orr-tick" d="M ${f(ix)} ${f(iy)} L ${f(ox)} ${f(oy)}"/>`;
   }
   out += `<g class="orr-ct-standgauge"></g>`;
-  out += `<text class="orr-ct-scale__key" x="0" y="${P.keyY}">STANDING</text>`;
+  out += `<text class="orr-ct-scale__key" x="0" y="${P.keyY}">Standing</text>`;
   // the reading runs the way the gauge does: the loss outside the left end, the gain outside the right
   if (compact) {
     // a bare "−3 ⌒ +4" read as a code: the reading names both outcomes in one line right of the
     // arc (the left of the arc belongs to the STANDING key)
     const parts = [];
-    if (gain > 0) parts.push(`<tspan class="orr-ct-scale__gain">+${gain}</tspan><tspan class="orr-ct-scale__end"> IF DONE</tspan>`);
-    if (loss > 0) parts.push(`${parts.length ? '<tspan class="orr-ct-scale__end"> · </tspan>' : ''}<tspan class="orr-ct-scale__lossword">−${loss}</tspan><tspan class="orr-ct-scale__end"> IF FAILED</tspan>`);
+    if (gain > 0) parts.push(`<tspan class="orr-ct-scale__gain">+${gain}</tspan><tspan class="orr-ct-scale__end"> if done</tspan>`);
+    if (loss > 0) parts.push(`${parts.length ? '<tspan class="orr-ct-scale__end"> · </tspan>' : ''}<tspan class="orr-ct-scale__lossword">−${loss}</tspan><tspan class="orr-ct-scale__end"> if failed</tspan>`);
     if (parts.length) out += `<text class="orr-ct-scale__word" x="${P.labelR}" y="${P.labelY}" text-anchor="start">${parts.join('')}</text>`;
-    if (!loss && !gain) out += `<text class="orr-ct-scale__word" x="${P.cx}" y="${P.flatY}" text-anchor="middle">NO CHANGE</text>`;
+    if (!loss && !gain) out += `<text class="orr-ct-scale__word" x="${P.cx}" y="${P.flatY}" text-anchor="middle">No change</text>`;
   } else {
-    out += `<text class="orr-ct-scale__end" x="${P.labelL}" y="${P.labelY}" text-anchor="end">${loss > 0 ? `<tspan class="orr-ct-scale__lossword">−${loss}</tspan><tspan> · ON FAILURE</tspan>` : 'ON FAILURE'}</text>`;
-    out += `<text class="orr-ct-scale__end" x="${P.labelR}" y="${P.labelY}" text-anchor="start">${gain > 0 ? `<tspan class="orr-ct-scale__gain">+${gain}</tspan><tspan> · ON SUCCESS</tspan>` : 'ON SUCCESS'}</text>`;
-    if (!loss && !gain) out += `<text class="orr-ct-scale__word" x="${P.cx}" y="${P.flatY}" text-anchor="middle">NO CHANGE</text>`;
+    out += `<text class="orr-ct-scale__end" x="${P.labelL}" y="${P.labelY}" text-anchor="end">${loss > 0 ? `<tspan class="orr-ct-scale__lossword">−${loss}</tspan><tspan> on failure</tspan>` : 'On failure'}</text>`;
+    out += `<text class="orr-ct-scale__end" x="${P.labelR}" y="${P.labelY}" text-anchor="start">${gain > 0 ? `<tspan class="orr-ct-scale__gain">+${gain}</tspan><tspan> on success</tspan>` : 'On success'}</text>`;
+    if (!loss && !gain) out += `<text class="orr-ct-scale__word" x="${P.cx}" y="${P.flatY}" text-anchor="middle">No change</text>`;
   }
   out += `</svg>`;
   return out;

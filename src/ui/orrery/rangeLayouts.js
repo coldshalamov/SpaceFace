@@ -94,6 +94,25 @@ ${TX} .sf-range__word { color: rgb(242 240 234 / .72) !important; text-decoratio
   text-decoration-color: rgb(255 255 255 / .2) !important; text-decoration-thickness: 1px !important; text-underline-offset: 5px !important; }
 ${TX} .sf-range__word:is(:hover, :focus-visible) { color: #f2f0ea !important; text-decoration-color: rgb(255 255 255 / .5) !important; }
 ${TX} .sf-range__word:is([aria-pressed="true"], [aria-current="true"]) { color: #f2f0ea !important; text-decoration-color: #f2b950 !important; text-decoration-thickness: 2px !important; }
+/* the verbs beside Next rule (Again, Try it empty) and the drawer keys (Rules, Bestiary, Close) are
+   secondary keys, the same hairline key Save/Load and the station foot use: as underlined 12px words
+   beside an amber key they read as web links, not controls. The rung ladder keeps its underline voice. */
+${TX} :is(.sf-range__verbs, .sf-range__tabs) .sf-range__word {
+  display: inline-flex !important; align-items: center !important; box-sizing: border-box !important;
+  min-height: 32px !important; padding: 0 12px !important; margin: 0 !important;
+  font-size: 13px !important; font-weight: 600 !important; line-height: 1 !important; color: #f2f0ea !important;
+  text-decoration: none !important; background: #1a1a1d !important; background-image: none !important;
+  border: 1px solid rgb(255 255 255 / .16) !important; border-radius: 6px !important; box-shadow: var(--dp-fin-key, none) !important;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out, transform var(--dp-d-press, 80ms) var(--dp-ease-out, ease-out); }
+${TX} :is(.sf-range__verbs, .sf-range__tabs) .sf-range__word:is(:hover, :focus-visible) { background-color: #26262a !important; border-color: rgb(255 255 255 / .3) !important; }
+${TX} :is(.sf-range__verbs, .sf-range__tabs) .sf-range__word:active { transform: translateY(1px); }
+${TX} :is(.sf-range__verbs, .sf-range__tabs) .sf-range__word:focus-visible { outline: 2px solid #f2b950 !important; outline-offset: 2px !important; }
+${TX} :is(.sf-range__verbs, .sf-range__tabs) .sf-range__word:is([aria-pressed="true"], [aria-current="true"]) {
+  background-color: rgb(242 185 80 / .14) !important; border-color: #f2b950 !important; color: #ffd98c !important; }
+${TX} :is(.sf-range__verbs, .sf-range__tabs) .sf-range__word:is(:disabled, [aria-disabled="true"]) { opacity: .45 !important; cursor: not-allowed !important; }
+${TX} :is(.sf-range__verbs, .sf-range__tabs) { column-gap: 8px !important; align-items: center !important; }
+html.sf-reduce-motion ${TX} :is(.sf-range__verbs, .sf-range__tabs) .sf-range__word { transition: none !important; }
+html.sf-reduce-motion ${TX} :is(.sf-range__verbs, .sf-range__tabs) .sf-range__word:active { transform: none; }
 ${TX} .sf-range__ladder .sf-range__word { text-decoration-line: none !important; }
 ${TX} .sf-range__ladder .sf-range__word:is([aria-current="true"]) { text-decoration-line: underline !important; }
 ${TX} .sf-range__ladder > li { padding-bottom: 4px !important; }

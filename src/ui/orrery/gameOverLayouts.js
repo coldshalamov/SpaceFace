@@ -25,7 +25,9 @@ ${GO} .sf-go-foot > .k-words { column-gap:calc(14px * var(--sv)) !important; ali
 ${GO} .sf-go-foot .k-word.sf-go-verb {
   position:relative !important; display:inline-flex !important; align-items:center !important;
   padding:0 16px !important; min-height:44px !important; white-space:nowrap !important;
-  font-size:max(12px, calc(13px * var(--sv))) !important; letter-spacing:.04em !important; color:rgb(250 247 240) !important;
+  font-size:max(12px, calc(13px * var(--sv))) !important; letter-spacing:.01em !important; color:rgb(250 247 240) !important;
+  /* sentence case, like the amber key beside them and the no-record state's keys (were tracked caps) */
+  text-transform:none !important; font-weight:600 !important;
   border:1px solid rgb(255 255 255 / .14) !important; border-radius:8px !important;
   background:var(--dp-fin-key-face), rgb(22 23 27 / .9) !important;
   box-shadow:var(--dp-fin-key) !important;
@@ -113,7 +115,7 @@ ${GO} > .sf-go-tape .orr-tape__empty { fill:rgb(${BONE} / .8); }
 @media (max-width:1400px) {
   ${GO} .sf-go-foot > .k-words { column-gap:20px !important; }
   ${GO} .sf-go-foot .k-word.orr-lampkey { padding:0 24px 0 18px !important; }
-  ${GO} .sf-go-foot .k-word.sf-go-verb { letter-spacing:.16em !important; }
+  ${GO} .sf-go-foot .k-word.sf-go-verb { letter-spacing:.01em !important; }
 }
 /* 1080p band: lift the whole composition one step (the ring and tape scale with --sv) */
 @media (min-width:1800px) and (max-width:2199px) and (min-height:1000px) {

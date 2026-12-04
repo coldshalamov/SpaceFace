@@ -239,6 +239,21 @@ ${S} #sf-settings-pane .orr-set-stops::before { content:""; position:absolute; l
 ${S} #sf-settings-pane .orr-set-stops > b { position:relative; width:1.5px; height:5px; margin-bottom:0; background:rgb(${BONE} / .5); }
 ${S} #sf-settings-pane .orr-set-stops > b.is-on { width:3px; height:9px; margin:0 -.75px; background:rgb(${HOT}); box-shadow:0 0 6px rgb(255 250 236 / .55); }
 ${S} #sf-settings-pane .k-row:has(select:focus) .orr-set-stops > b.is-on { background:var(--dp-hand-hot, #ffd98c); box-shadow:0 0 6px rgb(255 217 140 / .6); }${S} #sf-settings-pane select.k-select option { background:#0b0e13; color:rgb(${HOT}); }
+/* a choice from a list reads as a control: the same recessed well as the Off / On switch beside it, the chosen
+   word in sentence case with a down chevron. As a bare capital word over a tick ruler it read as a caption, not
+   something to press (Access: Language, Colorblind palette, Motion effects, Controller rumble; bench 1920x1080),
+   so the ruler retires and the row is one line again. */
+${S} #sf-settings-pane select.k-select { display:inline-block !important; align-self:center !important; box-sizing:border-box !important;
+  height:32px !important; min-width:118px !important; padding:0 30px 0 12px !important; line-height:30px !important;
+  font-size:13px !important; text-transform:none !important; letter-spacing:0 !important; text-shadow:none !important;
+  border:1px solid rgb(255 255 255 / .12) !important; border-radius:6px !important; box-shadow:var(--dp-fin-well) !important;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='rgb(236 230 216 / .7)' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 11px center / 10px 6px,
+    var(--dp-fin-well-bg, #0f1012) !important; }
+${S} #sf-settings-pane select.k-select:hover { border-color:rgb(255 255 255 / .26) !important; }
+${S} #sf-settings-pane select.k-select:focus-visible { outline:2px solid var(--dp-hand, #f2b950) !important; outline-offset:2px !important; }
+${S} #sf-settings-pane .orr-set-stops { display:none !important; }
+${S} #sf-settings-pane .k-row[data-orr-kind="select"] { grid-template-rows:auto !important; }
+${S} #sf-settings-pane .k-row[data-orr-kind="select"] > :is(label, span.k-t-body) { grid-row:auto !important; }
 /* the list it opens is an instrument too (a customizable select): a column of light on deep glass, a rail
    down its edge, the chosen option lit; the native control stays the control (keys, pad, probes) */
 ${S} #sf-settings-pane select.k-select, ${S} #sf-settings-pane select.k-select::picker(select) { appearance:base-select !important; }
@@ -336,7 +351,7 @@ ${S} > .k-foot .sf-back { all:unset !important; box-sizing:border-box !important
     background-color var(--dp-d-press, 80ms) ease-out, transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
 ${S} > .k-foot .sf-back::before { content:"‹" !important; margin-right:10px; font-size:15px; color:rgb(${BONE} / .65); }
 ${S} > .k-foot .sf-back::after { all:unset !important; content:"ESC" / "" !important; display:inline-block !important; margin-left:12px !important; padding:3px 7px 3px !important;
-  font-family:var(--dp-face-code, "Spline Sans Mono", monospace) !important; font-weight:600 !important; font-size:11px !important; letter-spacing:.08em !important; line-height:1 !important;
+  font-family:var(--dp-face-code, "Spline Sans Mono", monospace) !important; font-weight:600 !important; font-size:12px !important; letter-spacing:.08em !important; line-height:1 !important;
   color:rgb(${BONE} / .88) !important;
   background:var(--dp-fin-well-bg) !important; border:1px solid rgb(255 255 255 / .16) !important; border-radius:4px !important;
   box-shadow:var(--dp-fin-well) !important; vertical-align:middle !important; }

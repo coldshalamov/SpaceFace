@@ -158,6 +158,11 @@ ${S} :is(button, .k-word, .fh-legend, .k-caps, .k-62, dt, th, .sx-cc__eyebrow, .
 /* a label is one muted tone; the old ice cyan was a third accent */
 ${S} :is(.fh-legend, .k-caps, .k-62, dt, th, .orr-sw-node__num, .sfs__name, .sfs__role, .sfs__class, .sx-cc__eyebrow):not(.k-word):not(button):not(.sx-tile__label):not(.sx-dh__station):not(.sx-dh__credits-k):not(h1, h2, h3, h4, h5, h6, [class*="__name"], [class*="-name"], strong, b) {
   color:${MUTE} !important; }
+/* the jobs dossier's risk and standing scales are two more rows of its terms list: their SVG words kept the
+   tracked capitals the HTML labels above lost, so "RISK / STANDING" read as a second list over "Time /
+   Collateral / Next" (bench 1920x1080). The words are sentence case at the source; this drops the tracking. */
+${S} .orr-ct-scales text:is(.orr-ct-scale__key, .orr-ct-scale__word, .orr-ct-scale__end) { letter-spacing:0 !important; text-transform:none !important; }
+${S} .orr-ct-scales text.orr-ct-scale__key { fill:${MUTE} !important; }
 
 /* ==== the plates the tabs draw inside the shell ================================================ */
 ${S} ${PLATE} { background:var(--dp-fin-sheen), ${PANEL} !important; box-shadow:var(--dp-fin-plate) !important;
@@ -281,7 +286,10 @@ ${S} .sx-sw__rail .orr-extent--foot { display:none !important; }
    column ran under the plate's foot; in rows of cells the plate holds them whole */
 ${S} .sx-sw--flight .sx-sw__stats { background:${WELL} !important; border:1px solid ${LINE} !important; border-radius:10px !important; }
 ${D} .sx-sw--flight .sx-sw__stats .sfs { max-width:none !important; }
-${D} .sx-sw--flight .sfs__stats { grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)) !important; column-gap:24px !important; }
+/* six readings, always (shipStats.js): an auto-fill track count gave five at 1920 and stranded Muscle alone on a
+   second row. Six across where the plate holds them, three by two below that */
+${D} .sx-sw--flight .sfs__stats { grid-template-columns:repeat(3, minmax(0, 1fr)) !important; column-gap:24px !important; }
+@media (min-width:1600px) { ${D} .sx-sw--flight .sfs__stats { grid-template-columns:repeat(6, minmax(0, 1fr)) !important; } }
 ${D} .sx-sw--flight .sfs__stat { grid-template-columns:minmax(0, 1fr) auto !important; }
 /* a chosen fleet row is marked once, by its gold edge (the lamp square it also drew at its left edge doubled it) */
 ${S} .sx-sw-row::before { content:none !important; display:none !important; }
