@@ -1817,8 +1817,11 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         cam.near = _dynamicNear;
         cam.updateProjectionMatrix();
       }
-      if (p && p.pos && !directorOwnsComposition && !(_contextMinZoom > 0)) {
-        // CX-019: final central-70% player containment clamp at the actual applied zoom.
+      if (p && p.pos && !directorOwnsComposition) {
+        // CX-019: final central-70% player containment clamp at the actual applied zoom. It must
+        // run under a live containment floor too: the solver clamps at its own zoom spring before
+        // the aim/velocity lead lands, while the applied distance can still be damping toward that
+        // floor, so a north Line plus cursor lead is enough to push the hull off the picture.
         const safeBaseFov = Math.max(
           10,
           Math.min(140, finiteOr(state.settings && state.settings.video && state.settings.video.fov, 50)),
