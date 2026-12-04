@@ -136,6 +136,25 @@ reviewers failed work for missing evidence, which bought more captures; finished
 - **Land fast.** PRs are reviewed and merged the same hour. Unfinished work in the shared tree sits
   behind an off-by-default flag so everyone's checks stay green.
 
+**Drastic rules (owner, 2026-12-04: "the measures need to get more drastic").**
+- **Build, don't tune.** Speed comes from building the replacement structure in
+  [`design/program/engine/TARGET.md`](design/program/engine/TARGET.md) (whole loops into the crowd core, the
+  instance layer, one render table, one readiness owner), never from trimming the old code. On 12-04 three
+  agents spent a combined ~6 hours trimming AI, force fields and flight and each found the cost spread evenly
+  with no single cut. That is the signature of a design problem, and the answer is to replace the design.
+- **Jobs are construction, never investigation.** A brief says "build X in these files", with the design call
+  made. "Find where the time goes", "work out why" or "measure" is not a job; the lead does that in minutes
+  before writing the brief.
+- **Ports are judged "plays the same", not bit-for-bit.** A commit that moves a system to the new engine
+  passes when every replay is deterministic run-to-run, nothing crashes, and the event and population
+  digests stay close to the old path. The lead re-records the replays right after it. Ordinary changes still
+  keep every replay exact. Nobody spends hours on float forensics against the old engine again.
+- **The 90-minute rule.** An agent that has not committed a change to the game after 90 minutes is stopped;
+  the lead changes the approach, not the budget.
+- **One agent per area.** At most one writer in the simulation, one in render, one in screens, one in assets,
+  plus the two VM lanes. Agents never share files, so nobody debugs someone else's half-done work.
+- **No new plan documents.** Findings go straight into build briefs or the VM queue.
+
 ## Checking your work
 
 - **No game boots, route scripts, probes or captures by default** (owner, 2026-12-04: every run in this
