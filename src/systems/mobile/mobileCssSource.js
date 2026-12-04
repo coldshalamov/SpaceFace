@@ -49,8 +49,9 @@ export const FLIGHT_CSS = `
 #sf-touch-overlay .mf-power:nth-child(4) { transform:translateY(calc(8px * var(--mf-scale))); }
 #sf-touch-overlay .mf-power:nth-child(5) { transform:translateY(calc(22px * var(--mf-scale))); }
 #sf-touch-overlay .mf-power svg { width:calc(18px * var(--mf-scale)); height:calc(18px * var(--mf-scale)); fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
-/* a power's word must sit inside its round key: on a 46px ring a 14px SHOVE (49px) crossed the ring line */
-#sf-touch-overlay .mf-power span { font:700 12px/1 var(--mf-face); font-stretch:100%; letter-spacing:0; text-transform:uppercase; white-space:nowrap; text-shadow:0 1px 4px #000; }
+/* a power's word must sit inside its round key: on a 46px ring a 14px SHOVE (49px) crossed the ring line. Condensed
+   12px caps (SHOVE 38px) fit the ring's lower band with room, down to the 52px keys of a small phone. */
+#sf-touch-overlay .mf-power span { font:700 12px/1 var(--mf-face); font-stretch:87.5%; letter-spacing:0; text-transform:uppercase; white-space:nowrap; text-shadow:0 1px 4px #000; }
 #sf-touch-overlay .mf-power:active { background:var(--mf-hand); color:#1c1406; border-color:var(--mf-hand-hot); }
 /* "More" is the full control panel: gear, flight and navigation banks the fighting arc omits. */
 #sf-touch-overlay .mf-edge { position:absolute; z-index:7; right:0; left:auto; top:calc(-52px * var(--mf-scale)); box-sizing:border-box; width:calc(78px * var(--mf-scale)); height:44px; min-width:44px; min-height:44px; padding:0; border:1px solid rgb(var(--mf-bone) / .34); border-radius:4px; background:color-mix(in srgb, var(--mf-void) 70%, transparent); pointer-events:auto; touch-action:manipulation; color:rgb(var(--mf-bone) / .9); }
@@ -90,7 +91,7 @@ export const FLIGHT_CSS = `
 #sf-touch-overlay .mf-tether[data-held="1"] .mf-r-edge { stroke:var(--mf-phos); stroke-width:2.2; }
 #sf-touch-overlay .mf-tether[data-held="1"] .mf-r-band { stroke:rgb(var(--mf-ice) / .22); }
 /* the reel ladder, left of the Line while that thumb is down: slide up to reel in, down to pay out */
-#sf-touch-overlay .mf-reel { position:absolute; z-index:4; right:calc(144px + 104px * var(--mf-scale) + 10px + var(--sf-safe-right,0px)); bottom:calc(18px + 78px * var(--mf-scale) + var(--sf-safe-bottom,0px)); width:84px; height:152px; pointer-events:none; }
+#sf-touch-overlay .mf-reel { position:absolute; z-index:7; right:calc(144px + 104px * var(--mf-scale) + 10px + var(--sf-safe-right,0px)); bottom:calc(18px + 78px * var(--mf-scale) + var(--sf-safe-bottom,0px)); width:84px; height:152px; pointer-events:none; }
 #sf-touch-overlay .mf-reel > i { position:absolute; right:14px; font:600 14px/1 var(--mf-face); font-stretch:100%; font-style:normal; letter-spacing:.06em; text-transform:uppercase; color:rgb(var(--mf-bone) / .82); text-shadow:0 1px 4px #000; white-space:nowrap; }
 #sf-touch-overlay .mf-reel-up { top:0; }
 #sf-touch-overlay .mf-reel-down { bottom:0; }
@@ -343,8 +344,12 @@ export const FLIGHT_CSS = `
 .sf-mobile-guide .mg-check input { width:22px; height:22px; }
 .sf-mobile-guide .mg-ready { position:relative; isolation:isolate; display:flex; align-items:center; min-height:50px; margin:12px 0 0 auto; padding:0 28px 0 24px; border:0; background:none; color:#1c1406; font:800 15px/1 var(--dp-face-display,"Archivo",system-ui,sans-serif); font-stretch:125%; letter-spacing:.16em; text-transform:uppercase; }
 .sf-mobile-guide .mg-ready::before { content:''; position:absolute; inset:0; z-index:-1; background:var(--dp-hand,#f2b950); clip-path:polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%); }
-/* with the wheel open the key cluster steps back (still live under the other thumb) so the two do not fight for the eye */
-:root[data-sf-mobile-wheel="1"] #sf-touch-overlay :is(.mf-buttons,.mf-dock) { opacity:.22; transition:opacity 120ms linear; }
+/* with the wheel open the key cluster and the power arc step back (still live under the other thumb) so the two do not
+   fight for the eye; the panel already carries every arc power, and More stays lit as the key that closes it */
+:root[data-sf-mobile-wheel="1"] #sf-touch-overlay :is(.mf-buttons,.mf-dock,.mf-power) { opacity:.22; transition:opacity 120ms linear; }
+/* the Line thumb is the power thumb: while it holds the Line, the arc steps back and the reel ladder (drawn above the
+   arc) reads clear; its Reel in label and rail sit where Pull and Shove stand */
+#sf-touch-overlay:has(.mf-reel:not([hidden])) .mf-power { opacity:.22; transition:opacity 120ms linear; }
 /* ---- motion: arrivals are springs and spins; reduced motion keeps every state and drops the movement ---- */
 @keyframes mf-arrive { from { opacity:0; transform:scale(.74); } to { opacity:1; transform:none; } }
 @keyframes mf-leave { to { opacity:0; transform:scale(1.07); } }

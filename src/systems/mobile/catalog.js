@@ -10,7 +10,7 @@ export const POWER_PAGES = Object.freeze([
     power('pin', 'PIN', 'seed', staticVerbSentence('pin')),
     power('bomb', 'BOMB', 'bomb', staticVerbSentence('bomb')),
     power('cycleBomb', 'NEXT BOMB', 'cycle', 'Select the next ordnance: the sticky charge, then your loaded bombs.'),
-    power('rig', 'RIG', 'cone', staticVerbSentence('rig')),
+    power('rig', 'PLOW', 'cone', staticVerbSentence('rig')),
     // Same hold-to-toggle contract as the desktop latch: tap lashes the beam,
     // tap again bowls the clump straight ahead. It stays on the first page (gyre wave-63 reachability).
     power('gyreSnare', 'GYRE', 'gyre', 'Tap to gather loose rocks and wrecks into one growing ball, then tap again to throw it.', 'toggle'),
