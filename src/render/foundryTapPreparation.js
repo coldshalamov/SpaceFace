@@ -3,10 +3,11 @@
 import { openingPreparedLeafKey } from './runtime/openingAdmissionPlanning.js';
 import { authoredBoundaryPreparationSignature } from './runtime/sectorBoundaryLifecycle.js';
 import { currentResidencyContextGeneration, geometryGpuResident } from './residencyManager.js';
-import { detachPackageGeometry, detachedGeometryUploadPending } from './packageCpuDetach.js';
+import { detachPackageGeometry, detachedGeometryUploadPending, isPackageTextureDetached } from './packageCpuDetach.js';
 import { materialTextureFault } from './textureReadiness.js';
 
 const proofsByRenderer = new WeakMap();
+const proofMemoryByRenderer = new WeakMap();
 
 function scopeFor({ renderer, scene, state, record }) {
   const target = state?.render?.openingResourceContext?.();
@@ -62,6 +63,39 @@ function preparedInputDivergence(before, after) {
   return { field: 'length', beforeLength: String(before || '').length, afterLength: String(after || '').length };
 }
 
+function materialTextureDivergence(beforeInput, afterInput, material) {
+  const beforeMaterial = String(beforeInput || '').split(';')[6] || '';
+  const afterMaterial = String(afterInput || '').split(';')[6] || '';
+  const beforeParts = beforeMaterial.split(',');
+  const afterParts = afterMaterial.split(',');
+  for (let i = 0; i < Math.max(beforeParts.length, afterParts.length); i++) {
+    const before = beforeParts[i] || '';
+    const after = afterParts[i] || '';
+    if (before === after) continue;
+    const uuid = (after.match(/^([^:]+):/) || before.match(/^([^:]+):/) || [])[1] || null;
+    let slot = null;
+    let texture = null;
+    for (const [key, value] of Object.entries(material || {})) {
+      if (value?.isTexture && value.uuid === uuid) {
+        slot = key;
+        texture = value;
+        break;
+      }
+    }
+    return {
+      slot,
+      uuid,
+      before,
+      after,
+      textureName: texture?.name || null,
+      compressed: texture?.isCompressedTexture === true,
+      detached: texture ? isPackageTextureDetached(texture) : null,
+      currentVersion: texture?.version ?? null,
+    };
+  }
+  return null;
+}
+
 function collectLeaves(root, { renderer, record }, programs = null, diagnostic = null) {
   const leaves = [];
   let valid = true;
@@ -105,6 +139,7 @@ function collectLeaves(root, { renderer, record }, programs = null, diagnostic =
         inputSame: proof?.input === input,
         programOwned: !!proof && programStillOwned(renderer, material, proof),
         inputDivergence: proof ? preparedInputDivergence(proof.input, input) : null,
+        textureDivergence: proof ? materialTextureDivergence(proof.input, input, material) : null,
       });
       valid = false;
       return;
@@ -121,9 +156,10 @@ function collectLeaves(root, { renderer, record }, programs = null, diagnostic =
   return leaves.map(({ leaf, ...entry }) => ({ ...entry, input: openingPreparedLeafKey(leaf) }));
 }
 
-export function clearFoundryTapPreparation(renderer) {
+export function clearFoundryTapPreparation(renderer, reason = 'explicit') {
   const proof = proofsByRenderer.get(renderer);
   if (!proof) return;
+  proofMemoryByRenderer.set(renderer, { outcome: 'cleared', reason });
   proofsByRenderer.delete(renderer);
   proof.offStale();
   for (const resource of proof.resources) resource.removeEventListener('dispose', proof.retire);
@@ -161,21 +197,44 @@ export async function proveFoundryTapReuse(root, { isActive, touch, prepare, obs
 }
 
 export function rememberFoundryTapPreparation(root, owner, receipt) {
-  if (!foundryTapDrawComplete(root, receipt)) return false;
+  const renderer = owner?.renderer;
+  if (!foundryTapDrawComplete(root, receipt)) {
+    if (renderer) proofMemoryByRenderer.set(renderer, {
+      outcome: 'remember-declined',
+      reason: 'incomplete-receipt',
+      receiptOk: receipt?.ok !== false,
+      nativeDrawObserved: receipt?.nativeDrawObserved === true,
+      reusedExactPrograms: receipt?.reusedExactPrograms === true,
+      contextLost: receipt?.contextLost === true,
+    });
+    return false;
+  }
   const scope = scopeFor(owner);
   const programs = receipt.exactPrograms;
-  if (!scope || programs?.scene !== scope.scene) return false;
+  if (!scope || programs?.scene !== scope.scene) {
+    if (renderer) proofMemoryByRenderer.set(renderer, {
+      outcome: 'remember-declined',
+      reason: !scope ? 'scope-unavailable' : 'scope-scene-mismatch',
+    });
+    return false;
+  }
   const leaves = collectLeaves(root, owner, programs);
-  if (!leaves) return false;
-  const { renderer, record } = owner;
-  clearFoundryTapPreparation(renderer);
+  if (!leaves) {
+    if (renderer) proofMemoryByRenderer.set(renderer, { outcome: 'remember-declined', reason: 'invalid-leaves' });
+    return false;
+  }
+  const { record } = owner;
+  clearFoundryTapPreparation(renderer, 'proof-replaced');
   const resources = new Set(leaves.flatMap(({ geometry, material }) => [geometry, material]));
   const proof = { scope, target: programs.target, leaves, resources, retire: null, offStale: null };
   proof.retire = () => {
-    if (proofsByRenderer.get(renderer) === proof) clearFoundryTapPreparation(renderer);
+    if (proofsByRenderer.get(renderer) === proof) clearFoundryTapPreparation(renderer, 'proof-resource-disposed');
   };
-  proof.offStale = record.renderPackage.onStale(proof.retire);
+  proof.offStale = record.renderPackage.onStale(() => {
+    if (proofsByRenderer.get(renderer) === proof) clearFoundryTapPreparation(renderer, 'proof-package-stale');
+  });
   proofsByRenderer.set(renderer, proof);
+  proofMemoryByRenderer.set(renderer, { outcome: 'remembered' });
   for (const resource of resources) resource.addEventListener('dispose', proof.retire);
   return true;
 }
@@ -183,7 +242,9 @@ export function rememberFoundryTapPreparation(root, owner, receipt) {
 export function foundryTapPreparationFor(root, owner, diagnostic = null) {
   const proof = proofsByRenderer.get(owner.renderer);
   if (!proof) {
-    noteTapDiagnostic(diagnostic, 'no-remembered-proof');
+    noteTapDiagnostic(diagnostic, 'no-remembered-proof', {
+      memory: proofMemoryByRenderer.get(owner.renderer) ?? null,
+    });
     return null;
   }
   const scope = scopeFor(owner);
@@ -216,6 +277,7 @@ export function foundryTapPreparationFor(root, owner, diagnostic = null) {
         inputSame: leaf.input === previous.input,
         programOwned: programStillOwned(owner.renderer, leaf.material, previous),
         inputDivergence: preparedInputDivergence(previous.input, leaf.input),
+        textureDivergence: materialTextureDivergence(previous.input, leaf.input, leaf.material),
       });
       return null;
     }
