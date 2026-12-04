@@ -7,7 +7,7 @@ Raw evidence kept on VM disk: `.devshots/mobile-live/t4-native-release*/`, `.dev
 
 ## Verdict
 
-The release boots real WebGL flight imagery on the Windows/T4 Chromium path, but the existing mobile probe cannot currently reach its required New Game start. Portrait correctly stops at the rotation gate. Landscape passes that gate and later shows a live flight HUD, yet no visible main menu/New Game route appears, so the probe times out before it can start the controlled run. This is the first genuine route blocker.
+The release renders on the Windows/T4 Chromium path. Portrait stops at the rotation gate. The landscape probe timed out waiting for New Game. The final screenshot shows the HUD and 3D scene. The probe did not record the active game mode, so that frame could show the title backdrop with exposed HUD chrome.
 
 Because the controlled New Game route was never reached, this run does **not** prove touch ship control, powers open/close, pause/resume, or Continue. Those remain unmeasured rather than failed.
 
@@ -16,9 +16,9 @@ Because the controlled New Game route was never reached, this run does **not** p
 | boot | size | result |
 |---|---:|---|
 | portrait | 390x844 | stopped at the intended gate: “Turn your phone sideways to fly” |
-| landscape | 844x390 | no title/New Game button became visible within 180 s; final frame already showed a live flight HUD with hull/shield/heat, speedometer, radar legend, starfield, planet, and nebula |
+| landscape | 844x390 | New Game visibility wait timed out after 180 s. The final frame shows hull/shield/heat, speedometer, radar legend, starfield, planet, and nebula. |
 
-The landscape screenshot is real rendered 3D flight imagery, not a software-CI blank or a static error page. The production bundle correctly has no `window.SF` debug handle, so the probe was DOM-only.
+The production bundle exposed no `window.SF` debug handle. The probe used the DOM.
 
 ## Missing measurements
 
@@ -27,7 +27,7 @@ The landscape screenshot is real rendered 3D flight imagery, not a software-CI b
 - Touch opens/closes powers: unmeasured.
 - Touch drives ship: unmeasured.
 - Pause/resume: unmeasured.
-- Continue finish: unmeasured; the unexpected already-in-flight state is precisely why the controlled New Game route could not be established.
+- Continue finish: unmeasured because the probe never reached New Game.
 
 ## Harness correction included here
 
@@ -35,4 +35,4 @@ The landscape screenshot is real rendered 3D flight imagery, not a software-CI b
 
 ## Next owner boundary
 
-The next concrete owner is release-route state, not touch input: determine why the built release route reaches flight without exposing the ordinary title/New Game flow to the probe. Only after that route is established can the existing probe measure the touch deck, powers, pause, rotation continuation, and Continue behavior.
+Repeat landscape on a clean release build with the failure snapshot. The published game mode, active screen, New Game button state, and touch deck establish whether the break is in route entry, screen visibility, or input actionability. When the ordinary title route opens, continue into the touch checks.

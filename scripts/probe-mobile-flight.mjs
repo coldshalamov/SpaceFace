@@ -28,6 +28,7 @@ const H = Number(argv.height) || (LAND ? 390 : 844);
 const TAG = argv.tag || `${W}x${H}${argv.lefty ? '-lefty' : ''}`;
 const OUT = resolve(ROOT, argv.out || `.devshots/mobile-live/${TAG}`);
 const BOOT_TIMEOUT = Number(argv['boot-timeout'] || 600) * 1000;
+const NEW_GAME_SELECTOR = '[data-screen="mainMenu"] button[data-action="newGame"]';
 mkdirSync(OUT, { recursive: true });
 
 const results = [];
@@ -129,7 +130,71 @@ const snapSf = () => page.evaluate(() => {
 });
 const snap = () => (HAS_SF ? snapSf() : snapDom());
 const rect = (sel) => page.evaluate((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2, l: r.left, t: r.top, w: r.width, h: r.height } : null; }, sel);
-const shot = (name) => page.screenshot({ path: join(OUT, `${name}.png`) });
+const shot = (name, options = {}) => page.screenshot({ path: join(OUT, `${name}.png`), ...options });
+
+// Read the released DOM even when the optional debug state is absent.
+function readFailurePage(newGameSelector) {
+  const q = selector => document.querySelector(selector);
+  const inspect = element => {
+    if (!element) return null;
+    const { left, top, width, height } = element.getBoundingClientRect();
+    const css = getComputedStyle(element);
+    const visible = !element.hidden && width > 0 && height > 0 && css.visibility === 'visible'
+      && css.display !== 'none' && Number(css.opacity) > 0
+      && (element.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) ?? true);
+    return { visible, hidden: element.hidden, ariaHidden: element.getAttribute('aria-hidden'),
+      inert: !!element.closest('[inert]'), opacity: css.opacity, bounds: { left, top, width, height } };
+  };
+  const candidates = [...document.querySelectorAll(newGameSelector)];
+  const newGame = candidates.slice(0, 3).map(button => {
+    const info = inspect(button);
+    const { left, top, width, height } = info.bounds;
+    const x = left + width / 2, y = top + height / 2;
+    const hit = x >= 0 && x < innerWidth && y >= 0 && y < innerHeight ? document.elementFromPoint(x, y) : null;
+    const disabled = button.matches(':disabled') || button.getAttribute('aria-disabled') === 'true';
+    return { ...info, disabled, actionable: info.visible && !disabled && !info.inert && !!hit && button.contains(hit),
+      tapTarget: hit ? { tag: hit.tagName, id: hit.id || null, action: hit.closest('[data-action]')?.dataset.action ?? null } : null };
+  });
+  let startup = null;
+  try {
+    const current = window.__SF_STARTUP__?.snapshot?.()?.current;
+    if (current) startup = { status: current.status, events: current.events?.slice(-8) ?? [] };
+  } catch (error) {
+    startup = { readError: String(error?.message || error).slice(0, 240) };
+  }
+  return {
+    gameMode: document.body?.dataset.gameMode || null,
+    debugMode: window.SF?.state?.mode ?? null,
+    topScreen: document.body?.dataset.kScreen || null,
+    viewport: [innerWidth, innerHeight],
+    mainMenu: inspect(q('[data-screen="mainMenu"]')),
+    newGameCount: candidates.length, newGame,
+    hud: inspect(q('#hud')),
+    mobileFlight: document.documentElement.dataset.sfMobileFlight ?? null,
+    touchDeck: inspect(q('.mf-flight')),
+    portraitGate: inspect(q('.mf-portrait')),
+    bootOverlay: inspect(q('#boot-overlay')),
+    refusal: window.__SF_REFUSAL__?.kind ?? null,
+    startup,
+  };
+}
+
+async function captureFailurePage(page) {
+  let timer;
+  try {
+    return await Promise.race([
+      page.evaluate(readFailurePage, NEW_GAME_SELECTOR),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Page read timed out')), 4000); }),
+    ]);
+  } catch (error) {
+    return { readError: String(error?.message || error).slice(0, 240) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+let stage = 'navigation';
+let failure = null;
 
 try {
   // ---- boot: title -> New Game -> Launch, with fingers ----------------------------------------------
@@ -140,7 +205,12 @@ try {
   const productionBundle = argv.url || process.env.SPACEFACE_WEB_ROOT;
   HAS_SF = await page.waitForFunction(() => window.SF && window.SF.state, null, { timeout: productionBundle ? 8000 : BOOT_TIMEOUT }).then(() => true).catch(() => false);
   console.log(`  debug handle: ${HAS_SF ? 'window.SF present (dev route)' : 'absent (production bundle): reading the DOM only'}`);
-  const splash = await page.waitForSelector('#cinematic-splash .cine-begin', { timeout: 120000 }).catch(() => null);
+  stage = 'title';
+  const splashSelector = '#cinematic-splash .cine-begin:visible';
+  const motionSelector = '[data-screen="motionAsk"]:visible';
+  await page.waitForSelector(`${splashSelector}, ${motionSelector}, ${NEW_GAME_SELECTOR}:visible`,
+    { state: 'visible', timeout: 180000 });
+  const splash = await page.$(splashSelector);
   if (splash) {
     await sleep(3500);
     check('splash says Tap to begin on a touch phone', /tap to begin/i.test(await page.textContent('.cine-begin')));
@@ -151,8 +221,8 @@ try {
     await sleep(1200);
   }
   // motion-effects first-run question, if asked
-  if (await page.$('[data-screen="motionAsk"]:not([hidden])')) { await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => /^full/i.test(b.textContent.trim()))?.click()); await sleep(800); }
-  await page.waitForSelector('[data-screen="mainMenu"] button[data-action="newGame"]', { state: 'visible', timeout: 180000 });
+  if (await page.$(motionSelector)) { await page.evaluate(() => [...document.querySelectorAll('[data-screen="motionAsk"] button')].find((b) => /^full/i.test(b.textContent.trim()))?.click()); await sleep(800); }
+  await page.waitForSelector(NEW_GAME_SELECTOR, { state: 'visible', timeout: 180000 });
   await sleep(1500);
   await shot('01-title');
   const menu = await page.evaluate(() => {
@@ -166,7 +236,8 @@ try {
   check('title verbs sit inside the screen' + (LAND ? ' (first three; the column scrolls)' : ' below the logotype'), menu.rects.length >= 4 && shown.every((r) => (LAND || r.top >= menu.logoBottom - 2) && r.left >= 0 && r.right <= menu.vw && r.bottom <= menu.vh), JSON.stringify(menu.rects.map((r) => r.t)));
   const small = menu.rects.filter((r) => r.bottom - r.top < 44).map((r) => r.t);
   check('title verbs are thumb-sized (>= 44px)', small.length === 0, small.join(','));
-  const newGame = await rect('[data-screen="mainMenu"] button[data-action="newGame"]'); // the demo build labels this verb Adventure
+  const newGame = await rect(NEW_GAME_SELECTOR);
+  stage = 'new-game';
   await finger.tap(newGame.x, newGame.y);
   await page.waitForSelector('.sf-ng-footer', { state: 'visible', timeout: 30000 });
   await sleep(1500);
@@ -179,12 +250,14 @@ try {
   check('New Game offers the three hulls as on-screen choices', ng.hulls.length === 3 && ng.hulls.every((h) => h.l >= 0 && h.r <= ng.vw), JSON.stringify(ng.hulls.map((h) => h.t)));
   check('Launch is on screen', ng.launchBottom <= ng.vh);
   const launch = await rect('.sf-ng-launch');
+  stage = 'launch';
   await finger.tap(launch.x, launch.y);
   const t0 = Date.now();
   await page.waitForFunction(() => (window.SF && window.SF.state ? window.SF.state.mode === 'flight' : document.documentElement.dataset.sfMobileFlight === '1'), null, { timeout: BOOT_TIMEOUT, polling: 1000 });
   HAS_SF = await page.evaluate(() => !!window.SF?.state);
   check('a plain New Game is the adventure, not the physics toy', await page.evaluate(() => (window.SF && window.SF.state ? window.SF.state.sandbox !== true : !document.querySelector('.sf-sandbox-lab-form') || ![...document.querySelectorAll('.sf-sandbox-lab-form')].some((e) => e.offsetParent))));
   console.log(`  launch -> flight in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+  stage = 'flight-controls';
   await sleep(4000);
 
   // ---- the deck ---------------------------------------------------------------------------------------
@@ -414,9 +487,12 @@ try {
   }
 } catch (error) {
   check('probe ran to the end', false, String(error && error.stack || error).split('\n').slice(0, 3).join(' / '));
-  await shot('99-failure').catch(() => {});
+  failure = { stage, url: page.url(), ...await captureFailurePage(page) };
+  console.log(`  failure state: ${JSON.stringify(failure)}`);
+  await shot('99-failure', { timeout: 4000 }).catch(() => {});
 } finally {
-  writeFileSync(join(OUT, 'report.json'), JSON.stringify({ url: server.url, size: [W, H], results }, null, 2));
+  writeFileSync(join(OUT, 'report.json'), JSON.stringify({ url: server.url, size: [W, H], results,
+    ...(failure && { failure }) }, null, 2));
   await browser.close().catch(() => {});
   server.stop();
 }
