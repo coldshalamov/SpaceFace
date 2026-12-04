@@ -168,6 +168,50 @@ function projectileProxyRadius(entity, manifest) {
 const ORCHARD_COLD_RESTORE_BOUNDARIES=new WeakMap();
 const ORCHARD_RESTORE_CAPABILITIES=new WeakMap();
 
+// B0 CHAOS CONTROL (SF_PHYS_CHAOS=1, default off). Ports that move bodies out of Rapier are judged
+// "plays the same": their digest drift must be no bigger than Rapier's own contact chaos. This
+// switch makes that yardstick. It adds one fixed 0.5 ball far outside every arena straight to the
+// owner's world. It never touches anything, but it takes a body and collider handle and an entry in
+// the broadphase, so every later handle and pair order shifts exactly as a harmless world edit
+// would. The owner never learns of it: it is not a record, so readback, census, quantized
+// snapshots and body orders ignore it, and serialize() lifts it out before the world snapshot so
+// adoption (which refuses unrepresented enabled bodies) still restores natively. The owner swaps
+// its whole world on restore, rebuild and save canonicalization, so the body is tracked per world
+// and re-added before the next sync of any world that lacks it. Off: nothing here runs.
+const PHYSICS_CHAOS_BODIES = new WeakMap();
+export const PHYSICS_CHAOS_CONTROL_POSITION = Object.freeze({ x: 100000, y: -100000, z: 100000 });
+export const PHYSICS_CHAOS_CONTROL_RADIUS = 0.5;
+
+export function physicsChaosControlEnabled() {
+  return globalThis.process?.env?.SF_PHYS_CHAOS === '1';
+}
+
+export function physicsChaosControlBody(owner) {
+  const world = owner?.world;
+  return (world && PHYSICS_CHAOS_BODIES.get(world)) || null;
+}
+
+export function ensurePhysicsChaosControlBody(owner) {
+  const world = owner?.world, R = owner?.RAPIER;
+  if (!world || !R || typeof world.createRigidBody !== 'function') return null;
+  const existing = PHYSICS_CHAOS_BODIES.get(world);
+  if (existing) return existing;
+  const p = PHYSICS_CHAOS_CONTROL_POSITION;
+  const body = world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(p.x, p.y, p.z));
+  world.createCollider(R.ColliderDesc.ball(PHYSICS_CHAOS_CONTROL_RADIUS), body);
+  PHYSICS_CHAOS_BODIES.set(world, body);
+  return body;
+}
+
+export function removePhysicsChaosControlBody(owner) {
+  const world = owner?.world;
+  const body = world ? PHYSICS_CHAOS_BODIES.get(world) : null;
+  if (!body) return false;
+  PHYSICS_CHAOS_BODIES.delete(world);
+  if (world.getRigidBody(body.handle)) world.removeRigidBody(body);
+  return true;
+}
+
 export const physics = {
   name: 'physics',
   // The snapshot payload is a freshly allocated plain object (base64 string + handle map);
@@ -613,6 +657,10 @@ export const physics = {
     if(this._nativeRestorePending || this._nativeRestoreDeferred)return null;
     const owner = this._sg02;
     if (!owner || typeof owner.exportWorldSnapshot !== 'function') return null;
+    // B0: the chaos-control body is not the owner's; it must not ride the snapshot bytes (adoption
+    // would refuse it). The next sync re-adds it on whatever world is then live, the same point a
+    // loaded continuation adds it, so save-and-continue still matches save-and-reload.
+    if (physicsChaosControlEnabled()) removePhysicsChaosControlBody(owner);
     try {
       const payload = owner.exportWorldSnapshot();
       // A restored Rapier world is canonical w.r.t. its snapshot bytes, but the organic
@@ -1157,6 +1205,9 @@ export const physics = {
     // the sync so a law change re-mints its loose bodies in this same tick.
     if (typeof owner.setFloorLaw === 'function') owner.setFloorLaw(resolveArenaFloorLaw(state));
     this._queueSectorFenceImpulses(dt, state);
+    // B0 chaos control: before the first sync of every world the owner installs (fresh, restored,
+    // rebuilt or canonicalized), never otherwise. Default off.
+    if (physicsChaosControlEnabled()) ensurePhysicsChaosControlBody(owner);
     if (this._syncSg02DynamicAuthorityEntities(state, nativeSyncOptions) === false) {
       this._diag.rapierReady = false;
       this._diag.sg02Ready = false;
