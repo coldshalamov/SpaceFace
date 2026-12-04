@@ -186,7 +186,8 @@ import {
 } from './flightReadySet.js';
 import { entityPresenceRadius, PRESENTATION_TIER } from '../world/activityClassification.js';
 import { ledgerAwarePos } from '../world/presentationSources.js';
-import { canonicalizeObjectSurfaceProgramKeys, installIllustratedSurface } from './illustratedSurface.js';
+import { canonicalizeObjectSurfaceProgramKeys, hasAttestedIllustratedPlowRimHook, installIllustratedSurface } from './illustratedSurface.js';
+import { bindPlowRimDrawHandback, unbindPlowRimDrawHandback } from './forceLanguage/plowRim.js';
 import { stampOpeningSubmissionPackage } from './openingSubmissionPlan.js';
 import { sharedMaterialRoleFromAuthored, stampSharedMaterialRole } from './sharedMaterialRoles.js';
 
@@ -12571,6 +12572,9 @@ function takeReadyFlightStockGeology(reserve, key, entity, renderer) {
     root.userData.updateLod('lod0');
     boundary.name = `${root.name}_AuthoredAssetBoundary`;
     const { placeId, assetId, renderContract } = root.userData;
+    const joinSilicatePool = globalThis.__sfRfx?.foundrySilicateOverflowPool !== false
+      && placeId === 'place_rock_silicate_monolith';
+    if (joinSilicatePool) root.userData.staticPropPoolEligible = true;
     Object.assign(boundary.userData, {
       kind: 'place', placeId, assetId, renderContract, hull: root,
       authoredGeologySkin: true, geologyTypeId: entity.data.typeId, geologyTint: entity.data.tint ?? null,
@@ -12579,8 +12583,9 @@ function takeReadyFlightStockGeology(reserve, key, entity, renderer) {
       authoredSlots: template.authoredSlots, updateLod: root.userData.updateLod,
       releaseAuthoredAssetResidency: reason => releaseBoundaryResidency(renderer, boundary, reason),
       foundryPreparedRecipeKey: key, flightStockTemplateCopy: true, __socketCache: new Map(),
-      // The receipt proves direct draws. Late promotion would require a separate instanced admission.
-      staticPropPoolChecked: true,
+      // The blueprint proves the direct draw. Matching leaves can join an already admitted chunk.
+      foundrySilicateOverflowPool: joinSilicatePool,
+      staticPropPoolChecked: !joinSilicatePool,
     });
     root.userData.sfAdmittedOnce = true;
     carryAdmittedOnceStamp(root, boundary);
@@ -13874,6 +13879,13 @@ export function poolStaticPropLeaves(scene, boundary) {
   if (!scene?.isScene || !boundary || boundary.userData?.staticPropPooled === true) return 0;
   const isBroodRemain = typeof boundary.userData?.broodRemainKind === 'string' && boundary.userData.broodRemainKind.length > 0;
   if (!isBroodRemain && boundary.userData?.authoredAssetState !== 'authored') return 0;
+  const joinSilicatePool = boundary.userData?.foundrySilicateOverflowPool === true;
+  if (joinSilicatePool) {
+    const render = authoredRuntimeState(scene)?.render;
+    if (render?.scene !== scene || !render.renderer
+        || render.renderer.getContext?.()?.isContextLost?.() !== false
+        || Number(boundary.userData.powerPlowRim) > 0) return 0;
+  }
   const eligibleRoots = [];
   if (isBroodRemain) {
     eligibleRoots.push(boundary);
@@ -13886,6 +13898,7 @@ export function poolStaticPropLeaves(scene, boundary) {
   }
   if (eligibleRoots.length === 0) return 0;
   const poolReleases = boundary.userData.staticPropPoolReleases || (boundary.userData.staticPropPoolReleases = new Set());
+  const handback = joinSilicatePool ? () => unpoolStaticPropLeaves(scene, boundary) : null;
   let pooled = 0;
   for (const propRoot of eligibleRoots) {
     const labelPrefix = String(
@@ -13903,8 +13916,10 @@ export function poolStaticPropLeaves(scene, boundary) {
     });
     for (let i = 0; i < leaves.length; i++) {
       const object = leaves[i];
+      const admittedChunk = joinSilicatePool ? findAdmittedSilicateChunk(scene, boundary, object) : null;
+      if (joinSilicatePool && !admittedChunk) continue;
       try {
-        admitRenderPackageShipPoolCandidate(
+        const admitted = admitRenderPackageShipPoolCandidate(
           scene,
           boundary,
           object,
@@ -13913,7 +13928,13 @@ export function poolStaticPropLeaves(scene, boundary) {
           `PlaceProp_${labelPrefix}_${i}`,
           null,
           poolReleases,
+          admittedChunk,
         );
+        if (!admitted) continue;
+        if (handback) {
+          bindPlowRimDrawHandback(object, handback);
+          registerScopedPoolRelease(boundary, () => unbindPlowRimDrawHandback(object, handback), poolReleases);
+        }
         pooled++;
       } catch (error) {
         dedupWarn('partsLibrary:static-prop-pool', '[partsLibrary] static prop leaf remains on its direct draw', error);
@@ -13921,7 +13942,29 @@ export function poolStaticPropLeaves(scene, boundary) {
     }
   }
   boundary.userData.staticPropPooled = pooled > 0;
+  if (joinSilicatePool && pooled > 0) boundary.userData.staticPropPoolChecked = true;
   return pooled;
+}
+
+function findAdmittedSilicateChunk(scene, boundary, object) {
+  const { geometry, material } = object;
+  if (!visibleProxyChainReachesOwner(object, boundary) || object.isInstancedMesh || object.isSkinnedMesh
+      || object.customDepthMaterial || object.morphTargetInfluences || material.displacementMap
+      || Number(object.userData.powerPlowRim) > 0
+      || !hasAttestedIllustratedPlowRimHook(material)
+      || object.onBeforeShadow !== THREE.Object3D.prototype.onBeforeShadow
+      || object.onAfterShadow !== THREE.Object3D.prototype.onAfterShadow) return null;
+  const pool = sceneStates.get(scene)?.pools.get(instancePoolKey(geometry, material));
+  if (!pool || pool.retirementPending || pool.geometry !== geometry || pool.material !== material) return null;
+  return pool.chunks.find((chunk) => {
+    const mesh = chunk.mesh;
+    return !chunk.retired && !chunk.packageAdmission && mesh.parent === scene && mesh.visible && mesh.count > 0
+      && mesh.userData.sfAdmittedOnce === true && mesh.userData.pipelinesPending !== true
+      && mesh.userData.geometryPending !== true && (chunk.free.length > 0 || chunk.next < INSTANCE_CHUNK_SIZE)
+      && mesh.geometry === geometry && mesh.material === material
+      && mesh.layers.mask === object.layers.mask && mesh.castShadow === object.castShadow
+      && mesh.receiveShadow === object.receiveShadow;
+  }) ?? null;
 }
 
 /** Undo poolStaticPropLeaves (in-run on/off measurement): restore direct meshes on this prop boundary. */
@@ -17444,12 +17487,13 @@ function swarmRosterEnemyDefs() {
 }
 
 function admitRenderPackageShipPoolCandidate(
-  scene, owner, object, geometry, material, label, poolAdmissions, poolReleases = null,
+  scene, owner, object, geometry, material, label, poolAdmissions, poolReleases = null, admittedChunk = null,
 ) {
   const state = sceneState(scene);
   const key = instancePoolKey(geometry, material);
   const pool = state.pools.get(key) || null;
   const hasPackageSlots = packagePoolSlots(pool).length > 0;
+  if (admittedChunk && (!hasPackageSlots || admittedChunk.pool !== pool)) return null;
   const first = state.packageCandidates.get(key) || null;
   const nextCandidate = createPackagePoolCandidate(key, owner, object, geometry, material, label, poolReleases);
 
@@ -17489,6 +17533,7 @@ function admitRenderPackageShipPoolCandidate(
       ));
     }
     allocations.push(allocateInstance(scene, owner, object, geometry, material, label, {
+      admittedChunk,
       deferNewChunkPublication,
       deferProxyActivation: deferNewChunkPublication,
       activateProxy: () => promoteRenderPackageMeshToPoolProxy(object, key),
@@ -18072,7 +18117,8 @@ function allocateInstance(scene, owner, proxy, geometry, material, label, option
   if (!pool) {
     pool = { chunks: [], geometry, material, label, key, scene };
   }
-  let chunk = pool.chunks.find((candidate) => candidate.free.length || candidate.next < INSTANCE_CHUNK_SIZE);
+  let chunk = options.admittedChunk
+    ?? pool.chunks.find((candidate) => candidate.free.length || candidate.next < INSTANCE_CHUNK_SIZE);
   if (!chunk) {
     try {
       chunk = createInstanceChunk(scene, pool, pool.chunks.length, {
