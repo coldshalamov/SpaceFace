@@ -352,14 +352,16 @@ ${W} .sx-sw__slotfield:not(.is-board) .sx-hardpoint__copy { ${PLAIN} padding:0 !
    The old mask-dissolved pool faded to nothing exactly where a label crossed the hull's lit nose or the
    yard's white scaffold panels ("Weapon / Open S" on the barrels, bench 1920x1080). */
 ${W} .sx-sw__slotfield:not(.is-board) .sx-hardpoint__copy::before { content:"" !important; display:block !important; position:absolute !important;
-  z-index:-1 !important; inset:-4px -8px -5px -8px !important; pointer-events:none !important; border-radius:5px !important;
+  z-index:-1 !important; inset:0 !important; pointer-events:none !important; border-radius:5px !important;
   background:rgb(${POOL} / .86) !important; border:1px solid rgb(255 255 255 / .12) !important; box-shadow:0 2px 8px rgb(0 0 0 / .35) !important;
   -webkit-mask-image:none !important; mask-image:none !important; }
 ${W} .sx-sw__slotfield:not(.is-board) .sx-hardpoint__copy::after { display:none !important; }
 /* a left callout translates by its own width, and an inline box around block text has zero width: the copy is
    a real box the width of its words at every size, so the left callouts end at their leaders instead of
-   running right across them onto the hull (was the compact band only; bench 1920x1080) */
-${W} .sx-sw__slotfield:not(.is-board) .sx-hardpoint__copy { display:block !important; width:max-content !important; }
+   running right across them onto the hull (was the compact band only; bench 1920x1080). The plate's padding
+   is the copy's own, so the callout solver (shipworks.js measures this box) stacks whole plates 6px apart
+   instead of letting neighbours' plates overlap ("Utility" over "Shield" at 1440x900). */
+${W} .sx-sw__slotfield:not(.is-board) .sx-hardpoint__copy { display:block !important; width:max-content !important; padding:4px 8px 5px !important; }
 ${W} .sx-sw__slotfield:not(.is-board) .sx-hardpoint__copy b { font-family:var(--dp-face-label, "Archivo") !important; font-stretch:100%;
   font-variation-settings:"wdth" 100, "wght" 640 !important; font-weight:640 !important; font-size:13px !important; letter-spacing:.02em;
   color:${INK} !important; text-shadow:0 1px 6px rgb(${POOL} / .85), 0 0 12px rgb(${POOL} / .4) !important; }
