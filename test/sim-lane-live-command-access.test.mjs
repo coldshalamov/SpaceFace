@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
+import { syncFocusLossHold } from '../src/core/focusLossHold.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { laneDomEvent } from '../src/core/simLaneCommands.js';
 
@@ -80,6 +81,30 @@ test('paused and loading routes retain their coalesced ordered follow-up', t => 
     f.ack(2);
     f.lane.close();
   }
+});
+
+test('native focus loss releases the advancing worker before an older press is acknowledged', t => {
+  const f = fixture(t);
+  laneDomEvent({ type: 'keydown', code: 'KeyW', pressed: true });
+  const press = f.commands()[0];
+  assert.equal(press.timeScale, 1);
+
+  // Foreground occlusion retains the worker clock and raises the focus hold before releasing
+  // the input owner. The worker has not acknowledged the last presented press yet.
+  syncFocusLossHold(f.state, true);
+  assert.equal(f.state.timeScale, 0);
+  const postedBeforeBlur = f.commands().length;
+  laneDomEvent({ type: 'blur' });
+
+  assert.equal(f.commands().length, postedBeforeBlur + 1, 'blur must ship before an outstanding presentation reply');
+  const blur = f.commands().at(-1);
+  assert.equal(blur.timeScale, 0);
+  assert.equal(blur.commands.find(command => command.t === 'dom')?.p.d.type, 'blur');
+  f.ack(press.commandSequence);
+  assert.equal(f.lane.getDiagnostics().workerClockCommandInFlight, true);
+  f.ack(blur.commandSequence);
+  assert.equal(f.lane.getDiagnostics().workerClockCommandInFlight, false);
+  assert.equal(f.commands().length, postedBeforeBlur + 1, 'acknowledging the old press must not replay the release');
 });
 
 test('new live sends never renew a silent worker watchdog', t => {

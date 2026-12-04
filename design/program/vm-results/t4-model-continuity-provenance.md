@@ -11,3 +11,7 @@ The instrumented provenance rules out the earlier attribution: `bodyLeafPresent=
 Other families remained separate: metallic live blinks were mostly short `rootHidden` promotion/root-latch cases (7 of 8 within 1 s of promotion); one common-rock `poolNotSubmitted` frame occurred; dormant first-reveal `noMesh` remained a separate family.
 
 Totals: 18,979 on-time episodes, 21 late, 9 left undrawn, 3 removed undrawn. Blink totals: rescue rock 276 `poolNotRegistered` frames (misattributed as above), metallic 7 `rootHidden` + 1 `poolNotRegistered`, optic stone 2 `rootHidden`, common rock 1 `poolNotSubmitted`.
+
+## Rescue rock bounds follow-up
+
+The probe classified the rescue rock using its 12 WU descriptor radius. The live recipe and authored LOD1 geometry give a native collision hull with a 3.187 WU radial extent and a bulk render sphere of 3.180 WU. Both visible leaf spheres contain the mounted origin. A CPU camera check reproduced positions near the frustum edge where the probe sphere enters the frame while Three culls both leaves. The broader probe sphere leaves open how many frames should contain rescue-rock pixels. Capture the same frame’s rendered leaf bounds, camera layers and draw guard decision before attributing the recorded gap to a player-visible disappearance. The art and collision fit agree.

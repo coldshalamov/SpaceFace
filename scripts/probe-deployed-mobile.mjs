@@ -40,7 +40,7 @@ const channel = process.env.MOBILE_PROBE_CHANNEL || null;
 const throttleRequest = process.env.MOBILE_PROBE_THROTTLE || 'off';
 const contextLossExercise = process.env.MOBILE_PROBE_CONTEXT_LOSS === '1';
 const powersPauseFrontier = process.env.MOBILE_PROBE_FRONTIER === 'powers-pause';
-const mobileDeviceName = 'iPhone 14';
+const mobileDeviceName = 'iPhone 14 landscape';
 const mobileDeviceProfile = devices[mobileDeviceName];
 // Chromium's literal-loopback path is pathologically slow on some loaded Windows hosts — local
 // acceptance saw domcontentloaded at 19-45 s against a server curl reaches in 30 ms, while the
@@ -825,14 +825,19 @@ try {
     report.scopedRoute = 'new-game-powers-pause-resume';
   } else {
   actorStage = 'new-game-rotation';
-  await page.setViewportSize({ width: 844, height: 390 });
+  const portraitNotice = page.locator('#sf-touch-overlay .mf-portrait');
+  await page.setViewportSize(devices['iPhone 14'].viewport);
+  await portraitNotice.waitFor({ state: 'visible' });
+  await page.setViewportSize(mobileDeviceProfile.viewport);
+  await portraitNotice.waitFor({ state: 'hidden' });
   await page.waitForTimeout(1500);
   const landscape = await snapshot(page, true); report.stages.push({ stage: 'landscape', ...landscape });
   if (landscape.flight !== '1') throw new Error('Touch flight did not survive rotation');
   await page.screenshot({ path: join(out, '06-landscape.png') }).catch(error => report.finalDiagnosticErrors.push({ kind: 'stage-screenshot', name: '06-landscape.png', at: new Date().toISOString(), error: String(error?.message || error) }));
+  const { width: landscapeWidth, height: landscapeHeight } = mobileDeviceProfile.viewport;
   for (const selector of ['.mf-gun', '.mf-tether', '.mf-pause']) {
     const box = await page.locator(selector).boundingBox();
-    if (!box || box.x < 0 || box.y < 0 || box.x + box.width > 845 || box.y + box.height > 391)
+    if (!box || box.x < 0 || box.y < 0 || box.x + box.width > landscapeWidth + 1 || box.y + box.height > landscapeHeight + 1)
       throw new Error(`Control clipped after rotation: ${selector} ${JSON.stringify(box)}`);
   }
   if (report.pageErrors.length) throw new Error(`${report.pageErrors.length} unhandled page error(s)`);

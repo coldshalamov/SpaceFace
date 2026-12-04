@@ -23,7 +23,8 @@ jobs:
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       PUPPETEER_SKIP_DOWNLOAD: 'true'
-      MOBILE_PROBE_URL: http://127.0.0.1:8765/
+      # Exercise the in-development touch route behind the public phone gate.
+      MOBILE_PROBE_URL: 'http://127.0.0.1:8765/?tryAnyway=1'
       MOBILE_PROBE_ENGINE: ${{ matrix.engine }}
       MOBILE_PROBE_CONTINUE: '1'
     steps:
@@ -89,7 +90,7 @@ jobs:
               echo 'kernel.core_pattern could not be configured; preserving the probe result and diagnostics' | tee -a .devshots/mobile-build/webkit-core-setup.txt
             fi
           fi
-          python3 -m http.server 8765 --bind 127.0.0.1 --directory build/web > .devshots/mobile-build/http.log 2>&1 &
+          node scripts/serve-web-build.mjs --port=8765 > .devshots/mobile-build/http.log 2>&1 &
           SERVER_PID=$!
           trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 30); do curl -fsS http://127.0.0.1:8765/ -o /dev/null && break; sleep 1; done

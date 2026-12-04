@@ -45,6 +45,19 @@ export function adventureTrafficVisualReserveRows(sectorId, recipeForKey) {
   return Object.freeze(rows);
 }
 
+/** Split fixed Helios stock into rows spawned traffic can claim now and possible later variants. */
+export function splitAdventureTrafficVisualReserveRows(rows, entities, recipeForEntity) {
+  const liveRecipeKeys = new Set();
+  for (const entity of entities || []) {
+    const recipe = entity?.visualRecipe ?? recipeForEntity(entity);
+    if (recipe?.key >= FIRST_ADVENTURE_TRAFFIC_KEY) liveRecipeKeys.add(recipe.key);
+  }
+  return {
+    rows: rows.filter((row) => liveRecipeKeys.has(row.key)),
+    deferredRows: rows.filter((row) => !liveRecipeKeys.has(row.key)),
+  };
+}
+
 export function createAdventureTrafficRecipes(makeRecipe, shipMatches) {
   const recipes = [];
   const bySlot = new Map();
