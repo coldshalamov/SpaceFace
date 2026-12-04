@@ -1586,6 +1586,13 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
     // so every verdict write and the commit guard below compare this run's own epoch — including
     // the pre-mint legs and the outer catch, which a .then-scoped mint could not reach.
     const mintedAdmissionOptions = admissionOptions();
+    const pad = liveEntity?.data?.swarmFloorPad;
+    const tracePad = pad && globalThis.__SF_AGAIN_PAD_TRACE__;
+    const notePad = typeof tracePad === 'function' ? (phase, detail = null) => {
+      try { tracePad({ phase, detail, entityId: liveEntity.id, rootUuid: root.uuid,
+        padId: pad.padId, padKind: pad.kind, file: spec.file }); } catch { /* probe only */ }
+    } : null;
+    notePad?.('request');
     // Same admission barrier as ship/capsule boundaries, without the serial upgrade queue: the
     // packaged body is compiled and its buffers uploaded while still detached, and publication
     // waits on the opening-graph release. Adding the group straight to the live scene left its
@@ -1604,6 +1611,7 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
       admissionDeadline: true,
       ...requestOptions,
     }).then(async (record) => {
+      notePad?.('decoded', { available: !!record, contentHash: record?.renderPackage?.contentHash ?? null });
       if (!record || !root.parent) {
         if (!record && staleAuthoredRunVerdict(root, mintedAdmissionOptions)) return false;
         root.userData.authoredAssetState = record ? 'orphaned-before-swap' : 'unavailable';
@@ -1688,9 +1696,13 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
         return false;
       }
       root.userData.authoredAssetState = 'compiling-pipelines';
+      notePad?.('detached-built', { children: packaged.children.length });
       try {
-        await prepareAuthoredVisualPipelines(packaged, mintedAdmissionOptions);
+        const preparation = await prepareAuthoredVisualPipelines(packaged, mintedAdmissionOptions);
+        notePad?.('detached-prepared', { policiesMs: preparation?.policiesMs ?? null,
+          rendererChainMs: preparation?.compileMs ?? null, followupResidencyMs: preparation?.residencyMs ?? null });
       } catch (error) {
+        notePad?.('detached-prepare-error', { code: error?.code ?? null });
         releaseBoundaryResidency(renderer, root, 'packaged-prop-pipeline-failed', mintedAdmissionOptions.admissionEpoch);
         disposeDetachedPackagedGroup(packaged);
         if (staleAuthoredRunVerdict(root, mintedAdmissionOptions)) return false;
@@ -1759,7 +1771,19 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
       // inside this continuation instead of the first presented bloom pass.
       const touch = mintedAdmissionOptions.touchAuthoredExactTarget;
       if (typeof touch === 'function') {
-        try { touch(packaged); } catch (error) { reportVisualWarning(options, '[visualOverrides] packaged publish touch failed', error); }
+        try {
+          notePad?.('attached-draw-request');
+          const drawn = touch(packaged);
+          if (notePad) Promise.resolve(drawn).then(
+            receipt => notePad('attached-draw-result', {
+              ok: !!receipt && receipt.ok !== false && receipt.skipped !== true
+                && receipt.incomplete !== true && receipt.contextLost !== true,
+              reason: receipt?.reason ?? null, nativeDrawObserved: receipt?.nativeDrawObserved ?? null,
+              drawnLeaves: receipt?.drawnLeafIds?.length ?? null,
+            }),
+            error => notePad('attached-draw-error', { code: error?.code ?? null }),
+          );
+        } catch (error) { reportVisualWarning(options, '[visualOverrides] packaged publish touch failed', error); }
       }
       // Same commit seam as the exact-target touch: the added subtree's meshes carry
       // three.js castShadow=false until a policy traverse covers them, so the live
@@ -1805,6 +1829,7 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
         entity,
         boundary: root,
       }, options);
+      notePad?.('published', { status: root.userData.authoredAssetState });
       notePacedFrameSpend(legNow() - legStarted);
       return true;
     }).catch((error) => {

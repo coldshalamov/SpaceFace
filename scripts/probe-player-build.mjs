@@ -44,6 +44,7 @@ const { values } = parseArgs({ args, options: {
   'small-viewport': { type: 'boolean' },
   'swarm-launch-only': { type: 'boolean' },
   'swarm-again-only': { type: 'boolean' },
+  'again-pad-trace': { type: 'boolean' },
   'again-cycles': { type: 'string' },
   'swarm-arena': { type: 'string' },
   'flight-cadence': { type: 'string' },
@@ -61,6 +62,7 @@ if (values.help) {
   console.log('  --route-only --swarm-launch-only records the ordinary Swarm reveal and then exits.');
   console.log('  Add --baseline-source=.devshots/<overlay>.json.gz --title-dwell-ms=6000 --setup-dwell-ms=4000 to measure cold Launch to submitted thrust.');
   console.log('  --route-only --swarm-again-only [--again-cycles=10] measures public retirement and Again in one session.');
+  console.log('  Add --again-pad-trace to record the exact opening seal and packaged shop-pad admission phases.');
   console.log('  --route-only --swarm-arena=lagrange_crucible|cryo_drift selects that arena through Play, then records flight and Run Over.');
   console.log('  Add --swarm-launch-only to capture just the selected arena reveal.');
   console.log('  --route-only --flight-cadence adds source flight intervals to the two-door report.');
@@ -78,6 +80,8 @@ const routeOnly = values['route-only'] === true;
 const smallViewport = values['small-viewport'] === true;
 const swarmLaunchOnly = values['swarm-launch-only'] === true;
 const swarmAgainOnly = values['swarm-again-only'] === true;
+const againPadTrace = values['again-pad-trace'] === true;
+if (againPadTrace && !swarmAgainOnly) throw new Error('--again-pad-trace requires --swarm-again-only');
 const againCycles = Number(values['again-cycles'] ?? 1);
 const swarmArena = values['swarm-arena'];
 if (swarmArena !== undefined && !['lagrange_crucible', 'cryo_drift'].includes(swarmArena)) {
@@ -662,7 +666,7 @@ async function finishAgainNetwork(work, evidence) {
 }
 
 function armSwarmControl(input, readFoundryProjection) {
-  const { route, gpuWork, foundryLandmarks } = typeof input === 'string' ? { route: input } : input;
+  const { route, gpuWork, foundryLandmarks, tracePads } = typeof input === 'string' ? { route: input } : input;
   const again = route === 'again';
   const witnessName = again ? '__SF_SWARM_AGAIN_WITNESS__' : '__SF_SWARM_LAUNCH_WITNESS__';
   if (window.__SF_WORLD_DRAW_WITNESS__ || window[witnessName]) return 'draw-witness-in-use';
@@ -670,6 +674,35 @@ function armSwarmControl(input, readFoundryProjection) {
   if (again && !Number.isSafeInteger(previousRun)) return 'retired-run-token-unavailable';
   const evidence = { status: 'armed', previousRun, timeOriginMs: performance.timeOrigin,
     clickAtMs: null, reveal: null, input: null, control: null };
+  const traceOwner = again && tracePads ? window.SF?.registry?.get?.('render') : null;
+  const readSeal = traceOwner?._openingFirstPictureUpgradePromisesSteps;
+  if (again && tracePads && (typeof readSeal !== 'function' || window.__SF_AGAIN_PAD_TRACE__)) {
+    return 'pad-trace-unavailable';
+  }
+  const padTrace = traceOwner ? { jobs: [], sealWalks: [], dropped: 0 } : null;
+  const notePad = row => {
+    if (evidence.clickAtMs === null || window.__SF_AGAIN_PAD_TRACE__ !== notePad) return;
+    if (padTrace.jobs.length >= 96) { padTrace.dropped++; return; }
+    padTrace.jobs.push({ ...row, atMs: performance.now() });
+  };
+  function* observeSeal(...args) {
+    const pending = yield* readSeal.apply(this, args);
+    if (evidence.clickAtMs !== null) {
+      const state = window.SF?.state;
+      const rows = (this._openingFirstPicturePendingEvidence || []).map(row => {
+        const data = state?.entities?.get(row.entityId)?.data;
+        return { ...row, padId: data?.swarmFloorPad?.padId ?? null,
+          padKind: data?.swarmFloorPad?.kind ?? null, file: data?.packagedPropFile ?? null };
+      });
+      padTrace.sealWalks.push({ atMs: performance.now(), pending: rows });
+    }
+    return pending;
+  }
+  if (padTrace) {
+    evidence.padAdmissionTrace = padTrace;
+    window.__SF_AGAIN_PAD_TRACE__ = notePad;
+    traceOwner._openingFirstPictureUpgradePromisesSteps = observeSeal;
+  }
   if (gpuWork) evidence.gpuWork = gpuWork.status === 'observed' && !window.__SF_SWARM_AGAIN_GPU_COUNTERS__
     ? { status: 'unavailable', reason: 'Page WebGL counters lost their document' }
     : gpuWork;
@@ -693,6 +726,10 @@ function armSwarmControl(input, readFoundryProjection) {
     document.removeEventListener('click', noteClick, true);
     document.removeEventListener('keydown', noteThrust, true);
     if (window.__SF_WORLD_DRAW_WITNESS__ === observeDraw) delete window.__SF_WORLD_DRAW_WITNESS__;
+    if (window.__SF_AGAIN_PAD_TRACE__ === notePad) delete window.__SF_AGAIN_PAD_TRACE__;
+    if (traceOwner?._openingFirstPictureUpgradePromisesSteps === observeSeal) {
+      traceOwner._openingFirstPictureUpgradePromisesSteps = readSeal;
+    }
   };
   function observeDraw(render) {
     try {
@@ -805,7 +842,7 @@ async function finishSwarmControl(witnessName) {
 
 async function checkSwarmAgain(attempt, gpuWork, network) {
   const witnessName = '__SF_SWARM_AGAIN_WITNESS__';
-  const armed = await page.evaluate(armSwarmControl, { route: 'again', gpuWork });
+  const armed = await page.evaluate(armSwarmControl, { route: 'again', gpuWork, tracePads: againPadTrace });
   if (armed !== 'armed') {
     attempt.evidence = { status: 'unavailable', reason: armed };
     throw new Error(`Again witness could not arm (${armed})`);
