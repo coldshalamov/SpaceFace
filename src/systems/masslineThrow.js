@@ -343,7 +343,10 @@ export const masslineThrow = {
     const slowRaidImpact = raid?.active === true && payload.data?.onboardingRaid === true
       && payload.id === raid.ids?.raider && aim.entity?.data?.raidRole === 'throwRock'
       && aimTargetId === raid.ids?.throwRock && solution.relativeSpeed < WHIP_IMPACT_SOLID;
-    if (turn.degraded || slowRaidImpact) solution.onSolution = false;
+    // A target can approach a parked payload and still yield a useful contact preview.
+    // Arm signals readiness only once the payload itself can be released.
+    const belowArmSpeed = mode === 'arm' && !(solution.payloadSpeed >= THROW_MIN_PAYLOAD_SPEED);
+    if (turn.degraded || slowRaidImpact || belowArmSpeed) solution.onSolution = false;
     // The player gets a release read BEFORE committing, not only while the release is armed.
     // Forecast cost is bounded and runs at 15 Hz. The contact gate above is current-tick truth.
     const movingWinch = Math.abs(finite(tether.cadence && tether.cadence.reelVelocity)) > 2;
@@ -387,7 +390,7 @@ export const masslineThrow = {
     }
     this._windowWasOpen = onNow;
     if (mode === 'arm') {
-      if (armed && this._armAuthorized && onNow && solution.payloadSpeed >= THROW_MIN_PAYLOAD_SPEED) {
+      if (armed && this._armAuthorized && onNow) {
         this._executeThrow(state, player, payload, aim, solution, 'arm');
       }
       return;

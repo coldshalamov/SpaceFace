@@ -190,14 +190,21 @@ test('arm waits for payload motion even when an incoming target would make conta
   f.press();
   f.step();
   assert.equal(f.attachments.calls.length, 0, 'the approaching target does not launch the parked payload');
-  assert.equal(f.state.massline2.throw.solution.onSolution, true, 'the contact forecast remains valid');
+  const parked = f.state.massline2.throw.solution;
+  assert.equal(parked.valid, true, 'the contact preview remains valid');
+  assert.ok(parked.impactTime > 0, 'the preview still predicts the approaching target meeting the payload');
+  assert.equal(parked.onSolution, false, 'the rope and diamond do not show a ready release');
+  assert.equal(parked.windowOpen, false, 'the release window stays closed');
+  assert.equal(f.bus.count('massline:releaseWindow'), 0, 'the ready cue stays quiet');
 
   f.payload.vel.z = 25;
   tick(f);
   f.step();
   assert.equal(f.bus.count('massline:throw'), 1, 'the authorized hold releases when the payload moves');
+  assert.equal(f.bus.count('massline:releaseWindow'), 1, 'the same speed gate opens the cue');
   assert.equal(f.state.massline2.throw.lastThrow.exitSpeed, 25);
   assert.equal(f.state.massline2.throw.lastThrow.mode, 'arm');
+  assert.equal(f.state.massline2.throw.lastThrow.windowOpen, true);
 });
 test('off permits a deliberately bad shot, preserves both real velocities', () => {
   const f = setup('off'); f.victim.pos.x = -100;
