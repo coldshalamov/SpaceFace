@@ -99,49 +99,116 @@ test('dev worker bundle preserves source URLs, debug defaults, import-map resolu
   }
 });
 
-test('dev worker bundle rejects an import map changed while its old resolution is building', async () => {
+test('dev worker bundle retries a mid-build import map change and rejects once retries are spent', async () => {
   const root = await mkdtemp(join(tmpdir(), 'spaceface-dev-worker-map-race-'));
-  let changed = false;
   try {
     await writeFixture(root);
+    await writeFile(join(root, 'src', 'shared', 'aliasUpdated.js'), `export const aliasValue = 'updated-importmap-resolved';\n`);
     const importMapFile = join(root, 'index.html');
-    const buildApi = {
-      async build(options) {
-        const result = await esbuild.build(options);
-        if (!changed) {
-          changed = true;
-          const { readFile } = await import('node:fs/promises');
-          const html = await readFile(importMapFile, 'utf8');
-          await writeFile(importMapFile, html.replace('"imports": {', '"imports":  {'));
-        }
-        return result;
+    const { readFile } = await import('node:fs/promises');
+
+    // STAB-04 (fbf372581f6): a single mid-build import-map edit discards the stale build and
+    // retries until the settled import map is verified, rather than failing on the first race.
+    let singleBuilds = 0;
+    let changedOnce = false;
+    const retryProvider = createDevSimWorkerBundleProvider({
+      root,
+      retryDelayMs: 1,
+      buildApi: {
+        async build(options) {
+          const result = await esbuild.build(options);
+          singleBuilds += 1;
+          if (!changedOnce) {
+            changedOnce = true;
+            const html = await readFile(importMapFile, 'utf8');
+            await writeFile(importMapFile, html.replace('./src/shared/alias.js', './src/shared/aliasUpdated.js'));
+          }
+          return result;
+        },
       },
-    };
-    const provider = createDevSimWorkerBundleProvider({ root, buildApi });
-    await assert.rejects(provider.getBundle(), /import map changed during build/);
+    });
+    const settled = await retryProvider.getBundle();
+    assert.equal(singleBuilds, 2, 'STAB-04: one mid-build import-map edit retries instead of failing the first attempt');
+    assert.match(settled.code, /updated-importmap-resolved/, 'the retried bundle uses the settled import map, never the stale build');
+
+    // When the import map keeps moving across all bounded attempts with no prior verified bundle,
+    // getBundle() still rejects and names the import-map race.
+    let churnBuilds = 0;
+    const churnProvider = createDevSimWorkerBundleProvider({
+      root,
+      retryDelayMs: 1,
+      buildApi: {
+        async build(options) {
+          const result = await esbuild.build(options);
+          churnBuilds += 1;
+          const html = await readFile(importMapFile, 'utf8');
+          await writeFile(importMapFile, `${html}<!-- churn-${churnBuilds} -->`);
+          return result;
+        },
+      },
+    });
+    await assert.rejects(
+      churnProvider.getBundle(),
+      /import map changed during build/,
+      'STAB-04: an import map that keeps changing across all retry attempts with no prior bundle still rejects',
+    );
+    assert.equal(churnBuilds, 5, 'STAB-04: persistent import-map churn exhausts the default 5 build attempts');
   } finally {
     await rm(root, { recursive: true, force: true });
   }
 });
 
-test('dev worker bundle rejects a JSON input changed after esbuild consumed it', async () => {
+test('dev worker bundle retries a mid-build JSON input change and rejects once retries are spent', async () => {
   const root = await mkdtemp(join(tmpdir(), 'spaceface-dev-worker-input-race-'));
-  let changed = false;
   try {
     await writeFixture(root);
     const jsonFile = join(root, 'src', 'shared', 'data.json');
-    const buildApi = {
-      async build(options) {
-        const result = await esbuild.build(options);
-        if (!changed) {
-          changed = true;
-          await writeFile(jsonFile, `{"value":"changed-during-build"}\n`);
-        }
-        return result;
+
+    // STAB-04 (fbf372581f6): a single mid-build JSON edit discards the stale build and retries
+    // so the returned artifact reflects the settled input instead of failing the first race.
+    let singleBuilds = 0;
+    let changedOnce = false;
+    const retryProvider = createDevSimWorkerBundleProvider({
+      root,
+      retryDelayMs: 1,
+      buildApi: {
+        async build(options) {
+          const result = await esbuild.build(options);
+          singleBuilds += 1;
+          if (!changedOnce) {
+            changedOnce = true;
+            await writeFile(jsonFile, `{"value":"changed-during-build"}\n`);
+          }
+          return result;
+        },
       },
-    };
-    const provider = createDevSimWorkerBundleProvider({ root, buildApi });
-    await assert.rejects(provider.getBundle(), /input changed during build/);
+    });
+    const settled = await retryProvider.getBundle();
+    assert.equal(singleBuilds, 2, 'STAB-04: one mid-build JSON edit retries instead of failing the first attempt');
+    assert.match(settled.code, /changed-during-build/, 'the retried bundle contains the settled JSON input');
+    assert.doesNotMatch(settled.code, /"importmap-resolved"/, 'the stale attempt-1 build is never served');
+
+    // When a JSON input keeps changing across all bounded attempts with no prior verified bundle,
+    // getBundle() still rejects and names the input race.
+    let churnBuilds = 0;
+    const churnProvider = createDevSimWorkerBundleProvider({
+      root,
+      retryDelayMs: 1,
+      buildApi: {
+        async build(options) {
+          const result = await esbuild.build(options);
+          churnBuilds += 1;
+          await writeFile(jsonFile, `{"value":"changed-during-build-${churnBuilds}"}\n`);
+          return result;
+        },
+      },
+    });
+    await assert.rejects(
+      churnProvider.getBundle(),
+      /input changed during build/,
+      'STAB-04: a JSON input that keeps changing across all retry attempts with no prior bundle still rejects',
+    );
+    assert.equal(churnBuilds, 5, 'STAB-04: persistent JSON input churn exhausts the default 5 build attempts');
   } finally {
     await rm(root, { recursive: true, force: true });
   }

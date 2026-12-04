@@ -1436,11 +1436,16 @@ test('the real worker publishes motion across more than two seconds without pres
 
 test('an explicit lifecycle transition discards the hidden interval and invalidates the old timer', async (t) => {
   const previousSelf = globalThis.self;
+  const previousChannel = Object.getOwnPropertyDescriptor(globalThis, 'MessageChannel');
   const replies = [];
   globalThis.self = { postMessage: (reply) => replies.push(reply) };
   const send = (data) => globalThis.self.onmessage({ data });
   const settle = () => new Promise((resolve) => setImmediate(resolve));
   try {
+    // Keep budget-deferred catch-up wakes on the mocked timer queue instead of racing on a real MessageChannel.
+    Object.defineProperty(globalThis, 'MessageChannel', {
+      configurable: true, writable: true, value: undefined,
+    });
     await import(`../src/core/wholeSimBrowserWorker.js?heartbeat-before-timer-${Date.now()}`);
     send({
       kind: 'init', seq: 'heartbeat-before-timer', profile: 'production', clockMode: 'worker-local',
@@ -1509,6 +1514,8 @@ test('an explicit lifecycle transition discards the hidden interval and invalida
       await settle();
     }
     t.mock.restoreAll();
+    if (previousChannel) Object.defineProperty(globalThis, 'MessageChannel', previousChannel);
+    else delete globalThis.MessageChannel;
     if (previousSelf === undefined) delete globalThis.self;
     else globalThis.self = previousSelf;
   }
@@ -2093,12 +2100,15 @@ test('worker-local completed metadata coalesces a blocked presentation without l
 
   // Eight records fill the bounded physical ring. Four more represent the
   // native rAF-blocked interval and must collapse into one metadata tail.
+  // Rule (0ac86b41a78f): completion stamps fullRebuild and the applied window-journal
+  // rebuildGeneration only when a current-lifecycle reply actually applies a matching rebuild pack.
   for (let i = 1; i <= 12; i++) {
     const fullRebuild = i === 3 || i === 10;
     f.receive({
       kind: 'clockTick',
       seq: `clock-overflow-${i}`,
       clockSequence: i,
+      lifecycleGeneration: 0,
       commandSequence: 0,
       stateTick: i,
       simTime: i / 60,
@@ -2107,6 +2117,9 @@ test('worker-local completed metadata coalesces a blocked presentation without l
       journalEnd: i,
       journalFullRebuild: fullRebuild,
       journalRebuildGeneration: fullRebuild ? i : 0,
+      pack: fullRebuild
+        ? journalPack(i - 1, [{ kind: 1, tick: i, entityId: i, generation: 1, type: 'ship' }])
+        : undefined,
       events: [{ t: 'test:durable', p: { tick: i } }],
       completedTick: {
         sequence: i,
@@ -2137,11 +2150,47 @@ test('worker-local completed metadata coalesces a blocked presentation without l
   assert.equal(latest.journalStart, 9, 'the newest rebuild supersedes pre-rebuild ranges');
   assert.equal(latest.journalEnd, 12);
   assert.equal(latest.fullRebuild, true);
-  assert.equal(latest.rebuildGeneration, 10);
+  assert.equal(
+    latest.rebuildGeneration,
+    f.lane.journal.getRebuildGeneration(),
+    'completion stamps the applied window-journal rebuild generation instead of raw wire journalRebuildGeneration',
+  );
+  assert.equal(latest.rebuildGeneration, 2, 'two applied rebuild packs advance the window journal generation to 2');
   assert.equal(latest.fullRebuildCount, 2);
   assert.equal(latest.coalescedCount, 12);
   assert.equal(f.lane.runner.getPendingCompletedTickCount(), 0);
   assert.equal(f.lane.runner.isClosed(), false);
+
+  // A rebuild claim without an applied matching pack must not stamp fullRebuild onto completion.
+  f.receive({
+    kind: 'clockTick',
+    seq: 'clock-unapplied-rebuild',
+    clockSequence: 13,
+    lifecycleGeneration: 0,
+    commandSequence: 0,
+    stateTick: 13,
+    simTime: 13 / 60,
+    clockAccumulator: 0,
+    journalStart: 12,
+    journalEnd: 13,
+    journalFullRebuild: true,
+    journalRebuildGeneration: 99,
+    completedTick: {
+      sequence: 13,
+      tick: 13,
+      simTime: 13 / 60,
+      stateDigestMarker: 13,
+      inputSequence: 13,
+      inputCommandSeq: 13,
+      inputWallMs: 13,
+      journalStart: 12,
+      journalEnd: 13,
+    },
+  });
+  const unapplied = {};
+  assert.equal(f.lane.runner.consumeLatestCompletedTick(unapplied), 1);
+  assert.equal(unapplied.fullRebuild, false, 'a full-rebuild flag without an applied matching pack is ignored');
+  assert.equal(unapplied.rebuildGeneration, 0, 'unapplied rebuilds stamp generation 0');
 });
 
 test('worker-local ACK flushes an unsolicited timer reply while a command is in flight', async (t) => {
