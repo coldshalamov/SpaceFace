@@ -1,16 +1,19 @@
 {
   "packageKey": "towline-odo-lod1",
   "packageSha256": "5530b056c2a33b3545dce5abbc39f45e75f9f5bad3ad9d0d85c0d433568dcc2f",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged LOD1 inspect view: Teal hull and orange drum remain recognizable. Packaged geometry has 3263 vertex references and 2418 indexed triangles; preview observed 9 draws.",
+  "status": "passed",
+  "reviewed": "Isolated packaged LOD1 inspect view: Teal hull and orange drum remain recognizable. Packaged geometry has 3263 vertex references and 2418 indexed triangles; preview observed 9 draws. | Packaged preview of 5530b056c2a3 at inspect (6 draws), close (6 draws), chase (6 draws). | Asset pass 2026-12-04 (ZCode builder, batch 04): Opened inspect, close and chase frames. Scoop drum, boom and body markings survive at LOD1; the ring shape simplifies with no pop at the switch distance.",
   "changes": "None.",
   "evidence": [
     ".devshots/lod-material-review-c/towline_odo_lod1_inspect.png",
     ".devshots/graphics-review-dec02/changed-hulls-tail/towline_odo_lod1_chase.png",
-    ".devshots/graphics-review-dec02/changed-hulls-tail/towline_odo_lod1_close.png"
+    ".devshots/graphics-review-dec02/changed-hulls-tail/towline_odo_lod1_close.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-odo-lod1-inspect-5530b056c2a33b35.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-odo-lod1-close-5530b056c2a33b35.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-odo-lod1-chase-5530b056c2a33b35.png"
   ],
-  "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
-  "performance": "chase 6 draws, close 6 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "chase 6 draws, close 6 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 6 draws in the inspect view, 6 draws in the close view, 6 draws in the chase view. asset-cost.mjs 2026-12-04: lod1 tier 1,930 triangles, 6 draws, 4 materials, 5.00 MB unique texture GPU over 6 images, 64 KB package; LOD0/1/2 triangles 0/1930/0; extent 25.12 m.",
   "december02Preview": "The ring and body markings survive with six draws. The close view shows a simpler ring shape.",
   "previousVerifiedSha256": "543f7e52cf807dbeb9fd0af9831b97277e654d7f3d2ffcfadc734b939ecc3463",
   "textureDelivery": {
@@ -20,5 +23,53 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Hull 0.38/0.34/0.25, Material_MechanicalDark 0.02/0.02/0.02",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 4 materials, 6 draws in the inspect view, 6 draws in the close view, 6 draws in the chase view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "04",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b04-crew/frames/towline-odo-lod1-chase-5530b056c2a33b35.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-odo-lod1-close-5530b056c2a33b35.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-odo-lod1-inspect-5530b056c2a33b35.png"
+    ],
+    "cost": {
+      "tier": "lod1",
+      "trisActive": 1930,
+      "drawsActive": 6,
+      "materials": 4,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 64,
+      "tris": {
+        "lod0": 0,
+        "lod1": 1930,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 0,
+        "lod1": 6,
+        "lod2": 0
+      },
+      "extentM": 25.12,
+      "vertex": {
+        "tangentWithoutNormal": 2,
+        "texcoord1Unused": 0,
+        "color0": 2,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "5530b056c2a33b3545dce5abbc39f45e75f9f5bad3ad9d0d85c0d433568dcc2f"
   }
 }

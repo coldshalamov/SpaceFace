@@ -1,8 +1,8 @@
 {
   "packageKey": "mothlight-lamp-lod1",
   "packageSha256": "7e5afde74cbb6a774e1542e3961c4322abe0c4183bae1518966c1f92172a04d3",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged LOD1 inspect view: Orange body, pale fins and luminous tip remain recognizable. Packaged geometry has 1548 vertex references and 1184 indexed triangles; preview observed 4 draws. The ceramic fins use a map already present on the armor; assigning the model’s existing panel color map gives the fin faces visible seams in matched close-detail and LOD2 isolated previews. | Material-pass re-capture 2026-11-29: inspect (8 draws) through the packaged-file look harness, package sha256 c0630ec23bbc. Opened matched current package views with unrelated scene effects hidden. The amber emitter and fin silhouette are intact. Foreshortened fin highlights match the stock version.",
+  "status": "passed",
+  "reviewed": "Isolated packaged LOD1 inspect view: Orange body, pale fins and luminous tip remain recognizable. Packaged geometry has 1548 vertex references and 1184 indexed triangles; preview observed 4 draws. The ceramic fins use a map already present on the armor; assigning the model’s existing panel color map gives the fin faces visible seams in matched close-detail and LOD2 isolated previews. | Material-pass re-capture 2026-11-29: inspect (8 draws) through the packaged-file look harness, package sha256 c0630ec23bbc. Opened matched current package views with unrelated scene effects hidden. The amber emitter and fin silhouette are intact. Foreshortened fin highlights match the stock version. | Packaged preview of 7e5afde74cbb at inspect (4 draws), close (4 draws), chase (4 draws). | Asset pass 2026-12-04 (ZCode builder, batch 04): Opened inspect, close and chase frames. The decoy lamp: copper canister with pale grey fins and a lit amber lens at the front. Simple, clean, unmistakably a lamp; four draws.",
   "changes": "References the six existing content-addressed panel and machinery textures. Each resource is byte-identical to its original embedded image, with the material, texture, and sampler assignments preserved.",
   "ruleAnswers": [
     "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
@@ -24,9 +24,52 @@
     ".devshots/verify-mothlight-lamp-1.mjs",
     ".devshots/material-pass-capture/frames/mothlight-lamp-lod1-inspect.png",
     ".devshots/graphics-review-dec03/pod-family/mothlight-lamp-paired.png",
-    ".devshots/graphics-review-dec03/pod-family/shared-capture.json"
+    ".devshots/graphics-review-dec03/pod-family/shared-capture.json",
+    ".devshots/asset-pass/b04-crew/frames/mothlight-lamp-lod1-inspect-7e5afde74cbb6a77.png",
+    ".devshots/asset-pass/b04-crew/frames/mothlight-lamp-lod1-close-7e5afde74cbb6a77.png",
+    ".devshots/asset-pass/b04-crew/frames/mothlight-lamp-lod1-chase-7e5afde74cbb6a77.png"
   ],
-  "remaining": "Check fit and legibility when the payload appears on its ordinary route. Lower tier appearance was checked in isolation.",
-  "performance": "The exact native bake reduces the GLB from 326040 to 32892 bytes and keeps 4 preview draws, the same geometry and the same six compressed maps. The browser resolved all six exact shared resources. Cold-load and flight timing remain unmeasured.",
-  "previousVerifiedSha256": "c0630ec23bbc2e112da0b6def9c798d6a33740d50e822a692b3367acd0a095b5"
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "The exact native bake reduces the GLB from 326040 to 32892 bytes and keeps 4 preview draws, the same geometry and the same six compressed maps. The browser resolved all six exact shared resources. Cold-load and flight timing remain unmeasured. Packaged preview submitted 4 draws in the inspect view, 4 draws in the close view, 4 draws in the chase view. asset-cost.mjs 2026-12-04: lod1 tier 884 triangles, 4 draws, 4 materials, 5.00 MB unique texture GPU over 6 images, 32 KB package; LOD0/1/2 triangles 0/884/0; extent 2.85 m.",
+  "previousVerifiedSha256": "c0630ec23bbc2e112da0b6def9c798d6a33740d50e822a692b3367acd0a095b5",
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "04",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b04-crew/frames/mothlight-lamp-lod1-chase-7e5afde74cbb6a77.png",
+      ".devshots/asset-pass/b04-crew/frames/mothlight-lamp-lod1-close-7e5afde74cbb6a77.png",
+      ".devshots/asset-pass/b04-crew/frames/mothlight-lamp-lod1-inspect-7e5afde74cbb6a77.png"
+    ],
+    "cost": {
+      "tier": "lod1",
+      "trisActive": 884,
+      "drawsActive": 4,
+      "materials": 4,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 32,
+      "tris": {
+        "lod0": 0,
+        "lod1": 884,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 0,
+        "lod1": 4,
+        "lod2": 0
+      },
+      "extentM": 2.85,
+      "vertex": {
+        "tangentWithoutNormal": 1,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "7e5afde74cbb6a774e1542e3961c4322abe0c4183bae1518966c1f92172a04d3"
+  }
 }

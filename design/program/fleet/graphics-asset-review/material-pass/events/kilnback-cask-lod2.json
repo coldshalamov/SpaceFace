@@ -1,15 +1,66 @@
 {
   "packageKey": "kilnback-cask-lod2",
   "packageSha256": "e5aa85b0348b5446f7cb719ccbae94c20011227fa98b73467f2cfa18204f397e",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged LOD2 inspect view: Ribbed cylinder, red end bands and cyan indicator remain recognizable. Packaged geometry has 1376 vertex references and 808 indexed triangles; preview observed 5 draws. Opened matched current package views with unrelated scene effects hidden. The cask retains the red bands and cyan status strip at this tier. Simplified end facets remain coherent.",
+  "status": "passed",
+  "reviewed": "Isolated packaged LOD2 inspect view: Ribbed cylinder, red end bands and cyan indicator remain recognizable. Packaged geometry has 1376 vertex references and 808 indexed triangles; preview observed 5 draws. Opened matched current package views with unrelated scene effects hidden. The cask retains the red bands and cyan status strip at this tier. Simplified end facets remain coherent. | Packaged preview of e5aa85b0348b at inspect (5 draws), close (5 draws), chase (5 draws). | Asset pass 2026-12-04 (ZCode builder, batch 04): Opened inspect, close and chase frames. Loose Kilnback cask: copper cylinder with red-orange collars and a cyan lit slot; the louvre relief shades the body. Five draws, clean. Collars and the lit slot hold at LOD2.",
   "changes": "References the six existing content-addressed panel and machinery textures. Each resource is byte-identical to its original embedded image, with the material, texture, and sampler assignments preserved.",
   "evidence": [
     ".devshots/lod-material-review-b/kilnback_cask_lod2_inspect.png",
     ".devshots/graphics-review-dec03/pod-family/kilnback-cask-paired.png",
-    ".devshots/graphics-review-dec03/pod-family/shared-capture.json"
+    ".devshots/graphics-review-dec03/pod-family/shared-capture.json",
+    ".devshots/asset-pass/b04-crew/frames/kilnback-cask-lod2-inspect-e5aa85b0348b5446.png",
+    ".devshots/asset-pass/b04-crew/frames/kilnback-cask-lod2-close-e5aa85b0348b5446.png",
+    ".devshots/asset-pass/b04-crew/frames/kilnback-cask-lod2-chase-e5aa85b0348b5446.png"
   ],
-  "remaining": "Check fit and legibility when the payload appears on its ordinary route. Lower tier appearance was checked in isolation.",
-  "performance": "The exact native bake reduces the GLB from 327832 to 34676 bytes and keeps 5 preview draws, the same geometry and the same six compressed maps. The browser resolved all six exact shared resources. Cold-load and flight timing remain unmeasured.",
-  "previousVerifiedSha256": "f27360dfcff027028b3373cffff3fb2421ba3fa2fbebfdddcb982008ffc31734"
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "The exact native bake reduces the GLB from 327832 to 34676 bytes and keeps 5 preview draws, the same geometry and the same six compressed maps. The browser resolved all six exact shared resources. Cold-load and flight timing remain unmeasured. Packaged preview submitted 5 draws in the inspect view, 5 draws in the close view, 5 draws in the chase view. asset-cost.mjs 2026-12-04: lod2 tier 508 triangles, 5 draws, 5 materials, 5.00 MB unique texture GPU over 6 images, 34 KB package; LOD0/1/2 triangles 0/0/508; extent 7.15 m.",
+  "previousVerifiedSha256": "f27360dfcff027028b3373cffff3fb2421ba3fa2fbebfdddcb982008ffc31734",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Armor 0.19/0.15/0.10, Material_Ceramic 0.36/0.32/0.24, Material_Accent 0.16/0.03/0.02, Material_MechanicalDark 0.02/0.02/0.03",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 5 materials, 5 draws in the inspect view, 5 draws in the close view, 5 draws in the chase view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "04",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b04-crew/frames/kilnback-cask-lod2-chase-e5aa85b0348b5446.png",
+      ".devshots/asset-pass/b04-crew/frames/kilnback-cask-lod2-close-e5aa85b0348b5446.png",
+      ".devshots/asset-pass/b04-crew/frames/kilnback-cask-lod2-inspect-e5aa85b0348b5446.png"
+    ],
+    "cost": {
+      "tier": "lod2",
+      "trisActive": 508,
+      "drawsActive": 5,
+      "materials": 5,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 34,
+      "tris": {
+        "lod0": 0,
+        "lod1": 0,
+        "lod2": 508
+      },
+      "draws": {
+        "lod0": 0,
+        "lod1": 0,
+        "lod2": 5
+      },
+      "extentM": 7.15,
+      "vertex": {
+        "tangentWithoutNormal": 1,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "e5aa85b0348b5446f7cb719ccbae94c20011227fa98b73467f2cfa18204f397e"
+  }
 }

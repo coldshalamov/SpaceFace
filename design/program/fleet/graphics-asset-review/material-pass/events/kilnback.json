@@ -2,13 +2,28 @@
   "packageKey": "kilnback",
   "packageSha256": "44a44943bc92149c8687b9748539ccb5b8c3e93d7dd6a7568045cb2fac210edb",
   "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Glowing top grilles and red band are distinct, but large rounded side surfaces appear smooth.",
+  "reviewed": "Packaged isolated inspect view: Glowing top grilles and red band are distinct, but large rounded side surfaces appear smooth. | Packaged preview of 44a44943bc92 at inspect (42 draws), close (42 draws), chase (42 draws). | Asset pass 2026-12-04 (ZCode builder, batch 04): Opened inspect, close and chase frames. Bronze furnace tender: a red-orange furnace collar, three rows of amber furnace grille, a blue canopy, side pods with cyan strips and a vented tail block. The collar carries through every tier; emissive is restrained and the grille reads as heat, not blown white.",
   "changes": "None.",
   "evidence": [
-    ".devshots/wholeships-material-review-b/kilnback_inspect.png"
+    ".devshots/wholeships-material-review-b/kilnback_inspect.png",
+    ".devshots/asset-pass/b04-crew/frames/kilnback-inspect-44a44943bc92149c.png",
+    ".devshots/asset-pass/b04-crew/frames/kilnback-close-44a44943bc92149c.png",
+    ".devshots/asset-pass/b04-crew/frames/kilnback-chase-44a44943bc92149c.png",
+    ".devshots/asset-pass/b04-crew/frames/kilnback-cask-lod1-chase-24190ff05012baec.png",
+    ".devshots/asset-pass/b04-crew/frames/kilnback-cask-lod1-close-24190ff05012baec.png",
+    ".devshots/asset-pass/b04-crew/frames/kilnback-cask-lod1-inspect-24190ff05012baec.png",
+    ".devshots/asset-pass/b04-crew/frames/kilnback-cask-lod2-chase-e5aa85b0348b5446.png",
+    ".devshots/asset-pass/b04-crew/frames/kilnback-cask-lod2-close-e5aa85b0348b5446.png",
+    ".devshots/asset-pass/b04-crew/frames/kilnback-cask-lod2-inspect-e5aa85b0348b5446.png",
+    ".devshots/asset-pass/b04-crew/frames/kilnback-lod1-chase-6a7914dcacdad292.png",
+    ".devshots/asset-pass/b04-crew/frames/kilnback-lod1-close-6a7914dcacdad292.png",
+    ".devshots/asset-pass/b04-crew/frames/kilnback-lod1-inspect-6a7914dcacdad292.png",
+    ".devshots/asset-pass/b04-crew/frames/kilnback-lod2-chase-1ba76256fa459939.png",
+    ".devshots/asset-pass/b04-crew/frames/kilnback-lod2-close-1ba76256fa459939.png",
+    ".devshots/asset-pass/b04-crew/frames/kilnback-lod2-inspect-1ba76256fa459939.png"
   ],
-  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection.",
+  "remaining": "14 materials / 41 draws on one shared panel texture set (the Forge standard is about 10 draws). Folding the paint materials into one vertex-tinted material (the collapse cook shipped for Drifter, Bastion, Atlas and Ranger) would cut the paint part of this, but it merges a player paint job's separate hull, armour and accent slots into shades of one colour. Lead call needed on paint slots. Looks finished; this is a cost blocker only. The remaining draws are motion-pivot meshes (furnace doors, stocks, hatches), which need the micro-motion call too.",
+  "performance": "No shipping changes in this inspection. Packaged preview submitted 42 draws in the inspect view, 42 draws in the close view, 42 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 25,188 triangles, 41 draws, 14 materials, 5.00 MB unique texture GPU over 6 images, 406 KB package; LOD0/1/2 triangles 25188/0/0; extent 27.74 m.",
   "specialistHullTextureDelivery": {
     "previousPackageSha256": "bca6e5370b67d751659f9eee42e983d24d3644d7641767b721577a0f9e14a51a",
     "currentPackageSha256": "44a44943bc92149c8687b9748539ccb5b8c3e93d7dd6a7568045cb2fac210edb",
@@ -25,5 +40,65 @@
       "uri": "assets/ships/motions/kilnback.motion.json"
     },
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/furnace-and-tender-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Armor 0.19/0.15/0.10, Material_Ceramic 0.36/0.32/0.24, Material_Hull 0.08/0.06/0.06, Material_Accent 0.16/0.03/0.02, Material_Mechanical 0.07/0.08/0.10, Material_MechanicalDark 0.02/0.02/0.03, Material_Warning 0.29/0.12/0.03",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 14 materials, 42 draws in the inspect view, 42 draws in the close view, 42 draws in the chase view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "04",
+    "decision": "needs follow-up",
+    "blocker": "14 materials / 41 draws on one shared panel texture set (the Forge standard is about 10 draws). Folding the paint materials into one vertex-tinted material (the collapse cook shipped for Drifter, Bastion, Atlas and Ranger) would cut the paint part of this, but it merges a player paint job's separate hull, armour and accent slots into shades of one colour. Lead call needed on paint slots. Looks finished; this is a cost blocker only. The remaining draws are motion-pivot meshes (furnace doors, stocks, hatches), which need the micro-motion call too.",
+    "views": [
+      ".devshots/asset-pass/b04-crew/frames/kilnback-cask-lod1-chase-24190ff05012baec.png",
+      ".devshots/asset-pass/b04-crew/frames/kilnback-cask-lod1-close-24190ff05012baec.png",
+      ".devshots/asset-pass/b04-crew/frames/kilnback-cask-lod1-inspect-24190ff05012baec.png",
+      ".devshots/asset-pass/b04-crew/frames/kilnback-cask-lod2-chase-e5aa85b0348b5446.png",
+      ".devshots/asset-pass/b04-crew/frames/kilnback-cask-lod2-close-e5aa85b0348b5446.png",
+      ".devshots/asset-pass/b04-crew/frames/kilnback-cask-lod2-inspect-e5aa85b0348b5446.png",
+      ".devshots/asset-pass/b04-crew/frames/kilnback-chase-44a44943bc92149c.png",
+      ".devshots/asset-pass/b04-crew/frames/kilnback-close-44a44943bc92149c.png",
+      ".devshots/asset-pass/b04-crew/frames/kilnback-inspect-44a44943bc92149c.png",
+      ".devshots/asset-pass/b04-crew/frames/kilnback-lod1-chase-6a7914dcacdad292.png",
+      ".devshots/asset-pass/b04-crew/frames/kilnback-lod1-close-6a7914dcacdad292.png",
+      ".devshots/asset-pass/b04-crew/frames/kilnback-lod1-inspect-6a7914dcacdad292.png",
+      ".devshots/asset-pass/b04-crew/frames/kilnback-lod2-chase-1ba76256fa459939.png",
+      ".devshots/asset-pass/b04-crew/frames/kilnback-lod2-close-1ba76256fa459939.png",
+      ".devshots/asset-pass/b04-crew/frames/kilnback-lod2-inspect-1ba76256fa459939.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 25188,
+      "drawsActive": 41,
+      "materials": 14,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 406,
+      "tris": {
+        "lod0": 25188,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 41,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "extentM": 27.74,
+      "vertex": {
+        "tangentWithoutNormal": 14,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "44a44943bc92149c8687b9748539ccb5b8c3e93d7dd6a7568045cb2fac210edb"
   }
 }

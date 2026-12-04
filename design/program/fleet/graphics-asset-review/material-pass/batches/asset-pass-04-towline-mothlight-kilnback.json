@@ -1,0 +1,10 @@
+{
+  "scope": "Asset pass batch 04 (2026-12-04, ZCode builder): the Towline crew (Kit, Mara, Odo with LOD tiers and the debris frame), the Mothlight tender with its lamp, and the Kilnback furnace tender with its loose cask: 23 packages.",
+  "method": "One renderer session shot inspect, close and chase frames through the live material path (capture-material-pass, frames in .devshots/asset-pass/b04-crew, tied to the package hash). Every sheet was opened; Mothlight's dishes were also judged on a native-resolution crop. Cost from scripts/engine/asset-cost.mjs. No package bytes changed in this batch.",
+  "coverage": { "total": 23, "passed": 17, "needs follow-up": 6 },
+  "findings": [
+    "17 pass: the three Towline hulls keep their silhouette, bays, outriggers or scoop drum and markings through every tier at 6-7 draws and 4 materials; the debris frame reads as wreckage at 2 draws; Mothlight's lamp is a clean four-draw prop; the Kilnback cask tiers carry their red collars and lit slot at 5 draws.",
+    "Mothlight x3 (6 materials, 26 draws at every tier) carries the micro-motion blocker: six iris blades, two hatches and four stock pods each ride their own MOTION pivot with a mesh per material, 20 of the 26 draws. Baking them would bring it to single figures but those parts stop moving in flight. Its dishes do read as shallow copper bowls at the gameplay tilt, which closes the December question about their surface depth.",
+    "Kilnback x3 (14 materials, 41 draws) carries the paint-slot blocker, with the micro-motion call behind the rest of its draws. It looks finished: the red furnace collar and amber grille rows survive every tier and the emission reads as heat, not blown white."
+  ]
+}

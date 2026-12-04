@@ -1,14 +1,23 @@
 {
   "packageKey": "towline-debris",
   "packageSha256": "e7236a36ec302077a2bf0487be4509119e8083419cdfe7295f15dda84a7dab64",
-  "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Open rectangular frame has visible top panel lines; inner and outside side faces look smooth.",
+  "status": "passed",
+  "reviewed": "Packaged isolated inspect view: Open rectangular frame has visible top panel lines; inner and outside side faces look smooth. | Packaged preview of e7236a36ec30 at inspect (2 draws), close (2 draws), chase (2 draws). | Asset pass 2026-12-04 (ZCode builder, batch 04): Opened inspect, close and chase frames. A torn square frame of brass-coloured beams with plate seams: reads as a piece of a wrecked tow-boat frame, not a whole object. Two draws, two materials.",
   "changes": "None.",
   "evidence": [
-    ".devshots/wholeships-material-review-d/towline_debris_inspect.png"
+    ".devshots/wholeships-material-review-d/towline_debris_inspect.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-debris-inspect-e7236a36ec302077.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-debris-close-e7236a36ec302077.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-debris-chase-e7236a36ec302077.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-debris-lod1-chase-2b2893cddabac645.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-debris-lod1-close-2b2893cddabac645.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-debris-lod1-inspect-2b2893cddabac645.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-debris-lod2-chase-b6cbf17c9bacc492.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-debris-lod2-close-b6cbf17c9bacc492.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-debris-lod2-inspect-b6cbf17c9bacc492.png"
   ],
-  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "No shipping changes in this inspection. Packaged preview submitted 2 draws in the inspect view, 2 draws in the close view, 2 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 1,128 triangles, 2 draws, 2 materials, 5.00 MB unique texture GPU over 6 images, 37 KB package; LOD0/1/2 triangles 1128/0/0; extent 7.4 m.",
   "textureDelivery": {
     "previousPackageSha256": "bff32ea5b5858e02a7510ba0c366c13428b6e576313aed78cff9128206b5dd25",
     "renderBytesBefore": 330736,
@@ -16,5 +25,59 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Hull 0.16/0.15/0.10, Material_MechanicalDark 0.02/0.02/0.02",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 2 materials, 2 draws in the inspect view, 2 draws in the close view, 2 draws in the chase view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "04",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b04-crew/frames/towline-debris-chase-e7236a36ec302077.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-debris-close-e7236a36ec302077.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-debris-inspect-e7236a36ec302077.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-debris-lod1-chase-2b2893cddabac645.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-debris-lod1-close-2b2893cddabac645.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-debris-lod1-inspect-2b2893cddabac645.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-debris-lod2-chase-b6cbf17c9bacc492.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-debris-lod2-close-b6cbf17c9bacc492.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-debris-lod2-inspect-b6cbf17c9bacc492.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 1128,
+      "drawsActive": 2,
+      "materials": 2,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 37,
+      "tris": {
+        "lod0": 1128,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 2,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "extentM": 7.4,
+      "vertex": {
+        "tangentWithoutNormal": 0,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "e7236a36ec302077a2bf0487be4509119e8083419cdfe7295f15dda84a7dab64"
   }
 }

@@ -2,16 +2,19 @@
   "packageKey": "mothlight-lod1",
   "packageSha256": "49b2810711c54de66537bc73c316bbe4b12104e2c6a0123812a5151ab89d948b",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged LOD1 inspect view: Triangular hull and twin dishes remain distinct; LOD2 shows more faceted dish shading in the isolated view. Packaged geometry has 8680 vertex references and 9278 indexed triangles; preview observed 34 draws. | December 2 material pass. Continuous warm copper reflection and a restrained turning band identify the paired dish shells and their rolled lips. The underlying lacquer retains the panel drawing. The brighter first copper trial was replaced by the quieter final tint.",
+  "reviewed": "Isolated packaged LOD1 inspect view: Triangular hull and twin dishes remain distinct; LOD2 shows more faceted dish shading in the isolated view. Packaged geometry has 8680 vertex references and 9278 indexed triangles; preview observed 34 draws. | December 2 material pass. Continuous warm copper reflection and a restrained turning band identify the paired dish shells and their rolled lips. The underlying lacquer retains the panel drawing. The brighter first copper trial was replaced by the quieter final tint. | Packaged preview of 49b2810711c5 at inspect (27 draws), close (27 draws), chase (27 draws). | Asset pass 2026-12-04 (ZCode builder, batch 04): Opened inspect, close and chase frames. Dishes, canopy and body match LOD0 at this size; no silhouette pop at the switch distance.",
   "changes": "None. Rebuilt current authored GLB and exact render package for the material correction. The existing motion bank hashes now pin the rebuilt model.",
   "evidence": [
     ".devshots/lod-material-review-b/mothlight_lod1_inspect.png",
     ".devshots/graphics-review-dec02/changed-hulls-tail/mothlight_lod1_chase.png",
     ".devshots/graphics-review-dec02/changed-hulls-tail/mothlight_lod1_close.png",
-    "design/program/fleet/graphics-asset-review/material-pass/systems/crew-hull-and-cockpit-materials.json"
+    "design/program/fleet/graphics-asset-review/material-pass/systems/crew-hull-and-cockpit-materials.json",
+    ".devshots/asset-pass/b04-crew/frames/mothlight-lod1-inspect-49b2810711c54de6.png",
+    ".devshots/asset-pass/b04-crew/frames/mothlight-lod1-close-49b2810711c54de6.png",
+    ".devshots/asset-pass/b04-crew/frames/mothlight-lod1-chase-49b2810711c54de6.png"
   ],
-  "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
-  "performance": "Encoded package 510312 to 505716 bytes. Draw observation 27 / 27. Gameplay frame time is unmeasured.",
+  "remaining": "6 materials but 26 draws: six iris blades, two hatches and four stock pods each ride their own MOTION pivot with a mesh per material. Baking the micro-motion sub-parts into the static hull (the collapse cook's --bake-micro-motion, as the base Wasp, Hornet and Drifter ship) would cut this to single figures, but those parts then stop moving in flight. Lead call needed on micro-motion. Looks finished; this is a cost blocker only.",
+  "performance": "Encoded package 510312 to 505716 bytes. Draw observation 27 / 27. Gameplay frame time is unmeasured. Packaged preview submitted 27 draws in the inspect view, 27 draws in the close view, 27 draws in the chase view. asset-cost.mjs 2026-12-04: lod1 tier 9,078 triangles, 26 draws, 6 materials, 5.00 MB unique texture GPU over 6 images, 208 KB package; LOD0/1/2 triangles 0/9078/0; extent 31.99 m.",
   "december02Preview": "The fin and matching discs maintain the outline. Draw count stays at 27.",
   "previousVerifiedSha256": "9466faae315796e2a9e5af30d1bb2c9948242fa451a52e50d24f94a137bc1298",
   "specialistHullTextureDelivery": {
@@ -30,5 +33,53 @@
       "uri": "assets/ships/motions/mothlight.motion.json"
     },
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/furnace-and-tender-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_BrushedMetal 0.32/0.22/0.23, Material_Hull 0.31/0.11/0.06, Material_MechanicalDark 0.26/0.27/0.26",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 6 materials, 27 draws in the inspect view, 27 draws in the close view, 27 draws in the chase view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "04",
+    "decision": "needs follow-up",
+    "blocker": "6 materials but 26 draws: six iris blades, two hatches and four stock pods each ride their own MOTION pivot with a mesh per material. Baking the micro-motion sub-parts into the static hull (the collapse cook's --bake-micro-motion, as the base Wasp, Hornet and Drifter ship) would cut this to single figures, but those parts then stop moving in flight. Lead call needed on micro-motion. Looks finished; this is a cost blocker only.",
+    "views": [
+      ".devshots/asset-pass/b04-crew/frames/mothlight-lod1-chase-49b2810711c54de6.png",
+      ".devshots/asset-pass/b04-crew/frames/mothlight-lod1-close-49b2810711c54de6.png",
+      ".devshots/asset-pass/b04-crew/frames/mothlight-lod1-inspect-49b2810711c54de6.png"
+    ],
+    "cost": {
+      "tier": "lod1",
+      "trisActive": 9078,
+      "drawsActive": 26,
+      "materials": 6,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 208,
+      "tris": {
+        "lod0": 0,
+        "lod1": 9078,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 0,
+        "lod1": 26,
+        "lod2": 0
+      },
+      "extentM": 31.99,
+      "vertex": {
+        "tangentWithoutNormal": 7,
+        "texcoord1Unused": 0,
+        "color0": 19,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "49b2810711c54de66537bc73c316bbe4b12104e2c6a0123812a5151ab89d948b"
   }
 }

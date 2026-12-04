@@ -1,16 +1,19 @@
 {
   "packageKey": "towline-mara-lod2",
   "packageSha256": "12184dce4aa6df07cc408079ef0ab2da29c17c2cfe94b3f9dfd400ca260a5d2d",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged LOD2 inspect view: Red fork arms and center cylinder remain recognizable; inspect LOD2 highlight changes during transition. Packaged geometry has 3358 vertex references and 1696 indexed triangles; preview observed 8 draws.",
+  "status": "passed",
+  "reviewed": "Isolated packaged LOD2 inspect view: Red fork arms and center cylinder remain recognizable; inspect LOD2 highlight changes during transition. Packaged geometry has 3358 vertex references and 1696 indexed triangles; preview observed 8 draws. | Packaged preview of 12184dce4aa6 at inspect (6 draws), close (6 draws), chase (6 draws). | Asset pass 2026-12-04 (ZCode builder, batch 04): Opened inspect, close and chase frames. The red-orange pair and olive shell survive at LOD2; highlights on the pods simplify without changing the silhouette.",
   "changes": "None.",
   "evidence": [
     ".devshots/lod-material-review-c/towline_mara_lod2_inspect.png",
     ".devshots/graphics-review-dec02/changed-hulls-tail/towline_mara_lod2_chase.png",
-    ".devshots/graphics-review-dec02/changed-hulls-tail/towline_mara_lod2_close.png"
+    ".devshots/graphics-review-dec02/changed-hulls-tail/towline_mara_lod2_close.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-mara-lod2-inspect-12184dce4aa6df07.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-mara-lod2-close-12184dce4aa6df07.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-mara-lod2-chase-12184dce4aa6df07.png"
   ],
-  "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
-  "performance": "chase 6 draws, close 6 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "chase 6 draws, close 6 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 6 draws in the inspect view, 6 draws in the close view, 6 draws in the chase view. asset-cost.mjs 2026-12-04: lod2 tier 796 triangles, 6 draws, 4 materials, 5.00 MB unique texture GPU over 6 images, 58 KB package; LOD0/1/2 triangles 0/0/796; extent 24.71 m.",
   "december02Preview": "The orange pair survives at chase size. Broad highlights near the gaps deserve a look at the actual transition.",
   "previousVerifiedSha256": "714d9f8fed2c82574fb225abd1defbdcc2435bdc029f0435ab550560ed360d65",
   "textureDelivery": {
@@ -20,5 +23,53 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Hull 0.38/0.34/0.25, Material_MechanicalDark 0.02/0.02/0.02",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 4 materials, 6 draws in the inspect view, 6 draws in the close view, 6 draws in the chase view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "04",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b04-crew/frames/towline-mara-lod2-chase-12184dce4aa6df07.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-mara-lod2-close-12184dce4aa6df07.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-mara-lod2-inspect-12184dce4aa6df07.png"
+    ],
+    "cost": {
+      "tier": "lod2",
+      "trisActive": 796,
+      "drawsActive": 6,
+      "materials": 4,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 58,
+      "tris": {
+        "lod0": 0,
+        "lod1": 0,
+        "lod2": 796
+      },
+      "draws": {
+        "lod0": 0,
+        "lod1": 0,
+        "lod2": 6
+      },
+      "extentM": 24.71,
+      "vertex": {
+        "tangentWithoutNormal": 2,
+        "texcoord1Unused": 0,
+        "color0": 3,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "12184dce4aa6df07cc408079ef0ab2da29c17c2cfe94b3f9dfd400ca260a5d2d"
   }
 }

@@ -1,16 +1,25 @@
 {
   "packageKey": "towline-mara",
   "packageSha256": "0960e23bd64871eeabbc75be4beb29fdffa119251e8c1893516f6757f7331823",
-  "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Red fork arms and central cylinder are distinct; broad end faces appear smooth at this scale.",
+  "status": "passed",
+  "reviewed": "Packaged isolated inspect view: Red fork arms and central cylinder are distinct; broad end faces appear smooth at this scale. | Packaged preview of 0960e23bd648 at inspect (6 draws), close (6 draws), chase (6 draws). | Asset pass 2026-12-04 (ZCode builder, batch 04): Opened inspect, close and chase frames. Olive rounded tow boat with twin red-orange outrigger structures, a diagonal boom and a band of lit windows. Materials separate cleanly (olive shell, red-orange pods, lit windows); at chase distance the red pair is its name.",
   "changes": "None.",
   "evidence": [
     ".devshots/wholeships-material-review-d/towline_mara_inspect.png",
     ".devshots/graphics-review-dec02/changed-hulls-tail/towline_mara_chase.png",
-    ".devshots/graphics-review-dec02/changed-hulls-tail/towline_mara_close.png"
+    ".devshots/graphics-review-dec02/changed-hulls-tail/towline_mara_close.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-mara-inspect-0960e23bd64871ee.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-mara-close-0960e23bd64871ee.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-mara-chase-0960e23bd64871ee.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-mara-lod1-chase-24dce56dbf19c9d1.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-mara-lod1-close-24dce56dbf19c9d1.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-mara-lod1-inspect-24dce56dbf19c9d1.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-mara-lod2-chase-12184dce4aa6df07.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-mara-lod2-close-12184dce4aa6df07.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-mara-lod2-inspect-12184dce4aa6df07.png"
   ],
-  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "chase 6 draws, close 6 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "chase 6 draws, close 6 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 6 draws in the inspect view, 6 draws in the close view, 6 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 4,444 triangles, 6 draws, 4 materials, 5.00 MB unique texture GPU over 6 images, 99 KB package; LOD0/1/2 triangles 4444/0/0; extent 24.71 m.",
   "december02Preview": "Twin red-orange structures and an olive center read as separate materials and give Mara a named silhouette.",
   "previousVerifiedSha256": "6464bb2b18718a02e838d25d91d748bd5c916260f5bb147e561dc0f7c80499ac",
   "textureDelivery": {
@@ -20,5 +29,59 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Hull 0.38/0.34/0.25, Material_MechanicalDark 0.02/0.02/0.02",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 4 materials, 6 draws in the inspect view, 6 draws in the close view, 6 draws in the chase view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "04",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b04-crew/frames/towline-mara-chase-0960e23bd64871ee.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-mara-close-0960e23bd64871ee.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-mara-inspect-0960e23bd64871ee.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-mara-lod1-chase-24dce56dbf19c9d1.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-mara-lod1-close-24dce56dbf19c9d1.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-mara-lod1-inspect-24dce56dbf19c9d1.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-mara-lod2-chase-12184dce4aa6df07.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-mara-lod2-close-12184dce4aa6df07.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-mara-lod2-inspect-12184dce4aa6df07.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 4444,
+      "drawsActive": 6,
+      "materials": 4,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 99,
+      "tris": {
+        "lod0": 4444,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 6,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "extentM": 24.71,
+      "vertex": {
+        "tangentWithoutNormal": 2,
+        "texcoord1Unused": 0,
+        "color0": 3,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "0960e23bd64871eeabbc75be4beb29fdffa119251e8c1893516f6757f7331823"
   }
 }

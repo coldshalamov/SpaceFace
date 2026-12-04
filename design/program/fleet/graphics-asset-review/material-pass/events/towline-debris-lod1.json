@@ -1,14 +1,17 @@
 {
   "packageKey": "towline-debris-lod1",
   "packageSha256": "2b2893cddabac6454683ce9ae84dcca32f08ebe52ab611580ce76b39b04e9a36",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged LOD1 inspect view: Open rectangular frame and surface divisions remain recognizable; large sides appear plain. Packaged geometry has 2242 vertex references and 1202 indexed triangles; preview observed 2 draws.",
+  "status": "passed",
+  "reviewed": "Isolated packaged LOD1 inspect view: Open rectangular frame and surface divisions remain recognizable; large sides appear plain. Packaged geometry has 2242 vertex references and 1202 indexed triangles; preview observed 2 draws. | Packaged preview of 2b2893cddaba at inspect (2 draws), close (2 draws), chase (2 draws). | Asset pass 2026-12-04 (ZCode builder, batch 04): Opened inspect, close and chase frames. A torn square frame of brass-coloured beams with plate seams: reads as a piece of a wrecked tow-boat frame, not a whole object. Two draws, two materials.",
   "changes": "None.",
   "evidence": [
-    ".devshots/lod-material-review-c/towline_debris_lod1_inspect.png"
+    ".devshots/lod-material-review-c/towline_debris_lod1_inspect.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-debris-lod1-inspect-2b2893cddabac645.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-debris-lod1-close-2b2893cddabac645.png",
+    ".devshots/asset-pass/b04-crew/frames/towline-debris-lod1-chase-2b2893cddabac645.png"
   ],
-  "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Packaged preview submitted 2 draws in the inspect view, 2 draws in the close view, 2 draws in the chase view. asset-cost.mjs 2026-12-04: lod1 tier 450 triangles, 2 draws, 2 materials, 5.00 MB unique texture GPU over 6 images, 30 KB package; LOD0/1/2 triangles 0/450/0; extent 7.39 m.",
   "textureDelivery": {
     "previousPackageSha256": "c4b4fa2508e09f6f43cc9ca352e18fd2ace35b0b2c49ca104506e09b66bf6b9e",
     "renderBytesBefore": 324360,
@@ -16,5 +19,53 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Hull 0.16/0.15/0.10, Material_MechanicalDark 0.02/0.02/0.02",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 2 materials, 2 draws in the inspect view, 2 draws in the close view, 2 draws in the chase view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "04",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b04-crew/frames/towline-debris-lod1-chase-2b2893cddabac645.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-debris-lod1-close-2b2893cddabac645.png",
+      ".devshots/asset-pass/b04-crew/frames/towline-debris-lod1-inspect-2b2893cddabac645.png"
+    ],
+    "cost": {
+      "tier": "lod1",
+      "trisActive": 450,
+      "drawsActive": 2,
+      "materials": 2,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 30,
+      "tris": {
+        "lod0": 0,
+        "lod1": 450,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 0,
+        "lod1": 2,
+        "lod2": 0
+      },
+      "extentM": 7.39,
+      "vertex": {
+        "tangentWithoutNormal": 0,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "2b2893cddabac6454683ce9ae84dcca32f08ebe52ab611580ce76b39b04e9a36"
   }
 }
