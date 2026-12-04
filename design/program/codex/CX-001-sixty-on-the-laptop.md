@@ -156,7 +156,7 @@ Move Lagrange and Cryo onto the same list path, then Adventure's opening. Same l
 - Do not build a second renderer. This is the first concrete slice of the retained-draw decision in
   `design/overhaul/10_ENGINE.md` (2026-11-25). Where that work already built a piece (the draw packet, the picture
   worker), use it.
-- Never touch `build/show-873a4e4`, `build/web` or `Play SpaceFace - Show.bat`.
+- Never touch `build/show-873a4e4`, `build/web` or `Play SpaceFace.bat`.
 
 ## Done when
 The target-of-record table is green on three runs, the before and after frames of rounds 1 and 5 sit side by side in
