@@ -62,10 +62,14 @@ const baselineSource = args.find(arg => arg.startsWith('--baseline-source='))?.s
 const candidateSource = args.find(arg => arg.startsWith('--candidate-source='))?.slice(19);
 if (candidateSource && !baselineSource) throw new Error('--candidate-source requires a matched --baseline-source');
 const rigidNormalWitness = args.includes('--rigid-normal-witness');
+const gpuColorWitness = args.includes('--gpu-color-witness');
 const renderReplay = args.includes('--compiled-world-replay') ? 'compiledWorld'
   : args.includes('--ao-format') ? 'aoFormat'
   : args.includes('--deep-field-order') ? 'deepFieldOrder'
     : args.includes('--rigid-normal-replay') ? 'rigidNormal' : null;
+if (gpuColorWitness && (!baselineSource || !candidateSource || liveProfile || renderReplay)) {
+  throw new Error('--gpu-color-witness requires two explicit steady source arms');
+}
 const sceneGpuSplit = args.includes('--scene-gpu-split');
 if (sceneGpuSplit && renderReplay !== 'compiledWorld') throw new Error('--scene-gpu-split requires --compiled-world-replay');
 const arrivalWitness = args.includes('--arrival-witness');
@@ -1099,6 +1103,33 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
       arm.workerTiming = await withinProbeTime('Read worker timing', 8_000, () =>
         page.evaluate(([start, end]) => window.__SF_LANE_FLIGHT_TIMING__?.(start, end),
           [end.proof.start.wallMs - end.origin, end.proof.comparison.wallMs - end.origin]));
+    }
+    if (gpuColorWitness) {
+      await page.screenshot({ path: join(output, `${label}-color.png`), timeout: 8_000 }).catch(() => {});
+      arm.gpuColor = await withinProbeTime('Measure post-tape color GPU passes', 8_000, () => page.evaluate(async () => {
+        const sf = window.SF;
+        const state = sf?.state;
+        const owner = sf?.registry?.get?.('render');
+        const timers = state?.render?.gpuTimers;
+        if (!owner?.renderer || !timers?.setEnabled || !timers.getReport) return { ok: false, reason: 'GPU timers unavailable' };
+        if (state.mode !== 'flight' || state.run?.phase !== 'active') return { ok: false, reason: 'post-tape round is not active' };
+        const before = { frame: owner.renderer.info.render.frame, tick: state.tick, at: performance.now() };
+        const wasEnabled = timers.enabled === true;
+        timers.reset();
+        if (!timers.setEnabled(true)) return { ok: false, reason: 'GPU timer extension unavailable or refused' };
+        await new Promise(resolve => setTimeout(resolve, 2500));
+        timers.setEnabled(false);
+        await new Promise(resolve => setTimeout(resolve, 750));
+        const after = { frame: owner.renderer.info.render.frame, tick: state.tick, at: performance.now() };
+        const report = timers.getReport();
+        timers.setEnabled(wasEnabled);
+        return { ok: report.captureValid === true, reason: report.captureValid === true ? null : 'GPU timer capture incomplete or rejected',
+          active: state.mode === 'flight' && state.run?.phase === 'active',
+          frames: after.frame - before.frame, ticks: after.tick - before.tick, wallMs: after.at - before.at,
+          passes: report.passes, queryCounts: report.queryCounts, captureValid: report.captureValid,
+          terminals: report.terminals?.slice?.(-12) ?? [] };
+      }));
+      if (!arm.gpuColor.ok) arm.errors.push(`gpu color witness: ${arm.gpuColor.reason}`);
     }
     if (arrivalWitness) {
       try { laterCompositorPicture = await captureArrivalTapeBoundary(page, arm); }
