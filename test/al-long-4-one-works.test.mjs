@@ -63,6 +63,11 @@ function makeEconomyStub(priceTable = {}) {
       if (key in this.prices) return this.prices[key];
       return this.prices[goodId] != null ? this.prices[goodId] : 50;
     },
+    // _settleConvoySale prices the whole lot through economy.quote (3576c855aa3, relay custody
+    // pricing); without it the convoy returned its freight as 'No buyer found'.
+    quote(stationId, goodId, side, qty) {
+      return { ok: true, total: this.priceOf(stationId, goodId, side) * qty };
+    },
   };
 }
 
