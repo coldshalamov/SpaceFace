@@ -15,9 +15,8 @@
 // "Drawn" ground truth: the probe wraps renderer.renderBufferDirect (outermost,
 // on top of the game's own guard wrappers) to know which Object3D is being
 // drawn, and the WebGL2 context draw functions to stamp that object whenever a
-// real GL draw issues inside the presented pass (guard depth > 0, non
-// depth/distance material). If the game's unready-program guard refuses the
-// draw, no GL call happens and the object is correctly NOT stamped.
+// real GL draw issues inside the presented world color pass. The flight sample
+// is recorded only if the engine accepts that submission.
 //
 // Output: .devshots/asteroid-appear/<stamp>.json + screenshots in the same folder.
 import { spawn, execSync } from 'node:child_process';
@@ -111,127 +110,175 @@ async function installAsteroidAppearProbe() {
     drawStamps: 0,
     stampedObjects: 0,
     glWrapped: [],
-    rbdWrapped: false,
+    rbdWrapped: true,
     stop: false,
     installedAt: performance.now(),
   };
 
-  // Outermost renderBufferDirect wrapper: installed after flight starts, so it
-  // sits on top of the game's unready-draw guard and perf-counter wrappers.
-  const innerRbd = renderer.renderBufferDirect;
-  renderer.renderBufferDirect = function sfAsteroidAppearRbd(camera, sceneArg, geometry, material, object, group) {
+  let activePass = null;
+  let completedPass = null;
+  let nativeColorDraw = null;
+  let rescueId = null;
+  const colorProjectionView = new THREE.Matrix4();
+  const colorFrustum = new THREE.Frustum();
+  const leafSphere = new THREE.Sphere();
+  // Scope the draw tap to the actual color call. Keeping it installed between frames would
+  // interfere with the guard's identity-checked wrap/unwrap.
+  function sfAsteroidAppearRbd(camera, sceneArg, geometry, material, object) {
+    const innerRbd = nativeColorDraw;
+    if (sceneArg !== activePass.scene || camera !== activePass.camera
+        || (renderer.getRenderTarget?.() ?? null) !== activePass.renderTarget
+        || /Depth|Distance/.test(String(material?.type || ''))) {
+      return innerRbd.apply(this, arguments);
+    }
     probe.currentObject = object || null;
     probe.currentMaterial = material || null;
-    if (object && object.isObject3D === true) object.__sfProbeRbdFrame = probe.frame;
+    if (object && object.isObject3D === true) object.__sfProbeRbdFrame = activePass.frame;
     let result;
     try {
-      result = innerRbd.call(this, camera, sceneArg, geometry, material, object, group);
+      result = innerRbd.apply(this, arguments);
       return result;
     } finally {
       if (object && object.isObject3D === true) {
-        object.__sfProbeRbdOutcomeFrame = probe.frame;
-        object.__sfProbeRbdOutcome = object.__sfProbeDrawnFrame === probe.frame
+        object.__sfProbeRbdOutcomeFrame = activePass.frame;
+        object.__sfProbeRbdOutcome = object.__sfProbeDrawnFrame === activePass.frame
           ? 'gl-draw'
           : (result === false ? 'inner-false' : 'no-gl');
       }
       probe.currentObject = null;
       probe.currentMaterial = null;
     }
-  };
-  probe.rbdWrapped = true;
-  probe.rescueTargetRoot = null;
-  probe.rescuePassSnapshots = new Map();
-  probe.rescuePassTransition = null;
+  }
 
-  const rescuePassSnapshot = (sceneArg, camera) => {
-    if (!probe.rescueTargetRoot && render._meshes && typeof render._meshes.values === 'function') {
-      for (const candidate of render._meshes.values()) {
-        if (candidate && candidate.userData && candidate.userData.geologyTypeId === 'ast_rescue_rock') {
-          probe.rescueTargetRoot = candidate;
+  const rescuePassSnapshot = (pass, state, leaves) => {
+    const authoredId = state.onboarding?.rescue?.ids?.rock;
+    if (Number.isSafeInteger(authoredId)) rescueId = authoredId;
+    let entity = state.entities?.get(rescueId);
+    if (entity?.data?.typeId !== 'ast_rescue_rock' || entity.alive === false) {
+      rescueId = null;
+      for (const candidate of state.entityList || []) {
+        if (candidate?.data?.typeId === 'ast_rescue_rock' && candidate.alive !== false) {
+          entity = candidate;
+          rescueId = candidate.id;
           break;
         }
       }
     }
-    const root = probe.rescueTargetRoot;
-    if (!root || sceneArg !== scene || !camera) return;
-    if (!((renderer.__sfUnreadyDrawGuardDepth | 0) > 0)) return;
-    if (!renderer.getRenderTarget || !renderer.getRenderTarget()) return;
+    if (rescueId == null) return null;
+    const { camera, frame } = pass;
+    const generation = entity.occupantGeneration ?? null;
+    const root = render._meshes?.get(rescueId);
+    const rootGeneration = root?.userData?.presentationOccupantGeneration;
     const cameraMask = camera.layers ? camera.layers.mask : null;
-    const rootMask = root.layers ? root.layers.mask : null;
     const row = {
-      frame: probe.frame,
-      target: renderer.getRenderTarget() === null ? 'canvas' : 'texture',
-      rootName: root.name || null,
-      rootVisible: root.visible !== false,
-      rootLayerMask: rootMask,
+      frame, worldFrame: pass.worldFrame,
+      id: rescueId, generation, target: pass.target,
+      rootName: root?.name || null,
+      rootUuid: root?.uuid || null,
+      rootEntityId: root?.userData?.presentationEntityId ?? null,
+      rootGeneration: rootGeneration ?? null,
+      rootMounted: false,
+      rootVisible: root ? root.visible !== false : null,
+      rootLayerMask: root?.layers?.mask ?? null,
       cameraLayerMask: cameraMask,
-      rootLayerTest: !!(root.layers && camera.layers && root.layers.test(camera.layers)),
+      rootLayerTest: !!(root?.layers && camera.layers && root.layers.test(camera.layers)),
       leaves: [],
     };
+    let top = root;
+    while (top?.parent) top = top.parent;
+    row.rootMounted = top === pass.scene;
+    if (!row.rootMounted || (row.rootEntityId != null && row.rootEntityId !== rescueId)
+        || (rootGeneration != null && rootGeneration !== generation)) return row;
     root.traverse((node) => {
-      if (!(node.isMesh || node.isInstancedMesh)) return;
-      const mask = node.layers ? node.layers.mask : null;
-      const leaf = {
+      if (!(node.isMesh || node.isInstancedMesh) || row.leaves.length >= 16) return;
+      let effectiveVisible = true;
+      for (let p = node; p; p = p.parent) {
+        if (p.visible === false) { effectiveVisible = false; break; }
+      }
+      const geometry = node.geometry;
+      leaves.push(node);
+      row.leaves.push({
         name: node.name || null,
         uuid: node.uuid || null,
         visible: node.visible !== false,
-        layerMask: mask,
+        effectiveVisible,
+        layerMask: node.layers?.mask ?? null,
         cameraLayerMask: cameraMask,
         layerTest: !!(node.layers && camera.layers && node.layers.test(camera.layers)),
         frustumCulled: node.frustumCulled !== false,
-      };
-      row.leaves.push(leaf);
+        geometryUuid: geometry?.uuid ?? null,
+        detached: geometry ? isPackageGeometryDetached(geometry) : null,
+        uploadPending: geometry ? detachedGeometryUploadPending(geometry, renderer) : null,
+        materialVisible: Array.isArray(node.material)
+          ? geometry?.groups?.some(group => node.material[group.materialIndex]?.visible === true) ?? false
+          : node.material?.visible ?? null,
+      });
     });
-    const prior = probe.previousRescuePassSnapshot || null;
-    probe.previousRescuePassSnapshot = row;
-    probe.latestRescuePassSnapshot = row;
-    probe.rescuePassSnapshots.set(probe.frame, row);
-    for (const key of [...probe.rescuePassSnapshots.keys()]) {
-      if (key < probe.frame - 2) probe.rescuePassSnapshots.delete(key);
-    }
-    if (!probe.rescuePassTransition && prior) {
-      const newlyMasked = row.leaves.filter((leaf) => leaf.layerTest !== true
-        && (prior.leaves || []).some((before) => before.uuid === leaf.uuid && before.layerTest === true));
-      if (newlyMasked.length) {
-        probe.rescuePassTransition = {
-          frame: probe.frame,
-          root: { ...row, leaves: row.leaves.map(({ name, uuid, visible, layerMask, cameraLayerMask, layerTest, frustumCulled }) => (
-            { name, uuid, visible, layerMask, cameraLayerMask, layerTest, frustumCulled })) },
-          newlyMasked: newlyMasked.map((leaf) => {
-            const mesh = [];
-            root.traverse((node) => { if (node.uuid === leaf.uuid) mesh.push(node); });
-            const node = mesh[0] || null;
-            const geometry = node && node.geometry;
-            return {
-              ...leaf,
-              geometryUuid: geometry && geometry.uuid || null,
-              geometryName: geometry && geometry.name || null,
-              detached: geometry ? isPackageGeometryDetached(geometry) === true : null,
-              uploadPending: geometry ? detachedGeometryUploadPending(geometry, renderer) === true : null,
-            };
-          }),
-        };
-      }
-    }
+    return row;
   };
   const innerRender = renderer.render;
   renderer.render = function sfAsteroidAppearColorPass(sceneArg, camera) {
-    try { rescuePassSnapshot(sceneArg, camera); } catch (_) { /* probe-only witness */ }
-    return innerRender.call(this, sceneArg, camera);
+    const state = SF.state;
+    const r = state?.render;
+    if (probe.stop || activePass || state?.mode !== 'flight' || !Number.isFinite(r?.firstPlayableFrameAt)
+        || !sceneArg || sceneArg !== render.scene || camera !== render.cam?.obj
+        || renderer.__sfPresentedPass !== true || renderer.__sfExactTargetTouch
+        || renderer.__sfGraphNormalPass === true || sceneArg.overrideMaterial) {
+      return innerRender.apply(this, arguments);
+    }
+    const renderTarget = renderer.getRenderTarget?.() ?? null;
+    const pass = {
+      frame: ++probe.frame, worldFrame: (r.worldSubmittedFrames || 0) + 1,
+      renderState: r, scene: sceneArg, camera, renderTarget,
+      target: renderTarget ? 'texture' : 'canvas',
+      rescue: null,
+    };
+    const rescueLeaves = [];
+    try { pass.rescue = rescuePassSnapshot(pass, state, rescueLeaves); } catch (_) { /* probe-only witness */ }
+    activePass = pass;
+    nativeColorDraw = renderer.renderBufferDirect;
+    renderer.renderBufferDirect = sfAsteroidAppearRbd;
+    try {
+      const result = innerRender.apply(this, arguments);
+      if (result !== false) {
+        completedPass = pass;
+        try {
+          // Three updates matrices during the draw. The snapshot keeps the earlier layer masks.
+          if (rescueLeaves.length > 0) {
+            colorProjectionView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+            colorFrustum.setFromProjectionMatrix(colorProjectionView, THREE.WebGLCoordinateSystem, camera.reversedDepth);
+          }
+          for (const [index, leaf] of (pass.rescue?.leaves || []).entries()) {
+            const node = rescueLeaves[index];
+            const sphere = node.boundingSphere ?? node.geometry?.boundingSphere;
+            leaf.inFrustum = sphere
+              ? colorFrustum.intersectsSphere(leafSphere.copy(sphere).applyMatrix4(node.matrixWorld)) : null;
+            leaf.rbdOutcome = node.__sfProbeRbdOutcomeFrame === pass.frame ? node.__sfProbeRbdOutcome : null;
+            leaf.drawn = node.__sfProbeDrawnFrame === pass.frame;
+          }
+        } catch (error) {
+          pass.rescue = null;
+        }
+      }
+      return result;
+    } finally {
+      if (renderer.renderBufferDirect === sfAsteroidAppearRbd) renderer.renderBufferDirect = nativeColorDraw;
+      nativeColorDraw = null;
+      activePass = null;
+    }
   };
 
   const stampDraw = () => {
     const object = probe.currentObject;
     if (!object || object.isObject3D !== true) return;
-    // Only the presented scene pass is bracketed by the guard depth; admission's
-    // off-camera touches and warmup submissions run with depth 0.
-    if (!((renderer.__sfUnreadyDrawGuardDepth | 0) > 0)) return;
+    // RBD arms this witness only for the selected color camera and destination.
+    if (!activePass) return;
     const material = probe.currentMaterial;
     const type = material && material.type;
     if (type && /Depth|Distance/.test(String(type))) return; // shadow/depth pass
-    if (object.__sfProbeDrawnFrame !== probe.frame) {
-      object.__sfProbeDrawnFrame = probe.frame;
-      object.__sfProbeDrawStamp = { frame: probe.frame, at: performance.now(), tick: SF.state?.tick ?? null };
+    if (object.__sfProbeDrawnFrame !== activePass.frame) {
+      object.__sfProbeDrawnFrame = activePass.frame;
+      object.__sfProbeDrawStamp = { frame: activePass.frame, at: performance.now(), tick: SF.state?.tick ?? null };
       probe.stampedObjects++;
     }
     probe.drawStamps++;
@@ -491,6 +538,13 @@ async function installAsteroidAppearProbe() {
   const evaluateItem = (id, item, frame, af) => {
     const meshes = render._meshes;
     const root = (meshes && meshes.get(id)) || item.mesh || null;
+    const life = item.entity?.occupantGeneration ?? item.row?.occupantGeneration;
+    const rootIdentity = root?.userData;
+    if (item.kind === 'rock:ast_rescue_rock'
+        && ((rootIdentity?.presentationEntityId != null && rootIdentity.presentationEntityId !== id)
+          || (rootIdentity?.presentationOccupantGeneration != null && rootIdentity.presentationOccupantGeneration !== life))) {
+      return { drawn: false, reason: 'rootLifeMismatch', flags: rootFlags(root, id, item, af), root };
+    }
     let subtreeStamped = null;
     if (root && typeof root.traverse === 'function') {
       root.traverse((o) => {
@@ -550,7 +604,7 @@ async function installAsteroidAppearProbe() {
     }
     let top = root;
     while (top.parent) top = top.parent;
-    if (top !== scene) { out.reason = 'detached'; return out; }
+    if (top !== render.scene) { out.reason = 'detached'; return out; }
     out.flags = rootFlags(root, id, item, af);
     let hidden = false;
     for (let node = root; node; node = node.parent) {
@@ -599,22 +653,30 @@ async function installAsteroidAppearProbe() {
     return out;
   };
 
+  let lastObservedPass = 0;
+  let lastObservedRescue = null;
   const tick = () => {
     if (probe.stop) return;
     requestAnimationFrame(tick);
     const state = SF.state;
     const r = state && state.render;
-    const camera = r && r.camera;
-    if (!state || state.mode !== 'flight' || !r || !camera
+    const pass = completedPass;
+    if (!pass || pass.frame === lastObservedPass || pass.renderState !== r
+        || pass.worldFrame !== r?.worldSubmittedFrames || pass.scene !== render.scene || render.renderer !== renderer
+        || !state || state.mode !== 'flight'
+        || !pass.camera?.projectionMatrix || !pass.camera.matrixWorldInverse
         || !Number.isFinite(r.firstPlayableFrameAt)
-        || !camera.projectionMatrix || !camera.matrixWorldInverse) return;
+    ) return;
+    const { camera, frame } = pass;
+    const priorRescue = lastObservedRescue;
+    lastObservedRescue = pass.rescue;
+    lastObservedPass = frame;
     const now = performance.now();
-    const frame = probe.frame; // stamps from the presented pass carry this value
     rec.frames++;
     try {
       camera.updateMatrixWorld();
       projView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-      frustum.setFromProjectionMatrix(projView);
+      frustum.setFromProjectionMatrix(projView, THREE.WebGLCoordinateSystem, camera.reversedDepth);
     } catch (error) {
       rec.errors.push(`frustum: ${String(error && error.message ? error.message : error).slice(0, 160)}`);
       return;
@@ -643,6 +705,13 @@ async function installAsteroidAppearProbe() {
       sphere.radius = Math.max(1, Number(item.radius) || 1);
       const onScreen = frustum.intersectsSphere(sphere);
       let t = track.get(id);
+      const generation = item.entity?.occupantGeneration ?? item.row?.occupantGeneration;
+      if (t && Number.isSafeInteger(t.generation) && Number.isSafeInteger(generation)
+          && t.generation !== generation) {
+        if (t.episode) closeEpisode(t, now, 'removedUndrawn', 'occupantChanged');
+        track.delete(id);
+        t = null;
+      }
       if (!onScreen) {
         if (t && t.episode) closeEpisode(t, now, 'leftUndrawn', 'leftFrustum');
         if (t) { t.onScreen = false; t.seenDrawn = false; }
@@ -652,7 +721,7 @@ async function installAsteroidAppearProbe() {
       if (item.dormant) dormantOnScreen++; else liveOnScreen++;
       const dist = Number.isFinite(px) ? Math.round(Math.hypot(pos.x - px, pos.z - pz)) : null;
       if (!t) {
-        t = { episode: null, onScreen: false, dormantPrev: item.dormant, rowRef: item.row || null };
+        t = { episode: null, onScreen: false, dormantPrev: item.dormant, rowRef: item.row || null, generation };
         track.set(id, t);
       }
       if (t.dormantPrev === true && item.dormant === false) {
@@ -670,11 +739,18 @@ async function installAsteroidAppearProbe() {
       if (!t.episode) t.episode = openEpisode(id, item, now, dist);
       const ep = t.episode;
       const verdict = evaluateItem(id, item, frame, af);
-      if (item.kind === 'rock:ast_rescue_rock' && verdict.root) probe.rescueTargetRoot = verdict.root;
-      const generation = item.entity?.occupantGeneration ?? item.row?.occupantGeneration;
-      const wasDrawnPriorFrame = t.lastProbeFrame === frame - 1 && t.lastProbeDrawn === true;
+      const wasDrawnPriorFrame = t.lastProbeWorldFrame === pass.worldFrame - 1 && t.lastProbeDrawn === true
+        && t.generation === generation;
       const priorDraw = t.lastDraw || null;
       if (!verdict.drawn && wasDrawnPriorFrame && rec.missTransitions.length < 80) {
+        const rescue = item.kind === 'rock:ast_rescue_rock';
+        const color = rescue && pass.rescue?.id === id && pass.rescue.generation === generation ? pass.rescue : null;
+        const newlyMasked = color && priorRescue?.worldFrame === pass.worldFrame - 1 && priorRescue.id === id
+          && priorRescue.generation === generation && priorRescue.rootUuid === color.rootUuid
+          ? color.leaves.filter(leaf => leaf.layerTest === false && leaf.uploadPending === true
+            && priorRescue.leaves.some(before => before.uuid === leaf.uuid && before.drawn === true)) : [];
+        const detachedPassTransition = newlyMasked.length ? { frame, root: color, newlyMasked } : null;
+        if (detachedPassTransition && !rec.rescuePassTransition) rec.rescuePassTransition = detachedPassTransition;
         const transition = {
           id,
           kind: item.kind,
@@ -687,10 +763,9 @@ async function installAsteroidAppearProbe() {
           detail: verdict.detail || null,
           priorDraw,
           promotedMsAgo: t.promotedAt != null ? Math.round(now - t.promotedAt) : null,
-          colorPass: item.kind === 'rock:ast_rescue_rock'
-            ? (probe.latestRescuePassSnapshot || probe.rescuePassTransition || null) : null,
-          detachedPassTransition: item.kind === 'rock:ast_rescue_rock' ? probe.rescuePassTransition : null,
-          leafDecisions: item.kind === 'rock:ast_rescue_rock' ? null : leafDecisionTrace(verdict.root, camera, frustum, frame),
+          colorPass: color,
+          detachedPassTransition,
+          leafDecisions: rescue ? null : leafDecisionTrace(verdict.root, camera, frustum, frame),
         };
         rec.missTransitions.push(transition);
         const key = `${item.kind}|${transition.reason}`;
@@ -837,7 +912,8 @@ async function installAsteroidAppearProbe() {
       }
       t.onScreen = true;
       t.dormantPrev = item.dormant;
-      t.lastProbeFrame = frame;
+      t.generation = generation;
+      t.lastProbeWorldFrame = pass.worldFrame;
       t.lastProbeDrawn = verdict.drawn === true;
       if (item.row) t.rowRef = item.row;
     };
@@ -909,14 +985,13 @@ async function installAsteroidAppearProbe() {
         queuePos,
       });
     }
-    probe.frame++;
   };
   requestAnimationFrame(tick);
 
   const validate = () => {
     let stamped = 0;
     let drawableMeshes = 0;
-    scene.traverse((o) => {
+    render.scene.traverse((o) => {
       if (o.isMesh || o.isInstancedMesh) {
         drawableMeshes++;
         if (o.__sfProbeDrawnFrame === probe.frame || o.__sfProbeDrawnFrame === probe.frame - 1) stamped++;
@@ -993,7 +1068,6 @@ async function installAsteroidAppearProbe() {
     snapshot,
     stop: () => {
       probe.stop = true;
-      rec.rescuePassTransition = probe.rescuePassTransition || null;
       if (typeof offImpact === 'function') offImpact();
       rec.contactDraw.joins = rec.contactDraw.impacts.map((impact) => {
         const draw = Number.isSafeInteger(impact.generation)
