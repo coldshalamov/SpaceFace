@@ -14,6 +14,13 @@
 
 export const DEVICE_CHANGE_SETTLE_MS = 400;
 
+/** A hidden page's mix is lifecycle-suspended; a held follow is replayed when it returns. */
+function pageHidden(target) {
+  if (!target) return false;
+  if (target.hidden === true) return true;
+  return target.visibilityState === 'hidden';
+}
+
 /**
  * What an output-device change asks of the audio context.
  * @returns {'none' | 'resume'}
@@ -49,6 +56,13 @@ export function planSinkRebind({
 /**
  * Listen for output-device changes and call `onChange` once per burst: plugging a headset fires a
  * handful of events in quick succession, and the new device needs a moment to settle.
+ *
+ * A burst that settles while the page is hidden is attempted (the host may still act) but is kept
+ * pending: the lifecycle owner usually has the mix suspended then, so that attempt is refused and
+ * the pilot would return to the speaker they plugged the headset into (or to a sink that left with
+ * the device). The held burst is replayed once when the page is present again, after the lifecycle
+ * owner has had its moment to resume. Unbinding ends the follow for good — a timer task or listener
+ * the host already queued cannot deliver into a torn-down runtime.
  * @returns {() => void} unbind
  */
 export function bindOutputDeviceFollow({
@@ -57,22 +71,52 @@ export function bindOutputDeviceFollow({
   setTimer = setTimeout,
   clearTimer = clearTimeout,
   settleMs = DEVICE_CHANGE_SETTLE_MS,
+  visibilityTarget = (typeof document !== 'undefined' ? document : null),
 } = {}) {
   if (!mediaDevices || typeof mediaDevices.addEventListener !== 'function' || typeof onChange !== 'function') {
     return () => {};
   }
   let timer = null;
-  const handler = () => {
+  let timerGeneration = 0;
+  let pending = false;
+  let closed = false;
+
+  const arm = () => {
+    if (closed) return;
     if (timer !== null) clearTimer(timer);
+    const generation = ++timerGeneration;
     timer = setTimer(() => {
+      if (closed || generation !== timerGeneration) return;
       timer = null;
+      // Deliver at settle as before: a host whose hidden flag is stale while the window is on
+      // screen must not wait for a visibility edge that never comes. If the page really is away,
+      // this attempt is refused by the lifecycle owner and the burst stays pending for the return.
+      if (!pageHidden(visibilityTarget)) pending = false;
       try { onChange(); } catch (_) { /* a failed follow must never break the frame loop */ }
     }, settleMs);
   };
-  mediaDevices.addEventListener('devicechange', handler);
+  const onDeviceChange = () => {
+    if (closed) return;
+    pending = true;
+    arm();
+  };
+  const onVisibilityChange = () => {
+    if (closed || !pending || pageHidden(visibilityTarget)) return;
+    arm(); // present again: let the lifecycle owner resume, then follow the device chosen while away
+  };
+
+  mediaDevices.addEventListener('devicechange', onDeviceChange);
+  if (visibilityTarget && typeof visibilityTarget.addEventListener === 'function') {
+    visibilityTarget.addEventListener('visibilitychange', onVisibilityChange);
+  }
   return () => {
+    closed = true;
+    pending = false;
     if (timer !== null) clearTimer(timer);
     timer = null;
-    try { mediaDevices.removeEventListener('devicechange', handler); } catch (_) { /* gone with the document */ }
+    try { mediaDevices.removeEventListener('devicechange', onDeviceChange); } catch (_) { /* gone with the document */ }
+    if (visibilityTarget && typeof visibilityTarget.removeEventListener === 'function') {
+      try { visibilityTarget.removeEventListener('visibilitychange', onVisibilityChange); } catch (_) { /* gone with the document */ }
+    }
   };
 }

@@ -174,6 +174,114 @@ test('the binder settles a burst into one call and unbinds cleanly', () => {
   assert.doesNotThrow(() => bindOutputDeviceFollow({ mediaDevices, onChange: null })());
 });
 
+function manualTimers() {
+  const queue = [];
+  let next = 1;
+  return {
+    queue,
+    setTimer(fn, ms) { const id = next++; queue.push({ id, fn, ms }); return id; },
+    clearTimer(id) { const i = queue.findIndex((t) => t.id === id); if (i >= 0) queue.splice(i, 1); },
+    runNext() { const t = queue.shift(); if (!t) throw new Error('no pending timer'); t.fn(); return t; },
+  };
+}
+
+function fakePage(hidden = false) {
+  const listeners = new Map();
+  return {
+    hidden,
+    visibilityState: hidden ? 'hidden' : 'visible',
+    addEventListener(name, fn) { listeners.set(name, fn); },
+    removeEventListener(name, fn) { if (listeners.get(name) === fn) listeners.delete(name); },
+    setHidden(next) { this.hidden = next; this.visibilityState = next ? 'hidden' : 'visible'; },
+    fire() { const fn = listeners.get('visibilitychange'); if (fn) fn(); },
+    get hasVisibilityListener() { return listeners.has('visibilitychange'); },
+  };
+}
+
+function fakeDevices() {
+  const listeners = new Map();
+  return {
+    addEventListener(name, fn) { listeners.set(name, fn); },
+    removeEventListener(name, fn) { if (listeners.get(name) === fn) listeners.delete(name); },
+    fire() { const fn = listeners.get('devicechange'); if (fn) fn(); },
+  };
+}
+
+test('a device change that settles while the page is hidden follows the mix when it returns', async () => {
+  const ctx = fakeCtx('suspended');
+  const sinks = [];
+  ctx.setSinkId = (id) => { sinks.push(id); return Promise.resolve(); };
+  const h = host(ctx, { lifecycleSuspended: true });
+  const page = fakePage(true);
+  const timers = manualTimers();
+  const mediaDevices = fakeDevices();
+  const unbind = bindOutputDeviceFollow({
+    mediaDevices,
+    onChange: () => h._onOutputDeviceChange(),
+    setTimer: timers.setTimer,
+    clearTimer: timers.clearTimer,
+    visibilityTarget: page,
+  });
+  assert.equal(page.hasVisibilityListener, true, 'the binder must observe the page coming back');
+
+  mediaDevices.fire();
+  assert.equal(timers.queue.length, 1);
+  const superseded = timers.queue[0];
+  mediaDevices.fire();
+  superseded.fn();
+  assert.equal(h.bus.emitted.length, 0, 'a dequeued timer cannot deliver a superseded burst');
+  assert.equal(timers.queue.length, 1, 'the current settle remains armed');
+  timers.runNext(); // the burst settles while the pilot is away
+  assert.deepEqual(sinks, [], 'the suspended mix does not retarget while the pilot is away');
+  assert.equal(h.bus.emitted.length, 1);
+  assert.equal(h.bus.emitted[0][1].action, 'none', 'the hidden attempt is refused, not followed');
+
+  // The lifecycle owner resumes the mix when the page becomes present again.
+  page.setHidden(false);
+  h.rt._lifecycleSuspended = false;
+  page.fire();
+  assert.equal(timers.queue.length, 1, 'the held follow is replayed on return');
+  timers.runNext();
+  await settle();
+  assert.deepEqual(sinks, [''], 'the mix follows the device the pilot chose while away');
+  assert.equal(ctx.resumes, 1, 'it resumes once, not once per hidden burst');
+  assert.equal(h.bus.emitted.length, 2);
+  assert.equal(h.bus.emitted[1][0], 'audio:outputDeviceChanged');
+  assert.equal(h.bus.emitted[1][1].action, 'resume');
+  assert.equal(h.bus.emitted[1][1].sink, 'rebind-default');
+  unbind();
+});
+
+test('a settle already queued at teardown cannot deliver into the next runtime', () => {
+  const timers = manualTimers();
+  const listeners = new Map();
+  const mediaDevices = {
+    addEventListener: (name, fn) => listeners.set(name, fn),
+    // The document is gone: the binder's own teardown path treats this as best-effort.
+    removeEventListener: () => { throw new Error('document is gone'); },
+  };
+  let calls = 0;
+  const unbind = bindOutputDeviceFollow({
+    mediaDevices,
+    onChange: () => { calls += 1; },
+    setTimer: timers.setTimer,
+    clearTimer: timers.clearTimer,
+    visibilityTarget: null,
+  });
+  listeners.get('devicechange')();
+  const queued = timers.queue[0];
+  assert.ok(queued, 'a settle is pending when teardown starts');
+  unbind();
+  assert.equal(timers.queue.length, 0, 'teardown cancels the pending settle');
+  queued.fn(); // the host had already dispatched this timer task
+  assert.equal(calls, 0, 'teardown ends the follow, including a task the host already queued');
+  const stale = listeners.get('devicechange');
+  assert.equal(typeof stale, 'function', 'the host kept the listener because removal failed');
+  stale(); // a late device event from the dead subscription
+  assert.equal(timers.queue.length, 0, 'a dead subscription cannot arm another follow');
+  assert.equal(calls, 0);
+});
+
 test('the audio system binds on init and unbinds on destroy', () => {
   const h = host(fakeCtx('running'));
   let bound = 0;
