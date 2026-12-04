@@ -54,6 +54,12 @@ The concrete pre-control owner is still render pipeline/admission work: boot top
 
 `evidence/crowded-stage-t4-be957/round-5-start.png` is the first Round 5 boss frame. The ship, boss banner, HUD, radar and arena render; the start position is visually tight against foreground geometry, but this measurement does not prove a camera defect.
 
+## CPU-profile boundary
+
+A follow-up Crucible CPU-profile attempt did not reach the settled crowded fight: the existing player-truth route timed out clicking `#screens .sf-crd-mode[data-ruleset="swarm"]` because the resolved mode tile was not visible. That is a harness route blocker, not a new production conclusion.
+
+The incomplete pre-launch CPU profile is still consistent with the pipeline/admission owner. Over 63.780 s of profiled V8 time before the route failure, `vendor/three.module.js` owned 20.585 s (32.3%) of self time; the largest repeated leaves were `WebGLUniforms` entries at 3.648 s, 2.141 s, 1.700 s and 1.167 s. `src/ui/domInstrumentation.js` owned 2.257 s (3.5%), `src/render/packageCpuDetach.js` 1.115 s (1.7%), and GC only 0.526 s (0.8%). This is launch/warmup evidence, not a settled-fight CPU profile. The `.cpuprofile` and summary are preserved in the evidence directory.
+
 ## Software comparison boundary
 
 A matched Electron software-WebGL attempt before the hardware opt-in never reached control in 696 s and remained at the 90% “Lighting the scene” seam. That is separate software-CI evidence, not the T4 result.
