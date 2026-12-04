@@ -3,7 +3,7 @@
 Seat: DeepSeek. Small, urgent, fleet tooling.
 
 Tonight the owner plays a frozen copy of the game. `node scripts/deploy-web.mjs --snapshot` copies `build/web` to
-`build/show-<sha>`, and "Play SpaceFace" launches it with `node scripts/launch-player.mjs --web-root=<dir>`. But the two
+`build/show-<sha>`, and "Play SpaceFace" launches it with `node scripts/launch.mjs --build=player --web-root=<dir>`. But the two
 checks the lead verifies with read the LIVE working tree, which twenty agents are editing right now:
 - `scripts/check-game-playable.mjs` (23 cells);
 - `scripts/probe-owner-baseline.mjs` (`--capture=swarm` and `--capture=adventure`).
@@ -12,7 +12,7 @@ So today the lead can only verify something other than what plays.
 
 ## Do
 1. Add `--web-root=<dir>` to both scripts. When it is given, the game they boot is served from that directory, exactly
-   as `scripts/launch-player.mjs --web-root` serves it: read how launch-player does it and share that code, never
+   as `scripts/launch.mjs --build=player --web-root` serves it: read how the launcher serves it and share that code, never
    copy it. Whatever they serve today stays the default.
 2. Each script prints the root it served in its summary (`summary.txt` / report JSON: `webRoot: <dir or live tree>`),
    so a receipt proves what was checked.

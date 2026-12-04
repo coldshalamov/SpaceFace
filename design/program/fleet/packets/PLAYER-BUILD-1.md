@@ -1,8 +1,9 @@
 # PLAYER-BUILD-1 — one lean player build to play and show, one dev build with every tool
 
 Seat: Devin SWE-2.1 Max (devin3) for the continuation; Ember started it. Files:
-scripts/build-bundle.mjs (production bundle, esbuild → build/web), the launchers (SpaceFace.bat, SpaceFace-Desktop.bat,
-scripts/launch-browser.mjs, scripts/launch-electron.mjs), electron/main.cjs (window + Chromium switches), server.js,
+scripts/build-bundle.mjs (production bundle, esbuild → build/web), the four launchers (Play SpaceFace.bat,
+Play SpaceFace in Browser.bat, SpaceFace Dev.bat, SpaceFace Dev in Browser.bat) through one script, scripts/launch.mjs,
+electron/main.cjs (window + Chromium switches), server.js,
 one dev flag module (new, e.g. src/core/devBuild.js) and the call sites that gate dev-only work behind it, plus tests.
 Small Edit-tool hunks only in src/render/renderer.js (other lanes edit it). Never break the gates: check:backend,
 check-game-playable, probe-owner-baseline and ui-bench keep running on the DEV build.
@@ -14,8 +15,9 @@ If it's not Electron maybe it's Chrome or something else, anything — whatever 
 play the game and I want it to run optimally. Obviously that needs to be a choice for a demo as well."
 
 ## What exists (2026-11-30)
-- `SpaceFace.bat` → scripts/launch-browser.mjs → `node server.js` → raw ES modules (zero-build dev path; ~700 module
-  revalidations per cold boot, see ruling R25). `SpaceFace-Desktop.bat` → scripts/launch-electron.mjs → Electron.
+- The original two-launcher split (a browser launcher running the source server; a desktop launcher running Electron) is
+  now one script, `scripts/launch.mjs`, behind the four launchers above. The dev shell serves the source tree exactly
+  as before.
 - `npm run build:bundle` (scripts/build-bundle.mjs) makes a tree-shaken, minified bundle in build/web for
   `npm run dist`; dist/win-unpacked is from 2026-11-02 (stale — may not even run on today's tree).
 - Dev tooling runs in a normal launch (examples, verify each): hitch recorder + frame-truth ring, perf runtime tier-1
@@ -30,10 +32,9 @@ play the game and I want it to run optimally. Obviously that needs to be a choic
    (the sim must not branch on the flag in a way that changes state; `npm run check:sim` must match in both).
 2. **Player build that works today.** Make `npm run build:bundle` produce a working player bundle from today's tree
    (worker bundle, Rapier WASM, dynamic screens, assets, importmap). Fix what is broken; validate it completely.
-3. **Two launchers.** `Play SpaceFace.bat` — builds the player bundle if the tree changed since the last build, then
-   launches the leanest, fastest runtime configuration (window/fullscreen, no dev tools, the owner's preset). And
-   `SpaceFace Dev.bat` — today's dev path with every tool. Keep the old launchers working (or point them at the right
-   one) so nothing the owner relies on breaks.
+3. **Four launchers.** `Play SpaceFace.bat` and `Play SpaceFace in Browser.bat` — build the player bundle if the tree
+   changed since the last build, then launch it in the desktop app or the default browser. `SpaceFace Dev.bat` and
+   `SpaceFace Dev in Browser.bat` — today's dev path with every tool. One script, `scripts/launch.mjs`, serves all four.
 4. **Pick the runtime by measurement on this laptop.** Same player bundle, same scene (the Foundry round-6 tape or a
    Swarm round-1 capture), quiet machine: Electron (current version, its Chromium switches) vs installed Chrome in
    `--app` mode vs Edge; try the switches that matter (ANGLE D3D11 vs D3D12, background throttling off, GPU raster,
@@ -51,9 +52,9 @@ play the game and I want it to run optimally. Obviously that needs to be a choic
 - Commit by exact paths.
 
 ## Continue (2026-11-30 evening): Ember timed out on quota after 150 min — finish it (seat: devin3)
-Its work is UNCOMMITTED in the tree: `Play SpaceFace.bat`, `SpaceFace Dev.bat`, scripts/launch-player.mjs,
-scripts/probe-player-build.mjs, scripts/probe-player-runtimes.mjs (new); SpaceFace.bat, SpaceFace-Desktop.bat,
-electron/main.cjs, scripts/build-bundle.mjs, server.js, src/core/devMode.js, src/core/frameTruth.js,
+Its work is UNCOMMITTED in the tree: `Play SpaceFace.bat`, `SpaceFace Dev.bat`, scripts/launch.mjs,
+scripts/probe-player-build.mjs, scripts/probe-player-runtimes.mjs (new); the old browser and desktop launchers are
+gone, merged into `scripts/launch.mjs`; electron/main.cjs, scripts/build-bundle.mjs, server.js, src/core/devMode.js, src/core/frameTruth.js,
 src/core/hitchRecorder.js, src/core/presentationRunner.js, src/core/runtimeWitness.js, src/main.js (modified) — check
 each with `git diff`; other lanes have edits elsewhere. Evidence so far in .devshots/player-build/: a smoke run with
 2 failures (smoke.log), a dev playable 18/18 (playable.log), and runtime-compare.json (Swarm round 1, 30 s, busy machine):

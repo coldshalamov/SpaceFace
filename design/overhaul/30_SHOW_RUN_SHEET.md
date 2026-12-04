@@ -9,9 +9,9 @@ Check each one before anyone sits down.
 - The machine is quiet. Nothing else is running on it — no background work, no other games, no extra windows.
 - AC power is plugged in — mains power.
 - Do one warm-up launch first. Open the game, let the title paint, fly the first round once, then leave it on. The second time through is always the smooth one.
-- Double-click Play SpaceFace.bat (shown as Play SpaceFace on the desktop) or **`Play SpaceFace - Show.bat`**. Both now serve the working source tree through the same fullscreen player shell; the frozen show bundle is no longer used because it stalls at the loading handover.
+- Double-click Play SpaceFace.bat (shown as Play SpaceFace on the desktop). It rebuilds the player version first when the source changed, then opens the fullscreen player window. `Play SpaceFace in Browser.bat` opens the same player version in the default browser. The frozen show bundle and its launcher are gone; the show is over.
 - **Let the first load finish.** The loading screen can sit at "Lighting the scene" or "Taking the controls" for a minute on this laptop. Do not click away while it is working. Once the game is open, leave it open: reloading between demo beats is what costs the time.
-- Never use the one called SpaceFace Dev tonight.
+- Never use `SpaceFace Dev.bat` or `SpaceFace Dev in Browser.bat` tonight.
 - The lead stopped every agent at 16:20, so nothing else runs on the laptop during the show.
 - Play SpaceFace opens its own full-screen game window (the Electron shell), chosen by measurement as the smoothest on this laptop. The smoke run through it went title, Swarm, Run Over, Again, Adventure with no errors.
 - Leave Settings alone. On this laptop the game picks a steady 30 pictures a second by itself, keeps it the whole night and never changes it during play.

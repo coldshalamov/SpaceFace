@@ -18,6 +18,18 @@ Then open **http://localhost:8123/** in a normal browser tab. That's it — no i
 
 > Tip: keep the tab focused. Browsers pause the animation loop in fully hidden/background tabs.
 
+### Play
+
+Double-click one of the four launchers in the repo root:
+
+- `Play SpaceFace.bat` — the player version in the desktop app.
+- `Play SpaceFace in Browser.bat` — the player version in your default browser.
+- `SpaceFace Dev.bat` — the working source tree in the desktop app, every dev tool on.
+- `SpaceFace Dev in Browser.bat` — the working source tree in your default browser.
+
+The player version rebuilds itself from the source tree when it is missing or older than the source.
+`node server.js` above is the same dev browser route without a launcher.
+
 ### Launch policy
 
 Browser (`http://localhost:8123/`), Electron dev (`npm run electron`), and packaged desktop builds must boot the same player-facing game: same `src/main.js` entry, same `createGameState()` defaults, same systems, same default settings, and the same release-authored ship assets. Query-string entries such as debug probes and capture tools are tooling only; they cannot be required to see normal assets or features.

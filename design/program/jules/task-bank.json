@@ -4658,7 +4658,7 @@
       "inspectPaths": [
         "src/save/saveSystem.js",
         "electron/main.cjs",
-        "scripts/launch-electron.mjs"
+        "scripts/launch.mjs"
       ],
       "readFirst": [
         "build_map.md",
@@ -4717,7 +4717,7 @@
       "inspectPaths": [
         "src/save/saveSystem.js",
         "electron/main.cjs",
-        "scripts/launch-electron.mjs"
+        "scripts/launch.mjs"
       ],
       "readFirst": [
         "build_map.md",

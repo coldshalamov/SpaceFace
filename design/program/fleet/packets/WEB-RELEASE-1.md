@@ -14,7 +14,7 @@ asked for the show build, made to run its best with no developer tooling in it, 
   - Never type the project's name into any file: it contains a word this repo bans. Call it "the linked project".
 - `scripts/build-bundle.mjs` (esbuild, tree-shaken, code-split) writes `build/web` (about 697 MB today, assets
   included).
-- `scripts/launch-player.mjs` serves `build/web` to the player shell. `scripts/probe-player-build.mjs` is the player
+- `scripts/launch.mjs --build=player` serves `build/web` to the player shell. `scripts/probe-player-build.mjs` is the player
   smoke (Swarm to Again).
 
 ## Do
@@ -47,8 +47,8 @@ asked for the show build, made to run its best with no developer tooling in it, 
    - `--prod`: promote the last verified preview;
    - `--snapshot`: copy the verified `build/web` to `build/show-<shortsha>/` for tonight's local show.
 
-   Also add `--web-root=<dir>` to `scripts/launch-player.mjs`, so the show launcher can serve that frozen copy. Touch
-   `launch-player.mjs` only after `.devshots/fleet/active/PLAYER-BUILD-1.deepseek.json` is gone: another lane is in it.
+   Also add `--web-root=<dir>` to `scripts/launch.mjs --build=player`, so the show launcher can serve that frozen copy. Touch
+   `scripts/launch.mjs` only after `.devshots/fleet/active/PLAYER-BUILD-1.deepseek.json` is gone: another lane is in it.
 
 ## Checks
 - `npm run check:src-syntax`, and the existing bundle checks (`npm run check:bundle`, if it runs in under 10 minutes).

@@ -3,7 +3,7 @@
 Seat: deepseek. The owner cannot play at all. Nothing else matters until this is fixed. No other lane is running, so this checkout is yours.
 
 ## The symptom (reported by the owner, 2026-12-01 ~23:00)
-1. He double-clicks `Play SpaceFace - Show.bat`. It runs `node scripts\launch-player.mjs --web-root=build\show-873a4e4`, which opens the Electron window.
+1. He double-clicks the show launcher, since replaced by `Play SpaceFace.bat`. It runs `node scripts\launch.mjs --build=player --web-root=build\show-873a4e4`, which opens the Electron window.
 2. The main menu works.
 3. He clicks the Swarm button. He gets the HUD with no values and no world. Sometimes a single frozen bolt effect or one moving dot shows.
 4. This exact build worked live on stage earlier on 2026-12-01.
@@ -11,7 +11,7 @@ Seat: deepseek. The owner cannot play at all. Nothing else matters until this is
 ## What the lead already checked
 - **Unchanged since the show:**
   - the `build/show-873a4e4` folder (no file in it is newer than 21:00);
-  - `scripts/launch-player.mjs`, `server.js` and `electron/` (no diff against 873a4e4f71).
+  - `scripts/launch.mjs`, `server.js` and `electron/` (no diff against 873a4e4f71).
 - **No leftover servers** or game processes were running.
 - **What happened tonight between 22:25 and 22:40:**
   - Three lanes started the game (LAUNCHERS-1, WORKING-STATE-1, ORPHANS-1), and the lead killed them mid-run with `taskkill /T /F`.
@@ -25,7 +25,7 @@ Seat: deepseek. The owner cannot play at all. Nothing else matters until this is
 
 ## Do
 1. **Reproduce with logs, headless.** Never steal focus. Serve the show build with
-   `node scripts/launch-player.mjs --runtime=browser --web-root=build/show-873a4e4 --port=41790`, or the server it uses
+   `node scripts/launch.mjs --build=player --shell=browser --web-root=build/show-873a4e4 --port=41790`, or the server it uses
    with `SPACEFACE_WEB_ROOT`, and drive it with Playwright or the probe tooling the repo already has:
    - open the page;
    - click the Swarm entry on the main menu;
@@ -45,9 +45,10 @@ Seat: deepseek. The owner cannot play at all. Nothing else matters until this is
 3. **Fix the cause** with the smallest change, in the right place. If a reverted or moved file is needed, restore it from
    the orphans folder.
 4. **Prove it.** Each of these must start a Swarm run with the Foundry hall and the player ship visible and moving:
-   - `Play SpaceFace - Show.bat`;
    - `Play SpaceFace.bat`;
-   - `SpaceFace Dev.bat`.
+   - `Play SpaceFace in Browser.bat`;
+   - `SpaceFace Dev.bat`;
+   - `SpaceFace Dev in Browser.bat`.
 
    You have no vision, so prove it with pixels: the round-1 screenshot is not mostly empty, and it resembles the
    show-time frames in `.devshots/codex/golden/2026-12-01/` (compare the mean, the variance and a colour histogram).

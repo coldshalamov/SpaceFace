@@ -8,7 +8,7 @@ Why it matters:
 
 ## Do
 1. Launch the player build of HEAD (it rebuilds if stale):
-   `node scripts/fleet/game-lock.mjs run -- node scripts/launch-player.mjs --runtime=browser --port=41820`.
+   `node scripts/fleet/game-lock.mjs run -- node scripts/launch.mjs --build=player --shell=browser --port=41820`.
    Drive it headless the way `scripts/check-play-route.mjs` does. If that script does not exist yet, use the helpers in `scripts/probe-first-haul.mjs`.
 2. Walk this route, taking a screenshot of every screen:
    - **Swarm:** title → Swarm → rounds 1-3 → shop → die → Again.

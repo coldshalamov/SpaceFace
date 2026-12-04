@@ -191,8 +191,9 @@ design/program/experience-commissions/12_SWARM_THE_PIT.md.
 - J3 ☐ Owner checklist: quiet machine (no agents/Cursor), AC power, one warm-up launch, preset; launch with the
   PLAYER launcher (lean build, measured-best runtime), never the dev path.
 - J4 ☐ PLAYER-BUILD-1 (owner 2026-11-30): one dev flag strips recorders/census/journals/probe hooks from a bundled
-  player build; `Play SpaceFace.bat` (lean, runtime picked by measurement: Electron vs Chrome --app vs Edge) and
-  `SpaceFace Dev.bat` (every tool). Seat: the waste-hunt Opus agent continues into it.
+  player build. The launcher set is exactly four: `Play SpaceFace.bat` and `Play SpaceFace in Browser.bat` run the
+  lean player build in the desktop app and the default browser; `SpaceFace Dev.bat` and `SpaceFace Dev in Browser.bat`
+  run the source tree with every tool. Seat: the waste-hunt Opus agent continues into it.
 
 ## Deferred until after the show
 Doc 23 R12–R19 big structure (contracts, world feed, render world, effects system, post merge), WebGPU, 60 fps

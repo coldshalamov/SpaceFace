@@ -423,12 +423,12 @@ so "the hash changed" is never by itself a reason to do anything. The verdict is
 
 ## 11. Chrome Continue is empty after playing in the desktop app
 
-**Symptom:** SpaceFace.bat (Chrome) and SpaceFace-Desktop.bat (Electron) are supposed to be the same
-game. Continue / Load in Chrome does not show the desktop campaign.
+**Symptom:** `Play SpaceFace.bat` (desktop) and `Play SpaceFace in Browser.bat` (browser) are supposed to be the same
+game. Continue / Load in the browser does not show the desktop campaign.
 
 **Cause:** The game code is shared. The save *drawer* was not. Saves live in `localStorage`, which
-browsers key by app + address. Chrome uses port 8123 in the Chrome profile; Electron uses port 41788
-in Electron's own profile. Those are two locked drawers, not two views of one campaign.
+browsers key by profile + address. The desktop app and any browser are different profiles, so those
+are two locked drawers, not two views of one campaign.
 
 **The live fix:** both player launchers write the same files under the machine's SpaceFace
 `player-saves` folder and expose them on the loopback store. The save system copies that store into

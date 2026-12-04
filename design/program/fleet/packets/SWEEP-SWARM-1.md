@@ -12,7 +12,7 @@ Seat: deepseek. URGENT. It starts after SWARM-BLANK-FIX-1 finishes. Read its rec
 
 ## How to run the game (this is functional testing, not speed measurement)
 - Run the dev build from source on YOUR port: `node server.js <PORT>`. Drive it with headless Chromium using the repo's existing automation; read `scripts/probe-first-haul.mjs` to see how it launches and drives the game, and reuse its helpers. Run one game instance at a time. You may skip the game lock for these functional checks. Never put a window in front of the owner.
-- At the end, prove the player build too: `node scripts/fleet/game-lock.mjs run -- node scripts/launch-player.mjs --runtime=browser --port=<PORT+100>`, driven the same way.
+- At the end, prove the player build too: `node scripts/fleet/game-lock.mjs run -- node scripts/launch.mjs --build=player --shell=browser --port=<PORT+100>`, driven the same way.
 - Fix the source. Never touch `build/show-873a4e4`.
 
 ## For every screen and step

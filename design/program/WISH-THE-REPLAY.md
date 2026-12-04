@@ -83,7 +83,8 @@ text within minutes of it being written.
 - Player input stays reachable by keyboard, mouse, controller and touch. Text stays legible.
 
 **Never.**
-- Never modify, delete or rebuild `build/show-873a4e4`, `build/web`, or `Play SpaceFace - Show.bat`.
+- Never modify or delete the historical `build/show-873a4e4` snapshot. `build/web` is the live player build and
+  `Play SpaceFace.bat` rebuilds it when the source changed; that is the one thing allowed to replace it.
 - Never log in to anything, never handle tokens, never publish anywhere.
 - The three reference pictures in `.devshots/director/references/` stay local and are never committed.
 - `design/program/codex/README.md` bans one word from every file in this repo. Read that rule and keep to it in
