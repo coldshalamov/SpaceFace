@@ -10,6 +10,10 @@ after any reset, continues from the first unmet exit test; nobody writes a new p
   (all replays, headless, minutes). That is the whole loop. No game boots, play scripts, probes or captures.
 - **Once per landed family** (e.g. all bullet code moved and the old code deleted): the lead boots the game once and
   looks. The T4 VM takes one speed number. Nobody else boots.
+- **Ports are judged "plays the same" (owner, 2026-12-04, AGENTS.md drastic rules).** A commit that moves a system to
+  the new engine passes when every replay is deterministic run-to-run, nothing crashes, the event and population
+  digests stay close to the old path, and every reward or kill-credit difference is explained by contact chaos, not a
+  credit bug. The lead re-records in the next commit. Bit-for-bit parity with the old engine is not required.
 - **Re-recording replays:** lead only, and only when the event-log and population digests are unchanged and just
   the state hash moved (same gameplay, different float bits), **or** for a deliberate gameplay/data change landed in
   its own commit (e.g. the model census re-measured after an art update, 2026-12-04). Never mixed into a port

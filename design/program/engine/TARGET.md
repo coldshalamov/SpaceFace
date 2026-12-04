@@ -132,5 +132,6 @@ entities every step to find their own. They stay JS and switch from scanning to 
 5. **Render thread + instance layer + manifest residency.**
    - Batching and admission groups deleted.
 
-Each step exits only when all replays are exact, the old path is deleted (zero importers, checked by
+Each step exits only when all replays pass (exact, or for a port "plays the same" with a lead re-record: ENGINE_PLAN
+"How work is checked"), the old path is deleted (zero importers, checked by
 `inventory.mjs`), and the lead has booted the game once to look.
