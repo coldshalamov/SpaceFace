@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 
 import { candidatePreviewReceiptPath, RELEASE_CANDIDATE_SCHEMA, webReleaseVerificationSteps } from '../scripts/deploy-web.mjs';
-import { probeSpaceFace, resolvePlayerLaunchRoot } from '../scripts/launch-player.mjs';
+import { probeSpaceFace, resolvePlayerLaunchRoot } from '../scripts/launch.mjs';
 import gameServer from '../scripts/lib/gameServer.cjs';
 import { digestTree, RELEASE_BUILD_RECEIPT, RELEASE_RECEIPT_FILE } from '../scripts/lib/releasePackaging.mjs';
 import { selectDesktopRelease } from '../scripts/release-rollback.mjs';

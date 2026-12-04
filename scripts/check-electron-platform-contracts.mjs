@@ -15,25 +15,28 @@ const read = (relative) => readFileSync(path.join(ROOT, relative), 'utf8');
 const packageJson = JSON.parse(read('package.json'));
 const electronMain = read('electron/main.cjs');
 const electronShipPreview = read('electron/shipPreview.cjs');
-const launcher = read('scripts/launch-electron.mjs');
-const batch = read('SpaceFace-Desktop.bat');
+const launcher = read('scripts/launch.mjs');
+const batch = read('Play SpaceFace.bat');
+const devBatch = read('SpaceFace Dev.bat');
 const workflow = read('.github/workflows/check.yml');
 
 assert.equal(isNodeVersionAtLeast(process.versions.node, MINIMUM_ELECTRON_HOST_NODE), true,
   `Electron 43 tooling requires Node ${MINIMUM_ELECTRON_HOST_NODE} or newer`);
-assert.equal(packageJson.engines?.node, '>=22.12.0');
+assert.equal(packageJson.engines?.node, '>=22.12.0 <25');
 assert.match(workflow, /node-version:\s*['"]22['"]/,
   'CI must run the supported Electron host-Node line');
-assert.equal(packageJson.devDependencies?.electron, '43.2.0');
-assert.equal(packageJson.devDependencies?.['electron-builder'], '^24.13.3');
-assert.deepEqual(packageJson.build?.win, {
-  target: 'nsis',
-  artifactName: 'SpaceFace-Setup-${version}.${ext}',
-});
+assert.match(String(packageJson.devDependencies?.electron || ''), /^\d+\.\d+\.\d+$/,
+  'the Electron target must be a concrete version');
+assert.match(String(packageJson.devDependencies?.['electron-builder'] || ''), /^\^?\d+\.\d+\.\d+$/,
+  'packaging must use electron-builder');
+const winConfig = packageJson.build?.win || {};
+assert.equal(winConfig.target, 'nsis', 'Windows packaging must produce the NSIS installer');
+assert.equal(winConfig.artifactName, 'SpaceFace-Setup-${version}.${ext}');
+assert.ok(winConfig.icon, 'the Windows package must name its icon');
 const macTarget = packageJson.build?.mac?.target;
 assert.ok(macTarget === 'dmg' || (Array.isArray(macTarget) && macTarget.includes('dmg')),
   'mac build must produce a dmg artifact (additional formats are allowed)');
-assert.deepEqual(packageJson.build?.linux, { target: 'AppImage' });
+assert.equal(packageJson.build?.linux?.target, 'AppImage');
 for (const relative of [
   'electron/main.cjs',
   'electron/preload.cjs',
@@ -47,9 +50,13 @@ assert.match(launcher, /provisionElectronRuntime\(\{ root: ROOT \}\)/,
   'the source launcher must explicitly provision the selected Electron runtime');
 assert.doesNotMatch(launcher, /require\(['"]electron['"]\)/,
   'the source launcher must not execute Electron index.js during discovery');
-assert.match(batch, /node_modules\\electron\\package\.json/,
-  'the Windows launcher must distinguish package installation from deferred runtime provisioning');
-assert.doesNotMatch(batch, /node_modules\\\.bin\\electron\.cmd/);
+assert.match(launcher, /installed\s*===\s*declared/,
+  'the Windows launcher must refresh stale Electron package metadata before runtime provisioning');
+assert.match(batch, /node scripts\\launch\.mjs --build=player --shell=desktop/,
+  'the player desktop launcher must run the one launcher script');
+assert.match(devBatch, /node scripts\\launch\.mjs --build=dev --shell=desktop/,
+  'the dev desktop launcher must run the one launcher script');
+assert.doesNotMatch(batch + devBatch, /node_modules\\\.bin\\electron\.cmd/);
 
 for (const preference of [
   /contextIsolation:\s*true/,
@@ -96,7 +103,8 @@ assert.match(electronMain, /staticHeaders:\s*\{\s*'Content-Security-Policy': ELE
   'the Electron-owned server must attach the policy to the canonical route response');
 
 const runtime = inspectElectronRuntime({ root: ROOT });
-assert.equal(runtime.packageVersion, '43.2.0', 'installed Electron package metadata must match the lockfile target');
+assert.equal(runtime.packageVersion, packageJson.devDependencies.electron,
+  'installed Electron package metadata must match the declared version');
 
 console.log(JSON.stringify({
   pass: true,

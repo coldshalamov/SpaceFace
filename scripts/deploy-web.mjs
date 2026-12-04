@@ -273,7 +273,7 @@ async function snapshot(candidate) {
       return match;
     } catch { return null; }
   })();
-  const launch = `node scripts/launch-player.mjs --web-root=${targetPath}`;
+  const launch = `node scripts/launch.mjs --build=player --shell=browser --web-root=${targetPath}`;
   const manifest = {
     schema: 'spaceface.webShowSnapshot.v2',
     sourceCommit: candidate?.sourceCommit ?? null,

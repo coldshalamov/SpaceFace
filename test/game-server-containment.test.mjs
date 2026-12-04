@@ -191,11 +191,12 @@ test('containment helpers reject other-drive and malformed URLs', () => {
 });
 
 test('browser launcher refuses a live server that cannot share desktop saves', async () => {
-  const launcher = await readFile(path.join(ROOT, 'scripts', 'launch-browser.mjs'), 'utf8');
-  const reuse = launcher.match(/if \(existing\.ok\) \{[\s\S]*?process\.exit\(0\);/)?.[0] || '';
-  assert.match(reuse, /process\.exit\(1\)/);
+  const launcher = await readFile(path.join(ROOT, 'scripts', 'launch.mjs'), 'utf8');
+  const reuse = launcher.match(/if \(existing\.ok\) \{[\s\S]*?\n  \}/)?.[0] || '';
+  assert.match(reuse, /return 1;/);
   assert.match(reuse, /cannot share desktop saves/);
-  assert.ok(reuse.indexOf('process.exit(1)') < reuse.indexOf('openUrl(GAME_URL)'));
+  assert.ok(reuse.indexOf('cannot share desktop saves') < reuse.indexOf('openUrl(url)'),
+    'a server that cannot share saves must be refused before the browser opens');
 });
 
 test('browser server binds loopback so the save store is not on the LAN', async () => {

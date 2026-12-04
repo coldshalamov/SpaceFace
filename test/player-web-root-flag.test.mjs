@@ -1,5 +1,5 @@
 // FROZEN-ROOT-1: the playable check and the owner-baseline probe must be able to verify the same
-// frozen show build the owner is playing, exactly as scripts/launch-player.mjs --web-root serves
+// frozen show build the owner is playing, exactly as scripts/launch.mjs --web-root serves
 // it. This pins the one resolver all three share — both flag spellings, refusal of a directory
 // that is not a player bundle, and the served-root label a receipt quotes — and drives both check
 // scripts' own argument handling without booting a game.
@@ -141,7 +141,7 @@ test('both checks refuse a missing bundle before booting or taking the game lock
 
 test('the player launcher refuses the same missing bundle through the same resolver', (t) => {
   const dir = join(fixture(t), 'missing');
-  const result = run('scripts/launch-player.mjs', [`--web-root=${dir}`]);
+  const result = run('scripts/launch.mjs', ['--build=player', '--shell=browser', `--web-root=${dir}`]);
   assert.equal(result.status, 1, result.stderr || result.stdout);
   assert.match(result.stderr, /--web-root has no player bundle \(no index\.html\)/);
   assert.equal(result.stderr.includes(dir), true);

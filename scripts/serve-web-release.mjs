@@ -8,7 +8,7 @@
 // This is the local proof server for the web show build: `crossOriginIsolated` must be true here
 // before a deploy is trusted, and cache headers must be the production ones (immutable for the
 // content-hashed chunks, no-cache for index.html/main.js). It is not a launcher; use
-// launch-player.mjs for the player window.
+// launch.mjs --build=player --shell=browser for the player window.
 import { createServer } from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';

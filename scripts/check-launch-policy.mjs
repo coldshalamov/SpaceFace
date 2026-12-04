@@ -3,7 +3,7 @@
 // and that the two HTTP launchers share a single source of truth (scripts/lib/gameServer.cjs)
 // so they cannot drift on MIME types, freshness, or static-serving semantics.
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { auditTimeScaleWriters, formatTimeScaleFindings } from './lib/timeScaleWriterAudit.mjs';
@@ -113,19 +113,43 @@ assert.doesNotMatch(
   'Browser server must NOT inline its own MIME table or freshness logic — it must come from the shared module'
 );
 
-const playerLauncher = read('SpaceFace.bat');
-assert.match(playerLauncher, /node scripts\\launch-player\.mjs/, 'Player .bat must go through the shared player launcher');
-assert.doesNotMatch(
-  playerLauncher,
-  /start\s+""\s+"http:\/\/localhost:8123\/"[\s\S]*node server\.js/,
-  'Browser .bat must not open the browser before proving the server is ready'
-);
+// The four launchers are the whole set (owner, 2026-12-01): a player and a dev version of the
+// desktop app and of the browser. Every .bat goes through the one launcher script so the four
+// cannot drift, and the redundant launchers are gone rather than kept as aliases.
+const LAUNCHERS = {
+  'Play SpaceFace.bat': '--build=player --shell=desktop',
+  'Play SpaceFace in Browser.bat': '--build=player --shell=browser',
+  'SpaceFace Dev.bat': '--build=dev --shell=desktop',
+  'SpaceFace Dev in Browser.bat': '--build=dev --shell=browser',
+};
+const rootBatches = readdirSync(ROOT).filter((name) => name.toLowerCase().endsWith('.bat')).sort();
+assert.deepEqual(rootBatches, Object.keys(LAUNCHERS).sort(),
+  'The repo root holds exactly these four launchers and no fifth');
+for (const [file, flags] of Object.entries(LAUNCHERS)) {
+  assert.ok(existsSync(join(ROOT, file)), `Launcher ${file} must exist`);
+  const text = read(file);
+  assert.ok(text.includes(`node scripts\\launch.mjs ${flags}`),
+    `${file} must run the one launcher with ${flags}`);
+  assert.doesNotMatch(text, /start\s+""\s+"http:\/\/localhost:8123\/"[\s\S]*node server\.js/,
+    `${file} must not open the browser before proving the server is ready`);
+}
+for (const removed of [
+  'Play SpaceFace - Show.bat',
+  'SpaceFace-Desktop.bat',
+  'SpaceFace.bat',
+  'scripts/launch-player.mjs',
+  'scripts/launch-electron.mjs',
+  'scripts/launch-browser.mjs',
+]) {
+  assert.equal(existsSync(join(ROOT, removed)), false, `${removed} is a redundant launcher and must be gone`);
+}
 
-const browserLauncherHelper = read('scripts/launch-browser.mjs');
-assert.match(browserLauncherHelper, /probeSpaceFace/, 'Browser launcher helper must probe the route before opening the browser');
-assert.match(browserLauncherHelper, /SpaceFace is already running/, 'Browser launcher helper must reuse an existing healthy SpaceFace server');
-assert.match(browserLauncherHelper, /waitForSpaceFace/, 'Browser launcher helper must wait for readiness after starting the server');
-assert.match(browserLauncherHelper, /SPACEFACE_PLAYER_STORE_DIR/, 'Browser launcher must hand the shared player save directory to the game server');
+const launcherScript = read('scripts/launch.mjs');
+assert.match(launcherScript, /export async function probeSpaceFace/, 'The launcher must probe the route before opening the browser');
+assert.match(launcherScript, /SpaceFace is already running/, 'The launcher must reuse an existing healthy SpaceFace server');
+assert.match(launcherScript, /waitForSpaceFace/, 'The launcher must wait for readiness after starting the server');
+assert.match(launcherScript, /SPACEFACE_PLAYER_STORE_DIR/, 'The launcher must hand the shared player save directory to the game server');
+assert.match(launcherScript, /provisionElectronRuntime\(\{ root: ROOT \}\)/, 'The desktop route must provision the declared Electron runtime');
 assert.match(devServer, /playerStoreDir:\s*resolveMountedPlayerStoreDir\(process\.env\)/,
   'Browser source and player roots must resolve the shared store and honor an isolated store override');
 

@@ -10,7 +10,7 @@
 // Reports frame p50/p95, >50 ms frames per minute, title load time, JS heap, and the
 // WebGL renderer string actually used (SwiftShader vs the GPU, so software numbers
 // are never mistaken for hardware ones). Results print as JSON; the player launcher
-// (scripts/launch-player.mjs DEFAULT_RUNTIME) uses the winner, with reasons in
+// (scripts/launch.mjs --build=player --shell=desktop) uses the winner, with reasons in
 // PLAYER-BUILD-1's receipt.
 //
 //   node scripts/probe-player-runtimes.mjs [--seconds=30] [--out=path.json]

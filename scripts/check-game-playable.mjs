@@ -71,7 +71,7 @@ if (process.argv.includes('--help') || process.argv.includes('-h')) {
   process.exit(0);
 }
 
-// --web-root=<dir> serves a frozen player bundle exactly as scripts/launch-player.mjs does (the
+// --web-root=<dir> serves a frozen player bundle exactly as scripts/launch.mjs does (the
 // same resolver, not a copy): the show build the owner plays, with no rebuild and no freshness
 // check. Resolved before the lock guard so a mistyped root fails in a second with a clear message
 // instead of waiting for a game slot; the default stays the live working tree.
@@ -120,7 +120,7 @@ const VERBOSE = process.argv.includes('--verbose');
 const BUDGET_SCALE = Math.max(1, Number(process.env.SF_CHECK_BUDGET_SCALE) || 1);
 const T = (ms) => Math.round(ms * BUDGET_SCALE);
 // --electron runs the SAME assertions through the route the player actually launches
-// (SpaceFace-Desktop.bat -> scripts/launch-electron.mjs -> electron/main.cjs). The browser route
+// (Play SpaceFace.bat -> scripts/launch.mjs --build=player --shell=desktop -> electron/main.cjs). The browser route
 // passing proves nothing about it: Electron serves a different web root, enforces a strict CSP the
 // dev server does not, and runs a real GPU. A green browser check while the desktop app was
 // unplayable is exactly how this check earned its --electron mode.
@@ -137,7 +137,7 @@ const NO_ROUNDTRIP = SWARM || CIRCUIT || !!PHYSICS_VENUE || process.argv.include
 // The default playable run checks both doors (Adventure New Game + Continue, then a cold-menu
 // Swarm round-1 launch) so a Swarm-only startup break cannot hide behind an Adventure-only route.
 const INCLUDE_SWARM = !SWARM && !REAL_SAVES && !CIRCUIT && !PHYSICS_VENUE && !process.argv.includes('--no-swarm');
-// --player-profile launches Electron EXACTLY as SpaceFace-Desktop.bat does: the canonical port
+// --player-profile launches Electron EXACTLY as Play SpaceFace.bat does: the canonical port
 // 41788, the player's own user-data directory, their real settings profile and their real GPU
 // state. The isolated evidence profile differs in every one of those, so a green isolated run is
 // not evidence about the app the player actually launches. Back up the save directory before using

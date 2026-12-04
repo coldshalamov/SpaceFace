@@ -1,6 +1,6 @@
-// scripts/launch-browser.mjs behavior through real child launches: reuse, port contention and
-// the double-click bind race. Each case runs the actual launcher against an HTTP stub on a
-// scratch port; no game boot required.
+// scripts/launch.mjs browser route behavior through real child launches: reuse, port contention
+// and the double-click bind race. Each case runs the actual launcher (--build=dev --shell=browser)
+// against an HTTP stub on a scratch port; no game boot required.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
@@ -11,7 +11,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
-const LAUNCHER = join(ROOT, 'scripts', 'launch-browser.mjs');
+const LAUNCHER = join(ROOT, 'scripts', 'launch.mjs');
 const BIG_STORE_KEYS = { keys: { 'sf.save.pad': 'x'.repeat(64 * 1024) } }; // > the old 4 KB cap
 
 // A store dir holding one save key keeps launches out of the Electron save-migration path
@@ -50,7 +50,7 @@ function stubServer({ storeResponse }) {
 function runLauncher(port, { timeoutMs = 30_000, env = {}, readyPattern = null, preload = null } = {}) {
   return new Promise((resolve) => {
     const args = preload ? ['--require', preload] : [];
-    const child = spawn(process.execPath, [...args, LAUNCHER, '--port', String(port), '--no-open'], {
+    const child = spawn(process.execPath, [...args, LAUNCHER, '--build=dev', '--shell=browser', '--port', String(port), '--no-open'], {
       cwd: ROOT,
       env: { ...process.env, ...LAUNCH_ENV, ...env },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -260,4 +260,4 @@ if (process.platform === 'win32') {
   }
 }
 
-console.log('PASS launch-browser: reuse survives real saves, races resolve to one server, failures stay plain');
+console.log('PASS launch browser route: reuse survives real saves, races resolve to one server, failures stay plain');

@@ -79,7 +79,7 @@ const argv = Object.fromEntries(args.map((a) => {
   return m ? [m[1], m[2] ?? true] : [a, true];
 }));
 // --web-root=<dir> measures a frozen show build (build/show-<shortsha>) instead of the live
-// working tree, resolved by the same module scripts/launch-player.mjs uses. Resolution happens
+// working tree, resolved by the same module scripts/launch.mjs uses. Resolution happens
 // before the game lock and before any evidence directory exists, so a mistyped root fails at once.
 let WEB_ROOT_DIR = null;
 try {

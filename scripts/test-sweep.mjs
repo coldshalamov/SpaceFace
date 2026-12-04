@@ -24,7 +24,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const REPO = resolve(fileURLToPath(new URL('../', import.meta.url)));
 const OUTDIR = join(REPO, '.devshots', 'test-sweep');
 const HOOK = join(REPO, 'scripts', 'lib', 'headModeHook.mjs');
-const BROWSER = /playwright|puppeteer|load-playwright|quietLaunch|chromium|game-lock|launch-electron|webdriver|selenium/;
+const BROWSER = /playwright|puppeteer|load-playwright|quietLaunch|chromium|game-lock|launch\.mjs|webdriver|selenium/;
 
 const options = { conc: 8, timeout: 120, head: false, 'red-from': '', resume: '', only: '' };
 for (const arg of process.argv.slice(2)) {

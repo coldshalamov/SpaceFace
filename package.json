@@ -53,7 +53,7 @@
     "flatten:repo": "node scripts/flatten-repo.mjs",
     "start": "node server.js",
     "serve": "node server.js 8123",
-    "electron": "node scripts/launch-electron.mjs",
+    "electron": "node scripts/launch.mjs --build=dev --shell=desktop",
     "dist": "npm run build:bundle && electron-builder",
     "sf": "node scripts/sf.mjs",
     "perf:spector": "node scripts/fleet/game-lock.mjs run -- node scripts/capture-spector-frame.mjs",

@@ -92,10 +92,11 @@ const server = createGameServer({
   // Player bundle bytes are immutable per build: pin them like a packaged install.
   ...(playerWebRoot ? { appSourceImmutable: true } : {}),
   // Default to the real save directory rather than leaving the store unmounted. Previously only
-  // launch-browser.mjs set SPACEFACE_PLAYER_STORE_DIR, so `npm start` served no store: every
-  // /__spaceface_player_store request 404'd and saves silently fell back to origin-scoped
-  // localStorage. That fails soft, which is worse than failing loud -- the two launch paths saw
-  // DIFFERENT SAVE SETS and nothing said so. The env var still overrides for isolated harnesses.
+  // the browser launcher (scripts/launch.mjs) set SPACEFACE_PLAYER_STORE_DIR, so `npm start` served
+  // no store: every /__spaceface_player_store request 404'd and saves silently fell back to
+  // origin-scoped localStorage. That fails soft, which is worse than failing loud -- the two
+  // launch paths saw DIFFERENT SAVE SETS and nothing said so. The env var still overrides for
+  // isolated harnesses.
   playerStoreDir: resolveMountedPlayerStoreDir(process.env) || undefined,
   // User content ("mods") — PQ-172.00. SPACEFACE_USER_CONTENT_DIR overrides; a repo-local
   // user-content/ directory mounts when present (dev convenience); otherwise the platform
@@ -124,7 +125,7 @@ const server = createGameServer({
 server.on('error', (error) => {
   if (error && error.code === 'EADDRINUSE') {
     console.error(`SpaceFace dev server could not start: port ${PORT} is already in use.`);
-    console.error(`If SpaceFace is already running, open http://localhost:${PORT}/ or use scripts/launch-browser.mjs to reuse it.`);
+    console.error(`If SpaceFace is already running, open http://localhost:${PORT}/ or use scripts/launch.mjs --build=dev --shell=browser to reuse it.`);
     process.exit(1);
   }
   throw error;
