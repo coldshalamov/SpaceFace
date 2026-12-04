@@ -7,7 +7,9 @@ const FIRE_OUT_S = 0.4;
 const GROUND_LENGTH_WU = 150;
 const GROUND_WIDTH_WU = 90;
 const GROUND_LEAD_WU = 55;
-const MOUTH_LIFT_WU = 15;
+// The hot core glows in the open jaw at the height the bow flies (the flight plane), and draws over
+// the bow hull: a core parked under the hull at deck height was hidden by the boss it belongs to.
+const CORE_FLIGHT_Y = 0;
 const _mouth = {};
 const _local = { x: 0, z: 0 };
 
@@ -45,7 +47,7 @@ function buildFirebox(scene) {
     map: coreTexture,
     transparent: true,
     opacity: 0,
-    depthTest: true,
+    depthTest: false,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   }));
@@ -73,7 +75,7 @@ function buildFirebox(scene) {
 }
 
 /**
- * The Iron Maw's open intake is a physical firebox: one depth-tested hot core in the mouth and
+ * The Iron Maw's open intake is a physical firebox: one hot core glowing in the jaw and
  * one warm reflection thrown ahead on the Foundry deck. Both objects are persistent; open/close
  * only moves them and changes opacity. No scene light and no per-frame allocation.
  */
@@ -81,8 +83,9 @@ export function updateIronMawFirebox(owner, dt = 0.016) {
   if (!owner || !owner.scene || !owner.state) return false;
   const fx = owner._ironMawFirebox || (owner._ironMawFirebox = buildFirebox(owner.scene));
   const mouth = readIronMawMouth(owner.state, _mouth);
-  const active = !!(mouth && owner.state.mode === 'flight');
-  const step = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0.016;
+  // A paused or held world keeps the fire as it was: it neither fades nor pulses on a zero step.
+  const active = !!(mouth && (owner.state.mode === 'flight' || owner.state.mode === 'paused'));
+  const step = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
   fx.time += step;
   fx.alpha = ironMawFireFade(fx.alpha, active, step);
   const visible = fx.alpha > 0.001;
@@ -96,7 +99,7 @@ export function updateIronMawFirebox(owner, dt = 0.016) {
   else { _local.x = mouth.x; _local.z = mouth.z; }
   const pulse = ironMawFirePulse(fx.time);
   const radius = mouth.radius * 1.15 * pulse;
-  fx.core.position.set(_local.x, FOUNDRY_DECK_Y + MOUTH_LIFT_WU, _local.z);
+  fx.core.position.set(_local.x, CORE_FLIGHT_Y, _local.z);
   fx.core.scale.set(radius * 2, radius * 2, 1);
   fx.core.material.opacity = 0.9 * fx.alpha;
 

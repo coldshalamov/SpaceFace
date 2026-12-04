@@ -77,7 +77,8 @@ test('Iron Maw firebox parks one hot core and one ground cookie at the open mout
   assert.ok(Math.abs(fx.ground.rotation.y) < 1e-12);
   assert.equal(fx.ground.material.blending, THREE.AdditiveBlending);
   assert.equal(fx.ground.material.depthTest, true);
-  assert.equal(fx.core.material.depthTest, true);
+  assert.equal(fx.core.material.depthTest, false, 'the core glows in the jaw over the bow hull, not hidden under it');
+  assert.equal(fx.core.position.y, 0, 'the core sits at the height the bow flies');
   assert.equal(scene.children.length, 2, 'one persistent core plus one persistent ground quad');
 
   owner.state.capitalBossEncounters.fights['swarm:w5'].phase = 'attack';
@@ -85,4 +86,17 @@ test('Iron Maw firebox parks one hot core and one ground cookie at the open mout
   assert.equal(fx.alpha, 0);
   assert.equal(fx.core.visible, false, 'closed jaw has no fire core');
   assert.equal(fx.ground.visible, false, 'closed jaw has no ground fire');
+});
+
+test('a paused Iron Maw fight keeps its fire lit and still', () => {
+  mockCanvas();
+  const owner = { scene: new THREE.Scene(), state: mawState() };
+  for (let i = 0; i < 13; i++) updateIronMawFirebox(owner, 1 / 60);
+  const fx = owner._ironMawFirebox;
+  const scale = fx.core.scale.x;
+  owner.state.mode = 'paused';
+  for (let i = 0; i < 30; i++) updateIronMawFirebox(owner, 0);
+  assert.equal(fx.alpha, 1, 'pause does not put the fire out');
+  assert.equal(fx.core.visible, true);
+  assert.equal(fx.core.scale.x, scale, 'a held world does not pulse the fire');
 });
