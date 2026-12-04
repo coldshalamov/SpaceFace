@@ -43,7 +43,8 @@
 // window.__THREE_GAME_DIAGNOSTICS__.getReport() (renderer.info memory: geometries /
 // textures / programs, plus frameMs p95 and draw calls — src/render/diagnostics.js),
 // window.SF.state.entityList grouped by type, window.SF.simLaneDiag() (worker step ms,
-// reply age, freeze flag — worker lane only, null on a main-thread sim),
+// reply age, freeze flag, lane close cause, and displayed pose age — worker lane only,
+// null on a main-thread sim),
 // window.__SF_WITNESS__.snapshot() (the game's own 1 Hz recorder: callback/sim/render/ui ms,
 // executedFrames, contextLost), and an init-script rAF counter on window.__soak for hang
 // detection independent of the game's own counters.
@@ -225,6 +226,7 @@ async function sampleMetrics() {
       heapTotalBytes: mem && Number.isFinite(mem.totalJSHeapSize) ? mem.totalJSHeapSize : null,
       domNodes: document.getElementsByTagName('*').length,
       mode: st.mode || null,
+      timeScale: Number.isFinite(st.timeScale) ? st.timeScale : null,
       top: sm?.top?.() ?? null,
       docked: !!st.ui?.docked,
       run: st.run ? { phase: st.run.phase ?? null, wave: st.run.wave ?? null } : null,
@@ -264,6 +266,10 @@ async function sampleMetrics() {
       workerStepMs: w ? (w.stepsMs ?? w.workMs ?? null) : null,
       replyAgeMs: lane?.msSinceLastAppliedReply ?? null,
       freezeLane: lane?.freezeActive === true,
+      laneClosed: lane?.closed === true,
+      laneError: lane?.error ?? lane?.closeCauseMessage ?? null,
+      laneErrorSite: lane?.errorSite ?? lane?.closeCauseSite ?? null,
+      poseAgeMs: lane?.poseTable?.ageMs ?? null,
       simLane: lane ? 'worker' : 'main',
       raf: {
         count: soak.raf ?? null,
@@ -304,7 +310,8 @@ function rowToSample(row) {
     at: new Date().toISOString(),
     wallMs: elapsedMs,
     minute: Math.round(elapsedMs / 60000 * 100) / 100,
-    mode: row.mode, top: row.top, phase: row.run?.phase ?? null, wave: row.run?.wave ?? null,
+    mode: row.mode, timeScale: row.timeScale ?? null, top: row.top,
+    phase: row.run?.phase ?? null, wave: row.run?.wave ?? null,
     docked: row.docked, playerAlive: row.playerAlive,
     heapMB: heap != null ? Math.round(heap / 1048576 * 100) / 100 : null,
     heapTotalMB: row.heapTotalBytes != null ? Math.round(row.heapTotalBytes / 1048576) : null,
@@ -333,6 +340,10 @@ function rowToSample(row) {
     workerStepMs: row.workerStepMs ?? null,
     replyAgeMs: row.replyAgeMs ?? null,
     freezeLane: row.freezeLane === true,
+    laneClosed: row.laneClosed === true,
+    laneError: row.laneError ?? null,
+    laneErrorSite: row.laneErrorSite ?? null,
+    poseAgeMs: row.poseAgeMs ?? null,
     contextLost: row.witness?.contextLost === true,
     documents: row.cdp?.documents ?? null,
     layoutCount: row.cdp?.layoutCount ?? null,
@@ -342,6 +353,17 @@ function rowToSample(row) {
     errors: [...consoleErrors.values()].reduce((a, e) => a + e.count, 0),
     warnings: [...consoleWarnings.values()].reduce((a, e) => a + e.count, 0),
   };
+}
+
+// A closed worker lane is terminal only while the player is actively flying. A transient freeze
+// episode, a paused flight, a run-over plate, and the main-thread simulation are all valid soak
+// states and must remain observable without turning the run into a false failure.
+export function activeFlightLaneLoss(row) {
+  return row?.simLane === 'worker'
+    && row.laneClosed === true
+    && row.mode === 'flight'
+    && Number.isFinite(row.timeScale) && row.timeScale > 0
+    && row.playerAlive !== false;
 }
 
 // rAF-gap bookkeeping. Boot and every relaunch (restart, death recovery, failure-pane
@@ -376,6 +398,12 @@ async function takeSample() {
   });
   if (unexplained.length === 0 && fresh.length > 0) {
     event('load-stall', `${fresh.length} >10s rAF gap(s) inside a load window (${fresh.map((g) => `${Math.round(g.gap / 1000)}s@${g.mode || '?'}`).join(', ')}) — not a hang`);
+  }
+  if (activeFlightLaneLoss(row) && !fatal) {
+    const cause = row.laneError ? `: ${String(row.laneError).slice(0, 220)}` : '';
+    const site = row.laneErrorSite ? ` @ ${String(row.laneErrorSite).slice(0, 120)}` : '';
+    fatal = { reason: `worker lane closed during active flight${cause}${site}`, at: wallMs() };
+    event('fatal', fatal.reason);
   }
   if ((stall > RAF_HANG_MS || unexplained.length > 0) && !fatal) {
     fatal = { reason: stall > RAF_HANG_MS
@@ -1352,6 +1380,7 @@ function printSummary() {
     ['textures', 'GL textures'], ['programs', 'GL programs'], ['entities', 'entities'],
     ['jsEventListeners', 'JS event listeners'], ['drawCalls', 'draw calls'],
     ['frameP95Ms', 'frame p95 ms'], ['workerStepMs', 'worker step ms'],
+    ['poseAgeMs', 'displayed pose age ms'],
   ];
   const lines = [];
   lines.push('', `================ SOAK SUMMARY — ${MODE} ================`);
