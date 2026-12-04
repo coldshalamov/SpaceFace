@@ -27346,6 +27346,7 @@ export const render = {
       const warm = (async () => {
         const open = await waitForAdventureDeferredStockOpen(postPictureReady, yieldToBrowser, {
           isActive: postPictureIsActive,
+          waitMs: 55000,
         });
         if (!open) return null;
         const warmDeadline = performance.now() + flightStockReserveBudgetMs();
