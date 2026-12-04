@@ -154,6 +154,7 @@ import {
   stampGeometryBatchKey,
 } from './materialBatchKey.js';
 import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
+import { installSwarmPebbleHotSlag } from './rockTriplanar.js';
 import {
   canBatchRenderPackageOwner,
   isRigidOpaqueBatchableSurface,
@@ -5374,11 +5375,19 @@ function buildPlacePropRoot(entity, record, scene, ownerBoundary, options = {}) 
 // flight. Yields between legs pace the build across frames like
 // composedShipSteps; `buildTrace.root` carries the partial out for disposal
 // when the driving run goes stale mid-build.
+
+export function usesSwarmPebbleHotSlag(entity) {
+  const data = entity && entity.data || {};
+  return data.swarmArenaDebris === true && /_pebble$/i.test(String(data.placeId || ''));
+}
+
 export function* buildPlacePropRootSteps(entity, record, scene, ownerBoundary, options = {}, buildTrace = null) {
   const palette = paletteFor(entity || {});
   const root = new THREE.Group();
   const data = entity && entity.data || {};
   const placeId = data.placeId || record.assetId || 'place_prop';
+  const swarmPebbleHotSlag = usesSwarmPebbleHotSlag(entity);
+  const instancePalette = swarmPebbleHotSlag ? { ...(palette || {}), swarmPebbleHotSlag: true } : palette;
   root.name = `GLTFKit_${placeId}`;
   const isStation = entity && entity.type === 'station';
   root.userData.kind = isStation ? 'station' : 'place';
@@ -5435,7 +5444,7 @@ export function* buildPlacePropRootSteps(entity, record, scene, ownerBoundary, o
     rotation: [0, 0, 0],
     targetLength: authoredLength * scale,
     label: 'Place',
-  }, palette, scene, ownerBoundary, bindings, mutableMaterials, staticBatches);
+  }, instancePalette, scene, ownerBoundary, bindings, mutableMaterials, staticBatches);
   const overlayRecord = options.overlayRecord;
   if (overlayRecord) {
     const overlayLength = Math.max(
@@ -5492,7 +5501,7 @@ export function* buildPlacePropRootSteps(entity, record, scene, ownerBoundary, o
       rotation: [0, 0, 0],
       targetLength: overlayLength * scale,
       label: 'FactionOverlay',
-    }, palette, scene, ownerBoundary, bindings, mutableMaterials, staticBatches);
+    }, instancePalette, scene, ownerBoundary, bindings, mutableMaterials, staticBatches);
   }
   yield;
   if (record.flightStaticV3 === true) {
@@ -20022,6 +20031,7 @@ function installShipStencils(material, base, palette) {
 }
 
 function sharedMaterialFor(base, tags, palette) {
+  const swarmPebbleHotSlag = palette?.swarmPebbleHotSlag === true && !!base?.userData?.spacefaceTriplanarRock;
   const role = authoredSurfaceTintRole(tags, base);
   const tint = tintHex(palette, role);
   const explicitTint = appearanceOverrideForRole(palette, role);
@@ -20033,12 +20043,14 @@ function sharedMaterialFor(base, tags, palette) {
   // Hulls retain the tint key because their metadata also participates in hull aliasing.
   const keyTint = base?.userData?.spacefaceFinish === 'forge-v1' && !explicitTint
     && (role === 'accent' || role === 'dark') ? 'forge-native' : tint;
-  const key = `${materialShareSignature(base, tags)}|${role}|${keyTint}|${explicitTint ? 'paint' : 'identity'}|${finish}|${wear}${lampShareToken(base)}|${decalToken}`;
+  const key = `${materialShareSignature(base, tags)}|${role}|${keyTint}|${explicitTint ? 'paint' : 'identity'}|${finish}|${wear}${lampShareToken(base)}|${decalToken}|${swarmPebbleHotSlag ? 'swarm-pebble-hot-slag' : ''}`;
   let material = sharedMaterialVariants.get(key);
   if (!material) {
+    const clonedBase = cloneMaterialPreservingShaderHooks(base);
+    if (swarmPebbleHotSlag) installSwarmPebbleHotSlag(clonedBase);
     material = applyAppearanceFinish(
       boundAuthoredEmission(
-        applyAuthoredSurfaceTint(cloneMaterialPreservingShaderHooks(base), tint, role, explicitTint), base, role,
+        applyAuthoredSurfaceTint(clonedBase, tint, role, explicitTint), base, role,
       ), palette, role,
     );
     installShipStencils(material, base, palette);
@@ -20090,7 +20102,7 @@ function mutableMaterialFor(base, tags, palette, cache, instanceKey) {
   if (!material) {
     material = applyAppearanceFinish(
       boundAuthoredEmission(
-        applyAuthoredSurfaceTint(cloneMaterialPreservingShaderHooks(base), tint, role, explicitTint), base, role,
+        applyAuthoredSurfaceTint(clonedBase, tint, role, explicitTint), base, role,
       ), palette, role,
     );
     installShipStencils(material, base, palette);
