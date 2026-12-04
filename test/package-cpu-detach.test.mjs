@@ -286,6 +286,50 @@ test('an exact-target refill keeps this renderer\'s current live GPU copy withou
   } finally { loader.dispose(); }
 });
 
+test('refilling a different manifest texture preserves the current compressed sibling upload', async () => {
+  let decodes = 0, live;
+  const loader = freshLoader(async () => { decodes++; const fresh = decodedFixture(); live ||= fresh; return fresh; });
+  const loaded = await loader.load(packageMetadata('fixture.refill-current-sibling'), { baseUrl: 'https://fixtures.test/' });
+  const root = loaded.createInstance().root;
+  live.compressed.needsUpdate = true;
+  live.regular.needsUpdate = true;
+  const records = new Map();
+  const uploads = [];
+  const gl = { isContextLost: () => false };
+  const renderer = { properties: { get: texture => records.get(texture) }, getContext: () => gl,
+    initTexture(texture) {
+      uploads.push(texture);
+      records.set(texture, { __version: texture.version, __webglTexture: {} });
+    } };
+  const options = { includeGeometry: false, yieldToMain: async () => {} };
+  try {
+    await prepareStartupGpuResidency(renderer, root, options);
+    assert.equal(isPackageTextureDetached(live.compressed), true);
+    assert.equal(isPackageTextureDetached(live.regular), true);
+    const { version } = live.compressed;
+    const originalRecord = records.get(live.compressed);
+
+    records.delete(live.regular);
+    assert.equal(detachedTextureUploadPending(live.regular, renderer.properties), true);
+    const refill = await rehydrateDetachedTextures([live.regular]);
+    assert.equal(refill.packages, 1);
+    assert.equal(decodes, 2);
+    assert.equal(live.compressed.mipmaps[0]?.width, 4, 'the immutable mirror can be restored without touching its native copy');
+    assert.equal(live.compressed.version, version, 'the still-bound texture must not invalidate its preparation key');
+
+    await prepareStartupGpuResidency(renderer, root, options);
+    assert.equal(uploads.filter(texture => texture === live.compressed).length, 1);
+    assert.equal(records.get(live.compressed), originalRecord);
+    assert.equal(isPackageTextureDetached(live.compressed), true);
+    assert.equal(uploads.filter(texture => texture === live.regular).length, 2, 'the missing native sibling is uploaded');
+
+    records.delete(live.compressed);
+    await prepareStartupGpuResidency(renderer, root, options);
+    assert.equal(uploads.filter(texture => texture === live.compressed).length, 2, 'a missing native handle still triggers a real upload');
+    assert.ok(live.compressed.version > version, 'missing owner proof keeps the conservative version bump');
+  } finally { loader.dispose(); }
+});
+
 test('cold, restored, changed-version, missing-handle and lost-context refills keep real mip data', async () => {
   for (const scenario of ['other-renderer', 'restored-renderer', 'changed-version', 'missing-handle', 'lost-context']) {
     let decodes = 0, live;

@@ -761,12 +761,45 @@ export function packageTextureDetachCovers(texture) {
   return !!entry && entry.texture === texture;
 }
 
+function currentCompressedUpload(texture, renderer) {
+  if (texture.isCompressedTexture !== true || !(texture.version > 0)) return null;
+  try {
+    const gl = renderer?.getContext?.();
+    if (!gl || typeof gl.isContextLost !== 'function' || gl.isContextLost()) return null;
+    const properties = renderer.properties;
+    const upload = properties?.get?.(texture);
+    return upload?.__webglTexture && upload.__version === texture.version ? { gl, properties, upload } : null;
+  } catch { return null; }
+}
+
+function detachedCompressedUploadProof(texture, renderer) {
+  if (typeof WeakRef !== 'function') return null;
+  const current = currentCompressedUpload(texture, renderer);
+  if (!current || typeof current.upload.__webglTexture !== 'object') return null;
+  return {
+    renderer: new WeakRef(renderer),
+    gl: new WeakRef(current.gl),
+    properties: new WeakRef(current.properties),
+    native: new WeakRef(current.upload.__webglTexture),
+    source: texture.source,
+    sourceVersion: texture.source?.version,
+    version: texture.version,
+  };
+}
+
+function detachedCompressedUploadStillCurrent(texture, proof) {
+  if (!proof || proof.source !== texture.source || proof.sourceVersion !== texture.source?.version
+      || proof.version !== texture.version) return false;
+  const current = currentCompressedUpload(texture, proof.renderer.deref());
+  return !!current && proof.gl.deref() === current.gl && proof.properties.deref() === current.properties
+    && proof.native.deref() === current.upload.__webglTexture;
+}
+
 /**
- * Release a marked texture's CPU payload. Call only after the texture is provably GPU-resident
- * (the residency pass calls this right after stamping its upload). No-op for unmarked textures,
- * clones (the mark travels but the entry identity check rejects), and already-detached entries.
+ * Release a marked texture's CPU payload after its upload. Callers that supply the renderer can
+ * prove a compressed copy stayed resident during a later refill of the package's CPU mirror.
  */
-export function detachPackageTexture(texture) {
+export function detachPackageTexture(texture, renderer = null) {
   const mark = texture && texture.userData && texture.userData.spacefaceCpuDetach;
   if (!mark) return false;
   const manifest = manifestForMark(mark);
@@ -827,6 +860,7 @@ export function detachPackageTexture(texture) {
     // participates in ordinary upload accounting and needs no restore handling.
     return false;
   }
+  entry.compressedUpload = detachedCompressedUploadProof(texture, renderer);
   entry.detached = true;
   bumpPackageDetachSerial();
   entry.freedBytes = freed;
@@ -1791,9 +1825,11 @@ async function rehydrateManifest(manifest) {
     // Refilling the canonical shared Source serves every adopted user across manifests — clear
     // the entry's released flag so siblings' released-state re-derives without a second decode.
     if (entry.sharedEntry) noteSharedImageSourceRefilled(entry.sharedEntry);
-    // A version bump invalidates the residency stamp, so the restore re-upload pass — or any
-    // later admission — re-uploads the real bytes instead of relying on the stamp alone.
-    texture.needsUpdate = true;
+    // A sibling's refill restores this texture's immutable mirror too. Keep its upload version
+    // only when the exact native texture and source proved at detach still belong to this context.
+    // A cold or changed context keeps the existing re-upload path.
+    if (!detachedCompressedUploadStillCurrent(texture, entry.compressedUpload)) texture.needsUpdate = true;
+    entry.compressedUpload = null;
     entry.detached = false;
     restored += 1;
     restoredBytes += entry.freedBytes;

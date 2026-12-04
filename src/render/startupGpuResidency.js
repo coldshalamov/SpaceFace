@@ -1206,7 +1206,7 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
         const upload = contextProperties?.get?.(texture);
         if (!upload?.__webglTexture || upload.__version !== texture.version) continue;
       }
-      if (!detachPackageTexture(texture) && flipbook) detachStaticImageTextureIfResident(renderer, texture);
+      if (!detachPackageTexture(texture, renderer) && flipbook) detachStaticImageTextureIfResident(renderer, texture);
       releaseSharedImageSource(texture, (user) => textureGpuResident(user, renderer), packageTextureDetachCovers);
     }
   };
@@ -1289,7 +1289,7 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
       // dedupe siblings share its payload records, so retry the release — once this texture is
       // the entry's last live user the bytes can actually leave. F3 also attempts the shared
       // release: canonical source.data leaves once EVERY live user is stamped on this renderer.
-      detachPackageTexture(texture);
+      detachPackageTexture(texture, renderer);
       releaseSharedImageSource(texture, (user) => textureGpuResident(user, renderer), packageTextureDetachCovers);
       residentTextures += 1;
       textureProgress.update(index + 1);
@@ -1348,7 +1348,7 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
           // The GPU copy is proven: release the decoded CPU mirror (mipmaps/source.data) for
           // marked render-package textures. Context restore rehydrates them on demand. The same
           // stamp may complete a dedupe entry's all-resident set — attempt the shared release.
-          detachPackageTexture(texture);
+          detachPackageTexture(texture, renderer);
           releaseSharedImageSource(texture, (user) => textureGpuResident(user, renderer), packageTextureDetachCovers);
         }
         if (!success || durationMs >= 4) {
