@@ -380,7 +380,9 @@ ${W} .sx-sw__slotfield:not(.is-board) .sx-hardpoint:is(:hover, :focus-visible, .
 ${W} .sx-hardpoint:focus-visible { outline:none !important; }
 
 /* the camera words and the drag cue: the quietest instrument on the stage */
-${W} .sx-sw__camera { gap:0 14px !important; }
+/* a row, inset from the stage's corner: station.css stacks the three words in a 1px column flush on the
+   card's edge, so LEFT / CENTER / RIGHT read as stray debug text over the hull (live stage, 1080p) */
+${W} .sx-sw__camera { gap:0 14px !important; flex-direction:row !important; align-items:baseline !important; left:14px !important; bottom:10px !important; }
 ${W} .sx-sw__camera .k-word { ${PLAIN} ${LABEL} min-height:0 !important; padding:3px 2px !important; font-size:12px !important;
   letter-spacing:.06em !important; color:rgb(${BONE} / .55) !important; text-decoration:none !important; }
 ${W} .sx-sw__camera .k-word:is(:hover, :focus-visible) { color:rgb(248 244 234) !important; outline:none !important; }
