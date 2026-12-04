@@ -1,5 +1,13 @@
 # CX-000 — START HERE: the handoff from the lead (2026-12-01 evening) and Codex's first day
 
+> **VOID GATES · lead, 2026-12-04.** Every "Stage 0 ledger", "three runs", "subtraction runs", "matched pairs",
+> "accepted only with frames/measured targets" and "FAIL until measured" requirement in this library is withdrawn.
+> Those gates were the lead's mistake: they turned two days of Codex and both T4 VMs into capture loops while the
+> game barely changed. AGENTS.md "Spend effort on changes, not proof" governs: a job changes the game, names the
+> number it moves and its budget, and measures once before and once after. Only the speed plan is active until the
+> perf-crowd number moves; the rest of this library is parked as reference.
+
+
 **Director's note · 2026-12-02:** read `DIRECTOR-BRIEF.md`, then `PRIORITIES.md` and `LEAD-ANSWERS.md`, before the order below. They win where they differ from this handoff. `PRIORITIES.md` step 0 lists what is already started in the working tree and what each piece owes before it lands.
 
 Read this before anything else in the library, then `TASTE-RULES.md` and `COPY.md`, then `README.md`, then the plans in the order below. Where any plan is ambiguous, TASTE-RULES decides; never invent. Also read CX-139 (what must never be built) and CX-138 (what the HUD may show). The "decided" sheets (CX-113 to CX-140) carry the exact numbers, names and layouts. Where a plan and a decided sheet differ, the sheet wins.
