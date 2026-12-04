@@ -7,7 +7,8 @@ import { input } from '../src/systems/input.js';
 import { BOT_FRAME_DT, BotInputBridge } from '../src/testing/bots/harness.js';
 import { createPilotBot } from '../src/testing/bots/pilotBot.js';
 
-function snapshotFor({ attached = false, mouth = null, throwWindowOpen = false, lineMark = null } = {}) {
+function snapshotFor({ attached = false, mouth = null, throwWindowOpen = false, lineMark = null,
+  throwImpactTime = 0.45 } = {}) {
   const dart = { id: 44, type: 'ship', pos: { x: 120, z: 0 }, vel: { x: 0, z: 0 }, heading: 0, radius: 10, hull: 34, hullMax: 34, team: 1, alive: true, detonator: true, label: 'Detonator Dart' };
   const boss = { id: 77, type: 'ship', pos: { x: 330, z: 0 }, vel: { x: 0, z: 0 }, heading: 0, radius: 28, hull: 680, hullMax: 680, team: 1, alive: true, label: "Dreadnought 'Iron Maw'" };
   return {
@@ -27,6 +28,8 @@ function snapshotFor({ attached = false, mouth = null, throwWindowOpen = false, 
       lineMark,
       throwWindowOpen,
       throwAimTargetId: null,
+      throwAimPoint: throwWindowOpen && mouth ? { x: mouth.x, z: mouth.z } : null,
+      throwImpactTime,
       mawMouth: mouth,
       docked: false,
       mode: 'flight',
@@ -37,7 +40,7 @@ function snapshotFor({ attached = false, mouth = null, throwWindowOpen = false, 
 test('the pilot pre-latches a Detonator and throws it into the open Maw mouth', () => {
   const bot = createPilotBot({ persona: 'gunner:ordinary', seed: 73311 });
   const first = bot.decide(snapshotFor({ lineMark: { targetId: 22, status: 'ready' } }));
-  assert.equal(first.verbPress, undefined, 'an asteroid mark cannot authorize a Detonator latch');
+  assert.equal(first.verbPress, undefined, 'a mark on an absent body cannot authorize a Detonator latch');
   assert.equal(first.verb, 'aim-latch');
   assert.deepEqual(first.aim, { x: 120, z: 0 });
   const unavailable = bot.decide(snapshotFor({ lineMark: { targetId: 44, status: 'protected' } }));
@@ -69,6 +72,37 @@ test('the pilot pre-latches a Detonator and throws it into the open Maw mouth', 
   assert.deepEqual(releasing.aim, { x: 369, z: 4 }, 'keep following the mouth through F release');
   const blink = bot.decide(snapshotFor({ attached: true }));
   assert.deepEqual(blink.aim, { x: 369, z: 0 }, 'a closing cue still must not snap aim back to the payload');
+});
+
+test('the pilot feeds a visible shell without waiting for a Dart or wasting a late window', () => {
+  const bot = createPilotBot({ persona: 'gunner:ordinary', seed: 73311 });
+  const shell = { id: 24, type: 'payload', pos: { x: 70, z: 20 }, vel: { x: 0, z: 0 },
+    radius: 8, alive: true, label: 'Spent shell' };
+  const live = (options) => {
+    const shot = snapshotFor(options);
+    shot.bodies = shot.bodies.filter(body => body.id !== 44);
+    shot.bodies.push(shell);
+    shot.rocks.push(shell);
+    shot.hostiles = shot.hostiles.filter(body => body.id !== 44);
+    if (options?.attached) shot.hud.tetherTargetId = shell.id;
+    return shot;
+  };
+  const aiming = bot.decide(live());
+  assert.equal(aiming.verb, 'aim-latch');
+  assert.deepEqual(aiming.aim, shell.pos);
+  assert.equal(bot.decide(live({ lineMark: { targetId: shell.id, status: 'ready' } })).verbPress, 'KeyF');
+  assert.equal(bot.decide(live({ attached: true })).verb, 'swing');
+
+  const mouth = { x: 369, z: 0, radius: 7, bossId: 77, remainingS: 1.1 };
+  const late = bot.decide(live({ attached: true, mouth, throwWindowOpen: true, throwImpactTime: 1.3 }));
+  assert.equal(late.verb, 'wait-throw');
+  assert.equal(late.verbPress, undefined);
+  const displacedAim = live({ attached: true, mouth, throwWindowOpen: true });
+  displacedAim.hud.throwAimPoint = { x: mouth.x, z: mouth.z + 20 };
+  assert.equal(bot.decide(displacedAim).verbPress, undefined);
+  const open = bot.decide(live({ attached: true, mouth, throwWindowOpen: true }));
+  assert.equal(open.verbPress, 'KeyF');
+  assert.deepEqual(open.aim, { x: mouth.x, z: mouth.z });
 });
 
 function makeLineBridge(t) {

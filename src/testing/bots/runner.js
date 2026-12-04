@@ -3,6 +3,7 @@
 import { performance } from 'node:perf_hooks';
 import { bootHeadlessGame, BotInputBridge, BOT_FRAME_DT, swarmLaunchConfig } from './harness.js';
 import { createBotWorldSnapshot, createPilotBot } from './pilotBot.js';
+import { IRON_MAW } from '../../data/encounters/capital-boss/iron-maw.js';
 import { lineBodyMassT, lineRelationWord } from '../../ui/lineRelation.js';
 import { isHostileToPlayer } from '../../systems/scannerReadModel.js';
 
@@ -95,6 +96,7 @@ function createMetricState() {
     stuckEvents: [],
     roundsCleared: [],
     deaths: [],
+    ironMaw: null,
     log: [],
   };
 }
@@ -317,6 +319,7 @@ function finalizeMetrics(metrics, extra, finalSimTime = 0) {
     ...extra,
     roundsCleared: metrics.roundsCleared,
     deaths: metrics.deaths.slice(0, 100),
+    ironMaw: metrics.ironMaw,
     kills: {
       total: killTotal,
       room: metrics.roomKills,
@@ -408,9 +411,36 @@ export async function runBotSession({
 
   const offs = [];
   const on = (event, fn) => offs.push(rt.bus.on(event, fn));
+  on('capitalBoss:start', (p) => {
+    if (mode !== 'swarm' || state.run?.wave !== 5 || p.encounterId !== IRON_MAW.id) return;
+    const boss = state.entities.get(p.bossId);
+    if (!boss) return;
+    metrics.ironMaw = {
+      fightId: p.fightId,
+      start: { tick: state.tick, t: round3(state.simTime), boss: entityFrame(boss) },
+      swallowed: [],
+      defeated: null,
+    };
+  });
+  on('capitalBoss:mawSwallowed', (p) => {
+    const maw = metrics.ironMaw;
+    if (!maw || p.fightId !== maw.fightId) return;
+    maw.swallowed.push({ tick: state.tick, t: round3(state.simTime), ...p });
+  });
   on('entity:killed', (p) => {
     const cls = classifyKill(p, state.playerId);
     if (!cls) return;
+    const maw = metrics.ironMaw;
+    const victim = entityFrame(state.entities.get(p.id));
+    if (maw && !maw.defeated && victim?.id === maw.start.boss.id
+      && victim.generation === maw.start.boss.generation) {
+      maw.defeated = {
+        tick: state.tick,
+        secondsFromArrival: round3(state.simTime - maw.start.t),
+        boss: victim,
+        cause: p.cause || null,
+      };
+    }
     if (cls === 'room') metrics.roomKills += 1;
     else if (cls === 'bullets') metrics.bulletKills += 1;
     else metrics.otherKills += 1;
@@ -419,7 +449,7 @@ export async function runBotSession({
       frame: {
         tick: Number.isInteger(state.tick) ? state.tick : null,
         player: entityFrame(state.entities.get(state.playerId)),
-        victim: entityFrame(state.entities.get(p.id)),
+        victim,
         impactor: entityFrame(state.entities.get(p.impactorId)),
       },
     });

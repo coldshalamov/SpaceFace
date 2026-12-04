@@ -95,6 +95,8 @@ export function createBotWorldSnapshot(state) {
   }
   const mawMouth = readIronMawMouth(state, {});
   const lineMark = state?.masslineAcquisition?.selected;
+  const throwRead = state?.massline2?.throw;
+  const throwPoint = throwRead?.releaseTarget?.kind === 'point' ? throwRead.releaseTarget.pos : null;
   let mawMouthView = null;
   if (mawMouth) {
     const exposure = IRON_MAW.score.beats.find((beat) => beat.id === mawMouth.fight?.recovery?.beatId)?.expose;
@@ -130,8 +132,10 @@ export function createBotWorldSnapshot(state) {
       tetherActive: !!(state?.player?.tether?.active || state?.player?.remoteMassline?.active),
       tetherTargetId: (state?.player?.tether?.active ? state.player.tether : state?.player?.remoteMassline?.active ? state.player.remoteMassline : null)?.targetId ?? null,
       lineMark: lineMark ? { targetId: lineMark.targetId, status: lineMark.status } : null,
-      throwWindowOpen: state?.massline2?.throw?.solution?.windowOpen === true,
-      throwAimTargetId: state?.massline2?.throw?.aimTargetId ?? null,
+      throwWindowOpen: throwRead?.solution?.windowOpen === true,
+      throwAimTargetId: throwRead?.aimTargetId ?? null,
+      throwAimPoint: throwPoint ? { x: throwPoint.x, z: throwPoint.z } : null,
+      throwImpactTime: throwRead?.solution?.impactTime ?? null,
       mawMouth: mawMouthView,
       docked: !!state?.ui?.docked,
       mode: state?.mode,
@@ -462,12 +466,13 @@ export class PilotBot {
     const player = snapshot.player;
     if (!target || !player) return null;
     const capitalTarget = looksCapitalTarget(target);
+    const ironMaw = snapshot.run?.ruleset === 'swarm' && /iron maw/i.test(target.label || '');
     const attached = snapshot.hud.tetherActive === true && snapshot.hud.tetherTargetId != null;
 
     if (attached) {
       const payload = visibleBody(snapshot, snapshot.hud.tetherTargetId);
       const mouth = snapshot.hud.mawMouth;
-      const feedingMaw = capitalTarget && payload?.detonator === true;
+      const feedingMaw = ironMaw || (capitalTarget && payload?.detonator === true);
       if (this.ropePhase === 'throwing') {
         if (snapshot.tick - this.ropePhaseTick < 24) {
           // A short Line throw commits on F-up. Keep the chosen aim through the
@@ -515,9 +520,12 @@ export class PilotBot {
         };
       }
       this.ropePhase = 'ready';
-      const windowOpen = snapshot.hud.throwWindowOpen === true
-        && (snapshot.hud.throwAimTargetId == null || snapshot.hud.throwAimTargetId === target.id);
-      // Follow the public throw cue when feeding a dart. A timer cannot put it on course.
+      const { throwAimPoint, throwImpactTime } = snapshot.hud;
+      const mouthReady = mouth?.bossId === target.id && throwAimPoint && dist(throwAimPoint, mouth) <= mouth.radius
+        && (mouth.remainingS == null || (Number.isFinite(throwImpactTime) && throwImpactTime < mouth.remainingS));
+      const windowOpen = snapshot.hud.throwWindowOpen === true && (ironMaw ? mouthReady
+        : snapshot.hud.throwAimTargetId == null || snapshot.hud.throwAimTargetId === target.id);
+      // Use the visible cue and allow time for the payload to reach the mouth.
       const manualFallback = !feedingMaw && snapshot.tick >= this.ropeManualThrowTick;
       if (windowOpen || manualFallback) {
         this.ropePhase = 'throwing';
@@ -564,8 +572,11 @@ export class PilotBot {
 
     const mark = snapshot.hud.lineMark;
     const marked = capitalTarget && mark?.status === 'ready' ? visibleBody(snapshot, mark.targetId) : null;
-    const ammo = capitalTarget ? (marked?.detonator ? marked : liveDetonator(snapshot, player))
-      : throwableRock(snapshot, player);
+    const markedFood = ironMaw && marked && marked.id !== target.id
+      && (ROCK_TYPES.has(marked.type) || HOSTILE_TYPES.has(marked.type));
+    const capitalAmmo = capitalTarget
+      ? (markedFood || marked?.detonator ? marked : liveDetonator(snapshot, player)) : null;
+    const ammo = capitalAmmo || (!capitalTarget || ironMaw ? throwableRock(snapshot, player) : null);
     if (!ammo) return null;
     const aim = { x: ammo.pos.x, z: ammo.pos.z };
     if (capitalTarget && marked?.id !== ammo.id) {
