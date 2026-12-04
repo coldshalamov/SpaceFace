@@ -100,3 +100,49 @@ test('research station belt heights clear the deck at Veil, Haumea, Triton and S
   assert.ok(shadowCache.top <= research.bounds.max[1]);
   assert.ok(shadowCache.top < archiveDefault.top && shadowCache.top > atStation('station_veil').top);
 });
+
+test('Drift refinery belt sits below the berth flight plane while staying inside the refinery hull bounds', () => {
+  const recordFor = (key, placeId) => {
+    const { runtime: { bounds } } = JSON.parse(readFileSync(new URL(
+      `../assets/ships/release/render-packages/${key}/render-package.json`, import.meta.url,
+    )));
+    const geometry = new THREE.BoxGeometry(...bounds.size).translate(...bounds.center);
+    return {
+      url: `assets/ships/release/parts/places/${placeId}.glb`, assetId: placeId, slot: 'place', bounds,
+      primitives: [{ key: `lod0:${key}`, geometry, material: new THREE.MeshStandardMaterial(),
+        matrix: new THREE.Matrix4(), tags: { lod: 'lod0' } }],
+      markers: [],
+    };
+  };
+  const refinery = recordFor('ceres-refinery', 'place_station_refinery');
+  const drift = recordFor('var-station-kit-drift-v01', 'var_station_kit_drift_v01');
+  const atStation = (stationId) => {
+    const entity = { id: stationId, type: 'station', factionId: 'faction_dmc', radius: 34,
+      data: { stationId, factionId: 'faction_dmc', archetypeGlb: refinery.assetId, dockRadius: 72 } };
+    const steps = buildPlacePropRootSteps(entity, refinery, new THREE.Scene(), null, { overlayRecord: drift });
+    let step = steps.next();
+    while (!step.done) step = steps.next();
+    const root = step.value.root;
+    const kit = root.getObjectByName('StationKitEnvelopeFit');
+    assert.ok(kit);
+    const scale = root.userData.authoredWorldScale;
+    // ClaimRail (y=25.2) is the top of the continuous Drift wall; pylon fins reach y=27.0.
+    const railY = kit.position.y / scale + 25.2 * kit.scale.y;
+    const finTopY = kit.position.y / scale + 27.0 * kit.scale.y;
+    const bottom = kit.position.y / scale + drift.bounds.min[1] * kit.scale.y;
+    const top = kit.position.y / scale + drift.bounds.max[1] * kit.scale.y;
+    return { x: kit.scale.x, y: kit.scale.y, z: kit.scale.z, railY, finTopY, bottom, top };
+  };
+
+  const control = atStation('station_drift_refinery_control');
+  assert.ok(control.railY > 0, 'unlisted control retains the canonical envelope stretch');
+  for (const id of ['station_ceres', 'station_expanse', 'station_hyperion_cut']) {
+    const fit = atStation(id);
+    assert.equal(fit.x, control.x, `${id} keeps horizontal X fit`);
+    assert.equal(fit.z, control.z, `${id} keeps horizontal Z fit`);
+    assert.ok(fit.railY < -2, `${id} ClaimRail clears the berth flight plane (${fit.railY})`);
+    assert.ok(fit.finTopY < 0, `${id} perimeter pylon fins stay below the flight plane (${fit.finTopY})`);
+    assert.ok(fit.bottom >= refinery.bounds.min[1], `${id} stays above refinery ventral bound`);
+    assert.ok(fit.top <= refinery.bounds.max[1], `${id} stays below refinery crown bound`);
+  }
+});

@@ -5460,17 +5460,22 @@ export function* buildPlacePropRootSteps(entity, record, scene, ownerBoundary, o
         fitGroup.name = 'StationKitEnvelopeFit';
         // Veil, Haumea and Triton use the Frontier belt as lower-deck trim.
         // Stretching it to antenna height hides the lower dishes and the berth interior.
+        // The Drift refinery belt uses the same lower-deck fit so the near ClaimBand/ClaimRail
+        // wall does not cover the pilot ship at the southwest berth while keeping the dock enclosed.
         const stationId = overlayEntity?.data?.stationId;
         const lowerFrontierBelt = (stationId === 'station_veil' || stationId === 'station_haumea_rift' || stationId === 'station_triton')
           && overlayFile === STATION_KIT_OVERLAY_FILE_BY_FACTION.faction_free;
         const lowerArchiveBelt = stationId === 'station_orcus_shadow'
           && overlayFile === STATION_KIT_OVERLAY_FILE_BY_FACTION.faction_archive;
-        const beltHeight = lowerFrontierBelt ? 0.45 : lowerArchiveBelt ? 0.64 : 1;
+        const lowerDriftRefineryBelt = (stationId === 'station_ceres' || stationId === 'station_expanse' || stationId === 'station_hyperion_cut')
+          && overlayFile === STATION_KIT_OVERLAY_FILE_BY_FACTION.faction_dmc;
+        const beltHeight = lowerFrontierBelt ? 0.45 : lowerArchiveBelt ? 0.64 : lowerDriftRefineryBelt ? 0.50 : 1;
+        const beltDrop = lowerDriftRefineryBelt ? 0.22 : beltHeight < 1 ? 0.16 : 0;
         const bodyHeight = Number(b.size[1]) || 0;
         const fx = (Number(b.size[0]) || 0) / Number(o.size[0]) * STATION_KIT_FIT_MARGIN;
         const fy = bodyHeight / Number(o.size[1]) * STATION_KIT_FIT_MARGIN * beltHeight;
         const fz = (Number(b.size[2]) || 0) / Number(o.size[2]) * STATION_KIT_FIT_MARGIN;
-        const centerY = (Number(b.center[1]) || 0) - (beltHeight < 1 ? bodyHeight * 0.16 : 0);
+        const centerY = (Number(b.center[1]) || 0) - bodyHeight * beltDrop;
         fitGroup.scale.set(fx, fy, fz);
         fitGroup.position.set(
           scale * ((Number(b.center[0]) || 0) - (Number(o.center[0]) || 0) * fx),

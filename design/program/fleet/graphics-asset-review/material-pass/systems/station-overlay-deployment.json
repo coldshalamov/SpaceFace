@@ -71,7 +71,7 @@
   "stations": [
     {"id":"station_helios","sector":"sector_helios_prime","name":"Helios Station","faction":"faction_scn","stationType":"trade_hub","services":["trade","shipyard","refuel","repair","missions"],"base":"helios-trade-hub","overlay":"var-station-trade-hub-scn-overlay-v01","appearance":"selector and composer only"},
     {"id":"station_coalition","sector":"sector_helios_prime","name":"Coalition HQ","faction":"faction_scn","stationType":"military","services":["missions","repair","refuel"],"base":"military","overlay":"var-station-kit-concord-v01","appearance":"selector and composer only"},
-    {"id":"station_ceres","sector":"sector_ceres_belt","name":"Ceres Refinery","faction":"faction_dmc","stationType":"refinery","services":["trade","refuel","repair","ore_buy","refine","missions"],"base":"ceres-refinery","overlay":"var-station-kit-drift-v01","appearance":"exact pair at the actual berth after cancelled load recovery; the near wall obscures much of the pilot"},
+    {"id":"station_ceres","sector":"sector_ceres_belt","name":"Ceres Refinery","faction":"faction_dmc","stationType":"refinery","services":["trade","refuel","repair","ore_buy","refine","missions"],"base":"ceres-refinery","overlay":"var-station-kit-drift-v01","appearance":"current-package native Overhead"},
     {"id":"station_beltout","sector":"sector_ceres_belt","name":"Belt Outpost","faction":"faction_dmc","stationType":"mining","services":["trade","missions","ore_buy"],"base":"mining","overlay":"var-station-kit-drift-v01","appearance":"selector and composer only"},
     {"id":"station_tethys","sector":"sector_tethys_junction","name":"Tethys Trade Hub","faction":"faction_mts","stationType":"trade_hub","services":["trade","shipyard","refuel","repair","missions"],"base":"helios-trade-hub","overlay":"var-station-trade-hub-mts-overlay-v01","appearance":"visually exact prior package pair"},
     {"id":"station_customs","sector":"sector_tethys_junction","name":"Customs Gate","faction":"faction_scn","stationType":"military","services":["toll","scan","refuel"],"base":"military","overlay":"var-station-kit-concord-v01","appearance":"current-package native Overhead"},
@@ -182,9 +182,12 @@
     },
     "station_ceres": {
       "basis": "current-package native Overhead",
-      "frame": ".devshots/graphics-review-dec05/ceres-refinery-readmission/diagnostic-ceres-refinery-berth.png",
-      "receipt": ".devshots/graphics-review-dec05/ceres-refinery-readmission/diagnostic-report.json",
-      "scope": "Stock exterior Continue and W/X/E reached the actual Dock cue with both exact packages and 42 submitted station leaves. The near Drift wall obscures much of the pilot at this camera angle."
+      "stockFrame": ".devshots/graphics-review-dec05/ceres-refinery-readmission/diagnostic-ceres-refinery-berth.png",
+      "stockReceipt": ".devshots/graphics-review-dec05/ceres-refinery-readmission/diagnostic-report.json",
+      "frame": ".devshots/fleet/runs/NEON-CERES-DRIFT-WALL.neon1.2026-12-04T11-59-57/after-dock-berth.png",
+      "undockFrame": ".devshots/fleet/runs/NEON-CERES-DRIFT-WALL.neon1.2026-12-04T11-59-57/after-undock-berth.png",
+      "receipt": ".devshots/fleet/runs/NEON-CERES-DRIFT-WALL.neon1.2026-12-04T11-59-57/after-report.json",
+      "scope": "Matched stock 50-degree / 284.23 WU Overhead dock and post-undock captures with both unchanged exact packages and 42 submitted station leaves. Lowering the Drift refinery collar to 50 percent vertical stretch and 22 percent downward offset moves ClaimRail to -4.33 WU inside the refinery bounds, yielding 5/5 pilot-first screen probes in both dock and undock while keeping the enclosed ochre/orange perimeter and green berth cues readable."
     },
     "station_kepler_scar": {
       "basis": "composition only",

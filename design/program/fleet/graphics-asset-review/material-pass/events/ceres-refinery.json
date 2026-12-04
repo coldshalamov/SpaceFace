@@ -3,7 +3,7 @@
   "packageSha256": "595971edbf355c8e71cb3f3d128b52ced1ce62ff0c48bc8ebfbfb2d3cd710148",
   "status": "needs follow-up",
   "reviewed": "The isolated view reads as an industrial refinery with a compact platform and tall processing stacks. The retained Ceres Continue flight frames show the Drift-clad refinery at 131 m from overhead and stern. The larger stern view retains ochre panel seams, cyan projecting berths and a clearly readable tower crown. The frame receipt records the authored refinery and Drift kit resident on the station.",
-  "changes": "Readmit the live station boundary after a cancelled-before-load request. The settled request clears when it still owns the same epoch, so the existing runway can retry it when visible.",
+  "changes": "Readmit the live station boundary after a cancelled-before-load request so the existing runway retries it when visible. Fit the Drift kit as a lower-deck refinery collar (50 percent vertical stretch, 22 percent downward body offset) so the near ClaimBand/ClaimRail wall clears the southwest E Dock berth plane without altering the GLBs or horizontal enclosure.",
   "evidence": [
     ".devshots/station-base-material-review/place_station_refinery_inspect.png",
     ".devshots/station-base-material-review/_sheet_inspect.png",
@@ -15,10 +15,16 @@
     ".devshots/graphics-review-dec05/ceres-refinery-berth/diagnostic-report.json",
     ".devshots/graphics-review-dec05/ceres-refinery-readmission/diagnostic-ceres-refinery-berth.png",
     ".devshots/graphics-review-dec05/ceres-refinery-readmission/diagnostic-report.json",
-    "test/authored-upgrade-queue-lifecycle.test.mjs"
+    "test/authored-upgrade-queue-lifecycle.test.mjs",
+    ".devshots/fleet/runs/NEON-CERES-DRIFT-WALL.neon1.2026-12-04T11-59-57/before-dock-settled.png",
+    ".devshots/fleet/runs/NEON-CERES-DRIFT-WALL.neon1.2026-12-04T11-59-57/before-undock-berth.png",
+    ".devshots/fleet/runs/NEON-CERES-DRIFT-WALL.neon1.2026-12-04T11-59-57/after-dock-berth.png",
+    ".devshots/fleet/runs/NEON-CERES-DRIFT-WALL.neon1.2026-12-04T11-59-57/after-undock-berth.png",
+    ".devshots/fleet/runs/NEON-CERES-DRIFT-WALL.neon1.2026-12-04T11-59-57/after-report.json",
+    "test/station-depth-prepass.test.mjs"
   ],
-  "exteriorReview": "The prepared Continue began 1,780 WU outside the berth with 81 WU of conservative route clearance. Before the repair the boundary was still cancelled before load at docking range, with a settled request and no queue registration or prepared root. The corrected Continue and W/X/E route reached the real Ceres Dock prompt with full hull and both exact GLBs served and submitted. At 50 degrees and 284.23 WU zoom the amber tower crown and cyan berths read clearly. The near Drift wall intersects the center and two adjacent screen probes around the pilot and hides much of its silhouette in the captured view.",
-  "remaining": "Improve pilot separation against the fitted Drift wall at the stock berth angle and verify that the approach markers remain readable. The exact package deployment is verified.",
+  "exteriorReview": "The prepared Continue began 1,780 WU outside the berth with 81 WU of conservative route clearance. Before the fit change the near Drift wall intersected 3/5 settled dock probes and 5/5 post-undock screen probes around the pilot, hiding most of the Kestrel behind the rim. After fitting the Drift collar at 50 percent vertical height and 22 percent downward offset (inside the refinery's vertical bounds with unchanged horizontal fit and unchanged GLB digests), matched 50-degree / 284.23 WU Overhead dock and post-undock captures submit the same 42 visible station leaves, hit the pilot first on 5/5 screen probes in both dock and undock, keep the circular ochre/orange Drift enclosure readable, and leave the green approach markers, amber crown, and cyan berth ring clear.",
+  "remaining": "Additional berth angles, live flight approaches for Expanse Refinery and Cut Refinery (which share the identical refinery+Drift pairing and inherit this lowered collar fit), and gameplay frame time remain open. Ceres E Dock pilot separation, approach marker readability, and exact package deployment are verified.",
   "performance": "The current base GLB is 1834132 bytes plus six shared images. Base primitives by LOD are 22/22/21 and triangles are 60420/24164/9054. The Drift kit adds seven primitives per tier. The berth submitted 42 visible leaves, including the opaque depth prepass. The recovery runs on queue completion and uses the existing admission runway. Frame time was unmeasured.",
   "textureDelivery": {
     "previousPackageSha256": "1be8e67203775c4dbe26e584c8565789fcf5c60b503c06da0010c6be961f64e2",

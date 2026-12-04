@@ -2,8 +2,8 @@
   "packageKey": "var-station-kit-drift-v01",
   "packageSha256": "d2a471ea41463d91fab875d73ab4da0d9f120e458d8c13ad30bc1ea16ce142d7",
   "status": "needs follow-up",
-  "reviewed": "Baseline and final packed isolated views show the Drift surface adjustment. The exact current overlay mounted at Forge Foundry, Forge Outlying Yard, Hyperion Cut Claim Outpost, and Ceres Refinery. Its amber work lights give the fabrication and mining venues a common Collective identity. At Ceres the Dock cue reads clearly and the amber near wall covers much of the pilot's silhouette.",
-  "changes": "Adjusted shell UV repeat and paint values so the existing panel texture reads at normal preview scale; retained faction accents and maps.",
+  "reviewed": "Baseline and final packed isolated views show the Drift surface adjustment. The exact current overlay mounted at Forge Foundry, Forge Outlying Yard, Hyperion Cut Claim Outpost, and Ceres Refinery. Its amber work lights give the fabrication and mining venues a common Collective identity. At Ceres Refinery the lowered collar keeps the circular ochre/orange enclosure authored while leaving the pilot ship, Dock cue, and green berth markers unobstructed in docking and undocking.",
+  "changes": "Adjusted shell UV repeat and paint values so the existing panel texture reads at normal preview scale; retained faction accents and maps. On Drift refinery hosts (Ceres, Expanse, Cut), fitted the kit at 50 percent vertical height with a 22 percent downward body offset so ClaimBand/ClaimRail sit below the berth flight plane while staying inside the refinery hull bounds.",
   "evidence": [
     ".devshots/station-kit-final-look/var_station_kit_drift_v01_inspect.png",
     ".devshots/station-kit-final-look/_sheet_inspect.png",
@@ -16,9 +16,16 @@
     ".devshots/graphics-review-dec05/hyperion-claim-berth/hyperion-claim-berth.png",
     ".devshots/graphics-review-dec05/hyperion-claim-berth/report.json",
     ".devshots/graphics-review-dec05/ceres-refinery-readmission/diagnostic-ceres-refinery-berth.png",
-    ".devshots/graphics-review-dec05/ceres-refinery-readmission/diagnostic-report.json"
+    ".devshots/graphics-review-dec05/ceres-refinery-readmission/diagnostic-report.json",
+    ".devshots/fleet/runs/NEON-CERES-DRIFT-WALL.neon1.2026-12-04T11-59-57/before-dock-settled.png",
+    ".devshots/fleet/runs/NEON-CERES-DRIFT-WALL.neon1.2026-12-04T11-59-57/before-undock-berth.png",
+    ".devshots/fleet/runs/NEON-CERES-DRIFT-WALL.neon1.2026-12-04T11-59-57/after-dock-berth.png",
+    ".devshots/fleet/runs/NEON-CERES-DRIFT-WALL.neon1.2026-12-04T11-59-57/after-undock-berth.png",
+    ".devshots/fleet/runs/NEON-CERES-DRIFT-WALL.neon1.2026-12-04T11-59-57/after-report.json",
+    "test/station-depth-prepass.test.mjs"
   ],
-  "remaining": "Improve pilot separation at the Ceres Refinery berth. Other Drift station families and additional berth angles remain open.",
+  "placement": "At Ceres Refinery (and the identical Expanse and Cut refinery hosts), the Drift kit uses 50 percent of its former vertical stretch and sits 22 percent of the refinery body height lower, placing ClaimRail at -4.33 WU and perimeter pylon fins at -2.75 WU while remaining strictly within the refinery's authored vertical bounds and keeping its 105 percent horizontal enclosure. Matched 50-degree / 284.23 WU dock and post-undock captures mount both unchanged GLBs with 42 visible station meshes and 5/5 pilot-first screen probes.",
+  "remaining": "Other Drift station families (Belt Outpost, Cinder Claim), live flight approaches at Expanse Refinery and Cut Refinery, additional berth angles, and gameplay frame time remain open. Ceres Refinery E Dock pilot separation is verified in both docking and undocking.",
   "performance": "7 preview draws before and after the earlier surface adjustment. Both Fab berths have 45 visible station mesh leaves, Hyperion's mining berth has 47, and Ceres Refinery has 42 including depth. Frame time was unmeasured.",
   "textureDelivery": {
     "previousPackageSha256": "b5cda913e4c08af7059b9d32738c43453ce98b878f3e3668ad33c207fbe664cd",
