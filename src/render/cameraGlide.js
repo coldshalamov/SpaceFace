@@ -157,7 +157,6 @@ export function requiredGlideScale(
   return s;
 }
 
-
 function smoothstep(p) {
   const t = p <= 0 ? 0 : p >= 1 ? 1 : p;
   return t * t * (3 - 2 * t);
