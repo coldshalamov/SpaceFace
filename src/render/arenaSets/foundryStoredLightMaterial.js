@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 import { registerGeometryPreservingShaderHook } from '../shaderPoseProvenance.js';
+import { FOUNDRY_EVENT_SHADER_SCALE, createFoundryEventLight } from './foundryEventLight.js';
 
 export const FOUNDRY_BODY_LIGHT_PROGRAM = 'spaceface-foundry-body-tint-v2';
 const lightingOwnerKeys = new WeakMap();
@@ -22,7 +23,7 @@ export const FOUNDRY_LIGHT_RAMP = Object.freeze({
 
 const glslVec3 = stops => `vec3(${stops.map(channel => channel.toFixed(3).replace(/0+$/, '').replace(/\.$/, '.0')).join(', ')})`;
 
-const lightUniforms = /* glsl */`
+const storedLightUniforms = /* glsl */`
 uniform sampler2D foundryLayers;
 uniform vec4 foundryBounds;
 uniform vec3 foundryDials;
@@ -39,7 +40,18 @@ vec3 foundryLightAt(vec2 at) {
   vec3 light = texture2D(foundryLayers, clamp(uv, 0.0, 1.0)).rgb
     * vec3(sweep * foundryDials.r * foundryHousePulse, foundryDials.gb);
   return foundryRamp(light);
+}
+`;
+
+const lightUniforms = `${storedLightUniforms}
+uniform sampler2D foundryEvent;
+uniform vec4 foundryEventRect;
+vec3 foundryEventAt(vec2 at) {
+  vec2 uv = (at - foundryEventRect.xy) * foundryEventRect.zw;
+  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return vec3(0.0);
+  return texture2D(foundryEvent, uv).rgb * ${FOUNDRY_EVENT_SHADER_SCALE.toFixed(1)};
 }`;
+
 
 const vertexPosition = /* glsl */`
 #include <project_vertex>
@@ -64,6 +76,8 @@ function makeTexture(bytes, width, height) {
 
 export function createFoundryStoredLight(bake, own) {
   const layers = own(makeTexture(bake.layers, bake.width, bake.height));
+  const eventLight = createFoundryEventLight();
+  own(eventLight.texture);
   const worldToHall = new THREE.Matrix4();
   const dials = new THREE.Vector3(0, 1, 0);
   const housePulse = { value: 1 };
@@ -76,8 +90,10 @@ export function createFoundryStoredLight(bake, own) {
     foundryWorldToHall: { value: worldToHall },
     foundryDials: { value: dials },
     foundryHousePulse: housePulse,
+    foundryEvent: { value: eventLight.texture },
+    foundryEventRect: { value: eventLight.rect },
   });
-  const lighting = Object.freeze({ worldToHall, dials, housePulse, uniforms });
+  const lighting = Object.freeze({ worldToHall, dials, housePulse, uniforms, eventLight });
   lightingOwnerKeys.set(lighting, nextLightingOwnerKey++);
   return lighting;
 }
@@ -102,14 +118,15 @@ export function makeFoundryStoredLightMaterial(source, lighting, { floor = false
           float smoothness = smoothstep(0.05, 0.42, dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)));
           vec3 ambient = vec3(0.02);
           vec3 gloss = max(vec3(0.0), foundryLightAt(foundryDeckXZ + sheenOffset) - ambient);
-          vec3 floorLight = mix(ambient, foundryLightAt(foundryDeckXZ), foundryFloorLightResponse);
+          vec3 floorLight = mix(ambient, foundryLightAt(foundryDeckXZ), foundryFloorLightResponse)
+            + foundryEventAt(foundryDeckXZ);
           diffuseColor.rgb = diffuseColor.rgb * floorLight + gloss * smoothness * 0.036 * foundryFloorLightResponse;
         `);
     } else {
       // The shape fallback can omit Three.js fragment color for instanced meshes.
       const tintVarying = instanceTint ? 'varying vec3 foundryInstanceTint;\n' : '';
-      shader.vertexShader = `${lightUniforms}\n${transformUniform}\nvarying vec3 foundrySurfaceLight;\n
-        varying vec2 foundrySteelUv;\n${tintVarying}${shader.vertexShader}`
+      shader.vertexShader = `${storedLightUniforms}\n${transformUniform}\nvarying vec3 foundrySurfaceLight;\n
+        varying vec2 foundrySteelUv;\nvarying vec2 foundryEventXZ;\n${tintVarying}${shader.vertexShader}`
         .replace('#include <project_vertex>', /* glsl */`${vertexPosition}
           vec3 face = normal;
           #ifdef USE_INSTANCING
@@ -120,7 +137,8 @@ export function makeFoundryStoredLightMaterial(source, lighting, { floor = false
           foundrySurfaceLight = (vec3(0.095) + 0.34 * foundryLightAt(foundryHallXZ))
             * mix(0.72, 1.0, faceUp) * height;
           foundrySteelUv = (abs(face.y) > 0.5 ? foundryHallXZ
-            : vec2(abs(face.x) > 0.5 ? foundryHallXZ.y : foundryHallXZ.x, foundryHallPosition.y)) / 130.0;${instanceTint ? /* glsl */`
+            : vec2(abs(face.x) > 0.5 ? foundryHallXZ.y : foundryHallXZ.x, foundryHallPosition.y)) / 130.0;
+          foundryEventXZ = foundryHallXZ;${instanceTint ? /* glsl */`
             #ifdef USE_INSTANCING_COLOR
               foundryInstanceTint = instanceColor;
             #else
@@ -128,13 +146,19 @@ export function makeFoundryStoredLightMaterial(source, lighting, { floor = false
             #endif` : ''}
         `);
       shader.uniforms.foundrySteel = { value: wornSteel };
-      shader.fragmentShader = `varying vec3 foundrySurfaceLight; varying vec2 foundrySteelUv;\n
+      shader.fragmentShader = `uniform sampler2D foundryEvent; uniform vec4 foundryEventRect;
+        varying vec3 foundrySurfaceLight; varying vec2 foundrySteelUv; varying vec2 foundryEventXZ;
+        vec3 foundryEventAt(vec2 at) {
+          vec2 uv = (at - foundryEventRect.xy) * foundryEventRect.zw;
+          if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return vec3(0.0);
+          return texture2D(foundryEvent, uv).rgb * ${FOUNDRY_EVENT_SHADER_SCALE.toFixed(1)};
+        }\n
         ${tintVarying}${wornSteel ? 'uniform sampler2D foundrySteel;' : ''}\n${shader.fragmentShader}`
         .replace('#include <color_fragment>', `#include <color_fragment>${instanceTint ? /* glsl */`
             #if !defined(USE_COLOR) && !defined(USE_COLOR_ALPHA)
               diffuseColor.rgb *= foundryInstanceTint;
             #endif` : ''}
-          diffuseColor.rgb *= foundrySurfaceLight;
+          diffuseColor.rgb *= foundrySurfaceLight + 0.6 * foundryEventAt(foundryEventXZ);
           ${wornSteel ? 'diffuseColor.rgb *= mix(vec3(0.66), vec3(1.22), texture2D(foundrySteel, fract(foundrySteelUv)).rgb);' : ''}
         `);
     }
@@ -150,7 +174,7 @@ export function makeFoundryBodyLightMaterial(source, lighting) {
   material.onBeforeCompile = function foundryBodyLightShader(shader, renderer) {
     compileSurface.call(this, shader, renderer);
     Object.assign(shader.uniforms, lighting.uniforms);
-    shader.vertexShader = `${lightUniforms}
+    shader.vertexShader = `${storedLightUniforms}
       uniform mat4 foundryWorldToHall;
       varying vec3 foundryBodyLight;
       ${shader.vertexShader}`

@@ -29,6 +29,7 @@ import { partitionFoundryStaticChunks } from './foundryStaticSectors.js';
 import { createFoundryTallyBoard } from './foundryTallyBoard.js';
 import { foundryMachinePhase } from '../../data/foundryMachineCycle.js';
 import { FOUNDRY_SIGHTLINE_ROW_TEST, foundryRowBlocksSightline } from '../foundrySightlineCutaway.js';
+import { nocturneForScene } from '../nocturne/bridge.js';
 
 const bodyTintOwners = new WeakMap();
 
@@ -1553,6 +1554,7 @@ function* createFoundrySetSteps(scene, {
           1 + (flashReduce ? 0 : 0.08 * Math.sin(lightElapsed * 8.7)) + 0.60 * hearthSwell,
           gateDoor?.open ?? 0);
         storedLight.housePulse.value = housePulse > 0 && !flashReduce ? 1.15 : 1;
+        storedLight.eventLight.update(dt, nocturneForScene(scene)?.registry, options.camera, storedLight.worldToHall);
         housePulse = Math.max(0, housePulse - dt);
       }
     },

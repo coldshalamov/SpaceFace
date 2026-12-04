@@ -214,6 +214,9 @@ test('the stored-light ramp carries the plan colours: sodium house, white-orange
   assert.equal(deckShader.uniforms.foundryDials, shader.uniforms.foundryDials);
   assert.equal(shader.uniforms.foundryFloorLightResponse.value, 1);
   assert.equal(deckShader.uniforms.foundryFloorLightResponse.value, 0.18);
+  assert.equal(shader.uniforms.foundryEvent.value, lighting.eventLight.texture);
+  assert.equal(shader.uniforms.foundryEventRect.value, lighting.eventLight.rect);
+  assert.match(shader.fragmentShader, /foundryEventAt\(foundryDeckXZ\)/);
 });
 
 test('the Foundry intro uses its remaining preparation slot for the first scheduled ship', async () => {

@@ -9664,6 +9664,7 @@ function arenaStageFrameOptions(owner) {
   options.motionReduce = !!settings?.video?.motionReduce || !!settings?.accessibility?.motionReduce;
   options.flashReduce = !!settings?.accessibility?.flashReduce;
   options.membrane = owner._frameMembrane;
+  options.camera = owner.cam?.obj || null;
   return options;
 }
 

@@ -1,4 +1,5 @@
 import { npcPropulsionVisible } from './npcPropulsionOwnership.js';
+import { foundryGroundEventSpec } from './arenaSets/foundryEventLight.js';
 import { getWorldFrame, noteWorldLayer, worldNowFor } from './worldFrame.js';
 import { isLatchActor,latchNinePropulsionAwake,createLatchNinePlumeBatch } from './latchNineVisuals.js';
 import { createParticlePriorityIndex } from './particlePriorityIndex.js';
@@ -11156,7 +11157,7 @@ export const vfx = {
         plan.kill.size1, plan.kill.op0, 0.0, plan.kill.color, 0, 0, 1, null, CRUSH_PRIORITY);
     }
     this._eventLight({ x: pos.x, z: pos.z }, plan.light.kind,
-      { color: steel, peak: plan.light.peak, distance: plan.light.distance });
+      { severity: 'crush', color: steel, peak: plan.light.peak, distance: plan.light.distance });
   },
 
   // inf-ghost-resolve-read: the pulse that hardens a ghost contact into a real ship plays at
@@ -15758,7 +15759,10 @@ export const vfx = {
     slot.admissionSerial = -1;
     slot.sustainedKey = null;
     slot.sustained = false;
-    if (slot.obj) slot.obj.intensity = 0;
+    if (slot.obj) {
+      slot.obj.intensity = 0;
+      if (slot.obj._nocturneSource) slot.obj._nocturneSource.ground = null;
+    }
     this._activeLightCount = Math.max(0, this._activeLightCount - 1);
     this._freeLights[this._freeLightCount++] = slot.slot;
     return true;
@@ -15842,6 +15846,15 @@ export const vfx = {
       o.priority != null ? o.priority : scaled.priority,
     );
     if (ok) {
+      const slot = this._lights && this._lastEventLightSlot >= 0 ? this._lights[this._lastEventLightSlot] : null;
+      const source = slot?.obj?._nocturneSource;
+      if (source) {
+        const accessibility = resolveVfxAccessibilityProfile(this.state && this.state.settings);
+        source.ground = foundryGroundEventSpec(kind, o.severity, {
+          distance: o.distance != null ? o.distance : scaled.distance,
+          intensityScale: accessibility.eventLightPeakScale,
+        });
+      }
       this._lastEventLightPlan = {
         kind,
         severity: o.severity || null,
