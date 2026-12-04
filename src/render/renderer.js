@@ -16973,7 +16973,10 @@ export const render = {
         const swarmFirstPictureIncludesEntity = (entity) => {
           if (entity.isPlayer === true || entity.id === state.playerId) return true;
           if (entity.type === 'asteroid') {
-            return entity.data?.swarmArenaDebris === true;
+            // collectFirstFlightCookEntities already distance-filtered and key-capped the
+            // asteroid rows before this survival filter. Filtering them out again kept the
+            // opening throwable rocks mounted but unsubmitted 600 ms after reveal.
+            return true;
           }
           if (!entity.pos) return true;
           if (!firstPictureScan || !firstPictureScan.player) return true;
@@ -17421,60 +17424,77 @@ export const render = {
             if (status === 'loading' || status === 'compiling-pipelines') return true;
             return authoredReadmissionStatus(status);
           };
-          for (const entity of firstFlightEntities) {
-            if (!entity || entity.id == null) continue;
-            if (entity.alive === false || state.entities.get(entity.id) !== entity) continue;
-            let root = this._meshes.get(entity.id);
-            if (!root) continue;
-            if (cookStale()) return cookSuperseded;
-            if (prepareNow() > barrierDeadline) { barrierDeadlineOpen = false; break; }
-            const rootData = root.userData || {};
-            if (rootData.authoredAssetState === 'awaiting-authored-admission'
-                && typeof rootData.requestAuthoredUpgrade === 'function') {
+          let nextFirstFlightEntity = 0;
+          let firstPictureAdmissionError = null;
+          const admitFirstFlightEntities = async () => {
+            while (nextFirstFlightEntity < firstFlightEntities.length) {
+              const entity = firstFlightEntities[nextFirstFlightEntity];
+              nextFirstFlightEntity += 1;
+              if (!entity || entity.id == null) continue;
+              if (entity.alive === false || state.entities.get(entity.id) !== entity) continue;
+              let root = this._meshes.get(entity.id);
+              if (!root) continue;
+              if (cookStale()) return;
+              if (prepareNow() > barrierDeadline) { barrierDeadlineOpen = false; return; }
+              const rootData = root.userData || {};
+              if (rootData.authoredAssetState === 'awaiting-authored-admission'
+                  && typeof rootData.requestAuthoredUpgrade === 'function') {
+                try {
+                  requestAuthoredUpgrade(root, renderer, scene, { admissionVisible: true });
+                } catch (_) { /* re-arm is best-effort; the tail owns a refusal */ }
+              }
+              const pendingUpgrade = (root.userData || {}).authoredUpgradePromise;
+              if (pendingUpgrade && typeof pendingUpgrade.then === 'function') {
+                const slice = Math.min(12000, Math.max(0, barrierDeadline - prepareNow()));
+                if (slice > 0) {
+                  await Promise.race([
+                    Promise.resolve(pendingUpgrade).then(() => true, () => false),
+                    new Promise((resolve) => setTimeout(() => resolve(false), slice)),
+                  ]);
+                  if (cookStale()) return;
+                  // Publish commits a fresh root on the same map slot; a vanished
+                  // slot means the owner left — admitSubjectPipelines' isActive
+                  // would only throw owner-inactive on the stale handle.
+                  const current = this._meshes.get(entity.id);
+                  if (!current) { barrierUnembodied += 1; continue; }
+                  root = current;
+                }
+              }
+              if (rootStillBodiless(root)) { barrierUnembodied += 1; continue; }
               try {
-                requestAuthoredUpgrade(root, renderer, scene, { admissionVisible: true });
-              } catch (_) { /* re-arm is best-effort; the tail owns a refusal */ }
-            }
-            const pendingUpgrade = (root.userData || {}).authoredUpgradePromise;
-            if (pendingUpgrade && typeof pendingUpgrade.then === 'function') {
-              const slice = Math.min(12000, Math.max(0, barrierDeadline - prepareNow()));
-              if (slice > 0) {
-                await Promise.race([
-                  Promise.resolve(pendingUpgrade).then(() => true, () => false),
-                  new Promise((resolve) => setTimeout(() => resolve(false), slice)),
-                ]);
-                if (cookStale()) return cookSuperseded;
-                // Publish commits a fresh root on the same map slot; a vanished
-                // slot means the owner left — admitSubjectPipelines' isActive
-                // would only throw owner-inactive on the stale handle.
-                const current = this._meshes.get(entity.id);
-                if (!current) { barrierUnembodied += 1; continue; }
-                root = current;
+                await admitSubjectPipelines(root, {
+                  openingRequired: true, strict: true, urgent: true,
+                  isActive: () => barrierTimedIsActive()
+                    && entity.alive !== false && state.entities.get(entity.id) === entity
+                    && this._meshes.get(entity.id) === root,
+                });
+              } catch (error) {
+                // The shared deadline lapsing mid-admit bails via owner-inactive —
+                // expected cancellation, not a barrier failure. Stop starting new
+                // admits; the exact-picture drain still covers whatever landed.
+                if (isOwnerInactiveTouchError(error)) { barrierDeadlineOpen = false; return; }
+                if (error && typeof error.message === 'string' && !error.message.includes('while admitting ')) {
+                  error.message += ` while admitting ${entity.type || 'entity'}:${entity.id}/${root?.name || root?.type || 'unnamed-root'}`;
+                }
+                firstPictureAdmissionError ??= error;
+                return;
+              }
+              barrierAdmitted += 1;
+              if (openingProviderNow() - barrierStepAt >= 8) {
+                await yieldLiveSectorGpu();
               }
             }
-            if (rootStillBodiless(root)) { barrierUnembodied += 1; continue; }
-            try {
-              await admitSubjectPipelines(root, {
-                openingRequired: true, strict: true, urgent: true,
-                isActive: () => barrierTimedIsActive()
-                  && entity.alive !== false && state.entities.get(entity.id) === entity
-                  && this._meshes.get(entity.id) === root,
-              });
-            } catch (error) {
-              // The shared deadline lapsing mid-admit bails via owner-inactive —
-              // expected cancellation, not a barrier failure. Stop starting new
-              // admits; the exact-picture drain still covers whatever landed.
-              if (isOwnerInactiveTouchError(error)) { barrierDeadlineOpen = false; break; }
-              if (error && typeof error.message === 'string' && !error.message.includes('while admitting ')) {
-                error.message += ` while admitting ${entity.type || 'entity'}:${entity.id}/${root?.name || root?.type || 'unnamed-root'}`;
-              }
-              throw error;
-            }
-            barrierAdmitted += 1;
-            if (openingProviderNow() - barrierStepAt >= 8) {
-              await yieldLiveSectorGpu();
-            }
-          }
+          };
+          // These roots are independent first-picture subjects. Strict admission used to
+          // await one before issuing the next; with parallel driver links that serializes
+          // exactly the work the loading gate exists to overlap. Keep the ordered entity
+          // census but admit a small cohort together.
+          await Promise.all(Array.from(
+            { length: Math.min(6, firstFlightEntities.length) },
+            admitFirstFlightEntities,
+          ));
+          if (cookStale()) return cookSuperseded;
+          if (firstPictureAdmissionError) throw firstPictureAdmissionError;
           recordOpeningCookStep(state.render, 'live.swarmFirstPictureAdmit', barrierStepAt,
             'resolved', { roots: barrierAdmitted, unembodied: barrierUnembodied });
           // In-view rock pool chunks only — the field's remaining keys ride the
@@ -17535,67 +17555,90 @@ export const render = {
               if (mesh) picturePoolSubjects.push(mesh);
             }
           }
-          // Compile the warmed chunks behind the shell — instanced pool programs
-          // are what a mid-round registration links inside the fight otherwise.
-          for (const subject of picturePoolSubjects) {
-            if (cookStale()) return cookSuperseded;
-            if (prepareNow() > barrierDeadline) { barrierDeadlineOpen = false; break; }
-            try {
-              await admitSubjectPipelines(subject, {
-                openingRequired: true, strict: true, urgent: true,
-                isActive: barrierTimedIsActive,
-              });
-            } catch (error) {
-              if (isOwnerInactiveTouchError(error)) { barrierDeadlineOpen = false; break; }
-              throw error;
-            }
-          }
-          recordOpeningCookStep(state.render, 'live.swarmFirstPictureRockPools', barrierStepAt,
-            'resolved', {
-              variants: pictureVariantCount,
-              keys: pictureKeyCount,
-              chunks: picturePoolSubjects.length,
-            });
-          // Player hull incl. the detached living-hull subtree plus the fresh
-          // chunks: their shadow-depth variants link at first hit/refresh
-          // otherwise — the packet's named mid-round link.
+          // Start the shadow-depth program family as soon as the authored bodies are
+          // embodied, then let strict color admission and rock-pool compiles overlap it.
+          // It is the same GPU compile work either way; awaiting it after those serial
+          // stages added an uninstrumented multi-second tail to the first picture.
+          let shadowDepthCompilePromise = null;
           if (this._shadowDepthEnabled()) {
-            barrierStepAt = prepareNow();
-            const depthSubjects = [...picturePoolSubjects];
-            const playerRoot = this._meshes.get(state.playerId);
-            if (playerRoot) depthSubjects.push(playerRoot);
-            const livingHullRoot = this._livingHullPresentation && this._livingHullPresentation.root;
-            let restoreLivingHullWarm = null;
-            if (livingHullRoot && typeof this._livingHullPresentation.beginGpuWarmup === 'function') {
-              try { restoreLivingHullWarm = this._livingHullPresentation.beginGpuWarmup() || null; }
-              catch (_) { /* warmup is cosmetic — the sweep still runs without it */ }
-            }
-            if (livingHullRoot) depthSubjects.push(livingHullRoot);
-            if (depthSubjects.length > 0) {
+            shadowDepthCompilePromise = (async () => {
+              const depthSubjects = [...picturePoolSubjects];
+              const playerRoot = this._meshes.get(state.playerId);
+              if (playerRoot) depthSubjects.push(playerRoot);
+              const livingHullRoot = this._livingHullPresentation && this._livingHullPresentation.root;
+              let restoreLivingHullWarm = null;
+              if (livingHullRoot && typeof this._livingHullPresentation.beginGpuWarmup === 'function') {
+                try { restoreLivingHullWarm = this._livingHullPresentation.beginGpuWarmup() || null; }
+                catch (_) { /* warmup is cosmetic — the sweep still runs without it */ }
+              }
+              if (livingHullRoot) depthSubjects.push(livingHullRoot);
               try {
-                await driveCompileShadowDepthPipelines({
-                  state: this.state,
-                  renderer,
-                  light: this._shadowDepthLight(),
-                  camera: this.cam && this.cam.obj,
-                  subjects: depthSubjects,
-                  forceEnable: true,
-                  THREE,
-                  captureObjectHome,
-                  restoreObjectHome,
-                  lightingScene: scene,
-                  lightSigFor: () => this._depthCollectLightSig(scene),
-                  stagingName: 'SF_SwarmFirstPictureShadowDepth',
-                }, yieldToBrowser);
+                if (depthSubjects.length > 0) {
+                  await driveCompileShadowDepthPipelines({
+                    state: this.state,
+                    renderer,
+                    light: this._shadowDepthLight(),
+                    camera: this.cam && this.cam.obj,
+                    subjects: depthSubjects,
+                    forceEnable: true,
+                    THREE,
+                    captureObjectHome,
+                    restoreObjectHome,
+                    lightingScene: scene,
+                    lightSigFor: () => this._depthCollectLightSig(scene),
+                    stagingName: 'SF_SwarmFirstPictureShadowDepth',
+                  }, yieldToBrowser);
+                }
               } catch (error) {
                 if (cookStale()) return cookSuperseded;
                 console.warn('[render] swarm first-picture shadow depth failed', error);
               } finally {
                 if (restoreLivingHullWarm) { try { restoreLivingHullWarm(); } catch (_) { /* best effort */ } }
               }
-            } else if (restoreLivingHullWarm) {
-              try { restoreLivingHullWarm(); } catch (_) { /* best effort */ }
+              return null;
+            })();
+          }
+          // Compile the warmed chunks behind the shell — instanced pool programs
+          // are what a mid-round registration links inside the fight otherwise.
+          // KHR_parallel_shader_compile makes the driver links asynchronous; awaiting each
+          // chunk before issuing the next turns that parallel hardware path back into a
+          // serial wall (measured as the multi-second first-picture rock-pool stage). Issue
+          // a bounded ordered set of admissions together, then wait for the cohort.
+          let firstPoolAdmissionError = null;
+          let nextPoolSubject = 0;
+          const admitOnePoolSubject = async () => {
+            while (nextPoolSubject < picturePoolSubjects.length) {
+              if (cookStale()) return;
+              if (prepareNow() > barrierDeadline) { barrierDeadlineOpen = false; return; }
+              const subject = picturePoolSubjects[nextPoolSubject];
+              nextPoolSubject += 1;
+              try {
+                await admitSubjectPipelines(subject, {
+                  openingRequired: true, strict: true, urgent: true,
+                  isActive: barrierTimedIsActive,
+                });
+              } catch (error) {
+                if (isOwnerInactiveTouchError(error)) { barrierDeadlineOpen = false; return; }
+                firstPoolAdmissionError ??= error;
+                return;
+              }
             }
+          };
+          await Promise.all(Array.from(
+            { length: Math.min(6, picturePoolSubjects.length) },
+            admitOnePoolSubject,
+          ));
+          if (cookStale()) return cookSuperseded;
+          if (firstPoolAdmissionError) throw firstPoolAdmissionError;
+          recordOpeningCookStep(state.render, 'live.swarmFirstPictureRockPools', barrierStepAt,
+            'resolved', {
+              variants: pictureVariantCount,
+              keys: pictureKeyCount,
+              chunks: picturePoolSubjects.length,
+            });
+          if (shadowDepthCompilePromise) {
+            const shadowDepthResult = await shadowDepthCompilePromise;
+            if (shadowDepthResult === cookSuperseded) return cookSuperseded;
           }
           // Flight stock is part of the first picture's contract even when the exact-picture
           // lift shortens the rest of the arena cook. It has overlapped every step to this
@@ -26274,7 +26317,7 @@ export const render = {
     if (titleSwarmWarmEnabled() && this._titleStockWarmOffered && this._menuWarmDeferredForStock !== true
         && !this._titleStockLeadReady() && state.mode === 'menu') {
       this._menuWarmDeferredForStock = true;
-      void this._waitTitleStockLead(12000).then(() => {
+      void this._waitTitleStockLead(2500).then(() => {
         this._menuWarmDeferredForStock = false;
         if (this.state !== state || state.mode !== 'menu' || this._earlyCrucibleWarm) return;
         this._beginMenuCrucibleRosterWarm();
@@ -26528,7 +26571,7 @@ export const render = {
       // LOAD-2: the title's own arena warm waits its turn behind the round-1 stock. Four
       // concurrent GPU warms made the stock's first body queue 24 s; the rock/scene cohort is
       // the least urgent (the hall and stock cover the veil's own subjects) so it yields.
-      if (warm.titleForecast === true) await this._waitTitleStockLead(12000);
+      if (warm.titleForecast === true) await this._waitTitleStockLead(2500);
       // Rock program families: the leaf/detail warm group, then the pool's variant and
       // keyed instanced chunks — the same admissions cook.rockPools performs behind the
       // veil. The buckets are pool-owned and persist past this root; minting them early
@@ -27711,7 +27754,7 @@ export const render = {
     await Promise.resolve(set.ready).catch(() => null);
     // LOAD-2: the stock reserve outranks the hall. Starting the hall's GPU-link burst beside
     // the stock's first body put that body 24 s deep in the queue (title stock warm: 39 s).
-    await this._waitTitleStockLead(12000);
+    await this._waitTitleStockLead(2500);
     if (state.mode !== 'menu' || this._contextLost === true || !titleSwarmWarmEnabled()) return null;
     if (typeof compileScenePipelinesForRenderTarget !== 'function' || !this.cam?.obj) return null;
     const started = performance.now();
@@ -27939,6 +27982,9 @@ export const render = {
       stockScope: 'foundry',
       reportKey: 'titleFlightReserve',
       sliceYield: nextPresentedFrame,
+      finishActive: () => !warm.cancelled && this.state === state
+        && this._contextLost !== true && state.mode === 'loading'
+        && state.run?.ruleset === SWARM_RULESET && state.run?.arenaId === door.arenaId,
     }).then((result) => {
       warm.result = result;
       const prior = state.render?.titleSwarmWarm || null;
@@ -28066,6 +28112,18 @@ export const render = {
     const prefetchMissingGeology = waitForOpening && run.arenaId === FOUNDRY_ARENA_ID;
     const runPass = async () => {
       let done = false;
+      // Do not throw away the small title-warm cohort merely because launch clicked while its
+      // last admissions were in flight. No new title bodies start after the menu boundary;
+      // giving the existing cohort a bounded finish window turns the two walks into one
+      // ordered pipeline, after which reconcile adopts the completed witnesses.
+      const titleWarm = this._titleSwarmWarm;
+      if (titleWarm?.pending && titleWarm.door?.arenaId === run.arenaId) {
+        await Promise.race([
+          Promise.resolve(titleWarm.promise).catch(() => null),
+          new Promise((resolve) => setTimeout(resolve, 1500)),
+        ]);
+      }
+      if (!active()) return { done: false, result: null };
       const reserve = this._prepareFlightStockReserve(rows, active, wave, null, null, null, { prefetchMissingGeology })
         .finally(() => { done = true; });
       while (!done && active()) {
@@ -28232,83 +28290,110 @@ export const render = {
       };
       // Finish the tick-zero cohort and give other scheduled families a body before deepening
       // any later batch. The scheduled and warm passes still fill the original targets.
+      // The reserve used to await each body before posting the next one, which left the
+      // admission queue's loading/menu width unused: GLB decode, pipeline preparation and
+      // exact publication all serialized behind the first hull. Plan the same passes in the
+      // same order, then run a small ordered pipeline of bodies. Admission order remains the
+      // plan order; decode/compile overlap while publication still stages one body per worker.
       const fillPasses = foundry ? ['opening', 'first-scheduled', 'scheduled', 'warm'] : ['warm'];
+      // A title/menu warm may finish bodies it already admitted after the player presses
+      // launch; new bodies still stop at the menu boundary. The launch's reserve reconciles
+      // those finished witnesses instead of paying a duplicate decode and compile.
+      const finishOpen = typeof options.finishActive === 'function'
+        ? () => windowOpen() || options.finishActive() : windowOpen;
+      const planned = [];
+      const plannedCursors = work.map(({ counts }) => counts.staged);
       for (const pass of fillPasses) {
         for (const [workIndex, { row, counts, openingDepth, firstScheduledDepth }] of work.entries()) {
-          if (!windowOpen()) break;
-          // A refusal in a priority pass gets the same remaining warm retry as before.
           if (pass === 'scheduled' && counts.staged < Math.max(openingDepth, firstScheduledDepth)) continue;
-          // A pending copy of resident geology can finish through activation of its
-          // own wave. The loop still requires the prep window to start another copy.
-          const mayFinish = foundry && canFinishRetained && retainedGeology(row, counts)
-            ? () => windowOpen() || canFinishRetained() : windowOpen;
           const depth = pass === 'opening' ? openingDepth
             : pass === 'first-scheduled' ? firstScheduledDepth
             : pass === 'scheduled' ? Math.min(counts.target, row.scheduled ?? 0)
             : counts.target;
-          for (let index = counts.staged; index < depth && windowOpen(); index++) {
-            const spec = createFoundryFlightPreparationEntity({
-              ...row.exemplar, id: `${role}:${group.id}:${row.key}:${index}`,
-            });
-            let boundary;
-            const bodyStartedAt = performance.now();
-            let buildAt = 0;
-            try {
-              counts.lastStatus = 'preparing';
-              boundary = this.vf.build(spec);
-              if (!boundary) { counts.lastStatus = 'build-unavailable'; break; }
-              boundary.visible = false;
-              group.add(boundary);
-              const requestWork = requestAuthoredUpgrade(boundary, renderer, scene, {
-                residencyRole: role,
-                sectorId: state.world?.currentSectorId,
-                admissionVisible: true,
-                foundryRosterWitness: foundry,
-                deferBoundaryPublication: true,
-                deferPackagePoolActivation: true,
-                isResidencyOwnerActive: mayFinish,
-              });
-              if (geologyUrls) prefetchNextGeology(workIndex);
-              const request = await requestWork;
-              buildAt = performance.now();
-              const ready = mayFinish()
-                && await stageFoundryFlightBoundary(spec, boundary, renderer, scene, {
-                  capacity: row.capacity, state, stowawayCount: row.stowawayCount ?? 0, stockScope,
-                });
-              // LOAD-1 measurement: where a stock body's wall time goes. `request` is decode and
-              // pipeline preparation, `stage` is the deferred publication touch (the program
-              // link the body actually pays), reported per row on the reserve receipt.
-              if (Array.isArray(report.bodyTimings) && report.bodyTimings.length < 96) {
-                report.bodyTimings.push({ key: row.key, ship: isShipRow(row),
-                  requestMs: Math.round(buildAt - bodyStartedAt),
-                  stageMs: Math.round(performance.now() - buildAt) });
-              }
-              counts.lastStatus = ready ? 'ready' : boundary.userData.authoredAssetState;
-              if (!ready) counts.requestStatus = request?.status ?? null;
-              if (!ready) counts.stageRefusal = boundary.userData.foundryStageRefusal ?? (mayFinish() ? null : 'window-closed');
-              if (!ready) break;
-              boundary = null;
-              counts.staged++;
-              report.staged++;
-              report.missing--;
-              this._noteBodyFamilyWarmed(spec, request);
-              if (counts.isShip && counts.staged <= counts.target) {
-                report.shipStaged++;
-                report.shipMissing = Math.max(0, report.shipTarget - report.shipStaged);
-                if (hold && report.shipMissing === 0) this._endFoundryWaveStockHold(hold);
-              }
-            } catch (error) {
-              counts.lastStatus = String(error?.message || error);
-              break;
-            } finally {
-              if (boundary) await disposeRejectedFoundryFlightBoundary(boundary, state);
-            }
-            // Fixed slice: at most one stock body enters the admission lane per browser
-            // frame. The slice never shrinks with a slow frame; slow frames simply carry it.
-            await (sliceYield ? sliceYield() : yieldToBrowser());
+          const mayFinish = foundry && canFinishRetained && retainedGeology(row, counts)
+            ? () => windowOpen() || canFinishRetained() : finishOpen;
+          while (plannedCursors[workIndex] < depth) {
+            const index = plannedCursors[workIndex];
+            plannedCursors[workIndex] += 1;
+            planned.push({ row, counts, workIndex, index, mayFinish });
           }
         }
       }
+      const parallelLanes = Math.max(1, Math.min(
+        foundry ? ((state.mode === 'loading' || state.mode === 'menu') ? 6 : 1) : 2,
+        planned.length,
+      ));
+      let nextPlanned = 0;
+      const stoppedRows = new Set();
+      const prepareOne = async ({ row, counts, workIndex, index, mayFinish }) => {
+        if (!windowOpen() || stoppedRows.has(row)) return;
+        const spec = createFoundryFlightPreparationEntity({
+          ...row.exemplar, id: `${role}:${group.id}:${row.key}:${index}`,
+        });
+        let boundary;
+        const bodyStartedAt = performance.now();
+        let buildAt = 0;
+        try {
+          counts.lastStatus = 'preparing';
+          boundary = this.vf.build(spec);
+          if (!boundary) { counts.lastStatus = 'build-unavailable'; stoppedRows.add(row); return; }
+          boundary.visible = false;
+          group.add(boundary);
+          const requestWork = requestAuthoredUpgrade(boundary, renderer, scene, {
+            residencyRole: role,
+            sectorId: state.world?.currentSectorId,
+            admissionVisible: true,
+            foundryRosterWitness: foundry,
+            deferBoundaryPublication: true,
+            deferPackagePoolActivation: true,
+            isResidencyOwnerActive: mayFinish,
+          });
+          if (geologyUrls) prefetchNextGeology(workIndex);
+          const request = await requestWork;
+          buildAt = performance.now();
+          const ready = mayFinish()
+            && await stageFoundryFlightBoundary(spec, boundary, renderer, scene, {
+              capacity: row.capacity, state, stowawayCount: row.stowawayCount ?? 0, stockScope,
+            });
+          // LOAD-1 measurement: where a stock body's wall time goes. `request` is decode and
+          // pipeline preparation, `stage` is the deferred publication touch (the program
+          // link the body actually pays), reported per row on the reserve receipt.
+          if (Array.isArray(report.bodyTimings) && report.bodyTimings.length < 96) {
+            report.bodyTimings.push({ key: row.key, ship: isShipRow(row),
+              requestMs: Math.round(buildAt - bodyStartedAt),
+              stageMs: Math.round(performance.now() - buildAt) });
+          }
+          counts.lastStatus = ready ? 'ready' : boundary.userData.authoredAssetState;
+          if (!ready) counts.requestStatus = request?.status ?? null;
+          if (!ready) counts.stageRefusal = boundary.userData.foundryStageRefusal ?? (mayFinish() ? null : 'window-closed');
+          if (!ready) { stoppedRows.add(row); return; }
+          boundary = null;
+          counts.staged++;
+          report.staged++;
+          report.missing--;
+          this._noteBodyFamilyWarmed(spec, request);
+          if (counts.isShip && counts.staged <= counts.target) {
+            report.shipStaged++;
+            report.shipMissing = Math.max(0, report.shipTarget - report.shipStaged);
+            if (hold && report.shipMissing === 0) this._endFoundryWaveStockHold(hold);
+          }
+        } catch (error) {
+          counts.lastStatus = String(error?.message || error);
+          stoppedRows.add(row);
+        } finally {
+          if (boundary) await disposeRejectedFoundryFlightBoundary(boundary, state);
+        }
+        // Fixed slice: at most one stock body enters each worker's admission lane per browser
+        // frame. The slice never shrinks with a slow frame; slow frames simply carry it.
+        await (sliceYield ? sliceYield() : yieldToBrowser());
+      };
+      await Promise.all(Array.from({ length: parallelLanes }, async () => {
+        while (windowOpen() && nextPlanned < planned.length) {
+          const unit = planned[nextPlanned];
+          nextPlanned += 1;
+          await prepareOne(unit);
+        }
+      }));
       if (foundry && this._asteroidInstancePool
           && typeof this._runKeyedAsteroidSpecimenWarm === 'function') {
         const keyedLeafPairs = collectAsteroidInstancePoolLeafResources(group);

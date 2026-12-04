@@ -14,9 +14,10 @@ import {
 } from '../src/render/authoredUpgradePolicy.js';
 import { CAMERA_DIRECTOR_COMBAT_MAX_ZOOM } from '../src/render/cameraDirector.js';
 
-test('steady flight stays serial; only loading and opening may overlap two jobs', () => {
+test('steady flight keeps the steady width; menu, loading and opening overlap jobs', () => {
   assert.equal(authoredUpgradeConcurrencyLimit({ mode: 'flight' }), AUTHORED_UPGRADE_STEADY_LIMIT);
   assert.equal(authoredUpgradeConcurrencyLimit({ mode: 'loading' }), AUTHORED_UPGRADE_OPENING_LIMIT);
+  assert.equal(authoredUpgradeConcurrencyLimit({ mode: 'menu' }), AUTHORED_UPGRADE_OPENING_LIMIT);
   assert.equal(authoredUpgradeConcurrencyLimit({
     mode: 'flight',
     deferNoncriticalMeshStreaming: true,

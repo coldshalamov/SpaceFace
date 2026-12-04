@@ -26,7 +26,7 @@ export const AUTHORED_UPGRADE_SETTLE_MS = 0;
 // differed on every machine (owner rule: nothing reacts to frame time at runtime). The live
 // pipeline cap in the queue was already 3, so the fixed width is what a loaded fight always got.
 export function authoredUpgradeConcurrencyLimit(runtime = {}) {
-  if (runtime.mode === 'loading') return AUTHORED_UPGRADE_OPENING_LIMIT;
+  if (runtime.mode === 'loading' || runtime.mode === 'menu') return AUTHORED_UPGRADE_OPENING_LIMIT;
   if (runtime.opening === true || runtime.deferNoncriticalMeshStreaming === true) {
     return AUTHORED_UPGRADE_OPENING_LIMIT;
   }
