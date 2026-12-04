@@ -44,8 +44,14 @@ const SIM_LANE = (process.argv.find((arg) => arg.startsWith('--sim-lane=')) || '
 if (SIM_LANE && !['main', 'worker'].includes(SIM_LANE)) throw new Error('invalid sim-lane');
 const FLIGHT_BUDGET_MS = Number(
   (process.argv.find((arg) => arg.startsWith('--flight-ms=')) || '--flight-ms=175000').slice(12));
-if (!Number.isSafeInteger(SEED) || SEED <= 0 || !Number.isFinite(FLIGHT_BUDGET_MS)) {
-  throw new Error('invalid seed or flight-ms');
+const VIEWPORT_WIDTH = Number(
+  (process.argv.find((arg) => arg.startsWith('--width=')) || '--width=1600').slice(8));
+const VIEWPORT_HEIGHT = Number(
+  (process.argv.find((arg) => arg.startsWith('--height=')) || '--height=900').slice(9));
+if (!Number.isSafeInteger(SEED) || SEED <= 0 || !Number.isFinite(FLIGHT_BUDGET_MS)
+  || !Number.isSafeInteger(VIEWPORT_WIDTH) || VIEWPORT_WIDTH <= 0
+  || !Number.isSafeInteger(VIEWPORT_HEIGHT) || VIEWPORT_HEIGHT <= 0) {
+  throw new Error('invalid seed, flight-ms, or viewport');
 }
 const OUT_DIR = `${ROOT}.devshots/asteroid-appear`;
 const POLL_MS = 110;
@@ -1117,7 +1123,7 @@ try {
       '--window-size=1600,900',
     ],
   });
-  const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+  const page = await browser.newPage({ viewport: { width: VIEWPORT_WIDTH, height: VIEWPORT_HEIGHT } });
   page.on('pageerror', (error) => consoleErrors.push(`[pageerror] ${String(error).slice(0, 300)}`));
   page.on('console', (msg) => {
     if (msg.type() !== 'error') return;
