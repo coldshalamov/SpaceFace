@@ -13,6 +13,7 @@ import {
 } from '../src/contracts/renderPackage.js';
 import { createAssetResidencyRegistry } from '../src/render/assetResidency.js';
 import { createRenderPackageLoader, fetchVerifiedRenderResources } from '../src/render/renderPackageLoader.js';
+import { activeDecodeClass } from '../src/render/decodeTaskBudget.js';
 import {
   createPackageDetachManifest,
   assertPackageTextureRefillReady,
@@ -382,8 +383,17 @@ test('rehydrate re-decodes the immutable package and refills payloads in place',
   const first = decodedFixture();
   const second = decodedFixture();
   let decodeCount = 0;
-  const loader = freshLoader(async () => {
+  const decodeClasses = [];
+  const loader = freshLoader(async (_url, _metadata, _onProgress, trace) => {
     decodeCount += 1;
+    decodeClasses.push(['fetch', activeDecodeClass()]);
+    trace?.('prepass:start');
+    decodeClasses.push(['prepass', activeDecodeClass()]);
+    trace?.('prepass:complete');
+    decodeClasses.push(['verify-images', activeDecodeClass()]);
+    trace?.('parse:start');
+    decodeClasses.push(['parse', activeDecodeClass()]);
+    trace?.('parse:complete');
     return decodeCount === 1 ? first : second;
   });
   const loaded = await loader.load(packageMetadata(), { baseUrl: 'https://fixtures.test/' });
@@ -399,6 +409,10 @@ test('rehydrate re-decodes the immutable package and refills payloads in place',
   assert.equal(receipt.packages, 1);
   assert.equal(receipt.textures, 2);
   assert.equal(decodeCount, 2, 'exactly one re-decode for the resident package');
+  assert.deepEqual(decodeClasses, [
+    ['fetch', 'ambient'], ['prepass', 'ambient'], ['verify-images', 'ambient'], ['parse', 'ambient'],
+    ['fetch', 'ambient'], ['prepass', 'recovery'], ['verify-images', 'ambient'], ['parse', 'recovery'],
+  ]);
 
   // Same live texture objects are refilled — never swapped — so every instance reference stays valid.
   assert.equal(first.compressed.mipmaps, second.compressed.mipmaps);

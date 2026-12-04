@@ -5,7 +5,13 @@ import { createHash } from 'node:crypto';
 import * as THREE from 'three';
 
 import { AUTHORED_ASYNC_DEADLINE_MS, createAsyncAdmission } from '../src/render/asyncAdmission.js';
-import { createDecodeTaskBudget, sharedDecodeTaskBudget } from '../src/render/decodeTaskBudget.js';
+import {
+  activeDecodeClass,
+  createDecodeTaskBudget,
+  sharedDecodeTaskBudget,
+  withRecoveryDecodeClass,
+  withVisibleDecodeClass,
+} from '../src/render/decodeTaskBudget.js';
 import {
   ASSET_RUNTIME_DECODER_CONTRACT,
   admitAuthoredAssetTask,
@@ -274,6 +280,85 @@ test('decode budget cancels a queued waiter on abort and frees the slot', async 
   );
   const release = await budget.acquire();
   release();
+});
+
+test('recovery decode admissions stop at four while ambient work uses the remaining budget', async () => {
+  const budget = createDecodeTaskBudget(8);
+  const recovery = await Promise.all(
+    Array.from({ length: 4 }, () => budget.acquire({ decodeClass: 'recovery' })),
+  );
+  const fifth = budget.acquire({ decodeClass: 'recovery' });
+  const ambient = await Promise.all(
+    Array.from({ length: 4 }, () => budget.acquire({ decodeClass: 'ambient' })),
+  );
+  assert.equal(budget.inFlight, 8, 'ambient work can use every remaining shared seat while recovery is capped');
+  await withRecoveryDecodeClass(async setWorkerPhase => {
+    assert.equal(activeDecodeClass(), 'ambient', 'a recovery refetch does not reserve worker seats');
+    setWorkerPhase(true);
+    await flush();
+    assert.equal(activeDecodeClass(), 'recovery', 'untagged worker posts are bounded during the worker phase');
+    setWorkerPhase(false);
+    assert.equal(activeDecodeClass(), 'ambient');
+  });
+  for (const release of ambient) release();
+  recovery[0]();
+  const releaseFifth = await fifth;
+  assert.equal(budget.inFlight, 4, 'the queued fifth recovery task waits for a recovery seat');
+  releaseFifth();
+  for (const release of recovery.slice(1)) release();
+  assert.equal(budget.inFlight, 0);
+});
+
+test('an overlapping visible decode cannot lift the four-worker cap on KTX2 recovery', async () => {
+  const pending = [];
+  const budget = createDecodeTaskBudget(8);
+  const pool = {
+    setWorkerLimit() {},
+    setWorkerCreator() {},
+    postMessage() {
+      return new Promise((resolve) => pending.push(resolve));
+    },
+    dispose() {},
+  };
+  const loader = {
+    transcoderPath: ASSET_RUNTIME_DECODER_CONTRACT.ktx2TranscoderPath,
+    workerConfig: {},
+    workerPool: pool,
+  };
+  configureCspSafeKtx2Loader(loader, { decodeBudget: budget });
+  let finishVisible;
+  const visibleWork = withVisibleDecodeClass(() => new Promise(resolve => { finishVisible = resolve; }));
+  const recoveryWork = withRecoveryDecodeClass(setWorkerPhase => {
+    assert.equal(activeDecodeClass(), 'visible', 'the refill has yet to reach its decoder');
+    setWorkerPhase(true);
+    return Promise.all(Array.from({ length: 8 }, () => pool.postMessage({ type: 'transcode' })));
+  });
+  recoveryWork.catch(() => {});
+  try {
+    await flush();
+    await flush();
+    assert.equal(pending.length, 4, 'the first four Basis posts use recovery seats');
+    assert.equal(budget.inFlight, 4);
+    const ordinary = await Promise.all(Array.from({ length: 4 }, () => budget.acquire('visible')));
+    assert.equal(budget.inFlight, 8, 'work with explicit visible provenance can use all remaining seats');
+    budget.promote('visible');
+    for (const release of ordinary) release();
+    assert.equal(budget.inFlight, 4, 'priority promotion leaves queued recovery seats bounded');
+    for (let index = 0; index < 8; index++) {
+      assert.ok(pending[index], `pool post ${index + 1} is eventually admitted`);
+      pending[index]({ data: { index } });
+      await flush();
+      await flush();
+    }
+    await recoveryWork;
+    assert.equal(budget.inFlight, 0);
+    assert.equal(activeDecodeClass(), 'visible', 'normal visible policy resumes before the visible owner settles');
+  } finally {
+    finishVisible();
+    await visibleWork;
+    loader.dispose();
+    await Promise.allSettled([recoveryWork]);
+  }
 });
 
 function fakeKtx2Loader() {

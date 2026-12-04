@@ -35,6 +35,7 @@ import {
   isBankTextureGpuResident,
   markBankTextureGpuResident,
 } from './textureBank.js';
+import { withRecoveryDecodeClass } from './decodeTaskBudget.js';
 
 // The detach serial lives in the leaf module so imageSourceDedupe's own shared-source releases
 // bump the same counter a restore consult watches — one serial covers the whole covered-release
@@ -1699,7 +1700,13 @@ async function rehydrateManifest(manifest) {
   for (const entry of manifest.entries) {
     if (textureEntryReleased(entry)) clearBankTextureGpuResident(entry.texture);
   }
-  const decoded = await manifest.redecode(trace);
+  // Only these phases issue decoder jobs. Verification I/O and resource rebinds can overlap
+  // ordinary streaming without borrowing the recovery workers' cap.
+  const decoded = await withRecoveryDecodeClass(setWorkerPhase => manifest.redecode(stage => {
+    if (stage === 'prepass:start' || stage === 'parse:start') setWorkerPhase(true);
+    else if (stage === 'prepass:complete' || stage === 'parse:complete') setWorkerPhase(false);
+    trace?.(stage);
+  }));
   trace?.('rebind:start');
   const template = decodedTemplate(decoded);
   if (!template) throw new Error(`Render package ${manifest.assetId} rehydrate returned no scene.`);
