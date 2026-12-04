@@ -23655,6 +23655,7 @@ export const render = {
       // The early warm's root was pushed into _rosterPrewarmRoots at begin, so the release
       // above already disposed it — drop the handle so the cook never adopts a dead root.
       this._earlyCrucibleWarm = null;
+      this._menuAdventureOpeningWarm = null;
       this._earlyCrucibleWarmMenu = false;
       this._swarmWarmCoveredEnemyIds = null;
       this._swarmWarmReKickClaims = null;
@@ -26338,6 +26339,10 @@ export const render = {
       // in the driver cache, so stop the remainder here instead of charging the launch for it.
       this._discardMenuSwarmSceneWarm(this._menuSwarmSceneWarm);
     }
+    // A Swarm launch has no use for the title's Adventure opening warm. Drop it before the staged
+    // Swarm warm is adopted (that branch returns early), so its census never rides into the Swarm
+    // veil and its root never reaches the Swarm censuses.
+    if (survivalRunHoldsArena(state)) this._discardMenuAdventureOpeningWarm();
     const staged = this._earlyCrucibleWarm;
     if (staged) {
       // A door-staged warm belongs to THIS launch when the staged run is the survival one —
@@ -26385,7 +26390,6 @@ export const render = {
       this._earlyCrucibleWarmMenu = false;
     }
     if (state.mode !== 'loading') return;
-    if (survivalRunHoldsArena(state)) this._discardMenuAdventureOpeningWarm();
     // The same-sector recook uses the resident scene, exact opening actors and flight stock.
     // A new hidden roster here competes with that work and has no consumer in the recook.
     if (state.run?.ruleset === SWARM_RULESET && this._sessionLiveSectorCookedId != null
@@ -26428,6 +26432,12 @@ export const render = {
    */
   _beginMenuAdventureOpeningWarm() {
     const { scene, state } = this;
+    // A handle whose root was released elsewhere (detached and gone from the prewarm roots) is
+    // dead: drop it and warm again rather than let the next New Game claim a disposed root.
+    const held = this._menuAdventureOpeningWarm;
+    if (held && (!held.root || (!held.root.parent && !(this._rosterPrewarmRoots || []).includes(held.root)))) {
+      this._menuAdventureOpeningWarm = null;
+    }
     if (!scene || !state || state.mode !== 'menu' || this._menuAdventureOpeningWarm) return;
     if (titleSwarmWarmEnabled() && this._titleStockWarmOffered && this._menuAdventureWarmDeferredForStock !== true
         && !this._titleStockLeadReady()) {
