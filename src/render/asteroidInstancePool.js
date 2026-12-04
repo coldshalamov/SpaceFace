@@ -645,15 +645,25 @@ export function syncAsteroidInstancePool(pool, options = {}) {
 // few presents; this only bounds a replacement whose admission never settles.
 const RETIRING_BATCH_MAX_SYNCS = 300;
 
+function poolBatchDrawReady(mesh) {
+  const data = mesh && mesh.userData;
+  if (!mesh || !data || data.pipelinesPending === true) return false;
+  // The admission latch clears even on a failed compile/touch path. Only the accepted-admission
+  // receipt proves the instanced batch can be submitted; without it source leaves must keep drawing.
+  if (data.sfPoolAdmissionLatched === true && data.sfAdmittedOnce !== true) return false;
+  return true;
+}
+
 /**
  * Release a bucket's outgoing batch once its replacement is drawable (pipelinesPending cleared by
- * the admission latch) or the bridge has run its course. Returns true while still bridging.
+ * the admission latch and the accepted-admission receipt stamped) or the bridge has run its course.
+ * Returns true while still bridging.
  */
 function settleRetiringBucketMesh(pool, bucket) {
   const retiring = bucket.retiring;
   if (!retiring) return false;
   const next = bucket.mesh;
-  const nextPending = !!(next && next.userData && next.userData.pipelinesPending === true);
+  const nextPending = !poolBatchDrawReady(next);
   retiring.frames += 1;
   if (nextPending && retiring.frames < RETIRING_BATCH_MAX_SYNCS) return true;
   // Cap hit with the replacement still latched: releasing blind lands the
@@ -690,7 +700,7 @@ function syncPoolBucket(pool, bucket, variantStats, viewFrustumReady, shadowFrus
   // matrices and re-hides every leaf, so the handoff stays blinkless. A leaf
   // whose own program is still cold is hidden by the unready walk exactly as an
   // unadopted leaf would be, so this never widens a miss.
-  const replacementPending = bucket.mesh.userData?.pipelinesPending === true;
+  const replacementPending = !poolBatchDrawReady(bucket.mesh);
   const bridgedRecords = replacementPending ? bucket.retiring?.submittedRecords : null;
   if (replacementPending && !bucket.retiring) {
     drawPendingBucketLeaves(bucket);
@@ -1092,7 +1102,7 @@ function ensureCapacity(pool, bucket, required, rebuild = false) {
   // A second growth can replace an unready batch. Its staged matrices never reached
   // the picture, so keep the existing drawable bridge and discard that batch.
   const keepExistingBridge = !rebuild && bucket.retiring
-    && previous?.userData?.pipelinesPending === true;
+    && !poolBatchDrawReady(previous);
   if (bucket.retiring && !keepExistingBridge) {
     const stale = bucket.retiring;
     bucket.retiring = null;
@@ -1109,7 +1119,7 @@ function ensureCapacity(pool, bucket, required, rebuild = false) {
     // admission latch (tests, previews) shows the new batch immediately, so nothing to bridge.
     const keepDrawing = !rebuild && !keepExistingBridge
       && typeof pool.onMeshCreated === 'function'
-      && previous.userData?.pipelinesPending !== true
+      && poolBatchDrawReady(previous)
       && previous.visible === true
       && (previous.count | 0) > 0
       && previous.parent === pool.scene
@@ -1141,6 +1151,7 @@ function ensureCapacity(pool, bucket, required, rebuild = false) {
   // without the admission latch its first visible draw links it inside the presented pass.
   if (typeof pool.onMeshCreated === 'function') {
     try { pool.onMeshCreated(mesh); } catch { /* admission must never break the sync pass */ }
+    if (mesh.userData?.pipelinesPending === true) mesh.userData.sfPoolAdmissionLatched = true;
   }
   bucket.dynamicBufferOwner = registerDynamicBufferOwner(pool.scene, {
     id: isVariantBucket ? `common-rock-instances-v${bucket.variant}` : `keyed-asteroid-instances:${bucket.key}`,
