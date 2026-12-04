@@ -5,6 +5,18 @@ The single plan of record for the engine. Every earlier performance or architect
 Each phase has an exit test that a **script** checks. An agent saying "done" counts for nothing. Any session,
 after any reset, continues from the first unmet exit test; nobody writes a new plan.
 
+## How work is checked (owner, 2026-12-04: "cut the bullshit… just get the code written")
+- **Every edit:** focused `node --test`, `cargo test` for the core, and `node scripts/engine/behaviour-lock.mjs check`
+  (all replays, headless, minutes). That is the whole loop. No game boots, play scripts, probes or captures.
+- **Once per landed family** (e.g. all bullet code moved and the old code deleted): the lead boots the game once and
+  looks. The T4 VM takes one speed number. Nobody else boots.
+- **Re-recording replays:** lead only, and only when the event-log and population digests are unchanged and just
+  the state hash moved (same gameplay, different float bits — e.g. the deterministic-math swap). Any other moved
+  replay is a bug in the change.
+- **Code lanes run in parallel with Phases 1–3.** New files (core crate, loaders, unit tests) start now; edits to
+  existing simulation code wait only for the behaviour lock's first commit. Render fixed-cost work (lights, room
+  LODs, prewarm manifest) starts now — it survives any renderer and is the frame-rate the owner feels first.
+
 ## Phase 0 — Goals (owner, 2026-12-04) ✅
 | Requirement | Value |
 |---|---|
@@ -28,10 +40,16 @@ be on screen, not pixels). Runs headless in minutes. This is how "nothing is los
 
 ## Phase 3 — Final design + proof prototype (exit: prototype meets the frame budget on the laptop)
 Exact target structure (written by the lead in `design/program/engine/TARGET.md`):
-- Crowd families (ships, rocks, bullets, pickups, debris) in a Rust→WASM core sharing one module and memory with
-  the physics engine; column tables; one spatial grid per step; owned deterministic sleep; bullets as data; AI
-  time-sliced; zero allocation per step. Cold systems (economy, story, stations) stay in JavaScript.
-- Deterministic math (own sin/cos/atan2/sqrt-based helpers) used by JS first, then by Rust, so ports replay exactly.
+- Crowd families (ships, rocks, bullets, pickups, debris) in a Rust→WASM core (`engine/crowd-core`, plain
+  `cargo build --target wasm32-unknown-unknown`, raw exports, the built `.wasm` committed so nothing else needs
+  Rust); column tables in f64; one spatial grid per step; owned deterministic sleep; bullets as data; AI
+  time-sliced; zero allocation per step; iteration order equals today's insertion order; `state.rng` drawn by one
+  owner in today's order. Cold systems (economy, story, stations) stay in JavaScript.
+- Physics boundary: start as a separate module exchanging column buffers with the prebuilt Rapier
+  (`@dimforge/rapier3d-compat` 0.19.3). Sharing one memory with Rapier needs Rapier compiled from source; decided at
+  the physics port by whether a source build reproduces `check:sim` exactly.
+- Deterministic math (own sin/cos/atan2/hypot/pow/exp/log; ~5,100 call sites in the simulation, swapped by codemod)
+  used by JS first — one lead re-record — then by Rust, so ports replay exactly. `sqrt` and + − × ÷ are exact already.
 - One feed: the simulation writes one shared render table.
 - Render on its own thread (OffscreenCanvas): thin instanced layer, one draw per mesh×material, WebGPU with a
   WebGL2 path of the same shape (phones), every program prepared at load from a content manifest, baked static
