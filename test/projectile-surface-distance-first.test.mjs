@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bindStuntEvidence, bodyLife, journalFor } from '../src/combat/stuntEvidence.js';
 import { sampleProjectileEvidence } from '../src/combat/stuntProjectileEvidence.js';
+import { SpatialHash } from '../src/core/spatialHash.js';
 
 function harness() {
   const entities = new Map();
@@ -66,4 +67,53 @@ test('distance-first still advances surface frames on later ticks', () => {
   const j = journalFor(state);
   const plateLife = bodyLife(state.entities.get(2), state);
   assert.equal(j.projectiles.surfaceHistory[plateLife.id].frames.length, 2);
+});
+
+test('the spatial path orders only live reflectors and preserves its eight-surface history cap', () => {
+  const state = harness();
+  const first = state.entities.get(2);
+  first.occupantGeneration = 2;
+  const opaque = state.entityList.filter(entity => entity.id >= 10);
+  let opaqueGenerationReads = 0;
+  for (const [index, entity] of opaque.entries()) {
+    entity.pos = { x: (index % 20) * 40 - 380, z: Math.floor(index / 20) * 45 - 200 };
+    Object.defineProperty(entity, 'occupantGeneration', { get() {
+      opaqueGenerationReads++;
+      return 300 + index;
+    } });
+  }
+  const surfaces = Array.from({ length: 10 }, (_, index) => ({
+    ...first, id: 400 + index, occupantGeneration: 120 - index,
+    pos: { x: index * 80 - 360, z: index % 2 ? -120 : 120 },
+  }));
+  for (const entity of surfaces) {
+    state.entities.set(entity.id, entity);
+    state.entityList.push(entity);
+  }
+  const hash = state.spatialHash = new SpatialHash(64);
+  const staticBodies = [first, state.entities.get(3), ...surfaces];
+  const movers = [state.entities.get(1), state.entities.get(4), ...opaque];
+  hash.rebuildLayers(staticBodies, movers, 1);
+  const history = () => journalFor(state).projectiles.surfaceHistory;
+
+  sampleProjectileEvidence(state, null);
+  assert.equal(opaqueGenerationReads, 0, 'opaque candidates do not participate in ordering');
+  assert.deepEqual(Object.values(history()).map(row => row.id), [2, 409, 408, 407, 406, 405, 404, 403]);
+
+  const firstLife = bodyLife(first, state).id;
+  const replacement = { ...first, occupantGeneration: 80 };
+  first.alive = false;
+  state.entities.set(first.id, replacement);
+  state.entityList[state.entityList.indexOf(first)] = replacement;
+  staticBodies[0] = replacement;
+  surfaces[9].surfaceMaterial = 'rock';
+  hash.rebuildLayers(staticBodies, movers, 2);
+  state.tick++;
+  sampleProjectileEvidence(state, null);
+  const replacementLife = bodyLife(replacement, state).id;
+  assert.notEqual(replacementLife, firstLife);
+  assert.deepEqual(history()[firstLife].frames.map(frame => frame.tick), [500]);
+  assert.deepEqual(history()[replacementLife].frames.map(frame => frame.tick), [501]);
+  assert.deepEqual(Object.values(history()).filter(row => row.frames.at(-1).tick === 501).map(row => row.id),
+    [408, 407, 406, 405, 404, 403, 2, 402]);
 });
