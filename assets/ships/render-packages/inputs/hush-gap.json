@@ -1,0 +1,104 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_hush_gap",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.hush-gap",
+    "dynamicNameIncludes": [],
+    "key": "hush-gap",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/hush-gap/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/hush-gap",
+    "releaseAssetId": "place_hush_gap",
+    "releaseBytes": 7548,
+    "releaseSha256": "8b8d4f4623ffafc67cfe5e51f46c72575966068af51384f88e9c6a528ade916b",
+    "rootNode": "place_hush_gap",
+    "runtimeAssetId": "place_hush_gap",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_hush_gap.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 0,
+    "id": "place_hush_gap",
+    "kind": "part:places",
+    "ktx2Textures": 0,
+    "meshoptBufferViews": 3,
+    "release": "assets/ships/release/parts/places/place_hush_gap.glb",
+    "releaseBytes": 7548,
+    "releaseSha256": "8b8d4f4623ffafc67cfe5e51f46c72575966068af51384f88e9c6a528ade916b",
+    "source": "assets/ships/parts/places/place_hush_gap.glb",
+    "sourceBytes": 21092,
+    "sourceSha256": "a5b1bb4fda1b2a4587b219321d8ddba722465627b0a49db9bc9d82ad21f06da2",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 0
+  },
+  "runtime": {
+    "assetId": "place_hush_gap",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_hush_gap.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.hush-gap",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hush-gap.mesh.place-hush-gap",
+        "independentlyCulled": false,
+        "mergeBoundary": "place_hush_gap",
+        "node": "place_hush_gap",
+        "parentId": "sf.render.hush-gap.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hush-gap.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hush-gap.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "place_hush_gap",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hush-gap.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 7548,
+    "sha256": "8b8d4f4623ffafc67cfe5e51f46c72575966068af51384f88e9c6a528ade916b",
+    "uri": "assets/ships/release/parts/places/place_hush_gap.glb"
+  }
+}

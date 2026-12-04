@@ -1,0 +1,934 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "wholeship_rescue_lifter",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.rescue-lifter",
+    "dynamicNameIncludes": [
+      "HOOK_DRIVE",
+      "HOOK_NAV",
+      "HOOK_SECONDARY",
+      "HOOK_SENSOR",
+      "HOOK_ARMOR"
+    ],
+    "key": "rescue-lifter",
+    "kind": "ship",
+    "metadataUrl": "assets/ships/release/render-packages/rescue-lifter/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/rescue-lifter",
+    "releaseAssetId": "wholeship_rescue_lifter",
+    "releaseBytes": 1344316,
+    "releaseSha256": "bb11604af99ac7b8417ad2125d8064ed95266aef1c355a7ed32b9f9c6c49b993",
+    "runtimeAssetId": "SF_WHOLESHIP_RESCUE_LIFTER",
+    "sceneRoot": true,
+    "sharedKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/rescue_lifter.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 56,
+    "id": "wholeship_rescue_lifter",
+    "kind": "part:wholeships",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 163,
+    "release": "assets/ships/release/parts/wholeships/rescue_lifter.glb",
+    "releaseBytes": 1344316,
+    "releaseSha256": "bb11604af99ac7b8417ad2125d8064ed95266aef1c355a7ed32b9f9c6c49b993",
+    "source": "assets/ships/parts/wholeships/rescue_lifter.glb",
+    "sourceBytes": 3905344,
+    "sourceSha256": "2636cfeee2f50e135ccbe19ed4929ff3ef32536e57edda0048f9675aebb2a72d",
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_WHOLESHIP_RESCUE_LIFTER",
+    "motionBank": {
+      "bytes": 7105,
+      "rigId": "hull",
+      "sha256": "f2a2e7c17939221dccf4bd334689ae6763c4a921f57e97630507ae7a26267710",
+      "uri": "assets/ships/motions/rescue-lifter.motion.json"
+    },
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/rescue_lifter.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.rescue-lifter.anchor.socket-camera-focus",
+        "kind": "socket",
+        "node": "SOCKET_Camera_Focus",
+        "parentNodeId": "sf.render.rescue-lifter.node.sf-npcwork-rescue-lifter-root"
+      },
+      {
+        "id": "sf.render.rescue-lifter.anchor.socket-cargo-ventral",
+        "kind": "socket",
+        "node": "SOCKET_Cargo_Ventral",
+        "parentNodeId": "sf.render.rescue-lifter.node.sf-npcwork-rescue-lifter-root"
+      },
+      {
+        "id": "sf.render.rescue-lifter.anchor.socket-engine-main",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Main",
+        "parentNodeId": "sf.render.rescue-lifter.node.sf-npcwork-rescue-lifter-root"
+      },
+      {
+        "id": "sf.render.rescue-lifter.anchor.socket-mining-front",
+        "kind": "socket",
+        "node": "SOCKET_Mining_Front",
+        "parentNodeId": "sf.render.rescue-lifter.node.sf-npcwork-rescue-lifter-root"
+      },
+      {
+        "id": "sf.render.rescue-lifter.anchor.socket-rcs-port",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Port",
+        "parentNodeId": "sf.render.rescue-lifter.node.sf-npcwork-rescue-lifter-root"
+      },
+      {
+        "id": "sf.render.rescue-lifter.anchor.socket-rcs-starboard",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Starboard",
+        "parentNodeId": "sf.render.rescue-lifter.node.sf-npcwork-rescue-lifter-root"
+      },
+      {
+        "id": "sf.render.rescue-lifter.anchor.socket-tether-massline",
+        "kind": "socket",
+        "node": "SOCKET_Tether_Massline",
+        "parentNodeId": "sf.render.rescue-lifter.node.sf-npcwork-rescue-lifter-root"
+      },
+      {
+        "id": "sf.render.rescue-lifter.anchor.socket-trail-main",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Main",
+        "parentNodeId": "sf.render.rescue-lifter.node.sf-npcwork-rescue-lifter-root"
+      },
+      {
+        "id": "sf.render.rescue-lifter.anchor.socket-trail-port",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Port",
+        "parentNodeId": "sf.render.rescue-lifter.node.sf-npcwork-rescue-lifter-root"
+      },
+      {
+        "id": "sf.render.rescue-lifter.anchor.socket-trail-starboard",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Starboard",
+        "parentNodeId": "sf.render.rescue-lifter.node.sf-npcwork-rescue-lifter-root"
+      },
+      {
+        "id": "sf.render.rescue-lifter.anchor.socket-utility-dorsal",
+        "kind": "socket",
+        "node": "SOCKET_Utility_Dorsal",
+        "parentNodeId": "sf.render.rescue-lifter.node.sf-npcwork-rescue-lifter-root"
+      },
+      {
+        "id": "sf.render.rescue-lifter.anchor.socket-weapon-front",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Front",
+        "parentNodeId": "sf.render.rescue-lifter.node.sf-npcwork-rescue-lifter-root"
+      }
+    ],
+    "assetId": "sf.render.rescue-lifter",
+    "collisions": [
+      {
+        "id": "sf.render.rescue-lifter.collision",
+        "nodeId": "sf.render.rescue-lifter.node.collision-hull",
+        "reference": "COLLISION_HULL"
+      }
+    ],
+    "dynamicGroups": [
+      {
+        "id": "sf.render.rescue-lifter.node.lod0-motion-hull-core-hook-drive-core.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.rescue-lifter.node.lod0-motion-hull-core-hook-drive-core"
+      },
+      {
+        "id": "sf.render.rescue-lifter.node.lod0-motion-hull-core-hook-nav-port.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.rescue-lifter.node.lod0-motion-hull-core-hook-nav-port"
+      },
+      {
+        "id": "sf.render.rescue-lifter.node.lod0-motion-hull-core-hook-nav-starboard.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.rescue-lifter.node.lod0-motion-hull-core-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.rescue-lifter.node.lod1-motion-hull-core-hook-drive-core.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.rescue-lifter.node.lod1-motion-hull-core-hook-drive-core"
+      },
+      {
+        "id": "sf.render.rescue-lifter.node.lod1-motion-hull-core-hook-nav-port.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.rescue-lifter.node.lod1-motion-hull-core-hook-nav-port"
+      },
+      {
+        "id": "sf.render.rescue-lifter.node.lod1-motion-hull-core-hook-nav-starboard.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.rescue-lifter.node.lod1-motion-hull-core-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.rescue-lifter.node.lod2-motion-hull-core-hook-drive-core.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.rescue-lifter.node.lod2-motion-hull-core-hook-drive-core"
+      },
+      {
+        "id": "sf.render.rescue-lifter.node.lod2-motion-hull-core-hook-nav-port.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.rescue-lifter.node.lod2-motion-hull-core-hook-nav-port"
+      },
+      {
+        "id": "sf.render.rescue-lifter.node.lod2-motion-hull-core-hook-nav-starboard.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.rescue-lifter.node.lod2-motion-hull-core-hook-nav-starboard"
+      }
+    ],
+    "hlods": [],
+    "kind": "ship",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.collision-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_HULL",
+        "node": "COLLISION_HULL",
+        "parentId": "sf.render.rescue-lifter.node.sf-npcwork-rescue-lifter-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod0-motion-hull-core-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Armor",
+        "node": "LOD0_MOTION_HULL_CORE_Armor",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod0-motion-hull-core-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Beacon_Amber",
+        "node": "LOD0_MOTION_HULL_CORE_Beacon_Amber",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod0-motion-hull-core-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_BrushedMetal",
+        "node": "LOD0_MOTION_HULL_CORE_BrushedMetal",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod0-motion-hull-core-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_CANOPY",
+        "node": "LOD0_MOTION_HULL_CORE_CANOPY",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod0-motion-hull-core-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod0-motion-hull-core-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_NAV_PORT",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_NAV_PORT",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod0-motion-hull-core-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod0-motion-hull-core-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Hull",
+        "node": "LOD0_MOTION_HULL_CORE_Hull",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod0-motion-hull-core-hull-graphite",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Hull_graphite",
+        "node": "LOD0_MOTION_HULL_CORE_Hull_graphite",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod0-motion-hull-core-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Lights_Cyan",
+        "node": "LOD0_MOTION_HULL_CORE_Lights_Cyan",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod0-motion-hull-core-lights-cyan-rust",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Lights_Cyan_rust",
+        "node": "LOD0_MOTION_HULL_CORE_Lights_Cyan_rust",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod0-motion-hull-core-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Lights_Warm",
+        "node": "LOD0_MOTION_HULL_CORE_Lights_Warm",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod0-motion-hull-core-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Mechanical",
+        "node": "LOD0_MOTION_HULL_CORE_Mechanical",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod0-motion-hull-core-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_MechanicalDark",
+        "node": "LOD0_MOTION_HULL_CORE_MechanicalDark",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod0-motion-hull-core-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Warning",
+        "node": "LOD0_MOTION_HULL_CORE_Warning",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod1-motion-hull-core-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_Armor",
+        "node": "LOD1_MOTION_HULL_CORE_Armor",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod1-motion-hull-core-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_Beacon_Amber",
+        "node": "LOD1_MOTION_HULL_CORE_Beacon_Amber",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod1-motion-hull-core-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_BrushedMetal",
+        "node": "LOD1_MOTION_HULL_CORE_BrushedMetal",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod1-motion-hull-core-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_CANOPY",
+        "node": "LOD1_MOTION_HULL_CORE_CANOPY",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod1-motion-hull-core-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+        "node": "LOD1_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod1-motion-hull-core-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_HOOK_NAV_PORT",
+        "node": "LOD1_MOTION_HULL_CORE_HOOK_NAV_PORT",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod1-motion-hull-core-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+        "node": "LOD1_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod1-motion-hull-core-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_Hull",
+        "node": "LOD1_MOTION_HULL_CORE_Hull",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod1-motion-hull-core-hull-graphite",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_Hull_graphite",
+        "node": "LOD1_MOTION_HULL_CORE_Hull_graphite",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod1-motion-hull-core-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_Lights_Cyan",
+        "node": "LOD1_MOTION_HULL_CORE_Lights_Cyan",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod1-motion-hull-core-lights-cyan-rust",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_Lights_Cyan_rust",
+        "node": "LOD1_MOTION_HULL_CORE_Lights_Cyan_rust",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod1-motion-hull-core-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_Lights_Warm",
+        "node": "LOD1_MOTION_HULL_CORE_Lights_Warm",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod1-motion-hull-core-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_Mechanical",
+        "node": "LOD1_MOTION_HULL_CORE_Mechanical",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod1-motion-hull-core-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_MechanicalDark",
+        "node": "LOD1_MOTION_HULL_CORE_MechanicalDark",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod1-motion-hull-core-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_Warning",
+        "node": "LOD1_MOTION_HULL_CORE_Warning",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod2-motion-hull-core-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_Armor",
+        "node": "LOD2_MOTION_HULL_CORE_Armor",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod2-motion-hull-core-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_Beacon_Amber",
+        "node": "LOD2_MOTION_HULL_CORE_Beacon_Amber",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod2-motion-hull-core-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_BrushedMetal",
+        "node": "LOD2_MOTION_HULL_CORE_BrushedMetal",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod2-motion-hull-core-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_CANOPY",
+        "node": "LOD2_MOTION_HULL_CORE_CANOPY",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod2-motion-hull-core-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+        "node": "LOD2_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod2-motion-hull-core-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_HOOK_NAV_PORT",
+        "node": "LOD2_MOTION_HULL_CORE_HOOK_NAV_PORT",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod2-motion-hull-core-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+        "node": "LOD2_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod2-motion-hull-core-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_Hull",
+        "node": "LOD2_MOTION_HULL_CORE_Hull",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod2-motion-hull-core-hull-graphite",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_Hull_graphite",
+        "node": "LOD2_MOTION_HULL_CORE_Hull_graphite",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod2-motion-hull-core-lights-cyan-rust",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_Lights_Cyan_rust",
+        "node": "LOD2_MOTION_HULL_CORE_Lights_Cyan_rust",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod2-motion-hull-core-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_Lights_Warm",
+        "node": "LOD2_MOTION_HULL_CORE_Lights_Warm",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod2-motion-hull-core-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_Mechanical",
+        "node": "LOD2_MOTION_HULL_CORE_Mechanical",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod2-motion-hull-core-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_MechanicalDark",
+        "node": "LOD2_MOTION_HULL_CORE_MechanicalDark",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.lod2-motion-hull-core-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_Warning",
+        "node": "LOD2_MOTION_HULL_CORE_Warning",
+        "parentId": "sf.render.rescue-lifter.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.motion-hull-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_HULL_CORE",
+        "node": "MOTION_HULL_CORE",
+        "parentId": "sf.render.rescue-lifter.node.sf-npcwork-rescue-lifter-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.sf-npcwork-rescue-lifter-root",
+        "independentlyCulled": false,
+        "mergeBoundary": "SF_NPCWORK_RESCUE_LIFTER_ROOT",
+        "node": "SF_NPCWORK_RESCUE_LIFTER_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.socket-camera-focus",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Camera_Focus",
+        "node": "SOCKET_Camera_Focus",
+        "parentId": "sf.render.rescue-lifter.node.sf-npcwork-rescue-lifter-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.socket-cargo-ventral",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Cargo_Ventral",
+        "node": "SOCKET_Cargo_Ventral",
+        "parentId": "sf.render.rescue-lifter.node.sf-npcwork-rescue-lifter-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.socket-engine-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Engine_Main",
+        "node": "SOCKET_Engine_Main",
+        "parentId": "sf.render.rescue-lifter.node.sf-npcwork-rescue-lifter-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.socket-mining-front",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Mining_Front",
+        "node": "SOCKET_Mining_Front",
+        "parentId": "sf.render.rescue-lifter.node.sf-npcwork-rescue-lifter-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.socket-rcs-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_RCS_Port",
+        "node": "SOCKET_RCS_Port",
+        "parentId": "sf.render.rescue-lifter.node.sf-npcwork-rescue-lifter-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.socket-rcs-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_RCS_Starboard",
+        "node": "SOCKET_RCS_Starboard",
+        "parentId": "sf.render.rescue-lifter.node.sf-npcwork-rescue-lifter-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.socket-tether-massline",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Tether_Massline",
+        "node": "SOCKET_Tether_Massline",
+        "parentId": "sf.render.rescue-lifter.node.sf-npcwork-rescue-lifter-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.socket-trail-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Trail_Main",
+        "node": "SOCKET_Trail_Main",
+        "parentId": "sf.render.rescue-lifter.node.sf-npcwork-rescue-lifter-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.socket-trail-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Trail_Port",
+        "node": "SOCKET_Trail_Port",
+        "parentId": "sf.render.rescue-lifter.node.sf-npcwork-rescue-lifter-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.socket-trail-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Trail_Starboard",
+        "node": "SOCKET_Trail_Starboard",
+        "parentId": "sf.render.rescue-lifter.node.sf-npcwork-rescue-lifter-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.socket-utility-dorsal",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Utility_Dorsal",
+        "node": "SOCKET_Utility_Dorsal",
+        "parentId": "sf.render.rescue-lifter.node.sf-npcwork-rescue-lifter-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rescue-lifter.node.socket-weapon-front",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Weapon_Front",
+        "node": "SOCKET_Weapon_Front",
+        "parentId": "sf.render.rescue-lifter.node.sf-npcwork-rescue-lifter-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rescue-lifter.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 1344316,
+    "sha256": "bb11604af99ac7b8417ad2125d8064ed95266aef1c355a7ed32b9f9c6c49b993",
+    "uri": "assets/ships/release/parts/wholeships/rescue_lifter.glb"
+  }
+}

@@ -6,33 +6,33 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "88c7cebe5d5a05976b53d0d3fd3d9cb229908e4f9d47b272cf7649deb310a27e",
+  "contentHash": "7f877c38947f89a3374916dd1a962a20b590f0305c40b8b7e42dcf07526e7d91",
   "dynamicGroups": [],
   "geometry": [
     {
       "bounds": {
         "max": [
           2.5399999618530273,
-          0.8567531700123108,
-          0.5449912617052464
+          0.5919670235743024,
+          0.5449724227368113
         ],
         "min": [
-          -0.5672000050544739,
-          -0.462955742596463,
-          -0.58999443744072
+          -0.01119999773800373,
+          -0.462942130528877,
+          -0.589975598472285
         ]
       },
       "drawMode": 4,
-      "geometryHash": "dfd7d21d7dc191829117e9d79f3726a5d10ced302c1345aaf13d497c8b4f2f58",
+      "geometryHash": "7e44c668befa2d3b448df751f48a5a3c74e12f63c96ac47f0a9f26768d52d61d",
       "id": "sf.render.engine-resonator.mesh.det-anomaly-facet-plate.primitive.0",
-      "indexCount": 3096,
+      "indexCount": 2772,
       "indexed": true,
-      "materialHash": "9568b3a03e11e8f321069763d9543b11f02ad9af2f47eb7f90fe990ec27a8b20",
+      "materialHash": "864ab3208a1050df2b05ff70e7897a44220e30b9439831967bf0bc49808531b0",
       "materialPipelineKey": "opaque",
       "meshName": "render:sf.render.engine-resonator.static-opaque-lane.1",
       "nodeId": "sf.render.engine-resonator.mesh.det-anomaly-facet-plate",
       "primitiveIndex": 0,
-      "vertexCount": 976
+      "vertexCount": 880
     },
     {
       "bounds": {
@@ -77,7 +77,7 @@
       "id": "sf.render.engine-resonator.mesh.hook-drive-core.primitive.0",
       "indexCount": 912,
       "indexed": true,
-      "materialHash": "9568b3a03e11e8f321069763d9543b11f02ad9af2f47eb7f90fe990ec27a8b20",
+      "materialHash": "864ab3208a1050df2b05ff70e7897a44220e30b9439831967bf0bc49808531b0",
       "materialPipelineKey": "opaque",
       "meshName": "HOOK_DRIVE_CORE",
       "nodeId": "sf.render.engine-resonator.mesh.hook-drive-core",
@@ -102,7 +102,7 @@
       "id": "sf.render.engine-resonator.mesh.hook-drive-fan.primitive.0",
       "indexCount": 1080,
       "indexed": true,
-      "materialHash": "9568b3a03e11e8f321069763d9543b11f02ad9af2f47eb7f90fe990ec27a8b20",
+      "materialHash": "5af420887967169108217772784cb602b455390e642c023051caf02f7c3bc4e7",
       "materialPipelineKey": "opaque",
       "meshName": "HOOK_DRIVE_FAN",
       "nodeId": "sf.render.engine-resonator.mesh.hook-drive-fan",
@@ -127,7 +127,7 @@
       "id": "sf.render.engine-resonator.mesh.hook-drive-plume.primitive.0",
       "indexCount": 630,
       "indexed": true,
-      "materialHash": "9568b3a03e11e8f321069763d9543b11f02ad9af2f47eb7f90fe990ec27a8b20",
+      "materialHash": "5af420887967169108217772784cb602b455390e642c023051caf02f7c3bc4e7",
       "materialPipelineKey": "opaque",
       "meshName": "HOOK_DRIVE_PLUME",
       "nodeId": "sf.render.engine-resonator.mesh.hook-drive-plume",
@@ -164,6 +164,26 @@
   "kind": "part",
   "lods": [],
   "materials": [
+    {
+      "hash": "5af420887967169108217772784cb602b455390e642c023051caf02f7c3bc4e7",
+      "id": "material:5af420887967169108217772",
+      "name": "Material_Accent",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "engine_detail_soot",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "relief_fb53d3798c",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
+    },
     {
       "hash": "83bf7c02cd5865394e76813fc0cbb4eb2a9bc713787eaa2f157bee6aef995841",
       "id": "material:83bf7c02cd5865394e76813f",
@@ -203,46 +223,26 @@
           "uri": null
         }
       ]
-    },
-    {
-      "hash": "9568b3a03e11e8f321069763d9543b11f02ad9af2f47eb7f90fe990ec27a8b20",
-      "id": "material:9568b3a03e11e8f321069763",
-      "name": "Material_Accent",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "engine_detail_soot",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "relief_fb53d3798c",
-          "slot": "normal",
-          "uri": null
-        }
-      ]
     }
   ],
   "nodes": [
     {
       "id": "sf.render.engine-resonator.mesh.det-anomaly-facet-plate",
       "localTransform": [
-        1.5535999834537506,
+        1.2755999797955155,
         0,
         0,
         0,
         0,
-        1.5535999834537506,
+        1.2755999797955155,
         0,
         0,
         0,
         0,
-        1.5535999834537506,
+        1.2755999797955155,
         0,
-        0.9863999783992767,
-        0.1968987137079239,
+        1.2643999820575118,
+        0.06451244652271271,
         -0.022501587867736816,
         1
       ],
@@ -257,20 +257,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.engine-resonator.body",
       "worldTransform": [
-        1.5535999834537506,
+        1.2755999797955155,
         0,
         0,
         0,
         0,
-        1.5535999834537506,
+        1.2755999797955155,
         0,
         0,
         0,
         0,
-        1.5535999834537506,
+        1.2755999797955155,
         0,
-        0.9863999783992767,
-        0.1968987137079239,
+        1.2643999820575118,
+        0.06451244652271271,
         -0.022501587867736816,
         1
       ]
@@ -472,55 +472,6 @@
       ]
     },
     {
-      "id": "sf.render.engine-resonator.mesh.det-resonance-port",
-      "localTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
-      "nodeName": "DET_resonance_port",
-      "nodePath": [
-        0,
-        5
-      ],
-      "parentId": "sf.render.engine-resonator.root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.engine-resonator.body",
-      "worldTransform": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
       "id": "sf.render.engine-resonator.mesh.det-resonance-ring",
       "localTransform": [
         1,
@@ -545,7 +496,7 @@
       "nodeName": "DET_resonance_ring",
       "nodePath": [
         0,
-        6
+        5
       ],
       "parentId": "sf.render.engine-resonator.root",
       "role": "immutable",
@@ -594,7 +545,7 @@
       "nodeName": "DET_veil_stencil",
       "nodePath": [
         0,
-        7
+        6
       ],
       "parentId": "sf.render.engine-resonator.root",
       "role": "immutable",
@@ -643,7 +594,7 @@
       "nodeName": "DET_violet_bleed_vein",
       "nodePath": [
         0,
-        8
+        7
       ],
       "parentId": "sf.render.engine-resonator.root",
       "role": "immutable",
@@ -692,7 +643,7 @@
       "nodeName": "DET_violet_vein",
       "nodePath": [
         0,
-        9
+        8
       ],
       "parentId": "sf.render.engine-resonator.root",
       "role": "immutable",
@@ -741,7 +692,7 @@
       "nodeName": "engine_resonator_Material_Mechanical_Merged",
       "nodePath": [
         0,
-        10
+        9
       ],
       "parentId": "sf.render.engine-resonator.root",
       "role": "immutable",
@@ -790,7 +741,7 @@
       "nodeName": "HOOK_DRIVE_CORE",
       "nodePath": [
         0,
-        11
+        10
       ],
       "parentId": "sf.render.engine-resonator.root",
       "role": "immutable",
@@ -839,7 +790,7 @@
       "nodeName": "HOOK_DRIVE_FAN",
       "nodePath": [
         0,
-        12
+        11
       ],
       "parentId": "sf.render.engine-resonator.root",
       "role": "immutable",
@@ -888,7 +839,7 @@
       "nodeName": "HOOK_DRIVE_PLUME",
       "nodePath": [
         0,
-        13
+        12
       ],
       "parentId": "sf.render.engine-resonator.root",
       "role": "immutable",
@@ -937,7 +888,7 @@
       "nodeName": "LOD0_ENGINE_RESONATOR_MAIN",
       "nodePath": [
         0,
-        14
+        13
       ],
       "parentId": "sf.render.engine-resonator.root",
       "role": "immutable",
@@ -1012,22 +963,22 @@
   ],
   "provenance": {
     "semantics": {
-      "sha256": "0f828b6fc5e42adb8c20cd43834240f348aff19c343c1201b59f552325343cad"
+      "sha256": "af50408538167fb56def98954b41b231209c15246b0c21879033f941ec6b4a57"
     },
     "sourceGlb": {
-      "bytes": 2562420,
-      "sha256": "59826e1d4a72fcdb4d63e781e3afc1340888d4b17260dad2a915421c456d2a28",
+      "bytes": 1021588,
+      "sha256": "13945526638e9e65f966a0e4084052cb66e7cd982c8cc3e3b3a03918002582ee",
       "uri": "engine_resonator.glb"
     },
     "sourceManifest": {
-      "bytes": 10475,
-      "sha256": "0f82f6d87e1b71376f59c4c3e678e5f91549e55cc59046ff238bb233d11d2c7a",
+      "bytes": 9962,
+      "sha256": "b26da2e4220037b9202b935d4c42f0b41a9b39a130c04d5276ebcdea16be32a9",
       "uri": "assets/ships/render-packages/inputs/engine-resonator.json"
     }
   },
   "render": {
-    "bytes": 2542904,
-    "sha256": "3a6ae18dc96165ff6359e7e131ffd474dc3855a382f5a3999f883d215a91b7a8",
+    "bytes": 1004356,
+    "sha256": "2def8c567eb361ac832b6bc0b6760996e25149c982c2cd0e63251b3926401668",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1057,15 +1008,20 @@
     "legacyPart": false,
     "markers": [],
     "materialProfileRoles": {
-      "accent": 4,
+      "accent": 2,
       "hull": 1,
-      "mechanical": 1
+      "mechanical": 3
     },
     "materialProfiles": [
       {
         "allowTextures": true,
         "planIndex": 2,
-        "role": "accent"
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 11,
+        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -1085,33 +1041,28 @@
       {
         "allowTextures": true,
         "planIndex": 15,
-        "role": "accent"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 16,
         "role": "hull"
       }
     ],
-    "nodeCount": 23,
+    "nodeCount": 22,
     "primitives": [
       {
         "canopy": false,
         "matrix": [
-          1.5535999834537506,
+          1.2755999797955155,
           0,
           0,
           0,
           0,
-          1.5535999834537506,
+          1.2755999797955155,
           0,
           0,
           0,
           0,
-          1.5535999834537506,
+          1.2755999797955155,
           0,
-          0.9863999783992767,
-          0.1968987137079239,
+          1.2643999820575118,
+          0.06451244652271271,
           -0.022501587867736816,
           1
         ],
@@ -1142,7 +1093,7 @@
           1
         ],
         "name": "engine_resonator_Material_Mechanical_Merged",
-        "planIndex": 12,
+        "planIndex": 11,
         "tags": {
           "canopy": false
         }
@@ -1168,7 +1119,7 @@
           1
         ],
         "name": "HOOK_DRIVE_CORE",
-        "planIndex": 13,
+        "planIndex": 12,
         "tags": {
           "canopy": false,
           "drive": "core",
@@ -1213,7 +1164,7 @@
           1
         ],
         "name": "HOOK_DRIVE_FAN",
-        "planIndex": 14,
+        "planIndex": 13,
         "tags": {
           "canopy": false,
           "drive": "fan",
@@ -1258,7 +1209,7 @@
           1
         ],
         "name": "HOOK_DRIVE_PLUME",
-        "planIndex": 15,
+        "planIndex": 14,
         "tags": {
           "canopy": false,
           "drive": "plume",
@@ -1303,7 +1254,7 @@
           1
         ],
         "name": "LOD0_ENGINE_RESONATOR_MAIN",
-        "planIndex": 16,
+        "planIndex": 15,
         "tags": {
           "canopy": false,
           "chamfered": true,
@@ -1316,7 +1267,7 @@
     "slot": "engine",
     "url": "assets/ships/release/parts/engines/engine_resonator.glb"
   },
-  "runtimeHash": "586218b7ac8e150e4dbe15a662149eb61757bc9c052026d41f0014a79a5fe533",
+  "runtimeHash": "10011fe5a8a5a47572888fe49bbfb259ae593d43675b5d485b721dcf848a0170",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
@@ -1339,7 +1290,6 @@
         "sf.render.engine-resonator.mesh.det-emissive-port",
         "sf.render.engine-resonator.mesh.det-oxidized-rib",
         "sf.render.engine-resonator.mesh.det-phase-seam",
-        "sf.render.engine-resonator.mesh.det-resonance-port",
         "sf.render.engine-resonator.mesh.det-resonance-ring",
         "sf.render.engine-resonator.mesh.det-veil-stencil",
         "sf.render.engine-resonator.mesh.det-violet-bleed-vein",

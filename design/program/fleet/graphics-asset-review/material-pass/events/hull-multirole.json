@@ -1,6 +1,6 @@
 {
   "packageKey": "hull-multirole",
-  "packageSha256": "f86773df76e9edce913a4921fc6d99d4623e2956ec16f0f02cac97a78d080dcc",
+  "packageSha256": "3a704f694502e521dff93b5cc75c220b46f483bb864324d18938b5bd48fc4fce",
   "status": "needs follow-up",
   "reviewed": "Packaged isolated inspect view: Long nose and purple-highlighted elements are clear; dark armor faces appear relatively smooth. The preview reports 1024px base-color maps on the visible material roles, so the low apparent detail is not simply an absent-map diagnosis. | Material-pass re-capture 2026-11-29: inspect (18 draws) through the packaged-file look harness, package sha256 f86773df76e9.",
   "changes": "None.",
@@ -19,5 +19,13 @@
     ".devshots/material-pass-capture/frames/hull-multirole-inspect.png"
   ],
   "remaining": "Inspect as an assembled ship on the ordinary player route, including lighting and attachments, before deciding on surface changes and assessing rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "f86773df76e9edce913a4921fc6d99d4623e2956ec16f0f02cac97a78d080dcc",
+    "renderBytesBefore": 3298128,
+    "renderBytesAfter": 3262380,
+    "sharedImageCountAdded": 1,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

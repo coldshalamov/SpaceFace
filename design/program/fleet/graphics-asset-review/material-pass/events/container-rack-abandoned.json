@@ -1,6 +1,6 @@
 {
   "packageKey": "container-rack-abandoned",
-  "packageSha256": "b37e6353579dfc5afebf275230290a02f1cc81c5e32cbec783017d5c99150df2",
+  "packageSha256": "86e76a28cf44c628478cc542a0961c00f4ead79aca8e97f7de9f35a1f225282e",
   "status": "needs follow-up",
   "reviewed": "Current packaged asset in isolated inspect view. Untextured open truss variant; visual context and wear should be assessed against the intact rack. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the everyday-kit relief-normal pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (6 draws) through the packaged-file look harness, package sha256 b37e6353579d.",
   "changes": "None yet.",
@@ -20,5 +20,22 @@
   ],
   "remaining": "Inspect other views and player context, improve visible inconsistencies as appropriate, and assess practical cost.",
   "previousVerifiedSha256": "d67a471e9a5e4e8bd9e776200614199807bd0aac668444115ae720d747ce570f",
-  "performance": "No shipping changes yet. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes yet.",
+  "textureDelivery": {
+    "previousPackageSha256": "b37e6353579dfc5afebf275230290a02f1cc81c5e32cbec783017d5c99150df2",
+    "renderBytesBefore": 347284,
+    "renderBytesAfter": 293168,
+    "sharedImageCountAdded": 1,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "kitWearTextureDelivery": {
+    "previousPackageSha256": "46bfd76fff473844b18d8e73266a0f21c1577957128dab6d786f40a1e65414f3",
+    "currentPackageSha256": "86e76a28cf44c628478cc542a0961c00f4ead79aca8e97f7de9f35a1f225282e",
+    "renderBytesBefore": 293168,
+    "renderBytesAfter": 131544,
+    "renderGlbBytesSaved": 161624,
+    "sharedImageCountAdded": 1,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+  }
 }

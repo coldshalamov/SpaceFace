@@ -1,9 +1,9 @@
 {
   "packageKey": "mothlight-lamp-lod1",
-  "packageSha256": "c0630ec23bbc2e112da0b6def9c798d6a33740d50e822a692b3367acd0a095b5",
+  "packageSha256": "7e5afde74cbb6a774e1542e3961c4322abe0c4183bae1518966c1f92172a04d3",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged LOD1 inspect view: Orange body, pale fins and luminous tip remain recognizable. Packaged geometry has 1548 vertex references and 1184 indexed triangles; preview observed 4 draws. The ceramic fins use a map already present on the armor; assigning the model’s existing panel color map gives the fin faces visible seams in matched close-detail and LOD2 isolated previews. | Material-pass re-capture 2026-11-29: inspect (8 draws) through the packaged-file look harness, package sha256 c0630ec23bbc.",
-  "changes": "Reassigned the existing panel color map to the ceramic material while retaining the original color, normal and other materials; geometry and transforms are unchanged.",
+  "reviewed": "Isolated packaged LOD1 inspect view: Orange body, pale fins and luminous tip remain recognizable. Packaged geometry has 1548 vertex references and 1184 indexed triangles; preview observed 4 draws. The ceramic fins use a map already present on the armor; assigning the model’s existing panel color map gives the fin faces visible seams in matched close-detail and LOD2 isolated previews. | Material-pass re-capture 2026-11-29: inspect (8 draws) through the packaged-file look harness, package sha256 c0630ec23bbc. Opened matched current package views with unrelated scene effects hidden. The amber emitter and fin silhouette are intact. Foreshortened fin highlights match the stock version.",
+  "changes": "References the six existing content-addressed panel and machinery textures. Each resource is byte-identical to its original embedded image, with the material, texture, and sampler assignments preserved.",
   "ruleAnswers": [
     "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
     "R3 no 4x4 or neutral placeholder bound in a live slot",
@@ -22,8 +22,11 @@
     ".devshots/mothlight-lamp-panels-isolated/package-visual/mothlight-lamp-candidate-inspect.png",
     ".devshots/mothlight-lamp-lod2-panels-isolated/package-visual/mothlight-lamp-lod2-candidate-inspect.png",
     ".devshots/verify-mothlight-lamp-1.mjs",
-    ".devshots/material-pass-capture/frames/mothlight-lamp-lod1-inspect.png"
+    ".devshots/material-pass-capture/frames/mothlight-lamp-lod1-inspect.png",
+    ".devshots/graphics-review-dec03/pod-family/mothlight-lamp-paired.png",
+    ".devshots/graphics-review-dec03/pod-family/shared-capture.json"
   ],
-  "remaining": "Inspect the deployed lamp in ordinary gameplay at actual size and check LOD transitions; assess runtime frame time and material sampling cost.",
-  "performance": "Close-detail and LOD2 isolated previews each report four draws before and after. Material and image counts are unchanged, and source/release positions, normals and transforms match. Gameplay frame time is unmeasured. All three scoped package freshness checks passed. The four visual test cases passed; a combined command also started seven simulation tests and was stopped while a CPU-intensive simulation remained running, so that suite is incomplete. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "Check fit and legibility when the payload appears on its ordinary route. Lower tier appearance was checked in isolation.",
+  "performance": "The exact native bake reduces the GLB from 326040 to 32892 bytes and keeps 4 preview draws, the same geometry and the same six compressed maps. The browser resolved all six exact shared resources. Cold-load and flight timing remain unmeasured.",
+  "previousVerifiedSha256": "c0630ec23bbc2e112da0b6def9c798d6a33740d50e822a692b3367acd0a095b5"
 }

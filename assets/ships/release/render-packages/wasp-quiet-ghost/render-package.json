@@ -657,7 +657,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "ba8fafd0fe0092b320e39985a4d3fdb469ab47c774755bbaf64afb3f18936737",
+  "contentHash": "53680a6855ac80b424aa629ad131491efd165b92100aeff858997f845f5478de",
   "dynamicGroups": [
     {
       "id": "sf.render.wasp-quiet-ghost.node.lod0-hook-armor-flap-armor.dynamic",
@@ -804,7 +804,7 @@
       "id": "sf.render.wasp-quiet-ghost.node.lod0-hook-armor-flap-armor.primitive.0",
       "indexCount": 948,
       "indexed": true,
-      "materialHash": "94ae3714f4986ba584e6c5c50568f19abf4b2cc54a669b8e7dea9d3598506656",
+      "materialHash": "596e4a22d6850ec401c6cbe036c0a928ba00c9486bdfa95e268016262d2e3be7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_HOOK_ARMOR_FLAP_Armor",
       "nodeId": "sf.render.wasp-quiet-ghost.node.lod0-hook-armor-flap-armor",
@@ -954,7 +954,7 @@
       "id": "sf.render.wasp-quiet-ghost.node.lod0-hull.primitive.0",
       "indexCount": 55041,
       "indexed": true,
-      "materialHash": "94ae3714f4986ba584e6c5c50568f19abf4b2cc54a669b8e7dea9d3598506656",
+      "materialHash": "596e4a22d6850ec401c6cbe036c0a928ba00c9486bdfa95e268016262d2e3be7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.wasp-quiet-ghost.node.lod0-hull",
@@ -1079,7 +1079,7 @@
       "id": "sf.render.wasp-quiet-ghost.node.lod1-hook-armor-flap-armor.primitive.0",
       "indexCount": 378,
       "indexed": true,
-      "materialHash": "94ae3714f4986ba584e6c5c50568f19abf4b2cc54a669b8e7dea9d3598506656",
+      "materialHash": "596e4a22d6850ec401c6cbe036c0a928ba00c9486bdfa95e268016262d2e3be7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_HOOK_ARMOR_FLAP_Armor",
       "nodeId": "sf.render.wasp-quiet-ghost.node.lod1-hook-armor-flap-armor",
@@ -1229,7 +1229,7 @@
       "id": "sf.render.wasp-quiet-ghost.node.lod1-hull.primitive.0",
       "indexCount": 18207,
       "indexed": true,
-      "materialHash": "94ae3714f4986ba584e6c5c50568f19abf4b2cc54a669b8e7dea9d3598506656",
+      "materialHash": "596e4a22d6850ec401c6cbe036c0a928ba00c9486bdfa95e268016262d2e3be7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Hull",
       "nodeId": "sf.render.wasp-quiet-ghost.node.lod1-hull",
@@ -1429,7 +1429,7 @@
       "id": "sf.render.wasp-quiet-ghost.node.lod2-hull.primitive.0",
       "indexCount": 9090,
       "indexed": true,
-      "materialHash": "94ae3714f4986ba584e6c5c50568f19abf4b2cc54a669b8e7dea9d3598506656",
+      "materialHash": "596e4a22d6850ec401c6cbe036c0a928ba00c9486bdfa95e268016262d2e3be7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull",
       "nodeId": "sf.render.wasp-quiet-ghost.node.lod2-hull",
@@ -1531,22 +1531,8 @@
       "textures": []
     },
     {
-      "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
-      "id": "material:6a5417b004bdbc8e05e1f1ee",
-      "name": "Material_Emissive_NavRed",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "74a6b899d51e6baece2fcf16e3d633cf1b371a4a98899218a59601972c2b6cc9",
-      "id": "material:74a6b899d51e6baece2fcf16",
-      "name": "Material_Emissive_Cyan",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "94ae3714f4986ba584e6c5c50568f19abf4b2cc54a669b8e7dea9d3598506656",
-      "id": "material:94ae3714f4986ba584e6c5c5",
+      "hash": "596e4a22d6850ec401c6cbe036c0a928ba00c9486bdfa95e268016262d2e3be7",
+      "id": "material:596e4a22d6850ec401c6cbe0",
       "name": "Material_Hull",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -1575,6 +1561,20 @@
           "uri": null
         }
       ]
+    },
+    {
+      "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+      "id": "material:6a5417b004bdbc8e05e1f1ee",
+      "name": "Material_Emissive_NavRed",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "74a6b899d51e6baece2fcf16e3d633cf1b371a4a98899218a59601972c2b6cc9",
+      "id": "material:74a6b899d51e6baece2fcf16",
+      "name": "Material_Emissive_Cyan",
+      "pipelineKey": "opaque:front",
+      "textures": []
     },
     {
       "hash": "a93d867b2fa28c6521f5587648ec6c33ac060e1eac730c14da43e437ba9f78e2",
@@ -4031,18 +4031,56 @@
     },
     "sourceGlb": {
       "bytes": 1126732,
-      "sha256": "cb7e10badd1b79af532ef304fac0cfb94f576c09f14ce6fcd8e71f03d0cb003d",
+      "sha256": "1e54a66b2189bc2de7c836ec17317842ba2db9cda8f1289826dd8508ef1b4245",
       "uri": "wasp_quiet_ghost.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "2d77362bb1d90afe3bb6fbd675b1c7213480c8c6ff78ff7891ae14002cce204b",
-      "uri": "pilots.json"
+      "bytes": 33817,
+      "sha256": "2a77760a70a7514d3a2c89f3b8509d4473d6a2cc9c36ee2c20b1328efce911aa",
+      "uri": "assets/ships/render-packages/inputs/wasp-quiet-ghost.json"
     }
   },
   "render": {
-    "bytes": 1137964,
-    "sha256": "af78fef3fc022c05931dd88638721735ee17083fd4be83519560116d09731d73",
+    "bytes": 844800,
+    "resources": [
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 72992,
+        "mimeType": "image/ktx2",
+        "sha256": "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+        "uri": "../_shared/images/884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5.ktx2"
+      },
+      {
+        "bytes": 58536,
+        "mimeType": "image/ktx2",
+        "sha256": "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+        "uri": "../_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2"
+      },
+      {
+        "bytes": 114191,
+        "mimeType": "image/ktx2",
+        "sha256": "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+        "uri": "../_shared/images/adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3.ktx2"
+      },
+      {
+        "bytes": 6409,
+        "mimeType": "image/ktx2",
+        "sha256": "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+        "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "105622ac47830f2c5b940de981870a4e79fa3d8f63c31cba281a7572ada153bc",
     "uri": "render.glb"
   },
   "runtime": {
@@ -6605,7 +6643,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/wasp_quiet_ghost.glb"
   },
-  "runtimeHash": "7e4d1009670b58841f64ae9787e12093ef38366cae1dd5a61e5e01ae5bd51a5a",
+  "runtimeHash": "95ade2b4aa289edc49c4689748fe1ccff9bcf846c6eed7c15939c3046b9b9ab9",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

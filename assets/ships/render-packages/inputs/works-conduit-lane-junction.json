@@ -52,8 +52,8 @@
     "releaseBytes": 491444,
     "releaseSha256": "18a2223aade22864164562c15d409b0609469555e553156eb61da25ef88a998b",
     "source": "assets/ships/parts/works/place_works_conduit_lane_junction.glb",
-    "sourceBytes": 445760,
-    "sourceSha256": "4e5e85e8962d9565b9a7ddaa59e23da67052e56a67a5c3d3ce8520eee1978c9c",
+    "sourceBytes": 442648,
+    "sourceSha256": "a8a306fd28d6ef90cfac50439ad825fce9bb766e3a4cb2901427344c4f788b2d",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",

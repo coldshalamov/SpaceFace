@@ -59,7 +59,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "7e2d80870d45e9b07ac480545cf540542b750a5a883a8bb413b425bf99e8c318",
+  "contentHash": "297c94228b5f44aaca2b0a296dbeb662a41f80fca9fab4cfb2b409427d9a3d9c",
   "dynamicGroups": [
     {
       "id": "sf.render.worklight-tower.mesh.lod0-hook-nav-port.dynamic",
@@ -2419,14 +2419,52 @@
       "uri": "place_worklight_tower.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 18284,
+      "sha256": "19a9b3803bac17924db83d76a9d60e8ec6725774448359d5a3a6764e09c239f6",
+      "uri": "assets/ships/render-packages/inputs/worklight-tower.json"
     }
   },
   "render": {
-    "bytes": 531540,
-    "sha256": "04cb3756c5ac0ba07ecba8e619a3ac50b2b39cc1f2ab4caef68beadaba9bf0ee",
+    "bytes": 497808,
+    "resources": [
+      {
+        "bytes": 5378,
+        "mimeType": "image/ktx2",
+        "sha256": "5eb890f90d16f70945624637bdc4cd5f11ee4a282f5eae929c0d29fd09abb6e7",
+        "uri": "../_shared/images/5eb890f90d16f70945624637bdc4cd5f11ee4a282f5eae929c0d29fd09abb6e7.ktx2"
+      },
+      {
+        "bytes": 5241,
+        "mimeType": "image/ktx2",
+        "sha256": "6b07c649b317b521a5893aeb849ed7c0251e7892b8542626203c8c040a0645c7",
+        "uri": "../_shared/images/6b07c649b317b521a5893aeb849ed7c0251e7892b8542626203c8c040a0645c7.ktx2"
+      },
+      {
+        "bytes": 5236,
+        "mimeType": "image/ktx2",
+        "sha256": "8180e3b20cd099e64a2998b71edb3a263bbfa0fd13a014046d39c1ed8dd7f21c",
+        "uri": "../_shared/images/8180e3b20cd099e64a2998b71edb3a263bbfa0fd13a014046d39c1ed8dd7f21c.ktx2"
+      },
+      {
+        "bytes": 3814,
+        "mimeType": "image/ktx2",
+        "sha256": "919b14b149d72fa3c038e6719180cd3fc58a61c13b279c6862cf63909ea07131",
+        "uri": "../_shared/images/919b14b149d72fa3c038e6719180cd3fc58a61c13b279c6862cf63909ea07131.ktx2"
+      },
+      {
+        "bytes": 10923,
+        "mimeType": "image/ktx2",
+        "sha256": "be229111d7e5059db7d3a1c89d4e79f1fec535ff16d99d0c9e6019dd1e138db2",
+        "uri": "../_shared/images/be229111d7e5059db7d3a1c89d4e79f1fec535ff16d99d0c9e6019dd1e138db2.ktx2"
+      },
+      {
+        "bytes": 3299,
+        "mimeType": "image/ktx2",
+        "sha256": "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+        "uri": "../_shared/images/d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d.ktx2"
+      }
+    ],
+    "sha256": "cd256f381a92dcf2bbca0071fd71f455a067370da0af1b94b9ddd214656b146c",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3605,7 +3643,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_worklight_tower.glb"
   },
-  "runtimeHash": "137e9749c37099b86a0f88813ef1c98215a616ab20bc8db3556d8e1082b6d1f9",
+  "runtimeHash": "7be1f0a0b335b8a63ae33b68431f1254e5be6a1f8edcfe766373a6a77b905c73",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -5,8 +5,12 @@
     "schema": "spaceface.renderPackagePilots.v1"
   },
   "compiler": {
-    "externalizeKtx2": false,
-    "externalizeKtx2Hashes": null,
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "08153a496fa8dcf107c0897df0a552f043e5b6dc3d79d3eac527308f9c55159b",
+      "1040a93f9ef998c15784fb344de58e474350aee5f06c431707d35afb99fcaac4",
+      "fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35"
+    ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
     "sourceAssetId": "place_hyperion_caved_shaft",
@@ -30,6 +34,11 @@
     "releaseSha256": "19971dd92314ef7e337a2d877392957ecea9af0aabab334f8dad508492259fd2",
     "rootNode": "place_hyperion_caved_shaft",
     "runtimeAssetId": "place_hyperion_caved_shaft",
+    "sharedKtx2Hashes": [
+      "08153a496fa8dcf107c0897df0a552f043e5b6dc3d79d3eac527308f9c55159b",
+      "1040a93f9ef998c15784fb344de58e474350aee5f06c431707d35afb99fcaac4",
+      "fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35"
+    ],
     "slot": "place",
     "sourceUrl": "assets/ships/release/parts/places/place_hyperion_caved_shaft.glb"
   },

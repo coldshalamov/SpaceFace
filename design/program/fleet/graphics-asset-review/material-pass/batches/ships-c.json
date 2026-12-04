@@ -1,0 +1,1219 @@
+{
+  "scope": "39 alphabetical needs-follow-up whole-ship package keys with hull slot, red-kite-lod1 through yard-tug, excluding Swarm Warden, Jackal and Anchor.",
+  "method": "Opened exact current game-renderer inspect frames for the per-model notes. The ledger, served package, capture view and on-disk package hashes match. Package primitive and triangle counts walk the loaded scene and skip declared non-render, collision and socket subtrees. File-local node tags can label standalone reduced tiers as lod0. Preview draw totals are isolated renderer observations.",
+  "coverage": {
+    "total": 39,
+    "exactCurrent": 39,
+    "legacyOrUnattested": 0
+  },
+  "findings": [
+    "The group has clear role silhouettes across broad aerial wings, open cargo arms, work service frames, circular silhouettes, tug variants and narrow escorts. The Wasp finishes distinguish faction and role chiefly by the cyan, green, amber, violet and blue strips on otherwise common geometry.",
+    "Stormshift Collector is the strongest draw-cost candidate. Its 45 visible primitives stay at every tier while triangles drop from 20,704 to 3,662. The exact preview observes 46 calls. Its wide moving arms and mixed materials define its visible function. A future proposal should group compatible static surfaces or compatible materials within a shared moving parent, preserving hinge behavior, lights and canopy.",
+    "Geometry reductions preserve identity across the Red Kite, Sable Patchwork, Saucer, Scissorwake, Towline and Warden tiers. Warden retains 20 visible primitives as triangles drop from 46,182 to 7,076. The inspect views support keeping the existing tiers available. They do not establish a benefit from adding runtime swaps."
+  ],
+  "reuse": {
+    "candidates": 34,
+    "embeddedBytesMatchingPublishedSharedHashes": 9971486,
+    "report": ".devshots/graphics-review-broad-bank/exact-share-candidates.json",
+    "scope": "Potential identical-image transfer and storage savings. These bytes do not measure memory savings or frame time."
+  },
+  "limitations": "Isolated inspect coverage. Ordinary route, moving states, LOD transitions and in-scene cadence remain in the individual package records. This batch changes no runtime or model assets.",
+  "entries": {
+    "red-kite-lod1": {
+      "package": "assets/ships/release/render-packages/red-kite-lod1/render.glb",
+      "packageSha256": "45a6a935fe558d1c2e012ece3a7229e07167c6cafdfad6a336848a17582e4cb1",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/red-kite-lod1-inspect-45a6a935fe558d1c.png",
+        "pictureSha256": "fd2fda90055e49a72b8713b31c897e766d3eb098fb753e0375bbab65d345207d",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The asymmetric pointed red wing still reads as a kite at this tier. An inset dark line separates the pressure dart from the hotter orange sail, and the exposed warm hardware adds contrast at the rear.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod1": {
+            "primitives": 10,
+            "triangles": 5462
+          }
+        },
+        "nativePreviewDrawCalls": 11,
+        "packageBytes": 464668,
+        "materials": 7,
+        "images": 6,
+        "embeddedImageBytes": 293279,
+        "externalImages": 0,
+        "embeddedBytesMatchingPublishedSharedHashes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "red-kite-lod2": {
+      "package": "assets/ships/release/render-packages/red-kite-lod2/render.glb",
+      "packageSha256": "27bcbb0b91603175ff637eaacc2ac62f8b2f1511d5fef03505687f4e0669eaa9",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/red-kite-lod2-inspect-27bcbb0b91603175.png",
+        "pictureSha256": "70ee62384bf8a72ea2091622a67bb0a9a655a40260ae98f04b6e4206edcb7064",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The twin pointed edges and off-center orange wing survive the lower tier. The dark central dart and brighter upper machinery remain separated with fewer small bevels.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod2": {
+            "primitives": 10,
+            "triangles": 2428
+          }
+        },
+        "nativePreviewDrawCalls": 11,
+        "packageBytes": 426804,
+        "materials": 7,
+        "images": 6,
+        "embeddedImageBytes": 293279,
+        "externalImages": 0,
+        "embeddedBytesMatchingPublishedSharedHashes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "repair-tender": {
+      "package": "assets/ships/release/render-packages/repair-tender/render.glb",
+      "packageSha256": "5135e726452d57de60a9d789cd6af81a73da9a343f4be584070816d34aab96c2",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/repair-tender-inspect-5135e726452d57de.png",
+        "pictureSha256": "9690de8b713cb77506918d1d87cf463ef742b9ce8c0b3857f1ea826e225383a8",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "A long bronze service body with a rectangular roof cage ends in a pair of short cyan-tipped work arms. Small warm sidelights and the dark cab windshield make the front easy to locate.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 9,
+            "triangles": 34734
+          },
+          "lod1": {
+            "primitives": 9,
+            "triangles": 13886
+          },
+          "lod2": {
+            "primitives": 9,
+            "triangles": 3866
+          }
+        },
+        "nativePreviewDrawCalls": 10,
+        "packageBytes": 799912,
+        "materials": 9,
+        "images": 7,
+        "embeddedImageBytes": 543,
+        "externalImages": 6,
+        "embeddedBytesMatchingPublishedSharedHashes": 0
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "rescue-lifter": {
+      "package": "assets/ships/release/render-packages/rescue-lifter/render.glb",
+      "packageSha256": "d209feaad87faef25682956e5b06fec9bd0d5f9c2c468c8cc3dbbfcdc486780b",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/rescue-lifter-inspect-d209feaad87faef2.png",
+        "pictureSha256": "3b7047fc3fd473862d7812ef7a8551b146570f0cfcc8e204eaeeb727798b4131",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "An elongated red-banded hull, recessed windshield and paired rear service booms give the lifter a clear safety-vehicle silhouette. Warm deck indicators define the open upper equipment against pale side plating.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 15,
+            "triangles": 43774
+          },
+          "lod1": {
+            "primitives": 15,
+            "triangles": 17508
+          },
+          "lod2": {
+            "primitives": 14,
+            "triangles": 6921
+          }
+        },
+        "nativePreviewDrawCalls": 16,
+        "packageBytes": 1358824,
+        "materials": 15,
+        "images": 6,
+        "embeddedImageBytes": 293279,
+        "externalImages": 0,
+        "embeddedBytesMatchingPublishedSharedHashes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "sable-patchwork": {
+      "package": "assets/ships/release/render-packages/sable-patchwork/render.glb",
+      "packageSha256": "d55e0cae6fb04de3aa1b92aab56353b910a5e0bcb2fb3ea6b5754a1f77cb949d",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/sable-patchwork-inspect-d55e0cae6fb04de3.png",
+        "pictureSha256": "c26e82d246353b25e6ea31c4b419f7e9874b776181ca7153aa3659aec2f657da",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Three blunt, rounded bodies joined by narrow blue crossbars form a broad raft. The olive-tan paneling and the visibly exposed equipment in one side give the hull a repaired, asymmetric finish.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 12,
+            "triangles": 23254
+          }
+        },
+        "nativePreviewDrawCalls": 13,
+        "packageBytes": 670744,
+        "materials": 7,
+        "images": 6,
+        "embeddedImageBytes": 293279,
+        "externalImages": 0,
+        "embeddedBytesMatchingPublishedSharedHashes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "sable-patchwork-lod1": {
+      "package": "assets/ships/release/render-packages/sable-patchwork-lod1/render.glb",
+      "packageSha256": "7287ab8a4331fb72b8b45e72c944fbd5146dda79be81565480f24383a7404cd9",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/sable-patchwork-lod1-inspect-7287ab8a4331fb72.png",
+        "pictureSha256": "dc015d374029f591109512568e2cd742cc2d2a4e9a92cec8809e3bee8585e6cc",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The three pontoons, blue join bars and uneven deck treatment remain clear. The dark open equipment bay provides contrast against the simplified pale outer faces.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod1": {
+            "primitives": 12,
+            "triangles": 9298
+          }
+        },
+        "nativePreviewDrawCalls": 13,
+        "packageBytes": 508528,
+        "materials": 7,
+        "images": 6,
+        "embeddedImageBytes": 293279,
+        "externalImages": 0,
+        "embeddedBytesMatchingPublishedSharedHashes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "sable-patchwork-lod2": {
+      "package": "assets/ships/release/render-packages/sable-patchwork-lod2/render.glb",
+      "packageSha256": "25ce993ffdc13e9aad6ba1e3995d4d4ffbf9dd09c8b8e15f94609008f7091d6b",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/sable-patchwork-lod2-inspect-25ce993ffdc13e9a.png",
+        "pictureSha256": "e9516c4dc91ea0c17d37fc9b7cc5a860433d1e354af518a2f3ff34890450f0e7",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Broad rounded pods and cobalt join bars survive the smaller tier, including the exposed warm slot on the right deck. Edge relief is more subdued while the patchwork read remains.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod2": {
+            "primitives": 12,
+            "triangles": 4178
+          }
+        },
+        "nativePreviewDrawCalls": 13,
+        "packageBytes": 443776,
+        "materials": 7,
+        "images": 6,
+        "embeddedImageBytes": 293279,
+        "externalImages": 0,
+        "embeddedBytesMatchingPublishedSharedHashes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "salvage-cutter": {
+      "package": "assets/ships/release/render-packages/salvage-cutter/render.glb",
+      "packageSha256": "f3cece3438e33fd106c753f59b139f9f4bf832a9feadc758e30bef26f0d753fa",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/salvage-cutter-inspect-f3cece3438e33fd1.png",
+        "pictureSha256": "3392dd45041476b555b0954b31da94c93fd5716d8c863e4f702a71b50d2bc4b0",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "A bright warm triangular bow marking leads into a dark narrow body and a strongly outlined orange rear basket. The two exposed regions give the cutter a legible working-end silhouette without dense markings across the side.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 18,
+            "triangles": 23834
+          },
+          "lod1": {
+            "primitives": 18,
+            "triangles": 9534
+          },
+          "lod2": {
+            "primitives": 18,
+            "triangles": 3634
+          }
+        },
+        "nativePreviewDrawCalls": 19,
+        "packageBytes": 646872,
+        "materials": 8,
+        "images": 7,
+        "embeddedImageBytes": 541,
+        "externalImages": 6,
+        "embeddedBytesMatchingPublishedSharedHashes": 0
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "saucer-production-v1": {
+      "package": "assets/ships/release/render-packages/saucer-production-v1/render.glb",
+      "packageSha256": "24b0b4146fc8e1ab0b140df420029dca0d4dec534b196cd88bddeb7608b9920a",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/saucer-production-v1-inspect-24b0b4146fc8e1ab.png",
+        "pictureSha256": "e2aecdd3ad190c70d00c096ee468913d31fccc1cc49b3c9ae923764b3963ef3f",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The circular bronze disc stays recognizable from above, with radial skin seams and a cyan crown ring. Small spaced rim lights define the edge without washing out the dark underside.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 15,
+            "triangles": 33885
+          }
+        },
+        "nativePreviewDrawCalls": 16,
+        "packageBytes": 857232,
+        "materials": 12,
+        "images": 6,
+        "embeddedImageBytes": 293279,
+        "externalImages": 0,
+        "embeddedBytesMatchingPublishedSharedHashes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "saucer-production-v1-lod1": {
+      "package": "assets/ships/release/render-packages/saucer-production-v1-lod1/render.glb",
+      "packageSha256": "7ac3ae0126f2076558fa3f7886ed62a25c717e672d24936e7a53042bc0df13bf",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/saucer-production-v1-lod1-inspect-7ac3ae0126f20765.png",
+        "pictureSha256": "d129dd1131a16b69cd742cddec406168d502aea088a4b18ca12447dd4190c65c",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The overhanging lip and lightly segmented dome keep the full saucer shape. Cyan crown and rim markers separate the dome from the dark exterior.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 15,
+            "triangles": 24072
+          }
+        },
+        "nativePreviewDrawCalls": 16,
+        "packageBytes": 736928,
+        "materials": 12,
+        "images": 6,
+        "embeddedImageBytes": 293279,
+        "externalImages": 0,
+        "embeddedBytesMatchingPublishedSharedHashes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "saucer-production-v1-lod2": {
+      "package": "assets/ships/release/render-packages/saucer-production-v1-lod2/render.glb",
+      "packageSha256": "502a8321c317a1a680b621b9ffb13fb39047c5749b9f63b4df82a9ba7ad28129",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/saucer-production-v1-lod2-inspect-502a8321c317a1a6.png",
+        "pictureSha256": "95b4b362e9d591bdfcc59f0ba9e32c266e7747f290e7fa5d262d2cd9e07373fa",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The low disc retains the ring and dotted cyan rim while the broad metal gradients become more pronounced. The positive round outline survives its reduced radial geometry.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 14,
+            "triangles": 10272
+          }
+        },
+        "nativePreviewDrawCalls": 15,
+        "packageBytes": 531760,
+        "materials": 12,
+        "images": 6,
+        "embeddedImageBytes": 293279,
+        "externalImages": 0,
+        "embeddedBytesMatchingPublishedSharedHashes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "scissorwake": {
+      "package": "assets/ships/release/render-packages/scissorwake/render.glb",
+      "packageSha256": "14bd8e92bdcd1794dad7fe900d290a2477fce2c7efdd2e6ea69e953bc2cad5f7",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/scissorwake-inspect-14bd8e92bdcd1794.png",
+        "pictureSha256": "d3076d53f9db31babca00926e3616eec6d53fb61c9874d632669e5e8f62a79d6",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Long tapering arms open in front of a compact dark pod, with gold leading edges and a small orange block breaking the roof. The gap between the jaws does most of the silhouette work.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 19,
+            "triangles": 13836
+          }
+        },
+        "nativePreviewDrawCalls": 20,
+        "packageBytes": 542700,
+        "materials": 11,
+        "images": 6,
+        "embeddedImageBytes": 293279,
+        "externalImages": 0,
+        "embeddedBytesMatchingPublishedSharedHashes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "scissorwake-lod1": {
+      "package": "assets/ships/release/render-packages/scissorwake-lod1/render.glb",
+      "packageSha256": "62d9ebb520842659892a5beef52b8d8b568a81838be0ed40b3be140cf7724984",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/scissorwake-lod1-inspect-62d9ebb520842659.png",
+        "pictureSha256": "fbf0a3727002801abba8c50e1e242950cb1587a80825652aae7514b4ba7965eb",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The narrow split jaws and slight orange roof feature are clear at the reduced tier. Bright metal arms frame a darker center without filling the open space.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod1": {
+            "primitives": 18,
+            "triangles": 5530
+          }
+        },
+        "nativePreviewDrawCalls": 19,
+        "packageBytes": 437748,
+        "materials": 10,
+        "images": 6,
+        "embeddedImageBytes": 293279,
+        "externalImages": 0,
+        "embeddedBytesMatchingPublishedSharedHashes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "scissorwake-lod2": {
+      "package": "assets/ships/release/render-packages/scissorwake-lod2/render.glb",
+      "packageSha256": "f2cc33561c5cdacad64137da5447dacf4c81035bced6ad8895f14ff23226bace",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/scissorwake-lod2-inspect-f2cc33561c5cdaca.png",
+        "pictureSha256": "309eacbacf535e8b0b24a9dc44143d90afea65a8d421562bb594ee342e3c2a47",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The pointed tips and compact rear pod survive, with warm highlights running along simpler jaw surfaces. The orange dorsal cue remains a separate spot of color.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod2": {
+            "primitives": 18,
+            "triangles": 2488
+          }
+        },
+        "nativePreviewDrawCalls": 19,
+        "packageBytes": 402000,
+        "materials": 10,
+        "images": 6,
+        "embeddedImageBytes": 293279,
+        "externalImages": 0,
+        "embeddedBytesMatchingPublishedSharedHashes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "scrap-sweeper": {
+      "package": "assets/ships/release/render-packages/scrap-sweeper/render.glb",
+      "packageSha256": "102f0501aa94f4e5c41e02695ffce009b744b4fff6d9c0820e2f27cfc863644d",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/scrap-sweeper-inspect-102f0501aa94f4e5.png",
+        "pictureSha256": "3d506cf82ffa1e78d3c26e899c37462da3090681042be8aacf0bba6e005fe022",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "An open rectangular forward scraper bed and a short rounded amber cab are distinct. Fine blue slots in the tray separate it from the bronze frame and warm guide lights.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 16,
+            "triangles": 22066
+          },
+          "lod1": {
+            "primitives": 16,
+            "triangles": 8826
+          },
+          "lod2": {
+            "primitives": 16,
+            "triangles": 2909
+          }
+        },
+        "nativePreviewDrawCalls": 17,
+        "packageBytes": 922664,
+        "materials": 16,
+        "images": 6,
+        "embeddedImageBytes": 293279,
+        "externalImages": 0,
+        "embeddedBytesMatchingPublishedSharedHashes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "stormshift-collector": {
+      "package": "assets/ships/release/render-packages/stormshift-collector/render.glb",
+      "packageSha256": "5f8d4491c48ebbcb0982a9e392e97ce3caacabdcac7e3ae96dee1252e714efc2",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/stormshift-collector-inspect-5f8d4491c48ebbcb.png",
+        "pictureSha256": "71a9281accae0efce32b1bf9d6a59552f5cad70e9b9dc8fd3d90a47647614f0c",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The two wide arms and split folding head make a memorable collection silhouette. Small amber points and green-grey machinery detail remain visibly separated in the center.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 45,
+            "triangles": 20704
+          },
+          "lod1": {
+            "primitives": 45,
+            "triangles": 8234
+          },
+          "lod2": {
+            "primitives": 45,
+            "triangles": 3662
+          }
+        },
+        "nativePreviewDrawCalls": 46,
+        "packageBytes": 1113240,
+        "materials": 11,
+        "images": 6,
+        "embeddedImageBytes": 293279,
+        "externalImages": 0,
+        "embeddedBytesMatchingPublishedSharedHashes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review, with a draw cost follow-up"
+    },
+    "stormshift-receiver": {
+      "package": "assets/ships/release/render-packages/stormshift-receiver/render.glb",
+      "packageSha256": "cdb1643837ec201971b250ad7b32ccdc9905c642c340531e4015b06d3dfd43e4",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/stormshift-receiver-inspect-cdb1643837ec2019.png",
+        "pictureSha256": "23f9dbe2d957bec5b8ef6f1058947369f1be1f8c0933812256ce373291574736",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Twin rectangular dark forks with intermittent cyan side markers extend from a broad pale receiver deck. The rear panels and deeper frame around the forks distinguish it from the tapered Collector.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 15,
+            "triangles": 26160
+          },
+          "lod1": {
+            "primitives": 15,
+            "triangles": 10442
+          },
+          "lod2": {
+            "primitives": 15,
+            "triangles": 4498
+          }
+        },
+        "nativePreviewDrawCalls": 16,
+        "packageBytes": 1063564,
+        "materials": 14,
+        "images": 6,
+        "embeddedImageBytes": 293279,
+        "externalImages": 0,
+        "embeddedBytesMatchingPublishedSharedHashes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "survey-pin": {
+      "package": "assets/ships/release/render-packages/survey-pin/render.glb",
+      "packageSha256": "9806835e4a69acf63773984b01e679c494d27a8dc9c7f4d5fec646efa92e0e04",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/survey-pin-inspect-9806835e4a69acf6.png",
+        "pictureSha256": "8997cbb9b987682937cf0cee1ee290db5ed131c167401f736aa0bbb914abcd22",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "A long slender rust-red boom ends in a dark round sensor, with two compact cyan-ringed instrument modules behind it. The different round bodies make the yellow-metal support structure readable.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 8,
+            "triangles": 31710
+          },
+          "lod1": {
+            "primitives": 8,
+            "triangles": 12662
+          },
+          "lod2": {
+            "primitives": 8,
+            "triangles": 5068
+          }
+        },
+        "nativePreviewDrawCalls": 9,
+        "packageBytes": 985580,
+        "materials": 8,
+        "images": 7,
+        "embeddedImageBytes": 293713,
+        "externalImages": 0,
+        "embeddedBytesMatchingPublishedSharedHashes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "towline-kit": {
+      "package": "assets/ships/release/render-packages/towline-kit/render.glb",
+      "packageSha256": "68f7879deb5db715c848502eca76f8afbcc935de6dc9505a16403fd4e023765e",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/towline-kit-inspect-68f7879deb5db715.png",
+        "pictureSha256": "d7e9a09e21b14094e417a9cd8a87701184c53dd3e5afc865c3e33ffe23fd4d49",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The broad muted green wedge and low rounded cab contrast with three small warm deck plates. Fine perimeter lines define this kit's squat, plate-like outline.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 7,
+            "triangles": 5572
+          }
+        },
+        "nativePreviewDrawCalls": 7,
+        "packageBytes": 418428,
+        "materials": 4,
+        "images": 6,
+        "embeddedImageBytes": 293279,
+        "externalImages": 0,
+        "embeddedBytesMatchingPublishedSharedHashes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "towline-kit-lod1": {
+      "package": "assets/ships/release/render-packages/towline-kit-lod1/render.glb",
+      "packageSha256": "2df445c20113e2b8fd8d5ab9bbcd30dff7809657cdbf27a8e3db14d348e08598",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/towline-kit-lod1-inspect-2df445c20113e2b8.png",
+        "pictureSha256": "6f6032abd79420536fa1a6c4132a02a69c8b1362d68ad840aa6fbf22876b08a2",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The front wedge holds its dark green tone and raised bronze cab alongside distinct top plates. The simplified side bevel still separates it from the star backdrop.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod1": {
+            "primitives": 7,
+            "triangles": 2218
+          }
+        },
+        "nativePreviewDrawCalls": 7,
+        "packageBytes": 380348,
+        "materials": 4,
+        "images": 6,
+        "embeddedImageBytes": 293279,
+        "externalImages": 0,
+        "embeddedBytesMatchingPublishedSharedHashes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "towline-kit-lod2": {
+      "package": "assets/ships/release/render-packages/towline-kit-lod2/render.glb",
+      "packageSha256": "cc48b6238e3ff1b80b3fb5c3575cea50b6c9f015146dcf7812f4dd91473cbda9",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/towline-kit-lod2-inspect-cc48b6238e3ff1b8.png",
+        "pictureSha256": "899310e40ba343f77c5262a3483f7f77c5f0244f8b48933157c46055dc14c4c1",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The low wedge and rear raised fittings remain visible through the softer broad finish. The golden cab and narrow pale edge retain the useful height cues.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod2": {
+            "primitives": 7,
+            "triangles": 988
+          }
+        },
+        "nativePreviewDrawCalls": 7,
+        "packageBytes": 358844,
+        "materials": 4,
+        "images": 6,
+        "embeddedImageBytes": 293279,
+        "externalImages": 0,
+        "embeddedBytesMatchingPublishedSharedHashes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "towline-mara": {
+      "package": "assets/ships/release/render-packages/towline-mara/render.glb",
+      "packageSha256": "a6c2f487096e2c786b8c29e13789a8fd9d01bb9ba452cbf8085e4e579610021e",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/towline-mara-inspect-a6c2f487096e2c78.png",
+        "pictureSha256": "7a1f19dbb4f3d67dc72326c0f409055c222fb24e3f35fc4186298a08f6081195",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The two orange box outriggers bracket an olive oval cab and keep the open front gap clear. Thin dark slots separate the rails from the solid side paint.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 6,
+            "triangles": 4444
+          }
+        },
+        "nativePreviewDrawCalls": 6,
+        "packageBytes": 394424,
+        "materials": 4,
+        "images": 6,
+        "embeddedImageBytes": 293279,
+        "externalImages": 0,
+        "embeddedBytesMatchingPublishedSharedHashes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "towline-mara-lod1": {
+      "package": "assets/ships/release/render-packages/towline-mara-lod1/render.glb",
+      "packageSha256": "1072fc7accb125ae5364bbf50a2899960a127e32286699cc48c093d05970751b",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/towline-mara-lod1-inspect-1072fc7accb125ae.png",
+        "pictureSha256": "33010bc0ce18c950562ac171418501638b75d123db92d1c87e7a2b4dad5ad5d7",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The open stance, twin orange skins and inset rail slots survive in a smoother form. The dark olive cabin gives the middle body enough separation.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod1": {
+            "primitives": 6,
+            "triangles": 1774
+          }
+        },
+        "nativePreviewDrawCalls": 6,
+        "packageBytes": 366576,
+        "materials": 4,
+        "images": 6,
+        "embeddedImageBytes": 293279,
+        "externalImages": 0,
+        "embeddedBytesMatchingPublishedSharedHashes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "towline-mara-lod2": {
+      "package": "assets/ships/release/render-packages/towline-mara-lod2/render.glb",
+      "packageSha256": "26d218c7e74fda8627a4c9cd71f5615d7756341f101589e67cd365f6dfa94762",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/towline-mara-lod2-inspect-26d218c7e74fda86.png",
+        "pictureSha256": "072c6ee7e9b6aa8e45daf5c8ab22a46793bb08ad6b65028f3727ec202ef94405",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The broad orange rails pick up stronger smooth highlights but retain their narrow charcoal slots. The central rounded pod and intervening gaps still mark the Mara family.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod2": {
+            "primitives": 6,
+            "triangles": 796
+          }
+        },
+        "nativePreviewDrawCalls": 6,
+        "packageBytes": 352448,
+        "materials": 4,
+        "images": 6,
+        "embeddedImageBytes": 293279,
+        "externalImages": 0,
+        "embeddedBytesMatchingPublishedSharedHashes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "towline-odo": {
+      "package": "assets/ships/release/render-packages/towline-odo/render.glb",
+      "packageSha256": "2dfafaf74e42f92f4bb80bda3fcb23f177769e564aa9a29d6de3c7bc6ab78ec2",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/towline-odo-inspect-2dfafaf74e42f92f.png",
+        "pictureSha256": "3cf3b892d2d58bd660f7c7d83d5a55140b43dc9083bdf67334f8190ae510c3ca",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "A long, thin teal deck with a high orange half-cylinder aft is immediately distinct from the wide Kit and Mara. Small bronze fixtures and deck lines make the direction of travel apparent.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 6,
+            "triangles": 4828
+          }
+        },
+        "nativePreviewDrawCalls": 6,
+        "packageBytes": 392700,
+        "materials": 4,
+        "images": 6,
+        "embeddedImageBytes": 293279,
+        "externalImages": 0,
+        "embeddedBytesMatchingPublishedSharedHashes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "towline-odo-lod1": {
+      "package": "assets/ships/release/render-packages/towline-odo-lod1/render.glb",
+      "packageSha256": "9e0a3c901ac047626d4b87a72252dadf070385f472ec65ee8ef84d0b303f52a3",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/towline-odo-lod1-inspect-9e0a3c901ac04762.png",
+        "pictureSha256": "9d3e0982f3a704c7de39b58da4db0071b952d01e0a301a748ca05c56c20cac4a",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The long teal surface and orange aft cowl preserve the narrow one-ended silhouette. Short scoring lines hold against the cleaner painted panel.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod1": {
+            "primitives": 6,
+            "triangles": 1930
+          }
+        },
+        "nativePreviewDrawCalls": 6,
+        "packageBytes": 358380,
+        "materials": 4,
+        "images": 6,
+        "embeddedImageBytes": 293279,
+        "externalImages": 0,
+        "embeddedBytesMatchingPublishedSharedHashes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "towline-odo-lod2": {
+      "package": "assets/ships/release/render-packages/towline-odo-lod2/render.glb",
+      "packageSha256": "34cca25220a61465b7c63c230c93709aa0a9c44a0cdf5fb1440d5f2a0c08761f",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/towline-odo-lod2-inspect-34cca25220a61465.png",
+        "pictureSha256": "04bb4e35907f8788da39949d87b79df1653898e388dc8dce0bde50731da81eda",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The simplified rear cowl has a clear bright rim, and the shallow teal hull holds its deck marks and flat front. The color contrast still identifies the Odo.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod2": {
+            "primitives": 6,
+            "triangles": 868
+          }
+        },
+        "nativePreviewDrawCalls": 6,
+        "packageBytes": 345184,
+        "materials": 4,
+        "images": 6,
+        "embeddedImageBytes": 293279,
+        "externalImages": 0,
+        "embeddedBytesMatchingPublishedSharedHashes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "volatiles-tanker": {
+      "package": "assets/ships/release/render-packages/volatiles-tanker/render.glb",
+      "packageSha256": "3d7792f8deac245f1761977ac34a5c9a9c7007c51ee5c863bfbfd0c3bc0b53f4",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/volatiles-tanker-inspect-3d7792f8deac245f.png",
+        "pictureSha256": "68d56c997c86f9fc749f21002ff7867f7adf0bc12a6b7c76260e59877017b9e1",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "A dark cylindrical body sits inside a long jointed bronze cage, with warm warning lines at the cab and red points along the top. The tiered railing gives the narrow profile a clear cargo function.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 8,
+            "triangles": 44920
+          },
+          "lod1": {
+            "primitives": 8,
+            "triangles": 17962
+          },
+          "lod2": {
+            "primitives": 8,
+            "triangles": 7698
+          }
+        },
+        "nativePreviewDrawCalls": 9,
+        "packageBytes": 1334264,
+        "materials": 8,
+        "images": 7,
+        "embeddedImageBytes": 293820,
+        "externalImages": 0,
+        "embeddedBytesMatchingPublishedSharedHashes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "warden-production-v1": {
+      "package": "assets/ships/release/render-packages/warden-production-v1/render.glb",
+      "packageSha256": "9a19cdc009fc7e38953055572346338dea66f3082b59f575fc2fc9288ef51c43",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/warden-production-v1-inspect-9a19cdc009fc7e38.png",
+        "pictureSha256": "5067d8b6abcb35506eee057dee45be94379b62261b356694347215f3235e141b",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "A heavy stacked dark wedge with warm running strips and paired stern ridges reads as an armored capital hull. Fine panel rows reinforce the tapered prow without competing with the gold line.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 20,
+            "triangles": 46182
+          }
+        },
+        "nativePreviewDrawCalls": 20,
+        "packageBytes": 999388,
+        "materials": 12,
+        "images": 6,
+        "embeddedImageBytes": 293279,
+        "externalImages": 0,
+        "embeddedBytesMatchingPublishedSharedHashes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "warden-production-v1-lod1": {
+      "package": "assets/ships/release/render-packages/warden-production-v1-lod1/render.glb",
+      "packageSha256": "8ffd468e9fafc8c18f3d7e6c5219dc3eb726dd43f6701b19deb278a8ae798936",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/warden-production-v1-lod1-inspect-8ffd468e9fafc8c1.png",
+        "pictureSha256": "4184151c3b55bf04b754d309d5acf03641fc79766e7819ae61a0745ffd8cf163",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The narrow bow and tiered central deck keep their shape as smaller panel facets are reduced. Warm running lights remain linear and separated from the dark hull.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 20,
+            "triangles": 18385
+          }
+        },
+        "nativePreviewDrawCalls": 20,
+        "packageBytes": 708540,
+        "materials": 12,
+        "images": 6,
+        "embeddedImageBytes": 293279,
+        "externalImages": 0,
+        "embeddedBytesMatchingPublishedSharedHashes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "warden-production-v1-lod2": {
+      "package": "assets/ships/release/render-packages/warden-production-v1-lod2/render.glb",
+      "packageSha256": "f098ce6b34e19482e2dcdc188787ff21b1d267a8332429204436a4a38a0e0624",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/warden-production-v1-lod2-inspect-f098ce6b34e19482.png",
+        "pictureSha256": "2310600dc7c62325212dd502a412de125f5f9a1347edb7b552aa13837ca2b4b1",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The tiered side armor and main dark wedge remain legible while the small gold marks become a stronger part of the read. The broken deck heights stay visible in silhouette.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 20,
+            "triangles": 7076
+          }
+        },
+        "nativePreviewDrawCalls": 20,
+        "packageBytes": 522368,
+        "materials": 12,
+        "images": 6,
+        "embeddedImageBytes": 293279,
+        "externalImages": 0,
+        "embeddedBytesMatchingPublishedSharedHashes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "wasp": {
+      "package": "assets/ships/release/render-packages/wasp/render.glb",
+      "packageSha256": "774d9e8e901bf1073bb85ec8f4788f000f47936a5c3f7d7da068c1dcc6aedfe6",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/wasp-inspect-774d9e8e901bf107.png",
+        "pictureSha256": "6b9196b85a2ad2f9dd17cc51ea25985c425078f97e4aac5b1f51450fadc73772",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The low arrowhead points past two separate outboard rails, marked by slim cyan-blue lights. Cool grey surfaces and dark joints show the split hull clearly.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 11,
+            "triangles": 28008
+          }
+        },
+        "nativePreviewDrawCalls": 12,
+        "packageBytes": 682748,
+        "materials": 8,
+        "images": 6,
+        "embeddedImageBytes": 293279,
+        "externalImages": 0,
+        "embeddedBytesMatchingPublishedSharedHashes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "wasp-free-militia": {
+      "package": "assets/ships/release/render-packages/wasp-free-militia/render.glb",
+      "packageSha256": "44dd69c62563aaacf7449bf02d64d009e46f29917b10660e8c63bbe0fa83f60f",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/wasp-free-militia-inspect-44dd69c62563aaac.png",
+        "pictureSha256": "71419f83e5495510ed3e9385b4d1591cf392494175dce299255e6f8e1af3e102",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Green-cyan edge strips and muted olive metal distinguish this livery on the shared split arrowhead and its raised side rails. The warm fin tips read separately from the emission.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 11,
+            "triangles": 39512
+          },
+          "lod1": {
+            "primitives": 11,
+            "triangles": 15792
+          },
+          "lod2": {
+            "primitives": 8,
+            "triangles": 6718
+          }
+        },
+        "nativePreviewDrawCalls": 12,
+        "packageBytes": 1138080,
+        "materials": 8,
+        "images": 6,
+        "embeddedImageBytes": 293279,
+        "externalImages": 0,
+        "embeddedBytesMatchingPublishedSharedHashes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "wasp-mts-escort": {
+      "package": "assets/ships/release/render-packages/wasp-mts-escort/render.glb",
+      "packageSha256": "bdf9d639075c045473bcfe294ca4654923476330333b2ce8ad2eca72117a2dbe",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/wasp-mts-escort-inspect-bdf9d639075c0454.png",
+        "pictureSha256": "a2965ad32aaffbb287735b2df3984362108bb0bbde27a6fe4a68443441fb0114",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Bright amber rails over gold-brown plating define this Wasp treatment. The pointed nose, detached outer tips and central breaks are still distinct despite the narrower color range.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 11,
+            "triangles": 39512
+          },
+          "lod1": {
+            "primitives": 11,
+            "triangles": 15792
+          },
+          "lod2": {
+            "primitives": 8,
+            "triangles": 6718
+          }
+        },
+        "nativePreviewDrawCalls": 12,
+        "packageBytes": 1138036,
+        "materials": 8,
+        "images": 6,
+        "embeddedImageBytes": 293279,
+        "externalImages": 0,
+        "embeddedBytesMatchingPublishedSharedHashes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "wasp-production-v1-lod1": {
+      "package": "assets/ships/release/render-packages/wasp-production-v1-lod1/render.glb",
+      "packageSha256": "0950d83b864e355df9e5615e3930773ae264f07b3d42828c2acc5ac7a048ea53",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/wasp-production-v1-lod1-inspect-0950d83b864e355d.png",
+        "pictureSha256": "579e0ffcc927e89e2eeb4bcf96ce74c568580147e52b67b515c7aaaa66c34ba7",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The pale rear fins, cyan pinstripes and two long channel breaks survive mesh reduction. Cool broad plates still contrast with the slightly lighter rail edges.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 11,
+            "triangles": 11150
+          }
+        },
+        "nativePreviewDrawCalls": 12,
+        "packageBytes": 500516,
+        "materials": 8,
+        "images": 6,
+        "embeddedImageBytes": 293279,
+        "externalImages": 0,
+        "embeddedBytesMatchingPublishedSharedHashes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "wasp-production-v1-lod2": {
+      "package": "assets/ships/release/render-packages/wasp-production-v1-lod2/render.glb",
+      "packageSha256": "643ed0939eba525f0d81c393ed6cdc5359a42b905721b117b5c7cacd9561eac0",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/wasp-production-v1-lod2-inspect-643ed0939eba525f.png",
+        "pictureSha256": "bcbea1661cf2e57923db19a9a773c925ffb4b069048780b28f78ddc68daa51fc",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The dark split arrowhead and paired blue edge lines remain readable at the lower tier. Tapered pale tail plates still mark the aft end.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 8,
+            "triangles": 4604
+          }
+        },
+        "nativePreviewDrawCalls": 9,
+        "packageBytes": 114672,
+        "materials": 8,
+        "images": 6,
+        "embeddedImageBytes": 0,
+        "externalImages": 6,
+        "embeddedBytesMatchingPublishedSharedHashes": 0
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "wasp-quiet-ghost": {
+      "package": "assets/ships/release/render-packages/wasp-quiet-ghost/render.glb",
+      "packageSha256": "b2d7bdeb988e0bfe37efe36eb9ca399ee78a113d28998b8d3414f18f2b9ef78b",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/wasp-quiet-ghost-inspect-b2d7bdeb988e0bfe.png",
+        "pictureSha256": "ce47e3a02ae484c0dd8802d1470c6ca2c19a89aade9805b8bb81f0e46aa5f223",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Violet lines run along the twin outer rails and down the dark blue-purple central frame. Their narrow profile leaves the deep plate colors and long side channels distinct.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 11,
+            "triangles": 39512
+          },
+          "lod1": {
+            "primitives": 11,
+            "triangles": 15792
+          },
+          "lod2": {
+            "primitives": 8,
+            "triangles": 6718
+          }
+        },
+        "nativePreviewDrawCalls": 12,
+        "packageBytes": 1137968,
+        "materials": 8,
+        "images": 6,
+        "embeddedImageBytes": 293279,
+        "externalImages": 0,
+        "embeddedBytesMatchingPublishedSharedHashes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "wasp-scn-patrol": {
+      "package": "assets/ships/release/render-packages/wasp-scn-patrol/render.glb",
+      "packageSha256": "f020e23980ac18057e55cdbcbaa1a04ab8cc6a94f20b16739db9db77d2c13f14",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/wasp-scn-patrol-inspect-f020e23980ac1805.png",
+        "pictureSha256": "6ef6efd09a2a65343b0c83f44f3a877517467e4c59b737df867a93d5aa4c228f",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Blue guide lines and lighter cool metal distinguish the patrol palette on the common pointed chassis. Pale rear fins remain clearly separated from the blue-white side strips.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 11,
+            "triangles": 39512
+          },
+          "lod1": {
+            "primitives": 11,
+            "triangles": 15792
+          },
+          "lod2": {
+            "primitives": 8,
+            "triangles": 6718
+          }
+        },
+        "nativePreviewDrawCalls": 12,
+        "packageBytes": 844796,
+        "materials": 8,
+        "images": 6,
+        "embeddedImageBytes": 0,
+        "externalImages": 6,
+        "embeddedBytesMatchingPublishedSharedHashes": 0
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "yard-tug": {
+      "package": "assets/ships/release/render-packages/yard-tug/render.glb",
+      "packageSha256": "4ac5d1a776ac8abf0cec4aa4878dbdc7b8a786cc1f814989167ce1cba5465b0d",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/yard-tug-inspect-4ac5d1a776ac8abf.png",
+        "pictureSha256": "4d49a37a21290febe464e94b689ed93c38a1b417e51655b26dda1e4e0140f2c7",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "A broad black circular work face leads a long red-and-gold body with an exposed rectangular deck. Amber lamps around the head and deck keep the functional ends separate.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 19,
+            "triangles": 42028
+          },
+          "lod1": {
+            "primitives": 19,
+            "triangles": 16804
+          },
+          "lod2": {
+            "primitives": 16,
+            "triangles": 6388
+          }
+        },
+        "nativePreviewDrawCalls": 20,
+        "packageBytes": 1042552,
+        "materials": 9,
+        "images": 7,
+        "embeddedImageBytes": 434,
+        "externalImages": 6,
+        "embeddedBytesMatchingPublishedSharedHashes": 0
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    }
+  }
+}

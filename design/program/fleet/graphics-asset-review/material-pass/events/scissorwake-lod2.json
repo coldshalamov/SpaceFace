@@ -1,6 +1,6 @@
 {
   "packageKey": "scissorwake-lod2",
-  "packageSha256": "f2cc33561c5cdacad64137da5447dacf4c81035bced6ad8895f14ff23226bace",
+  "packageSha256": "df7509b37aa4c664cf49d4ee7bc21ddd66bbf862d9632a1753a9aba8724c11dd",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged LOD2 inspect view: Long forked arms and orange light strips remain recognizable. Packaged geometry has 3767 vertex references and 2788 indexed triangles; preview observed 19 draws.",
   "changes": "None.",
@@ -8,5 +8,13 @@
     ".devshots/lod-material-review-c/scissorwake_lod2_inspect.png"
   ],
   "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance.",
+  "textureDelivery": {
+    "previousPackageSha256": "f2cc33561c5cdacad64137da5447dacf4c81035bced6ad8895f14ff23226bace",
+    "renderBytesBefore": 402000,
+    "renderBytesAfter": 108788,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

@@ -1,0 +1,29 @@
+{
+  "updated": "2026-12-02",
+  "checkedFiles": 7,
+  "checkedViews": 10,
+  "fixtureRecords": 9,
+  "result": "The wide, stacked and compact SpaceFace marks remain legible in their separate formats. The flight shell has readable low-contrast edges. The clearance seal, interlock, record and sweep have separate silhouettes and a common casting.",
+  "evidence": [
+    ".devshots/graphics-review-dec02/interface-marks/marks.png",
+    ".devshots/graphics-review-dec02/interface-marks/manifest.json"
+  ],
+  "drifterHullMark": {
+    "source": "src/data/shipSilhouettes.js",
+    "authoringSHA256": "f6fb01a022a567e411a0d9568d77f2b13d0f205217313e73ed522ac554a0d34a",
+    "result": "The outer path matches the current Drifter authoring GLB when traced with the Forge silhouette generator. The existing four simplified inner machinery marks keep the hull readable at HUD size. Opened on the normal Continue route in overhead and stern flight.",
+    "evidence": [
+      ".devshots/graphics-review-dec03/drifter-hud-trace/report.json",
+      ".devshots/graphics-review-dec03/drifter-adventure/overhead.png",
+      ".devshots/graphics-review-dec03/drifter-adventure/in-flight.png"
+    ]
+  },
+  "fonts": {
+    "files": 5,
+    "evidence": [
+      ".devshots/graphics-review-dec02/font-review/type.png",
+      ".devshots/graphics-review-dec02/font-review/report.json"
+    ],
+    "result": "All five self-hosted WOFF2 files loaded with the shipped face declarations. The four display, reading and numerical families keep their roles. Archivo’s extended subset loads when its characters are needed."
+  }
+}

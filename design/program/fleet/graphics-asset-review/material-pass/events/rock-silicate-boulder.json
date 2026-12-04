@@ -1,6 +1,6 @@
 {
   "packageKey": "rock-silicate-boulder",
-  "packageSha256": "4084f68067224da370403fcd88f432fa431321c0c47c289cf466e4789dd4213f",
+  "packageSha256": "b24689b91e19fd70b9a9ecbf3693b34f52fd8f9b8c7019768b0698dbc4c65a77",
   "status": "needs follow-up",
   "reviewed": "Isolated inspect view and comparison across the three size variants. Brown rocky surface has fine texture across the family in this view. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (6 draws) through the packaged-file look harness, package sha256 4084f6806722.",
   "changes": "None.",
@@ -21,5 +21,14 @@
   ],
   "remaining": "Inspect other sides, ordinary player-route scale and distinctiveness between material families; assess practical rendering cost.",
   "previousVerifiedSha256": "6ac52fa21eaa700ee7c31f6230425567d3db46635563876ae08496a14365c1ad",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "rockTextureDelivery": {
+    "previousPackageSha256": "4084f68067224da370403fcd88f432fa431321c0c47c289cf466e4789dd4213f",
+    "currentPackageSha256": "b24689b91e19fd70b9a9ecbf3693b34f52fd8f9b8c7019768b0698dbc4c65a77",
+    "renderBytesBefore": 593136,
+    "renderBytesAfter": 281688,
+    "renderGlbBytesSaved": 311448,
+    "sharedImageCountAdded": 2,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/rock-texture-delivery.json"
+  }
 }

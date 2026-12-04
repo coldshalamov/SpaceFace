@@ -1,6 +1,6 @@
 {
   "packageKey": "cold-locker",
-  "packageSha256": "450eb03ed7ce1cd12b68c312b20dadd1f57026988787c3ff151d13662e4e1d31",
+  "packageSha256": "1af0a647898315a958f60bd31a603f421cec5c82620767c5e7eb10644fae6b83",
   "status": "needs follow-up",
   "reviewed": "Isolated inspect view. Panels, vents and lights visible on the box in this view. A developer relocation in Helios found the cold locker at the earlier blue shape location. Its live boundary rendered a translucent blue resolving marker at two samples about ten seconds apart, while authoredAssetState was loading. The player was then pulled away and the boundary left the scene, so the time to replace it with the detailed model remains unknown. A separate later capture raycast hit its authored low-detail resolving stand-in at that same screen area.",
   "changes": "None yet.",
@@ -14,5 +14,13 @@
     ".devshots/helios-locker-loading/frame-1.png"
   ],
   "remaining": "Determine why and how long the live locker stays pending on the ordinary route; inspect the committed model in context and assess practical cost. The earlier blue shape is consistent with the recorded marker but was not sampled in that exact frame.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "450eb03ed7ce1cd12b68c312b20dadd1f57026988787c3ff151d13662e4e1d31",
+    "renderBytesBefore": 281904,
+    "renderBytesAfter": 209392,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

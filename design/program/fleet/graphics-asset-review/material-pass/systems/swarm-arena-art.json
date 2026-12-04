@@ -1,0 +1,55 @@
+{
+  "schema": "spaceface.swarmArenaArtReview.v1",
+  "date": "2026-12-02",
+  "status": "Shared retail sources and both upgraded room illustrations reviewed",
+  "reviewed": "Verified that the five original 1280 × 720 PNGs and WebPs decoded to identical RGBA pixels before changing the two room illustrations. The picker and launcher now use the same high-resolution source. New original paintings distinguish the ice wreckfield and the burning shelf.",
+  "source": "assets/concept/swarm-arena-art/manifest.json",
+  "highArt": [
+    {
+      "arena": "helios_core",
+      "oldPngBytes": 1302129,
+      "formerWebpBytes": 920930,
+      "path": "assets/ui/kit/assets/tiles/tile.arena.ricochet-foundry@2x.webp",
+      "bytes": 920930,
+      "sha256": "670181a8cf20ee17047bbb817eefc924614ea33bcfda05a782b196b0f693b5f5"
+    },
+    {
+      "arena": "lagrange_crucible",
+      "oldPngBytes": 1492317,
+      "formerWebpBytes": 1064618,
+      "path": "assets/ui/kit/assets/tiles/tile.arena.lagrange-crucible@2x.webp",
+      "bytes": 1010368,
+      "sha256": "8dd0386169b7878ef1662371e77125e49fed1e39134f9f2dc94f9dc10716e9c4"
+    },
+    {
+      "arena": "cinder_sluice",
+      "oldPngBytes": 1651644,
+      "formerWebpBytes": 1165036,
+      "path": "assets/ui/kit/assets/tiles/tile.arena.cinder-sluice@2x.webp",
+      "bytes": 1165036,
+      "sha256": "d27570076c7101833b8b3009bf2e6ee3db9702582ce88547a95aa5b1eaf1edcb"
+    },
+    {
+      "arena": "cryo_drift",
+      "oldPngBytes": 1640928,
+      "formerWebpBytes": 1122140,
+      "path": "assets/ui/kit/assets/tiles/tile.arena.cryo-drift@2x.webp",
+      "bytes": 1106008,
+      "sha256": "9071295681e7c98339973211c7230edc11c7f9ce266166ae1c3ee670929e7c50"
+    },
+    {
+      "arena": "storm_lattice",
+      "oldPngBytes": 1588958,
+      "formerWebpBytes": 1083688,
+      "path": "assets/ui/kit/assets/tiles/tile.arena.storm-lattice@2x.webp",
+      "bytes": 1083688,
+      "sha256": "748df2d8ea2ff7c0d2afe1430cd4c2e5b15d333bef1dc68e5b670b428afed50c"
+    }
+  ],
+  "savings": {
+    "highResolutionPngsRemovedFromRetail": 7675976,
+    "highResolutionPickerReduction": 2389946,
+    "highResolutionArtChangeReduction": 70382,
+    "lowResolutionArtChangeReduction": 106331
+  }
+}

@@ -1,13 +1,16 @@
 {
   "path": "assets/ui/renders/hulls/ship_leviathan.holo.webp",
-  "sha256": "017707026e1ca8792e0d3c444bce6a25fa9dbd85a05ea3ff903c2089b92821c8",
-  "status": "needs follow-up",
-  "reviewed": "Inspected the monochrome top-down ship render on the labeled hull poster contact sheet. The image has a recognizable ship silhouette and surface or line detail appropriate to its variant. The sheet does not establish appearance at its actual UI size or correspondence with the current live ship model.",
-  "changes": "None.",
-  "remaining": "Inspect the relevant in-game UI presentation and compare the poster against the current model; confirm legibility at the actual display size.",
+  "sha256": "be1843ca7f9defed79b2360b9b9d000f2ed37f789c52ea8e96c1b2e9a9216ada",
+  "bytes": 39480,
   "evidence": [
-    ".devshots/hull-poster-review/sheet.png",
-    "src/ui/hullPosters.js",
-    "src/ui/ship/hullPoster.js"
-  ]
+    ".devshots/graphics-review-dec02/ui-art-remainder/current-poster-revisions.png",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/ui-art-remainder.json",
+    "src/ui/hullPosters.js"
+  ],
+  "status": "reviewed",
+  "reviewed": "The current holo render has an intact transparent edge and a readable hull silhouette. The shared poster registry binds the image by hull and view.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "exact bytes in earlier visual review",
+  "width": 512,
+  "height": 512
 }

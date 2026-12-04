@@ -52,8 +52,8 @@
     "releaseBytes": 529600,
     "releaseSha256": "9b23a993c7cf4c3fb2490b5710db5886a00d0680500265768c627d7ab26cb3aa",
     "source": "assets/ships/parts/works/place_works_conduit_power_junction.glb",
-    "sourceBytes": 534056,
-    "sourceSha256": "320cfee6ed7a329bea8482d9bf38553580bea9f68484c8ef6a8d2c51178912bb",
+    "sourceBytes": 531360,
+    "sourceSha256": "1546dc8f91886e35edc716b75d14eab3f8f92154622a170640160051ec26fc7c",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",

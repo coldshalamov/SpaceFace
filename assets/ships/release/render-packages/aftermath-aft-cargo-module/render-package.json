@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "1293d6df103a7f7ebfd6d5a23b03b907d60f0ac8a719e18dff42622e52e0c4ff",
+  "contentHash": "7a13ea0de28258e1adcb59816903a8ace3245435d9a64bd7a816cdedf60c696c",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -2774,9 +2774,9 @@
       "uri": "place_aftermath_aft_cargo_module.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 27411,
+      "sha256": "2513d093622b2ac71bc0b4dd1662214c7c1f8455a690ccef74ae799229e0e2fb",
+      "uri": "assets/ships/render-packages/inputs/aftermath-aft-cargo-module.json"
     }
   },
   "render": {
@@ -3319,7 +3319,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_aft_cargo_module.glb"
   },
-  "runtimeHash": "c9c890fae4fd3aa47201b81bd326d99dc740cded2ccd81b1f91b20bdab894de6",
+  "runtimeHash": "f571b5a2e097116a233cea1f579dfa9b89d3ad806892b94d9637b00b506f48ff",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

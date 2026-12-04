@@ -1,0 +1,15 @@
+{
+  "path": "assets/ui/kit/assets/tiles/tile.mode.gauntlet.png",
+  "sha256": "27b456a2117894faa57045b366e2faabb76286742242db78ea80792e3ffdbf92",
+  "bytes": 159019,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-review/tiles-1.jpg",
+    "src/ui/screens/crucible.js"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current image at its relevant crop. The listed source owns its player-facing selection or presentation.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "exact bytes in earlier visual review",
+  "width": 320,
+  "height": 320
+}

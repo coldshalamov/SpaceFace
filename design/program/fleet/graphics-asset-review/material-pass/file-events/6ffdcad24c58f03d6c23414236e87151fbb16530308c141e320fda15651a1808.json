@@ -1,13 +1,16 @@
 {
   "path": "assets/ui/arsenal/callin_smart_bomb.svg",
-  "sha256": "346612e3e3262513e2da67a0d3a6b0dc208a2b8fee8ed6183d9772433bb30c30",
-  "status": "needs follow-up",
-  "reviewed": "Inspected in the 142-icon arsenal family contact sheets at 48px. The family has consistent line weight and recognisable silhouettes; variants share visual motifs. The sheet is a source-art view, not a runtime interface or legibility check.",
-  "changes": "None.",
+  "sha256": "5c47ebcf4e244376582b100103f12bb644031aea0c8d59be25a75bb09709bcd7",
+  "status": "reviewed",
+  "reviewed": "The orbital strike and spinning bomb silhouettes separate call-ins at the compact size. Opened the exact current SVG at 24 and 38 pixels. It matches the runtime inline glyph bytes.",
+  "changes": "Reviewed the current instrument redraw and the flame-cone addition.",
   "evidence": [
-    ".devshots/arsenal-inventory/page-1.png",
-    "src/ui/orrery/arsenalGlyphs.js"
+    ".devshots/graphics-review-dec02/arsenal-current/marks-1.png",
+    "src/ui/orrery/arsenalGlyphs.js",
+    "src/ui/orrery/arsenalMarks.js",
+    "test/arsenal-identity.test.mjs",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/arsenal-art.json"
   ],
-  "remaining": "Trace whether this individual SVG is served or is an authoring reference; the UI also contains inline arsenal glyphs. Verify any live use at actual display size.",
-  "performance": "No shipping changes; runtime usage not established."
+  "remaining": "Game layout and the equipped combination are evaluated in the live HUD and fitting views.",
+  "performance": "The exact artwork ships as inline vector markup. The Gyre also has a reachable CSS mask export."
 }

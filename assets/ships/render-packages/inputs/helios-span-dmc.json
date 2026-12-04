@@ -1,0 +1,1084 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "wholeship_helios_span_dmc",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.helios-span-dmc",
+    "dynamicNameIncludes": [
+      "HOOK_DRIVE",
+      "HOOK_NAV",
+      "HOOK_SECONDARY",
+      "HOOK_SENSOR",
+      "HOOK_ARMOR"
+    ],
+    "key": "helios-span-dmc",
+    "kind": "ship",
+    "metadataUrl": "assets/ships/release/render-packages/helios-span-dmc/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/helios-span-dmc",
+    "releaseAssetId": "wholeship_helios_span_dmc",
+    "releaseBytes": 1177604,
+    "releaseSha256": "f6f91ae8079eaed5217f1a55548fed5c3d929397a5d3d49abb7a5dba1e315109",
+    "runtimeAssetId": "SF_WHOLESHIP_HELIOS_SPAN_DMC",
+    "sceneRoot": true,
+    "sharedKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/helios_span_dmc.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 66,
+    "id": "wholeship_helios_span_dmc",
+    "kind": "part:wholeships",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 186,
+    "release": "assets/ships/release/parts/wholeships/helios_span_dmc.glb",
+    "releaseBytes": 1177604,
+    "releaseSha256": "f6f91ae8079eaed5217f1a55548fed5c3d929397a5d3d49abb7a5dba1e315109",
+    "source": "assets/ships/parts/wholeships/helios_span_dmc.glb",
+    "sourceBytes": 3235768,
+    "sourceSha256": "4ed0f930853b9e6d72c33a46efd1f723c9bd70917b9189e839a8265ffc6bb94f",
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_WHOLESHIP_HELIOS_SPAN_DMC",
+    "motionBank": {
+      "bytes": 7243,
+      "rigId": "hull",
+      "sha256": "b503e58265a14de535ad002933f87024269e5dc75eba68bd5113d3ee089347a7",
+      "uri": "assets/ships/motions/helios-span-dmc.motion.json"
+    },
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/helios_span_dmc.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.helios-span-dmc.anchor.socket-camera-focus",
+        "kind": "socket",
+        "node": "SOCKET_Camera_Focus",
+        "parentNodeId": "sf.render.helios-span-dmc.node.sf-m4-helios-span-dmc-root"
+      },
+      {
+        "id": "sf.render.helios-span-dmc.anchor.socket-cargo-ventral",
+        "kind": "socket",
+        "node": "SOCKET_Cargo_Ventral",
+        "parentNodeId": "sf.render.helios-span-dmc.node.sf-m4-helios-span-dmc-root"
+      },
+      {
+        "id": "sf.render.helios-span-dmc.anchor.socket-engine-main",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Main",
+        "parentNodeId": "sf.render.helios-span-dmc.node.sf-m4-helios-span-dmc-root"
+      },
+      {
+        "id": "sf.render.helios-span-dmc.anchor.socket-mining-front",
+        "kind": "socket",
+        "node": "SOCKET_Mining_Front",
+        "parentNodeId": "sf.render.helios-span-dmc.node.sf-m4-helios-span-dmc-root"
+      },
+      {
+        "id": "sf.render.helios-span-dmc.anchor.socket-rcs-port",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Port",
+        "parentNodeId": "sf.render.helios-span-dmc.node.sf-m4-helios-span-dmc-root"
+      },
+      {
+        "id": "sf.render.helios-span-dmc.anchor.socket-rcs-starboard",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Starboard",
+        "parentNodeId": "sf.render.helios-span-dmc.node.sf-m4-helios-span-dmc-root"
+      },
+      {
+        "id": "sf.render.helios-span-dmc.anchor.socket-tether-massline",
+        "kind": "socket",
+        "node": "SOCKET_Tether_Massline",
+        "parentNodeId": "sf.render.helios-span-dmc.node.sf-m4-helios-span-dmc-root"
+      },
+      {
+        "id": "sf.render.helios-span-dmc.anchor.socket-trail-main",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Main",
+        "parentNodeId": "sf.render.helios-span-dmc.node.sf-m4-helios-span-dmc-root"
+      },
+      {
+        "id": "sf.render.helios-span-dmc.anchor.socket-trail-port",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Port",
+        "parentNodeId": "sf.render.helios-span-dmc.node.sf-m4-helios-span-dmc-root"
+      },
+      {
+        "id": "sf.render.helios-span-dmc.anchor.socket-trail-starboard",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Starboard",
+        "parentNodeId": "sf.render.helios-span-dmc.node.sf-m4-helios-span-dmc-root"
+      },
+      {
+        "id": "sf.render.helios-span-dmc.anchor.socket-utility-dorsal",
+        "kind": "socket",
+        "node": "SOCKET_Utility_Dorsal",
+        "parentNodeId": "sf.render.helios-span-dmc.node.sf-m4-helios-span-dmc-root"
+      },
+      {
+        "id": "sf.render.helios-span-dmc.anchor.socket-weapon-front",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Front",
+        "parentNodeId": "sf.render.helios-span-dmc.node.sf-m4-helios-span-dmc-root"
+      }
+    ],
+    "assetId": "sf.render.helios-span-dmc",
+    "collisions": [
+      {
+        "id": "sf.render.helios-span-dmc.collision",
+        "nodeId": "sf.render.helios-span-dmc.node.collision-hull",
+        "reference": "COLLISION_HULL"
+      }
+    ],
+    "dynamicGroups": [
+      {
+        "id": "sf.render.helios-span-dmc.node.lod0-motion-hull-core-hook-drive-core.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.helios-span-dmc.node.lod0-motion-hull-core-hook-drive-core"
+      },
+      {
+        "id": "sf.render.helios-span-dmc.node.lod0-motion-hull-core-hook-nav-port.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.helios-span-dmc.node.lod0-motion-hull-core-hook-nav-port"
+      },
+      {
+        "id": "sf.render.helios-span-dmc.node.lod0-motion-hull-core-hook-nav-starboard.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.helios-span-dmc.node.lod0-motion-hull-core-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.helios-span-dmc.node.lod0-motion-hull-core-hook-secondary-gun-armor.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.helios-span-dmc.node.lod0-motion-hull-core-hook-secondary-gun-armor"
+      },
+      {
+        "id": "sf.render.helios-span-dmc.node.lod0-motion-hull-core-hook-secondary-gun-mechanical.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.helios-span-dmc.node.lod0-motion-hull-core-hook-secondary-gun-mechanical"
+      },
+      {
+        "id": "sf.render.helios-span-dmc.node.lod1-motion-hull-core-hook-drive-core.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.helios-span-dmc.node.lod1-motion-hull-core-hook-drive-core"
+      },
+      {
+        "id": "sf.render.helios-span-dmc.node.lod1-motion-hull-core-hook-nav-port.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.helios-span-dmc.node.lod1-motion-hull-core-hook-nav-port"
+      },
+      {
+        "id": "sf.render.helios-span-dmc.node.lod1-motion-hull-core-hook-nav-starboard.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.helios-span-dmc.node.lod1-motion-hull-core-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.helios-span-dmc.node.lod1-motion-hull-core-hook-secondary-gun-armor.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.helios-span-dmc.node.lod1-motion-hull-core-hook-secondary-gun-armor"
+      },
+      {
+        "id": "sf.render.helios-span-dmc.node.lod1-motion-hull-core-hook-secondary-gun-mechanical.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.helios-span-dmc.node.lod1-motion-hull-core-hook-secondary-gun-mechanical"
+      },
+      {
+        "id": "sf.render.helios-span-dmc.node.lod2-motion-hull-core-hook-drive-core.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.helios-span-dmc.node.lod2-motion-hull-core-hook-drive-core"
+      },
+      {
+        "id": "sf.render.helios-span-dmc.node.lod2-motion-hull-core-hook-nav-port.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.helios-span-dmc.node.lod2-motion-hull-core-hook-nav-port"
+      },
+      {
+        "id": "sf.render.helios-span-dmc.node.lod2-motion-hull-core-hook-nav-starboard.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.helios-span-dmc.node.lod2-motion-hull-core-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.helios-span-dmc.node.lod2-motion-hull-core-hook-secondary-gun-armor.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.helios-span-dmc.node.lod2-motion-hull-core-hook-secondary-gun-armor"
+      },
+      {
+        "id": "sf.render.helios-span-dmc.node.lod2-motion-hull-core-hook-secondary-gun-mechanical.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.helios-span-dmc.node.lod2-motion-hull-core-hook-secondary-gun-mechanical"
+      }
+    ],
+    "hlods": [],
+    "kind": "ship",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.collision-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_HULL",
+        "node": "COLLISION_HULL",
+        "parentId": "sf.render.helios-span-dmc.node.sf-m4-helios-span-dmc-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod0-motion-hull-core-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Armor",
+        "node": "LOD0_MOTION_HULL_CORE_Armor",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod0-motion-hull-core-armor-b",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Armor_b",
+        "node": "LOD0_MOTION_HULL_CORE_Armor_b",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod0-motion-hull-core-armor-box",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Armor_box",
+        "node": "LOD0_MOTION_HULL_CORE_Armor_box",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod0-motion-hull-core-armor-teal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Armor_teal",
+        "node": "LOD0_MOTION_HULL_CORE_Armor_teal",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod0-motion-hull-core-beacon-amber-beacon",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Beacon_Amber_beacon",
+        "node": "LOD0_MOTION_HULL_CORE_Beacon_Amber_beacon",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod0-motion-hull-core-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_CANOPY",
+        "node": "LOD0_MOTION_HULL_CORE_CANOPY",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod0-motion-hull-core-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod0-motion-hull-core-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_NAV_PORT",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_NAV_PORT",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod0-motion-hull-core-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod0-motion-hull-core-hook-secondary-gun-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_GUN_Armor",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_GUN_Armor",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod0-motion-hull-core-hook-secondary-gun-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_GUN_Mechanical",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_GUN_Mechanical",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod0-motion-hull-core-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Hull",
+        "node": "LOD0_MOTION_HULL_CORE_Hull",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod0-motion-hull-core-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Lights_Cyan",
+        "node": "LOD0_MOTION_HULL_CORE_Lights_Cyan",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod0-motion-hull-core-lights-cyan-helios",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Lights_Cyan_helios",
+        "node": "LOD0_MOTION_HULL_CORE_Lights_Cyan_helios",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod0-motion-hull-core-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Lights_Warm",
+        "node": "LOD0_MOTION_HULL_CORE_Lights_Warm",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod0-motion-hull-core-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Livery",
+        "node": "LOD0_MOTION_HULL_CORE_Livery",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod0-motion-hull-core-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Mechanical",
+        "node": "LOD0_MOTION_HULL_CORE_Mechanical",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod0-motion-hull-core-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_MechanicalDark",
+        "node": "LOD0_MOTION_HULL_CORE_MechanicalDark",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod0-motion-hull-core-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Warning",
+        "node": "LOD0_MOTION_HULL_CORE_Warning",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod1-motion-hull-core-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_Armor",
+        "node": "LOD1_MOTION_HULL_CORE_Armor",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod1-motion-hull-core-armor-b",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_Armor_b",
+        "node": "LOD1_MOTION_HULL_CORE_Armor_b",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod1-motion-hull-core-armor-box",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_Armor_box",
+        "node": "LOD1_MOTION_HULL_CORE_Armor_box",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod1-motion-hull-core-armor-teal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_Armor_teal",
+        "node": "LOD1_MOTION_HULL_CORE_Armor_teal",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod1-motion-hull-core-beacon-amber-beacon",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_Beacon_Amber_beacon",
+        "node": "LOD1_MOTION_HULL_CORE_Beacon_Amber_beacon",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod1-motion-hull-core-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_CANOPY",
+        "node": "LOD1_MOTION_HULL_CORE_CANOPY",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod1-motion-hull-core-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+        "node": "LOD1_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod1-motion-hull-core-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_HOOK_NAV_PORT",
+        "node": "LOD1_MOTION_HULL_CORE_HOOK_NAV_PORT",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod1-motion-hull-core-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+        "node": "LOD1_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod1-motion-hull-core-hook-secondary-gun-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_HOOK_SECONDARY_GUN_Armor",
+        "node": "LOD1_MOTION_HULL_CORE_HOOK_SECONDARY_GUN_Armor",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod1-motion-hull-core-hook-secondary-gun-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_HOOK_SECONDARY_GUN_Mechanical",
+        "node": "LOD1_MOTION_HULL_CORE_HOOK_SECONDARY_GUN_Mechanical",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod1-motion-hull-core-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_Hull",
+        "node": "LOD1_MOTION_HULL_CORE_Hull",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod1-motion-hull-core-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_Lights_Cyan",
+        "node": "LOD1_MOTION_HULL_CORE_Lights_Cyan",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod1-motion-hull-core-lights-cyan-helios",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_Lights_Cyan_helios",
+        "node": "LOD1_MOTION_HULL_CORE_Lights_Cyan_helios",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod1-motion-hull-core-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_Lights_Warm",
+        "node": "LOD1_MOTION_HULL_CORE_Lights_Warm",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod1-motion-hull-core-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_Livery",
+        "node": "LOD1_MOTION_HULL_CORE_Livery",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod1-motion-hull-core-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_Mechanical",
+        "node": "LOD1_MOTION_HULL_CORE_Mechanical",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod1-motion-hull-core-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_MechanicalDark",
+        "node": "LOD1_MOTION_HULL_CORE_MechanicalDark",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod2-motion-hull-core-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_Armor",
+        "node": "LOD2_MOTION_HULL_CORE_Armor",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod2-motion-hull-core-armor-b",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_Armor_b",
+        "node": "LOD2_MOTION_HULL_CORE_Armor_b",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod2-motion-hull-core-armor-box",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_Armor_box",
+        "node": "LOD2_MOTION_HULL_CORE_Armor_box",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod2-motion-hull-core-armor-teal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_Armor_teal",
+        "node": "LOD2_MOTION_HULL_CORE_Armor_teal",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod2-motion-hull-core-beacon-amber-beacon",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_Beacon_Amber_beacon",
+        "node": "LOD2_MOTION_HULL_CORE_Beacon_Amber_beacon",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod2-motion-hull-core-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_CANOPY",
+        "node": "LOD2_MOTION_HULL_CORE_CANOPY",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod2-motion-hull-core-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+        "node": "LOD2_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod2-motion-hull-core-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_HOOK_NAV_PORT",
+        "node": "LOD2_MOTION_HULL_CORE_HOOK_NAV_PORT",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod2-motion-hull-core-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+        "node": "LOD2_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod2-motion-hull-core-hook-secondary-gun-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_HOOK_SECONDARY_GUN_Armor",
+        "node": "LOD2_MOTION_HULL_CORE_HOOK_SECONDARY_GUN_Armor",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod2-motion-hull-core-hook-secondary-gun-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_HOOK_SECONDARY_GUN_Mechanical",
+        "node": "LOD2_MOTION_HULL_CORE_HOOK_SECONDARY_GUN_Mechanical",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod2-motion-hull-core-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_Hull",
+        "node": "LOD2_MOTION_HULL_CORE_Hull",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod2-motion-hull-core-lights-cyan-helios",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_Lights_Cyan_helios",
+        "node": "LOD2_MOTION_HULL_CORE_Lights_Cyan_helios",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod2-motion-hull-core-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_Lights_Warm",
+        "node": "LOD2_MOTION_HULL_CORE_Lights_Warm",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod2-motion-hull-core-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_Livery",
+        "node": "LOD2_MOTION_HULL_CORE_Livery",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod2-motion-hull-core-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_Mechanical",
+        "node": "LOD2_MOTION_HULL_CORE_Mechanical",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.lod2-motion-hull-core-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_MechanicalDark",
+        "node": "LOD2_MOTION_HULL_CORE_MechanicalDark",
+        "parentId": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.motion-hull-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_HULL_CORE",
+        "node": "MOTION_HULL_CORE",
+        "parentId": "sf.render.helios-span-dmc.node.sf-m4-helios-span-dmc-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.sf-m4-helios-span-dmc-root",
+        "independentlyCulled": false,
+        "mergeBoundary": "SF_M4_HELIOS_SPAN_DMC_ROOT",
+        "node": "SF_M4_HELIOS_SPAN_DMC_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.socket-camera-focus",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Camera_Focus",
+        "node": "SOCKET_Camera_Focus",
+        "parentId": "sf.render.helios-span-dmc.node.sf-m4-helios-span-dmc-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.socket-cargo-ventral",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Cargo_Ventral",
+        "node": "SOCKET_Cargo_Ventral",
+        "parentId": "sf.render.helios-span-dmc.node.sf-m4-helios-span-dmc-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.socket-engine-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Engine_Main",
+        "node": "SOCKET_Engine_Main",
+        "parentId": "sf.render.helios-span-dmc.node.sf-m4-helios-span-dmc-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.socket-mining-front",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Mining_Front",
+        "node": "SOCKET_Mining_Front",
+        "parentId": "sf.render.helios-span-dmc.node.sf-m4-helios-span-dmc-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.socket-rcs-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_RCS_Port",
+        "node": "SOCKET_RCS_Port",
+        "parentId": "sf.render.helios-span-dmc.node.sf-m4-helios-span-dmc-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.socket-rcs-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_RCS_Starboard",
+        "node": "SOCKET_RCS_Starboard",
+        "parentId": "sf.render.helios-span-dmc.node.sf-m4-helios-span-dmc-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.socket-tether-massline",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Tether_Massline",
+        "node": "SOCKET_Tether_Massline",
+        "parentId": "sf.render.helios-span-dmc.node.sf-m4-helios-span-dmc-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.socket-trail-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Trail_Main",
+        "node": "SOCKET_Trail_Main",
+        "parentId": "sf.render.helios-span-dmc.node.sf-m4-helios-span-dmc-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.socket-trail-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Trail_Port",
+        "node": "SOCKET_Trail_Port",
+        "parentId": "sf.render.helios-span-dmc.node.sf-m4-helios-span-dmc-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.socket-trail-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Trail_Starboard",
+        "node": "SOCKET_Trail_Starboard",
+        "parentId": "sf.render.helios-span-dmc.node.sf-m4-helios-span-dmc-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.socket-utility-dorsal",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Utility_Dorsal",
+        "node": "SOCKET_Utility_Dorsal",
+        "parentId": "sf.render.helios-span-dmc.node.sf-m4-helios-span-dmc-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.helios-span-dmc.node.socket-weapon-front",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Weapon_Front",
+        "node": "SOCKET_Weapon_Front",
+        "parentId": "sf.render.helios-span-dmc.node.sf-m4-helios-span-dmc-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.helios-span-dmc.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 1177604,
+    "sha256": "f6f91ae8079eaed5217f1a55548fed5c3d929397a5d3d49abb7a5dba1e315109",
+    "uri": "assets/ships/release/parts/wholeships/helios_span_dmc.glb"
+  }
+}

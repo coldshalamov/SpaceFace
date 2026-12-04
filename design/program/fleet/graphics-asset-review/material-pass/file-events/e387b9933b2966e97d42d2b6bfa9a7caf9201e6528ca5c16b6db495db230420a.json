@@ -1,0 +1,11 @@
+{
+  "path": "assets/portraits/portrait_clerk_0003.jpg",
+  "sha256": "fbbf29e153b239cebf7d5ae286f395a320c6fd5dab5c824c3994defdc723caf3",
+  "status": "reviewed",
+  "reviewed": "Opened the accepted portrait crop for clerk_0003 at the People screen sizes. The current registry binds it to the named character.",
+  "changes": "Promoted the selected crop from the original ImageGen PNG into a progressive JPEG.",
+  "evidence": [
+    "assets/portraits/manifest.json",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/cast-portrait-review.json"
+  ]
+}

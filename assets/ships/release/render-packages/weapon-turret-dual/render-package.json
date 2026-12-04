@@ -54,7 +54,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "68d947845dca5cc2b0d5808c207d609ee0249e9d02cdb05466ec1d21160586f0",
+  "contentHash": "3c123a219e8a67cd388e94a8da582fe9adfa25cf605e8fc7dce21b7accaaabc2",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -1759,19 +1759,25 @@
       "uri": "weapon_turret_dual.glb"
     },
     "sourceManifest": {
-      "bytes": 15955,
-      "sha256": "ac0be95423121d59f408b64843a850756b1493095ce8ec5139c89a3307441892",
+      "bytes": 16399,
+      "sha256": "c114c33f874b04ca01bd764752d0ef956d7939833f8269f59692903598b5ac1d",
       "uri": "assets/ships/render-packages/inputs/weapon-turret-dual.json"
     }
   },
   "render": {
-    "bytes": 136112,
+    "bytes": 65852,
     "resources": [
       {
         "bytes": 191857,
         "mimeType": "image/ktx2",
         "sha256": "22601a035528934734c6af46603b3154e15298bea3c974cb921153e2added2cf",
         "uri": "../_shared/images/22601a035528934734c6af46603b3154e15298bea3c974cb921153e2added2cf.ktx2"
+      },
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
       },
       {
         "bytes": 293414,
@@ -1790,9 +1796,21 @@
         "mimeType": "image/ktx2",
         "sha256": "9220dd5467d11daf3b3e621bcce7c905bc80db01d132f22bd2db04d6c264af0c",
         "uri": "../_shared/images/9220dd5467d11daf3b3e621bcce7c905bc80db01d132f22bd2db04d6c264af0c.ktx2"
+      },
+      {
+        "bytes": 58536,
+        "mimeType": "image/ktx2",
+        "sha256": "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+        "uri": "../_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2"
+      },
+      {
+        "bytes": 6409,
+        "mimeType": "image/ktx2",
+        "sha256": "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+        "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
       }
     ],
-    "sha256": "3c74b258cf24272302583ad159ad1ffed32e1cc413a526ea95500a7bb96ef628",
+    "sha256": "4b7f7fa9d4dbc908a5f430c3d3e3c0e6283e5812875f313455cd9698fb1f6fb7",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2272,7 +2290,7 @@
     "slot": "weapon",
     "url": "assets/ships/release/parts/weapons/weapon_turret_dual.glb"
   },
-  "runtimeHash": "2d1a23a7b2eb55094d88bdbbb1ea3705a2011525a594a38de0e4857fddbd9be0",
+  "runtimeHash": "389c6d43fa93841ad9ec7babc6b2854779ad418aa340924f5a51956a39796b65",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

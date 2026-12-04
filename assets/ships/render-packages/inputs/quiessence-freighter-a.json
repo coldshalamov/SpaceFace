@@ -1,0 +1,718 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+      "81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161",
+      "b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_quiessence_freighter_a",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.quiessence-freighter-a",
+    "dynamicNameIncludes": [
+      "HOOK_DRIVE",
+      "HOOK_NAV",
+      "HOOK_SECONDARY",
+      "HOOK_SENSOR",
+      "HOOK_ARMOR"
+    ],
+    "key": "quiessence-freighter-a",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/quiessence-freighter-a/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/quiessence-freighter-a",
+    "releaseAssetId": "place_quiessence_freighter_a",
+    "releaseBytes": 1133364,
+    "releaseSha256": "c5b4a6e8f264d72f46eb347b459631646cc6036bbf6122c9c26cc4e0a61a7c42",
+    "runtimeAssetId": "SF_PLACE_QUIESSENCE_FREIGHTER_A",
+    "sceneRoot": true,
+    "sharedKtx2Hashes": [
+      "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+      "81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161",
+      "b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_quiessence_freighter_a.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 44,
+    "id": "place_quiessence_freighter_a",
+    "kind": "part:places",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 145,
+    "release": "assets/ships/release/parts/places/place_quiessence_freighter_a.glb",
+    "releaseBytes": 1133364,
+    "releaseSha256": "c5b4a6e8f264d72f46eb347b459631646cc6036bbf6122c9c26cc4e0a61a7c42",
+    "source": "assets/ships/parts/places/place_quiessence_freighter_a.glb",
+    "sourceBytes": 3808048,
+    "sourceSha256": "a1b29b844796a05e9cba1db219c1803c0a8eeee5db2f41ede919cd2878e7bba3",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_PLACE_QUIESSENCE_FREIGHTER_A",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_quiessence_freighter_a.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.quiessence-freighter-a.anchor.socket-camera-focus",
+        "kind": "socket",
+        "node": "SOCKET_Camera_Focus",
+        "parentNodeId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root"
+      },
+      {
+        "id": "sf.render.quiessence-freighter-a.anchor.socket-structure-core",
+        "kind": "socket",
+        "node": "SOCKET_Structure_Core",
+        "parentNodeId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root"
+      }
+    ],
+    "assetId": "sf.render.quiessence-freighter-a",
+    "collisions": [
+      {
+        "id": "sf.render.quiessence-freighter-a.collision",
+        "nodeId": "sf.render.quiessence-freighter-a.node.collision-hull",
+        "reference": "COLLISION_HULL"
+      }
+    ],
+    "dynamicGroups": [
+      {
+        "id": "sf.render.quiessence-freighter-a.node.lod0-hook-drive-core.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.quiessence-freighter-a.node.lod0-hook-drive-core"
+      },
+      {
+        "id": "sf.render.quiessence-freighter-a.node.lod0-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.quiessence-freighter-a.node.lod0-hook-nav-port"
+      },
+      {
+        "id": "sf.render.quiessence-freighter-a.node.lod0-hook-nav-starboard.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.quiessence-freighter-a.node.lod0-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.quiessence-freighter-a.node.lod1-hook-drive-core.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.quiessence-freighter-a.node.lod1-hook-drive-core"
+      },
+      {
+        "id": "sf.render.quiessence-freighter-a.node.lod1-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.quiessence-freighter-a.node.lod1-hook-nav-port"
+      },
+      {
+        "id": "sf.render.quiessence-freighter-a.node.lod1-hook-nav-starboard.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.quiessence-freighter-a.node.lod1-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.quiessence-freighter-a.node.lod2-hook-drive-core.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.quiessence-freighter-a.node.lod2-hook-drive-core"
+      },
+      {
+        "id": "sf.render.quiessence-freighter-a.node.lod2-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.quiessence-freighter-a.node.lod2-hook-nav-port"
+      },
+      {
+        "id": "sf.render.quiessence-freighter-a.node.lod2-hook-nav-starboard.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.quiessence-freighter-a.node.lod2-hook-nav-starboard"
+      }
+    ],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.collision-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_HULL",
+        "node": "COLLISION_HULL",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod0-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Armor",
+        "node": "LOD0_Armor",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod0-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Beacon_Amber",
+        "node": "LOD0_Beacon_Amber",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod0-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_BrushedMetal",
+        "node": "LOD0_BrushedMetal",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod0-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_CANOPY",
+        "node": "LOD0_CANOPY",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod0-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_DRIVE_CORE",
+        "node": "LOD0_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod0-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_NAV_PORT",
+        "node": "LOD0_HOOK_NAV_PORT",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod0-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_NAV_STARBOARD",
+        "node": "LOD0_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod0-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Hull",
+        "node": "LOD0_Hull",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod0-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Lights_Warm",
+        "node": "LOD0_Lights_Warm",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod0-lights-warm-violet",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Lights_Warm_violet",
+        "node": "LOD0_Lights_Warm_violet",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod0-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Livery",
+        "node": "LOD0_Livery",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod0-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Mechanical",
+        "node": "LOD0_Mechanical",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod0-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MechanicalDark",
+        "node": "LOD0_MechanicalDark",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod0-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Warning",
+        "node": "LOD0_Warning",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod1-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Armor",
+        "node": "LOD1_Armor",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod1-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Beacon_Amber",
+        "node": "LOD1_Beacon_Amber",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod1-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_BrushedMetal",
+        "node": "LOD1_BrushedMetal",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod1-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_CANOPY",
+        "node": "LOD1_CANOPY",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod1-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_DRIVE_CORE",
+        "node": "LOD1_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod1-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_NAV_PORT",
+        "node": "LOD1_HOOK_NAV_PORT",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod1-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_NAV_STARBOARD",
+        "node": "LOD1_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod1-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Hull",
+        "node": "LOD1_Hull",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod1-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Lights_Warm",
+        "node": "LOD1_Lights_Warm",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod1-lights-warm-violet",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Lights_Warm_violet",
+        "node": "LOD1_Lights_Warm_violet",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod1-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Livery",
+        "node": "LOD1_Livery",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod1-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Mechanical",
+        "node": "LOD1_Mechanical",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod1-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MechanicalDark",
+        "node": "LOD1_MechanicalDark",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod1-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Warning",
+        "node": "LOD1_Warning",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod2-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Armor",
+        "node": "LOD2_Armor",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod2-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Beacon_Amber",
+        "node": "LOD2_Beacon_Amber",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod2-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_BrushedMetal",
+        "node": "LOD2_BrushedMetal",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod2-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_CANOPY",
+        "node": "LOD2_CANOPY",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod2-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_DRIVE_CORE",
+        "node": "LOD2_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod2-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_NAV_PORT",
+        "node": "LOD2_HOOK_NAV_PORT",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod2-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_NAV_STARBOARD",
+        "node": "LOD2_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod2-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Hull",
+        "node": "LOD2_Hull",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod2-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Lights_Warm",
+        "node": "LOD2_Lights_Warm",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod2-lights-warm-violet",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Lights_Warm_violet",
+        "node": "LOD2_Lights_Warm_violet",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod2-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Livery",
+        "node": "LOD2_Livery",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod2-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Mechanical",
+        "node": "LOD2_Mechanical",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod2-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MechanicalDark",
+        "node": "LOD2_MechanicalDark",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.lod2-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Warning",
+        "node": "LOD2_Warning",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "independentlyCulled": false,
+        "mergeBoundary": "SF_PLACE_QUIESSENCE_FREIGHTER_A_ROOT",
+        "node": "SF_PLACE_QUIESSENCE_FREIGHTER_A_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.socket-camera-focus",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Camera_Focus",
+        "node": "SOCKET_Camera_Focus",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.quiessence-freighter-a.node.socket-structure-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Structure_Core",
+        "node": "SOCKET_Structure_Core",
+        "parentId": "sf.render.quiessence-freighter-a.node.sf-place-quiessence-freighter-a-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.quiessence-freighter-a.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 1133364,
+    "sha256": "c5b4a6e8f264d72f46eb347b459631646cc6036bbf6122c9c26cc4e0a61a7c42",
+    "uri": "assets/ships/release/parts/places/place_quiessence_freighter_a.glb"
+  }
+}

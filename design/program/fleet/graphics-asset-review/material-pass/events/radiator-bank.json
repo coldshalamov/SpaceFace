@@ -1,13 +1,24 @@
 {
   "packageKey": "radiator-bank",
-  "packageSha256": "0cab631d15ec8a18816b1b11bc9943e58fe48462adb51e2959a20480be115911",
+  "packageSha256": "5b4e0f9983b557ccc8728e6dcb881a4abbfdfede63f2189290596bf674a26719",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Illuminated radiator and framing are clear; inspect its flat dark housing and unlit side.",
-  "changes": "None.",
+  "reviewed": "The isolated package shows the illuminated radiator and framing. In Swarm Round 1, mouse helm and W/X carried the pilot from the opening pocket to the south ore approach at full hull. Four native radiator chunks drew at the stock 50-degree view. The amber slats and red end lamp read separately from the adjacent cyan route arrow, with the farther end of the radiator partly clipped at the left edge.",
+  "changes": "Lagrange Rift positions the one radiator beside the south ore trail. This is a placement of the existing package.",
   "evidence": [
     ".devshots/world-material-review-c/place_radiator_bank_inspect.png",
-    ".devshots/world-material-review-c/_sheet_inspect.png"
+    ".devshots/world-material-review-c/_sheet_inspect.png",
+    ".devshots/graphics-review-lagrange-placement/flown-approach.png",
+    ".devshots/graphics-review-lagrange-placement/flown-report.json",
+    ".devshots/graphics-review-lagrange-placement/native-comparison.json"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The Lagrange placement has an ordinary approach witness. Its unlit side and other stage placements remain open.",
+  "performance": "The matched fixed approach sees four radiator chunk draws at the installed position and two at the previous position. The ordinary flown shot sees all four. Both placements use one unchanged radiator package.",
+  "textureDelivery": {
+    "previousPackageSha256": "0cab631d15ec8a18816b1b11bc9943e58fe48462adb51e2959a20480be115911",
+    "renderBytesBefore": 564652,
+    "renderBytesAfter": 271508,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

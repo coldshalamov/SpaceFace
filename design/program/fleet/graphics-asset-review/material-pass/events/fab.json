@@ -1,13 +1,26 @@
 {
   "packageKey": "fab",
-  "packageSha256": "e0c00058850f5a1687122f78d7aa2664ef56eb0139d9cfd5b84332a296ae9452",
+  "packageSha256": "2be3c763cf576a63e66d5daf608c496f1ddeaffcfdab2313dae8a23a03834346",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view. Truss frames and dense lighting read well; inspect large hull faces closer.",
+  "reviewed": "The open fabrication gantry, half-built hull and amber lighting read clearly at the two native Vesta berths. Forge Foundry and Forge Outlying Yard both mount the exact Fab and Drift packages at their respective scales. The larger Foundry's green berth cue and pilot stay visible on the ordinary approach, and the smaller yard reads as its industrial sibling.",
   "changes": "None.",
   "evidence": [
     ".devshots/station-base-material-review/place_station_fab_inspect.png",
-    ".devshots/station-base-material-review/_sheet_inspect.png"
+    ".devshots/station-base-material-review/_sheet_inspect.png",
+    ".devshots/graphics-review-dec04/vesta-yard-comparison/outlying-berth.png",
+    ".devshots/graphics-review-dec05/vesta-foundry-berth/vesta-foundry-berth.png",
+    ".devshots/graphics-review-dec05/vesta-foundry-berth/report.json",
+    "src/data/sectors.js",
+    "src/render/partsLibrary.js"
   ],
-  "remaining": "Inspect additional sides, ordinary player-route appearance and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "Both stock overhead berths are covered. Additional camera sides and frame time remain open.",
+  "performance": "The current base GLB is 1572672 bytes with six shared images. Base primitives by LOD are 24/24/23 and triangles are 51732/20674/7141. The Drift kit adds seven primitives per level. Both stock berth views report 45 visible station mesh leaves.",
+  "textureDelivery": {
+    "previousPackageSha256": "e0c00058850f5a1687122f78d7aa2664ef56eb0139d9cfd5b84332a296ae9452",
+    "renderBytesBefore": 1691608,
+    "renderBytesAfter": 1572672,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

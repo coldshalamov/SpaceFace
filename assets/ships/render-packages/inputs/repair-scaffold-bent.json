@@ -5,8 +5,12 @@
     "schema": "spaceface.renderPackagePilots.v1"
   },
   "compiler": {
-    "externalizeKtx2": false,
-    "externalizeKtx2Hashes": null,
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4741fc6a1bd5da1857857646f06bf6ffa0f459ac2f137251a73de2880a115c0e",
+      "5bc5cfca278c1504ed2feb6e2833a4fac484a51f39de69bc8b4b03872b34f1e8",
+      "e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce"
+    ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
     "sourceAssetId": "place_repair_scaffold_bent",
@@ -30,6 +34,11 @@
     "releaseSha256": "53d719b7df849ca47c92ea0a2b4493a5db87ff75eb3e681a6c0eeff119d54552",
     "rootNode": "repair_scaffold_bent",
     "runtimeAssetId": "place_repair_scaffold_bent",
+    "sharedKtx2Hashes": [
+      "4741fc6a1bd5da1857857646f06bf6ffa0f459ac2f137251a73de2880a115c0e",
+      "5bc5cfca278c1504ed2feb6e2833a4fac484a51f39de69bc8b4b03872b34f1e8",
+      "e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce"
+    ],
     "slot": "place",
     "sourceUrl": "assets/ships/release/parts/places/place_repair_scaffold_bent.glb"
   },

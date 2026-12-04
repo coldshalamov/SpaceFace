@@ -1,0 +1,304 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "3639dd9a48deb862388a0775c8b0a1d49a2648e3fc955dce471fbcbb352e3d93",
+      "a07be91bcc79ed8840a0320429f420ee7e4436583528ae061cefa266a501a6d4"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_rock_ice_pebble",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.rock-ice-pebble",
+    "dynamicNameIncludes": [
+      "HOOK_DRIVE",
+      "HOOK_NAV",
+      "HOOK_SECONDARY",
+      "HOOK_SENSOR",
+      "HOOK_ARMOR"
+    ],
+    "key": "rock-ice-pebble",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/rock-ice-pebble/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/rock-ice-pebble",
+    "releaseAssetId": "place_rock_ice_pebble",
+    "releaseBytes": 259572,
+    "releaseSha256": "58508663ddd582e16d3b198c845100768aff8700977408191ca779a1fc9f8b00",
+    "rootNode": "SF_PLACE_ROCK_ICE_PEBBLE_ROOT",
+    "runtimeAssetId": "SF_PLACE_ROCK_ICE_PEBBLE",
+    "sharedKtx2Hashes": [
+      "3639dd9a48deb862388a0775c8b0a1d49a2648e3fc955dce471fbcbb352e3d93",
+      "a07be91bcc79ed8840a0320429f420ee7e4436583528ae061cefa266a501a6d4"
+    ],
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_rock_ice_pebble.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 21,
+    "id": "place_rock_ice_pebble",
+    "kind": "part:places",
+    "ktx2Textures": 4,
+    "meshoptBufferViews": 39,
+    "release": "assets/ships/release/parts/places/place_rock_ice_pebble.glb",
+    "releaseBytes": 259572,
+    "releaseSha256": "58508663ddd582e16d3b198c845100768aff8700977408191ca779a1fc9f8b00",
+    "source": "assets/ships/parts/places/place_rock_ice_pebble.glb",
+    "sourceBytes": 789536,
+    "sourceSha256": "cd14ac889d3e3acfa2edda4ad9618a4c1f9095dc72ed197d2fcc4f6cbe302661",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 4
+  },
+  "runtime": {
+    "assetId": "SF_PLACE_ROCK_ICE_PEBBLE",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_rock_ice_pebble.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.rock-ice-pebble.anchor.socket-camera-focus",
+        "kind": "socket",
+        "node": "SOCKET_Camera_Focus",
+        "parentNodeId": "sf.render.rock-ice-pebble.root"
+      },
+      {
+        "id": "sf.render.rock-ice-pebble.anchor.socket-cargo-ventral",
+        "kind": "socket",
+        "node": "SOCKET_Cargo_Ventral",
+        "parentNodeId": "sf.render.rock-ice-pebble.root"
+      },
+      {
+        "id": "sf.render.rock-ice-pebble.anchor.socket-engine-main",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Main",
+        "parentNodeId": "sf.render.rock-ice-pebble.root"
+      },
+      {
+        "id": "sf.render.rock-ice-pebble.anchor.socket-mining-front",
+        "kind": "socket",
+        "node": "SOCKET_Mining_Front",
+        "parentNodeId": "sf.render.rock-ice-pebble.root"
+      },
+      {
+        "id": "sf.render.rock-ice-pebble.anchor.socket-rcs-port",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Port",
+        "parentNodeId": "sf.render.rock-ice-pebble.root"
+      },
+      {
+        "id": "sf.render.rock-ice-pebble.anchor.socket-rcs-starboard",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Starboard",
+        "parentNodeId": "sf.render.rock-ice-pebble.root"
+      },
+      {
+        "id": "sf.render.rock-ice-pebble.anchor.socket-tether-massline",
+        "kind": "socket",
+        "node": "SOCKET_Tether_Massline",
+        "parentNodeId": "sf.render.rock-ice-pebble.root"
+      },
+      {
+        "id": "sf.render.rock-ice-pebble.anchor.socket-trail-main",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Main",
+        "parentNodeId": "sf.render.rock-ice-pebble.root"
+      },
+      {
+        "id": "sf.render.rock-ice-pebble.anchor.socket-trail-port",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Port",
+        "parentNodeId": "sf.render.rock-ice-pebble.root"
+      },
+      {
+        "id": "sf.render.rock-ice-pebble.anchor.socket-trail-starboard",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Starboard",
+        "parentNodeId": "sf.render.rock-ice-pebble.root"
+      },
+      {
+        "id": "sf.render.rock-ice-pebble.anchor.socket-utility-dorsal",
+        "kind": "socket",
+        "node": "SOCKET_Utility_Dorsal",
+        "parentNodeId": "sf.render.rock-ice-pebble.root"
+      },
+      {
+        "id": "sf.render.rock-ice-pebble.anchor.socket-weapon-front",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Front",
+        "parentNodeId": "sf.render.rock-ice-pebble.root"
+      }
+    ],
+    "assetId": "sf.render.rock-ice-pebble",
+    "collisions": [
+      {
+        "id": "sf.render.rock-ice-pebble.collision",
+        "nodeId": "sf.render.rock-ice-pebble.mesh.collision-hull",
+        "reference": "COLLISION_HULL"
+      }
+    ],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-ice-pebble.mesh.collision-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_HULL",
+        "node": "COLLISION_HULL",
+        "parentId": "sf.render.rock-ice-pebble.root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-ice-pebble.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-ice-pebble.mesh.lod0-frozenice",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_FrozenIce",
+        "node": "LOD0_FrozenIce",
+        "parentId": "sf.render.rock-ice-pebble.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-ice-pebble.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-ice-pebble.mesh.lod0-stone",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Stone",
+        "node": "LOD0_Stone",
+        "parentId": "sf.render.rock-ice-pebble.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-ice-pebble.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-ice-pebble.mesh.lod0-stone-strata",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Stone_strata",
+        "node": "LOD0_Stone_strata",
+        "parentId": "sf.render.rock-ice-pebble.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-ice-pebble.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-ice-pebble.mesh.lod1-frozenice",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_FrozenIce",
+        "node": "LOD1_FrozenIce",
+        "parentId": "sf.render.rock-ice-pebble.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-ice-pebble.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-ice-pebble.mesh.lod1-stone",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Stone",
+        "node": "LOD1_Stone",
+        "parentId": "sf.render.rock-ice-pebble.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-ice-pebble.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-ice-pebble.mesh.lod1-stone-strata",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Stone_strata",
+        "node": "LOD1_Stone_strata",
+        "parentId": "sf.render.rock-ice-pebble.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-ice-pebble.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-ice-pebble.mesh.lod2-frozenice",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_FrozenIce",
+        "node": "LOD2_FrozenIce",
+        "parentId": "sf.render.rock-ice-pebble.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-ice-pebble.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-ice-pebble.mesh.lod2-stone",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Stone",
+        "node": "LOD2_Stone",
+        "parentId": "sf.render.rock-ice-pebble.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-ice-pebble.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-ice-pebble.mesh.lod2-stone-strata",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Stone_strata",
+        "node": "LOD2_Stone_strata",
+        "parentId": "sf.render.rock-ice-pebble.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-ice-pebble.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.rock-ice-pebble.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "SF_PLACE_ROCK_ICE_PEBBLE_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.rock-ice-pebble.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 259572,
+    "sha256": "58508663ddd582e16d3b198c845100768aff8700977408191ca779a1fc9f8b00",
+    "uri": "assets/ships/release/parts/places/place_rock_ice_pebble.glb"
+  }
+}

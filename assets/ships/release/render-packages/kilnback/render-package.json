@@ -391,7 +391,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "5fffe2c054e48949509ccd5919949a528bbbaf18850300efe2c39da848a89b2a",
+  "contentHash": "bbd424962599b3ffc34401df37727c2051ac8e2b4b208b90c1261a8fdf9e8424",
   "dynamicGroups": [
     {
       "id": "sf.render.kilnback.node.lod0-motion-kilnback-cask-port-armor.dynamic",
@@ -4982,14 +4982,52 @@
       "uri": "kilnback.glb"
     },
     "sourceManifest": {
-      "bytes": 353862,
-      "sha256": "90008f25d4dcc0aa053ad23a101903a99496de0f95867fb0719422b1ed7512a2",
-      "uri": "pilots.json"
+      "bytes": 43389,
+      "sha256": "447bfb2457acc31d0ec0911b68cc2dc55b5616885106caedde593ea59c0bbd24",
+      "uri": "assets/ships/render-packages/inputs/kilnback.json"
     }
   },
   "render": {
-    "bytes": 708864,
-    "sha256": "bca6e5370b67d751659f9eee42e983d24d3644d7641767b721577a0f9e14a51a",
+    "bytes": 415692,
+    "resources": [
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 72992,
+        "mimeType": "image/ktx2",
+        "sha256": "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+        "uri": "../_shared/images/884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5.ktx2"
+      },
+      {
+        "bytes": 58536,
+        "mimeType": "image/ktx2",
+        "sha256": "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+        "uri": "../_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2"
+      },
+      {
+        "bytes": 114191,
+        "mimeType": "image/ktx2",
+        "sha256": "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+        "uri": "../_shared/images/adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3.ktx2"
+      },
+      {
+        "bytes": 6409,
+        "mimeType": "image/ktx2",
+        "sha256": "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+        "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "44a44943bc92149c8687b9748539ccb5b8c3e93d7dd6a7568045cb2fac210edb",
     "uri": "render.glb"
   },
   "runtime": {
@@ -8456,7 +8494,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/kilnback.glb"
   },
-  "runtimeHash": "fa88457bf027191d87096fdb2c980e6af12653a0f1c01a91295f7acd87fb2e8c",
+  "runtimeHash": "60f78695f2a64762a77fcfbc380e200eb894302fa2b48c036114e155d4a689d7",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

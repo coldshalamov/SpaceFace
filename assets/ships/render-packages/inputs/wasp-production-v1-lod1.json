@@ -1,0 +1,547 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "wholeship_wasp_production_v1_lod1",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.wasp-production-v1-lod1",
+    "dynamicNameIncludes": [
+      "HOOK_DRIVE",
+      "HOOK_NAV",
+      "HOOK_SECONDARY",
+      "HOOK_SENSOR",
+      "HOOK_ARMOR"
+    ],
+    "key": "wasp-production-v1-lod1",
+    "kind": "ship",
+    "metadataUrl": "assets/ships/release/render-packages/wasp-production-v1-lod1/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/wasp-production-v1-lod1",
+    "releaseAssetId": "wholeship_wasp_production_v1_lod1",
+    "releaseBytes": 493732,
+    "releaseSha256": "fc98bdc94c456ca481b49723ff2fc31d0cf838bbcd41ec8751c91e2537042825",
+    "runtimeAssetId": "SF_WASP_PRODUCTION_V1",
+    "sceneRoot": true,
+    "sharedKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/wasp_production_v1_lod1.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 23,
+    "id": "wholeship_wasp_production_v1_lod1",
+    "kind": "part:wholeships",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 42,
+    "release": "assets/ships/release/parts/wholeships/wasp_production_v1_lod1.glb",
+    "releaseBytes": 493732,
+    "releaseSha256": "fc98bdc94c456ca481b49723ff2fc31d0cf838bbcd41ec8751c91e2537042825",
+    "source": "assets/ships/parts/wholeships/wasp_production_v1_lod1.glb",
+    "sourceBytes": 972296,
+    "sourceSha256": "3f8bba50a10082cd2ad14404bf5a5e75ca9e090e56e7c1f7ac4e95a47f900215",
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_WASP_PRODUCTION_V1",
+    "motionBank": {
+      "bytes": 8378,
+      "rigId": "wasp",
+      "sha256": "b62538c381d24be3de52e639cc774a80cfd65d6f59ea79f3e0a7eeca08d36621",
+      "uri": "assets/ships/motions/wasp-production-v1.motion.json"
+    },
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/wasp_production_v1_lod1.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.wasp-production-v1-lod1.anchor.socket-camera-focus",
+        "kind": "socket",
+        "node": "SOCKET_Camera_Focus",
+        "parentNodeId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root"
+      },
+      {
+        "id": "sf.render.wasp-production-v1-lod1.anchor.socket-cargo-ventral",
+        "kind": "socket",
+        "node": "SOCKET_Cargo_Ventral",
+        "parentNodeId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root"
+      },
+      {
+        "id": "sf.render.wasp-production-v1-lod1.anchor.socket-engine-main",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Main",
+        "parentNodeId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root"
+      },
+      {
+        "id": "sf.render.wasp-production-v1-lod1.anchor.socket-mining-front",
+        "kind": "socket",
+        "node": "SOCKET_Mining_Front",
+        "parentNodeId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root"
+      },
+      {
+        "id": "sf.render.wasp-production-v1-lod1.anchor.socket-rcs-port",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Port",
+        "parentNodeId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root"
+      },
+      {
+        "id": "sf.render.wasp-production-v1-lod1.anchor.socket-rcs-starboard",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Starboard",
+        "parentNodeId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root"
+      },
+      {
+        "id": "sf.render.wasp-production-v1-lod1.anchor.socket-tether-massline",
+        "kind": "socket",
+        "node": "SOCKET_Tether_Massline",
+        "parentNodeId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root"
+      },
+      {
+        "id": "sf.render.wasp-production-v1-lod1.anchor.socket-trail-main",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Main",
+        "parentNodeId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root"
+      },
+      {
+        "id": "sf.render.wasp-production-v1-lod1.anchor.socket-trail-port",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Port",
+        "parentNodeId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root"
+      },
+      {
+        "id": "sf.render.wasp-production-v1-lod1.anchor.socket-trail-starboard",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Starboard",
+        "parentNodeId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root"
+      },
+      {
+        "id": "sf.render.wasp-production-v1-lod1.anchor.socket-utility-dorsal",
+        "kind": "socket",
+        "node": "SOCKET_Utility_Dorsal",
+        "parentNodeId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root"
+      },
+      {
+        "id": "sf.render.wasp-production-v1-lod1.anchor.socket-weapon-front",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Front",
+        "parentNodeId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root"
+      }
+    ],
+    "assetId": "sf.render.wasp-production-v1-lod1",
+    "collisions": [
+      {
+        "id": "sf.render.wasp-production-v1-lod1.collision",
+        "nodeId": "sf.render.wasp-production-v1-lod1.node.collision-hull",
+        "reference": "COLLISION_HULL"
+      }
+    ],
+    "dynamicGroups": [
+      {
+        "id": "sf.render.wasp-production-v1-lod1.node.lod0-hook-armor-flap-armor.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-hook-armor-flap-armor"
+      },
+      {
+        "id": "sf.render.wasp-production-v1-lod1.node.lod0-hook-drive-core.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-hook-drive-core"
+      },
+      {
+        "id": "sf.render.wasp-production-v1-lod1.node.lod0-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-hook-nav-port"
+      },
+      {
+        "id": "sf.render.wasp-production-v1-lod1.node.lod0-hook-nav-starboard.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.wasp-production-v1-lod1.node.lod0-hook-secondary-fin-mechanical.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-hook-secondary-fin-mechanical"
+      },
+      {
+        "id": "sf.render.wasp-production-v1-lod1.node.lod0-hook-sensor-dome-lights-cyan.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.wasp-production-v1-lod1.node.lod0-hook-sensor-dome-lights-cyan"
+      }
+    ],
+    "hlods": [],
+    "kind": "ship",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wasp-production-v1-lod1.node.collision-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_HULL",
+        "node": "COLLISION_HULL",
+        "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wasp-production-v1-lod1.node.lod0-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_CANOPY",
+        "node": "LOD0_CANOPY",
+        "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wasp-production-v1-lod1.node.lod0-hook-armor-flap-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_ARMOR_FLAP_Armor",
+        "node": "LOD0_HOOK_ARMOR_FLAP_Armor",
+        "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wasp-production-v1-lod1.node.lod0-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_DRIVE_CORE",
+        "node": "LOD0_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wasp-production-v1-lod1.node.lod0-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_NAV_PORT",
+        "node": "LOD0_HOOK_NAV_PORT",
+        "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wasp-production-v1-lod1.node.lod0-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_NAV_STARBOARD",
+        "node": "LOD0_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wasp-production-v1-lod1.node.lod0-hook-secondary-fin-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_SECONDARY_FIN_Mechanical",
+        "node": "LOD0_HOOK_SECONDARY_FIN_Mechanical",
+        "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wasp-production-v1-lod1.node.lod0-hook-sensor-dome-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_SENSOR_DOME_Lights_Cyan",
+        "node": "LOD0_HOOK_SENSOR_DOME_Lights_Cyan",
+        "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wasp-production-v1-lod1.node.lod0-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Hull",
+        "node": "LOD0_Hull",
+        "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wasp-production-v1-lod1.node.lod0-lights-amber-beacon",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Lights_Amber_beacon",
+        "node": "LOD0_Lights_Amber_beacon",
+        "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wasp-production-v1-lod1.node.lod0-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Lights_Cyan",
+        "node": "LOD0_Lights_Cyan",
+        "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wasp-production-v1-lod1.node.lod0-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Mechanical",
+        "node": "LOD0_Mechanical",
+        "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wasp-production-v1-lod1.node.motion-wasp-guns",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_WASP_GUNS",
+        "node": "MOTION_WASP_GUNS",
+        "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wasp-production-v1-lod1.node.motion-wasp-winglet-p",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_WASP_WINGLET_P",
+        "node": "MOTION_WASP_WINGLET_P",
+        "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wasp-production-v1-lod1.node.motion-wasp-winglet-s",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_WASP_WINGLET_S",
+        "node": "MOTION_WASP_WINGLET_S",
+        "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wasp-production-v1-lod1.node.socket-camera-focus",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Camera_Focus",
+        "node": "SOCKET_Camera_Focus",
+        "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wasp-production-v1-lod1.node.socket-cargo-ventral",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Cargo_Ventral",
+        "node": "SOCKET_Cargo_Ventral",
+        "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wasp-production-v1-lod1.node.socket-engine-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Engine_Main",
+        "node": "SOCKET_Engine_Main",
+        "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wasp-production-v1-lod1.node.socket-mining-front",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Mining_Front",
+        "node": "SOCKET_Mining_Front",
+        "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wasp-production-v1-lod1.node.socket-rcs-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_RCS_Port",
+        "node": "SOCKET_RCS_Port",
+        "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wasp-production-v1-lod1.node.socket-rcs-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_RCS_Starboard",
+        "node": "SOCKET_RCS_Starboard",
+        "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wasp-production-v1-lod1.node.socket-tether-massline",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Tether_Massline",
+        "node": "SOCKET_Tether_Massline",
+        "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wasp-production-v1-lod1.node.socket-trail-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Trail_Main",
+        "node": "SOCKET_Trail_Main",
+        "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wasp-production-v1-lod1.node.socket-trail-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Trail_Port",
+        "node": "SOCKET_Trail_Port",
+        "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wasp-production-v1-lod1.node.socket-trail-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Trail_Starboard",
+        "node": "SOCKET_Trail_Starboard",
+        "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wasp-production-v1-lod1.node.socket-utility-dorsal",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Utility_Dorsal",
+        "node": "SOCKET_Utility_Dorsal",
+        "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wasp-production-v1-lod1.node.socket-weapon-front",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Weapon_Front",
+        "node": "SOCKET_Weapon_Front",
+        "parentId": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.wasp-production-v1-lod1.node.wasp-production-v1-lod1-root",
+        "independentlyCulled": false,
+        "mergeBoundary": "WASP_PRODUCTION_V1_LOD1_ROOT",
+        "node": "WASP_PRODUCTION_V1_LOD1_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.wasp-production-v1-lod1.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 493732,
+    "sha256": "fc98bdc94c456ca481b49723ff2fc31d0cf838bbcd41ec8751c91e2537042825",
+    "uri": "assets/ships/release/parts/wholeships/wasp_production_v1_lod1.glb"
+  }
+}

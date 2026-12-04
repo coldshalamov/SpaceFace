@@ -1,6 +1,6 @@
 {
   "packageKey": "helios-rock-a",
-  "packageSha256": "8010ae2c9f4c7ce8607ffe9709759e9091ad5b8d8e717e05bd2f0e0bdc32e071",
+  "packageSha256": "30185ba7fa49b74efcdc35116efe7d9486a77eeea1671be9196387733ccd9757",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Rough jagged rock displays dense varied surface detail and blue highlights; no flat rock face is apparent from this view. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (4 draws), place (4 draws) through the packaged-file look harness, package sha256 8010ae2c9f4c.",
   "changes": "None.",
@@ -22,5 +22,14 @@
   ],
   "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
   "previousVerifiedSha256": "e4e02b72ada77dcd920f874d6102204dc42c333953ed9913c33e3c428e259d4e",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "rockTextureDelivery": {
+    "previousPackageSha256": "8010ae2c9f4c7ce8607ffe9709759e9091ad5b8d8e717e05bd2f0e0bdc32e071",
+    "currentPackageSha256": "30185ba7fa49b74efcdc35116efe7d9486a77eeea1671be9196387733ccd9757",
+    "renderBytesBefore": 767984,
+    "renderBytesAfter": 427188,
+    "renderGlbBytesSaved": 340796,
+    "sharedImageCountAdded": 3,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/rock-texture-delivery.json"
+  }
 }

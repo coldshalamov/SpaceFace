@@ -105,7 +105,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "56662d0b2890a80c664c52a5f706b922db19a4094d57d6f82735b793b088f935",
+  "contentHash": "b80e7d4293f2a081882e7e27ffe12c37ed2c3c5e0065677265b732d26a0b569a",
   "dynamicGroups": [
     {
       "id": "sf.render.candle-fleet.node.lod0-hook-nav-port.dynamic",
@@ -203,16 +203,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "28086c2ae9878106970266f23aa6cfafb81e4fc4a8a74be1036c9ed7caea26e7",
+      "geometryHash": "bfa19586aaefd293ebc4eb10e4439a02cb01d78ac3b42f47ba7e10811512c526",
       "id": "sf.render.candle-fleet.node.lod0-beacon-amber.primitive.0",
-      "indexCount": 17784,
+      "indexCount": 16179,
       "indexed": true,
       "materialHash": "cd3fec40d54aa695d9ff1e902ec731985f97395f35cc65e75d94694f10f3d741",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Beacon_Amber",
       "nodeId": "sf.render.candle-fleet.node.lod0-beacon-amber",
       "primitiveIndex": 0,
-      "vertexCount": 6416
+      "vertexCount": 6406
     },
     {
       "bounds": {
@@ -328,16 +328,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a350e0aadbc5c604080322934b5cd30f09d616d59f9e6bef09610208353bd224",
+      "geometryHash": "bcef7cd4e46b7b5eee7437573b180d2773eed08c24a45547a3379ab893c853ce",
       "id": "sf.render.candle-fleet.node.lod0-hull-graphite.primitive.0",
-      "indexCount": 65460,
+      "indexCount": 65082,
       "indexed": true,
       "materialHash": "8046b1c8cdd865df7ea27e4fce6f2235a0bedca3d9b08d95b94b8dfac29f69ba",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull_graphite",
       "nodeId": "sf.render.candle-fleet.node.lod0-hull-graphite",
       "primitiveIndex": 0,
-      "vertexCount": 21573
+      "vertexCount": 21449
     },
     {
       "bounds": {
@@ -403,16 +403,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "dd5fbc90fb25e0ab69760cb7bef8435b2124ae983d51e50c4fd94740af6ab0d9",
+      "geometryHash": "57b60e60abca223533fc6589c199a5eccf9ffca6729f8b9716607f9cd65b7dc3",
       "id": "sf.render.candle-fleet.node.lod0-lights-warm.primitive.0",
-      "indexCount": 29940,
+      "indexCount": 29880,
       "indexed": true,
       "materialHash": "c2d0b39dad9fd8f175c28b84c4b2d0900c494c1662ef356b0250712d38ced73e",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Lights_Warm",
       "nodeId": "sf.render.candle-fleet.node.lod0-lights-warm",
       "primitiveIndex": 0,
-      "vertexCount": 16314
+      "vertexCount": 16309
     },
     {
       "bounds": {
@@ -428,16 +428,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4c85e9d9d9bb31ac05bac94fa803c5e1126eb3d3f95de7f512b9d8fe1819e87d",
+      "geometryHash": "ccfac22dd3d5685bdabe57588ea4b46c1d787a1bcac20b6d3052a44927d2b167",
       "id": "sf.render.candle-fleet.node.lod0-livery.primitive.0",
-      "indexCount": 39936,
+      "indexCount": 39552,
       "indexed": true,
       "materialHash": "2c6334bc0c719d4ac69b48c51370529624d575f72046e680dcfc20bd400d65a4",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Livery",
       "nodeId": "sf.render.candle-fleet.node.lod0-livery",
       "primitiveIndex": 0,
-      "vertexCount": 21131
+      "vertexCount": 20989
     },
     {
       "bounds": {
@@ -453,16 +453,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "097206254f68a478958afc59f896b1f9ecaa3796ee212b73a17f72c2ebcc0e7f",
+      "geometryHash": "4683307eac402a68fc7b31c87b4a3c89acaa91291734f6843ba880028e3424e8",
       "id": "sf.render.candle-fleet.node.lod0-mechanical.primitive.0",
-      "indexCount": 21024,
+      "indexCount": 20586,
       "indexed": true,
       "materialHash": "f543c846d70e4889bb87a4e1ab0515033b15d13c109c84ad4dee2fda6734e0b7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Mechanical",
       "nodeId": "sf.render.candle-fleet.node.lod0-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 13048
+      "vertexCount": 12979
     },
     {
       "bounds": {
@@ -478,16 +478,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "dca9f06bcad5ce9fa9a7270080779702a7cd85420ea5e29c40363cd69be1f60a",
+      "geometryHash": "b3e23b3ff3f9542e1a3b2abb3df6eb2de6de16a2da997ca790fd889845573b8d",
       "id": "sf.render.candle-fleet.node.lod0-mechanicaldark.primitive.0",
-      "indexCount": 5478,
+      "indexCount": 5448,
       "indexed": true,
       "materialHash": "c520a56c6db67ce433269dfb79b636cefb83cafd085a1be9228c8becc9063fe8",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MechanicalDark",
       "nodeId": "sf.render.candle-fleet.node.lod0-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 2067
+      "vertexCount": 2063
     },
     {
       "bounds": {
@@ -503,16 +503,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "bbde097a58e5e612af1c1a8c620e2d6057c541c87eee4dd8a2ad47881bec5b35",
+      "geometryHash": "0e7ed2f8d52483f4f7f56ff92ac15ecd35d52c6aadc76f728bff34cc5e05c630",
       "id": "sf.render.candle-fleet.node.lod0-warning.primitive.0",
-      "indexCount": 2868,
+      "indexCount": 2556,
       "indexed": true,
       "materialHash": "33fb86a28c2a05b52f960d828202c42d1f29275fbbe660518aac8946ac40da50",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Warning",
       "nodeId": "sf.render.candle-fleet.node.lod0-warning",
       "primitiveIndex": 0,
-      "vertexCount": 902
+      "vertexCount": 806
     },
     {
       "bounds": {
@@ -3808,14 +3808,52 @@
       "uri": "place_landmark_candle_fleet.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 27351,
+      "sha256": "c9dab10614881a2716cd55079627942775e35d59449cd7b8cc77a1a9884f8a91",
+      "uri": "assets/ships/render-packages/inputs/candle-fleet.json"
     }
   },
   "render": {
-    "bytes": 2600040,
-    "sha256": "935a19645130f3230637de96c2059935650ed9887667bca3e5de81701713843b",
+    "bytes": 2475500,
+    "resources": [
+      {
+        "bytes": 10835,
+        "mimeType": "image/ktx2",
+        "sha256": "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+        "uri": "../_shared/images/26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9.ktx2"
+      },
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 13407,
+        "mimeType": "image/ktx2",
+        "sha256": "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+        "uri": "../_shared/images/622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0.ktx2"
+      },
+      {
+        "bytes": 23880,
+        "mimeType": "image/ktx2",
+        "sha256": "81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161",
+        "uri": "../_shared/images/81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161.ktx2"
+      },
+      {
+        "bytes": 29743,
+        "mimeType": "image/ktx2",
+        "sha256": "b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a",
+        "uri": "../_shared/images/b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "fc4ba12700ba9e9ad99edea75272634578575954e34315ee5c52f1518b37d7af",
     "uri": "render.glb"
   },
   "runtime": {
@@ -5541,7 +5579,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_landmark_candle_fleet.glb"
   },
-  "runtimeHash": "ab847dc71e44b1498f520db5c2433243f667cc9de475f7b32a22cc7dae1b34d3",
+  "runtimeHash": "4e76f673fe71ccea998fe4e5c0b1bf29aafc3743e0a0efd98dd13472d3d1e84c",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

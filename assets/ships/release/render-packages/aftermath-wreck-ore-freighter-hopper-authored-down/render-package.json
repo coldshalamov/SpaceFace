@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "a9b72ad3b8e0c3c237b79e4e954f2de967afd0b8d83ac6722d04c43faf7b7f55",
+  "contentHash": "acced8ed9a817d5589205147beb2f30d4643d9c79e939456ef6110280f6e4875",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -880,14 +880,28 @@
       "uri": "place_aftermath_wreck_ore_freighter_hopper_authored_down.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 11560,
+      "sha256": "03b0bb806f22e523fa27e6b9b22193e71210698c8c6db500a5abc5bac29ba7e1",
+      "uri": "assets/ships/render-packages/inputs/aftermath-wreck-ore-freighter-hopper-authored-down.json"
     }
   },
   "render": {
-    "bytes": 482112,
-    "sha256": "a30d8b3ad347a5fbff316b2dce1a6c8a5e3698235b1a67a03d93ddf6c95fba2e",
+    "bytes": 326132,
+    "resources": [
+      {
+        "bytes": 77276,
+        "mimeType": "image/ktx2",
+        "sha256": "1da39c6bea02518f8b6a7f4800baede258105b23b8c2eeb787697c69b71c51ec",
+        "uri": "../_shared/images/1da39c6bea02518f8b6a7f4800baede258105b23b8c2eeb787697c69b71c51ec.ktx2"
+      },
+      {
+        "bytes": 78754,
+        "mimeType": "image/ktx2",
+        "sha256": "77b99ad5b1f75e466ea5c04392daa668d62ddd795204b4e16547f90b1c02732a",
+        "uri": "../_shared/images/77b99ad5b1f75e466ea5c04392daa668d62ddd795204b4e16547f90b1c02732a.ktx2"
+      }
+    ],
+    "sha256": "3b1f377d67dfb646ccf430cf6a7c503cdb2f8cf1844ea86b5e7b99ce3d722120",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1159,7 +1173,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_wreck_ore_freighter_hopper_authored_down.glb"
   },
-  "runtimeHash": "6441f2c9ef7f9dde8d4c4efd324fce6f1bd455bd3109da2521f8165652eccef4",
+  "runtimeHash": "3f0434a9a6a255a0598d99c54a7ae4e689168d696dc74c1931cb4dad3b61d909",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

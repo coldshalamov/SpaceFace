@@ -1,6 +1,6 @@
 {
   "packageKey": "ceres-bait-wreck",
-  "packageSha256": "758d785028f892381bca311d2fecd6c2de9cec8e48b6a7d493e25f9fc06b5386",
+  "packageSha256": "63370188bc1685537b6394d9dbc7298b66d164513fae91bfb430a09d5ba6c327",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Coiled structure and tank retain rings and surface markings; broad dark cylinder is smooth from this angle. A staged candidate assigned a generated damaged surface to the dark hull and deep-hull materials while preserving the other maps. The isolated comparison showed a visible change on the forward box but no clear improvement on the large cylindrical shell, so the candidate was rejected. A subsequent emissive material diagnostic confirms that Material_Hull does cover the large cylinder, even though its staged image replacement was not clearly visible there in the lit preview. Material_Hull_deep covers the forward box. The dark-cylinder issue therefore needs a lighting or texture-scale investigation rather than a different material selection. The cylinder’s UV range repeats the map dozens of times. Scaling its UVs across all three LODs and assigning the generated damaged surface revealed legible wear in matched isolated views while preserving the frame and lamps. The Forge export helper reproduced the candidate material and UVs. | Material-pass re-capture 2026-11-29: inspect (24 draws) through the packaged-file look harness, package sha256 758d785028f8.",
   "changes": "Scaled the hull cylinder UVs on all three LODs, added a 256px compressed damaged surface to the hull material, removed its mismatched normal map, and hooked the Forge export.",
@@ -28,5 +28,22 @@
     ".devshots/material-pass-capture/frames/ceres-bait-wreck-inspect.png"
   ],
   "remaining": "Inspect ordinary player-route appearance and LOD transitions, and measure GPU residency and gameplay frame time.",
-  "performance": "Both isolated views used twelve draws. Adds one 256px KTX2 texture; release GLB grows from 382316 to 428852 bytes. Positions, normals and transforms match the originals. GPU residency and frame time remain unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Both isolated views used twelve draws. Adds one 256px KTX2 texture; release GLB grows from 382316 to 428852 bytes. Positions, normals and transforms match the originals. GPU residency and frame time remain unmeasured.",
+  "textureDelivery": {
+    "previousPackageSha256": "758d785028f892381bca311d2fecd6c2de9cec8e48b6a7d493e25f9fc06b5386",
+    "renderBytesBefore": 669356,
+    "renderBytesAfter": 550496,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "wreckSurfaceTextureDelivery": {
+    "previousPackageSha256": "ad56d5d6194a69fc2fe56ded889da58286fc0310b23f752afb5dbd045acc60b8",
+    "currentPackageSha256": "63370188bc1685537b6394d9dbc7298b66d164513fae91bfb430a09d5ba6c327",
+    "renderBytesBefore": 550496,
+    "renderBytesAfter": 270144,
+    "renderGlbBytesSaved": 280352,
+    "sharedImageCountAdded": 2,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+  }
 }

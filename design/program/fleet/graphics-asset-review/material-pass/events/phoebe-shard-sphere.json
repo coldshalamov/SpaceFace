@@ -1,6 +1,6 @@
 {
   "packageKey": "phoebe-shard-sphere",
-  "packageSha256": "6070f8e424b525384af0197e442b20f10e63c9b67c337389117732904f34284c",
+  "packageSha256": "551a8d6cde545b72a8087e806003a6fcf4bf2aa3b180b7a28dbac8346bf02674",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. A ring of fragments is visible, but a bright scene shape obscures the center; isolate and inspect in context. Scene-mesh-isolated draw: The isolated object is a collection of plain fragment-like shapes; inspect its Adventure presentation. Source inspection found 60 separate rectangular shard nodes using one ShardCrystal material. A non-shipping preview is queued that replaces each box with an eight-triangle faceted shard of the same bounds and material; its appearance and runtime cost are not yet established. Prepared a scratch source GLB with 60 faceted shapes, 480 triangles versus 720 original, unchanged material and matching local bounds to within floating point error. It is not a shipped asset; its appearance and player-route cost remain unverified. The first runtime diagnostic was invalid: compiled fragments are merged into one mesh, so its naive replacement affected the entire batch rather than each shard. A staged package compiled from the 60-shard scratch model is now queued for a corrected comparison; no shipping files were changed. Corrected staged-package previews show the outer fragments as pointed facets rather than boxes; the center is obscured by a bright preview-scene object, so ordinary Adventure placement is still required. Both packaged previews reported one draw; compiled triangles are 480 versus 720 baseline. A pruned scratch source is 65,332 bytes versus 72,188 original, with its 60 POSITION and NORMAL arrays unchanged from the previewed candidate. Integrated the visually inspected faceted geometry into the source, release and compiled package. The scoped package freshness check passes. The Phoebe seed test initially failed because its GLB reader ignored byteStride; after correcting the reader it passes and confirms the 60-fragment sphere and world placement. The integrated landmark was viewed in Phoebe Echo using a development sector jump and player relocation: blue faceted fragments are visible around the Echo Shrine in the actual game scene. This fixture is not an ordinary player-travel route and is not a matched performance measurement. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (4 draws) through the packaged-file look harness, package sha256 6070f8e424b5.",
   "changes": "Replaced 60 rectangular box fragments with faceted shards using the existing material; source, release and package bindings updated.",
@@ -34,5 +34,14 @@
   ],
   "remaining": "Verify ordinary Adventure travel to the integrated landmark and measure gameplay performance when feasible.",
   "previousVerifiedSha256": "bf026d7585300f25c5cce8d07e09fd80f8742ee36c8e8ec37e5d8a113644c7e4",
-  "performance": "Compiled package remains one primitive and one material, with 480 triangles versus 720; both isolated preview versions reported one draw. Gameplay frame time is unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Compiled package remains one primitive and one material, with 480 triangles versus 720; both isolated preview versions reported one draw. Gameplay frame time is unmeasured.",
+  "borrowedVoiceTextureDelivery": {
+    "previousPackageSha256": "6070f8e424b525384af0197e442b20f10e63c9b67c337389117732904f34284c",
+    "currentPackageSha256": "551a8d6cde545b72a8087e806003a6fcf4bf2aa3b180b7a28dbac8346bf02674",
+    "renderBytesBefore": 374872,
+    "renderBytesAfter": 34076,
+    "renderGlbBytesSaved": 340796,
+    "sharedImageCountAdded": 3,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/borrowed-voice-texture-delivery.json"
+  }
 }

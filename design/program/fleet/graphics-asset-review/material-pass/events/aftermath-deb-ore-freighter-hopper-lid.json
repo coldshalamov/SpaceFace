@@ -1,6 +1,6 @@
 {
   "packageKey": "aftermath-deb-ore-freighter-hopper-lid",
-  "packageSha256": "75108f6d75cf1bffd8ca538994a37e9f0147ee34ddd4c8ea1c975eb873c63ec6",
+  "packageSha256": "2540a14463762f0fd3719db7c6d49fc71f8872d236f77f896f1414224bd4bb84",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Striped lid and broken debris show surface detail; inspect dark fragments closer.",
   "changes": "None.",
@@ -9,5 +9,13 @@
     ".devshots/aftermath-material-review-b/_sheet_inspect.png"
   ],
   "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "75108f6d75cf1bffd8ca538994a37e9f0147ee34ddd4c8ea1c975eb873c63ec6",
+    "renderBytesBefore": 222840,
+    "renderBytesAfter": 119304,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

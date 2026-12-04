@@ -1,0 +1,109 @@
+{
+  "date": "2026-12-02",
+  "scope": "Station People portraits, including repeat contacts, late story contacts and local role pools",
+  "baseline": {
+    "canonical": 8,
+    "namedContacts": 15,
+    "localRolePool": 64,
+    "pendingCanon": 18
+  },
+  "current": {
+    "canonical": 30,
+    "namedContacts": 17,
+    "localRolePool": 64,
+    "pendingCanon": 0
+  },
+  "culturePools": {
+    "proposedSlots": 64,
+    "onDiskJpegs": 0,
+    "runtimeEnabled": false,
+    "source": "src/data/localPortraits.js",
+    "status": "Eight proposed sets of eight. The culture directory contains a draft manifest. Stations select existing local role portraits."
+  },
+  "intentionalFallbacks": {
+    "kurtz": "The active Ashcache bar list includes a Kurtz choice from src/data/stationResidents.js. His selected view uses the generic canvas glyph. The Witness has no authored likeness.",
+    "erisChoirChair": "A reserved place in the People panel that shows the barkeep who serves it."
+  },
+  "provenance": {
+    "manifest": "assets/portraits/manifest.json",
+    "canonicalSheetOriginals": "assets/concept/people/cast-portrait-sources-2026-12-02/",
+    "namedContactOriginals": "assets/concept/people/story-contact-sources/",
+    "originalCount": 13,
+    "sourcePngBytes": 34323136,
+    "archivedOutsideRelease": true
+  },
+  "runtime": {
+    "newCanonicalJpegs": 22,
+    "newCanonicalBytes": 2012078,
+    "newNamedJpegs": 2,
+    "newNamedBytes": 211402,
+    "newJpegBytes": 2223480,
+    "output": "Progressive JPEG sized to the signed-off crop or 768 px square, whichever is smaller.",
+    "loading": "The station requests a new portrait when that person becomes the selected contact. The shared image loader handles decoding and fallback.",
+    "masking": "Removed the legacy fixed cutout and its replacement lamp-shadow overlay in src/ui/orrery/stationTabsLayouts.js. The portrait keeps its existing image and bottom edge fades.",
+    "provenanceChecks": "All 13 original PNGs and 24 shipped JPEGs matched their file hashes and byte counts. Every shipped JPEG belongs to its registered contact."
+  },
+  "artReview": {
+    "method": "Opened the original ImageGen sheets and inspected every promoted crop at 208 px, 64 px and 38 px.",
+    "portraits": {
+      "sula_dree": "Pinned hair and pressed charcoal uniform in institutional customs light.",
+      "callum": "Silver temples, a broker's half smile and a faint reflection from his booth glass.",
+      "wex": "Depot cage wires, a stooped pose and years of clipped tickets at the collar.",
+      "sump": "Uplifted hand and broom handle under a high hangar camera, through dust haze.",
+      "ma_sprocket": "Wide grin, rust wraps, salvaged jewelry and a microphone under arena light.",
+      "clatter": "Pilot leaning into the frame, with stacked rings and a scuffed arena doorway.",
+      "moss_keeps_moss": "Damp green wraps and silver hair against a condensation-softened grow room.",
+      "brother_index": "Archive key, layered working robes and tungsten light across the reading desk.",
+      "addendum_seroy": "Nacre collar and document tablet in cool overhead contract-desk light.",
+      "cantor_lise": "Votive lamps, bronze collar jewelry and a still expression in the shrine.",
+      "mael_ost": "Formal upright pose, dark standing collar and circular adjudication seal.",
+      "petra_lusk": "Work-worn service jacket and direct eyes in the cutter bridge.",
+      "nine_finger_abe": "Claim-boss safety vest and an expressive counting hand in dusty daylight.",
+      "tamsin": "Patched cargo straps and warm grow lamps at a home-built hatch.",
+      "clerk_0003": "Routing headset and patient service expression on a stark white sorting floor.",
+      "sallow": "Payout stylus and neutral clothes seen through scratched booth glass.",
+      "ferrow": "High-visibility mining shirt and a resting hand over the blue-lit filing desk.",
+      "next_run_courier": "Reinforced parcel window, plain travel gear and a wrapped settlement packet.",
+      "sommelier": "Bronze furnace housing, intake perforations, amber aperture and steel sample cup.",
+      "rets": "Rewoven sleeve over a worn watch seat, seen by the bar relay.",
+      "painter": "Ultramarine-stained paint glove at the shroud painter's bench, with yard light behind.",
+      "nessa_venn": "Meter leads, plum utility coat and the wrapped memorial lamp at a launch hatch.",
+      "contact_concord_docket_officer": "Grey service jacket and evidence intake cartridge at a sober records counter.",
+      "contact_ledger_march": "Reading glasses, graphite ledger and plain weigh slips at a working salvage desk."
+    },
+    "contactSheets": [
+      ".devshots/graphics-review-dec02/cast-stage/cast-first-five-sheets.jpg",
+      ".devshots/graphics-review-dec02/cast-stage/cast-final-four-sheets.jpg",
+      ".devshots/graphics-review-dec02/cast-stage/cast-station-additions.jpg",
+      ".devshots/graphics-review-dec02/cast-stage/docket-thumbnails.png",
+      ".devshots/graphics-review-dec02/cast-stage/march-thumbnails.png"
+    ],
+    "priorBankReview": "design/program/fleet/graphics-asset-review/material-pass/systems/local-portraits-inventory.json"
+  },
+  "routeFindings": {
+    "depot3": "The two authored barkeeps now both appear. The Sommelier keeps the established first seat, Cantor Lise can be selected, and the ordinary room keeps four occupants.",
+    "march": "The authored Helios People contact becomes selectable at beat 6 after three distinct wreck visits and resolves by contact_ledger_march.",
+    "docket": ".devshots/graphics-review-dec02/docket-portrait/report.json",
+    "initialPeopleCapture": ".devshots/graphics-review-dec02/cast-station/report.json",
+    "settledPeopleCapture": {
+      "report": ".devshots/graphics-review-dec02/cast-station-settled/report.json",
+      "observations": "Opened six frames of the actual People UI. Wex stays legible at 340 and 240 CSS pixels. March, the existing local barkeep, Cantor Lise and the Sommelier all read at the existing 340 px size. The circular shadow is gone and the edge fades remain.",
+      "requestCheck": "Helios initially requested none of the 24 new JPEGs. Selecting Wex, gated March and the two Depot 3 contacts fetched only their individual portraits.",
+      "cantorBefore": ".devshots/graphics-review-dec02/cast-station/depot3-cantor-lise-1280x720.png",
+      "cantorAfter": ".devshots/graphics-review-dec02/cast-station-settled/depot3-cantor-lise-1280x720.png"
+    }
+  },
+  "focusedChecks": {
+    "passed": 28,
+    "skipped": 2,
+    "skippedScope": "The disabled culture art path.",
+    "tests": [
+      "test/portrait-registry.test.mjs",
+      "test/asset-reachability-dynamic-assets.test.mjs",
+      "test/culture-portraits.test.mjs",
+      "test/unique-wreck-story-readers.test.mjs",
+      "test/eris-choir-bar-outcomes.test.mjs",
+      "test/w1-march-reconciliation.test.mjs"
+    ]
+  }
+}

@@ -5,8 +5,14 @@
     "schema": "spaceface.renderPackagePilots.v1"
   },
   "compiler": {
-    "externalizeKtx2": false,
-    "externalizeKtx2Hashes": null,
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "08153a496fa8dcf107c0897df0a552f043e5b6dc3d79d3eac527308f9c55159b",
+      "1040a93f9ef998c15784fb344de58e474350aee5f06c431707d35afb99fcaac4",
+      "4741fc6a1bd5da1857857646f06bf6ffa0f459ac2f137251a73de2880a115c0e",
+      "e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce",
+      "fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35"
+    ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
     "sourceAssetId": "place_ore_sorter",
@@ -30,6 +36,13 @@
     "releaseSha256": "efcceb0bc7df59c7ca5397c22950ca55fa14d6fceb33446c52b07ec2374d58e4",
     "runtimeAssetId": "place_ore_sorter",
     "sceneRoot": true,
+    "sharedKtx2Hashes": [
+      "08153a496fa8dcf107c0897df0a552f043e5b6dc3d79d3eac527308f9c55159b",
+      "1040a93f9ef998c15784fb344de58e474350aee5f06c431707d35afb99fcaac4",
+      "4741fc6a1bd5da1857857646f06bf6ffa0f459ac2f137251a73de2880a115c0e",
+      "e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce",
+      "fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35"
+    ],
     "slot": "place",
     "sourceUrl": "assets/ships/release/parts/places/place_ore_sorter.glb"
   },

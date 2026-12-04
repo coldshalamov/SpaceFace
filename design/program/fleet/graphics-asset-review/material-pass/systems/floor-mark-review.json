@@ -1,0 +1,86 @@
+{
+  "date": "2026-12-02",
+  "scope": "Foundry floor-mark artwork, lamp sampling, and laid-shadow placement and submission",
+  "status": "Pooled shadow placement corrected and mark lighting work reduced. Viewed the current result in a public Foundry launch.",
+  "production": "src/render/floorMarks.js",
+  "december03Startup": {
+    "failure": "The ordinary Continue route rejected the laid-shadow warm shader because its vertex source appended a decimal suffix to an already fractional value.",
+    "change": "Interpolate the existing 0.25 blur-span share directly. The shadow size rule and draw path are unchanged.",
+    "verified": "All twelve floor-mark tests passed. The same Continue reached flight and completed the ordinary B rover approach on the producing Works claim.",
+    "evidence": [
+      ".devshots/graphics-review-dec03/works-producing-claim/shadow-start-failure.json",
+      ".devshots/graphics-review-dec03/works-producing-claim/first-producing-route.json"
+    ]
+  },
+  "focusedSuite": {
+    "command": "node --test test/floor-marks.test.mjs",
+    "baselinePassed": 5,
+    "baselineFailed": 5,
+    "currentPassed": 12,
+    "currentFailed": 0,
+    "findings": [
+      {
+        "check": "Scrape atlas",
+        "finding": "The repaired test counts contiguous bands across rows. Variant zero's eight bright rows form two scratches at center. The fixture samples the dent dish, glow fringe and lobed slag at their authored shapes."
+      },
+      {
+        "check": "Light direction",
+        "finding": "The fixture now isolates flood and hearth light. It verifies the key contribution, smooth fire reach, and stored-field direction and strength. The renderer supplies a baked direction field for the warmed Foundry."
+      },
+      {
+        "check": "Footprint identity",
+        "finding": "The fixtures clone shared hull geometry as the authored flight templates do. The near-edge pose check submits a sliver and verifies the world sweep on both axes."
+      },
+      {
+        "check": "Footprint admission and opening plan",
+        "finding": "The fixture observes the two-bake slice, then finishes the third kind before checking draws and opening admission. The clean opening includes three admitted shadow kinds. A subsequent scrape uses one mark draw. A second wave reuses each released footprint slot."
+      },
+      {
+        "check": "CPU time and allocation",
+        "finding": "All 40 casters warmed and submitted in two draws. The full 512-mark ring refreshed on all 900 measured frames in one draw. The mark and shadow buffers kept their identities. The optional retained-heap measurement requires --expose-gc."
+      }
+    ],
+    "timingDiagnostic": {
+      "targetMs": 0.3,
+      "observedWallMeansMs": [0.175, 0.3349, 0.4177],
+      "finalMainThreadCpuMeanMs": 0.3122,
+      "scope": "Local fixture timings varied with the same workload. Submission, refresh cadence and buffer identity are the assertions. The 0.3 ms target remains visible in the timing diagnostic."
+    }
+  },
+  "pooledPlacement": {
+    "defect": "The pool used each record's floor position for lighting and supplied the whole source matrix buffer to the shadow transform. The supplied per-record source offset was dropped.",
+    "change": "Forward that offset through the shadow transform. Read scale, axes and translation directly from each submitted matrix.",
+    "command": "node --test --test-name-pattern='pooled rocks cast' test/floor-marks.test.mjs",
+    "before": "Both shadows used the first rock's x coordinate of 100. The test failed at the second rock's expected 700.",
+    "after": "The coordinates are 100 and 700. Two bodies share one instanced draw and the transform creates no new per-body buffer.",
+    "status": "Focused regression passed"
+  },
+  "markLightSampling": {
+    "change": "Read each mark's intensity from the stored field. The regular light sampler still handles shadow direction and reach, lamp fallback, and key-only fallback. The mark refresh uses the existing scratch object.",
+    "command": "node --test --test-name-pattern='stored light preserves the mark state|pooled rocks cast|event wiring lays real marks' test/floor-marks.test.mjs",
+    "fullBatch": {
+      "marks": 512,
+      "authoredLamps": 88,
+      "lampVisitsBefore": 45056,
+      "lampVisitsAfter": 0,
+      "markDraws": 1
+    },
+    "reviewed": "The baseline produced the expected shader data and visited all 88 lamps for each mark. The current test compares the full Float32 heat, steel mix, and lamp attributes for all six kinds. Baked fields, byte grids and float grids match the full sampler without lamp visits. Invalid and absent fields preserve the full lamp fallback. The key-only fallback retains the expected values.",
+    "status": "Focused regression, pooled-shadow regression and mark-event check passed",
+    "performance": "Direct lamp visits were counted. Frame time remains unmeasured."
+  },
+  "playView": "Launched Foundry from the public Swarm picker, then steered and braked at the prism cluster. The opened frame shows separate laid shadows, bright scratches and a hot trail on the amber deck. The two trial marks were placed through the floor-mark seam. The baked light field supplied both marks in one draw. Seventeen shadow bodies used seven draws, with three pooled batches contributing multiple visible shadows at distinct positions. The route passed with zero browser errors.",
+  "remaining": [
+    "The complete floor-mark suite and public Foundry capture establish the corrected placement and reduced lamp work. The local 0.3 ms target has noisy fixture readings. No matched runtime timing was taken."
+  ],
+  "evidence": [
+    ".devshots/graphics-review-dec02/floor-marks-analysis/deterministic-review.json",
+    ".devshots/graphics-review-dec02/floor-marks-analysis/scrape-atlas-on-steel.png",
+    ".devshots/play-route/cx181-foundry-producer-fixed/02-swarm-flight-a.png",
+    ".devshots/play-route/cx181-foundry-producer-fixed/report.json",
+    ".devshots/play-route/graphics-dec02-foundry-prism-close/03-foundry-prism-play.png",
+    ".devshots/play-route/graphics-dec02-foundry-floor-final/03-foundry-pooled-shadows.png",
+    ".devshots/play-route/graphics-dec02-foundry-floor-final/03-foundry-pooled-shadows.json",
+    ".devshots/play-route/graphics-dec02-foundry-floor-final/report.json"
+  ]
+}

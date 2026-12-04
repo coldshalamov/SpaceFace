@@ -1,0 +1,1082 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "wholeship_kilnback",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.kilnback",
+    "dynamicNameIncludes": [
+      "MOTION_KILNBACK_SLAT_1",
+      "MOTION_KILNBACK_SLAT_2",
+      "MOTION_KILNBACK_SLAT_3",
+      "MOTION_KILNBACK_SLAT_4",
+      "MOTION_KILNBACK_SLAT_5",
+      "MOTION_KILNBACK_SLAT_6",
+      "MOTION_KILNBACK_CASK_PORT",
+      "MOTION_KILNBACK_CASK_STARBOARD"
+    ],
+    "key": "kilnback",
+    "kind": "ship",
+    "metadataUrl": "assets/ships/release/render-packages/kilnback/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/kilnback",
+    "releaseAssetId": "wholeship_kilnback",
+    "releaseBytes": 709396,
+    "releaseSha256": "7c0b5a8d3cf6d26b3fb5dd8d96781e47f3cd0bd0868b506cff4bb42a51e4083e",
+    "runtimeAssetId": "SF_SHIP_KILNBACK",
+    "sceneRoot": true,
+    "sharedKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/kilnback.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 49,
+    "id": "wholeship_kilnback",
+    "kind": "part:wholeships",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 147,
+    "release": "assets/ships/release/parts/wholeships/kilnback.glb",
+    "releaseBytes": 709396,
+    "releaseSha256": "7c0b5a8d3cf6d26b3fb5dd8d96781e47f3cd0bd0868b506cff4bb42a51e4083e",
+    "source": "assets/ships/parts/wholeships/kilnback.glb",
+    "sourceBytes": 1635764,
+    "sourceSha256": "eb09c9bc4c165b0aedf8fca3a0c81c75f6ca248f743d433cb7f46193af2e667c",
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_SHIP_KILNBACK",
+    "motionBank": {
+      "bytes": 6742,
+      "rigId": "kilnback_controls",
+      "sha256": "f12941fce46ad04d4e298cb6f04abfcb13e3e3936e347c5f4575400fc187a2f6",
+      "uri": "assets/ships/motions/kilnback.motion.json"
+    },
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/kilnback.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.kilnback.anchor.socket-camera-focus",
+        "kind": "socket",
+        "node": "SOCKET_Camera_Focus",
+        "parentNodeId": "sf.render.kilnback.node.sf-ship-kilnback-root"
+      },
+      {
+        "id": "sf.render.kilnback.anchor.socket-cask-port",
+        "kind": "socket",
+        "node": "SOCKET_CASK_PORT",
+        "parentNodeId": "sf.render.kilnback.node.sf-ship-kilnback-root"
+      },
+      {
+        "id": "sf.render.kilnback.anchor.socket-cask-starboard",
+        "kind": "socket",
+        "node": "SOCKET_CASK_STARBOARD",
+        "parentNodeId": "sf.render.kilnback.node.sf-ship-kilnback-root"
+      },
+      {
+        "id": "sf.render.kilnback.anchor.socket-engine-main",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Main",
+        "parentNodeId": "sf.render.kilnback.node.sf-ship-kilnback-root"
+      },
+      {
+        "id": "sf.render.kilnback.anchor.socket-engine-port",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Port",
+        "parentNodeId": "sf.render.kilnback.node.sf-ship-kilnback-root"
+      },
+      {
+        "id": "sf.render.kilnback.anchor.socket-engine-starboard",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Starboard",
+        "parentNodeId": "sf.render.kilnback.node.sf-ship-kilnback-root"
+      },
+      {
+        "id": "sf.render.kilnback.anchor.socket-jet",
+        "kind": "socket",
+        "node": "SOCKET_JET",
+        "parentNodeId": "sf.render.kilnback.node.sf-ship-kilnback-root"
+      },
+      {
+        "id": "sf.render.kilnback.anchor.socket-trail-main",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Main",
+        "parentNodeId": "sf.render.kilnback.node.sf-ship-kilnback-root"
+      }
+    ],
+    "assetId": "sf.render.kilnback",
+    "collisions": [
+      {
+        "id": "sf.render.kilnback.node.collision-kilnback-cask-port.collision",
+        "nodeId": "sf.render.kilnback.node.collision-kilnback-cask-port",
+        "reference": "COLLISION_KILNBACK_CASK_PORT"
+      },
+      {
+        "id": "sf.render.kilnback.node.collision-kilnback-cask-starboard.collision",
+        "nodeId": "sf.render.kilnback.node.collision-kilnback-cask-starboard",
+        "reference": "COLLISION_KILNBACK_CASK_STARBOARD"
+      },
+      {
+        "id": "sf.render.kilnback.node.collision-kilnback-core.collision",
+        "nodeId": "sf.render.kilnback.node.collision-kilnback-core",
+        "reference": "COLLISION_KILNBACK_CORE"
+      }
+    ],
+    "dynamicGroups": [
+      {
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-cask-port-armor.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.kilnback.node.lod0-motion-kilnback-cask-port-armor"
+      },
+      {
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-cask-port-ceramic.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.kilnback.node.lod0-motion-kilnback-cask-port-ceramic"
+      },
+      {
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-cask-port-lights-cyan.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.kilnback.node.lod0-motion-kilnback-cask-port-lights-cyan"
+      },
+      {
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-cask-port-livery.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.kilnback.node.lod0-motion-kilnback-cask-port-livery"
+      },
+      {
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-cask-port-mechanicaldark.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.kilnback.node.lod0-motion-kilnback-cask-port-mechanicaldark"
+      },
+      {
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-cask-starboard-armor.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.kilnback.node.lod0-motion-kilnback-cask-starboard-armor"
+      },
+      {
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-cask-starboard-ceramic.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.kilnback.node.lod0-motion-kilnback-cask-starboard-ceramic"
+      },
+      {
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-cask-starboard-lights-cyan.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.kilnback.node.lod0-motion-kilnback-cask-starboard-lights-cyan"
+      },
+      {
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-cask-starboard-livery.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.kilnback.node.lod0-motion-kilnback-cask-starboard-livery"
+      },
+      {
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-cask-starboard-mechanicaldark.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.kilnback.node.lod0-motion-kilnback-cask-starboard-mechanicaldark"
+      },
+      {
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-slat-1-armor.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.kilnback.node.lod0-motion-kilnback-slat-1-armor"
+      },
+      {
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-slat-1-beacon-amber.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.kilnback.node.lod0-motion-kilnback-slat-1-beacon-amber"
+      },
+      {
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-slat-1-mechanicaldark.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.kilnback.node.lod0-motion-kilnback-slat-1-mechanicaldark"
+      },
+      {
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-slat-2-armor.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.kilnback.node.lod0-motion-kilnback-slat-2-armor"
+      },
+      {
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-slat-2-beacon-amber.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.kilnback.node.lod0-motion-kilnback-slat-2-beacon-amber"
+      },
+      {
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-slat-2-mechanicaldark.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.kilnback.node.lod0-motion-kilnback-slat-2-mechanicaldark"
+      },
+      {
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-slat-3-armor.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.kilnback.node.lod0-motion-kilnback-slat-3-armor"
+      },
+      {
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-slat-3-beacon-amber.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.kilnback.node.lod0-motion-kilnback-slat-3-beacon-amber"
+      },
+      {
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-slat-3-mechanicaldark.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.kilnback.node.lod0-motion-kilnback-slat-3-mechanicaldark"
+      },
+      {
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-slat-4-armor.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.kilnback.node.lod0-motion-kilnback-slat-4-armor"
+      },
+      {
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-slat-4-beacon-amber.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.kilnback.node.lod0-motion-kilnback-slat-4-beacon-amber"
+      },
+      {
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-slat-4-mechanicaldark.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.kilnback.node.lod0-motion-kilnback-slat-4-mechanicaldark"
+      },
+      {
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-slat-5-armor.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.kilnback.node.lod0-motion-kilnback-slat-5-armor"
+      },
+      {
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-slat-5-beacon-amber.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.kilnback.node.lod0-motion-kilnback-slat-5-beacon-amber"
+      },
+      {
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-slat-5-mechanicaldark.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.kilnback.node.lod0-motion-kilnback-slat-5-mechanicaldark"
+      },
+      {
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-slat-6-armor.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.kilnback.node.lod0-motion-kilnback-slat-6-armor"
+      },
+      {
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-slat-6-beacon-amber.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.kilnback.node.lod0-motion-kilnback-slat-6-beacon-amber"
+      },
+      {
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-slat-6-mechanicaldark.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.kilnback.node.lod0-motion-kilnback-slat-6-mechanicaldark"
+      },
+      {
+        "id": "sf.render.kilnback.node.motion-kilnback-cask-port.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.kilnback.node.motion-kilnback-cask-port"
+      },
+      {
+        "id": "sf.render.kilnback.node.motion-kilnback-cask-starboard.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.kilnback.node.motion-kilnback-cask-starboard"
+      },
+      {
+        "id": "sf.render.kilnback.node.motion-kilnback-slat-1.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.kilnback.node.motion-kilnback-slat-1"
+      },
+      {
+        "id": "sf.render.kilnback.node.motion-kilnback-slat-2.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.kilnback.node.motion-kilnback-slat-2"
+      },
+      {
+        "id": "sf.render.kilnback.node.motion-kilnback-slat-3.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.kilnback.node.motion-kilnback-slat-3"
+      },
+      {
+        "id": "sf.render.kilnback.node.motion-kilnback-slat-4.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.kilnback.node.motion-kilnback-slat-4"
+      },
+      {
+        "id": "sf.render.kilnback.node.motion-kilnback-slat-5.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.kilnback.node.motion-kilnback-slat-5"
+      },
+      {
+        "id": "sf.render.kilnback.node.motion-kilnback-slat-6.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.kilnback.node.motion-kilnback-slat-6"
+      }
+    ],
+    "hlods": [],
+    "kind": "ship",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.collision-kilnback-cask-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_KILNBACK_CASK_PORT",
+        "node": "COLLISION_KILNBACK_CASK_PORT",
+        "parentId": "sf.render.kilnback.node.sf-ship-kilnback-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.collision-kilnback-cask-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_KILNBACK_CASK_STARBOARD",
+        "node": "COLLISION_KILNBACK_CASK_STARBOARD",
+        "parentId": "sf.render.kilnback.node.sf-ship-kilnback-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.collision-kilnback-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_KILNBACK_CORE",
+        "node": "COLLISION_KILNBACK_CORE",
+        "parentId": "sf.render.kilnback.node.sf-ship-kilnback-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Armor",
+        "node": "LOD0_Armor",
+        "parentId": "sf.render.kilnback.node.sf-ship-kilnback-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Beacon_Amber",
+        "node": "LOD0_Beacon_Amber",
+        "parentId": "sf.render.kilnback.node.sf-ship-kilnback-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_CANOPY",
+        "node": "LOD0_CANOPY",
+        "parentId": "sf.render.kilnback.node.sf-ship-kilnback-root",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-ceramic",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Ceramic",
+        "node": "LOD0_Ceramic",
+        "parentId": "sf.render.kilnback.node.sf-ship-kilnback-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_DRIVE_CORE",
+        "node": "LOD0_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.kilnback.node.sf-ship-kilnback-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_NAV_PORT",
+        "node": "LOD0_HOOK_NAV_PORT",
+        "parentId": "sf.render.kilnback.node.sf-ship-kilnback-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_NAV_STARBOARD",
+        "node": "LOD0_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.kilnback.node.sf-ship-kilnback-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Hull",
+        "node": "LOD0_Hull",
+        "parentId": "sf.render.kilnback.node.sf-ship-kilnback-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Lights_Warm",
+        "node": "LOD0_Lights_Warm",
+        "parentId": "sf.render.kilnback.node.sf-ship-kilnback-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Livery",
+        "node": "LOD0_Livery",
+        "parentId": "sf.render.kilnback.node.sf-ship-kilnback-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Mechanical",
+        "node": "LOD0_Mechanical",
+        "parentId": "sf.render.kilnback.node.sf-ship-kilnback-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MechanicalDark",
+        "node": "LOD0_MechanicalDark",
+        "parentId": "sf.render.kilnback.node.sf-ship-kilnback-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-cask-port-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_KILNBACK_CASK_PORT_Armor",
+        "node": "LOD0_MOTION_KILNBACK_CASK_PORT_Armor",
+        "parentId": "sf.render.kilnback.node.motion-kilnback-cask-port",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-cask-port-ceramic",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_KILNBACK_CASK_PORT_Ceramic",
+        "node": "LOD0_MOTION_KILNBACK_CASK_PORT_Ceramic",
+        "parentId": "sf.render.kilnback.node.motion-kilnback-cask-port",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-cask-port-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_KILNBACK_CASK_PORT_Lights_Cyan",
+        "node": "LOD0_MOTION_KILNBACK_CASK_PORT_Lights_Cyan",
+        "parentId": "sf.render.kilnback.node.motion-kilnback-cask-port",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-cask-port-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_KILNBACK_CASK_PORT_Livery",
+        "node": "LOD0_MOTION_KILNBACK_CASK_PORT_Livery",
+        "parentId": "sf.render.kilnback.node.motion-kilnback-cask-port",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-cask-port-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_KILNBACK_CASK_PORT_MechanicalDark",
+        "node": "LOD0_MOTION_KILNBACK_CASK_PORT_MechanicalDark",
+        "parentId": "sf.render.kilnback.node.motion-kilnback-cask-port",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-cask-starboard-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_KILNBACK_CASK_STARBOARD_Armor",
+        "node": "LOD0_MOTION_KILNBACK_CASK_STARBOARD_Armor",
+        "parentId": "sf.render.kilnback.node.motion-kilnback-cask-starboard",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-cask-starboard-ceramic",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_KILNBACK_CASK_STARBOARD_Ceramic",
+        "node": "LOD0_MOTION_KILNBACK_CASK_STARBOARD_Ceramic",
+        "parentId": "sf.render.kilnback.node.motion-kilnback-cask-starboard",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-cask-starboard-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_KILNBACK_CASK_STARBOARD_Lights_Cyan",
+        "node": "LOD0_MOTION_KILNBACK_CASK_STARBOARD_Lights_Cyan",
+        "parentId": "sf.render.kilnback.node.motion-kilnback-cask-starboard",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-cask-starboard-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_KILNBACK_CASK_STARBOARD_Livery",
+        "node": "LOD0_MOTION_KILNBACK_CASK_STARBOARD_Livery",
+        "parentId": "sf.render.kilnback.node.motion-kilnback-cask-starboard",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-cask-starboard-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_KILNBACK_CASK_STARBOARD_MechanicalDark",
+        "node": "LOD0_MOTION_KILNBACK_CASK_STARBOARD_MechanicalDark",
+        "parentId": "sf.render.kilnback.node.motion-kilnback-cask-starboard",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-slat-1-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_KILNBACK_SLAT_1_Armor",
+        "node": "LOD0_MOTION_KILNBACK_SLAT_1_Armor",
+        "parentId": "sf.render.kilnback.node.motion-kilnback-slat-1",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-slat-1-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_KILNBACK_SLAT_1_Beacon_Amber",
+        "node": "LOD0_MOTION_KILNBACK_SLAT_1_Beacon_Amber",
+        "parentId": "sf.render.kilnback.node.motion-kilnback-slat-1",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-slat-1-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_KILNBACK_SLAT_1_MechanicalDark",
+        "node": "LOD0_MOTION_KILNBACK_SLAT_1_MechanicalDark",
+        "parentId": "sf.render.kilnback.node.motion-kilnback-slat-1",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-slat-2-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_KILNBACK_SLAT_2_Armor",
+        "node": "LOD0_MOTION_KILNBACK_SLAT_2_Armor",
+        "parentId": "sf.render.kilnback.node.motion-kilnback-slat-2",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-slat-2-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_KILNBACK_SLAT_2_Beacon_Amber",
+        "node": "LOD0_MOTION_KILNBACK_SLAT_2_Beacon_Amber",
+        "parentId": "sf.render.kilnback.node.motion-kilnback-slat-2",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-slat-2-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_KILNBACK_SLAT_2_MechanicalDark",
+        "node": "LOD0_MOTION_KILNBACK_SLAT_2_MechanicalDark",
+        "parentId": "sf.render.kilnback.node.motion-kilnback-slat-2",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-slat-3-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_KILNBACK_SLAT_3_Armor",
+        "node": "LOD0_MOTION_KILNBACK_SLAT_3_Armor",
+        "parentId": "sf.render.kilnback.node.motion-kilnback-slat-3",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-slat-3-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_KILNBACK_SLAT_3_Beacon_Amber",
+        "node": "LOD0_MOTION_KILNBACK_SLAT_3_Beacon_Amber",
+        "parentId": "sf.render.kilnback.node.motion-kilnback-slat-3",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-slat-3-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_KILNBACK_SLAT_3_MechanicalDark",
+        "node": "LOD0_MOTION_KILNBACK_SLAT_3_MechanicalDark",
+        "parentId": "sf.render.kilnback.node.motion-kilnback-slat-3",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-slat-4-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_KILNBACK_SLAT_4_Armor",
+        "node": "LOD0_MOTION_KILNBACK_SLAT_4_Armor",
+        "parentId": "sf.render.kilnback.node.motion-kilnback-slat-4",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-slat-4-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_KILNBACK_SLAT_4_Beacon_Amber",
+        "node": "LOD0_MOTION_KILNBACK_SLAT_4_Beacon_Amber",
+        "parentId": "sf.render.kilnback.node.motion-kilnback-slat-4",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-slat-4-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_KILNBACK_SLAT_4_MechanicalDark",
+        "node": "LOD0_MOTION_KILNBACK_SLAT_4_MechanicalDark",
+        "parentId": "sf.render.kilnback.node.motion-kilnback-slat-4",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-slat-5-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_KILNBACK_SLAT_5_Armor",
+        "node": "LOD0_MOTION_KILNBACK_SLAT_5_Armor",
+        "parentId": "sf.render.kilnback.node.motion-kilnback-slat-5",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-slat-5-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_KILNBACK_SLAT_5_Beacon_Amber",
+        "node": "LOD0_MOTION_KILNBACK_SLAT_5_Beacon_Amber",
+        "parentId": "sf.render.kilnback.node.motion-kilnback-slat-5",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-slat-5-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_KILNBACK_SLAT_5_MechanicalDark",
+        "node": "LOD0_MOTION_KILNBACK_SLAT_5_MechanicalDark",
+        "parentId": "sf.render.kilnback.node.motion-kilnback-slat-5",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-slat-6-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_KILNBACK_SLAT_6_Armor",
+        "node": "LOD0_MOTION_KILNBACK_SLAT_6_Armor",
+        "parentId": "sf.render.kilnback.node.motion-kilnback-slat-6",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-slat-6-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_KILNBACK_SLAT_6_Beacon_Amber",
+        "node": "LOD0_MOTION_KILNBACK_SLAT_6_Beacon_Amber",
+        "parentId": "sf.render.kilnback.node.motion-kilnback-slat-6",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-motion-kilnback-slat-6-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_KILNBACK_SLAT_6_MechanicalDark",
+        "node": "LOD0_MOTION_KILNBACK_SLAT_6_MechanicalDark",
+        "parentId": "sf.render.kilnback.node.motion-kilnback-slat-6",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.lod0-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Warning",
+        "node": "LOD0_Warning",
+        "parentId": "sf.render.kilnback.node.sf-ship-kilnback-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.motion-kilnback-cask-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_KILNBACK_CASK_PORT",
+        "node": "MOTION_KILNBACK_CASK_PORT",
+        "parentId": "sf.render.kilnback.node.sf-ship-kilnback-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.motion-kilnback-cask-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_KILNBACK_CASK_STARBOARD",
+        "node": "MOTION_KILNBACK_CASK_STARBOARD",
+        "parentId": "sf.render.kilnback.node.sf-ship-kilnback-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.motion-kilnback-slat-1",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_KILNBACK_SLAT_1",
+        "node": "MOTION_KILNBACK_SLAT_1",
+        "parentId": "sf.render.kilnback.node.sf-ship-kilnback-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.motion-kilnback-slat-2",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_KILNBACK_SLAT_2",
+        "node": "MOTION_KILNBACK_SLAT_2",
+        "parentId": "sf.render.kilnback.node.sf-ship-kilnback-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.motion-kilnback-slat-3",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_KILNBACK_SLAT_3",
+        "node": "MOTION_KILNBACK_SLAT_3",
+        "parentId": "sf.render.kilnback.node.sf-ship-kilnback-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.motion-kilnback-slat-4",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_KILNBACK_SLAT_4",
+        "node": "MOTION_KILNBACK_SLAT_4",
+        "parentId": "sf.render.kilnback.node.sf-ship-kilnback-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.motion-kilnback-slat-5",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_KILNBACK_SLAT_5",
+        "node": "MOTION_KILNBACK_SLAT_5",
+        "parentId": "sf.render.kilnback.node.sf-ship-kilnback-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.motion-kilnback-slat-6",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_KILNBACK_SLAT_6",
+        "node": "MOTION_KILNBACK_SLAT_6",
+        "parentId": "sf.render.kilnback.node.sf-ship-kilnback-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.sf-ship-kilnback-root",
+        "independentlyCulled": false,
+        "mergeBoundary": "SF_SHIP_KILNBACK_ROOT",
+        "node": "SF_SHIP_KILNBACK_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.socket-camera-focus",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Camera_Focus",
+        "node": "SOCKET_Camera_Focus",
+        "parentId": "sf.render.kilnback.node.sf-ship-kilnback-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.socket-cask-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_CASK_PORT",
+        "node": "SOCKET_CASK_PORT",
+        "parentId": "sf.render.kilnback.node.sf-ship-kilnback-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.socket-cask-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_CASK_STARBOARD",
+        "node": "SOCKET_CASK_STARBOARD",
+        "parentId": "sf.render.kilnback.node.sf-ship-kilnback-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.socket-engine-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Engine_Main",
+        "node": "SOCKET_Engine_Main",
+        "parentId": "sf.render.kilnback.node.sf-ship-kilnback-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.socket-engine-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Engine_Port",
+        "node": "SOCKET_Engine_Port",
+        "parentId": "sf.render.kilnback.node.sf-ship-kilnback-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.socket-engine-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Engine_Starboard",
+        "node": "SOCKET_Engine_Starboard",
+        "parentId": "sf.render.kilnback.node.sf-ship-kilnback-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.socket-jet",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_JET",
+        "node": "SOCKET_JET",
+        "parentId": "sf.render.kilnback.node.sf-ship-kilnback-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.kilnback.node.socket-trail-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Trail_Main",
+        "node": "SOCKET_Trail_Main",
+        "parentId": "sf.render.kilnback.node.sf-ship-kilnback-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.kilnback.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 709396,
+    "sha256": "7c0b5a8d3cf6d26b3fb5dd8d96781e47f3cd0bd0868b506cff4bb42a51e4083e",
+    "uri": "assets/ships/release/parts/wholeships/kilnback.glb"
+  }
+}

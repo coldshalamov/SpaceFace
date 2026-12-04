@@ -1,16 +1,26 @@
 {
   "packageKey": "var-station-kit-choir-v01",
-  "packageSha256": "4d6e8ea7cf876a14da634c775ece46fe3cc873b078cfe196f0c2d376d7aba84a",
+  "packageSha256": "b15b7e43fd3ca49450d495bcdea26f1662087ac473709e22ed250ab7d72007fb",
   "status": "needs follow-up",
-  "reviewed": "Baseline and final packed isolated inspect views of choir; representative light and dark variants staged for comparison.",
+  "reviewed": "Baseline and packed isolated views show the Choir panel treatment. The current Choir kit also mounted at Vesta Refuel Depot on its ordinary berth approach. The cream shell and magenta lights distinguish it from the two Drift fabrication yards in the same sector while the depot's tanks, gantries and berth cue remain readable.",
   "changes": "Adjusted shell UV repeat and paint values so the existing panel texture reads at normal preview scale; retained faction accents and maps.",
   "evidence": [
     ".devshots/station-kit-final-look/var_station_kit_choir_v01_inspect.png",
     ".devshots/station-kit-final-look/_sheet_inspect.png",
     ".devshots/station-kit-material-review-retry/var_station_kit_choir_v01_inspect.png",
     ".devshots/station-kit-material-review-retry/_sheet_inspect.png",
-    "test/station-kit-surface.test.mjs"
+    "test/station-kit-surface.test.mjs",
+    ".devshots/graphics-review-dec04/vesta-refuel-berth/vesta-refuel-berth.png",
+    ".devshots/graphics-review-dec04/vesta-refuel-berth/report.json"
   ],
-  "remaining": "Inspect additional sides, ordinary player-route appearance and gameplay performance.",
-  "performance": "7 observed preview draws before and after; packed primitive and image counts unchanged. Gameplay frame time is unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "Additional approach angles remain open.",
+  "performance": "7 observed preview draws before and after the surface pass. The mounted mining body and Choir overlay show 45 visible mesh leaves at the stock berth FOV. Frame time was unmeasured.",
+  "textureDelivery": {
+    "previousPackageSha256": "4d6e8ea7cf876a14da634c775ece46fe3cc873b078cfe196f0c2d376d7aba84a",
+    "renderBytesBefore": 1023568,
+    "renderBytesAfter": 904712,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

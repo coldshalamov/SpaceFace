@@ -1,9 +1,155 @@
 {
   "key": "embedded-texture-sharing",
-  "source": "src/render/embeddedKtx2Textures.js",
-  "sourceSha256": "86ab64dab9fc722caefb5404ede8d6a59d8f9dc078ae8cd3e0aab54e78100998",
+  "updated": "2026-12-03",
+  "sources": {
+    "src/render/embeddedKtx2Textures.js": "f901f0f3f93103f5d643dbac68d1db5cc8073e4656c63db23bbe2471b5b1e5e5",
+    "src/render/imageSourceDedupe.js": "34fa4ba7f27e7213fac06e08f2df413c53d77c995bf1d4a1f4f4269d8d7a3dab",
+    "src/render/renderPackageLoader.js": "d6dbf2afb75deb2c860deebd2015df42cac5caf833731c890a6272ba93df9445"
+  },
   "status": "needs follow-up",
-  "reviewed": "Inspected current embedded KTX2 decoding and sampled package payload hashes. Identical forge textures recur across many shipped models; embedded decoding already coalesces identical bytes via shared image source and canonical texture banks.",
-  "changes": "No production changes.",
-  "remaining": "Assess whether shared external image resources reduce real route load cost without increasing request or GPU cost; do not infer GPU memory savings from duplicate packaged bytes."
+  "reviewed": "Compared exact embedded payloads and selected duplicated normal images within the Sedna Ringworld Arc and Io Reach Wreck. Both matches had the same MIME type, image bytes, name and source extras. The new packages keep each original normal sampler and scale. The retained normal maps stay embedded, and the original resource lists are preserved.",
+  "changes": "Restored one copy per repeated normal map at the authoring source level, then rebuilt exact release GLBs and render packages. Existing external KTX2 resources now reuse the verified SHA-256 key in the image source bank and copy bytes only when the transcoder needs a transferable buffer.",
+  "assets": [
+    {
+      "key": "sedna-ringworld-arc",
+      "materials": [
+        "RingworldArcShell",
+        "RingworldCityGrid"
+      ],
+      "previousSha256": "2fc90b98adb7ac09b044695a77c8dd7d72fe67d5827a429094e06c48706f8cdf",
+      "packageSha256": "e3b11fb21ff4800732280628a306b2180c4b519043544daccf5ebbffa682d67d",
+      "beforeBytes": 673344,
+      "afterBytes": 388456,
+      "savedBytes": 284888
+    },
+    {
+      "key": "io-reach-wreck",
+      "materials": [
+        "NaveHull",
+        "TranseptStub"
+      ],
+      "previousSha256": "dcda2c6408680c965902ff143deb8a06bd3b89be081b03f6a5812e56b542a9dc",
+      "packageSha256": "4a71b7b921084c0aacaa15d88ffb55b9fc22f6e6297ec58a9b0a66de5d838d93",
+      "beforeBytes": 321556,
+      "afterBytes": 164724,
+      "savedBytes": 156832
+    }
+  ],
+  "totalSavedBytes": 441720,
+  "checks": "Each before-and-after renderer pair drew two target meshes and had zero missing meshes. The resource tests confirmed one transcode and zero image-bank rehashes for two independently verified loads of the same map. All 52 render-package loader tests passed after support for synchronous decoder results was restored.",
+  "remaining": "Measure cold isolated admission and real flight timing if delivery cost becomes a bottleneck. The portable pod comparison verifies resource identity and matched preview submissions.",
+  "evidence": [
+    ".devshots/graphics-review-dec02/shared-map-cost/prepare-landmarks.mjs",
+    ".devshots/graphics-review-dec02/shared-map-cost/landmarks.json",
+    ".devshots/graphics-review-dec02/shared-map-cost/comparison-sedna-ringworld-arc/report.json",
+    "test/embedded-ktx2-textures.test.mjs",
+    "test/render-package-loader.test.mjs"
+  ],
+  "ioReachPublishedFinish": {
+    "packageSha256": "07e6254fbe3a13d76be3b5594df79f436f36d56ce7f78fce45aba259330d7f26",
+    "renderBytes": 136180,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/events/io-reach-wreck.json",
+    "scope": "The salvaged-alloy finish followed the two-asset relief comparison. Its later fracture tile and atlas cleanup reduce the self-contained package further. Nyx False Gate uses the shared original albedo."
+  },
+  "portablePods": {
+    "assets": [
+      {
+        "key": "ilex-vault",
+        "stockSha256": "6eb4292555057d3cc21919f545b5bd681570e7d7a2866c81744f8d9f4029caea",
+        "packageSha256": "141cb60596bd3d0cda02a68784757e06e55efc27c8a6769e44bb8844f0e15985",
+        "stockBytes": 396092,
+        "packageBytes": 102952,
+        "savedBytes": 293140,
+        "previewDraws": 6
+      },
+      {
+        "key": "ilex-vault-lod1",
+        "stockSha256": "96d672b1629a4d9ea58e7b7ce40eabf03b55e0b8359ae6672fdbea9aa6bbafea",
+        "packageSha256": "a8fa44b14df538a6462cbda82a87109ccf23f4e5f2487f3c07e3526b85e858a2",
+        "stockBytes": 356248,
+        "packageBytes": 63100,
+        "savedBytes": 293148,
+        "previewDraws": 6
+      },
+      {
+        "key": "ilex-vault-lod2",
+        "stockSha256": "f9d00c9921ccc6d3deedc33a351bc400eedef188802219cdcea5ebc32c72206b",
+        "packageSha256": "f2c6bc7f2b9fcc74a526e917cdb0def31599b53b534a7a32dabe30ea015bea67",
+        "stockBytes": 337968,
+        "packageBytes": 44812,
+        "savedBytes": 293156,
+        "previewDraws": 6
+      },
+      {
+        "key": "kilnback-cask",
+        "stockSha256": "ceac3955b9d156f1e5e246c804f9d9cb467b325968c55be21a051b3a94f52c34",
+        "packageSha256": "116590d724bb273670d5cf12ecb8c29498462b10009cd62dd7a84c9768f7af52",
+        "stockBytes": 356020,
+        "packageBytes": 62876,
+        "savedBytes": 293144,
+        "previewDraws": 5
+      },
+      {
+        "key": "kilnback-cask-lod1",
+        "stockSha256": "0911b4fb7aec153e5267150961917129a2f2b3e804a68877332fc25f3490e6fc",
+        "packageSha256": "24190ff05012baecf87b67dd06edd7cd0662c12f791dc7e716c66b9fe57b010b",
+        "stockBytes": 334056,
+        "packageBytes": 40904,
+        "savedBytes": 293152,
+        "previewDraws": 5
+      },
+      {
+        "key": "kilnback-cask-lod2",
+        "stockSha256": "f27360dfcff027028b3373cffff3fb2421ba3fa2fbebfdddcb982008ffc31734",
+        "packageSha256": "e5aa85b0348b5446f7cb719ccbae94c20011227fa98b73467f2cfa18204f397e",
+        "stockBytes": 327832,
+        "packageBytes": 34676,
+        "savedBytes": 293156,
+        "previewDraws": 5
+      },
+      {
+        "key": "mothlight-lamp",
+        "stockSha256": "8263efdbe7e5002386f75c2abe7d81d0db4c5d3097a20524802785c5d282897a",
+        "packageSha256": "3d498519984dfdea56b385041757d9ffe31585de5d5da89e9caedae1eb129a50",
+        "stockBytes": 341364,
+        "packageBytes": 48220,
+        "savedBytes": 293144,
+        "previewDraws": 4
+      },
+      {
+        "key": "mothlight-lamp-lod1",
+        "stockSha256": "c0630ec23bbc2e112da0b6def9c798d6a33740d50e822a692b3367acd0a095b5",
+        "packageSha256": "7e5afde74cbb6a774e1542e3961c4322abe0c4183bae1518966c1f92172a04d3",
+        "stockBytes": 326040,
+        "packageBytes": 32892,
+        "savedBytes": 293148,
+        "previewDraws": 4
+      },
+      {
+        "key": "mothlight-lamp-lod2",
+        "stockSha256": "3e58cad1e7b2bb665c82a99b4125fb742e339e7f66fb2282266b9035c79458a7",
+        "packageSha256": "b82e482302a9b4450f295ffb2bc4148f21223e51206ecc46c1fcfb70edd1d731",
+        "stockBytes": 321812,
+        "packageBytes": 28660,
+        "savedBytes": 293152,
+        "previewDraws": 4
+      }
+    ],
+    "totalSavedRenderBytes": 2638340,
+    "sharedBytes": 293279,
+    "sharedFilesAdded": 0,
+    "textures": {
+      "panel": "Three 1024 × 1024 KTX2 maps for albedo, normals and packed occlusion, roughness and metalness. Eleven mip levels each.",
+      "machinery": "Three 512 × 512 KTX2 maps with the same roles and ten mip levels each."
+    },
+    "reviewed": "Three loose payload designs across their existing three authored tiers. Nine exact native package pairs matched geometry metadata, materials, textures, samplers and compressed image bytes. Nine before-and-after frames were inspected with the same per-model draw counts.",
+    "remaining": "Compare normal payload admission and visibility during flight. The pre-existing Ilex LOD1 collar loses a section, and its LOD2 collar simplifies away. The change leaves tier selection and runtime scheduling in place.",
+    "evidence": [
+      ".devshots/graphics-review-dec03/pod-family/shared-build.json",
+      ".devshots/graphics-review-dec03/pod-family/shared-capture.json",
+      ".devshots/graphics-review-dec03/pod-family/ilex-vault-paired.png",
+      ".devshots/graphics-review-dec03/pod-family/kilnback-cask-paired.png",
+      ".devshots/graphics-review-dec03/pod-family/mothlight-lamp-paired.png"
+    ]
+  }
 }

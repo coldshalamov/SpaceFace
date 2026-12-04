@@ -1,8 +1,8 @@
 {
   "packageKey": "dead-hulk",
-  "packageSha256": "f51a0eaf1a81678611c046a7ab218bc120a8be6920d97ebdabc1edcc0a963c96",
+  "packageSha256": "d5391c006344b614c6f0921c5e263e22eb24f58ef41dd08838fa949d9b0d5c21",
   "status": "needs follow-up",
-  "reviewed": "The isolated packaged view showed a dark cylindrical shell with visible rings but little surface detail. The existing panel map was already assigned, but the hull UVs repeated it heavily and the two main color factors were extremely dark. A brightness-only trial showed almost no improvement; reducing UV repetition and lifting the two dark factors reveals panel seams on the shell in matched isolated LOD0, LOD1 and LOD2 views while keeping the wreck dark. | Material-pass re-capture 2026-11-29: inspect (22 draws) through the packaged-file look harness, package sha256 f51a0eaf1a81.",
+  "reviewed": "The isolated packaged view showed a dark cylindrical shell with visible rings but little surface detail. The existing panel map was already assigned, but the hull UVs repeated it heavily and the two main color factors were extremely dark. A brightness-only trial showed almost no improvement; reducing UV repetition and lifting the two dark factors reveals panel seams on the shell in matched isolated LOD0, LOD1 and LOD2 views while keeping the wreck dark. | Material-pass re-capture 2026-11-29: inspect (22 draws) through the packaged-file look harness, package sha256 f51a0eaf1a81. | Current Cryo flight stage mounted this exact package. The matched native views showed the wreck's full profile beside the new warm passage.",
   "changes": "Scaled UVs on the existing hull primitives and adjusted two hull material color factors across the existing detail levels. Geometry and normals are unchanged; all six existing textures are retained. Its Forge entry point now reapplies the UV and color treatment after export, with a guard against repeat application.",
   "ruleAnswers": [
     "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
@@ -28,8 +28,18 @@
     "scripts/texture-dead-hulk.mjs",
     "tools/blender/forge/ships/place_dead_hulk.py",
     ".devshots/check-dead-hulk-builder.mjs",
-    ".devshots/material-pass-capture/frames/dead-hulk-inspect.png"
+    ".devshots/material-pass-capture/frames/dead-hulk-inspect.png",
+    ".devshots/graphics-review-cryo-liner-layout/candidate-liner.png",
+    ".devshots/graphics-review-cryo-liner-layout/comparison.json"
   ],
   "remaining": "Inspect this wreck on the ordinary player route and verify transitions between detail levels. The Forge export hook reproduced the current UVs and factors on a disposable GLB; a complete Blender rebuild was not run.",
-  "performance": "All three matched isolated detail views report 11 draws before and after; texture count is unchanged. Release GLB grew from 501908 to 569932 bytes, and meshopt buffer views increased from 126 to 127. Gameplay frame time and GPU residency were not measured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "All three matched isolated detail views report 11 draws before and after; texture count is unchanged. Release GLB grew from 501908 to 569932 bytes, and meshopt buffer views increased from 126 to 127. Gameplay frame time and GPU residency were not measured.",
+  "textureDelivery": {
+    "previousPackageSha256": "f51a0eaf1a81678611c046a7ab218bc120a8be6920d97ebdabc1edcc0a963c96",
+    "renderBytesBefore": 507060,
+    "renderBytesAfter": 388164,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

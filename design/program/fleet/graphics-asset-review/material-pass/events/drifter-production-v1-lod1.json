@@ -1,13 +1,34 @@
 {
   "packageKey": "drifter-production-v1-lod1",
-  "packageSha256": "32c82ee95badbb65e5d94bf9da6a5ebe9b7811c37e7e92e9f75bf7286a45cfa6",
-  "status": "needs follow-up",
-  "reviewed": "Isolated inspect view and comparison with available LOD or faction variants. Dark hull, orange trim and illuminated details read similarly across the LOD views.",
-  "changes": "None.",
+  "packageSha256": "b5e61ddc5dad340184e4978591f46f6b8e9efdf06c865c0efc9e07d05a579c66",
+  "status": "passed",
+  "reviewed": "The current package passes isolated chase/close views and normal Adventure flight. Continue from a prepared Helios save and the stock stern-camera control exposed the native Candle Fleet scavenger. The contact mounted the current LOD1 bytes at approximately 204 world units with a 232.6 CSS-pixel selector sample. The opened frame shows its asymmetric silhouette and warm edge accents at contact scale. The isolated close view confirms the simpler panel divisions retain the major hull breaks and cue lights.",
+  "changes": "The published cook combines the crane and turret hull surfaces into one mesh and their mechanical surfaces into another at LOD1. Each pair already used the same material and hull motion parent. The separate red crane light, motion-bank pin and secondary damage tags were preserved.",
   "evidence": [
     ".devshots/ship-material-review-fighters/drifter_production_v1_lod1_inspect.png",
-    ".devshots/ship-material-review-fighters/_sheet_inspect.png"
+    ".devshots/ship-material-review-fighters/_sheet_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls/drifter_production_v1_lod1_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls/drifter_production_v1_lod1_close.png",
+    ".devshots/codex/CX-001/drifter-secondary-staged/registry-deltas.json",
+    ".devshots/codex/CX-001/drifter-published-package-check/drifter-production-v1-lod1/render-package.json",
+    ".devshots/graphics-review-dec03/drifter-current/capture-report.json",
+    ".devshots/graphics-review-dec03/drifter-current/frames/drifter-production-v1-lod1-chase-60c0da8d69e9ce26.png",
+    ".devshots/graphics-review-dec03/drifter-current/frames/drifter-production-v1-lod1-close-60c0da8d69e9ce26.png",
+    ".devshots/graphics-review-dec03/drifter-adventure/contact-report.json",
+    ".devshots/graphics-review-dec03/drifter-adventure/contact-stern.png",
+    "tools/blender/forge/ships/cook_drifter_secondary.mjs"
   ],
-  "remaining": "Inspect other sides and ordinary player-route presentation and LOD transitions; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The witnessed stern frame shows LOD1 on the scavenger and LOD0 on the owned hull. The same scavenger promoting back to LOD0 was outside this capture.",
+  "performance": "The current isolated chase and close views record 16 draws each, down from 18. The render plan goes from 17 to 15 primitives excluding collision. GLB size drops by 5704 bytes. Triangle count, bounds, material count and all seven encoded image payloads match the preceding package. Gameplay frame time remains unmeasured.",
+  "december02PackageSha256": "36e532dec372b98f285fedd1eec8132e341368bf25c2a3ea1fdf966f463ad35d",
+  "december02Preview": "The teal-orange separation holds. The preview still uses 18 draws.",
+  "previousVerifiedSha256": "32c82ee95badbb65e5d94bf9da6a5ebe9b7811c37e7e92e9f75bf7286a45cfa6",
+  "textureDelivery": {
+    "previousPackageSha256": "60c0da8d69e9ce26ae4bf6576cea395526a774ecef3a6a264d9c753d08ace233",
+    "renderBytesBefore": 544956,
+    "renderBytesAfter": 251792,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

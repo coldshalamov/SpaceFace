@@ -1,0 +1,17 @@
+{
+  "path": "styles/fonts/archivo-var-latin-ext-standard-normal.woff2",
+  "family": "Archivo",
+  "weight": 700,
+  "sample": "Łączność • Žatec • Ćma",
+  "sha256": "5717f37059660ca5c899bad6c48ee22c3ac55cb3c484055241689d0f905a1a86",
+  "bytes": 86240,
+  "status": "reviewed",
+  "reviewed": "Loaded the exact WOFF2 using its shipped CSS face and opened the rendered sample.",
+  "evidence": [
+    ".devshots/graphics-review-dec02/font-review/type.png",
+    ".devshots/graphics-review-dec02/font-review/report.json",
+    "styles/fonts.css",
+    "index.html"
+  ],
+  "performance": "Existing WOFF2 payload and font-display timing retained."
+}

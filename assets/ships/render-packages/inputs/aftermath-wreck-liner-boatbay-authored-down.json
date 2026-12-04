@@ -7,7 +7,11 @@
   "compiler": {
     "externalizeKtx2": true,
     "externalizeKtx2Hashes": [
+      "1da39c6bea02518f8b6a7f4800baede258105b23b8c2eeb787697c69b71c51ec",
       "627cd467749746901a5fd84c83223ab6e4c15cdd90c9f71e88ddb886d942aa01",
+      "727e9ddd5dc9e32f4082606f9fc4b1039e780bd32866378165343c9af1a24ebd",
+      "77b99ad5b1f75e466ea5c04392daa668d62ddd795204b4e16547f90b1c02732a",
+      "a37aba92fbef08bc84c59edfc3eecf71e80802db17cde635f3fccf88e1b5e681",
       "b754908b7a80e21d02ccad8584fb89a8bde8b027555af06e1bf01bbf0fb885a8"
     ],
     "name": "spaceface-render-package-compiler",
@@ -34,7 +38,11 @@
     "runtimeAssetId": "place_aftermath_wreck_liner_boatbay_authored_down",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
+      "1da39c6bea02518f8b6a7f4800baede258105b23b8c2eeb787697c69b71c51ec",
       "627cd467749746901a5fd84c83223ab6e4c15cdd90c9f71e88ddb886d942aa01",
+      "727e9ddd5dc9e32f4082606f9fc4b1039e780bd32866378165343c9af1a24ebd",
+      "77b99ad5b1f75e466ea5c04392daa668d62ddd795204b4e16547f90b1c02732a",
+      "a37aba92fbef08bc84c59edfc3eecf71e80802db17cde635f3fccf88e1b5e681",
       "b754908b7a80e21d02ccad8584fb89a8bde8b027555af06e1bf01bbf0fb885a8"
     ],
     "slot": "place",

@@ -1,0 +1,345 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "wholeship_ranger_production_v1_lod2",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.ranger-production-v1-lod2",
+    "dynamicNameIncludes": [
+      "HOOK_DRIVE",
+      "HOOK_NAV",
+      "HOOK_SECONDARY",
+      "HOOK_SENSOR",
+      "HOOK_ARMOR"
+    ],
+    "key": "ranger-production-v1-lod2",
+    "kind": "ship",
+    "metadataUrl": "assets/ships/release/render-packages/ranger-production-v1-lod2/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/ranger-production-v1-lod2",
+    "releaseAssetId": "wholeship_ranger_production_v1_lod2",
+    "releaseBytes": 405416,
+    "releaseSha256": "f43ed97b9bffbd113ed996626421dbfb8f7eabf830b8dc8542b2b8f248c21039",
+    "rootNode": "RANGER_LOD2_ROOT",
+    "runtimeAssetId": "SF_RANGER_PRODUCTION_V1",
+    "sharedKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/ranger_production_v1_lod2.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 21,
+    "id": "wholeship_ranger_production_v1_lod2",
+    "kind": "part:wholeships",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 32,
+    "release": "assets/ships/release/parts/wholeships/ranger_production_v1_lod2.glb",
+    "releaseBytes": 405416,
+    "releaseSha256": "f43ed97b9bffbd113ed996626421dbfb8f7eabf830b8dc8542b2b8f248c21039",
+    "source": "assets/ships/parts/wholeships/ranger_production_v1_lod2.glb",
+    "sourceBytes": 587736,
+    "sourceSha256": "f7a8312027b2d26222610fd440b651d9ddefa51b27a1ae3df22f455bfb6be12f",
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_RANGER_PRODUCTION_V1",
+    "motionBank": {
+      "bytes": 7157,
+      "rigId": "hull",
+      "sha256": "65be9322dcc0a579f452f9cb7ff65235c4ad459b41d138e22aaf2b86649c6281",
+      "uri": "assets/ships/motions/ranger-production-v1.motion.json"
+    },
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/ranger_production_v1_lod2.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.ranger-production-v1-lod2.anchor.socket-camera-focus",
+        "kind": "socket",
+        "node": "SOCKET_Camera_Focus",
+        "parentNodeId": "sf.render.ranger-production-v1-lod2.root"
+      },
+      {
+        "id": "sf.render.ranger-production-v1-lod2.anchor.socket-cargo-ventral",
+        "kind": "socket",
+        "node": "SOCKET_Cargo_Ventral",
+        "parentNodeId": "sf.render.ranger-production-v1-lod2.root"
+      },
+      {
+        "id": "sf.render.ranger-production-v1-lod2.anchor.socket-engine-main",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Main",
+        "parentNodeId": "sf.render.ranger-production-v1-lod2.root"
+      },
+      {
+        "id": "sf.render.ranger-production-v1-lod2.anchor.socket-mining-front",
+        "kind": "socket",
+        "node": "SOCKET_Mining_Front",
+        "parentNodeId": "sf.render.ranger-production-v1-lod2.root"
+      },
+      {
+        "id": "sf.render.ranger-production-v1-lod2.anchor.socket-rcs-port",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Port",
+        "parentNodeId": "sf.render.ranger-production-v1-lod2.root"
+      },
+      {
+        "id": "sf.render.ranger-production-v1-lod2.anchor.socket-rcs-starboard",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Starboard",
+        "parentNodeId": "sf.render.ranger-production-v1-lod2.root"
+      },
+      {
+        "id": "sf.render.ranger-production-v1-lod2.anchor.socket-tether-massline",
+        "kind": "socket",
+        "node": "SOCKET_Tether_Massline",
+        "parentNodeId": "sf.render.ranger-production-v1-lod2.root"
+      },
+      {
+        "id": "sf.render.ranger-production-v1-lod2.anchor.socket-trail-main",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Main",
+        "parentNodeId": "sf.render.ranger-production-v1-lod2.root"
+      },
+      {
+        "id": "sf.render.ranger-production-v1-lod2.anchor.socket-trail-port",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Port",
+        "parentNodeId": "sf.render.ranger-production-v1-lod2.root"
+      },
+      {
+        "id": "sf.render.ranger-production-v1-lod2.anchor.socket-trail-starboard",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Starboard",
+        "parentNodeId": "sf.render.ranger-production-v1-lod2.root"
+      },
+      {
+        "id": "sf.render.ranger-production-v1-lod2.anchor.socket-utility-dorsal",
+        "kind": "socket",
+        "node": "SOCKET_Utility_Dorsal",
+        "parentNodeId": "sf.render.ranger-production-v1-lod2.root"
+      },
+      {
+        "id": "sf.render.ranger-production-v1-lod2.anchor.socket-weapon-front",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Front",
+        "parentNodeId": "sf.render.ranger-production-v1-lod2.root"
+      }
+    ],
+    "assetId": "sf.render.ranger-production-v1-lod2",
+    "collisions": [
+      {
+        "id": "sf.render.ranger-production-v1-lod2.collision",
+        "nodeId": "sf.render.ranger-production-v1-lod2.mesh.collision-hull",
+        "reference": "COLLISION_HULL"
+      }
+    ],
+    "dynamicGroups": [
+      {
+        "id": "sf.render.ranger-production-v1-lod2.mesh.lod0-motion-hull-core-hook-drive-core.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.ranger-production-v1-lod2.mesh.lod0-motion-hull-core-hook-drive-core"
+      },
+      {
+        "id": "sf.render.ranger-production-v1-lod2.mesh.lod0-motion-hull-core-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.ranger-production-v1-lod2.mesh.lod0-motion-hull-core-hook-nav-port"
+      },
+      {
+        "id": "sf.render.ranger-production-v1-lod2.mesh.lod0-motion-hull-core-hook-nav-starboard.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.ranger-production-v1-lod2.mesh.lod0-motion-hull-core-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.ranger-production-v1-lod2.mesh.lod0-motion-hull-core-hook-sensor-dish-lights-cyan.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.ranger-production-v1-lod2.mesh.lod0-motion-hull-core-hook-sensor-dish-lights-cyan"
+      }
+    ],
+    "hlods": [],
+    "kind": "ship",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ranger-production-v1-lod2.mesh.collision-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_HULL",
+        "node": "COLLISION_HULL",
+        "parentId": "sf.render.ranger-production-v1-lod2.root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ranger-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ranger-production-v1-lod2.mesh.lod0-motion-hull-core-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_CANOPY",
+        "node": "LOD0_MOTION_HULL_CORE_CANOPY",
+        "parentId": "sf.render.ranger-production-v1-lod2.root",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ranger-production-v1-lod2.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ranger-production-v1-lod2.mesh.lod0-motion-hull-core-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.ranger-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ranger-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ranger-production-v1-lod2.mesh.lod0-motion-hull-core-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_NAV_PORT",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_NAV_PORT",
+        "parentId": "sf.render.ranger-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ranger-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ranger-production-v1-lod2.mesh.lod0-motion-hull-core-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.ranger-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ranger-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ranger-production-v1-lod2.mesh.lod0-motion-hull-core-hook-sensor-dish-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_DISH_Lights_Cyan",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_DISH_Lights_Cyan",
+        "parentId": "sf.render.ranger-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ranger-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ranger-production-v1-lod2.mesh.lod0-motion-hull-core-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Hull",
+        "node": "LOD0_MOTION_HULL_CORE_Hull",
+        "parentId": "sf.render.ranger-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ranger-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ranger-production-v1-lod2.mesh.lod0-motion-hull-core-lights-amber-beacon",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Lights_Amber_beacon",
+        "node": "LOD0_MOTION_HULL_CORE_Lights_Amber_beacon",
+        "parentId": "sf.render.ranger-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ranger-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ranger-production-v1-lod2.mesh.lod0-motion-hull-core-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Lights_Cyan",
+        "node": "LOD0_MOTION_HULL_CORE_Lights_Cyan",
+        "parentId": "sf.render.ranger-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ranger-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ranger-production-v1-lod2.mesh.lod0-motion-hull-core-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Mechanical",
+        "node": "LOD0_MOTION_HULL_CORE_Mechanical",
+        "parentId": "sf.render.ranger-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ranger-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ranger-production-v1-lod2.mesh.motion-hull-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_HULL_CORE",
+        "node": "MOTION_HULL_CORE",
+        "parentId": "sf.render.ranger-production-v1-lod2.root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ranger-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ranger-production-v1-lod2.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "RANGER_LOD2_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ranger-production-v1-lod2.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 405416,
+    "sha256": "f43ed97b9bffbd113ed996626421dbfb8f7eabf830b8dc8542b2b8f248c21039",
+    "uri": "assets/ships/release/parts/wholeships/ranger_production_v1_lod2.glb"
+  }
+}

@@ -559,7 +559,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "5d30261f1643cbf6aec98749156b88500090a800305f915a0a0c68d9d1eff585",
+  "contentHash": "1904aec1751ad0a19d6719283eb34f04f2fe15c92fe2801b28338d14fa79ba87",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -2790,14 +2790,52 @@
       "uri": "var_station_kit_frontier_v01.glb"
     },
     "sourceManifest": {
-      "bytes": 18819,
-      "sha256": "1ecda1b08820eca806af4c66c8b8a8cbb80848250b926ee1c2b5863aae5e5e71",
+      "bytes": 19740,
+      "sha256": "184bf46b8a0329d90e21e68a6e8048a6d2d8fcd4e1f085f00aaf72e8f2ed9c19",
       "uri": "assets/ships/render-packages/inputs/var-station-kit-frontier-v01.json"
     }
   },
   "render": {
-    "bytes": 1080728,
-    "sha256": "1a23dd7c3353c304beecf83c5292f9bcc4d07ea5eefe742a5d2600caf0fcd146",
+    "bytes": 961868,
+    "resources": [
+      {
+        "bytes": 10835,
+        "mimeType": "image/ktx2",
+        "sha256": "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+        "uri": "../_shared/images/26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9.ktx2"
+      },
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 13407,
+        "mimeType": "image/ktx2",
+        "sha256": "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+        "uri": "../_shared/images/622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0.ktx2"
+      },
+      {
+        "bytes": 23880,
+        "mimeType": "image/ktx2",
+        "sha256": "81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161",
+        "uri": "../_shared/images/81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161.ktx2"
+      },
+      {
+        "bytes": 29743,
+        "mimeType": "image/ktx2",
+        "sha256": "b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a",
+        "uri": "../_shared/images/b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "dbd9ab6918f54a04ad29ef201482d947bc71d512bd0b338c7a4db386fa6aafa6",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4286,7 +4324,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/var_station_kit_frontier_v01.glb"
   },
-  "runtimeHash": "55cbb19adf3334fa95e9bc9f55854d6580fb194ab38d6e6685b8f6fc2477243c",
+  "runtimeHash": "41abdc5f15ed252bb8845778783063e3d493f07d625648fc0c2519e25853d82f",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

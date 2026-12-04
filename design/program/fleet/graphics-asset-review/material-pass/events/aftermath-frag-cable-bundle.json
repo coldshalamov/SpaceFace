@@ -1,6 +1,6 @@
 {
   "packageKey": "aftermath-frag-cable-bundle",
-  "packageSha256": "d03f71a089dd1e40363fe9df69916bd956c7a18283d099e15fdd29ef9a23e6dc",
+  "packageSha256": "6eb292e45899f1bf24aa3c32fe7c294bad82d3a96aaa4c2c50599f1262b3419c",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Bundle reads as angular dark rods with occasional bands; close view needed to judge surface detail.",
   "changes": "None.",
@@ -9,5 +9,13 @@
     ".devshots/aftermath-material-review-b/_sheet_inspect.png"
   ],
   "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "d03f71a089dd1e40363fe9df69916bd956c7a18283d099e15fdd29ef9a23e6dc",
+    "renderBytesBefore": 86648,
+    "renderBytesAfter": 57108,
+    "sharedImageCountAdded": 3,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

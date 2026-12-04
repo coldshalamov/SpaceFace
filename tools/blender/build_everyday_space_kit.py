@@ -1130,7 +1130,13 @@ def build_construction_frame():
 @register('welding_drone')
 def build_welding_drone():
     root = root_of('welding_drone')
-    put(box('body', (1.0, 0.7, 0.6), (0, 0, 0)), 'esk_paint_service_blue', root)
+    body = box('body', (1.0, 0.7, 0.6), (0, 0, 0))
+    bevel = body.modifiers.new('Casing edge chamfers', 'BEVEL')
+    bevel.width = 0.056
+    bevel.segments = 1
+    bpy.ops.object.modifier_apply(modifier=bevel.name)
+    put(body, 'esk_paint_service_blue', root)
+    put(box('lens_guard', (.10, .40, .24), (.518, 0, .10)), 'esk_bare_steel', root)
     put(box('eye', (0.12, 0.3, 0.18), (0.53, 0, 0.1)), 'esk_glass', root)
     for i, py in enumerate((0.28, -0.28)):
         put(beam(f'arm{i}_a', (0.4, py, 0.0), (0.88, py * 1.8, 0.1), 0.045), 'esk_bare_steel', root)
@@ -1142,7 +1148,8 @@ def build_welding_drone():
         quads.append(cyl(f'thr_{qx}_{qy}', 0.09, 0.16, (qx, qy, -0.32), verts=8))
     put(join_objs(quads, 'thrusters'), 'esk_pipe_steel', root)
     put(box('hook', (0.16, 0.16, 0.1), (0, 0, 0.38)), 'esk_bare_steel', root)
-    strobe(root, 'tail', (-0.55, 0, 0.1), 'esk_light_signal_amber', r=0.07)
+    # The small tail beacon keeps its silhouette at the working camera.
+    put(sphere('tail', 0.07, (-0.55, 0, 0.1), seg=6, rings=4), 'esk_light_signal_amber', root)
     socket('SOCKET_Torch', (1.4, 0.34, 0.0), root)
     meta = {
         'family': 'service', 'role': '1.9 m free-flying welder: twin manipulators, torch, quad thrusters',

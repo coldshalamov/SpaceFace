@@ -1,0 +1,683 @@
+{
+  "schema": "spaceface.swarmSpaceGraphicsReview.v1",
+  "date": "2026-12-02",
+  "status": "Both upgraded rooms checked through the public Swarm picker and in mounted flight views",
+  "stageSources": [
+    "src/render/arenaSets/spaceStageSet.js",
+    "src/render/arenaSets/spaceArenaKit.js",
+    "src/data/spaceSetpieceCatalog.js"
+  ],
+  "rooms": [
+    {
+      "id": "lagrange_crucible",
+      "label": "Lagrange Rift",
+      "verifiedBranch": "origin/pro/lagrange-rift@e20a9963b7",
+      "mergedVersion": "71f1ff44c7",
+      "deck": "open space",
+      "setpiecePlacements": 11,
+      "setpieces": [
+        {
+          "id": "place_ceres_second_measure_keel",
+          "count": 3,
+          "packageKey": "ceres-second-measure-keel",
+          "path": "assets/ships/release/render-packages/ceres-second-measure-keel/render.glb",
+          "bytes": 114596,
+          "sha256": "f2219d6dd46c6cab31a2307317bc2784cd8f55d7a858e2280e9d53d439b00e36",
+          "reviewEvent": "design/program/fleet/graphics-asset-review/material-pass/events/ceres-second-measure-keel.json",
+          "eventMatchesPackage": true,
+          "placements": [
+            {
+              "x": -320,
+              "z": -840,
+              "fit": 420
+            },
+            {
+              "x": -320,
+              "z": 0,
+              "fit": 420
+            },
+            {
+              "x": -320,
+              "z": 840,
+              "fit": 420
+            }
+          ]
+        },
+        {
+          "id": "place_ceres_second_measure_long_plate",
+          "count": 2,
+          "packageKey": "ceres-second-measure-long-plate",
+          "path": "assets/ships/release/render-packages/ceres-second-measure-long-plate/render.glb",
+          "bytes": 252072,
+          "sha256": "72e56bd334b11bae5a3dabb8b8d4b1f08d4117ede1498f764172f033c6be1e74",
+          "reviewEvent": "design/program/fleet/graphics-asset-review/material-pass/events/ceres-second-measure-long-plate.json",
+          "eventMatchesPackage": true,
+          "placements": [
+            {
+              "x": -560,
+              "z": -840,
+              "fit": 360
+            },
+            {
+              "x": -560,
+              "z": 840,
+              "fit": 360
+            }
+          ]
+        },
+        {
+          "id": "place_ceres_second_measure_crossbeam",
+          "count": 1,
+          "packageKey": "ceres-second-measure-crossbeam",
+          "path": "assets/ships/release/render-packages/ceres-second-measure-crossbeam/render.glb",
+          "bytes": 222460,
+          "sha256": "0960d1057db25b50849533abe815207bc5ed8d688a1f4dbbb5b2850a2c5c26a2",
+          "reviewEvent": "design/program/fleet/graphics-asset-review/material-pass/events/ceres-second-measure-crossbeam.json",
+          "eventMatchesPackage": true,
+          "placements": [
+            {
+              "x": 360,
+              "z": -420,
+              "fit": 360
+            }
+          ]
+        },
+        {
+          "id": "place_sensor_mast",
+          "count": 1,
+          "packageKey": "sensor-mast",
+          "path": "assets/ships/release/render-packages/sensor-mast/render.glb",
+          "bytes": 417244,
+          "sha256": "4a69aa3c5e49a892cae140e0835bf46de6f85a7040c79a9a252cfdc8a22f8340",
+          "reviewEvent": "design/program/fleet/graphics-asset-review/material-pass/events/sensor-mast.json",
+          "eventMatchesPackage": true,
+          "placements": [
+            {
+              "x": 420,
+              "z": -600,
+              "fit": 96
+            }
+          ]
+        },
+        {
+          "id": "place_radiator_bank",
+          "count": 1,
+          "packageKey": "radiator-bank",
+          "path": "assets/ships/release/render-packages/radiator-bank/render.glb",
+          "bytes": 271508,
+          "sha256": "5b4e0f9983b557ccc8728e6dcb881a4abbfdfede63f2189290596bf674a26719",
+          "reviewEvent": "design/program/fleet/graphics-asset-review/material-pass/events/radiator-bank.json",
+          "eventMatchesPackage": true,
+          "placements": [
+            {
+              "instance": "spine-radiator",
+              "x": 300,
+              "z": 360,
+              "yaw": 1.13,
+              "fit": 150
+            }
+          ],
+          "placementReview": {
+            "status": "opened matched and flown approaches in public-launched round 1",
+            "sourceSha256": "ad3200353f7b35417240babd3cc5a307528fefa3eb84c38ffa141b87456c5c74",
+            "previousPlacement": {
+              "x": 420,
+              "z": 600,
+              "yaw": 1.5707963267948966
+            },
+            "oreRouteClearanceWu": 71.91601696728124,
+            "launchWestClearanceWu": 191.36118365169722,
+            "observation": "The amber slats anchor the left flank as the cyan chevrons lead toward the south ore cove. The previous placement falls out of this frame. The new position reuses the single radiator instance and presents four scoped chunk submissions versus two at the archived position in the matched camera.",
+            "evidence": [
+              ".devshots/graphics-review-lagrange-placement/current.png",
+              ".devshots/graphics-review-lagrange-placement/previous-position.png",
+              ".devshots/graphics-review-lagrange-placement/native-comparison.json",
+              ".devshots/graphics-review-lagrange-placement/preflight.json",
+              ".devshots/graphics-review-lagrange-placement/flown-approach.png",
+              ".devshots/graphics-review-lagrange-placement/flown-report.json"
+            ],
+            "flownApproach": "The player flew 236 WU from the opening pocket under normal mouse helm and W/X. With full hull at tick 211, all four exact radiator chunks drew at stock zoom. The amber radiator reads to the left of the cyan navigation arrow.",
+            "remaining": "The approach pair uses a private matched camera. The separate flown frame confirms the cue at stock camera. Timing is open."
+          }
+        },
+        {
+          "id": "place_sedna_ringworld_arc",
+          "count": 2,
+          "packageKey": "sedna-ringworld-arc",
+          "path": "assets/ships/release/render-packages/sedna-ringworld-arc/render.glb",
+          "bytes": 388456,
+          "sha256": "e3b11fb21ff4800732280628a306b2180c4b519043544daccf5ebbffa682d67d",
+          "reviewEvent": "design/program/fleet/graphics-asset-review/material-pass/events/sedna-ringworld-arc.json",
+          "eventMatchesPackage": true,
+          "placements": [
+            {
+              "x": -1050,
+              "z": -760,
+              "fit": 540
+            },
+            {
+              "x": -1050,
+              "z": 760,
+              "fit": 540
+            }
+          ]
+        },
+        {
+          "id": "place_drill_platform_cold",
+          "count": 1,
+          "packageKey": "drill-platform-cold",
+          "path": "assets/ships/release/render-packages/drill-platform-cold/render.glb",
+          "bytes": 58092,
+          "sha256": "84a3e33be9aacf9cece5fe3c1b0317412457a1694d844e9f13a2eecfbc8f1bed",
+          "reviewEvent": "design/program/fleet/graphics-asset-review/material-pass/events/drill-platform-cold.json",
+          "eventMatchesPackage": true,
+          "placements": [
+            {
+              "x": -1720,
+              "z": -160,
+              "fit": 170
+            }
+          ],
+          "textureDelivery": {
+            "witnessedRenderSha256": "a2b544e97a40872c5396a641b64332c9e8ac17ef50d185e30c5531f60637d8be",
+            "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+          }
+        }
+      ],
+      "lights": [
+        "core",
+        "spine",
+        "shelf",
+        "forge"
+      ],
+      "localDebris": [
+        {
+          "id": "crucible-cove-north",
+          "count": 6,
+          "material": "rock"
+        },
+        {
+          "id": "crucible-cove-south",
+          "count": 6,
+          "material": "rock"
+        }
+      ],
+      "shopGraphics": {
+        "cratePositions": 3,
+        "forge": "crucible-forge",
+        "taps": [
+          "crucible-tap-west",
+          "crucible-tap-east"
+        ],
+        "wallGunDefinitions": [
+          "wpn_pulse_laser_m",
+          "wpn_railgun_m"
+        ]
+      },
+      "lateElite": "tidal_engine",
+      "backdrop": "scorched",
+      "review": {
+        "status": "opened launch and mounted stage views",
+        "notes": [
+          "The two Sedna arcs and separated Ceres keel segments give the room a clear cross-lane shape. The radiator, drill pier and sensor mast continue the industrial material family at their placements.",
+          "The new orbiting fragments use dark bodies and narrow bright tips. Read that debris separately from the cyan approach markers and keep the dark throat distinct from the scorched shelf.",
+          "The reef-like burnt surface is baked from lava and rock tiles. Its thin rim follows the visible sphere."
+        ],
+        "evidence": [
+          ".devshots/play-route/graphics-dec02-lagrange-detail/arena-room.png",
+          ".devshots/play-route/graphics-dec02-lagrange-final/arena-room.png",
+          ".devshots/play-route/graphics-dec02-lagrange-final/02-swarm-reveal.png",
+          ".devshots/play-route/graphics-dec02-lagrange-final/00-arena-picker.png",
+          ".devshots/play-route/graphics-dec02-lagrange-final/report.json",
+          ".devshots/play-route/graphics-dec02-lagrange-final/arena-asset-views.json"
+        ]
+      },
+      "remaining": "The room views use a private camera on the ordinary launched scene. Stock Swarm encounter and shop views are listed under mountedCheckpoints."
+    },
+    {
+      "id": "cryo_drift",
+      "label": "Cryo Graveyard",
+      "verifiedBranch": "origin/pro/cryo-graveyard@36fc8afd1a",
+      "mergedVersion": "816c5cb857",
+      "deck": "open space",
+      "setpiecePlacements": 17,
+      "setpieces": [
+        {
+          "id": "place_landmark_wreck_cathedral",
+          "count": 1,
+          "packageKey": "wreck-cathedral",
+          "path": "assets/ships/release/render-packages/wreck-cathedral/render.glb",
+          "bytes": 4359736,
+          "sha256": "33a63afae964b02ead501b2ddca2f9bbee4934f5e3384a36254311e3ade46d36",
+          "reviewEvent": "design/program/fleet/graphics-asset-review/material-pass/events/wreck-cathedral.json",
+          "eventMatchesPackage": true,
+          "placements": [
+            {
+              "x": 0,
+              "z": -940,
+              "fit": 520
+            }
+          ]
+        },
+        {
+          "id": "place_aftermath_wreck_liner_bow_authored_down",
+          "count": 1,
+          "packageKey": "aftermath-wreck-liner-bow-authored-down",
+          "path": "assets/ships/release/render-packages/aftermath-wreck-liner-bow-authored-down/render.glb",
+          "bytes": 484008,
+          "sha256": "b8c0d02ae1e300f342196c7474d6e4fa120804ae1a412f11cd29d35dc3983d79",
+          "reviewEvent": "design/program/fleet/graphics-asset-review/material-pass/events/aftermath-wreck-liner-bow-authored-down.json",
+          "eventMatchesPackage": true,
+          "placements": [
+            {
+              "x": -1120,
+              "z": 760,
+              "fit": 340
+            }
+          ],
+          "nativePaintReview": ".devshots/graphics-review-dec03/cryo-liner-bow/native-match-corrected/match.json",
+          "textureDelivery": {
+            "witnessedRenderSha256": "8af5284a25675e5792f18f9558f91710e14b6822567b3cdea446118ce1319db3",
+            "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+          }
+        },
+        {
+          "id": "place_dead_hulk",
+          "count": 1,
+          "packageKey": "dead-hulk",
+          "path": "assets/ships/release/render-packages/dead-hulk/render.glb",
+          "bytes": 388164,
+          "sha256": "d5391c006344b614c6f0921c5e263e22eb24f58ef41dd08838fa949d9b0d5c21",
+          "reviewEvent": "design/program/fleet/graphics-asset-review/material-pass/events/dead-hulk.json",
+          "eventMatchesPackage": true,
+          "placements": [
+            {
+              "x": -1550,
+              "z": 845,
+              "yaw": 0.18,
+              "fit": 260
+            }
+          ]
+        },
+        {
+          "id": "place_worklight_tower",
+          "count": 1,
+          "packageKey": "worklight-tower",
+          "path": "assets/ships/release/render-packages/worklight-tower/render.glb",
+          "bytes": 497808,
+          "sha256": "cd256f381a92dcf2bbca0071fd71f455a067370da0af1b94b9ddd214656b146c",
+          "reviewEvent": "design/program/fleet/graphics-asset-review/material-pass/events/worklight-tower.json",
+          "eventMatchesPackage": true,
+          "placements": [
+            {
+              "x": -920,
+              "z": 1000,
+              "fit": 76
+            }
+          ]
+        },
+        {
+          "id": "place_io_reach_wreck",
+          "count": 1,
+          "packageKey": "io-reach-wreck",
+          "path": "assets/ships/release/render-packages/io-reach-wreck/render.glb",
+          "bytes": 136180,
+          "sha256": "07e6254fbe3a13d76be3b5594df79f436f36d56ce7f78fce45aba259330d7f26",
+          "reviewEvent": "design/program/fleet/graphics-asset-review/material-pass/events/io-reach-wreck.json",
+          "eventMatchesPackage": true,
+          "placements": [
+            {
+              "x": 1020,
+              "z": 640,
+              "fit": 300
+            }
+          ]
+        },
+        {
+          "id": "place_quiessence_freighter_c",
+          "count": 1,
+          "packageKey": "quiessence-freighter-c",
+          "path": "assets/ships/release/render-packages/quiessence-freighter-c/render.glb",
+          "bytes": 884764,
+          "sha256": "55af591f064a86037b288823246d0ad4eb9c128b2a8f9876dfb47d35b3db62b0",
+          "reviewEvent": "design/program/fleet/graphics-asset-review/material-pass/events/quiessence-freighter-c.json",
+          "eventMatchesPackage": true,
+          "placements": [
+            {
+              "x": 1120,
+              "z": 760,
+              "fit": 320
+            }
+          ]
+        },
+        {
+          "id": "place_radiator_bank",
+          "count": 1,
+          "packageKey": "radiator-bank",
+          "path": "assets/ships/release/render-packages/radiator-bank/render.glb",
+          "bytes": 271508,
+          "sha256": "5b4e0f9983b557ccc8728e6dcb881a4abbfdfede63f2189290596bf674a26719",
+          "reviewEvent": "design/program/fleet/graphics-asset-review/material-pass/events/radiator-bank.json",
+          "eventMatchesPackage": true,
+          "placements": [
+            {
+              "x": 900,
+              "z": 720,
+              "fit": 150
+            }
+          ]
+        },
+        {
+          "id": "place_ceres_second_measure_long_plate",
+          "count": 2,
+          "packageKey": "ceres-second-measure-long-plate",
+          "path": "assets/ships/release/render-packages/ceres-second-measure-long-plate/render.glb",
+          "bytes": 252072,
+          "sha256": "72e56bd334b11bae5a3dabb8b8d4b1f08d4117ede1498f764172f033c6be1e74",
+          "reviewEvent": "design/program/fleet/graphics-asset-review/material-pass/events/ceres-second-measure-long-plate.json",
+          "eventMatchesPackage": true,
+          "placements": [
+            {
+              "x": 0,
+              "z": -1124.1885625965997,
+              "fit": 240
+            },
+            {
+              "x": 0,
+              "z": -755.8114374034003,
+              "fit": 240
+            }
+          ]
+        },
+        {
+          "id": "place_rock_ice_monolith",
+          "count": 8,
+          "packageKey": "rock-ice-monolith",
+          "path": "assets/ships/release/render-packages/rock-ice-monolith/render.glb",
+          "bytes": 392108,
+          "sha256": "f7a86c279353382edd93c2012b3bbd38fe8d217797b62c17a5c27887af6b627b",
+          "reviewEvent": "design/program/fleet/graphics-asset-review/material-pass/events/rock-ice-monolith.json",
+          "eventMatchesPackage": true,
+          "placements": [
+            {
+              "x": -1880,
+              "z": -1120,
+              "fit": 110
+            },
+            {
+              "x": -1880,
+              "z": 1120,
+              "fit": 110
+            },
+            {
+              "x": 1880,
+              "z": -1120,
+              "fit": 110
+            },
+            {
+              "x": 1880,
+              "z": 1120,
+              "fit": 110
+            },
+            {
+              "x": -1500,
+              "z": -1450,
+              "fit": 110
+            },
+            {
+              "x": 1500,
+              "z": -1450,
+              "fit": 110
+            },
+            {
+              "x": -1500,
+              "z": 1400,
+              "fit": 110
+            },
+            {
+              "x": 1500,
+              "z": 1400,
+              "fit": 110
+            }
+          ],
+          "textureDelivery": {
+            "witnessedRenderSha256": "59878c36670bd3a9ddb9d0b8220d48f4bfacb15642db2a376de1ca1202d4217c",
+            "record": "design/program/fleet/graphics-asset-review/material-pass/systems/rock-texture-delivery.json"
+          }
+        }
+      ],
+      "lights": [
+        "cathedral-warm",
+        "liner-warm",
+        "reactor-hot",
+        "channel-cold"
+      ],
+      "localDebris": [
+        {
+          "id": "cryo-lip-sw",
+          "count": 4,
+          "material": "cryo"
+        },
+        {
+          "id": "cryo-lip-se",
+          "count": 4,
+          "material": "cryo"
+        },
+        {
+          "id": "cryo-lip-n",
+          "count": 4,
+          "material": "cryo"
+        }
+      ],
+      "shopGraphics": {
+        "cratePositions": 3,
+        "forge": "cryo-forge",
+        "taps": [
+          "cryo-tap-west",
+          "cryo-tap-east"
+        ],
+        "wallGunDefinitions": [
+          "wpn_inertial_shunt_s",
+          "wpn_beam_laser_m"
+        ]
+      },
+      "lateElite": "manifold_warden",
+      "backdrop": "ice",
+      "review": {
+        "status": "opened launch and mounted stage views",
+        "notes": [
+          "The ore ice and eight perimeter monoliths keep visible opaque relief against the open sky. The bright cold rock and bronze wrecks give the three islands different silhouettes.",
+          "The Cathedral passage remains open with amber end markers. The liner, worklight tower, reactor hull and radiator retain their separate construction cues.",
+          "The visible 150 WU heat corridor follows the active law, including its rounded ends. A bright internal stream defines the direction."
+        ],
+        "evidence": [
+          ".devshots/play-route/graphics-dec02-cryo-detail/arena-room.png",
+          ".devshots/play-route/graphics-dec02-cryo-plume-matched/arena-room.png",
+          ".devshots/play-route/graphics-dec02-cryo-plume-matched/02-swarm-reveal.png",
+          ".devshots/play-route/graphics-dec02-cryo-plume-matched/00-arena-picker.png",
+          ".devshots/play-route/graphics-dec02-cryo-plume-matched/report.json",
+          ".devshots/play-route/graphics-dec02-cryo-plume-matched/arena-asset-views.json"
+        ]
+      },
+      "remaining": "The room views use a private camera on the ordinary launched scene. Stock Swarm encounter and shop views are listed under mountedCheckpoints.",
+      "linerPlacement": {
+        "change": "The narrow stern sits off the broad bow with its broken face toward the wreck. The open space between both silhouettes reads as a crossing in the warm shelter.",
+        "clearOpeningWU": 64.7742546813555,
+        "placementCount": 17,
+        "placedPackages": [
+          "dead-hulk",
+          "aftermath-wreck-liner-bow-authored-down"
+        ],
+        "verification": "Both Cryo Round 1 launches mounted the exact current packages. A paired inspection of their native stages submitted 28 authored-prop draws and 167,198 triangles in both views. The level audit cleared shops, both named lanes and all gates. The stock camera also reached Round 1 with all 17 setpieces mounted after the layout was installed. Passage clearance comes from the collision plan.",
+        "evidence": [
+          ".devshots/graphics-review-cryo-liner-layout/stock-liner.png",
+          ".devshots/graphics-review-cryo-liner-layout/candidate-liner.png",
+          ".devshots/graphics-review-cryo-liner-layout/comparison.json",
+          ".devshots/play-route/graphics-cryo-liner-placement/report.json"
+        ]
+      }
+    }
+  ],
+  "sharedStageProps": [
+    {
+      "id": "place_gate_jump_ring",
+      "count": 4,
+      "packageKey": "jump-ring",
+      "path": "assets/ships/release/render-packages/jump-ring/render.glb",
+      "bytes": 1865936,
+      "sha256": "133e80ce7e9697ac4e8e90256475f00fb9ed1cff80c6bdb726242ef0feffc356",
+      "reviewEvent": "design/program/fleet/graphics-asset-review/material-pass/events/jump-ring.json",
+      "eventMatchesPackage": true
+    },
+    {
+      "id": "place_interdiction_buoy",
+      "count": 20,
+      "packageKey": "interdiction-buoy",
+      "path": "assets/ships/release/render-packages/interdiction-buoy/render.glb",
+      "bytes": 247500,
+      "sha256": "503a76dedb86d56f6a8871aab8cd3dd6dd870a776bf1bf9e30d72ef7769abcc3",
+      "reviewEvent": "design/program/fleet/graphics-asset-review/material-pass/events/interdiction-buoy.json",
+      "eventMatchesPackage": true
+    }
+  ],
+  "sharedAppearance": [
+    "Each room uses four Jump-Ring gate models and twenty interdiction buoy models with instanced position markers.",
+    "Setpieces choose a fixed authored LOD1 suited to their placement. Integrated hardware uses the existing low-cost textured material path.",
+    "Both below-plane planets use a single opaque body with one 512 × 256 colour sample. The previous body plus transparent skirt used two submissions when both were visible. A new map transfers 180,110 bytes in Cryo or 161,940 bytes in Lagrange and replaces the synchronous canvas noise bake. Visible planet triangles are 720 versus 644 to round the limb. Game frame time is unmeasured.",
+    "Lagrange uses three instanced shard groups with an opaque vertex-colour material. Cryo uses one plume envelope and two small thermal props made in the law dressing.",
+    "Supply hooks use existing weapon and prop families. The level definitions identify their equipment and encounter roles."
+  ],
+  "championBaseHullPackages": {
+    "method": "Both upgraded arenas used the current production wave planner and spawn owner in a prepared seed-7 fixture. These package keys are the exact default authored hull selections, with existing LOD variants in the full package ledger.",
+    "rounds": {
+      "5": {
+        "dreadnought_boss": "leviathan-production-v1",
+        "detonator_dart": "wasp"
+      },
+      "10": {
+        "corsair_raider": "ashline-rig-corsair-blade",
+        "wasp_swarmer": "ashline-dart"
+      },
+      "15": {
+        "mirrorjaw_foreman": "ashline-lode",
+        "wasp_swarmer": "ashline-dart"
+      },
+      "20": {
+        "yardmaster": "ashline-lode",
+        "wasp_swarmer": "ashline-dart"
+      },
+      "25": {
+        "the_anvil": "leviathan-production-v1",
+        "pd_screen_escort": "ashline-lode",
+        "bruiser_brawler": "ashline-lode",
+        "wasp_swarmer": "ashline-dart",
+        "detonator_dart": "wasp"
+      },
+      "30": {
+        "forge_regent": "ashline-lode",
+        "wasp_swarmer": "ashline-dart"
+      }
+    },
+    "packageLedger": "design/program/fleet/graphics-asset-review/material-pass/packages.jsonl",
+    "evidence": ".devshots/graphics-review-dec02/trace-swarm-champion-assets.mjs"
+  },
+  "detonatorDartFuse": {
+    "date": "2026-12-03",
+    "scope": "Foundry’s ordinary Dart lesson and the Detonator Dart hull used by both upgraded arenas.",
+    "authoring": "The stock Detonator Dart uses the authored Wasp family. Its missing fuse is supplied at SOCKET_Utility_Dorsal by a metal cup and an opaque emissive lens. Both geometries are shared and each admitted Dart has private lens state.",
+    "source": [
+      "src/data/wholeShipVisualIdentity.js",
+      "src/render/partsLibrary.js",
+      "src/render/visualFactory.js"
+    ],
+    "packageSocket": {
+      "socket": "SOCKET_Utility_Dorsal",
+      "coordinate": [
+        0.08999967575073242,
+        1.7000000476837158,
+        0
+      ],
+      "lod0": "wasp",
+      "lod1": "wasp-production-v1-lod1",
+      "lod2": "wasp-production-v1-lod2"
+    },
+    "fixture": "The current focused admission test passed. It exercises the dorsal mount in the pre-publication subject, separate Dart lens materials, an unaffected ordinary Wasp, and the color change for the exact Line occupant generation.",
+    "evidence": [
+      "test/live-whole-ship-admission.test.mjs",
+      ".devshots/bots/cx106-round3-dart-play.json",
+      ".devshots/play-route/cx106-r3-dart-electron/report.json",
+      ".devshots/play-route/cx106-r3-native-gunner/report.json",
+      ".devshots/codex/CX-182/report-round3.json",
+      ".devshots/codex/CX-182/08-round3-live.png",
+      ".devshots/codex/CX-182/08b-round3-live-no-hud.png"
+    ],
+    "preparedFrame": "Opened the Round 3 dev checkpoint at 1280 × 720. The HUD named the incoming Dart at 169 m on radar and gave the rope instruction. The two frames showed the pilot, fittings and directional shadows. The receipt counted 16 bodies in five shadow draws. It supplied no actor-level capture of the fuse.",
+    "remaining": "The simulation receipt reaches the Round 3 lesson and catches the correct Dart. The older stock run ended before Round 3, and the latest stock attempt timed out in the ruleset picker. The mounted fuse has no player-scale armed, held or reduced-flash frame."
+  },
+  "footages": "The opened route views are deterministic camera positions in the ordinary mounted stage. They cover the opening plus the room landmarks at 1280 × 720 on integrated Intel D3D11.",
+  "mountedCheckpoints": {
+    "method": "One game-locked 1280 × 720 Intel D3D11 browser used production Swarm checkpoints at fixed arena seeds. Real mouse helm and keyboard inputs approached each shop and champion. The HUD frames used the stock chase camera. A private camera recorded the mounted model groups in their own stages.",
+    "report": ".devshots/graphics-review-dec02/procedural/swarm-mounted-current/report.json",
+    "lagrangeRound10": {
+      "frames": [
+        ".devshots/graphics-review-dec02/procedural/swarm-mounted-current/lagrange-r10-opening.png",
+        ".devshots/graphics-review-dec02/procedural/swarm-mounted-current/lagrange-r10-champions-mounted.png"
+      ],
+      "observation": "The stock HUD said Corsair Wing and 5/5. All five raiders were awake and mounted at the rear gate. Their coordinated orange-lit hulls formed a recognisable pack when approached. The shared cyan gate spans part of the prepared camera's view."
+    },
+    "cryoRound30": {
+      "before": ".devshots/graphics-review-dec02/procedural/swarm-mounted-current/cryo-r30-telegraph.png",
+      "after": ".devshots/graphics-review-dec02/procedural/swarm-mounted-fixed/cryo-r30-telegraph.png",
+      "currentModelFrame": ".devshots/graphics-review-dec02/procedural/swarm-mounted-fixed/cryo-r30-champions-mounted.png",
+      "observation": "The HUD correctly announced Forge Regent. Its first Crown Check ran from simulated ticks 669 to 807. At the western approach the ice sphere occluded both ships and the warning geometry in the stock chase view.",
+      "geometry": "The old ice sphere reached 430 WU above flight at its peak. Its surface was around 200 WU above the Regent's measured warning origin and around 235 WU above the nearby pilot's measured position. The current surface is around 290 WU and 255 WU below those same locations.",
+      "afterObservation": "The repeated stock checkpoint triggered Crown Check at simulated ticks 732–870. The textured ice limb remains in the view with the player and debris drawn in front of it. The Regent was outside that chase frame. Its authored hull and crown are visible together above the planet in the opened mounted camera frame.",
+      "currentApproach": {
+        "method": "Round 30 checkpoint on the current Cryo stage, with ordinary thrust, brake and mouse helm and the stock chase camera throughout the fight frames.",
+        "observation": "A slower approach put the player and the authored Regent together over the textured ice limb as Crown Check announced. The radar showed 56 m. The fired frame shows the same cast's orange sector and the incoming prompt on the planet backdrop, with part of the Regent behind the boss HUD. The warning and attack were recorded at ticks 821 and 957, with no browser errors.",
+        "photoLimits": "The run covers one approach and one attack angle from a prepared Round 30 checkpoint.",
+        "report": ".devshots/graphics-review-dec02/procedural/swarm-mounted-cryo-sighting/report.json",
+        "frames": [
+          ".devshots/graphics-review-dec02/procedural/swarm-mounted-cryo-sighting/cryo-r30-telegraph.png",
+          ".devshots/graphics-review-dec02/procedural/swarm-mounted-cryo-sighting/cryo-r30-fired.png"
+        ]
+      }
+    },
+    "shopBaseline": {
+      "frames": [
+        ".devshots/graphics-review-dec02/procedural/swarm-mounted-current/lagrange-r5-supply-quote.png",
+        ".devshots/graphics-review-dec02/procedural/swarm-mounted-current/cryo-r5-supply-quote.png"
+      ],
+      "observation": "Each stage mounted two wall guns, the Crate, its Forge and two Taps on the dedicated prop slots. The actual east Lagrange and west Cryo tap models and their 900 Scrap quotes were readable under the stock camera. Each approached tap disappeared from its room as the salvage scoop passed. The slower Lagrange input generated a valid arm intent before the disappearance. The captured checkpoint purses held zero Scrap."
+    },
+    "shopRepair": {
+      "source": "src/systems/swarmFloor.js",
+      "change": "Anchor the authored shop fixtures so the mining system bypasses them. The existing physics contact and quote consent retain the purchase.",
+      "report": ".devshots/graphics-review-dec02/procedural/swarm-mounted-tap/report.json",
+      "frames": [
+        ".devshots/graphics-review-dec02/procedural/swarm-mounted-tap/lagrange-r5-supply-contact.png",
+        ".devshots/graphics-review-dec02/procedural/swarm-mounted-tap/lagrange-r5-supply-after.png"
+      ],
+      "observation": "The stock player pressed E 78 WU from the east Lagrange Tap. Real contact at tick 416 returned insufficient funds for 900 Scrap and turned the quote red in the opened frame. The same mounted slurry tank and the quote were still present at the original coordinates when the craft stopped about 16 WU away. The browser reported zero errors.",
+      "focusedVerification": "The 19 floor tests passed. The integration fixture calls the real mining and physics lanes and covers an unarmed overlap inside salvage reach, a refused contact and a later paid purchase of the same surviving tap."
+    },
+    "planetClearance": {
+      "lagrange": {
+        "peakBeforeWu": 340,
+        "peakAfterWu": -60,
+        "centerYBeforeWu": -640,
+        "centerYAfterWu": -1040
+      },
+      "cryo": {
+        "peakBeforeWu": 430,
+        "peakAfterWu": -60,
+        "centerYBeforeWu": -720,
+        "centerYAfterWu": -1210
+      },
+      "verification": "The Cryo and Lagrange layout suites passed 21 checks. The planet tests bind the real stage meshes and assert 60 WU of top clearance under the flight plane. The opened stock checkpoint keeps the ice rim in view in Cryo. The new Lagrange mounted frame still shows its scorched limb. Radius, azimuth, level gravity, texture and submission count follow their existing paths."
+    },
+    "coverageLimits": "The player checks used selected mounted checkpoints and stock mouse and keyboard controls. Full-course victory, later attack acts and an earned in-browser purchase remain outside this evidence. The paid crossing was exercised in the focused simulation fixture."
+  },
+  "sharedPickerArt": "design/program/fleet/graphics-asset-review/material-pass/systems/swarm-arena-art.json",
+  "roundFiveBossGraphics": "design/program/fleet/graphics-asset-review/material-pass/systems/swarm-law-bosses.json"
+}

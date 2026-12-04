@@ -59,7 +59,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "a2d7ef502ab32ef345de067b97cdbbc5b8b318bc9d78e42d9b7ab87af80e1ad6",
+  "contentHash": "ac9a6e28907845bab80dcacf48f52912cb709b4bc03cef50faa15298206e5b2b",
   "dynamicGroups": [
     {
       "id": "sf.render.interdiction-buoy.mesh.lod0-hook-nav-port.dynamic",
@@ -4468,9 +4468,9 @@
       "uri": "place_interdiction_buoy.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 32929,
+      "sha256": "510ad63565b06e2eb4e57add7dfd5752526b103a6235be110021e779c12d8f27",
+      "uri": "assets/ships/render-packages/inputs/interdiction-buoy.json"
     }
   },
   "render": {
@@ -6804,7 +6804,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_interdiction_buoy.glb"
   },
-  "runtimeHash": "a22154854678d8422efb0b498a7cc084a22ab573964192351104ec0eb3178b27",
+  "runtimeHash": "de21b0586f0a3fa7c9da128927d04474dbf7682d8ddca59849416b38ed5d5f48",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

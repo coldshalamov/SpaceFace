@@ -105,7 +105,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "10ca40a04f57e90b72a8ed4ce7d3cb471d427283cafc31d6a16b46f4cbdc8641",
+  "contentHash": "86342fa00d9fa9c22ba9656caa275b8de6b48ab1ac44496fbbed356a659da42e",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -136,77 +136,77 @@
     {
       "bounds": {
         "max": [
-          2.051328659057617,
-          1.9787332202425065,
-          1.278989364438219
+          2.048290491104126,
+          1.9757562788451715,
+          1.2758448720796902
         ],
         "min": [
-          -2.051328659057617,
-          1.901104888773912,
-          -1.278989364438219
+          -2.048290491104126,
+          1.904243954805036,
+          -1.2758448720796902
         ]
       },
       "drawMode": 4,
-      "geometryHash": "153b22b7ad94fda979f4b141d6464c75d6cef3b8a41487d4c58a03cf33c7dc5c",
+      "geometryHash": "23ba1432fe5cb4a7fd0bae2493b694ebc81b7fd6422b96cd2067692d54206706",
       "id": "sf.render.ilex-vault-lod2.node.lod2-armor.primitive.0",
-      "indexCount": 528,
+      "indexCount": 144,
       "indexed": true,
       "materialHash": "4287d042a4cd6321d2e8adbbeb95dc41d664aefaeba7b05b4aa1417ecaa4114c",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Armor",
       "nodeId": "sf.render.ilex-vault-lod2.node.lod2-armor",
       "primitiveIndex": 0,
-      "vertexCount": 196
+      "vertexCount": 96
     },
     {
       "bounds": {
         "max": [
-          2.900468349456787,
-          1.9185246002918945,
-          1.3200684986556313
+          2.9043102264404297,
+          1.918380615872525,
+          1.319315984998416
         ],
         "min": [
-          -2.900468349456787,
-          1.8569160926097168,
-          -1.3200684986556313
+          -2.9043102264404297,
+          1.857399585085727,
+          -1.3193544895989409
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9868122d764256a79dbced1c744d11bf3938a6a64715352a5912f4bdcf01d05c",
+      "geometryHash": "cfbabec96422127ca068579197b9cd2fbaf3e9fc05c67d74052cd8b63c716782",
       "id": "sf.render.ilex-vault-lod2.node.lod2-canopy.primitive.0",
-      "indexCount": 228,
+      "indexCount": 96,
       "indexed": true,
       "materialHash": "19dce9a2caef3ad2474b08727987110a038825d0f0d044866b2b9d61650e9b3d",
       "materialPipelineKey": "blend",
       "meshName": "LOD2_CANOPY",
       "nodeId": "sf.render.ilex-vault-lod2.node.lod2-canopy",
       "primitiveIndex": 0,
-      "vertexCount": 72
+      "vertexCount": 42
     },
     {
       "bounds": {
         "max": [
-          4.5000152587890625,
-          1.8998187720988433,
-          2.5002981389878953
+          4.499491214752197,
+          1.8999986174862085,
+          2.50001173857334
         ],
         "min": [
-          -4.500014305114746,
-          -1.2844014108393829,
-          -2.5002981389878953
+          -4.499507427215576,
+          -1.2794626477520166,
+          -2.50001173857334
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9b0c9a89ee90c50549c0be97e233753603cbace21fdd7799d696f194f8b6d6ce",
+      "geometryHash": "7072d246a723bfdd0a087db1905807cc95eb24ef29599f41b4b2b736af4ae0bc",
       "id": "sf.render.ilex-vault-lod2.node.lod2-hull.primitive.0",
-      "indexCount": 996,
+      "indexCount": 918,
       "indexed": true,
       "materialHash": "0343aaac5043db28c78b561ec4b84e454b3fa5e8291c2b701ae60869499956e6",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull",
       "nodeId": "sf.render.ilex-vault-lod2.node.lod2-hull",
       "primitiveIndex": 0,
-      "vertexCount": 253
+      "vertexCount": 302
     },
     {
       "bounds": {
@@ -236,27 +236,27 @@
     {
       "bounds": {
         "max": [
-          4.489266395568848,
-          1.943717213655939,
-          2.320620246382764
+          4.497013568878174,
+          1.9439172113014869,
+          2.3204102889878904
         ],
         "min": [
-          -4.489333629608154,
-          -1.547488661791315,
-          -2.320620246382764
+          -4.497767448425293,
+          -1.5480902755333594,
+          -2.3204102889878904
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0a5c10b99d6157e881267f74d75644c86b1d246499aa7cc34d5efa7e5b83855e",
+      "geometryHash": "64c035eb84466ec1100ca0ca68332bd7844a0ea46e57c944f6e72c2318b3f2cd",
       "id": "sf.render.ilex-vault-lod2.node.lod2-mechanicaldark.primitive.0",
-      "indexCount": 1296,
+      "indexCount": 1596,
       "indexed": true,
       "materialHash": "e34c5389cdaa62a62425ec38367d20fbd0630fc0d7b8ca9706dbabb2f72dd927",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MechanicalDark",
       "nodeId": "sf.render.ilex-vault-lod2.node.lod2-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 595
+      "vertexCount": 666
     }
   ],
   "hlods": [],
@@ -427,20 +427,20 @@
     {
       "id": "sf.render.ilex-vault-lod2.node.lod2-armor",
       "localTransform": [
-        2.051328659057617,
+        2.048290491104126,
         0,
         0,
         0,
         0,
-        2.051328659057617,
+        2.048290491104126,
         0,
         0,
         0,
         0,
-        2.051328659057617,
+        2.048290491104126,
         0,
         0,
-        1.9399190545082092,
+        1.9400001168251038,
         0,
         1
       ],
@@ -455,20 +455,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.ilex-vault-lod2.body",
       "worldTransform": [
-        2.051328659057617,
+        2.048290491104126,
         0,
         0,
         0,
         0,
-        2.051328659057617,
+        2.048290491104126,
         0,
         0,
         0,
         0,
-        2.051328659057617,
+        2.048290491104126,
         0,
         0,
-        1.9399190545082092,
+        1.9400001168251038,
         0,
         1
       ]
@@ -476,21 +476,21 @@
     {
       "id": "sf.render.ilex-vault-lod2.node.lod2-canopy",
       "localTransform": [
-        2.900468349456787,
+        2.9043102264404297,
         0,
         0,
         0,
         0,
-        2.900468349456787,
+        2.9043102264404297,
         0,
         0,
         0,
         0,
-        2.900468349456787,
+        2.9043102264404297,
         0,
         0,
-        1.8877203464508057,
-        0,
+        1.887890100479126,
+        -0.000019252300262451172,
         1
       ],
       "materialPipelineKey": "blend",
@@ -504,41 +504,41 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.ilex-vault-lod2.body",
       "worldTransform": [
-        2.900468349456787,
+        2.9043102264404297,
         0,
         0,
         0,
         0,
-        2.900468349456787,
+        2.9043102264404297,
         0,
         0,
         0,
         0,
-        2.900468349456787,
+        2.9043102264404297,
         0,
         0,
-        1.8877203464508057,
-        0,
+        1.887890100479126,
+        -0.000019252300262451172,
         1
       ]
     },
     {
       "id": "sf.render.ilex-vault-lod2.node.lod2-hull",
       "localTransform": [
-        4.500014781951904,
+        4.499499320983887,
         0,
         0,
         0,
         0,
-        4.500014781951904,
+        4.499499320983887,
         0,
         0,
         0,
         0,
-        4.500014781951904,
+        4.499499320983887,
         0,
-        4.76837158203125e-7,
-        0.3077086806297302,
+        -0.000008106231689453125,
+        0.31026798486709595,
         0,
         1
       ],
@@ -553,20 +553,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.ilex-vault-lod2.body",
       "worldTransform": [
-        4.500014781951904,
+        4.499499320983887,
         0,
         0,
         0,
         0,
-        4.500014781951904,
+        4.499499320983887,
         0,
         0,
         0,
         0,
-        4.500014781951904,
+        4.499499320983887,
         0,
-        4.76837158203125e-7,
-        0.3077086806297302,
+        -0.000008106231689453125,
+        0.31026798486709595,
         0,
         1
       ]
@@ -623,20 +623,20 @@
     {
       "id": "sf.render.ilex-vault-lod2.node.lod2-mechanicaldark",
       "localTransform": [
-        4.489300012588501,
+        4.497390508651733,
         0,
         0,
         0,
         0,
-        4.489300012588501,
+        4.497390508651733,
         0,
         0,
         0,
         0,
-        4.489300012588501,
+        4.497390508651733,
         0,
-        -0.00003361701965332031,
-        0.198114275932312,
+        -0.0003769397735595703,
+        0.19791346788406372,
         0,
         1
       ],
@@ -651,20 +651,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.ilex-vault-lod2.body",
       "worldTransform": [
-        4.489300012588501,
+        4.497390508651733,
         0,
         0,
         0,
         0,
-        4.489300012588501,
+        4.497390508651733,
         0,
         0,
         0,
         0,
-        4.489300012588501,
+        4.497390508651733,
         0,
-        -0.00003361701965332031,
-        0.198114275932312,
+        -0.0003769397735595703,
+        0.19791346788406372,
         0,
         1
       ]
@@ -821,42 +821,80 @@
       "sha256": "e22d7f1af6d68aafbf488ed1a95b60db780c0f77af978d06330e76b07eaffb5b"
     },
     "sourceGlb": {
-      "bytes": 336404,
-      "sha256": "f624a48340d9c24d271acd8c107e5ae7af49dd950bed7829a249ca397bd2343e",
+      "bytes": 335992,
+      "sha256": "651326088772452518979234e0fb3253143c2ddaa50249708838a251841156fa",
       "uri": "ilex_vault_lod2.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 8304,
+      "sha256": "099b5182a28aa04056fbce56399b0bb44c5043b1093bb595bb3a7b8aa2e6f8e9",
+      "uri": "assets/ships/render-packages/inputs/ilex-vault-lod2.json"
     }
   },
   "render": {
-    "bytes": 337968,
-    "sha256": "f9d00c9921ccc6d3deedc33a351bc400eedef188802219cdcea5ebc32c72206b",
+    "bytes": 44396,
+    "resources": [
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 72992,
+        "mimeType": "image/ktx2",
+        "sha256": "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+        "uri": "../_shared/images/884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5.ktx2"
+      },
+      {
+        "bytes": 58536,
+        "mimeType": "image/ktx2",
+        "sha256": "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+        "uri": "../_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2"
+      },
+      {
+        "bytes": 114191,
+        "mimeType": "image/ktx2",
+        "sha256": "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+        "uri": "../_shared/images/adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3.ktx2"
+      },
+      {
+        "bytes": 6409,
+        "mimeType": "image/ktx2",
+        "sha256": "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+        "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "362501efff4291b599bf51ba4018b12bbb5a93e3dd59d7ed9a03e3cb47df9bb1",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         -0.00008606910705566406,
-        0.21562227922559574,
+        0.21383300165590602,
         0
       ],
       "max": [
         4.500800609588623,
-        1.9787332202425065,
-        2.5002981389878953
+        1.9757562788451715,
+        2.500233140831286
       ],
       "min": [
         -4.500972747802734,
-        -1.547488661791315,
-        -2.5002981389878953
+        -1.5480902755333594,
+        -2.500233140831286
       ],
       "size": [
         9.001773357391357,
-        3.5262218820338216,
-        5.000596277975791
+        3.523846554378531,
+        5.000466281662572
       ]
     },
     "hidden": [
@@ -1007,20 +1045,20 @@
       {
         "canopy": false,
         "matrix": [
-          2.051328659057617,
+          2.048290491104126,
           0,
           0,
           0,
           0,
-          2.051328659057617,
+          2.048290491104126,
           0,
           0,
           0,
           0,
-          2.051328659057617,
+          2.048290491104126,
           0,
           0,
-          1.9399190545082092,
+          1.9400001168251038,
           0,
           1
         ],
@@ -1034,21 +1072,21 @@
       {
         "canopy": true,
         "matrix": [
-          2.900468349456787,
+          2.9043102264404297,
           0,
           0,
           0,
           0,
-          2.900468349456787,
+          2.9043102264404297,
           0,
           0,
           0,
           0,
-          2.900468349456787,
+          2.9043102264404297,
           0,
           0,
-          1.8877203464508057,
-          0,
+          1.887890100479126,
+          -0.000019252300262451172,
           1
         ],
         "name": "LOD2_CANOPY",
@@ -1061,20 +1099,20 @@
       {
         "canopy": false,
         "matrix": [
-          4.500014781951904,
+          4.499499320983887,
           0,
           0,
           0,
           0,
-          4.500014781951904,
+          4.499499320983887,
           0,
           0,
           0,
           0,
-          4.500014781951904,
+          4.499499320983887,
           0,
-          4.76837158203125e-7,
-          0.3077086806297302,
+          -0.000008106231689453125,
+          0.31026798486709595,
           0,
           1
         ],
@@ -1115,20 +1153,20 @@
       {
         "canopy": false,
         "matrix": [
-          4.489300012588501,
+          4.497390508651733,
           0,
           0,
           0,
           0,
-          4.489300012588501,
+          4.497390508651733,
           0,
           0,
           0,
           0,
-          4.489300012588501,
+          4.497390508651733,
           0,
-          -0.00003361701965332031,
-          0.198114275932312,
+          -0.0003769397735595703,
+          0.19791346788406372,
           0,
           1
         ],
@@ -1144,20 +1182,20 @@
     "slot": "pod",
     "url": "assets/ships/release/parts/wholeships/ilex_vault_lod2.glb"
   },
-  "runtimeHash": "70d74618603a5850686592e95f12f2531441d0ecc7a9e17d21a6fef011821aa4",
+  "runtimeHash": "eed61aca888fe8c3d0b0e7e4d80a55875723a82ca7332543ae1ca6a59dae4d16",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           4.500800609588623,
-          1.9787332202425065,
-          2.5002981389878953
+          1.9757562788451715,
+          2.500233140831286
         ],
         "min": [
           -4.500972747802734,
-          -1.547488661791315,
-          -2.5002981389878953
+          -1.5480902755333594,
+          -2.500233140831286
         ]
       },
       "id": "sf.render.ilex-vault-lod2.body",

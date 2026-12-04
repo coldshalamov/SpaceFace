@@ -1,0 +1,11 @@
+{
+  "path": "assets/portraits/portrait_nessa_venn.jpg",
+  "sha256": "cbfac046d311fc91c144044998c302ff53805ab1e5d3233476a6753d1297ab70",
+  "status": "reviewed",
+  "reviewed": "Opened the accepted portrait crop for nessa_venn at the People screen sizes. The current registry binds it to the named character.",
+  "changes": "Promoted the selected crop from the original ImageGen PNG into a progressive JPEG.",
+  "evidence": [
+    "assets/portraits/manifest.json",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/cast-portrait-review.json"
+  ]
+}

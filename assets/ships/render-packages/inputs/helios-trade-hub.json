@@ -58,8 +58,8 @@
     "releaseBytes": 2901132,
     "releaseSha256": "b83d003e5168edcef8ff2fa69fc2050ca1673ae767da3f3caf2b3d1c87a02c1e",
     "source": "assets/ships/parts/places/place_station_trade_hub.glb",
-    "sourceBytes": 10637040,
-    "sourceSha256": "91ab324624930acaf90d5507e32fda20b04ba437f63c1a514160f3e25bb49e31",
+    "sourceBytes": 10629264,
+    "sourceSha256": "6f5b6b48c74294f203cfb1cd07855bb290df47d9ce53dac800ff6c1814f41def",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",

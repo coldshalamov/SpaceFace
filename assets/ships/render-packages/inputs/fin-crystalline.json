@@ -1,0 +1,123 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "fin_crystalline",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.fin-crystalline",
+    "dynamicNameIncludes": [],
+    "key": "fin-crystalline",
+    "kind": "part",
+    "metadataUrl": "assets/ships/release/render-packages/fin-crystalline/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/fin-crystalline",
+    "releaseAssetId": "fin_crystalline",
+    "releaseBytes": 373772,
+    "releaseSha256": "c7ba094c60cd354097e39bb88ef23fc0765395e1facc300deee8d6c362be945f",
+    "rootNode": "fin_crystalline",
+    "runtimeAssetId": "SF_FIN_CRYSTALLINE",
+    "slot": "fin",
+    "sourceUrl": "assets/ships/release/parts/fins/fin_crystalline.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 1,
+    "id": "fin_crystalline",
+    "kind": "part:fins",
+    "ktx2Textures": 3,
+    "meshoptBufferViews": 11,
+    "release": "assets/ships/release/parts/fins/fin_crystalline.glb",
+    "releaseBytes": 373772,
+    "releaseSha256": "c7ba094c60cd354097e39bb88ef23fc0765395e1facc300deee8d6c362be945f",
+    "source": "assets/ships/parts/fins/fin_crystalline.glb",
+    "sourceBytes": 194344,
+    "sourceSha256": "20fc2608a3f3c864162c441a422d546bf6963dff199d3983de667e7cfae9f51b",
+    "textures": 3
+  },
+  "runtime": {
+    "assetId": "SF_FIN_CRYSTALLINE",
+    "motionBank": null,
+    "slot": "fin",
+    "sourceUrl": "assets/ships/release/parts/fins/fin_crystalline.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.fin-crystalline",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "part",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.fin-crystalline.mesh.crystal-plane",
+        "independentlyCulled": false,
+        "mergeBoundary": "Crystal_Plane",
+        "node": "Crystal_Plane",
+        "parentId": "sf.render.fin-crystalline.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.fin-crystalline.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.fin-crystalline.mesh.fin-crystalline-material-accent-merged",
+        "independentlyCulled": false,
+        "mergeBoundary": "fin_crystalline_Material_Accent_Merged",
+        "node": "fin_crystalline_Material_Accent_Merged",
+        "parentId": "sf.render.fin-crystalline.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.fin-crystalline.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.fin-crystalline.mesh.fin-crystalline-material-accent-merged-2",
+        "independentlyCulled": false,
+        "mergeBoundary": "fin_crystalline_Material_Accent_Merged_2",
+        "node": "fin_crystalline_Material_Accent_Merged_2",
+        "parentId": "sf.render.fin-crystalline.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.fin-crystalline.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.fin-crystalline.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "fin_crystalline",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.fin-crystalline.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 373772,
+    "sha256": "c7ba094c60cd354097e39bb88ef23fc0765395e1facc300deee8d6c362be945f",
+    "uri": "assets/ships/release/parts/fins/fin_crystalline.glb"
+  }
+}

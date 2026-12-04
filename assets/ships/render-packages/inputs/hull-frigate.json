@@ -1,0 +1,237 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "hull_frigate",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.hull-frigate",
+    "dynamicNameIncludes": [],
+    "key": "hull-frigate",
+    "kind": "part",
+    "metadataUrl": "assets/ships/release/render-packages/hull-frigate/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/hull-frigate",
+    "releaseAssetId": "hull_frigate",
+    "releaseBytes": 3247232,
+    "releaseSha256": "6004c88d1112bd6729efa9d3e5fd44257ac5f8b29a936928d0c5d7c15b8b648d",
+    "rootNode": "HULL_FRIGATE_ROOT",
+    "runtimeAssetId": "SF_HULL_FRIGATE",
+    "sharedKtx2Hashes": [
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/hulls/hull_frigate.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 18,
+    "id": "hull_frigate",
+    "kind": "part:hulls",
+    "ktx2Textures": 5,
+    "meshoptBufferViews": 16,
+    "release": "assets/ships/release/parts/hulls/hull_frigate.glb",
+    "releaseBytes": 3247232,
+    "releaseSha256": "6004c88d1112bd6729efa9d3e5fd44257ac5f8b29a936928d0c5d7c15b8b648d",
+    "source": "assets/ships/parts/hulls/hull_frigate.glb",
+    "sourceBytes": 3257968,
+    "sourceSha256": "e08ae1c0dc89a562229a85f4ca536105e130e68419316a01b1c7ff6bc3e54af2",
+    "textures": 5
+  },
+  "runtime": {
+    "assetId": "SF_HULL_FRIGATE",
+    "motionBank": null,
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/hulls/hull_frigate.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.hull-frigate.anchor.socket-trail-main",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Main",
+        "parentNodeId": "sf.render.hull-frigate.root"
+      },
+      {
+        "id": "sf.render.hull-frigate.anchor.socket-weapon-front",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Front",
+        "parentNodeId": "sf.render.hull-frigate.root"
+      }
+    ],
+    "assetId": "sf.render.hull-frigate",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "part",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-frigate.mesh.lod0-det-authority-stencil",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_authority_stencil",
+        "node": "LOD0_DET_authority_stencil",
+        "parentId": "sf.render.hull-frigate.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-frigate.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-frigate.mesh.lod0-det-bridge-super",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_bridge_super",
+        "node": "LOD0_DET_bridge_super",
+        "parentId": "sf.render.hull-frigate.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-frigate.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-frigate.mesh.lod0-det-disciplined-wear",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_disciplined_wear",
+        "node": "LOD0_DET_disciplined_wear",
+        "parentId": "sf.render.hull-frigate.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-frigate.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-frigate.mesh.lod0-det-engine-vent",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_engine_vent",
+        "node": "LOD0_DET_engine_vent",
+        "parentId": "sf.render.hull-frigate.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-frigate.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-frigate.mesh.lod0-det-field-insignia",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_field_insignia",
+        "node": "LOD0_DET_field_insignia",
+        "parentId": "sf.render.hull-frigate.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-frigate.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-frigate.mesh.lod0-det-sensor-mast",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_sensor_mast",
+        "node": "LOD0_DET_sensor_mast",
+        "parentId": "sf.render.hull-frigate.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-frigate.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-frigate.mesh.lod0-det-squadron-stripe",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_squadron_stripe",
+        "node": "LOD0_DET_squadron_stripe",
+        "parentId": "sf.render.hull-frigate.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-frigate.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-frigate.mesh.lod0-det-turret-collar",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_turret_collar",
+        "node": "LOD0_DET_turret_collar",
+        "parentId": "sf.render.hull-frigate.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-frigate.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-frigate.mesh.lod0-hull-frigate-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HULL_FRIGATE_MAIN",
+        "node": "LOD0_HULL_FRIGATE_MAIN",
+        "parentId": "sf.render.hull-frigate.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-frigate.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-frigate.mesh.lod1-hull-frigate-silhouette",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HULL_FRIGATE_SILHOUETTE",
+        "node": "LOD1_HULL_FRIGATE_SILHOUETTE",
+        "parentId": "sf.render.hull-frigate.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-frigate.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-frigate.mesh.lod2-hull-frigate-silhouette",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HULL_FRIGATE_SILHOUETTE",
+        "node": "LOD2_HULL_FRIGATE_SILHOUETTE",
+        "parentId": "sf.render.hull-frigate.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-frigate.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-frigate.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "HULL_FRIGATE_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-frigate.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 3247232,
+    "sha256": "6004c88d1112bd6729efa9d3e5fd44257ac5f8b29a936928d0c5d7c15b8b648d",
+    "uri": "assets/ships/release/parts/hulls/hull_frigate.glb"
+  }
+}

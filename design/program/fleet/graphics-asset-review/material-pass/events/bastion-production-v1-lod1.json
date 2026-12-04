@@ -1,13 +1,25 @@
 {
   "packageKey": "bastion-production-v1-lod1",
-  "packageSha256": "26fb3f205c863e6684ff960a56dbcbe9f0598a0310f75fc9469149c5ab046a14",
+  "packageSha256": "410862847747c70595348d08093e45e5dc3a9dfbafd2f587c555d899324981a4",
   "status": "needs follow-up",
   "reviewed": "Isolated inspect view and available comparison in .devshots/ship-material-review-core. Dark hull and red stripe remain coherent in this angle.",
   "changes": "None.",
   "evidence": [
     ".devshots/ship-material-review-core/bastion_production_v1_lod1_inspect.png",
-    ".devshots/ship-material-review-core/_sheet_inspect.png"
+    ".devshots/ship-material-review-core/_sheet_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls/bastion_production_v1_lod1_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls/bastion_production_v1_lod1_close.png"
   ],
   "remaining": "Inspect other sides and ordinary player-route presentation; assess practical rendering cost. Investigate visible LOD changes where noted.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 10 draws, close 10 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "Deck divisions stay legible and the preview remains at 10 draws.",
+  "previousVerifiedSha256": "26fb3f205c863e6684ff960a56dbcbe9f0598a0310f75fc9469149c5ab046a14",
+  "textureDelivery": {
+    "previousPackageSha256": "8d6bc5a342f895830affde06dcbf15eac032fe19108c60db4cb242a45e429d03",
+    "renderBytesBefore": 542972,
+    "renderBytesAfter": 249820,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

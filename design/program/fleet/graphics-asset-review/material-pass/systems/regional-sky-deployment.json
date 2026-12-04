@@ -1,0 +1,237 @@
+{
+  "key": "regional-sky-deployment",
+  "updated": "2026-12-03",
+  "status": "component verified; ordinary gate crossing open",
+  "sources": {
+    "src/render/spaceBackground.js": "1cf9b7c16816c0cb10b510c6f0af7ecd03e197bed635a1a29c86d123318aa517",
+    "src/render/deepSkyPlates.js": "a042810a7ed14714c135fd5f7391c0b9bd856f7feda23c0be0453b98c14b429d",
+    "src/data/sectorVisualProfiles.js": "9f354d413b8dc0fb83753b4115b08f2137110a13c3a0f558f001f969c9e85cf5"
+  },
+  "scope": "Twelve base and accent plates reviewed individually by viewing the current source PNGs. The deploy map resolves the actual profile for all 25 authored Adventure sectors. The KTX2 companions are pinned separately. This mapping covers background plates.",
+  "plates": {
+    "helios-amber-estuary": {
+      "src": "assets/background/helios-amber-estuary.png",
+      "sha256": "d266e7f48f32f76d0f64a9940f80467ea07e17b2a98bec7b3c780d5c43cfdd73",
+      "ktx2": "assets/background/helios-amber-estuary.png.ktx2",
+      "ktx2Sha256": "2e5a469e4bf5ebae8da82b9f37e3980825943a21d770e4e97a3867492c7b3040",
+      "dimensions": [
+        1672,
+        941
+      ],
+      "observed": "A turbulent amber seam above broad teal arms. Its main light sits along the top and far right.",
+      "sectors": [
+        "sector_helios_prime"
+      ]
+    },
+    "core-lantern-shelf": {
+      "src": "assets/background/deep-sky/core-lantern-shelf.png",
+      "sha256": "15b77d5746ae286e20bc2126693a8fea27311a290ffdde36cba9421ea83b56a4",
+      "ktx2": "assets/background/deep-sky/core-lantern-shelf.png.ktx2",
+      "ktx2Sha256": "6df8b6a96e7c462952590bdb394662a4d1bea89daa009275717be283279564e7",
+      "dimensions": [
+        2048,
+        1024
+      ],
+      "observed": "A concentrated paired blue cloud on the high right with a separate faint bloom on the left.",
+      "sectors": [
+        "sector_dione_lane"
+      ]
+    },
+    "belt-ochre-shoal": {
+      "src": "assets/background/deep-sky/belt-ochre-shoal.png",
+      "sha256": "ec17591f9c56e515aa53e2d8b97643e1aa7ddb8933ff545997e7d9933b0e4669",
+      "ktx2": "assets/background/deep-sky/belt-ochre-shoal.png.ktx2",
+      "ktx2Sha256": "c820b78e11f3286a38806afe22081570d1e771070b551f14ef33882986d32bfe",
+      "dimensions": [
+        2048,
+        1024
+      ],
+      "observed": "Layered ochre lobes high on the right and a tiny charred cloud separated to the left.",
+      "sectors": [
+        "sector_ceres_belt",
+        "sector_vesta_forge",
+        "sector_charon_expanse",
+        "sector_hyperion_cut",
+        "sector_kepler_scar",
+        "sector_rhea_cinder"
+      ]
+    },
+    "anomaly-cold-halo": {
+      "src": "assets/background/deep-sky/anomaly-cold-halo.png",
+      "sha256": "ed60a291e15d1667d35bbb89f3ae908b25640de59098977970a93a8ec4d81724",
+      "ktx2": "assets/background/deep-sky/anomaly-cold-halo.png.ktx2",
+      "ktx2Sha256": "5e1342266e9bcec0f3954756324d36e0f1ed213b7ba3456a0d69fb726eb1995e",
+      "dimensions": [
+        2048,
+        1024
+      ],
+      "observed": "A hooked cobalt crest high near the middle, with an open lower field.",
+      "sectors": [
+        "sector_veil_nebula",
+        "sector_orcus_shadow",
+        "sector_phoebe_echo",
+        "sector_triton_wake",
+        "sector_sedna_dark"
+      ]
+    },
+    "sky-helios-orbital-void": {
+      "src": "assets/background/deep-sky/sector-skies/sky_helios_orbital_void.png",
+      "sha256": "a23209ad8608b2ea37add0789abe1453e60774155068b9c45355db653ff64d92",
+      "ktx2": "assets/background/deep-sky/sector-skies/sky_helios_orbital_void.png.ktx2",
+      "ktx2Sha256": "bb39634d2bcee1cba58aeec24f93d393dcc78aa20974615ba030c4587e4a8527",
+      "dimensions": [
+        2048,
+        1024
+      ],
+      "observed": "Sparse pinpoints and a very low-contrast shallow trace give the estuary room.",
+      "sectors": [
+        "sector_helios_prime"
+      ]
+    },
+    "sky-core-trade-constellation": {
+      "src": "assets/background/deep-sky/sector-skies/sky_core_trade_constellation.png",
+      "sha256": "f358767e1569446debad96cce5c2361e17681991e653b5070f4e7918e462aa1e",
+      "ktx2": "assets/background/deep-sky/sector-skies/sky_core_trade_constellation.png.ktx2",
+      "ktx2Sha256": "a94c4debaeac1e4368a93e874ebcc4df14cb078dfe9ba190d267097bccd58b0f",
+      "dimensions": [
+        2048,
+        1024
+      ],
+      "observed": "A dim face-on double curl placed high, slightly off center.",
+      "sectors": [
+        "sector_dione_lane"
+      ]
+    },
+    "sky-belt-broken-dust-lane": {
+      "src": "assets/background/deep-sky/sector-skies/sky_belt_broken_dust_lane.png",
+      "sha256": "880358f9de086447090c0b69bac220ead8c93b6354cbdb9bbf5164a82644adff",
+      "ktx2": "assets/background/deep-sky/sector-skies/sky_belt_broken_dust_lane.png.ktx2",
+      "ktx2Sha256": "d55b79b52593eedb57b349d68450bca068c5783b1e2bcbe81e7b4b1ba56b60fa",
+      "dimensions": [
+        2048,
+        1024
+      ],
+      "observed": "A broken succession of soft, nearly horizontal concentrations across the upper third.",
+      "sectors": [
+        "sector_ceres_belt",
+        "sector_vesta_forge",
+        "sector_charon_expanse",
+        "sector_hyperion_cut",
+        "sector_kepler_scar",
+        "sector_rhea_cinder"
+      ]
+    },
+    "sky-fringe-tidal-filament": {
+      "src": "assets/background/deep-sky/sector-skies/sky_fringe_tidal_filament.png",
+      "sha256": "34a5771ab230c59b84bd315b80b52377c92c277a2cbb8e7c53740501b5a7ccc0",
+      "ktx2": "assets/background/deep-sky/sector-skies/sky_fringe_tidal_filament.png.ktx2",
+      "ktx2Sha256": "2aff4de80158721bf3faa2904be13181a6c5c843dc823cee1004209718fc9955",
+      "dimensions": [
+        2048,
+        1024
+      ],
+      "observed": "A faint off-axis bent strand and soft dust tail, with no concentrated central light.",
+      "sectors": [
+        "sector_pallas_drift",
+        "sector_io_reach",
+        "sector_sker_haven",
+        "sector_nyx_march",
+        "sector_proteus_well",
+        "sector_eunomia_gulf"
+      ]
+    },
+    "sky-anomaly-electromagnetic-scar": {
+      "src": "assets/background/deep-sky/sector-skies/sky_anomaly_electromagnetic_scar.png",
+      "sha256": "5c493d45214977b1e1ef534648dc65a6de0dacf6ea4314ec8dc319165668a8a6",
+      "ktx2": "assets/background/deep-sky/sector-skies/sky_anomaly_electromagnetic_scar.png.ktx2",
+      "ktx2Sha256": "d7c85106bcc512abfa7097af4b1195d61b112f748f64b0b6af4059f414293f69",
+      "dimensions": [
+        2048,
+        1024
+      ],
+      "observed": "A small diagonal streak and a separated subordinate trail with an empty lower half.",
+      "sectors": [
+        "sector_veil_nebula",
+        "sector_orcus_shadow",
+        "sector_phoebe_echo",
+        "sector_triton_wake",
+        "sector_sedna_dark"
+      ]
+    },
+    "sky-galactic-spur": {
+      "src": "assets/background/deep-sky/sector-skies/sky_galactic_spur.png",
+      "sha256": "4a0da05e51a23ac5b6db29185ed2ae9948210dea23605663dbdac80edfb2a8ab",
+      "ktx2": "assets/background/deep-sky/sector-skies/sky_galactic_spur.png.ktx2",
+      "ktx2Sha256": "03692ba27b666d2627fee7ae3dffb282ae19f2c6c3e43d40af9093345c679ed4",
+      "dimensions": [
+        2048,
+        1024
+      ],
+      "observed": "A slim spiral band at a shallow angle above the center. Tethys alone uses it.",
+      "sectors": [
+        "sector_tethys_junction"
+      ]
+    },
+    "sky-fringe-pale-ice-shelf": {
+      "src": "assets/background/deep-sky/sky-fringe-pale-ice-shelf.png",
+      "sha256": "df8ad09888540ed9265e9be878458b7b63b0fc86cdf8ce0bf91df5761b8f770c",
+      "ktx2": "assets/background/deep-sky/sky-fringe-pale-ice-shelf.png.ktx2",
+      "ktx2Sha256": "2a0765414dd470a91cc30b35bf19cd1dc3e623c6a688d48d8ccdb299ed25f773",
+      "dimensions": [
+        2048,
+        1024
+      ],
+      "observed": "A blue-grey shelf and a separate cold satellite-shaped curl, both high.",
+      "sectors": [
+        "sector_haumea_rift",
+        "sector_eris_margin",
+        "sector_nereid_shoal"
+      ]
+    },
+    "sky-ashfall-burn-front": {
+      "src": "assets/background/deep-sky/sky-ashfall-burn-front.png",
+      "sha256": "98ef1fda09610e564ad489fd2b2288c86c3c4a01da986765350f916f83957fa9",
+      "ktx2": "assets/background/deep-sky/sky-ashfall-burn-front.png.ktx2",
+      "ktx2Sha256": "c459c4b07efd49296359804f15ee155f5c5dc13f75d77346b4f9fd0d86931ef6",
+      "dimensions": [
+        2048,
+        1024
+      ],
+      "observed": "A raked reddish crescent and an isolated bright ember far to its right.",
+      "sectors": [
+        "sector_ashfall_reach"
+      ]
+    }
+  },
+  "lanesWithoutAnAuthoredPlate": {
+    "base": [
+      "sector_the_bolus"
+    ],
+    "accent": [
+      "sector_tethys_junction",
+      "sector_pallas_drift",
+      "sector_io_reach",
+      "sector_sker_haven",
+      "sector_ashfall_reach",
+      "sector_nyx_march",
+      "sector_haumea_rift",
+      "sector_eris_margin",
+      "sector_nereid_shoal",
+      "sector_proteus_well",
+      "sector_eunomia_gulf",
+      "sector_the_bolus"
+    ]
+  },
+  "change": "Jump-preview sampling waits for the existing GPU admission budget. The accent residency can upload an incoming texture without promoting it, so the blend keeps the outgoing plate. The arrival promotes the prepared texture without a repeat upload. Accent and base uploads share one scheduled slot per frame.",
+  "checks": "The matched native renderer component used the game background and normal 144 WU camera. A simulated late frame retained the outgoing Helios plate with zero blend. A frame with room admitted the Ceres accent and showed the two-plate blend at 0.55. The arrival kept one accent, used the Ceres base, and had no second accent upload. The scene submitted 13 draws in each capture and WebGL reported no errors. Thirty-two focused sky and background tests passed.",
+  "ordinaryFlight": "Continue from a real prepared gate-side checkpoint showed the exact compressed Helios base and accent with the departure ring in view. The chart action did not produce a witnessed jump to Ceres in that attempt. A current stock crossing and the other regional motion views remain open.",
+  "evidence": [
+    ".devshots/graphics-review-dec05/sky-crossing/exact-plates.png",
+    ".devshots/graphics-review-dec05/sky-crossing/helios-before-crossing.png",
+    ".devshots/graphics-review-dec05/sky-crossing/report.json",
+    ".devshots/graphics-review-dec05/sky-crossing/component-report.json",
+    ".devshots/graphics-review-dec05/sky-crossing/deferred-component.png",
+    ".devshots/graphics-review-dec05/sky-crossing/mixed-component.png",
+    ".devshots/graphics-review-dec05/sky-crossing/arrived-component.png"
+  ]
+}

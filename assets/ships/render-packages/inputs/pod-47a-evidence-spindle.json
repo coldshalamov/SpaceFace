@@ -5,8 +5,14 @@
     "schema": "spaceface.renderPackagePilots.v1"
   },
   "compiler": {
-    "externalizeKtx2": false,
-    "externalizeKtx2Hashes": null,
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5",
+      "e5ab332c6d49e4bc2f4015b3595cac854f962477c764be63537393a8a6788cfb"
+    ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
     "sourceAssetId": "pod_47a_evidence_spindle",
@@ -36,6 +42,13 @@
     "releaseSha256": "42fb920c84bc102ae812922b3d6958db9fa01016e1f38637494cec4cbf2dc6a2",
     "runtimeAssetId": "SF_POD_47A_EVIDENCE_SPINDLE",
     "sceneRoot": true,
+    "sharedKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5",
+      "e5ab332c6d49e4bc2f4015b3595cac854f962477c764be63537393a8a6788cfb"
+    ],
     "slot": "pod",
     "sourceUrl": "assets/ships/release/parts/pods/pod_47a_evidence_spindle.glb"
   },

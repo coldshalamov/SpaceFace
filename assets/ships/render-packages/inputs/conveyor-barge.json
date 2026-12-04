@@ -1,0 +1,613 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "08153a496fa8dcf107c0897df0a552f043e5b6dc3d79d3eac527308f9c55159b",
+      "1040a93f9ef998c15784fb344de58e474350aee5f06c431707d35afb99fcaac4",
+      "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+      "81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161",
+      "b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+      "fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_conveyor_barge",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.conveyor-barge",
+    "dynamicNameIncludes": [
+      "HOOK_DRIVE",
+      "HOOK_NAV",
+      "HOOK_SECONDARY",
+      "HOOK_SENSOR",
+      "HOOK_ARMOR"
+    ],
+    "key": "conveyor-barge",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/conveyor-barge/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/conveyor-barge",
+    "releaseAssetId": "place_conveyor_barge",
+    "releaseBytes": 727100,
+    "releaseSha256": "fb437cdd7ef30b80e23c4f317a7299a45ff1f25cb87ab84542778ac862a6a6c4",
+    "rootNode": "SF_PLACE_CONVEYOR_BARGE_ROOT",
+    "runtimeAssetId": "SF_PLACE_CONVEYOR_BARGE",
+    "sharedKtx2Hashes": [
+      "08153a496fa8dcf107c0897df0a552f043e5b6dc3d79d3eac527308f9c55159b",
+      "1040a93f9ef998c15784fb344de58e474350aee5f06c431707d35afb99fcaac4",
+      "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+      "81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161",
+      "b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+      "fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35"
+    ],
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_conveyor_barge.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 42,
+    "id": "place_conveyor_barge",
+    "kind": "part:places",
+    "ktx2Textures": 9,
+    "meshoptBufferViews": 107,
+    "release": "assets/ships/release/parts/places/place_conveyor_barge.glb",
+    "releaseBytes": 727100,
+    "releaseSha256": "fb437cdd7ef30b80e23c4f317a7299a45ff1f25cb87ab84542778ac862a6a6c4",
+    "source": "assets/ships/parts/places/place_conveyor_barge.glb",
+    "sourceBytes": 1695692,
+    "sourceSha256": "dabe951102d9add245eed0897e60e8f7cd4d6fecb2be966741a8f15c29cfe214",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 9
+  },
+  "runtime": {
+    "assetId": "SF_PLACE_CONVEYOR_BARGE",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_conveyor_barge.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.conveyor-barge.anchor.socket-barge-bridge",
+        "kind": "socket",
+        "node": "SOCKET_Barge_Bridge",
+        "parentNodeId": "sf.render.conveyor-barge.root"
+      },
+      {
+        "id": "sf.render.conveyor-barge.anchor.socket-container-aft",
+        "kind": "socket",
+        "node": "SOCKET_Container_Aft",
+        "parentNodeId": "sf.render.conveyor-barge.root"
+      },
+      {
+        "id": "sf.render.conveyor-barge.anchor.socket-container-fore",
+        "kind": "socket",
+        "node": "SOCKET_Container_Fore",
+        "parentNodeId": "sf.render.conveyor-barge.root"
+      },
+      {
+        "id": "sf.render.conveyor-barge.anchor.socket-container-mid",
+        "kind": "socket",
+        "node": "SOCKET_Container_Mid",
+        "parentNodeId": "sf.render.conveyor-barge.root"
+      },
+      {
+        "id": "sf.render.conveyor-barge.anchor.socket-drive-plume",
+        "kind": "socket",
+        "node": "SOCKET_Drive_Plume",
+        "parentNodeId": "sf.render.conveyor-barge.root"
+      },
+      {
+        "id": "sf.render.conveyor-barge.anchor.socket-emissive",
+        "kind": "socket",
+        "node": "SOCKET_Emissive",
+        "parentNodeId": "sf.render.conveyor-barge.root"
+      },
+      {
+        "id": "sf.render.conveyor-barge.anchor.socket-status-port",
+        "kind": "socket",
+        "node": "SOCKET_Status_Port",
+        "parentNodeId": "sf.render.conveyor-barge.root"
+      },
+      {
+        "id": "sf.render.conveyor-barge.anchor.socket-status-starboard",
+        "kind": "socket",
+        "node": "SOCKET_Status_Starboard",
+        "parentNodeId": "sf.render.conveyor-barge.root"
+      },
+      {
+        "id": "sf.render.conveyor-barge.anchor.socket-structure-core",
+        "kind": "socket",
+        "node": "SOCKET_Structure_Core",
+        "parentNodeId": "sf.render.conveyor-barge.root"
+      },
+      {
+        "id": "sf.render.conveyor-barge.anchor.socket-trail-main",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Main",
+        "parentNodeId": "sf.render.conveyor-barge.root"
+      }
+    ],
+    "assetId": "sf.render.conveyor-barge",
+    "collisions": [
+      {
+        "id": "sf.render.conveyor-barge.collision",
+        "nodeId": "sf.render.conveyor-barge.mesh.collision-hull",
+        "reference": "COLLISION_HULL"
+      }
+    ],
+    "dynamicGroups": [
+      {
+        "id": "sf.render.conveyor-barge.mesh.lod0-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.conveyor-barge.mesh.lod0-hook-nav-port"
+      },
+      {
+        "id": "sf.render.conveyor-barge.mesh.lod0-hook-nav-starboard.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.conveyor-barge.mesh.lod0-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.conveyor-barge.mesh.lod1-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.conveyor-barge.mesh.lod1-hook-nav-port"
+      },
+      {
+        "id": "sf.render.conveyor-barge.mesh.lod1-hook-nav-starboard.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.conveyor-barge.mesh.lod1-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.conveyor-barge.mesh.lod2-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.conveyor-barge.mesh.lod2-hook-nav-port"
+      },
+      {
+        "id": "sf.render.conveyor-barge.mesh.lod2-hook-nav-starboard.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.conveyor-barge.mesh.lod2-hook-nav-starboard"
+      }
+    ],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.conveyor-barge.mesh.collision-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_HULL",
+        "node": "COLLISION_HULL",
+        "parentId": "sf.render.conveyor-barge.root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.conveyor-barge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.conveyor-barge.mesh.lod0-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Armor",
+        "node": "LOD0_Armor",
+        "parentId": "sf.render.conveyor-barge.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.conveyor-barge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.conveyor-barge.mesh.lod0-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Beacon_Amber",
+        "node": "LOD0_Beacon_Amber",
+        "parentId": "sf.render.conveyor-barge.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.conveyor-barge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.conveyor-barge.mesh.lod0-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_NAV_PORT",
+        "node": "LOD0_HOOK_NAV_PORT",
+        "parentId": "sf.render.conveyor-barge.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.conveyor-barge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.conveyor-barge.mesh.lod0-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_NAV_STARBOARD",
+        "node": "LOD0_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.conveyor-barge.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.conveyor-barge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.conveyor-barge.mesh.lod0-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Hull",
+        "node": "LOD0_Hull",
+        "parentId": "sf.render.conveyor-barge.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.conveyor-barge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.conveyor-barge.mesh.lod0-hull-aged",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Hull_aged",
+        "node": "LOD0_Hull_aged",
+        "parentId": "sf.render.conveyor-barge.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.conveyor-barge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.conveyor-barge.mesh.lod0-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Lights_Warm",
+        "node": "LOD0_Lights_Warm",
+        "parentId": "sf.render.conveyor-barge.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.conveyor-barge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.conveyor-barge.mesh.lod0-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Mechanical",
+        "node": "LOD0_Mechanical",
+        "parentId": "sf.render.conveyor-barge.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.conveyor-barge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.conveyor-barge.mesh.lod0-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MechanicalDark",
+        "node": "LOD0_MechanicalDark",
+        "parentId": "sf.render.conveyor-barge.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.conveyor-barge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.conveyor-barge.mesh.lod0-stone",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Stone",
+        "node": "LOD0_Stone",
+        "parentId": "sf.render.conveyor-barge.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.conveyor-barge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.conveyor-barge.mesh.lod0-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Warning",
+        "node": "LOD0_Warning",
+        "parentId": "sf.render.conveyor-barge.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.conveyor-barge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.conveyor-barge.mesh.lod1-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Armor",
+        "node": "LOD1_Armor",
+        "parentId": "sf.render.conveyor-barge.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.conveyor-barge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.conveyor-barge.mesh.lod1-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Beacon_Amber",
+        "node": "LOD1_Beacon_Amber",
+        "parentId": "sf.render.conveyor-barge.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.conveyor-barge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.conveyor-barge.mesh.lod1-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_NAV_PORT",
+        "node": "LOD1_HOOK_NAV_PORT",
+        "parentId": "sf.render.conveyor-barge.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.conveyor-barge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.conveyor-barge.mesh.lod1-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_NAV_STARBOARD",
+        "node": "LOD1_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.conveyor-barge.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.conveyor-barge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.conveyor-barge.mesh.lod1-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Hull",
+        "node": "LOD1_Hull",
+        "parentId": "sf.render.conveyor-barge.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.conveyor-barge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.conveyor-barge.mesh.lod1-hull-aged",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Hull_aged",
+        "node": "LOD1_Hull_aged",
+        "parentId": "sf.render.conveyor-barge.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.conveyor-barge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.conveyor-barge.mesh.lod1-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Lights_Warm",
+        "node": "LOD1_Lights_Warm",
+        "parentId": "sf.render.conveyor-barge.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.conveyor-barge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.conveyor-barge.mesh.lod1-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Mechanical",
+        "node": "LOD1_Mechanical",
+        "parentId": "sf.render.conveyor-barge.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.conveyor-barge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.conveyor-barge.mesh.lod1-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MechanicalDark",
+        "node": "LOD1_MechanicalDark",
+        "parentId": "sf.render.conveyor-barge.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.conveyor-barge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.conveyor-barge.mesh.lod1-stone",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Stone",
+        "node": "LOD1_Stone",
+        "parentId": "sf.render.conveyor-barge.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.conveyor-barge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.conveyor-barge.mesh.lod1-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Warning",
+        "node": "LOD1_Warning",
+        "parentId": "sf.render.conveyor-barge.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.conveyor-barge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.conveyor-barge.mesh.lod2-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Armor",
+        "node": "LOD2_Armor",
+        "parentId": "sf.render.conveyor-barge.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.conveyor-barge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.conveyor-barge.mesh.lod2-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Beacon_Amber",
+        "node": "LOD2_Beacon_Amber",
+        "parentId": "sf.render.conveyor-barge.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.conveyor-barge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.conveyor-barge.mesh.lod2-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_NAV_PORT",
+        "node": "LOD2_HOOK_NAV_PORT",
+        "parentId": "sf.render.conveyor-barge.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.conveyor-barge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.conveyor-barge.mesh.lod2-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_NAV_STARBOARD",
+        "node": "LOD2_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.conveyor-barge.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.conveyor-barge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.conveyor-barge.mesh.lod2-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Hull",
+        "node": "LOD2_Hull",
+        "parentId": "sf.render.conveyor-barge.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.conveyor-barge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.conveyor-barge.mesh.lod2-hull-aged",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Hull_aged",
+        "node": "LOD2_Hull_aged",
+        "parentId": "sf.render.conveyor-barge.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.conveyor-barge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.conveyor-barge.mesh.lod2-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Mechanical",
+        "node": "LOD2_Mechanical",
+        "parentId": "sf.render.conveyor-barge.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.conveyor-barge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.conveyor-barge.mesh.lod2-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MechanicalDark",
+        "node": "LOD2_MechanicalDark",
+        "parentId": "sf.render.conveyor-barge.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.conveyor-barge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.conveyor-barge.mesh.lod2-stone",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Stone",
+        "node": "LOD2_Stone",
+        "parentId": "sf.render.conveyor-barge.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.conveyor-barge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.conveyor-barge.mesh.lod2-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Warning",
+        "node": "LOD2_Warning",
+        "parentId": "sf.render.conveyor-barge.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.conveyor-barge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.conveyor-barge.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "SF_PLACE_CONVEYOR_BARGE_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.conveyor-barge.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 727100,
+    "sha256": "fb437cdd7ef30b80e23c4f317a7299a45ff1f25cb87ab84542778ac862a6a6c4",
+    "uri": "assets/ships/release/parts/places/place_conveyor_barge.glb"
+  }
+}

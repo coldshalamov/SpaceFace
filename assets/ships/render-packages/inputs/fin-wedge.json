@@ -1,0 +1,284 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "fin_wedge",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.fin-wedge",
+    "dynamicNameIncludes": [],
+    "key": "fin-wedge",
+    "kind": "part",
+    "metadataUrl": "assets/ships/release/render-packages/fin-wedge/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/fin-wedge",
+    "releaseAssetId": "fin_wedge",
+    "releaseBytes": 2533168,
+    "releaseSha256": "6804c50d94ef436ffe9929f44af96e0039b62870b6bf3087a0b0e01479044f9c",
+    "runtimeAssetId": "SF_FIN_WEDGE",
+    "sceneRoot": true,
+    "sharedKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e"
+    ],
+    "slot": "fin",
+    "sourceUrl": "assets/ships/release/parts/fins/fin_wedge.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 1,
+    "id": "fin_wedge",
+    "kind": "part:fins",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 22,
+    "release": "assets/ships/release/parts/fins/fin_wedge.glb",
+    "releaseBytes": 2533168,
+    "releaseSha256": "6804c50d94ef436ffe9929f44af96e0039b62870b6bf3087a0b0e01479044f9c",
+    "source": "assets/ships/parts/fins/fin_wedge.glb",
+    "sourceBytes": 2977900,
+    "sourceSha256": "113d450c116926b64bf14c3a949621f9499923f660461fcfa99a6196f70286aa",
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_FIN_WEDGE",
+    "motionBank": null,
+    "slot": "fin",
+    "sourceUrl": "assets/ships/release/parts/fins/fin_wedge.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.fin-wedge",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "part",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.fin-wedge.node.det-mount-bracket",
+        "independentlyCulled": false,
+        "mergeBoundary": "DET_mount_bracket",
+        "node": "DET_mount_bracket",
+        "parentId": null,
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.fin-wedge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.fin-wedge.node.det-radiator-slit",
+        "independentlyCulled": false,
+        "mergeBoundary": "DET_radiator_slit",
+        "node": "DET_radiator_slit",
+        "parentId": null,
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.fin-wedge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.fin-wedge.node.det-root-soot",
+        "independentlyCulled": false,
+        "mergeBoundary": "DET_root_soot",
+        "node": "DET_root_soot",
+        "parentId": "sf.render.fin-wedge.node.fin-wedge",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.fin-wedge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.fin-wedge.node.det-wear-patch",
+        "independentlyCulled": false,
+        "mergeBoundary": "DET_wear_patch",
+        "node": "DET_wear_patch",
+        "parentId": null,
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.fin-wedge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.fin-wedge.node.fin-wedge",
+        "independentlyCulled": false,
+        "mergeBoundary": "fin_wedge",
+        "node": "fin_wedge",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.fin-wedge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.fin-wedge.node.fin-wedge-bolt-1",
+        "independentlyCulled": false,
+        "mergeBoundary": "fin_wedge_Bolt_1",
+        "node": "fin_wedge_Bolt_1",
+        "parentId": "sf.render.fin-wedge.node.fin-wedge",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.fin-wedge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.fin-wedge.node.fin-wedge-bolt-2",
+        "independentlyCulled": false,
+        "mergeBoundary": "fin_wedge_Bolt_2",
+        "node": "fin_wedge_Bolt_2",
+        "parentId": "sf.render.fin-wedge.node.fin-wedge",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.fin-wedge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.fin-wedge.node.fin-wedge-bolt-3",
+        "independentlyCulled": false,
+        "mergeBoundary": "fin_wedge_Bolt_3",
+        "node": "fin_wedge_Bolt_3",
+        "parentId": "sf.render.fin-wedge.node.fin-wedge",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.fin-wedge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.fin-wedge.node.hook-emissive",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_Emissive",
+        "node": "HOOK_Emissive",
+        "parentId": "sf.render.fin-wedge.node.fin-wedge",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.fin-wedge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.fin-wedge.node.wedge-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "Wedge_Armor",
+        "node": "Wedge_Armor",
+        "parentId": "sf.render.fin-wedge.node.fin-wedge",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.fin-wedge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.fin-wedge.node.wedge-edge-light",
+        "independentlyCulled": false,
+        "mergeBoundary": "Wedge_Edge_Light",
+        "node": "Wedge_Edge_Light",
+        "parentId": "sf.render.fin-wedge.node.hook-emissive",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.fin-wedge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.fin-wedge.node.wedge-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "Wedge_Main",
+        "node": "Wedge_Main",
+        "parentId": "sf.render.fin-wedge.node.fin-wedge",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.fin-wedge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.fin-wedge.node.wedge-rib-0",
+        "independentlyCulled": false,
+        "mergeBoundary": "Wedge_Rib_0",
+        "node": "Wedge_Rib_0",
+        "parentId": "sf.render.fin-wedge.node.fin-wedge",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.fin-wedge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.fin-wedge.node.wedge-rib-1",
+        "independentlyCulled": false,
+        "mergeBoundary": "Wedge_Rib_1",
+        "node": "Wedge_Rib_1",
+        "parentId": "sf.render.fin-wedge.node.fin-wedge",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.fin-wedge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.fin-wedge.node.wedge-rib-2",
+        "independentlyCulled": false,
+        "mergeBoundary": "Wedge_Rib_2",
+        "node": "Wedge_Rib_2",
+        "parentId": "sf.render.fin-wedge.node.fin-wedge",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.fin-wedge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.fin-wedge.node.wedge-rib-3",
+        "independentlyCulled": false,
+        "mergeBoundary": "Wedge_Rib_3",
+        "node": "Wedge_Rib_3",
+        "parentId": "sf.render.fin-wedge.node.fin-wedge",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.fin-wedge.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.fin-wedge.node.wedge-rib-4",
+        "independentlyCulled": false,
+        "mergeBoundary": "Wedge_Rib_4",
+        "node": "Wedge_Rib_4",
+        "parentId": "sf.render.fin-wedge.node.fin-wedge",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.fin-wedge.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 2533168,
+    "sha256": "6804c50d94ef436ffe9929f44af96e0039b62870b6bf3087a0b0e01479044f9c",
+    "uri": "assets/ships/release/parts/fins/fin_wedge.glb"
+  }
+}

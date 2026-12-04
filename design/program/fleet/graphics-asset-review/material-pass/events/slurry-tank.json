@@ -1,13 +1,18 @@
 {
   "packageKey": "slurry-tank",
-  "packageSha256": "f9327bb82ae7660e461bba555094d3071beadaab8b99d23a6d1b3d1a26303e43",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Three vessels have bands and fittings; inspect shaded sides and their support frame.",
-  "changes": "None.",
+  "packageSha256": "b92309dfd835bf88740c3a89218c8d2c3cc547ce97637cd108fab354fbce96aa",
+  "status": "passed",
+  "reviewed": "Isolated packaged inspect view. Three vessels have bands and fittings; inspect shaded sides and their support frame. Public Swarm Cinder Round 1 loaded the exact 9-primitive authored tier on 4 placements. The occupied stage and matched close cameras used the recorded current package. The three pressure bulbs, hazard bands, dark rails and each work lamp keep their structure. The ceramic and painted metal remain readable in the close Cinder view.",
+  "changes": "References the six byte-identical shared KTX2 files already in the bank.",
   "evidence": [
     ".devshots/world-material-review-d/place_slurry_tank_inspect.png",
-    ".devshots/world-material-review-d/_sheet_inspect.png"
+    ".devshots/world-material-review-d/_sheet_inspect.png",
+    ".devshots/graphics-review-cinder-plant/stock-tank.png",
+    ".devshots/graphics-review-cinder-plant/candidate-tank.png",
+    ".devshots/graphics-review-cinder-plant/candidate-flight.png",
+    ".devshots/graphics-review-cinder-plant/native-comparison.json"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The installed Cinder tier passed. Alternate authored tiers share the same texture roles and structure.",
+  "performance": "The native render GLB is 72484 bytes smaller. Texture count, dimensions, samplers, mesh structure, collision and anchors are preserved. The exact LOD1 primitive count stays 9 per placement. Frame time was unmeasured.",
+  "previousVerifiedSha256": "f9327bb82ae7660e461bba555094d3071beadaab8b99d23a6d1b3d1a26303e43"
 }

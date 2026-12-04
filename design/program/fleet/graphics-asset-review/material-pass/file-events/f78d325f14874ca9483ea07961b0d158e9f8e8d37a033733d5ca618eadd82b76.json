@@ -1,0 +1,16 @@
+{
+  "path": "assets/ui/kit/marks/logotype/spaceface-monogram.svg",
+  "sha256": "08afb2e66ed4040717343189ca07fa9e902a773f66026568a817f8b8e05928be",
+  "views": [
+    "Compact SpaceFace monogram"
+  ],
+  "status": "reviewed",
+  "reviewed": "Opened the exact current vector against the instrument palette. Viewed as Compact SpaceFace monogram.",
+  "changes": "Current artwork retained.",
+  "evidence": [
+    ".devshots/graphics-review-dec02/interface-marks/marks.png",
+    "src/ui/deckplate/layout.js",
+    "styles/intro.css"
+  ],
+  "performance": "Unchanged vector payload and display path."
+}

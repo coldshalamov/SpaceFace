@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "161ff058a3fc97878934adaf7ba59b0c19c760c7a2e921cc4fff8dbda0bd6396",
+  "contentHash": "dffc8773238d104966056070396607e175b4e49a3027df0de54b1d1197016669",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -1041,14 +1041,40 @@
       "uri": "place_aftermath_frag_grating_sheet_authored_down.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 12148,
+      "sha256": "0179662cb09d03a8aa86f5494df611b84daad41f5b94e8cd4d100e328806463e",
+      "uri": "assets/ships/render-packages/inputs/aftermath-frag-grating-sheet-authored-down.json"
     }
   },
   "render": {
-    "bytes": 682660,
-    "sha256": "908da6ad124c371d6368862d015696642164f136a2acd3a236817ea2771315bc",
+    "bytes": 127764,
+    "resources": [
+      {
+        "bytes": 77276,
+        "mimeType": "image/ktx2",
+        "sha256": "1da39c6bea02518f8b6a7f4800baede258105b23b8c2eeb787697c69b71c51ec",
+        "uri": "../_shared/images/1da39c6bea02518f8b6a7f4800baede258105b23b8c2eeb787697c69b71c51ec.ktx2"
+      },
+      {
+        "bytes": 78754,
+        "mimeType": "image/ktx2",
+        "sha256": "77b99ad5b1f75e466ea5c04392daa668d62ddd795204b4e16547f90b1c02732a",
+        "uri": "../_shared/images/77b99ad5b1f75e466ea5c04392daa668d62ddd795204b4e16547f90b1c02732a.ktx2"
+      },
+      {
+        "bytes": 90444,
+        "mimeType": "image/ktx2",
+        "sha256": "a37aba92fbef08bc84c59edfc3eecf71e80802db17cde635f3fccf88e1b5e681",
+        "uri": "../_shared/images/a37aba92fbef08bc84c59edfc3eecf71e80802db17cde635f3fccf88e1b5e681.ktx2"
+      },
+      {
+        "bytes": 308504,
+        "mimeType": "image/ktx2",
+        "sha256": "b754908b7a80e21d02ccad8584fb89a8bde8b027555af06e1bf01bbf0fb885a8",
+        "uri": "../_shared/images/b754908b7a80e21d02ccad8584fb89a8bde8b027555af06e1bf01bbf0fb885a8.ktx2"
+      }
+    ],
+    "sha256": "e81c37ab12b24f101d8faec473c11448654e62036077b65ea4f63f6d0449ef3a",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1377,7 +1403,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_frag_grating_sheet_authored_down.glb"
   },
-  "runtimeHash": "4f6ace3aba12589ae17364b2bec846447648549a738ecce1f75c7f7b0f8ba924",
+  "runtimeHash": "ab020f8b2d88d000f6350ceffb3bb4a8178f1a50cf5177464e4a57c55089a56f",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

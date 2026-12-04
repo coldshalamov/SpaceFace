@@ -1,6 +1,6 @@
 {
   "packageKey": "passenger-platform",
-  "packageSha256": "cf035b5173393943cb08104e345decda6533dfd9f25eb873208219e53b8c9369",
+  "packageSha256": "d3f13731dd4817fe57703282a2e5b10f3a77bc8b24ec8371067131d2c40164e7",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Passenger deck has a broad blank face beneath the dark glazed canopy. Candidate development-source preview inspected; packaged model rebuilt. Final packaged inspect view confirmed the canopy lights remain visible. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the everyday-kit relief-normal pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (15 draws) through the packaged-file look harness, package sha256 cf035b517339.",
   "changes": "Added mapped panel detail to the civic deck using the existing shared panel texture. Preserved the original single-sided glass behavior.",
@@ -24,5 +24,22 @@
   ],
   "remaining": "Inspect ordinary player-route appearance and assess frame-time and GPU-memory impact.",
   "previousVerifiedSha256": "848a6d73ef04a4d54eda0228a6019184baaa9207030789afc1e04e331e79f214",
-  "performance": "Packed primitive count remains 7; surface images are shared with existing packages. Gameplay performance and GPU residency are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Packed primitive count remains 7; surface images are shared with existing packages. Gameplay performance and GPU residency are unmeasured.",
+  "textureDelivery": {
+    "previousPackageSha256": "cf035b5173393943cb08104e345decda6533dfd9f25eb873208219e53b8c9369",
+    "renderBytesBefore": 250464,
+    "renderBytesAfter": 196348,
+    "sharedImageCountAdded": 1,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "kitWearTextureDelivery": {
+    "previousPackageSha256": "9e4be458392af11fa36eed79b161828750bf87ba5c2f75356d71e153a3673c8d",
+    "currentPackageSha256": "d3f13731dd4817fe57703282a2e5b10f3a77bc8b24ec8371067131d2c40164e7",
+    "renderBytesBefore": 196348,
+    "renderBytesAfter": 34692,
+    "renderGlbBytesSaved": 161656,
+    "sharedImageCountAdded": 1,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+  }
 }

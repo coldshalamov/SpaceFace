@@ -1,6 +1,6 @@
 {
   "packageKey": "repair-scaffold",
-  "packageSha256": "fb9b247000b60bf5a4294cc3f6cc8879cc0974b0e0435d633e6ea4b711305a29",
+  "packageSha256": "cb6cc55d8a04351d885c4e0e5bcee7e89cf56145dd134229a962f0318044c040",
   "status": "needs follow-up",
   "reviewed": "Baseline, staged and final packed isolated views; current package material structure. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the everyday-kit relief-normal pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (8 draws) through the packaged-file look harness, package sha256 fb9b247000b6.",
   "changes": "Added shared perforated steel deck surface and panel detail to the blue basket and jaws; retained lights and framing.",
@@ -26,5 +26,22 @@
   ],
   "remaining": "Inspect ordinary player-route appearance and measure gameplay cost.",
   "previousVerifiedSha256": "74f740724bd1f17f78ea4e15591c0325cc6249394b01297aa211047a7dd2eefc",
-  "performance": "Four packed primitives before and after; reuses the existing grate and panel images. Actual gameplay frame-time effect remains unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Four packed primitives before and after; reuses the existing grate and panel images. Actual gameplay frame-time effect remains unmeasured.",
+  "textureDelivery": {
+    "previousPackageSha256": "fb9b247000b60bf5a4294cc3f6cc8879cc0974b0e0435d633e6ea4b711305a29",
+    "renderBytesBefore": 298056,
+    "renderBytesAfter": 186436,
+    "sharedImageCountAdded": 2,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "kitWearTextureDelivery": {
+    "previousPackageSha256": "d1c1c25b2d46ce5b7f98419784ab5327616e360238e8b38b19375becb3cd1db8",
+    "currentPackageSha256": "cb6cc55d8a04351d885c4e0e5bcee7e89cf56145dd134229a962f0318044c040",
+    "renderBytesBefore": 186436,
+    "renderBytesAfter": 24796,
+    "renderGlbBytesSaved": 161640,
+    "sharedImageCountAdded": 1,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+  }
 }

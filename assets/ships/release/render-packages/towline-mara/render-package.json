@@ -207,7 +207,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "284ac132234baf04e9ab13294679ebfa48a533ba32b3c8a55ec0a6c786cca5c5",
+  "contentHash": "2d4645097117cf9a58b74010f1a632005794f4df5c991e12ed0dbd5d9ea6a161",
   "dynamicGroups": [
     {
       "id": "sf.render.towline-mara.node.lod0-motion-towline-jaw-port-hull.dynamic",
@@ -1337,14 +1337,52 @@
       "uri": "towline_mara.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "5c57aa9efc20e2c8d1b73d6570179b2931be895fed793b9391be61791cdf8cd0",
-      "uri": "pilots.json"
+      "bytes": 13853,
+      "sha256": "5fa5ae7938d92a97ff1b8fea69d4de1910ff1c5be05cf7a0e6d9ba04e31acc81",
+      "uri": "assets/ships/render-packages/inputs/towline-mara.json"
     }
   },
   "render": {
-    "bytes": 394424,
-    "sha256": "a6c2f487096e2c786b8c29e13789a8fd9d01bb9ba452cbf8085e4e579610021e",
+    "bytes": 101268,
+    "resources": [
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 72992,
+        "mimeType": "image/ktx2",
+        "sha256": "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+        "uri": "../_shared/images/884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5.ktx2"
+      },
+      {
+        "bytes": 58536,
+        "mimeType": "image/ktx2",
+        "sha256": "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+        "uri": "../_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2"
+      },
+      {
+        "bytes": 114191,
+        "mimeType": "image/ktx2",
+        "sha256": "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+        "uri": "../_shared/images/adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3.ktx2"
+      },
+      {
+        "bytes": 6409,
+        "mimeType": "image/ktx2",
+        "sha256": "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+        "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "0960e23bd64871eeabbc75be4beb29fdffa119251e8c1893516f6757f7331823",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2049,7 +2087,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/towline_mara.glb"
   },
-  "runtimeHash": "d56253e65893462e4c3551dc576a7f3f3314e810ebd379832f74240c3ac9239d",
+  "runtimeHash": "3e860bf7c58b6f360eb20b8115991f0838ccdb927c896e23f15836bd81dda8c7",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

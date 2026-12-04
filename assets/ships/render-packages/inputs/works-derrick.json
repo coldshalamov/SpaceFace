@@ -1,0 +1,260 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_works_derrick",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.works-derrick",
+    "dynamicNameIncludes": [],
+    "key": "works-derrick",
+    "kind": "part",
+    "metadataUrl": "assets/ships/release/render-packages/works-derrick/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/works-derrick",
+    "releaseAssetId": "place_works_derrick",
+    "releaseBytes": 1017920,
+    "releaseSha256": "ec97abd6345e414912fc172f7ac103aaa1396b29197a814164274c5f6d073596",
+    "rootNode": "SF_WORKS_DERRICK_V1",
+    "runtimeAssetId": "place_works_derrick",
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/works/place_works_derrick.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 14,
+    "id": "place_works_derrick",
+    "kind": "part:places",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 56,
+    "release": "assets/ships/release/parts/works/place_works_derrick.glb",
+    "releaseBytes": 1017920,
+    "releaseSha256": "ec97abd6345e414912fc172f7ac103aaa1396b29197a814164274c5f6d073596",
+    "source": "assets/ships/parts/works/place_works_derrick.glb",
+    "sourceBytes": 13754768,
+    "sourceSha256": "9e7b0a731760783e606f3ccd765111d1e16358ac9edbdd2d9e31ae64c6a2f564",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "place_works_derrick",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/works/place_works_derrick.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.works-derrick",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "part",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-derrick.mesh.lod0-cable",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_cable",
+        "node": "LOD0_cable",
+        "parentId": "sf.render.works-derrick.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-derrick.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-derrick.mesh.lod0-derrick",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_derrick",
+        "node": "LOD0_derrick",
+        "parentId": "sf.render.works-derrick.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-derrick.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-derrick.mesh.lod0-drum",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_drum",
+        "node": "LOD0_drum",
+        "parentId": "sf.render.works-derrick.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-derrick.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-derrick.mesh.lod0-lamp-l",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_lamp_L",
+        "node": "LOD0_lamp_L",
+        "parentId": "sf.render.works-derrick.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-derrick.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-derrick.mesh.lod0-lamp-l-lens",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_lamp_L_lens",
+        "node": "LOD0_lamp_L_lens",
+        "parentId": "sf.render.works-derrick.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-derrick.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-derrick.mesh.lod0-lamp-r",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_lamp_R",
+        "node": "LOD0_lamp_R",
+        "parentId": "sf.render.works-derrick.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-derrick.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-derrick.mesh.lod0-lamp-r-lens",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_lamp_R_lens",
+        "node": "LOD0_lamp_R_lens",
+        "parentId": "sf.render.works-derrick.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-derrick.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-derrick.mesh.lod1-cable",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_cable",
+        "node": "LOD1_cable",
+        "parentId": "sf.render.works-derrick.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-derrick.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-derrick.mesh.lod1-derrick",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_derrick",
+        "node": "LOD1_derrick",
+        "parentId": "sf.render.works-derrick.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-derrick.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-derrick.mesh.lod1-drum",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_drum",
+        "node": "LOD1_drum",
+        "parentId": "sf.render.works-derrick.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-derrick.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-derrick.mesh.lod1-lamp-l",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_lamp_L",
+        "node": "LOD1_lamp_L",
+        "parentId": "sf.render.works-derrick.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-derrick.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-derrick.mesh.lod1-lamp-l-lens",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_lamp_L_lens",
+        "node": "LOD1_lamp_L_lens",
+        "parentId": "sf.render.works-derrick.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-derrick.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-derrick.mesh.lod1-lamp-r",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_lamp_R",
+        "node": "LOD1_lamp_R",
+        "parentId": "sf.render.works-derrick.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-derrick.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-derrick.mesh.lod1-lamp-r-lens",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_lamp_R_lens",
+        "node": "LOD1_lamp_R_lens",
+        "parentId": "sf.render.works-derrick.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-derrick.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.works-derrick.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "SF_WORKS_DERRICK_V1",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.works-derrick.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 1017920,
+    "sha256": "ec97abd6345e414912fc172f7ac103aaa1396b29197a814164274c5f6d073596",
+    "uri": "assets/ships/release/parts/works/place_works_derrick.glb"
+  }
+}

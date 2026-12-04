@@ -1,0 +1,15 @@
+{
+  "path": "assets/portraits/locals/pilot_08.jpg",
+  "sha256": "584e69beddad4f66affc07d59b8aee2003390cf85cb1845092b965f52849b436",
+  "bytes": 119051,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-coverage/local-portraits-2.jpg",
+    "src/data/localPortraits.js#pools"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current role-pool portrait at selection scale. Its framing keeps the subject readable alongside the other members of this roster.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "current contact sheet",
+  "width": 768,
+  "height": 768
+}

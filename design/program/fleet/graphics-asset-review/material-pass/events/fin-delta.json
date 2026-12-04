@@ -1,6 +1,6 @@
 {
   "packageKey": "fin-delta",
-  "packageSha256": "a27c8c3b97ee35c9e4908767d684ae5763878fbc6c831efc6a23c87dbebd5f65",
+  "packageSha256": "f4169b778cf7edeb899e4c29239c0ce04a87041a92533a11d448d42ce7da8ee2",
   "status": "needs follow-up",
   "reviewed": "Isolated inspect view of modular component. Fine grid and dark tip visible. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (6 draws) through the packaged-file look harness, package sha256 a27c8c3b97ee.",
   "changes": "None.",
@@ -21,5 +21,13 @@
   ],
   "remaining": "Inspect normal mounted appearance, additional sides and practical rendering cost; investigate smooth surfaces where noted.",
   "previousVerifiedSha256": "afd557d568fe4dcbb1f5a927a039b0bc58b8f8212ebe01ce513f16ef196e4b6a",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "a27c8c3b97ee35c9e4908767d684ae5763878fbc6c831efc6a23c87dbebd5f65",
+    "renderBytesBefore": 450256,
+    "renderBytesAfter": 380012,
+    "sharedImageCountAdded": 3,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

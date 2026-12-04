@@ -1,6 +1,6 @@
 {
   "packageKey": "worklight-tower",
-  "packageSha256": "04cb3756c5ac0ba07ecba8e619a3ac50b2b39cc1f2ab4caef68beadaba9bf0ee",
+  "packageSha256": "cd256f381a92dcf2bbca0071fd71f455a067370da0af1b94b9ddd214656b146c",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Truss and lamps read clearly; inspect dark base and housing.",
   "changes": "None.",
@@ -9,5 +9,13 @@
     ".devshots/aftermath-material-review-d-retry/_sheet_inspect.png"
   ],
   "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "04cb3756c5ac0ba07ecba8e619a3ac50b2b39cc1f2ab4caef68beadaba9bf0ee",
+    "renderBytesBefore": 531540,
+    "renderBytesAfter": 497808,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

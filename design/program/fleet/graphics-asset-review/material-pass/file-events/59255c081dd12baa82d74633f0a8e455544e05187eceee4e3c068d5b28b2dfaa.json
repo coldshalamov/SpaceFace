@@ -1,0 +1,17 @@
+{
+  "path": "styles/fonts/archivo-var-latin-standard-normal.woff2",
+  "family": "Archivo",
+  "weight": 800,
+  "sample": "Course confirmed",
+  "sha256": "e3a28eade21a900c7155a247757f4b2834c07bb7ef07ad7efa55cebaac1e8f5e",
+  "bytes": 90104,
+  "status": "reviewed",
+  "reviewed": "Loaded the exact WOFF2 using its shipped CSS face and opened the rendered sample.",
+  "evidence": [
+    ".devshots/graphics-review-dec02/font-review/type.png",
+    ".devshots/graphics-review-dec02/font-review/report.json",
+    "styles/fonts.css",
+    "index.html"
+  ],
+  "performance": "Existing WOFF2 payload and font-display timing retained."
+}

@@ -1,0 +1,15 @@
+{
+  "path": "assets/ui/orbital/brand.svg",
+  "sha256": "5027ebc0a8dd43a02b4ab40bdcd42e61ef009e3d7cbc1308f6e89d82c42c722a",
+  "views": [
+    "Orbital theme mark"
+  ],
+  "status": "reviewed",
+  "reviewed": "Opened the exact current vector against the instrument palette. Viewed as Orbital theme mark.",
+  "changes": "Current artwork retained.",
+  "evidence": [
+    ".devshots/graphics-review-dec02/interface-marks/marks.png",
+    "styles/orbital.css"
+  ],
+  "performance": "Unchanged vector payload and display path."
+}

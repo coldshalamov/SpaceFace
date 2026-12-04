@@ -62,14 +62,38 @@
     "hlods": [],
     "kind": "part",
     "lods": [],
-    "mergeGroups": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.engine-ion-twin.static-hull-details",
+        "nodeIds": [
+          "sf.render.engine-ion-twin.node.det-dock-collar-scuff",
+          "sf.render.engine-ion-twin.node.det-panel-respray-edge"
+        ]
+      },
+      {
+        "id": "sf.render.engine-ion-twin.static-markings",
+        "nodeIds": [
+          "sf.render.engine-ion-twin.node.det-cyan-nav-stripe",
+          "sf.render.engine-ion-twin.node.det-inspection-stencil",
+          "sf.render.engine-ion-twin.node.det-maintenance-tick"
+        ]
+      },
+      {
+        "id": "sf.render.engine-ion-twin.static-mechanical-details",
+        "nodeIds": [
+          "sf.render.engine-ion-twin.node.det-sync-ring-bridge",
+          "sf.render.engine-ion-twin.node.det-torque-witness",
+          "sf.render.engine-ion-twin.node.det-torque-witness-001"
+        ]
+      }
+    ],
     "schema": "spaceface.renderPackageSource.v1",
     "semanticNodes": [
       {
         "cullingGroup": "asset",
         "id": "sf.render.engine-ion-twin.node.det-cyan-nav-stripe",
         "independentlyCulled": false,
-        "mergeBoundary": "DET_cyan_nav_stripe",
+        "mergeBoundary": "engine-ion-twin-static-markings",
         "node": "DET_cyan_nav_stripe",
         "parentId": null,
         "pipelineKey": "opaque",
@@ -81,7 +105,7 @@
         "cullingGroup": "asset",
         "id": "sf.render.engine-ion-twin.node.det-dock-collar-scuff",
         "independentlyCulled": false,
-        "mergeBoundary": "DET_dock_collar_scuff",
+        "mergeBoundary": "engine-ion-twin-static-hull-details",
         "node": "DET_dock_collar_scuff",
         "parentId": null,
         "pipelineKey": "opaque",
@@ -93,7 +117,7 @@
         "cullingGroup": "asset",
         "id": "sf.render.engine-ion-twin.node.det-inspection-stencil",
         "independentlyCulled": false,
-        "mergeBoundary": "DET_inspection_stencil",
+        "mergeBoundary": "engine-ion-twin-static-markings",
         "node": "DET_inspection_stencil",
         "parentId": null,
         "pipelineKey": "opaque",
@@ -105,7 +129,7 @@
         "cullingGroup": "asset",
         "id": "sf.render.engine-ion-twin.node.det-maintenance-tick",
         "independentlyCulled": false,
-        "mergeBoundary": "DET_maintenance_tick",
+        "mergeBoundary": "engine-ion-twin-static-markings",
         "node": "DET_maintenance_tick",
         "parentId": null,
         "pipelineKey": "opaque",
@@ -117,7 +141,7 @@
         "cullingGroup": "asset",
         "id": "sf.render.engine-ion-twin.node.det-panel-respray-edge",
         "independentlyCulled": false,
-        "mergeBoundary": "DET_panel_respray_edge",
+        "mergeBoundary": "engine-ion-twin-static-hull-details",
         "node": "DET_panel_respray_edge",
         "parentId": null,
         "pipelineKey": "opaque",
@@ -129,7 +153,7 @@
         "cullingGroup": "asset",
         "id": "sf.render.engine-ion-twin.node.det-sync-ring-bridge",
         "independentlyCulled": false,
-        "mergeBoundary": "DET_sync_ring_bridge",
+        "mergeBoundary": "engine-ion-twin-static-mechanical-details",
         "node": "DET_sync_ring_bridge",
         "parentId": null,
         "pipelineKey": "opaque",
@@ -141,7 +165,7 @@
         "cullingGroup": "asset",
         "id": "sf.render.engine-ion-twin.node.det-torque-witness",
         "independentlyCulled": false,
-        "mergeBoundary": "DET_torque_witness",
+        "mergeBoundary": "engine-ion-twin-static-mechanical-details",
         "node": "DET_torque_witness",
         "parentId": null,
         "pipelineKey": "opaque",
@@ -153,7 +177,7 @@
         "cullingGroup": "asset",
         "id": "sf.render.engine-ion-twin.node.det-torque-witness-001",
         "independentlyCulled": false,
-        "mergeBoundary": "DET_torque_witness.001",
+        "mergeBoundary": "engine-ion-twin-static-mechanical-details",
         "node": "DET_torque_witness.001",
         "parentId": null,
         "pipelineKey": "opaque",

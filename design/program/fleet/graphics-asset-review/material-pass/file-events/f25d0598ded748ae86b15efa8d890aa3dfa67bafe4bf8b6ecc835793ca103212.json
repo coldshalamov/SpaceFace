@@ -1,0 +1,11 @@
+{
+  "path": "assets/portraits/portrait_ma_sprocket.jpg",
+  "sha256": "52fce60a00cae7481358366d0a56c278aca49fa0a24261e9222d945860079c82",
+  "status": "reviewed",
+  "reviewed": "Opened the accepted portrait crop for ma_sprocket at the People screen sizes. The current registry binds it to the named character.",
+  "changes": "Promoted the selected crop from the original ImageGen PNG into a progressive JPEG.",
+  "evidence": [
+    "assets/portraits/manifest.json",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/cast-portrait-review.json"
+  ]
+}

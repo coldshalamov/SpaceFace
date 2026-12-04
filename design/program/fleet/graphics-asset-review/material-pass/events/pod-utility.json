@@ -1,6 +1,6 @@
 {
   "packageKey": "pod-utility",
-  "packageSha256": "8d48c7bec4e3524f430f5298267f1d1dbc3115cb27954eed7dc30cc4fca15ecf",
+  "packageSha256": "e2c5a074dcc9c6bac1d16c681898b82e2b719122bbdfbf6c2dc3ca181d276863",
   "status": "needs follow-up",
   "reviewed": "Isolated inspect view of modular component. Utility body has grid and large luminous face; assess against the host hull. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (8 draws) through the packaged-file look harness, package sha256 8d48c7bec4e3.",
   "changes": "None.",
@@ -21,5 +21,13 @@
   ],
   "remaining": "Inspect mounted ordinary player-route appearance and additional sides; assess practical rendering cost.",
   "previousVerifiedSha256": "c85f3f5572badece556769fa71a775ef19ffda5b28db30a27f69e921f453bf0d",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "8d48c7bec4e3524f430f5298267f1d1dbc3115cb27954eed7dc30cc4fca15ecf",
+    "renderBytesBefore": 314212,
+    "renderBytesAfter": 243968,
+    "sharedImageCountAdded": 3,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

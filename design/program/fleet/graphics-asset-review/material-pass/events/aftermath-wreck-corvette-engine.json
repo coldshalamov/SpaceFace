@@ -1,6 +1,6 @@
 {
   "packageKey": "aftermath-wreck-corvette-engine",
-  "packageSha256": "421e7872b04ef77c765e823f9a646a3951c4b342b5a551f31b83bc39008ca837",
+  "packageSha256": "9839b5c6fc33a9a9530b6c4515aa32417d9865873b2e4450da9f3f3dc3158cfe",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Damaged engine section shows painted bands, layered mechanics and lit details; inspect its broken end.",
   "changes": "None.",
@@ -9,5 +9,13 @@
     ".devshots/aftermath-material-review-b/_sheet_inspect.png"
   ],
   "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "421e7872b04ef77c765e823f9a646a3951c4b342b5a551f31b83bc39008ca837",
+    "renderBytesBefore": 332648,
+    "renderBytesAfter": 229136,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

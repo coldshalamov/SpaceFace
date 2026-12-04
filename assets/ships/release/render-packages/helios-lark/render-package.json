@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "aaf1e49d04ea7af4e5a5ce29824c7f1ac2aafe4859bf75af0398d634176ea2c9",
+  "contentHash": "11913e4772543059a067d06f7a03f067690124de7bb6e9c8715d8dbdceb0ac35",
   "dynamicGroups": [
     {
       "id": "sf.render.helios-lark.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -3304,14 +3304,46 @@
       "uri": "helios_lark.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "5c57aa9efc20e2c8d1b73d6570179b2931be895fed793b9391be61791cdf8cd0",
-      "uri": "pilots.json"
+      "bytes": 27560,
+      "sha256": "24bad7ba6e8216ac99cc38391c61101f5702199bf37899531cf9f4d12061d5eb",
+      "uri": "assets/ships/render-packages/inputs/helios-lark.json"
     }
   },
   "render": {
-    "bytes": 620828,
-    "sha256": "15f27c7564ca574da95508f64d50bae1ddcd7168decf3244476298cdda17454a",
+    "bytes": 400644,
+    "resources": [
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 58536,
+        "mimeType": "image/ktx2",
+        "sha256": "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+        "uri": "../_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2"
+      },
+      {
+        "bytes": 114191,
+        "mimeType": "image/ktx2",
+        "sha256": "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+        "uri": "../_shared/images/adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3.ktx2"
+      },
+      {
+        "bytes": 6409,
+        "mimeType": "image/ktx2",
+        "sha256": "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+        "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "8276d498cd57494180d1b4a10e01d5392a142baa7294dcd25218bdfbb259442e",
     "uri": "render.glb"
   },
   "runtime": {
@@ -5247,7 +5279,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/helios_lark.glb"
   },
-  "runtimeHash": "7f40621629972b846901113947464e0f49d2847fbaf61e1877040a67391d8c4e",
+  "runtimeHash": "4e6dc8948203cfff987c60357c96b5559ad0e0aaad76b0f58863ac65ae5060e3",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

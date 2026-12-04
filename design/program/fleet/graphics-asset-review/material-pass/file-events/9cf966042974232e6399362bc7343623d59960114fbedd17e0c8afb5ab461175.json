@@ -1,0 +1,16 @@
+{
+  "path": "assets/ui/emblem/orrery-emblem.svg",
+  "sha256": "527aeacdefac78b15ea619a380137066cfec8c99734d170c11b1ea25874a79c6",
+  "views": [
+    "Orrery boot and settings emblem"
+  ],
+  "status": "reviewed",
+  "reviewed": "Opened the exact current vector against the instrument palette. Viewed as Orrery boot and settings emblem.",
+  "changes": "Current artwork retained.",
+  "evidence": [
+    ".devshots/graphics-review-dec02/interface-marks/marks.png",
+    "src/ui/orrery/bootRing.js",
+    "src/ui/orrery/settingsLayouts.js"
+  ],
+  "performance": "Unchanged vector payload and display path."
+}

@@ -657,7 +657,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "d46a004f93f6ce19ca61069f99e21ccabaf11720daf164b236c8f563a6fb589b",
+  "contentHash": "fe1fa945e467bb6d01ce56e7c5828e59dc280c3c15d57fc3d75923a2bcd931e5",
   "dynamicGroups": [
     {
       "id": "sf.render.ashline-dart-lod2.node.lod2-motion-hull-core-hook-drive-core.dynamic",
@@ -2182,14 +2182,52 @@
       "uri": "ashline_dart_lod2.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "2d77362bb1d90afe3bb6fbd675b1c7213480c8c6ff78ff7891ae14002cce204b",
-      "uri": "pilots.json"
+      "bytes": 19757,
+      "sha256": "9d086f4c6acba9159fde207d89f3f174bfb7795a5f11f7a5914e371fb8f6e9fb",
+      "uri": "assets/ships/render-packages/inputs/ashline-dart-lod2.json"
     }
   },
   "render": {
-    "bytes": 396124,
-    "sha256": "6f8e07fbe956b2ce4ade87379c4cc2a6d0d927bb5d759cfe243a1af25a399eef",
+    "bytes": 102960,
+    "resources": [
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 72992,
+        "mimeType": "image/ktx2",
+        "sha256": "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+        "uri": "../_shared/images/884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5.ktx2"
+      },
+      {
+        "bytes": 58536,
+        "mimeType": "image/ktx2",
+        "sha256": "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+        "uri": "../_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2"
+      },
+      {
+        "bytes": 114191,
+        "mimeType": "image/ktx2",
+        "sha256": "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+        "uri": "../_shared/images/adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3.ktx2"
+      },
+      {
+        "bytes": 6409,
+        "mimeType": "image/ktx2",
+        "sha256": "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+        "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "6fefa4a2896b88dfac1494b1a698d05fd252edf8173cd88f853987834f9a2842",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3416,7 +3454,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ashline_dart_lod2.glb"
   },
-  "runtimeHash": "ced273b31eba3bd2f2ae844bd4c09be3de5f927eb39dcffeedb2b15cccbd78ce",
+  "runtimeHash": "169bf207727b396ddbebde0787a79af9b89703c59fd9a40a5b89181fcf01c0bf",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

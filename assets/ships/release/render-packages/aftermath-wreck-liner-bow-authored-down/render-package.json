@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "178693991023742fac02f7807e6a0bb734bdf5b9bd0b5450e41a578764742452",
+  "contentHash": "1a5fe9ae61dd8d34ca7844cef413a969ed167b1cf3e87981f0b4bb6121f0320b",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -170,7 +170,7 @@
       "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow-material-hull.primitive.0",
       "indexCount": 26988,
       "indexed": true,
-      "materialHash": "ac4380c2740998f988624d23f513846039c8d24cb28d25351b9d47e7cb43a0cf",
+      "materialHash": "29abd05dbb4503573cdf438892c992350f9a4661043bc64832b70ba3a457311a",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_wreck_liner_bow_Material_Hull_mesh",
       "nodeId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod0-wreck-liner-bow-material-hull",
@@ -295,7 +295,7 @@
       "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow-material-hull.primitive.0",
       "indexCount": 12954,
       "indexed": true,
-      "materialHash": "ac4380c2740998f988624d23f513846039c8d24cb28d25351b9d47e7cb43a0cf",
+      "materialHash": "29abd05dbb4503573cdf438892c992350f9a4661043bc64832b70ba3a457311a",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_wreck_liner_bow_Material_Hull_mesh",
       "nodeId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod1-wreck-liner-bow-material-hull",
@@ -395,7 +395,7 @@
       "id": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod2-wreck-liner-bow-material-hull.primitive.0",
       "indexCount": 5397,
       "indexed": true,
-      "materialHash": "ac4380c2740998f988624d23f513846039c8d24cb28d25351b9d47e7cb43a0cf",
+      "materialHash": "29abd05dbb4503573cdf438892c992350f9a4661043bc64832b70ba3a457311a",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_wreck_liner_bow_Material_Hull_mesh",
       "nodeId": "sf.render.aftermath-wreck-liner-bow-authored-down.node.lod2-wreck-liner-bow-material-hull",
@@ -522,6 +522,38 @@
       ]
     },
     {
+      "hash": "29abd05dbb4503573cdf438892c992350f9a4661043bc64832b70ba3a457311a",
+      "id": "material:29abd05dbb4503573cdf4388",
+      "name": "Material_Hull",
+      "pipelineKey": "opaque:double",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "wreck_painted_hull_basecolor",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "wreck_painted_hull_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "wreck_painted_hull_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "wreck_painted_hull_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
       "hash": "8ef9abc48d34d6bb9186e0d006b422803f43550c092801abf010efcdd8a8a5e7",
       "id": "material:8ef9abc48d34d6bb9186e0d0",
       "name": "Material_Heat",
@@ -548,38 +580,6 @@
         {
           "colorSpace": "linear",
           "name": "wreck_heat_affected_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "ac4380c2740998f988624d23f513846039c8d24cb28d25351b9d47e7cb43a0cf",
-      "id": "material:ac4380c2740998f988624d23",
-      "name": "Material_Hull",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "wreck_painted_hull_basecolor",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "wreck_painted_hull_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "wreck_painted_hull_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "wreck_painted_hull_orm",
           "slot": "occlusion",
           "uri": null
         }
@@ -1666,24 +1666,48 @@
       "sha256": "28b86b8c5f294b9b47f6a8b16ba682b7e6fb1179bafe3e2bbc4cf0dd94099c10"
     },
     "sourceGlb": {
-      "bytes": 1447032,
-      "sha256": "9eaad3698f99fca504cd55a472ef412bd219ddc58baad0a793fb017d8a3748fe",
+      "bytes": 1443076,
+      "sha256": "2f8a90468506c1e03a7b59ddb4df68cb3d35b4cf187ef8ca7a151c4967625864",
       "uri": "place_aftermath_wreck_liner_bow_authored_down.glb"
     },
     "sourceManifest": {
-      "bytes": 16128,
-      "sha256": "d8ecad73a32580218f3983cfc2244d711ca81bd44c59d3afd2718d6178fdfc8b",
+      "bytes": 16720,
+      "sha256": "0c7f436a95027bdc42878fb674a599b3ac0beab997b6884a7a4b16f5001fe51c",
       "uri": "assets/ships/render-packages/inputs/aftermath-wreck-liner-bow-authored-down.json"
     }
   },
   "render": {
-    "bytes": 820164,
+    "bytes": 484008,
     "resources": [
+      {
+        "bytes": 77276,
+        "mimeType": "image/ktx2",
+        "sha256": "1da39c6bea02518f8b6a7f4800baede258105b23b8c2eeb787697c69b71c51ec",
+        "uri": "../_shared/images/1da39c6bea02518f8b6a7f4800baede258105b23b8c2eeb787697c69b71c51ec.ktx2"
+      },
       {
         "bytes": 305838,
         "mimeType": "image/ktx2",
         "sha256": "627cd467749746901a5fd84c83223ab6e4c15cdd90c9f71e88ddb886d942aa01",
         "uri": "../_shared/images/627cd467749746901a5fd84c83223ab6e4c15cdd90c9f71e88ddb886d942aa01.ktx2"
+      },
+      {
+        "bytes": 85825,
+        "mimeType": "image/ktx2",
+        "sha256": "727e9ddd5dc9e32f4082606f9fc4b1039e780bd32866378165343c9af1a24ebd",
+        "uri": "../_shared/images/727e9ddd5dc9e32f4082606f9fc4b1039e780bd32866378165343c9af1a24ebd.ktx2"
+      },
+      {
+        "bytes": 78754,
+        "mimeType": "image/ktx2",
+        "sha256": "77b99ad5b1f75e466ea5c04392daa668d62ddd795204b4e16547f90b1c02732a",
+        "uri": "../_shared/images/77b99ad5b1f75e466ea5c04392daa668d62ddd795204b4e16547f90b1c02732a.ktx2"
+      },
+      {
+        "bytes": 90444,
+        "mimeType": "image/ktx2",
+        "sha256": "a37aba92fbef08bc84c59edfc3eecf71e80802db17cde635f3fccf88e1b5e681",
+        "uri": "../_shared/images/a37aba92fbef08bc84c59edfc3eecf71e80802db17cde635f3fccf88e1b5e681.ktx2"
       },
       {
         "bytes": 308504,
@@ -1692,7 +1716,7 @@
         "uri": "../_shared/images/b754908b7a80e21d02ccad8584fb89a8bde8b027555af06e1bf01bbf0fb885a8.ktx2"
       }
     ],
-    "sha256": "13ecc2850d9d02bb556d9cee1acfb52e91ddfd7a5b6eeb9ccb53d3c79034c864",
+    "sha256": "b8c0d02ae1e300f342196c7474d6e4fa120804ae1a412f11cd29d35dc3983d79",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2260,7 +2284,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_wreck_liner_bow_authored_down.glb"
   },
-  "runtimeHash": "0d79803366b93f102023f60f1faf9a6a9984daee0898b21f37d2265d0d19fbc9",
+  "runtimeHash": "5e3bff7a57d2952a94b882c7d06eb573025d7282c6536bceffac6d190cf64849",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

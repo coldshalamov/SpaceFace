@@ -1,12 +1,31 @@
 {
   "packageKey": "wasp-quiet-ghost",
-  "packageSha256": "7d3977bacbc5dcdf8005bdc665b5e576b2a771b36553901625d63e1a0a023a2c",
+  "packageSha256": "105622ac47830f2c5b940de981870a4e79fa3d8f63c31cba281a7572ada153bc",
   "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Swept dark hull and violet strips read as a coherent variant; inspect plating at player distance.",
-  "changes": "None.",
+  "reviewed": "Matched game-renderer views show more of the wing surfaces and center panel divisions against dark space. The Quiet Ghost remains an ink-violet hull with distinct lavender guides.",
+  "changes": "Raised the existing hull lacquer factor in the Forge palette and its packaged export. The material maps, meshes, rig, luminaires and LOD choices are unchanged.",
   "evidence": [
-    ".devshots/wholeships-material-review-d/wasp_quiet_ghost_inspect.png"
+    ".devshots/wholeships-material-review-d/wasp_quiet_ghost_inspect.png",
+    ".devshots/graphics-review-dec02/fleet-next-hardware/wasp_quiet_ghost_chase.png",
+    ".devshots/graphics-review-dec02/fleet-next-hardware/wasp_quiet_ghost_close.png",
+    ".devshots/graphics-review-dec03/quiet-ghost/palette.json",
+    ".devshots/graphics-review-dec03/quiet-ghost/package-delta.json",
+    ".devshots/graphics-review-dec03/quiet-ghost/views/report.json",
+    ".devshots/graphics-review-dec03/quiet-ghost/views/wasp-quiet-ghost-before-chase.png",
+    ".devshots/graphics-review-dec03/quiet-ghost/views/wasp-quiet-ghost-before-close.png",
+    ".devshots/graphics-review-dec03/quiet-ghost/views/wasp-quiet-ghost-after-chase.png",
+    ".devshots/graphics-review-dec03/quiet-ghost/views/wasp-quiet-ghost-after-close.png"
   ],
-  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The type is routed through the stock Quiet Ghost enemy recipe. The tuned surface has exact close and chase evidence; an ordinary encounter view with this palette remains open.",
+  "performance": "Both matched close and chase samples submitted 12 draws. BIN chunks match byte for byte. The release GLB holds at 1,126,732 bytes. The packaged JSON adds four bytes of length and padding.",
+  "december02Preview": "Matched game-renderer views show more of the wing surfaces and center panel divisions against dark space. The Quiet Ghost remains an ink-violet hull with distinct lavender guides.",
+  "previousVerifiedSha256": "af78fef3fc022c05931dd88638721735ee17083fd4be83519560116d09731d73",
+  "textureDelivery": {
+    "previousPackageSha256": "b2d7bdeb988e0bfe37efe36eb9ca399ee78a113d28998b8d3414f18f2b9ef78b",
+    "renderBytesBefore": 1137968,
+    "renderBytesAfter": 844800,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

@@ -1,6 +1,6 @@
 {
   "packageKey": "seamed-asteroid",
-  "packageSha256": "967e71b3cdae231c96b62b269f515538716c137020a139fd7421ed5a4a5360c0",
+  "packageSha256": "67a55f893eea2ff4c84bd9765606d44bc9a9d1b916c0975218008774faf86901",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Detailed rock has a bright yellow-green seam; inspect its color and transitions from other angles in gameplay. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (10 draws) through the packaged-file look harness, package sha256 967e71b3cdae.",
   "changes": "None.",
@@ -21,5 +21,14 @@
   ],
   "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
   "previousVerifiedSha256": "bb116cb0d72f9789b94656c9107687bea0d786a49f4238ce7d87f80d45a39879",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "rockTextureDelivery": {
+    "previousPackageSha256": "967e71b3cdae231c96b62b269f515538716c137020a139fd7421ed5a4a5360c0",
+    "currentPackageSha256": "67a55f893eea2ff4c84bd9765606d44bc9a9d1b916c0975218008774faf86901",
+    "renderBytesBefore": 766540,
+    "renderBytesAfter": 425744,
+    "renderGlbBytesSaved": 340796,
+    "sharedImageCountAdded": 3,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/rock-texture-delivery.json"
+  }
 }

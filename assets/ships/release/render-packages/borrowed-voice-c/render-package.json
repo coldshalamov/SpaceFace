@@ -151,7 +151,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "a4fe5abd4facb8280f920cbfff8761634b2b2ed7a49707edfdd49e785c346e0f",
+  "contentHash": "0547df38887caa9ac1c312ffbe6fba5b90f8fa16a805ac584fc48fea2fcaf899",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -372,7 +372,7 @@
       "id": "sf.render.borrowed-voice-c.node.lod0-motion-borrowed-voice-receiver-stone.primitive.0",
       "indexCount": 8673,
       "indexed": true,
-      "materialHash": "f56c3dcc4585f79e06f53e55ce63f5b1bd46bd2823756975057f9d132ad68472",
+      "materialHash": "0695a283c71241efd39648edaa028939cfbab22f9a43e6f194743d7a8ab8a258",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_BORROWED_VOICE_RECEIVER_Stone",
       "nodeId": "sf.render.borrowed-voice-c.node.lod0-motion-borrowed-voice-receiver-stone",
@@ -384,6 +384,38 @@
   "kind": "prop",
   "lods": [],
   "materials": [
+    {
+      "hash": "0695a283c71241efd39648edaa028939cfbab22f9a43e6f194743d7a8ab8a258",
+      "id": "material:0695a283c71241efd39648ed",
+      "name": "Material_Stone",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "borrowed_membrane_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "borrowed_membrane_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "borrowed_membrane_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "borrowed_membrane_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
     {
       "hash": "7a429208dbfb1a57e18f91a4cd01be0491b566cfb769ac049b1007337aee8e10",
       "id": "material:7a429208dbfb1a57e18f91a4",
@@ -514,38 +546,6 @@
         {
           "colorSpace": "linear",
           "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "f56c3dcc4585f79e06f53e55ce63f5b1bd46bd2823756975057f9d132ad68472",
-      "id": "material:f56c3dcc4585f79e06f53e55",
-      "name": "Material_Stone",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_stone_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_stone_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_stone_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_stone_orm",
           "slot": "occlusion",
           "uri": null
         }
@@ -1247,19 +1247,75 @@
       "sha256": "46c48cd19b9dd1be59caf9bc1a6682be7cc498886f366b8396fb4ec4f23cef93"
     },
     "sourceGlb": {
-      "bytes": 994756,
-      "sha256": "0c1b69ebfb20d9805159e4a742868b2b572efe8bc0f74a5ab12a583ae902275c",
+      "bytes": 475288,
+      "sha256": "fbfd81187539eca98e01dc46956bb49195911065f41837781267ba94dc188d69",
       "uri": "borrowed_voice_c.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 12255,
+      "sha256": "57b4fd03eac8b6307f08fe83c4ae0f190dc00967acca06b3b29e57636764a5d6",
+      "uri": "assets/ships/render-packages/inputs/borrowed-voice-c.json"
     }
   },
   "render": {
-    "bytes": 997620,
-    "sha256": "36c713268cf85661be0d95f8848183ef35980897c15e57c9f89c36a82f28bdd6",
+    "bytes": 90448,
+    "resources": [
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 1827,
+        "mimeType": "image/ktx2",
+        "sha256": "76fb2d1472df67562bc8029e1afe97f25e7d904a05d09c7dd423fab79a7a717c",
+        "uri": "../_shared/images/76fb2d1472df67562bc8029e1afe97f25e7d904a05d09c7dd423fab79a7a717c.ktx2"
+      },
+      {
+        "bytes": 72992,
+        "mimeType": "image/ktx2",
+        "sha256": "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+        "uri": "../_shared/images/884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5.ktx2"
+      },
+      {
+        "bytes": 58536,
+        "mimeType": "image/ktx2",
+        "sha256": "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+        "uri": "../_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2"
+      },
+      {
+        "bytes": 114191,
+        "mimeType": "image/ktx2",
+        "sha256": "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+        "uri": "../_shared/images/adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3.ktx2"
+      },
+      {
+        "bytes": 6409,
+        "mimeType": "image/ktx2",
+        "sha256": "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+        "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      },
+      {
+        "bytes": 63984,
+        "mimeType": "image/ktx2",
+        "sha256": "f2dc82ec6b175be0742d38421a30440ad7fab09e4f0410f1b1ca24d20cc035a1",
+        "uri": "../_shared/images/f2dc82ec6b175be0742d38421a30440ad7fab09e4f0410f1b1ca24d20cc035a1.ktx2"
+      },
+      {
+        "bytes": 22109,
+        "mimeType": "image/ktx2",
+        "sha256": "f5f03838aac0cc6f8fbd85f80457f7d31f491a0d7a2eacc6c04beafce306cc24",
+        "uri": "../_shared/images/f5f03838aac0cc6f8fbd85f80457f7d31f491a0d7a2eacc6c04beafce306cc24.ktx2"
+      }
+    ],
+    "sha256": "a9a08751b2559da1937d14af68a243517b95386ef81856fa6c8a749851b0109a",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1799,7 +1855,7 @@
     "slot": "pod",
     "url": "assets/ships/release/parts/wholeships/borrowed_voice_c.glb"
   },
-  "runtimeHash": "c48b135a2394092434f6f8a5386e57d343c6c37369632fd476c9cbd21e391cc6",
+  "runtimeHash": "942a62b245aa52e4925ce53996a0a9f6eba75c3e649779abe5a02253d46bd354",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

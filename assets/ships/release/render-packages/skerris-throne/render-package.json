@@ -105,7 +105,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "aa501ce6c3e08ec3bbd3ffeda061c163a4db1ffec934154add78bfd61d3c2d27",
+  "contentHash": "df5aa7f4ed3fa09f1827d368b7a081fb68ad9f19c79d57b630a4aa0056458b9d",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -147,16 +147,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "80dbf976d669b993495791016d87e7269ed4ffbded9cc64b1b66a399ffae7499",
+      "geometryHash": "6b617590e185684523b28964bf5b8dddee7ea22a320b821faa2b0444d00abbea",
       "id": "sf.render.skerris-throne.node.lod0-armor.primitive.0",
-      "indexCount": 38232,
+      "indexCount": 38166,
       "indexed": true,
       "materialHash": "707c47f00ed3004c7f46d2784c35d18961900d0cef10465a01cc5dbf1fe2c361",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Armor",
       "nodeId": "sf.render.skerris-throne.node.lod0-armor",
       "primitiveIndex": 0,
-      "vertexCount": 14854
+      "vertexCount": 14849
     },
     {
       "bounds": {
@@ -172,16 +172,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "46dbf3a941956589637fd8c88a6f77b78c4ee62b260de6ee82db0a1b17f9c54d",
+      "geometryHash": "1801e4b016c9e335df907940d5a2dd4029bcd873abd24bf03278ca0b0797abb0",
       "id": "sf.render.skerris-throne.node.lod0-beacon-amber.primitive.0",
-      "indexCount": 29172,
+      "indexCount": 28488,
       "indexed": true,
       "materialHash": "e440fea2fdfe012a79c5fccbc289f11d4603a07edb018d280f5177887669f18d",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Beacon_Amber",
       "nodeId": "sf.render.skerris-throne.node.lod0-beacon-amber",
       "primitiveIndex": 0,
-      "vertexCount": 17038
+      "vertexCount": 16964
     },
     {
       "bounds": {
@@ -447,16 +447,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "74573e8ed82922434eaabaa48a35109ee6e048eb23eda87c4136221ef26fb7fc",
+      "geometryHash": "ab4c2f1e46e2cc48e7e5d0fb7f8775d2165319caabb5b242f3e5270f1f8d9f37",
       "id": "sf.render.skerris-throne.node.lod0-mechanical.primitive.0",
-      "indexCount": 19806,
+      "indexCount": 19155,
       "indexed": true,
       "materialHash": "f543c846d70e4889bb87a4e1ab0515033b15d13c109c84ad4dee2fda6734e0b7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Mechanical",
       "nodeId": "sf.render.skerris-throne.node.lod0-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 6818
+      "vertexCount": 6712
     },
     {
       "bounds": {
@@ -497,16 +497,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1e4791351e369d68478359f3b5e46d1250cddb80a200a21552fe2e3da40270ee",
+      "geometryHash": "a14a11effdeb66fa82266da0299ca9f409fee6b5255b54afeafe24bbf9e73ae5",
       "id": "sf.render.skerris-throne.node.lod0-mechanicaldark.primitive.0",
-      "indexCount": 14742,
+      "indexCount": 14478,
       "indexed": true,
       "materialHash": "c00b2e8e251eb91b7b823ba8936d9d2fe9238cb2ea2277327a91df4f59489043",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MechanicalDark",
       "nodeId": "sf.render.skerris-throne.node.lod0-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 5253
+      "vertexCount": 5227
     },
     {
       "bounds": {
@@ -4335,14 +4335,52 @@
       "uri": "place_landmark_skerris_throne.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 29389,
+      "sha256": "b1f10fe563a42886a2417c9eedcab90b56a0b6970e67adaa1b80fdd67c4e60d6",
+      "uri": "assets/ships/render-packages/inputs/skerris-throne.json"
     }
   },
   "render": {
-    "bytes": 2292392,
-    "sha256": "148b3b86f8d0495a345845c62a447652f6a3f1a8cbce6ab84a6319c1af52b5c1",
+    "bytes": 2170800,
+    "resources": [
+      {
+        "bytes": 10835,
+        "mimeType": "image/ktx2",
+        "sha256": "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+        "uri": "../_shared/images/26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9.ktx2"
+      },
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 13407,
+        "mimeType": "image/ktx2",
+        "sha256": "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+        "uri": "../_shared/images/622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0.ktx2"
+      },
+      {
+        "bytes": 23880,
+        "mimeType": "image/ktx2",
+        "sha256": "81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161",
+        "uri": "../_shared/images/81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161.ktx2"
+      },
+      {
+        "bytes": 29743,
+        "mimeType": "image/ktx2",
+        "sha256": "b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a",
+        "uri": "../_shared/images/b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "3ae2203448d6d2274234864ee844b8e6854e68e3ac9512df8d10659cbe430683",
     "uri": "render.glb"
   },
   "runtime": {
@@ -6036,7 +6074,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_landmark_skerris_throne.glb"
   },
-  "runtimeHash": "2b36d43ad134114517b54f3e93a42eca9d3a1a839dea4be6a67bfeb527281a82",
+  "runtimeHash": "0e63fa80ab0ff67aaad8514fcec14b222dfebca228d10dc5a0d15d4bf94cb17b",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

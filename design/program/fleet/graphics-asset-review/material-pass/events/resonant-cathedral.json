@@ -1,13 +1,33 @@
 {
   "packageKey": "resonant-cathedral",
-  "packageSha256": "ba22adf575da482ad5627f7bc8d9eda2e6efbc6cc56e49f39970708da6968717",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Illuminated landmark shows repeated structures and vivid purple lights; inspect its dark surfaces.",
-  "changes": "None.",
+  "packageSha256": "8fdf08c36a91674ab47a00f1d5e063a69911366ee112090cb6837be2059f1d22",
+  "status": "passed",
+  "reviewed": "The isolated view shows two spires joined by a magenta gantry over stepped amber windows. In stock Vesta flight at 166 WU, cyan light picks out the dark structural rails and bright magenta stays on the opaque trim. The Eighth Bell opens while the player is beside the cathedral, so its destination has a recognizable shape.",
+  "changes": "Dropped 1,296 zero-area triangles across the three authored tiers. Decoded nonzero faces and vertex attributes, bounds, materials, sockets and collision are equivalent to the reviewed package. In the wide Vesta route, the existing opening spare slot selects an actually in-frame mounted body. The prepared place supplies its current visible owner to the existing publication rule.",
   "evidence": [
     ".devshots/world-material-review-c/place_landmark_resonant_cathedral_inspect.png",
-    ".devshots/world-material-review-c/_sheet_inspect.png"
+    ".devshots/world-material-review-c/_sheet_inspect.png",
+    ".devshots/graphics-review-dec05/vesta-resonant-approach/cathedral-overhead.png",
+    ".devshots/graphics-review-dec05/vesta-resonant-approach/report.json",
+    ".devshots/graphics-review-dec05/hero-landmark-zero-area/equivalence.json",
+    ".devshots/graphics-review-dec05/hero-landmark-flight/resonant-cathedral-admission-report.json",
+    ".devshots/graphics-review-dec05/hero-landmark-flight/resonant-cathedral-admission-failure.png",
+    ".devshots/graphics-review-dec05/hero-landmark-flight/resonant-cathedral-queue-candidate-overhead.png",
+    ".devshots/graphics-review-dec05/hero-landmark-flight/resonant-cathedral-queue-candidate-report.json",
+    ".devshots/graphics-review-dec05/hero-landmark-flight/resonant-cathedral-queue-publication-overhead.png",
+    ".devshots/graphics-review-dec05/hero-landmark-flight/resonant-cathedral-queue-publication-report.json",
+    "test/authored-upgrade-queue-lifecycle.test.mjs"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "wideRoute": "The 90-degree baseline showed the full outline using a loaded stand-in and was still queued at the final 16-second observation. The frustum-only candidate submitted 11 exact leaves by the 12-second sample after release. The latest comparison drew nine exact authored LOD1 leaves by the four-second sample at 159.6 WU and still drew them at eight seconds while the graph was frozen and four off-camera preparations waited. The full magenta span, amber openings and cyan ribs read against the nearby blue crystals. The pilot stopped at full hull. Forge Foundry still uses its stand-in in this wider picture.",
+  "remaining": "The earlier exact 50-degree flight crops one end. The updated wide view verifies the whole cathedral at the player's 90-degree setting. The neighboring Foundry mount and gameplay frame time remain open.",
+  "performance": "The current 1,913,952-byte package contains 14 LOD0 primitives. The opening spare-slot cap stays in place. The queue tests cover an off-camera contact that previously took the slot, the meshless fallback, and the publication gate for prepared places that move out of the camera.",
+  "previousVerifiedSha256": "ab6e17d57301f9e00f7519b360e43cfe008c493d666e9338fe990ce8b5a68f1a",
+  "textureDelivery": {
+    "previousPackageSha256": "ba22adf575da482ad5627f7bc8d9eda2e6efbc6cc56e49f39970708da6968717",
+    "renderBytesBefore": 2037836,
+    "renderBytesAfter": 1918968,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "ed93d7c4c836507953e92d17b237f045cc6dcbf44872d004298383efee363acc",
+  "contentHash": "b94de146ce924c6cf36bf045e53a425c40de340352a01d20f2db419391af3658",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -187,52 +187,52 @@
     {
       "bounds": {
         "max": [
-          0.8800000250339508,
-          0.7487932894046129,
-          0.579996037255198
+          1.0268699824810028,
+          0.8612465896388832,
+          0.5800029283444191
         ],
         "min": [
-          0.20999999344348907,
-          0.41120667721678605,
-          0.1800039532080588
+          0.1199999749660492,
+          0.41120193519384224,
+          0.17999706211883773
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6b0f3ad3d46b9823788a99fd37ec1eae894e65838644f966e6ee62a400568189",
+      "geometryHash": "a114e5fe9ab14f766607fafc6ca6f582893d6cea943052a02966e3fc030c7184",
       "id": "sf.render.works-rover.node.lod0-merged-material-chevron-boom.primitive.0",
-      "indexCount": 1182,
+      "indexCount": 3942,
       "indexed": true,
       "materialHash": "e706a4656c1fcd3eb8c6b3518b135d409d5beea5b64ac6b4b12af9e0266fedbf",
       "materialPipelineKey": "opaque",
-      "meshName": "LOD0_Merged_Material_Chevron_Boom",
+      "meshName": "render:sf.render.works-rover.works-rover-lod0-boom-1",
       "nodeId": "sf.render.works-rover.node.lod0-merged-material-chevron-boom",
       "primitiveIndex": 0,
-      "vertexCount": 480
+      "vertexCount": 1416
     },
     {
       "bounds": {
         "max": [
-          0.1750138820099464,
-          0.49501595831162565,
-          0.3199999928474426
+          0.4559990266114532,
+          1.0299143979514644,
+          0.8952199816703796
         ],
         "min": [
-          -0.09501388379808573,
-          0.4729840364431656,
-          -0.3199999928474426
+          -0.8598789969235717,
+          0.013034985195596427,
+          -0.8952199816703796
         ]
       },
       "drawMode": 4,
-      "geometryHash": "38f2887d323309be26dd11813d10c59f4bbdeb99128faaa843969b3fef3cdf2c",
+      "geometryHash": "b9953f427c9ab353eeb30d0e7487ef64a202b78a814e9933057c294f974817bc",
       "id": "sf.render.works-rover.node.lod0-merged-material-chevron.primitive.0",
-      "indexCount": 1062,
+      "indexCount": 28164,
       "indexed": true,
       "materialHash": "e706a4656c1fcd3eb8c6b3518b135d409d5beea5b64ac6b4b12af9e0266fedbf",
       "materialPipelineKey": "opaque",
-      "meshName": "LOD0_Merged_Material_Chevron",
+      "meshName": "render:sf.render.works-rover.works-rover-lod0-body-1",
       "nodeId": "sf.render.works-rover.node.lod0-merged-material-chevron",
       "primitiveIndex": 0,
-      "vertexCount": 533
+      "vertexCount": 11746
     },
     {
       "bounds": {
@@ -283,131 +283,6 @@
       "nodeId": "sf.render.works-rover.node.lod0-merged-material-lamp",
       "primitiveIndex": 0,
       "vertexCount": 129
-    },
-    {
-      "bounds": {
-        "max": [
-          0.4560000002384186,
-          1.0247610583458013,
-          0.5540244647352013
-        ],
-        "min": [
-          -0.8399999737739563,
-          0.2860090360488825,
-          -0.5540244647352013
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "12f1745887f1c4e3541c6392d56d2994847b674ae088dab2ab1e0eaa997a3685",
-      "id": "sf.render.works-rover.node.lod0-merged-material-livery.primitive.0",
-      "indexCount": 4770,
-      "indexed": true,
-      "materialHash": "e706a4656c1fcd3eb8c6b3518b135d409d5beea5b64ac6b4b12af9e0266fedbf",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD0_Merged_Material_Livery",
-      "nodeId": "sf.render.works-rover.node.lod0-merged-material-livery",
-      "primitiveIndex": 0,
-      "vertexCount": 2032
-    },
-    {
-      "bounds": {
-        "max": [
-          -0.10012000054121017,
-          0.4638796785596262,
-          0.3399060420652403
-        ],
-        "min": [
-          -0.8598799705505371,
-          0.012990296657060502,
-          -0.3399060420652403
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "fcb22eb48339b8fe94f5010683d4a6ddd8a810af2606a1eba6640793fb259b99",
-      "id": "sf.render.works-rover.node.lod0-merged-material-rubble.primitive.0",
-      "indexCount": 2124,
-      "indexed": true,
-      "materialHash": "e706a4656c1fcd3eb8c6b3518b135d409d5beea5b64ac6b4b12af9e0266fedbf",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD0_Merged_Material_Rubble",
-      "nodeId": "sf.render.works-rover.node.lod0-merged-material-rubble",
-      "primitiveIndex": 0,
-      "vertexCount": 906
-    },
-    {
-      "bounds": {
-        "max": [
-          0.4302000105381012,
-          0.9901646774300958,
-          0.5460251016981104
-        ],
-        "min": [
-          -0.8479999899864197,
-          0.1200353030076598,
-          -0.5460251016981104
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "73b776528c7bb9937b2399363f2a955face8cbee4d3e4d5050a34fff112a02ca",
-      "id": "sf.render.works-rover.node.lod0-merged-material-scar.primitive.0",
-      "indexCount": 1788,
-      "indexed": true,
-      "materialHash": "e706a4656c1fcd3eb8c6b3518b135d409d5beea5b64ac6b4b12af9e0266fedbf",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD0_Merged_Material_Scar",
-      "nodeId": "sf.render.works-rover.node.lod0-merged-material-scar",
-      "primitiveIndex": 0,
-      "vertexCount": 769
-    },
-    {
-      "bounds": {
-        "max": [
-          1.0268699824810028,
-          0.8612418408678513,
-          0.5800029283444191
-        ],
-        "min": [
-          0.1199999749660492,
-          0.46001821652188485,
-          0.17999706211883773
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "33376e1730831ae2a1ef3950372208074d84e5e3dab4b97f9dfc72f3c0594fae",
-      "id": "sf.render.works-rover.node.lod0-merged-material-steel-boom.primitive.0",
-      "indexCount": 2760,
-      "indexed": true,
-      "materialHash": "e706a4656c1fcd3eb8c6b3518b135d409d5beea5b64ac6b4b12af9e0266fedbf",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD0_Merged_Material_Steel_Boom",
-      "nodeId": "sf.render.works-rover.node.lod0-merged-material-steel-boom",
-      "primitiveIndex": 0,
-      "vertexCount": 936
-    },
-    {
-      "bounds": {
-        "max": [
-          0.43798884283828,
-          1.0299590897641817,
-          0.8952199816703796
-        ],
-        "min": [
-          -0.8322088373832629,
-          0.0220408926822504,
-          -0.8952199816703796
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "ba05540453e0d33f38928902f42a29923b42141936402ae78b4234a215cd7862",
-      "id": "sf.render.works-rover.node.lod0-merged-material-steel.primitive.0",
-      "indexCount": 18420,
-      "indexed": true,
-      "materialHash": "e706a4656c1fcd3eb8c6b3518b135d409d5beea5b64ac6b4b12af9e0266fedbf",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD0_Merged_Material_Steel",
-      "nodeId": "sf.render.works-rover.node.lod0-merged-material-steel",
-      "primitiveIndex": 0,
-      "vertexCount": 7506
     },
     {
       "bounds": {
@@ -612,27 +487,27 @@
     {
       "bounds": {
         "max": [
-          0.8800000250339508,
-          0.7500201484445548,
-          0.579996037255198
+          1.0268699824810028,
+          0.8612420549479505,
+          0.5800029283444191
         ],
         "min": [
-          0.20999999344348907,
-          0.40997984797916653,
-          0.1800039532080588
+          0.1199999749660492,
+          0.4099796423825244,
+          0.17999706211883773
         ]
       },
       "drawMode": 4,
-      "geometryHash": "28ad9afdbd6eadd540ffb81466339baf2c51125a8ff03c412d45489f540b92fc",
+      "geometryHash": "63ea864c33722a66f5184f0d3460e0816f5ef999ed2fd664377862c3a7c1dac9",
       "id": "sf.render.works-rover.node.lod1-merged-material-chevron-boom.primitive.0",
-      "indexCount": 96,
+      "indexCount": 984,
       "indexed": true,
       "materialHash": "eb577fb4d6ea6548e29cf7c8f3f0a7dd6f43a8354621a77fc775e6d19b3858e7",
       "materialPipelineKey": "opaque",
-      "meshName": "LOD1_Merged_Material_Chevron_Boom",
+      "meshName": "render:sf.render.works-rover.works-rover-lod1-boom-1",
       "nodeId": "sf.render.works-rover.node.lod1-merged-material-chevron-boom",
       "primitiveIndex": 0,
-      "vertexCount": 56
+      "vertexCount": 425
     },
     {
       "bounds": {
@@ -712,127 +587,27 @@
     {
       "bounds": {
         "max": [
-          0.4560000002384186,
-          1.0249939295627972,
-          0.540023061164524
-        ],
-        "min": [
-          -0.8399999737739563,
-          0.300005998911629,
-          -0.540023061164524
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "abb82f98910dbfa096dff4b7692ec9726e4b91a881fe9c0a8f869f6fdc737d5a",
-      "id": "sf.render.works-rover.node.lod1-merged-material-livery.primitive.0",
-      "indexCount": 786,
-      "indexed": true,
-      "materialHash": "eb577fb4d6ea6548e29cf7c8f3f0a7dd6f43a8354621a77fc775e6d19b3858e7",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD1_Merged_Material_Livery",
-      "nodeId": "sf.render.works-rover.node.lod1-merged-material-livery",
-      "primitiveIndex": 0,
-      "vertexCount": 496
-    },
-    {
-      "bounds": {
-        "max": [
-          -0.0995199978351593,
-          0.46636327635619074,
-          0.34048937119128125
-        ],
-        "min": [
-          -0.860480010509491,
-          0.012996737844019834,
-          -0.34048937119128125
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "8feff888f87d7cfa0d9321a6bc1ac7f12c39c251300bf325c4d14eafb5493de7",
-      "id": "sf.render.works-rover.node.lod1-merged-material-rubble.primitive.0",
-      "indexCount": 288,
-      "indexed": true,
-      "materialHash": "eb577fb4d6ea6548e29cf7c8f3f0a7dd6f43a8354621a77fc775e6d19b3858e7",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD1_Merged_Material_Rubble",
-      "nodeId": "sf.render.works-rover.node.lod1-merged-material-rubble",
-      "primitiveIndex": 0,
-      "vertexCount": 192
-    },
-    {
-      "bounds": {
-        "max": [
-          0.4300000071525574,
-          0.9899966037230296,
-          0.5476557805055985
-        ],
-        "min": [
-          -0.8479999899864197,
-          0.1200033807797628,
-          -0.5476557805055985
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "b7fb07d59b374f7b6c186b6b3487892f79a735ff87334ea2b75a1fbe8886597e",
-      "id": "sf.render.works-rover.node.lod1-merged-material-scar.primitive.0",
-      "indexCount": 252,
-      "indexed": true,
-      "materialHash": "eb577fb4d6ea6548e29cf7c8f3f0a7dd6f43a8354621a77fc775e6d19b3858e7",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD1_Merged_Material_Scar",
-      "nodeId": "sf.render.works-rover.node.lod1-merged-material-scar",
-      "primitiveIndex": 0,
-      "vertexCount": 168
-    },
-    {
-      "bounds": {
-        "max": [
-          1.0268699824810028,
-          0.8612418408678513,
-          0.5800029283444191
-        ],
-        "min": [
-          0.1199999749660492,
-          0.46001821652188485,
-          0.17999706211883773
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "1ffeea4fdb034e3645efd5506609ec375528119fe9d794ac562032a27585cc88",
-      "id": "sf.render.works-rover.node.lod1-merged-material-steel-boom.primitive.0",
-      "indexCount": 888,
-      "indexed": true,
-      "materialHash": "eb577fb4d6ea6548e29cf7c8f3f0a7dd6f43a8354621a77fc775e6d19b3858e7",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD1_Merged_Material_Steel_Boom",
-      "nodeId": "sf.render.works-rover.node.lod1-merged-material-steel-boom",
-      "primitiveIndex": 0,
-      "vertexCount": 369
-    },
-    {
-      "bounds": {
-        "max": [
-          0.4379542367093152,
-          1.030010598899287,
+          0.4559424365670417,
+          1.029997293640144,
           0.8956999778747559
         ],
         "min": [
-          -0.8379542128674573,
-          0.021989346294242207,
+          -0.8604224468381141,
+          0.013010020565025537,
           -0.8956999778747559
         ]
       },
       "drawMode": 4,
-      "geometryHash": "887ea8131fae889f9f97b75042b1e2f9eeb5733da92cfe63c2e285daaa968bd7",
-      "id": "sf.render.works-rover.node.lod1-merged-material-steel.primitive.0",
-      "indexCount": 2868,
+      "geometryHash": "1ddc912763186582d34c250c840cd6a716011b177eb55c9880cf861de0694a46",
+      "id": "sf.render.works-rover.node.lod1-merged-material-livery.primitive.0",
+      "indexCount": 4194,
       "indexed": true,
       "materialHash": "eb577fb4d6ea6548e29cf7c8f3f0a7dd6f43a8354621a77fc775e6d19b3858e7",
       "materialPipelineKey": "opaque",
-      "meshName": "LOD1_Merged_Material_Steel",
-      "nodeId": "sf.render.works-rover.node.lod1-merged-material-steel",
+      "meshName": "render:sf.render.works-rover.works-rover-lod1-body-1",
+      "nodeId": "sf.render.works-rover.node.lod1-merged-material-livery",
       "primitiveIndex": 0,
-      "vertexCount": 1740
+      "vertexCount": 2596
     },
     {
       "bounds": {
@@ -1575,25 +1350,25 @@
     {
       "id": "sf.render.works-rover.node.lod0-merged-material-chevron",
       "localTransform": [
-        0.3199999928474426,
+        0.8952199816703796,
         0,
         0,
         0,
         0,
-        0.3199999928474426,
+        0.8952199816703796,
         0,
         0,
         0,
         0,
-        0.3199999928474426,
+        0.8952199816703796,
         0,
-        0.03999999910593033,
-        0.48399999737739563,
+        -0.20193998515605927,
+        0.5214746915735304,
         0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_Merged_Material_Chevron",
+      "mergeBoundary": "works-rover-lod0-body-1",
       "nodeName": "LOD0_Merged_Material_Chevron",
       "nodePath": [
         0,
@@ -1603,20 +1378,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.works-rover.body",
       "worldTransform": [
-        0.3199999928474426,
+        0.8952199816703796,
         0,
         0,
         0,
         0,
-        0.3199999928474426,
+        0.8952199816703796,
         0,
         0,
         0,
         0,
-        0.3199999928474426,
+        0.8952199816703796,
         0,
-        0.03999999910593033,
-        0.48399999737739563,
+        -0.20193998515605927,
+        0.5214746915735304,
         0,
         1
       ]
@@ -1624,25 +1399,25 @@
     {
       "id": "sf.render.works-rover.node.lod0-merged-material-chevron-boom",
       "localTransform": [
-        0.33500001579523087,
+        0.4534350037574768,
         0,
         0,
         0,
         0,
-        0.33500001579523087,
+        0.4534350037574768,
         0,
         0,
         0,
         0,
-        0.33500001579523087,
+        0.4534350037574768,
         0,
-        0.26500000804662704,
-        0,
+        0.2934349775314331,
+        0.0562242791056633,
         0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_Merged_Material_Chevron_Boom",
+      "mergeBoundary": "works-rover-lod0-boom-1",
       "nodeName": "LOD0_Merged_Material_Chevron_Boom",
       "nodePath": [
         0,
@@ -1653,20 +1428,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.works-rover.body",
       "worldTransform": [
-        0.33500001579523087,
+        0.4534350037574768,
         0,
         0,
         0,
         0,
-        0.33500001579523087,
+        0.4534350037574768,
         0,
         0,
         0,
         0,
-        0.33500001579523087,
+        0.4534350037574768,
         0,
-        0.5450000092387199,
-        0.5799999833106995,
+        0.573434978723526,
+        0.6362242624163628,
         0.3799999952316284,
         1
       ]
@@ -1772,25 +1547,25 @@
     {
       "id": "sf.render.works-rover.node.lod0-merged-material-livery",
       "localTransform": [
-        0.6479999870061874,
+        1,
         0,
         0,
         0,
         0,
-        0.6479999870061874,
+        1,
         0,
         0,
         0,
         0,
-        0.6479999870061874,
+        1,
         0,
-        -0.19199998676776886,
-        0.6553850471973419,
+        0,
+        0,
         0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_Merged_Material_Livery",
+      "mergeBoundary": "works-rover-lod0-body-1",
       "nodeName": "LOD0_Merged_Material_Livery",
       "nodePath": [
         0,
@@ -1800,20 +1575,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.works-rover.body",
       "worldTransform": [
-        0.6479999870061874,
+        1,
         0,
         0,
         0,
         0,
-        0.6479999870061874,
+        1,
         0,
         0,
         0,
         0,
-        0.6479999870061874,
+        1,
         0,
-        -0.19199998676776886,
-        0.6553850471973419,
+        0,
+        0,
         0,
         1
       ]
@@ -1821,25 +1596,25 @@
     {
       "id": "sf.render.works-rover.node.lod0-merged-material-rubble",
       "localTransform": [
-        0.37987998500466347,
+        1,
         0,
         0,
         0,
         0,
-        0.37987998500466347,
+        1,
         0,
         0,
         0,
         0,
-        0.37987998500466347,
+        1,
         0,
-        -0.47999998554587364,
-        0.23843498760834336,
+        0,
+        0,
         0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_Merged_Material_Rubble",
+      "mergeBoundary": "works-rover-lod0-body-1",
       "nodeName": "LOD0_Merged_Material_Rubble",
       "nodePath": [
         0,
@@ -1849,20 +1624,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.works-rover.body",
       "worldTransform": [
-        0.37987998500466347,
+        1,
         0,
         0,
         0,
         0,
-        0.37987998500466347,
+        1,
         0,
         0,
         0,
         0,
-        0.37987998500466347,
+        1,
         0,
-        -0.47999998554587364,
-        0.23843498760834336,
+        0,
+        0,
         0,
         1
       ]
@@ -1870,25 +1645,25 @@
     {
       "id": "sf.render.works-rover.node.lod0-merged-material-scar",
       "localTransform": [
-        0.6391000002622604,
+        1,
         0,
         0,
         0,
         0,
-        0.6391000002622604,
+        1,
         0,
         0,
         0,
         0,
-        0.6391000002622604,
+        1,
         0,
-        -0.20889998972415924,
-        0.5550999902188778,
+        0,
+        0,
         0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_Merged_Material_Scar",
+      "mergeBoundary": "works-rover-lod0-body-1",
       "nodeName": "LOD0_Merged_Material_Scar",
       "nodePath": [
         0,
@@ -1898,20 +1673,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.works-rover.body",
       "worldTransform": [
-        0.6391000002622604,
+        1,
         0,
         0,
         0,
         0,
-        0.6391000002622604,
+        1,
         0,
         0,
         0,
         0,
-        0.6391000002622604,
+        1,
         0,
-        -0.20889998972415924,
-        0.5550999902188778,
+        0,
+        0,
         0,
         1
       ]
@@ -1919,25 +1694,25 @@
     {
       "id": "sf.render.works-rover.node.lod0-merged-material-steel",
       "localTransform": [
-        0.8952199816703796,
+        1,
         0,
         0,
         0,
         0,
-        0.8952199816703796,
+        1,
         0,
         0,
         0,
         0,
-        0.8952199816703796,
+        1,
         0,
-        -0.19710999727249146,
-        0.5259999912232161,
+        0,
+        0,
         0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_Merged_Material_Steel",
+      "mergeBoundary": "works-rover-lod0-body-1",
       "nodeName": "LOD0_Merged_Material_Steel",
       "nodePath": [
         0,
@@ -1947,20 +1722,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.works-rover.body",
       "worldTransform": [
-        0.8952199816703796,
+        1,
         0,
         0,
         0,
         0,
-        0.8952199816703796,
+        1,
         0,
         0,
         0,
         0,
-        0.8952199816703796,
+        1,
         0,
-        -0.19710999727249146,
-        0.5259999912232161,
+        0,
+        0,
         0,
         1
       ]
@@ -1968,25 +1743,25 @@
     {
       "id": "sf.render.works-rover.node.lod0-merged-material-steel-boom",
       "localTransform": [
-        0.4534350037574768,
+        1,
         0,
         0,
         0,
         0,
-        0.4534350037574768,
+        1,
         0,
         0,
         0,
         0,
-        0.4534350037574768,
+        1,
         0,
-        0.2934349775314331,
-        0.08063004538416862,
+        0,
+        0,
         0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_Merged_Material_Steel_Boom",
+      "mergeBoundary": "works-rover-lod0-boom-1",
       "nodeName": "LOD0_Merged_Material_Steel_Boom",
       "nodePath": [
         0,
@@ -1997,20 +1772,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.works-rover.body",
       "worldTransform": [
-        0.4534350037574768,
+        1,
         0,
         0,
         0,
         0,
-        0.4534350037574768,
+        1,
         0,
         0,
         0,
         0,
-        0.4534350037574768,
+        1,
         0,
-        0.573434978723526,
-        0.6606300286948681,
+        0.2800000011920929,
+        0.5799999833106995,
         0.3799999952316284,
         1
       ]
@@ -2608,25 +2383,25 @@
     {
       "id": "sf.render.works-rover.node.lod1-merged-material-chevron-boom",
       "localTransform": [
-        0.33500001579523087,
+        0.4534350037574768,
         0,
         0,
         0,
         0,
-        0.33500001579523087,
+        0.4534350037574768,
         0,
         0,
         0,
         0,
-        0.33500001579523087,
+        0.4534350037574768,
         0,
-        0.26500000804662704,
-        1.4901161193847656e-8,
+        0.2934349775314331,
+        0.055610865354537964,
         0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_Merged_Material_Chevron_Boom",
+      "mergeBoundary": "works-rover-lod1-boom-1",
       "nodeName": "LOD1_Merged_Material_Chevron_Boom",
       "nodePath": [
         1,
@@ -2637,20 +2412,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.works-rover.body",
       "worldTransform": [
-        0.33500001579523087,
+        0.4534350037574768,
         0,
         0,
         0,
         0,
-        0.33500001579523087,
+        0.4534350037574768,
         0,
         0,
         0,
         0,
-        0.33500001579523087,
+        0.4534350037574768,
         0,
-        0.5450000092387199,
-        0.5799999982118607,
+        0.573434978723526,
+        0.6356108486652374,
         0.3799999952316284,
         1
       ]
@@ -2756,25 +2531,25 @@
     {
       "id": "sf.render.works-rover.node.lod1-merged-material-livery",
       "localTransform": [
-        0.6479999870061874,
+        0.8956999778747559,
         0,
         0,
         0,
         0,
-        0.6479999870061874,
+        0.8956999778747559,
         0,
         0,
         0,
         0,
-        0.6479999870061874,
+        0.8956999778747559,
         0,
-        -0.19199998676776886,
-        0.6624999642372131,
+        -0.2022400051355362,
+        0.5215036571025848,
         0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_Merged_Material_Livery",
+      "mergeBoundary": "works-rover-lod1-body-1",
       "nodeName": "LOD1_Merged_Material_Livery",
       "nodePath": [
         1,
@@ -2784,20 +2559,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.works-rover.body",
       "worldTransform": [
-        0.6479999870061874,
+        0.8956999778747559,
         0,
         0,
         0,
         0,
-        0.6479999870061874,
+        0.8956999778747559,
         0,
         0,
         0,
         0,
-        0.6479999870061874,
+        0.8956999778747559,
         0,
-        -0.19199998676776886,
-        0.6624999642372131,
+        -0.2022400051355362,
+        0.5215036571025848,
         0,
         1
       ]
@@ -2805,25 +2580,25 @@
     {
       "id": "sf.render.works-rover.node.lod1-merged-material-rubble",
       "localTransform": [
-        0.38048000633716583,
+        1,
         0,
         0,
         0,
         0,
-        0.38048000633716583,
+        1,
         0,
         0,
         0,
         0,
-        0.38048000633716583,
+        1,
         0,
-        -0.48000000417232513,
-        0.23968000710010529,
+        0,
+        0,
         0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_Merged_Material_Rubble",
+      "mergeBoundary": "works-rover-lod1-body-1",
       "nodeName": "LOD1_Merged_Material_Rubble",
       "nodePath": [
         1,
@@ -2833,20 +2608,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.works-rover.body",
       "worldTransform": [
-        0.38048000633716583,
+        1,
         0,
         0,
         0,
         0,
-        0.38048000633716583,
+        1,
         0,
         0,
         0,
         0,
-        0.38048000633716583,
+        1,
         0,
-        -0.48000000417232513,
-        0.23968000710010529,
+        0,
+        0,
         0,
         1
       ]
@@ -2854,25 +2629,25 @@
     {
       "id": "sf.render.works-rover.node.lod1-merged-material-scar",
       "localTransform": [
-        0.6389999985694885,
+        1,
         0,
         0,
         0,
         0,
-        0.6389999985694885,
+        1,
         0,
         0,
         0,
         0,
-        0.6389999985694885,
+        1,
         0,
-        -0.20899999141693115,
-        0.5549999922513962,
+        0,
+        0,
         0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_Merged_Material_Scar",
+      "mergeBoundary": "works-rover-lod1-body-1",
       "nodeName": "LOD1_Merged_Material_Scar",
       "nodePath": [
         1,
@@ -2882,20 +2657,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.works-rover.body",
       "worldTransform": [
-        0.6389999985694885,
+        1,
         0,
         0,
         0,
         0,
-        0.6389999985694885,
+        1,
         0,
         0,
         0,
         0,
-        0.6389999985694885,
+        1,
         0,
-        -0.20899999141693115,
-        0.5549999922513962,
+        0,
+        0,
         0,
         1
       ]
@@ -2903,25 +2678,25 @@
     {
       "id": "sf.render.works-rover.node.lod1-merged-material-steel",
       "localTransform": [
-        0.8956999778747559,
+        1,
         0,
         0,
         0,
         0,
-        0.8956999778747559,
+        1,
         0,
         0,
         0,
         0,
-        0.8956999778747559,
+        1,
         0,
-        -0.19999998807907104,
-        0.5259999725967646,
+        0,
+        0,
         0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_Merged_Material_Steel",
+      "mergeBoundary": "works-rover-lod1-body-1",
       "nodeName": "LOD1_Merged_Material_Steel",
       "nodePath": [
         1,
@@ -2931,20 +2706,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.works-rover.body",
       "worldTransform": [
-        0.8956999778747559,
+        1,
         0,
         0,
         0,
         0,
-        0.8956999778747559,
+        1,
         0,
         0,
         0,
         0,
-        0.8956999778747559,
+        1,
         0,
-        -0.19999998807907104,
-        0.5259999725967646,
+        0,
+        0,
         0,
         1
       ]
@@ -2952,25 +2727,25 @@
     {
       "id": "sf.render.works-rover.node.lod1-merged-material-steel-boom",
       "localTransform": [
-        0.4534350037574768,
+        1,
         0,
         0,
         0,
         0,
-        0.4534350037574768,
+        1,
         0,
         0,
         0,
         0,
-        0.4534350037574768,
+        1,
         0,
-        0.2934349775314331,
-        0.08063004538416862,
+        0,
+        0,
         0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_Merged_Material_Steel_Boom",
+      "mergeBoundary": "works-rover-lod1-boom-1",
       "nodeName": "LOD1_Merged_Material_Steel_Boom",
       "nodePath": [
         1,
@@ -2981,20 +2756,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.works-rover.body",
       "worldTransform": [
-        0.4534350037574768,
+        1,
         0,
         0,
         0,
         0,
-        0.4534350037574768,
+        1,
         0,
         0,
         0,
         0,
-        0.4534350037574768,
+        1,
         0,
-        0.573434978723526,
-        0.6606300286948681,
+        0.2800000011920929,
+        0.5799999833106995,
         0.3799999952316284,
         1
       ]
@@ -3539,7 +3314,7 @@
   ],
   "provenance": {
     "semantics": {
-      "sha256": "48f3742130815bf8a146b24ce687251c553f8ea459adfac35da88213a848dc4c"
+      "sha256": "22115ace4f1f38c49fb2369dd14065af816c47e17e9bab0cacaf0df4d54148fd"
     },
     "sourceGlb": {
       "bytes": 803676,
@@ -3547,26 +3322,26 @@
       "uri": "place_works_rover.glb"
     },
     "sourceManifest": {
-      "bytes": 25406,
-      "sha256": "21358ec26cdf6209b48aa63a36de8f1d8397a2bd0b4ea0832397c60c25073815",
+      "bytes": 26682,
+      "sha256": "181f84c16fe8adbd535490c91814c41c22bbb7ef9ce7e537190b981a99cde92e",
       "uri": "assets/ships/render-packages/inputs/works-rover.json"
     }
   },
   "render": {
-    "bytes": 573008,
-    "sha256": "b62b28b704a7cb7b236494792a9b36e2aa23c168d31770a012a1c07b7a51a469",
+    "bytes": 558596,
+    "sha256": "bc64588ead02e271d9c99feadc482f480e00186caf787dd08be448ffdae3990d",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         0.04858998954296112,
-        0.5149821106243574,
+        0.514975457994786,
         0
       ],
       "max": [
         1.0268699824810028,
-        1.030010598899287,
+        1.029997293640144,
         0.9050316187293979
       ],
       "min": [
@@ -3576,7 +3351,7 @@
       ],
       "size": [
         1.9565599858760834,
-        1.030056976549859,
+        1.0300436712907162,
         1.8100632374587957
       ]
     },
@@ -3996,7 +3771,7 @@
       }
     ],
     "materialProfileRoles": {
-      "hull": 40
+      "hull": 31
     },
     "materialProfiles": [
       {
@@ -4007,11 +3782,6 @@
       {
         "allowTextures": true,
         "planIndex": 5,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 6,
         "role": "hull"
       },
       {
@@ -4061,26 +3831,6 @@
       },
       {
         "allowTextures": true,
-        "planIndex": 17,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 18,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 19,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 20,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
         "planIndex": 21,
         "role": "hull"
       },
@@ -4107,11 +3857,6 @@
       {
         "allowTextures": true,
         "planIndex": 30,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 31,
         "role": "hull"
       },
       {
@@ -4162,21 +3907,6 @@
       {
         "allowTextures": true,
         "planIndex": 42,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 43,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 44,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 45,
         "role": "hull"
       },
       {
@@ -4232,33 +3962,6 @@
       {
         "canopy": false,
         "matrix": [
-          0.33500001579523087,
-          0,
-          0,
-          0,
-          0,
-          0.33500001579523087,
-          0,
-          0,
-          0,
-          0,
-          0.33500001579523087,
-          0,
-          0.5450000092387199,
-          0.5799999833106995,
-          0.3799999952316284,
-          1
-        ],
-        "name": "LOD0_Merged_Material_Chevron_Boom",
-        "planIndex": 5,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
           0.4534350037574768,
           0,
           0,
@@ -4272,12 +3975,12 @@
           0.4534350037574768,
           0,
           0.573434978723526,
-          0.6606300286948681,
+          0.6362242624163628,
           0.3799999952316284,
           1
         ],
-        "name": "LOD0_Merged_Material_Steel_Boom",
-        "planIndex": 6,
+        "name": "LOD0_Merged_Material_Chevron_Boom",
+        "planIndex": 5,
         "tags": {
           "canopy": false,
           "lod": "lod0"
@@ -4448,20 +4151,20 @@
       {
         "canopy": false,
         "matrix": [
-          0.3199999928474426,
+          0.8952199816703796,
           0,
           0,
           0,
           0,
-          0.3199999928474426,
+          0.8952199816703796,
           0,
           0,
           0,
           0,
-          0.3199999928474426,
+          0.8952199816703796,
           0,
-          0.03999999910593033,
-          0.48399999737739563,
+          -0.20193998515605927,
+          0.5214746915735304,
           0,
           1
         ],
@@ -4521,114 +4224,6 @@
         ],
         "name": "LOD0_Merged_Material_Lamp",
         "planIndex": 16,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.6479999870061874,
-          0,
-          0,
-          0,
-          0,
-          0.6479999870061874,
-          0,
-          0,
-          0,
-          0,
-          0.6479999870061874,
-          0,
-          -0.19199998676776886,
-          0.6553850471973419,
-          0,
-          1
-        ],
-        "name": "LOD0_Merged_Material_Livery",
-        "planIndex": 17,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.37987998500466347,
-          0,
-          0,
-          0,
-          0,
-          0.37987998500466347,
-          0,
-          0,
-          0,
-          0,
-          0.37987998500466347,
-          0,
-          -0.47999998554587364,
-          0.23843498760834336,
-          0,
-          1
-        ],
-        "name": "LOD0_Merged_Material_Rubble",
-        "planIndex": 18,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.6391000002622604,
-          0,
-          0,
-          0,
-          0,
-          0.6391000002622604,
-          0,
-          0,
-          0,
-          0,
-          0.6391000002622604,
-          0,
-          -0.20889998972415924,
-          0.5550999902188778,
-          0,
-          1
-        ],
-        "name": "LOD0_Merged_Material_Scar",
-        "planIndex": 19,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.8952199816703796,
-          0,
-          0,
-          0,
-          0,
-          0.8952199816703796,
-          0,
-          0,
-          0,
-          0,
-          0.8952199816703796,
-          0,
-          -0.19710999727249146,
-          0.5259999912232161,
-          0,
-          1
-        ],
-        "name": "LOD0_Merged_Material_Steel",
-        "planIndex": 20,
         "tags": {
           "canopy": false,
           "lod": "lod0"
@@ -4772,33 +4367,6 @@
       {
         "canopy": false,
         "matrix": [
-          0.33500001579523087,
-          0,
-          0,
-          0,
-          0,
-          0.33500001579523087,
-          0,
-          0,
-          0,
-          0,
-          0.33500001579523087,
-          0,
-          0.5450000092387199,
-          0.5799999982118607,
-          0.3799999952316284,
-          1
-        ],
-        "name": "LOD1_Merged_Material_Chevron_Boom",
-        "planIndex": 30,
-        "tags": {
-          "canopy": false,
-          "lod": "lod1"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
           0.4534350037574768,
           0,
           0,
@@ -4812,12 +4380,12 @@
           0.4534350037574768,
           0,
           0.573434978723526,
-          0.6606300286948681,
+          0.6356108486652374,
           0.3799999952316284,
           1
         ],
-        "name": "LOD1_Merged_Material_Steel_Boom",
-        "planIndex": 31,
+        "name": "LOD1_Merged_Material_Chevron_Boom",
+        "planIndex": 30,
         "tags": {
           "canopy": false,
           "lod": "lod1"
@@ -5069,106 +4637,25 @@
       {
         "canopy": false,
         "matrix": [
-          0.6479999870061874,
+          0.8956999778747559,
           0,
           0,
           0,
           0,
-          0.6479999870061874,
+          0.8956999778747559,
           0,
           0,
           0,
           0,
-          0.6479999870061874,
+          0.8956999778747559,
           0,
-          -0.19199998676776886,
-          0.6624999642372131,
+          -0.2022400051355362,
+          0.5215036571025848,
           0,
           1
         ],
         "name": "LOD1_Merged_Material_Livery",
         "planIndex": 42,
-        "tags": {
-          "canopy": false,
-          "lod": "lod1"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.38048000633716583,
-          0,
-          0,
-          0,
-          0,
-          0.38048000633716583,
-          0,
-          0,
-          0,
-          0,
-          0.38048000633716583,
-          0,
-          -0.48000000417232513,
-          0.23968000710010529,
-          0,
-          1
-        ],
-        "name": "LOD1_Merged_Material_Rubble",
-        "planIndex": 43,
-        "tags": {
-          "canopy": false,
-          "lod": "lod1"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.6389999985694885,
-          0,
-          0,
-          0,
-          0,
-          0.6389999985694885,
-          0,
-          0,
-          0,
-          0,
-          0.6389999985694885,
-          0,
-          -0.20899999141693115,
-          0.5549999922513962,
-          0,
-          1
-        ],
-        "name": "LOD1_Merged_Material_Scar",
-        "planIndex": 44,
-        "tags": {
-          "canopy": false,
-          "lod": "lod1"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.8956999778747559,
-          0,
-          0,
-          0,
-          0,
-          0.8956999778747559,
-          0,
-          0,
-          0,
-          0,
-          0.8956999778747559,
-          0,
-          -0.19999998807907104,
-          0.5259999725967646,
-          0,
-          1
-        ],
-        "name": "LOD1_Merged_Material_Steel",
-        "planIndex": 45,
         "tags": {
           "canopy": false,
           "lod": "lod1"
@@ -5287,14 +4774,14 @@
     "slot": "place",
     "url": "assets/ships/release/parts/works/place_works_rover.glb"
   },
-  "runtimeHash": "92351fac950ad5fa02c9ba88ed03dd604f5cf628be6da07a678eeec3fab70533",
+  "runtimeHash": "08885b841c984342e9493258a6509f0f1cb8ae54eba9f30718adcc09e16323a8",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           1.0268699824810028,
-          1.030010598899287,
+          1.029997293640144,
           0.9050316187293979
         ],
         "min": [

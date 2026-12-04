@@ -1,0 +1,3718 @@
+{
+  "date": "2026-12-03",
+  "coverage": "Exact current isolated game-renderer inspect view for each package. Package event status still records ordinary-route acceptance.",
+  "snapshots": ".devshots/graphics-review-broad-rocks/capture-report.json",
+  "packages": [
+    {
+      "key": "aftermath-aft-armor-slab",
+      "sha256": "6b1ec28be46453d0dbad3ed4a717de8dffa4f3f7280a2775f871030a58e48097",
+      "bytes": 381700,
+      "primitives": 3,
+      "triangles": 1164,
+      "maps": [
+        {
+          "name": "forge_panel_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 29332
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 21717
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 22990
+        },
+        {
+          "name": "liner_damaged_bulkhead",
+          "width": 256,
+          "height": 256,
+          "bytes": 24433
+        },
+        {
+          "name": "relief_c52bdfa1c0",
+          "width": 512,
+          "height": 512,
+          "bytes": 255910
+        }
+      ],
+      "sharedMatches": 3,
+      "reusableBytes": 74039,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-aft-armor-slab-inspect-6b1ec28be46453d0.png",
+      "observedDraws": 3,
+      "observation": "The broad scorched plate has stepped thickness and a clean separation from the floating scrap.",
+      "followUp": null
+    },
+    {
+      "key": "aftermath-aft-armor-slab-authored-down",
+      "sha256": "76acc9dc54d5bc9304fb02dd924e3b707544b4a8687d10a2cb2f63e21ce7281a",
+      "bytes": 586300,
+      "primitives": 6,
+      "triangles": 1953,
+      "maps": [
+        {
+          "name": "wreck_painted_hull_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 305838
+        },
+        {
+          "name": "wreck_painted_hull_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 85825
+        },
+        {
+          "name": "wreck_painted_hull_basecolor",
+          "width": 512,
+          "height": 512,
+          "bytes": 24608
+        },
+        {
+          "name": "wreck_rupture_insulation_normal",
+          "width": 256,
+          "height": 256,
+          "bytes": 78754
+        },
+        {
+          "name": "wreck_rupture_insulation_orm",
+          "width": 256,
+          "height": 256,
+          "bytes": 23958
+        },
+        {
+          "name": "wreck_rupture_insulation_basecolor",
+          "width": 256,
+          "height": 256,
+          "bytes": 17481
+        }
+      ],
+      "sharedMatches": 1,
+      "reusableBytes": 305838,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-aft-armor-slab-authored-down-inspect-76acc9dc54d5bc93.png",
+      "observedDraws": 2,
+      "observation": "The reduced slab preserves its trapezoid and gold edge but the dark facing needs checking in flight.",
+      "followUp": "Check the noted cue at player scale."
+    },
+    {
+      "key": "aftermath-aft-cargo-module",
+      "sha256": "34f2d2f87b256e71e01f5ab95af4ba472e7bb44badeb4452f16bb9f50448c8eb",
+      "bytes": 148868,
+      "primitives": 13,
+      "triangles": 5836,
+      "maps": [
+        {
+          "name": "forge_machinery_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 5381
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 13407
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10835
+        },
+        {
+          "name": "forge_panel_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 29332
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 21717
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 22990
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-aft-cargo-module-inspect-34f2d2f87b256e71.png",
+      "observedDraws": 13,
+      "observation": "The striped ore box, open load and displaced plating describe a snapped carrier section clearly.",
+      "followUp": null
+    },
+    {
+      "key": "aftermath-aft-cockpit-section",
+      "sha256": "c3c45c6a2f2be7c964c6c878ee6c3c2d83ce85a2193b3427bb28934602d994ec",
+      "bytes": 93044,
+      "primitives": 9,
+      "triangles": 4956,
+      "maps": [
+        {
+          "name": "forge_panel_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 29332
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 21717
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 22990
+        },
+        {
+          "name": "forge_machinery_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 5381
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 13407
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10835
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-aft-cockpit-section-inspect-c3c45c6a2f2be7c9.png",
+      "observedDraws": 9,
+      "observation": "Cream pressure shell, blue window and warm marker still identify the severed cabin.",
+      "followUp": null
+    },
+    {
+      "key": "aftermath-aft-dock-collar",
+      "sha256": "f2ccd51cc7456f2c1a67f6bbebf088007fe0b2757a75c712655299a69e49160e",
+      "bytes": 142456,
+      "primitives": 7,
+      "triangles": 1118,
+      "maps": [
+        {
+          "name": "forge_panel_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 29332
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 21717
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 22990
+        },
+        {
+          "name": "forge_machinery_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 5381
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 13407
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10835
+        }
+      ],
+      "sharedMatches": 6,
+      "reusableBytes": 103662,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-aft-dock-collar-inspect-f2ccd51cc7456f2c.png",
+      "observedDraws": 7,
+      "observation": "The separated ring is very small beside the loose plate. Check which item reads as the salvage target at chase distance.",
+      "followUp": "Check the noted cue at player scale."
+    },
+    {
+      "key": "aftermath-aft-engine-section",
+      "sha256": "76c08e444271472d34e1f8afbc4d05b04b068fa68c6d6354a30995d4c629d71c",
+      "bytes": 177828,
+      "primitives": 12,
+      "triangles": 9838,
+      "maps": [
+        {
+          "name": "forge_panel_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 29332
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 21717
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 22990
+        },
+        {
+          "name": "forge_machinery_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 5381
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 13407
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10835
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-aft-engine-section-inspect-76c08e444271472d.png",
+      "observedDraws": 12,
+      "observation": "Cooling fins, striped shell and torn-back blue structure distinguish the drive section from the cabin.",
+      "followUp": null
+    },
+    {
+      "key": "aftermath-aft-pressure-tank",
+      "sha256": "aa6dc6cd96952546a0564db5fa63aac4bd71a84781733bc33bcaf44a466052cd",
+      "bytes": 40596,
+      "primitives": 4,
+      "triangles": 1464,
+      "maps": [
+        {
+          "name": "forge_machinery_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 5381
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 13407
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10835
+        },
+        {
+          "name": "forge_panel_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 29332
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 21717
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 22990
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-aft-pressure-tank-inspect-aa6dc6cd96952546.png",
+      "observedDraws": 4,
+      "observation": "The regular curved skin and broken metal petals give the tank a readable pressure-vessel silhouette.",
+      "followUp": null
+    },
+    {
+      "key": "aftermath-aft-radiator-panel",
+      "sha256": "dc0ea6fe5f96e45de21f90ce2cc47f72f31a2877738aae6ec384697ae2a84d52",
+      "bytes": 163656,
+      "primitives": 2,
+      "triangles": 2376,
+      "maps": [
+        {
+          "name": "forge_machinery_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 5381
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 13407
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10835
+        },
+        {
+          "name": "forge_panel_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 35770
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 29743
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 23880
+        }
+      ],
+      "sharedMatches": 6,
+      "reusableBytes": 119016,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-aft-radiator-panel-inspect-dc0ea6fe5f96e45d.png",
+      "observedDraws": 2,
+      "observation": "The twin rails are legible in silhouette but the radiator's surface is small and nearly edge-on in this view.",
+      "followUp": "Check the noted cue at player scale."
+    },
+    {
+      "key": "aftermath-aft-weapon-spar",
+      "sha256": "9b8a3501107c37752123d967b2b21ea2d0323ed4c75cca99158c3c0d12f5cb10",
+      "bytes": 87968,
+      "primitives": 8,
+      "triangles": 4848,
+      "maps": [
+        {
+          "name": "forge_machinery_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 5381
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 13407
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10835
+        },
+        {
+          "name": "forge_panel_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 29332
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 21717
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 22990
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-aft-weapon-spar-inspect-9b8a3501107c3775.png",
+      "observedDraws": 8,
+      "observation": "Gun barrel, squat round breech and red and cream top still read as a weapons remnant.",
+      "followUp": null
+    },
+    {
+      "key": "aftermath-deb-corvette-armor-belt",
+      "sha256": "d4bf007ce5e616ea67a9f633f3e5c7855fb58d527d872de4bf1fb57fab28bbed",
+      "bytes": 484060,
+      "primitives": 4,
+      "triangles": 6804,
+      "maps": [
+        {
+          "name": "forge_panel_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 29332
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 21717
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 22990
+        },
+        {
+          "name": "forge_machinery_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 5381
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 13407
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10835
+        },
+        {
+          "name": "liner_damaged_bulkhead",
+          "width": 256,
+          "height": 256,
+          "bytes": 24433
+        },
+        {
+          "name": "relief_c52bdfa1c0",
+          "width": 512,
+          "height": 512,
+          "bytes": 255910
+        }
+      ],
+      "sharedMatches": 6,
+      "reusableBytes": 103662,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-deb-corvette-armor-belt-inspect-d4bf007ce5e616ea.png",
+      "observedDraws": 4,
+      "observation": "Five red armor plates on snapped lengths read as one belt assembly despite the large gaps.",
+      "followUp": null
+    },
+    {
+      "key": "aftermath-deb-corvette-barbette-ring",
+      "sha256": "ea472b03a489da94ed10e9b6d0d5ae806220774cbb9ea91be6d5d4a8d35987c5",
+      "bytes": 357596,
+      "primitives": 5,
+      "triangles": 1422,
+      "maps": [
+        {
+          "name": "forge_machinery_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 5381
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 13407
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10835
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 10271
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 256,
+          "height": 256,
+          "bytes": 24433
+        },
+        {
+          "name": "relief_c52bdfa1c0",
+          "width": 512,
+          "height": 512,
+          "bytes": 255910
+        }
+      ],
+      "sharedMatches": 3,
+      "reusableBytes": 29623,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-deb-corvette-barbette-ring-inspect-ea472b03a489da94.png",
+      "observedDraws": 5,
+      "observation": "The flat machined rim and rust side read as different steel treatments on this compact ring.",
+      "followUp": null
+    },
+    {
+      "key": "aftermath-deb-liner-drive-pod",
+      "sha256": "9a92ab2efc0e036cac8e4bfa1da36590c9271d1ef87f33632385f8ed0577b712",
+      "bytes": 166552,
+      "primitives": 8,
+      "triangles": 2132,
+      "maps": [
+        {
+          "name": "forge_machinery_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 5381
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 13407
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10835
+        },
+        {
+          "name": "forge_panel_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 29332
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 21717
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 22990
+        }
+      ],
+      "sharedMatches": 6,
+      "reusableBytes": 103662,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-deb-liner-drive-pod-inspect-9a92ab2efc0e036c.png",
+      "observedDraws": 8,
+      "observation": "The cutaway shows a broad blue panel and yellow rim with exposed interior fittings.",
+      "followUp": null
+    },
+    {
+      "key": "aftermath-deb-liner-hull-panel",
+      "sha256": "6a9d7928d8a1ce4946e779a4bb9348bad83a5f3bb44d409f56bf2b466b00f95c",
+      "bytes": 457384,
+      "primitives": 9,
+      "triangles": 2912,
+      "maps": [
+        {
+          "name": "forge_machinery_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 5381
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 13407
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10835
+        },
+        {
+          "name": "forge_panel_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 29332
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 21717
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 22990
+        },
+        {
+          "name": "liner_damaged_bulkhead",
+          "width": 256,
+          "height": 256,
+          "bytes": 24433
+        },
+        {
+          "name": "relief_c52bdfa1c0",
+          "width": 512,
+          "height": 512,
+          "bytes": 255910
+        }
+      ],
+      "sharedMatches": 6,
+      "reusableBytes": 103662,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-deb-liner-hull-panel-inspect-6a9d7928d8a1ce49.png",
+      "observedDraws": 9,
+      "observation": "Scuffed amber skin and lit service apertures read across its curved profile.",
+      "followUp": null
+    },
+    {
+      "key": "aftermath-deb-liner-hull-panel-authored-down",
+      "sha256": "5ab7d02eaec0dae313607b9767fa0d218600497f94c4c73471d8a65d705379a8",
+      "bytes": 590924,
+      "primitives": 12,
+      "triangles": 4888,
+      "maps": [
+        {
+          "name": "wreck_heat_affected_normal",
+          "width": 256,
+          "height": 256,
+          "bytes": 77276
+        },
+        {
+          "name": "wreck_heat_affected_orm",
+          "width": 256,
+          "height": 256,
+          "bytes": 28325
+        },
+        {
+          "name": "wreck_heat_affected_basecolor",
+          "width": 256,
+          "height": 256,
+          "bytes": 6462
+        },
+        {
+          "name": "wreck_painted_hull_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 305838
+        },
+        {
+          "name": "wreck_painted_hull_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 85825
+        },
+        {
+          "name": "wreck_painted_hull_basecolor",
+          "width": 512,
+          "height": 512,
+          "bytes": 24608
+        },
+        {
+          "name": "wreck_rupture_insulation_normal",
+          "width": 256,
+          "height": 256,
+          "bytes": 78754
+        },
+        {
+          "name": "wreck_rupture_insulation_orm",
+          "width": 256,
+          "height": 256,
+          "bytes": 23958
+        },
+        {
+          "name": "wreck_rupture_insulation_basecolor",
+          "width": 256,
+          "height": 256,
+          "bytes": 17481
+        },
+        {
+          "name": "wreck_structural_alloy_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 308504
+        },
+        {
+          "name": "wreck_structural_alloy_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 90444
+        },
+        {
+          "name": "wreck_structural_alloy_basecolor",
+          "width": 256,
+          "height": 256,
+          "bytes": 24433
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-deb-liner-hull-panel-authored-down-inspect-5ab7d02eaec0dae3.png",
+      "observedDraws": 4,
+      "observation": "The low-gloss broad surface preserves its curved shape and seams after the top-side accent drops away.",
+      "followUp": null
+    },
+    {
+      "key": "aftermath-deb-ore-freighter-drive-bell",
+      "sha256": "e6fa8a7d7e7319ee97c4139463f023589c087629dcb9f94799e189e6725bb405",
+      "bytes": 187980,
+      "primitives": 9,
+      "triangles": 3581,
+      "maps": [
+        {
+          "name": "forge_machinery_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 5381
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 13407
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10835
+        },
+        {
+          "name": "forge_panel_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 29332
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 21717
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 22990
+        }
+      ],
+      "sharedMatches": 6,
+      "reusableBytes": 103662,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-deb-ore-freighter-drive-bell-inspect-e6fa8a7d7e7319ee.png",
+      "observedDraws": 9,
+      "observation": "A torn ring of ochre and blue exposes the internal drive supports.",
+      "followUp": null
+    },
+    {
+      "key": "aftermath-deb-ore-freighter-hopper-lid",
+      "sha256": "75108f6d75cf1bffd8ca538994a37e9f0147ee34ddd4c8ea1c975eb873c63ec6",
+      "bytes": 222840,
+      "primitives": 12,
+      "triangles": 4250,
+      "maps": [
+        {
+          "name": "forge_machinery_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 5381
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 13407
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10835
+        },
+        {
+          "name": "forge_panel_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 29332
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 21717
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 22990
+        }
+      ],
+      "sharedMatches": 6,
+      "reusableBytes": 103662,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-deb-ore-freighter-hopper-lid-inspect-75108f6d75cf1bff.png",
+      "observedDraws": 12,
+      "observation": "The ore tray keeps dark mineral chunks separate from the striped sidewall and floating debris.",
+      "followUp": null
+    },
+    {
+      "key": "aftermath-deb-ore-freighter-hopper-lid-authored-down",
+      "sha256": "faed2284a55aa37976c7dabad6cb99fb1f9d08b3a7ad11224869447372581713",
+      "bytes": 306704,
+      "primitives": 3,
+      "triangles": 7140,
+      "maps": [
+        {
+          "name": "wreck_rupture_insulation_normal",
+          "width": 256,
+          "height": 256,
+          "bytes": 78754
+        },
+        {
+          "name": "wreck_rupture_insulation_orm",
+          "width": 256,
+          "height": 256,
+          "bytes": 23958
+        },
+        {
+          "name": "wreck_rupture_insulation_basecolor",
+          "width": 256,
+          "height": 256,
+          "bytes": 17481
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-deb-ore-freighter-hopper-lid-authored-down-inspect-faed2284a55aa379.png",
+      "observedDraws": 1,
+      "observation": "The reduced lid keeps the ore silhouette. Load and wall share close values, so check identification in a cluster.",
+      "followUp": "Check the noted cue at player scale."
+    },
+    {
+      "key": "aftermath-deb-ore-freighter-ring-span",
+      "sha256": "c3b0589be2f63ef68df536f3a0e43e6d1780e5496b7014ef7d01a3380e76d9d0",
+      "bytes": 385612,
+      "primitives": 2,
+      "triangles": 304,
+      "maps": [
+        {
+          "name": "forge_panel_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 29332
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 21717
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 22990
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 13407
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 256,
+          "height": 256,
+          "bytes": 24433
+        },
+        {
+          "name": "relief_c52bdfa1c0",
+          "width": 512,
+          "height": 512,
+          "bytes": 255910
+        }
+      ],
+      "sharedMatches": 4,
+      "reusableBytes": 87446,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-deb-ore-freighter-ring-span-inspect-c3b0589be2f63ef6.png",
+      "observedDraws": 2,
+      "observation": "The thin blue ring stays open and the cut edge is distinct from nearby plates.",
+      "followUp": null
+    },
+    {
+      "key": "aftermath-frag-cable-bundle",
+      "sha256": "d03f71a089dd1e40363fe9df69916bd956c7a18283d099e15fdd29ef9a23e6dc",
+      "bytes": 86648,
+      "primitives": 2,
+      "triangles": 172,
+      "maps": [
+        {
+          "name": "forge_panel_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 19380
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 10271
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10455
+        },
+        {
+          "name": "forge_machinery_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 5381
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 13407
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10835
+        }
+      ],
+      "sharedMatches": 3,
+      "reusableBytes": 29623,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-frag-cable-bundle-inspect-d03f71a089dd1e40.png",
+      "observedDraws": 2,
+      "observation": "The angled outlines read as framed scrap. The cable role is unclear in this silhouette.",
+      "followUp": "Check the noted cue at player scale."
+    },
+    {
+      "key": "aftermath-frag-grating-sheet",
+      "sha256": "3c5df6517b037d843478cfae84b4995374d9d8ecd0eff86ae326acd7feab4c5e",
+      "bytes": 142264,
+      "primitives": 4,
+      "triangles": 232,
+      "maps": [
+        {
+          "name": "forge_machinery_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 5381
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 13407
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10835
+        },
+        {
+          "name": "forge_panel_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 35770
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 29743
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 23880
+        }
+      ],
+      "sharedMatches": 6,
+      "reusableBytes": 119016,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-frag-grating-sheet-inspect-3c5df6517b037d84.png",
+      "observedDraws": 4,
+      "observation": "The open rack is very dark at this angle. Steel and the background need more separation at gameplay scale.",
+      "followUp": "Check the noted cue at player scale."
+    },
+    {
+      "key": "aftermath-frag-grating-sheet-authored-down",
+      "sha256": "908da6ad124c371d6368862d015696642164f136a2acd3a236817ea2771315bc",
+      "bytes": 682660,
+      "primitives": 9,
+      "triangles": 387,
+      "maps": [
+        {
+          "name": "wreck_heat_affected_normal",
+          "width": 256,
+          "height": 256,
+          "bytes": 77276
+        },
+        {
+          "name": "wreck_heat_affected_orm",
+          "width": 256,
+          "height": 256,
+          "bytes": 28325
+        },
+        {
+          "name": "wreck_heat_affected_basecolor",
+          "width": 256,
+          "height": 256,
+          "bytes": 6462
+        },
+        {
+          "name": "wreck_rupture_insulation_normal",
+          "width": 256,
+          "height": 256,
+          "bytes": 78754
+        },
+        {
+          "name": "wreck_rupture_insulation_orm",
+          "width": 256,
+          "height": 256,
+          "bytes": 23958
+        },
+        {
+          "name": "wreck_rupture_insulation_basecolor",
+          "width": 256,
+          "height": 256,
+          "bytes": 17481
+        },
+        {
+          "name": "wreck_structural_alloy_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 308504
+        },
+        {
+          "name": "wreck_structural_alloy_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 90444
+        },
+        {
+          "name": "wreck_structural_alloy_basecolor",
+          "width": 512,
+          "height": 512,
+          "bytes": 13528
+        }
+      ],
+      "sharedMatches": 1,
+      "reusableBytes": 308504,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-frag-grating-sheet-authored-down-inspect-908da6ad124c371d.png",
+      "observedDraws": 3,
+      "observation": "The red end and bright rails give the lower-detail grating a clearer entrance than the base view.",
+      "followUp": null
+    },
+    {
+      "key": "aftermath-frag-pipe-tangle",
+      "sha256": "4fe28892605186420e76c9f6404ab8cf3e01957cdd1d0b1f94b99aa80fc238c0",
+      "bytes": 49812,
+      "primitives": 2,
+      "triangles": 144,
+      "maps": [
+        {
+          "name": "forge_panel_normal",
+          "width": 256,
+          "height": 256,
+          "bytes": 11393
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 256,
+          "height": 256,
+          "bytes": 5089
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 256,
+          "height": 256,
+          "bytes": 5361
+        },
+        {
+          "name": "forge_machinery_normal",
+          "width": 256,
+          "height": 256,
+          "bytes": 3299
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 256,
+          "height": 256,
+          "bytes": 5241
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 256,
+          "height": 256,
+          "bytes": 3814
+        }
+      ],
+      "sharedMatches": 3,
+      "reusableBytes": 12354,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-frag-pipe-tangle-inspect-4fe2889260518642.png",
+      "observedDraws": 2,
+      "observation": "Crimped bends and bright cut ends show the tangle. The angular heavy members read closer to braces than pipes.",
+      "followUp": "Check the noted cue at player scale."
+    },
+    {
+      "key": "aftermath-frag-plate-curl",
+      "sha256": "2da439cf72bb6731bc00173fc679b858f83624d87870aa07c4d5fceb94f500b3",
+      "bytes": 119048,
+      "primitives": 2,
+      "triangles": 36,
+      "maps": [
+        {
+          "name": "forge_panel_orm",
+          "width": 256,
+          "height": 256,
+          "bytes": 5089
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 256,
+          "height": 256,
+          "bytes": 24433
+        },
+        {
+          "name": "forge_machinery_normal",
+          "width": 256,
+          "height": 256,
+          "bytes": 3299
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 256,
+          "height": 256,
+          "bytes": 5241
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 256,
+          "height": 256,
+          "bytes": 3814
+        },
+        {
+          "name": "relief_c52bdfa1c0",
+          "width": 256,
+          "height": 256,
+          "bytes": 66000
+        }
+      ],
+      "sharedMatches": 3,
+      "reusableBytes": 12354,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-frag-plate-curl-inspect-2da439cf72bb6731.png",
+      "observedDraws": 2,
+      "observation": "The narrow ribs carry a pressed-metal surface through the curled silhouette.",
+      "followUp": null
+    },
+    {
+      "key": "aftermath-frag-rib-cluster",
+      "sha256": "f7dd00a90eee988deab03a09cfcff02da0fc1f88e15d06288cfcd8ce10338c5b",
+      "bytes": 24252,
+      "primitives": 1,
+      "triangles": 108,
+      "maps": [
+        {
+          "name": "forge_machinery_normal",
+          "width": 256,
+          "height": 256,
+          "bytes": 3299
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 256,
+          "height": 256,
+          "bytes": 5241
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 256,
+          "height": 256,
+          "bytes": 3814
+        }
+      ],
+      "sharedMatches": 3,
+      "reusableBytes": 12354,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-frag-rib-cluster-inspect-f7dd00a90eee988d.png",
+      "observedDraws": 1,
+      "observation": "Cool rib faces and ochre cut caps stand out as separate surfaces on the scattered cluster.",
+      "followUp": null
+    },
+    {
+      "key": "aftermath-frag-strut-shard",
+      "sha256": "e190dacd004d1857c07e029eebc650fd04f568de801b45f561d805db5293468c",
+      "bytes": 40300,
+      "primitives": 1,
+      "triangles": 84,
+      "maps": [
+        {
+          "name": "forge_machinery_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 5381
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 13407
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10835
+        }
+      ],
+      "sharedMatches": 3,
+      "reusableBytes": 29623,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-frag-strut-shard-inspect-e190dacd004d1857.png",
+      "observedDraws": 1,
+      "observation": "The long bright metal edge carries this tiny fragment. Its axial piece reads clearly when isolated.",
+      "followUp": null
+    },
+    {
+      "key": "aftermath-wreck-corvette-engine",
+      "sha256": "421e7872b04ef77c765e823f9a646a3951c4b342b5a551f31b83bc39008ca837",
+      "bytes": 332648,
+      "primitives": 12,
+      "triangles": 14164,
+      "maps": [
+        {
+          "name": "forge_panel_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 29332
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 21717
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 22990
+        },
+        {
+          "name": "forge_machinery_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 5381
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 13407
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10835
+        }
+      ],
+      "sharedMatches": 6,
+      "reusableBytes": 103662,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-wreck-corvette-engine-inspect-421e7872b04ef77c.png",
+      "observedDraws": 12,
+      "observation": "Red piping, burned side plates and a few warm markers identify the corvette stern.",
+      "followUp": null
+    },
+    {
+      "key": "aftermath-wreck-corvette-forward",
+      "sha256": "143810ad68756427803c772a4fc34c88234247923423c0c172bf5bb60f13d775",
+      "bytes": 371344,
+      "primitives": 10,
+      "triangles": 17150,
+      "maps": [
+        {
+          "name": "forge_panel_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 29332
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 21717
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 22990
+        },
+        {
+          "name": "forge_machinery_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 5381
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 13407
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10835
+        }
+      ],
+      "sharedMatches": 6,
+      "reusableBytes": 103662,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-wreck-corvette-forward-inspect-143810ad68756427.png",
+      "observedDraws": 10,
+      "observation": "The red prow and exposed deck read as one hull. The surface is close to the fresh state viewed beside it.",
+      "followUp": "Check the noted cue at player scale."
+    },
+    {
+      "key": "aftermath-wreck-corvette-forward--fresh",
+      "sha256": "cbc3c1cc54d11eb50524e5d5a4dd84b5ab44ee598eb6f08906fe010329e9bb72",
+      "bytes": 376728,
+      "primitives": 11,
+      "triangles": 17254,
+      "maps": [
+        {
+          "name": "forge_panel_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 29332
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 21717
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 22990
+        },
+        {
+          "name": "forge_machinery_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 5381
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 13407
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10835
+        }
+      ],
+      "sharedMatches": 6,
+      "reusableBytes": 103662,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-wreck-corvette-forward--fresh-inspect-cbc3c1cc54d11eb5.png",
+      "observedDraws": 11,
+      "observation": "The red stripe and active deck stay legible. This pose gives little differentiation from the stock cut bow.",
+      "followUp": "Check the noted cue at player scale."
+    },
+    {
+      "key": "aftermath-wreck-corvette-forward--stripped-heavy",
+      "sha256": "821ed98da4d0c4468b67d94d6dae5f71ba18b59aee233dcf6c64db20321e043b",
+      "bytes": 297516,
+      "primitives": 10,
+      "triangles": 9300,
+      "maps": [
+        {
+          "name": "forge_panel_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 29332
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 21717
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 22990
+        },
+        {
+          "name": "forge_machinery_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 5381
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 13407
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10835
+        }
+      ],
+      "sharedMatches": 6,
+      "reusableBytes": 103662,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-wreck-corvette-forward--stripped-heavy-inspect-821ed98da4d0c446.png",
+      "observedDraws": 10,
+      "observation": "Open gaps and the reduced accents differentiate the stripped corvette even at this size.",
+      "followUp": null
+    },
+    {
+      "key": "aftermath-wreck-corvette-turret",
+      "sha256": "6659d1ff3dda8e7443cb46e4f22f1e929bf2e1aa63ee8dd448c57aae8606ceaa",
+      "bytes": 78704,
+      "primitives": 6,
+      "triangles": 4220,
+      "maps": [
+        {
+          "name": "forge_panel_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 29332
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 21717
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 22990
+        },
+        {
+          "name": "forge_machinery_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 5381
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 13407
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10835
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-wreck-corvette-turret-inspect-6659d1ff3dda8e74.png",
+      "observedDraws": 6,
+      "observation": "Gun barrels, waste supports and the split blue-yellow casing carry the turret role.",
+      "followUp": null
+    },
+    {
+      "key": "aftermath-wreck-liner-boatbay",
+      "sha256": "87422d15ba35bae488f86b583817f79c82d82523ac373bb80d0f08b711354484",
+      "bytes": 613652,
+      "primitives": 15,
+      "triangles": 12208,
+      "maps": [
+        {
+          "name": "forge_machinery_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 5381
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 13407
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10835
+        },
+        {
+          "name": "forge_panel_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 29332
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 21717
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 22990
+        },
+        {
+          "name": "liner_damaged_bulkhead",
+          "width": 256,
+          "height": 256,
+          "bytes": 24433
+        },
+        {
+          "name": "relief_c52bdfa1c0",
+          "width": 512,
+          "height": 512,
+          "bytes": 255910
+        }
+      ],
+      "sharedMatches": 6,
+      "reusableBytes": 103662,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-wreck-liner-boatbay-inspect-87422d15ba35bae4.png",
+      "observedDraws": 15,
+      "observation": "Teal bands and the large broken opening hold the identity of the boatbay.",
+      "followUp": null
+    },
+    {
+      "key": "aftermath-wreck-liner-boatbay-authored-down",
+      "sha256": "6438edb80265984dff933da747ac4550cf24f5f8e11e7f1b70484e2ba03256ad",
+      "bytes": 890564,
+      "primitives": 14,
+      "triangles": 20499,
+      "maps": [
+        {
+          "name": "wreck_dead_glass_normal",
+          "width": 256,
+          "height": 256,
+          "bytes": 68490
+        },
+        {
+          "name": "wreck_dead_glass_orm",
+          "width": 256,
+          "height": 256,
+          "bytes": 13859
+        },
+        {
+          "name": "wreck_dead_glass_basecolor",
+          "width": 256,
+          "height": 256,
+          "bytes": 1251
+        },
+        {
+          "name": "wreck_heat_affected_normal",
+          "width": 256,
+          "height": 256,
+          "bytes": 77276
+        },
+        {
+          "name": "wreck_heat_affected_orm",
+          "width": 256,
+          "height": 256,
+          "bytes": 28325
+        },
+        {
+          "name": "wreck_heat_affected_basecolor",
+          "width": 256,
+          "height": 256,
+          "bytes": 6462
+        },
+        {
+          "name": "wreck_painted_hull_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 305838
+        },
+        {
+          "name": "wreck_painted_hull_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 85825
+        },
+        {
+          "name": "wreck_painted_hull_basecolor",
+          "width": 512,
+          "height": 512,
+          "bytes": 24608
+        },
+        {
+          "name": "wreck_rupture_insulation_normal",
+          "width": 256,
+          "height": 256,
+          "bytes": 78754
+        },
+        {
+          "name": "wreck_rupture_insulation_orm",
+          "width": 256,
+          "height": 256,
+          "bytes": 23958
+        },
+        {
+          "name": "wreck_rupture_insulation_basecolor",
+          "width": 256,
+          "height": 256,
+          "bytes": 17481
+        },
+        {
+          "name": "wreck_structural_alloy_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 308504
+        },
+        {
+          "name": "wreck_structural_alloy_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 90444
+        },
+        {
+          "name": "wreck_structural_alloy_basecolor",
+          "width": 512,
+          "height": 512,
+          "bytes": 13528
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-wreck-liner-boatbay-authored-down-inspect-6438edb80265984d.png",
+      "observedDraws": 5,
+      "observation": "The lower-detail boatbay keeps its circular cut and seams. The blue bands give way to darkened skin.",
+      "followUp": null
+    },
+    {
+      "key": "aftermath-wreck-liner-bow",
+      "sha256": "01fbfc573010d5a0d97781d1565afe80d1a632218734f48577a8d1ea07e15950",
+      "bytes": 283476,
+      "primitives": 16,
+      "triangles": 10052,
+      "maps": [
+        {
+          "name": "forge_machinery_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 5381
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 13407
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10835
+        },
+        {
+          "name": "forge_panel_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 29332
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 21717
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 22990
+        }
+      ],
+      "sharedMatches": 6,
+      "reusableBytes": 103662,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-wreck-liner-bow-inspect-01fbfc573010d5a0.png",
+      "observedDraws": 16,
+      "observation": "Rounded cream shell and teal bands stay continuous across the liner's prow.",
+      "followUp": null
+    },
+    {
+      "key": "aftermath-wreck-liner-bow-authored-down",
+      "sha256": "8af5284a25675e5792f18f9558f91710e14b6822567b3cdea446118ce1319db3",
+      "bytes": 816212,
+      "primitives": 14,
+      "triangles": 16878,
+      "maps": [
+        {
+          "name": "wreck_dead_glass_normal",
+          "width": 256,
+          "height": 256,
+          "bytes": 68490
+        },
+        {
+          "name": "wreck_dead_glass_orm",
+          "width": 256,
+          "height": 256,
+          "bytes": 13859
+        },
+        {
+          "name": "wreck_dead_glass_basecolor",
+          "width": 256,
+          "height": 256,
+          "bytes": 1251
+        },
+        {
+          "name": "wreck_heat_affected_normal",
+          "width": 256,
+          "height": 256,
+          "bytes": 77276
+        },
+        {
+          "name": "wreck_heat_affected_orm",
+          "width": 256,
+          "height": 256,
+          "bytes": 28325
+        },
+        {
+          "name": "wreck_heat_affected_basecolor",
+          "width": 256,
+          "height": 256,
+          "bytes": 6462
+        },
+        {
+          "name": "wreck_painted_hull_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 305838
+        },
+        {
+          "name": "wreck_painted_hull_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 85825
+        },
+        {
+          "name": "wreck_painted_hull_basecolor",
+          "width": 512,
+          "height": 512,
+          "bytes": 20649
+        },
+        {
+          "name": "wreck_rupture_insulation_normal",
+          "width": 256,
+          "height": 256,
+          "bytes": 78754
+        },
+        {
+          "name": "wreck_rupture_insulation_orm",
+          "width": 256,
+          "height": 256,
+          "bytes": 23958
+        },
+        {
+          "name": "wreck_rupture_insulation_basecolor",
+          "width": 256,
+          "height": 256,
+          "bytes": 17481
+        },
+        {
+          "name": "wreck_structural_alloy_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 308504
+        },
+        {
+          "name": "wreck_structural_alloy_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 90444
+        },
+        {
+          "name": "wreck_structural_alloy_basecolor",
+          "width": 512,
+          "height": 512,
+          "bytes": 13528
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-wreck-liner-bow-authored-down-inspect-8af5284a25675e57.png",
+      "observedDraws": 5,
+      "observation": "The damaged bow keeps the tapered prow and curved seams in its dark gold finish. Its gameplay uses were already checked separately.",
+      "followUp": null
+    },
+    {
+      "key": "aftermath-wreck-liner-drum",
+      "sha256": "b763e5284ea94950a4aaa8bb7effd492ac024cba6baab69c0cdc11c6c1ffa84b",
+      "bytes": 275200,
+      "primitives": 9,
+      "triangles": 8750,
+      "maps": [
+        {
+          "name": "forge_machinery_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 5381
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 13407
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10835
+        },
+        {
+          "name": "forge_panel_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 29332
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 21717
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 22990
+        }
+      ],
+      "sharedMatches": 6,
+      "reusableBytes": 103662,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-wreck-liner-drum-inspect-b763e5284ea94950.png",
+      "observedDraws": 9,
+      "observation": "The collapsed rib bridge and lit shell edges describe the open middle of the liner.",
+      "followUp": null
+    },
+    {
+      "key": "aftermath-wreck-liner-drum--derelict",
+      "sha256": "d95c5632b8c0ab7a8f94df9faf6d3cc221793be95077d4f0ad572e1a33baf001",
+      "bytes": 276240,
+      "primitives": 9,
+      "triangles": 8750,
+      "maps": [
+        {
+          "name": "forge_machinery_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 5381
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 13407
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10835
+        },
+        {
+          "name": "forge_panel_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 29332
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 21717
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 22990
+        }
+      ],
+      "sharedMatches": 6,
+      "reusableBytes": 103662,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-wreck-liner-drum--derelict-inspect-d95c5632b8c0ab7a.png",
+      "observedDraws": 9,
+      "observation": "The dark windows and colder shell remove the main active cue while keeping the broken shell.",
+      "followUp": null
+    },
+    {
+      "key": "aftermath-wreck-liner-drum--fresh",
+      "sha256": "4b4d0c31e6efa27cdea03137cfceb1cdd71509495b578b6f821af4f2057ea50e",
+      "bytes": 279640,
+      "primitives": 10,
+      "triangles": 8790,
+      "maps": [
+        {
+          "name": "forge_machinery_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 5381
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 13407
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10835
+        },
+        {
+          "name": "forge_panel_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 29332
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 21717
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 22990
+        }
+      ],
+      "sharedMatches": 6,
+      "reusableBytes": 103662,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-wreck-liner-drum--fresh-inspect-4b4d0c31e6efa27c.png",
+      "observedDraws": 10,
+      "observation": "Warm windows and an interior red speck give the fresh break some life. Its main silhouette closely matches the base.",
+      "followUp": "Check the noted cue at player scale."
+    },
+    {
+      "key": "aftermath-wreck-mining-barge-authored-down",
+      "sha256": "537fb364a185f81c7dc969cbec9851519ff30c9b225887720b89f9bfef9e3579",
+      "bytes": 598940,
+      "primitives": 18,
+      "triangles": 31746,
+      "maps": [
+        {
+          "name": "forge_machinery_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 5381
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 13407
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10835
+        },
+        {
+          "name": "forge_panel_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 29332
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 21717
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 22990
+        }
+      ],
+      "sharedMatches": 6,
+      "reusableBytes": 103662,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-wreck-mining-barge-authored-down-inspect-537fb364a185f81c.png",
+      "observedDraws": 18,
+      "observation": "The long exposed keel between separated ends gives the barge a distinct narrow profile.",
+      "followUp": null
+    },
+    {
+      "key": "aftermath-wreck-ore-freighter-bow",
+      "sha256": "d27d77cf197c6537fa1d2ddbbabde139dc4fee27ece53e4320c72e3df693896b",
+      "bytes": 415684,
+      "primitives": 14,
+      "triangles": 15998,
+      "maps": [
+        {
+          "name": "forge_machinery_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 5381
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 13407
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10835
+        },
+        {
+          "name": "forge_panel_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 29332
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 21717
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 22990
+        }
+      ],
+      "sharedMatches": 6,
+      "reusableBytes": 103662,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-wreck-ore-freighter-bow-inspect-d27d77cf197c6537.png",
+      "observedDraws": 14,
+      "observation": "Yellow nose, open ore tray and twin blue rings define the freighter at a glance.",
+      "followUp": null
+    },
+    {
+      "key": "aftermath-wreck-ore-freighter-bow--derelict",
+      "sha256": "760748769b69a47a7b5c463260f1f70c97af0bb593f1b2a54dc2dec0683e8b2a",
+      "bytes": 417192,
+      "primitives": 14,
+      "triangles": 15998,
+      "maps": [
+        {
+          "name": "forge_machinery_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 5381
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 13407
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10835
+        },
+        {
+          "name": "forge_panel_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 29332
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 21717
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 22990
+        }
+      ],
+      "sharedMatches": 6,
+      "reusableBytes": 103662,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-wreck-ore-freighter-bow--derelict-inspect-760748769b69a47a.png",
+      "observedDraws": 14,
+      "observation": "Window and shell values recede while the same open tray and rings survive.",
+      "followUp": null
+    },
+    {
+      "key": "aftermath-wreck-ore-freighter-bow--fresh",
+      "sha256": "774d8db2e433e03833f14a32a153d85d0534ef5d01f0de4f07593c07cf5efc17",
+      "bytes": 420472,
+      "primitives": 15,
+      "triangles": 16038,
+      "maps": [
+        {
+          "name": "forge_machinery_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 5381
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 13407
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10835
+        },
+        {
+          "name": "forge_panel_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 29332
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 21717
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 22990
+        }
+      ],
+      "sharedMatches": 6,
+      "reusableBytes": 103662,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-wreck-ore-freighter-bow--fresh-inspect-774d8db2e433e038.png",
+      "observedDraws": 15,
+      "observation": "Warm openings and cleaner light edges differentiate the fresher break subtly.",
+      "followUp": null
+    },
+    {
+      "key": "aftermath-wreck-ore-freighter-bow--stripped",
+      "sha256": "3788f152fc6413c5a585cacd34cb6a5b2bf45ea32b0b9a481648692cf7970cdf",
+      "bytes": 403276,
+      "primitives": 15,
+      "triangles": 9888,
+      "maps": [
+        {
+          "name": "forge_machinery_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 5381
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 13407
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10835
+        },
+        {
+          "name": "forge_panel_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 29332
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 21717
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 22990
+        }
+      ],
+      "sharedMatches": 6,
+      "reusableBytes": 103662,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-wreck-ore-freighter-bow--stripped-inspect-3788f152fc6413c5.png",
+      "observedDraws": 15,
+      "observation": "The skeleton floor and de-lit nose make the heavy stripped version easier to distinguish.",
+      "followUp": null
+    },
+    {
+      "key": "aftermath-wreck-ore-freighter-hopper",
+      "sha256": "f6cd720ca2b36ee7149769ebb7c18250512c616805a125b4182e5a20f0ca2c37",
+      "bytes": 257568,
+      "primitives": 11,
+      "triangles": 5744,
+      "maps": [
+        {
+          "name": "forge_machinery_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 5381
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 13407
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10835
+        },
+        {
+          "name": "forge_panel_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 29332
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 21717
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 22990
+        }
+      ],
+      "sharedMatches": 6,
+      "reusableBytes": 103662,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-wreck-ore-freighter-hopper-inspect-f6cd720ca2b36ee7.png",
+      "observedDraws": 11,
+      "observation": "Large stripped plates frame the ore load. The orange and cream edge still reads as freight livery.",
+      "followUp": null
+    },
+    {
+      "key": "aftermath-wreck-ore-freighter-hopper-authored-down",
+      "sha256": "a30d8b3ad347a5fbff316b2dce1a6c8a5e3698235b1a67a03d93ddf6c95fba2e",
+      "bytes": 482112,
+      "primitives": 6,
+      "triangles": 9648,
+      "maps": [
+        {
+          "name": "wreck_heat_affected_normal",
+          "width": 256,
+          "height": 256,
+          "bytes": 77276
+        },
+        {
+          "name": "wreck_heat_affected_orm",
+          "width": 256,
+          "height": 256,
+          "bytes": 28325
+        },
+        {
+          "name": "wreck_heat_affected_basecolor",
+          "width": 256,
+          "height": 256,
+          "bytes": 6462
+        },
+        {
+          "name": "wreck_rupture_insulation_normal",
+          "width": 256,
+          "height": 256,
+          "bytes": 78754
+        },
+        {
+          "name": "wreck_rupture_insulation_orm",
+          "width": 256,
+          "height": 256,
+          "bytes": 23958
+        },
+        {
+          "name": "wreck_rupture_insulation_basecolor",
+          "width": 256,
+          "height": 256,
+          "bytes": 17481
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-wreck-ore-freighter-hopper-authored-down-inspect-a30d8b3ad347a5fb.png",
+      "observedDraws": 2,
+      "observation": "The lower-detail tray has a useful warmer ore face. Side plating keeps its cut silhouette.",
+      "followUp": null
+    },
+    {
+      "key": "aftermath-wreck-ore-freighter-stern",
+      "sha256": "0159425b5a75939a3248dc9bd84ec9987e6c989cd9820f0a820a08493ee015a6",
+      "bytes": 464528,
+      "primitives": 19,
+      "triangles": 22360,
+      "maps": [
+        {
+          "name": "forge_panel_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 29332
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 21717
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 22990
+        },
+        {
+          "name": "forge_machinery_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 5381
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 13407
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10835
+        }
+      ],
+      "sharedMatches": 6,
+      "reusableBytes": 103662,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/aftermath-wreck-ore-freighter-stern-inspect-0159425b5a75939a.png",
+      "observedDraws": 19,
+      "observation": "A long frame with intact blue-window cabin differentiates the stern from the short hopper.",
+      "followUp": null
+    },
+    {
+      "key": "rock-cooked-rock-boulder",
+      "sha256": "a62912232a8a8f1a6c9d1a334fa6ecd809cc6e70295dd2a74bf24a7253b2dad7",
+      "bytes": 590968,
+      "primitives": 9,
+      "triangles": 7586,
+      "maps": [
+        {
+          "name": "forge_stone_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 293114
+        },
+        {
+          "name": "forge_stone_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 18369
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/rock-cooked-rock-boulder-inspect-a62912232a8a8f1a.png",
+      "observedDraws": 3,
+      "observation": "Rough charcoal surface, ridged shoulders and two small green seams identify the cooked boulder.",
+      "followUp": null
+    },
+    {
+      "key": "rock-cooked-rock-monolith",
+      "sha256": "ea2c497df4e9c66e8c991c339f3c0e4369858da562e2b43d37b1f80df3dd7bf2",
+      "bytes": 677984,
+      "primitives": 9,
+      "triangles": 10204,
+      "maps": [
+        {
+          "name": "forge_stone_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 293114
+        },
+        {
+          "name": "forge_stone_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 18369
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/rock-cooked-rock-monolith-inspect-ea2c497df4e9c66e.png",
+      "observedDraws": 3,
+      "observation": "Flattened dark facets and green fractures give the monolith a coherent scorched mass.",
+      "followUp": null
+    },
+    {
+      "key": "rock-cooked-rock-pebble",
+      "sha256": "36994dc08632715b383bfd0e3edf568cdbc34f5dcf52ee3b3e7f3736ec6a4d83",
+      "bytes": 439020,
+      "primitives": 6,
+      "triangles": 3246,
+      "maps": [
+        {
+          "name": "forge_stone_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 293114
+        },
+        {
+          "name": "forge_stone_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 18369
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/rock-cooked-rock-pebble-inspect-36994dc08632715b.png",
+      "observedDraws": 2,
+      "observation": "Small dark layers and green chips survive the simplified pebble silhouette.",
+      "followUp": null
+    },
+    {
+      "key": "rock-crystal-boulder",
+      "sha256": "3c9a60c14aea994ff2701febb5bb3a2884cec065b0aff2a74bd8ff459d3c6091",
+      "bytes": 423200,
+      "primitives": 12,
+      "triangles": 7480,
+      "maps": [
+        {
+          "name": "throwable_crystal_albedo",
+          "width": 256,
+          "height": 256,
+          "bytes": 27288
+        },
+        {
+          "name": "throwable_crystal_normal",
+          "width": 256,
+          "height": 256,
+          "bytes": 84310
+        },
+        {
+          "name": "throwable_crystal_host_albedo",
+          "width": 256,
+          "height": 256,
+          "bytes": 24670
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/rock-crystal-boulder-inspect-3c9a60c14aea994f.png",
+      "observedDraws": 4,
+      "observation": "Pink points rise from textured amethyst host stone. The finish is visibly solid.",
+      "followUp": null
+    },
+    {
+      "key": "rock-crystal-monolith",
+      "sha256": "47996628bcd3bd5f29dc27b0410812505a2f82167f00a10d80619796539a9012",
+      "bytes": 510368,
+      "primitives": 12,
+      "triangles": 10172,
+      "maps": [
+        {
+          "name": "throwable_crystal_albedo",
+          "width": 256,
+          "height": 256,
+          "bytes": 27288
+        },
+        {
+          "name": "throwable_crystal_normal",
+          "width": 256,
+          "height": 256,
+          "bytes": 84310
+        },
+        {
+          "name": "throwable_crystal_host_albedo",
+          "width": 256,
+          "height": 256,
+          "bytes": 24670
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/rock-crystal-monolith-inspect-47996628bcd3bd5f.png",
+      "observedDraws": 4,
+      "observation": "Longer uneven growths differentiate the crystal monolith without losing the host rock.",
+      "followUp": null
+    },
+    {
+      "key": "rock-crystal-pebble",
+      "sha256": "a4cae5352fe6657b2bd815b2d09314935c1bbe402b3df264912f3894931edecc",
+      "bytes": 266624,
+      "primitives": 9,
+      "triangles": 3057,
+      "maps": [
+        {
+          "name": "throwable_crystal_albedo",
+          "width": 256,
+          "height": 256,
+          "bytes": 27288
+        },
+        {
+          "name": "throwable_crystal_normal",
+          "width": 256,
+          "height": 256,
+          "bytes": 84310
+        },
+        {
+          "name": "throwable_crystal_host_albedo",
+          "width": 256,
+          "height": 256,
+          "bytes": 24670
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/rock-crystal-pebble-inspect-a4cae5352fe6657b.png",
+      "observedDraws": 3,
+      "observation": "One prominent crystal and smaller sides preserve the amethyst category on the pebble.",
+      "followUp": null
+    },
+    {
+      "key": "rock-ice-boulder",
+      "sha256": "d8b4a2b0aa1b67872dbd8c845582d0b5cf1c22ed0fc37c620bfbee07478a0019",
+      "bytes": 420028,
+      "primitives": 12,
+      "triangles": 8242,
+      "maps": [
+        {
+          "name": "throwable_ice_albedo",
+          "width": 256,
+          "height": 256,
+          "bytes": 24930
+        },
+        {
+          "name": "throwable_ice_normal",
+          "width": 256,
+          "height": 256,
+          "bytes": 84383
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/rock-ice-boulder-inspect-d8b4a2b0aa1b6787.png",
+      "observedDraws": 4,
+      "observation": "Clouded blue frost and white fracture grain give the boulder weight and a clear stone-like edge.",
+      "followUp": null
+    },
+    {
+      "key": "rock-ice-monolith",
+      "sha256": "59878c36670bd3a9ddb9d0b8220d48f4bfacb15642db2a376de1ca1202d4217c",
+      "bytes": 501376,
+      "primitives": 12,
+      "triangles": 10858,
+      "maps": [
+        {
+          "name": "throwable_ice_albedo",
+          "width": 256,
+          "height": 256,
+          "bytes": 24930
+        },
+        {
+          "name": "throwable_ice_normal",
+          "width": 256,
+          "height": 256,
+          "bytes": 84383
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/rock-ice-monolith-inspect-59878c36670bd3a9.png",
+      "observedDraws": 4,
+      "observation": "A raised crown and chalky fractures carry through to the taller ice monolith.",
+      "followUp": null
+    },
+    {
+      "key": "rock-ice-pebble",
+      "sha256": "ec15f0f208045aa50a1de3c5035f21aa3f230940989182019e2acea1b80e0578",
+      "bytes": 263400,
+      "primitives": 9,
+      "triangles": 3798,
+      "maps": [
+        {
+          "name": "throwable_ice_albedo",
+          "width": 256,
+          "height": 256,
+          "bytes": 24930
+        },
+        {
+          "name": "throwable_ice_normal",
+          "width": 256,
+          "height": 256,
+          "bytes": 84383
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/rock-ice-pebble-inspect-ec15f0f208045aa5.png",
+      "observedDraws": 3,
+      "observation": "Veined cloudy ice remains readable on the smaller pebble without an overly glossy cap.",
+      "followUp": null
+    },
+    {
+      "key": "rock-junk-boulder",
+      "sha256": "85e98c36b3c6a420ae2580b1f42b04b12092970ddf630427e454750f6ae23dd8",
+      "bytes": 715016,
+      "primitives": 18,
+      "triangles": 8890,
+      "maps": [
+        {
+          "name": "forge_panel_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 20967
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 11482
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10556
+        },
+        {
+          "name": "forge_machinery_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 5381
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 13407
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10835
+        },
+        {
+          "name": "forge_stone_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 293114
+        },
+        {
+          "name": "forge_stone_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 18369
+        }
+      ],
+      "sharedMatches": 6,
+      "reusableBytes": 72628,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/rock-junk-boulder-inspect-85e98c36b3c6a420.png",
+      "observedDraws": 6,
+      "observation": "An amber band and metal blocks give the rock a readable piece of machinery embedded in its middle.",
+      "followUp": "Check the noted cue at player scale."
+    },
+    {
+      "key": "rock-junk-monolith",
+      "sha256": "fc06fed51f659a58be89906d4980294f33462bb81b545a70a9df0bf00d52ec3e",
+      "bytes": 832428,
+      "primitives": 18,
+      "triangles": 10916,
+      "maps": [
+        {
+          "name": "forge_panel_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 35770
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 29743
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 23880
+        },
+        {
+          "name": "forge_machinery_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 5381
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 13407
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10835
+        },
+        {
+          "name": "forge_stone_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 293114
+        },
+        {
+          "name": "forge_stone_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 18369
+        }
+      ],
+      "sharedMatches": 6,
+      "reusableBytes": 119016,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/rock-junk-monolith-inspect-fc06fed51f659a58.png",
+      "observedDraws": 6,
+      "observation": "The tilted amber belt and peaked rock keep this variant distinct from pure slag.",
+      "followUp": "Check the noted cue at player scale."
+    },
+    {
+      "key": "rock-junk-pebble",
+      "sha256": "92a69306a301843d96c131db07799dd4f68f94a5466bd4c87e4d899395a4f223",
+      "bytes": 307872,
+      "primitives": 15,
+      "triangles": 4826,
+      "maps": [
+        {
+          "name": "forge_panel_normal",
+          "width": 256,
+          "height": 256,
+          "bytes": 10923
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 256,
+          "height": 256,
+          "bytes": 5378
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 256,
+          "height": 256,
+          "bytes": 5236
+        },
+        {
+          "name": "forge_machinery_normal",
+          "width": 256,
+          "height": 256,
+          "bytes": 3299
+        },
+        {
+          "name": "forge_machinery_orm",
+          "width": 256,
+          "height": 256,
+          "bytes": 5241
+        },
+        {
+          "name": "forge_machinery_albedo",
+          "width": 256,
+          "height": 256,
+          "bytes": 3814
+        },
+        {
+          "name": "forge_stone_normal",
+          "width": 256,
+          "height": 256,
+          "bytes": 76463
+        },
+        {
+          "name": "forge_stone_albedo",
+          "width": 256,
+          "height": 256,
+          "bytes": 7808
+        }
+      ],
+      "sharedMatches": 6,
+      "reusableBytes": 33891,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/rock-junk-pebble-inspect-92a69306a301843d.png",
+      "observedDraws": 5,
+      "observation": "The small orange belt stays legible on the round pebble. Check the bright band against nearby ore markers.",
+      "followUp": "Check the noted cue at player scale."
+    },
+    {
+      "key": "rock-metallic-ore-boulder",
+      "sha256": "fd3312e11f761942b0c27935b3af87abd2820eb19be97b979c7eeb58cd104ce0",
+      "bytes": 681900,
+      "primitives": 16,
+      "triangles": 8404,
+      "maps": [
+        {
+          "name": "forge_panel_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 20967
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 11482
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10556
+        },
+        {
+          "name": "forge_stone_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 293114
+        },
+        {
+          "name": "forge_stone_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 18369
+        }
+      ],
+      "sharedMatches": 3,
+      "reusableBytes": 43005,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/rock-metallic-ore-boulder-inspect-fd3312e11f761942.png",
+      "observedDraws": 6,
+      "observation": "Cool dark facets and several tiny metallic highlights define the larger ore deposit.",
+      "followUp": null
+    },
+    {
+      "key": "rock-metallic-ore-monolith",
+      "sha256": "ab7facae1bd26d826a87ca1035aa36dcb6df1bcb0af92d9f69788841fa0d64c5",
+      "bytes": 807304,
+      "primitives": 15,
+      "triangles": 11044,
+      "maps": [
+        {
+          "name": "forge_panel_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 35770
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 29743
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 23880
+        },
+        {
+          "name": "forge_stone_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 293114
+        },
+        {
+          "name": "forge_stone_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 18369
+        }
+      ],
+      "sharedMatches": 3,
+      "reusableBytes": 89393,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/rock-metallic-ore-monolith-inspect-ab7facae1bd26d82.png",
+      "observedDraws": 5,
+      "observation": "A single narrow vanelike glint carries the ore role. The broad facets otherwise resemble dark stone.",
+      "followUp": "Check the noted cue at player scale."
+    },
+    {
+      "key": "rock-metallic-ore-pebble",
+      "sha256": "0a256d223d082f0848cd1f1fb9ccadae626b6ecbf777c8169233a83b78b75128",
+      "bytes": 276720,
+      "primitives": 12,
+      "triangles": 4062,
+      "maps": [
+        {
+          "name": "forge_panel_normal",
+          "width": 256,
+          "height": 256,
+          "bytes": 10923
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 256,
+          "height": 256,
+          "bytes": 5378
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 256,
+          "height": 256,
+          "bytes": 5236
+        },
+        {
+          "name": "forge_stone_normal",
+          "width": 256,
+          "height": 256,
+          "bytes": 76463
+        },
+        {
+          "name": "forge_stone_albedo",
+          "width": 256,
+          "height": 256,
+          "bytes": 7808
+        }
+      ],
+      "sharedMatches": 3,
+      "reusableBytes": 21537,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/rock-metallic-ore-pebble-inspect-0a256d223d082f08.png",
+      "observedDraws": 4,
+      "observation": "The pebble is largely plain dark facets in this view. The metal read needs a clearer small-scale cue.",
+      "followUp": "Check the noted cue at player scale."
+    },
+    {
+      "key": "rock-reef-metal-boulder",
+      "sha256": "29b5017774f22ca61475499765779868ed5f0c9e0b6c689fad3c177b87ebbafa",
+      "bytes": 679316,
+      "primitives": 15,
+      "triangles": 8411,
+      "maps": [
+        {
+          "name": "forge_panel_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 20967
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 512,
+          "height": 512,
+          "bytes": 11482
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 10556
+        },
+        {
+          "name": "forge_stone_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 293114
+        },
+        {
+          "name": "forge_stone_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 18369
+        }
+      ],
+      "sharedMatches": 3,
+      "reusableBytes": 43005,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/rock-reef-metal-boulder-inspect-29b5017774f22ca6.png",
+      "observedDraws": 5,
+      "observation": "Ocher facets and a rare cool seam separate the boulder weakly from silicate at this angle.",
+      "followUp": "Check the noted cue at player scale."
+    },
+    {
+      "key": "rock-reef-metal-monolith",
+      "sha256": "acf3424957c50f6dbd63dbc2f914c7707107e537f079ca4d6ce7602a0bcc5d2a",
+      "bytes": 807880,
+      "primitives": 15,
+      "triangles": 11029,
+      "maps": [
+        {
+          "name": "forge_panel_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 35770
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 29743
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 23880
+        },
+        {
+          "name": "forge_stone_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 293114
+        },
+        {
+          "name": "forge_stone_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 18369
+        }
+      ],
+      "sharedMatches": 3,
+      "reusableBytes": 89393,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/rock-reef-metal-monolith-inspect-acf3424957c50f6d.png",
+      "observedDraws": 5,
+      "observation": "The warm blocky profile holds. The small turquoise cuts are the main distinction from silicate.",
+      "followUp": "Check the noted cue at player scale."
+    },
+    {
+      "key": "rock-reef-metal-pebble",
+      "sha256": "469e09d1fbfacd2b1b342813b8a8e8de307460b60c903826aedda9b3ac1c22f1",
+      "bytes": 277908,
+      "primitives": 12,
+      "triangles": 4075,
+      "maps": [
+        {
+          "name": "forge_panel_normal",
+          "width": 256,
+          "height": 256,
+          "bytes": 10923
+        },
+        {
+          "name": "forge_panel_orm",
+          "width": 256,
+          "height": 256,
+          "bytes": 5378
+        },
+        {
+          "name": "forge_panel_albedo",
+          "width": 256,
+          "height": 256,
+          "bytes": 5236
+        },
+        {
+          "name": "forge_stone_normal",
+          "width": 256,
+          "height": 256,
+          "bytes": 76463
+        },
+        {
+          "name": "forge_stone_albedo",
+          "width": 256,
+          "height": 256,
+          "bytes": 7808
+        }
+      ],
+      "sharedMatches": 3,
+      "reusableBytes": 21537,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/rock-reef-metal-pebble-inspect-469e09d1fbfacd2b.png",
+      "observedDraws": 4,
+      "observation": "The smaller reef form has a shallow cyan vein and similar warm stone values. Check separation beside plain rock.",
+      "followUp": "Check the noted cue at player scale."
+    },
+    {
+      "key": "rock-silicate-boulder",
+      "sha256": "4084f68067224da370403fcd88f432fa431321c0c47c289cf466e4789dd4213f",
+      "bytes": 593136,
+      "primitives": 9,
+      "triangles": 7200,
+      "maps": [
+        {
+          "name": "forge_stone_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 293114
+        },
+        {
+          "name": "forge_stone_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 18369
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/rock-silicate-boulder-inspect-4084f68067224da3.png",
+      "observedDraws": 3,
+      "observation": "Unlit clay-brown facets and a broad shoulder provide a quiet geological baseline.",
+      "followUp": null
+    },
+    {
+      "key": "rock-silicate-monolith",
+      "sha256": "3485b6d95bc24af0e61d5ea330f90de7665d29c204423cc5fa81753a12e325f9",
+      "bytes": 665108,
+      "primitives": 9,
+      "triangles": 9200,
+      "maps": [
+        {
+          "name": "forge_stone_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 293114
+        },
+        {
+          "name": "forge_stone_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 18369
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/rock-silicate-monolith-inspect-3485b6d95bc24af0.png",
+      "observedDraws": 3,
+      "observation": "The central stacked shoulders give the tall silicate a natural shape without an ore-like emission cue.",
+      "followUp": null
+    },
+    {
+      "key": "rock-silicate-pebble",
+      "sha256": "3c0da983a49cf9d652cc5d4d3a9851da2eed4fbe447aee44479de24876f366bb",
+      "bytes": 447612,
+      "primitives": 6,
+      "triangles": 3144,
+      "maps": [
+        {
+          "name": "forge_stone_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 293114
+        },
+        {
+          "name": "forge_stone_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 18369
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/rock-silicate-pebble-inspect-3c0da983a49cf9d6.png",
+      "observedDraws": 2,
+      "observation": "Plain low angular profile works as a quiet baseline for the smallest rock form.",
+      "followUp": null
+    },
+    {
+      "key": "rock-slag-boulder",
+      "sha256": "bf56ec0f106aca1cda685d1c121764fef775717d3bdda807b270cbb341bd6103",
+      "bytes": 624084,
+      "primitives": 15,
+      "triangles": 8134,
+      "maps": [
+        {
+          "name": "forge_stone_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 293114
+        },
+        {
+          "name": "forge_stone_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 18369
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/rock-slag-boulder-inspect-bf56ec0f106aca1c.png",
+      "observedDraws": 5,
+      "observation": "A few hot caps on the dark jagged profile read as slag without covering the stone.",
+      "followUp": null
+    },
+    {
+      "key": "rock-slag-monolith",
+      "sha256": "0170cb5ca4e4c12396ba1fff42969c1779a1f476362b4169a8cca5028b367069",
+      "bytes": 707488,
+      "primitives": 15,
+      "triangles": 10772,
+      "maps": [
+        {
+          "name": "forge_stone_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 293114
+        },
+        {
+          "name": "forge_stone_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 18369
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/rock-slag-monolith-inspect-0170cb5ca4e4c123.png",
+      "observedDraws": 5,
+      "observation": "Warm emissive cracks and partly reflective facets carry through the tall slag model.",
+      "followUp": null
+    },
+    {
+      "key": "rock-slag-pebble",
+      "sha256": "c6b9276e863472d85c6ec932271342274d0e06bfbbf623ec56579bf96a62f8c1",
+      "bytes": 472012,
+      "primitives": 12,
+      "triangles": 3800,
+      "maps": [
+        {
+          "name": "forge_stone_normal",
+          "width": 512,
+          "height": 512,
+          "bytes": 293114
+        },
+        {
+          "name": "forge_stone_albedo",
+          "width": 512,
+          "height": 512,
+          "bytes": 18369
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/rock-slag-pebble-inspect-c6b9276e863472d8.png",
+      "observedDraws": 4,
+      "observation": "Two hot spots survive the low-detail silhouette and keep this pebble distinct from cold ore.",
+      "followUp": null
+    },
+    {
+      "key": "works-conduit-lane-corner",
+      "sha256": "50962ec4b22ce7b1ef19acf1582cb838e750ebbf838edc8ef2420130d24883bb",
+      "bytes": 41948,
+      "primitives": 4,
+      "triangles": 1344,
+      "maps": [
+        {
+          "name": "lane_atlas_basecolor",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 58327
+        },
+        {
+          "name": "lane_atlas_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 309126
+        },
+        {
+          "name": "lane_atlas_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 61979
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/works-conduit-lane-corner-inspect-50962ec4b22ce7b1.png",
+      "observedDraws": 2,
+      "observation": "Open curved braces and paired rails signal a turn in the transport lane.",
+      "followUp": null
+    },
+    {
+      "key": "works-conduit-lane-cross",
+      "sha256": "c362d0d92b97653b0f8da19bbcae8df3c35471b915980b8ff9f233a80566917f",
+      "bytes": 62616,
+      "primitives": 4,
+      "triangles": 2328,
+      "maps": [
+        {
+          "name": "lane_atlas_basecolor",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 58327
+        },
+        {
+          "name": "lane_atlas_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 309126
+        },
+        {
+          "name": "lane_atlas_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 61979
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/works-conduit-lane-cross-inspect-c362d0d92b97653b.png",
+      "observedDraws": 2,
+      "observation": "Four open rails converge around the lifted cap. The through paths remain visible.",
+      "followUp": null
+    },
+    {
+      "key": "works-conduit-lane-end",
+      "sha256": "0860d7fef531c98c5d8489294656c4e9a60176f73488323082f2138f6a8fec1a",
+      "bytes": 38852,
+      "primitives": 4,
+      "triangles": 1280,
+      "maps": [
+        {
+          "name": "lane_atlas_basecolor",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 58327
+        },
+        {
+          "name": "lane_atlas_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 309126
+        },
+        {
+          "name": "lane_atlas_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 61979
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/works-conduit-lane-end-inspect-0860d7fef531c98c.png",
+      "observedDraws": 2,
+      "observation": "Double rails stop clearly at a capped one-ended tray.",
+      "followUp": null
+    },
+    {
+      "key": "works-conduit-lane-junction",
+      "sha256": "d70a4170739ab7068ebe79e8cae5a5179c77bf4b4a776bd1d0c02ccdb4be3d24",
+      "bytes": 63428,
+      "primitives": 6,
+      "triangles": 1848,
+      "maps": [
+        {
+          "name": "lane_atlas_basecolor",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 58327
+        },
+        {
+          "name": "lane_atlas_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 309126
+        },
+        {
+          "name": "lane_atlas_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 61979
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/works-conduit-lane-junction-inspect-d70a4170739ab706.png",
+      "observedDraws": 3,
+      "observation": "A wide center cover differentiates the service junction from the open lane cross.",
+      "followUp": null
+    },
+    {
+      "key": "works-conduit-lane-straight",
+      "sha256": "b90763d6933cb525b92787b579c6e646d8a687f36ab85635c898b7489bfbf8a4",
+      "bytes": 37624,
+      "primitives": 4,
+      "triangles": 1044,
+      "maps": [
+        {
+          "name": "lane_atlas_basecolor",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 58327
+        },
+        {
+          "name": "lane_atlas_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 309126
+        },
+        {
+          "name": "lane_atlas_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 61979
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/works-conduit-lane-straight-inspect-b90763d6933cb525.png",
+      "observedDraws": 2,
+      "observation": "The long paired blue-grey rails and braces define the base transport run.",
+      "followUp": null
+    },
+    {
+      "key": "works-conduit-lane-t",
+      "sha256": "65662cc877da266442fb54d4221b66b7a35a255578a613b811bdf73ed4914e98",
+      "bytes": 52180,
+      "primitives": 4,
+      "triangles": 1812,
+      "maps": [
+        {
+          "name": "lane_atlas_basecolor",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 58327
+        },
+        {
+          "name": "lane_atlas_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 309126
+        },
+        {
+          "name": "lane_atlas_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 61979
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/works-conduit-lane-t-inspect-65662cc877da2664.png",
+      "observedDraws": 2,
+      "observation": "The third open connection reads strongly against the twin rails.",
+      "followUp": null
+    },
+    {
+      "key": "works-conduit-power-corner",
+      "sha256": "f502a2aab0d3e896756105406249c3b0ca87f3c571fe7f9287d2e621f605867b",
+      "bytes": 42968,
+      "primitives": 4,
+      "triangles": 1384,
+      "maps": [
+        {
+          "name": "power_atlas_basecolor",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 62182
+        },
+        {
+          "name": "power_atlas_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 331465
+        },
+        {
+          "name": "power_atlas_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 64520
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/works-conduit-power-corner-inspect-f502a2aab0d3e896.png",
+      "observedDraws": 2,
+      "observation": "The closed cream cover and warm channel clearly distinguish the power elbow from the transport corner.",
+      "followUp": null
+    },
+    {
+      "key": "works-conduit-power-cross",
+      "sha256": "861c67a06241c5105f3d64455dfba283cdaecb92babe401acbed5df2f040aa40",
+      "bytes": 59720,
+      "primitives": 4,
+      "triangles": 2016,
+      "maps": [
+        {
+          "name": "power_atlas_basecolor",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 62182
+        },
+        {
+          "name": "power_atlas_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 331465
+        },
+        {
+          "name": "power_atlas_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 64520
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/works-conduit-power-cross-inspect-861c67a06241c510.png",
+      "observedDraws": 2,
+      "observation": "A round center junction meets four closed warm power runs.",
+      "followUp": null
+    },
+    {
+      "key": "works-conduit-power-end",
+      "sha256": "3a2d5c14b24b4ecea39afe8ca051ca0058621d84ddc9b4e0e53fa00f0bf73e73",
+      "bytes": 40960,
+      "primitives": 4,
+      "triangles": 1416,
+      "maps": [
+        {
+          "name": "power_atlas_basecolor",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 62182
+        },
+        {
+          "name": "power_atlas_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 331465
+        },
+        {
+          "name": "power_atlas_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 64520
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/works-conduit-power-end-inspect-3a2d5c14b24b4ece.png",
+      "observedDraws": 2,
+      "observation": "An exposed one-sided cap reads at the end of the straight power casing.",
+      "followUp": null
+    },
+    {
+      "key": "works-conduit-power-junction",
+      "sha256": "8d00ac23cdabd11fdb1f723eb9c438564d10d6e4825025121141f29441946437",
+      "bytes": 71944,
+      "primitives": 6,
+      "triangles": 2344,
+      "maps": [
+        {
+          "name": "power_atlas_basecolor",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 62182
+        },
+        {
+          "name": "power_atlas_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 331465
+        },
+        {
+          "name": "power_atlas_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 64520
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/works-conduit-power-junction-inspect-8d00ac23cdabd11f.png",
+      "observedDraws": 3,
+      "observation": "The raised square junction plate gives the four-way power fitting its service center.",
+      "followUp": null
+    },
+    {
+      "key": "works-conduit-power-straight",
+      "sha256": "b3d3a2281e1b7ac6ebb073e33f482ca7030a52ce59566da24fea7f188e89ba02",
+      "bytes": 38708,
+      "primitives": 4,
+      "triangles": 1132,
+      "maps": [
+        {
+          "name": "power_atlas_basecolor",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 62182
+        },
+        {
+          "name": "power_atlas_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 331465
+        },
+        {
+          "name": "power_atlas_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 64520
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/works-conduit-power-straight-inspect-b3d3a2281e1b7ac6.png",
+      "observedDraws": 2,
+      "observation": "The long closed pale channel and amber line read separately from the open transport lane.",
+      "followUp": null
+    },
+    {
+      "key": "works-conduit-power-t",
+      "sha256": "65b0695277d6ae93ebfeb5211eef7f4cb608d9cf577782be8cb4b5afee52e2f3",
+      "bytes": 46256,
+      "primitives": 4,
+      "triangles": 1364,
+      "maps": [
+        {
+          "name": "power_atlas_basecolor",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 62182
+        },
+        {
+          "name": "power_atlas_normal",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 331465
+        },
+        {
+          "name": "power_atlas_orm",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 64520
+        }
+      ],
+      "sharedMatches": 0,
+      "reusableBytes": 0,
+      "renderedView": ".devshots/graphics-review-broad-rocks/frames/works-conduit-power-t-inspect-65b0695277d6ae93.png",
+      "observedDraws": 2,
+      "observation": "Three closed arms bend into the rounded center. Warm linework signals the power family.",
+      "followUp": null
+    }
+  ]
+}

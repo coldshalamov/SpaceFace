@@ -1,0 +1,12 @@
+{
+  "path": "assets/ui/generated/stations/station_bolus_rib.thumb.webp",
+  "sha256": "ee7d17694287fd4b6f8ffa43fcc8bb5ffea575ba47937a645537b6cc637f5b41",
+  "status": "reviewed",
+  "reviewed": "Inspected the station art at its route-image size. The destination uses its own scene and keeps a distinct silhouette.",
+  "changes": "Published the named original as a WebP in the existing station size family.",
+  "evidence": [
+    "assets/ui/generated/stations/manifest.json",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/ui-art-remainder.json",
+    ".devshots/graphics-review-dec02/ui-art-remainder/mission-log-station_bolus_rib.png"
+  ]
+}

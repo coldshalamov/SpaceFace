@@ -1,7 +1,7 @@
 {
   "packageKey": "solar-array",
-  "packageSha256": "c62ad29bd346ec35f28ee013942550e2775214d5f5b40485f33fdabf5589bfb9",
-  "status": "needs follow-up",
+  "packageSha256": "08255f6a0237b3d01055e2fa597582a0553c209d17ccbbf473a487bb5b2921ce",
+  "status": "passed",
   "reviewed": "Baseline and packed candidate isolated views; candidate render GLB is byte-identical to shipped package. Package rebuilt only to externalize the existing solar image for reuse. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the everyday-kit relief-normal pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (16 draws) through the packaged-file look harness, package sha256 c62ad29bd346.",
   "changes": "Added generated photovoltaic cell grid to eight existing panel faces; preserved structural parts and navigation lights. The same image is now shared with habitat wings.",
   "ruleAnswers": [
@@ -18,9 +18,26 @@
     ".devshots/everyday-material-batch2/place_solar_array_inspect.png",
     ".devshots/solar-array-coarse-preview/place_solar_array_inspect.png",
     "test/solar-array-surface.test.mjs",
-    ".devshots/material-pass-capture/frames/solar-array-inspect.png"
+    ".devshots/material-pass-capture/frames/solar-array-inspect.png",
+    ".devshots/graphics-review-dec02/assets/place_solar_array_chase.png",
+    ".devshots/graphics-review-dec02/assets/place_solar_array_close.png",
+    ".devshots/graphics-review-lantern-ward-current/receipt.json",
+    ".devshots/graphics-review-lantern-ward-current/zoomed-later.png",
+    ".devshots/graphics-review-lantern-ward-current/fixed/receipt.json",
+    ".devshots/graphics-review-lantern-ward-current/fixed/zoomed-later.png"
   ],
-  "remaining": "Inspect ordinary player-route appearance and gameplay frame-time impact.",
+  "remaining": "Gameplay frame time remains open.",
+  "lanternWardRoute": "Normal Adventure Continue from the Lantern Ward save, entity 212. The prior zoom 330 view lacked the on-screen array after handoff. The fixed view shows the paired dark blue panels against the light central fixture, with eight linked visible leaves. The served GLB SHA-256 matches the package above.",
   "previousVerifiedSha256": "cff0a2b17ed4b3a877d792e08f3a603cf153b1217aed3ae129f638ddbfa58895",
-  "performance": "Eight packed primitives before and after; compressed solar image shared across packages. Gameplay impact unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 8 draws, close 8 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "Regular cell rows belong to the panel structure. Its stronger blue and paired wings distinguish it from the small pod arrays.",
+  "kitWearTextureDelivery": {
+    "previousPackageSha256": "c62ad29bd346ec35f28ee013942550e2775214d5f5b40485f33fdabf5589bfb9",
+    "currentPackageSha256": "08255f6a0237b3d01055e2fa597582a0553c209d17ccbbf473a487bb5b2921ce",
+    "renderBytesBefore": 286352,
+    "renderBytesAfter": 124720,
+    "renderGlbBytesSaved": 161632,
+    "sharedImageCountAdded": 1,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+  }
 }

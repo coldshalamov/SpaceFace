@@ -1,6 +1,6 @@
 {
   "packageKey": "shuttle-dock",
-  "packageSha256": "c8cbf4ead96167dc7f244d729221f5cc77a16e1ce734d75bf95e77a09dccf2f7",
+  "packageSha256": "e0b1dd0f1b5621cb73489eeb826795a17b4a6941d197c519b68c621771859b59",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Large deck and walkway are flat colored while navigation lights and structure provide detail. Candidate development-source preview inspected; packaged model rebuilt. Packaged inspect view checked before restoring original glass sidedness. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the everyday-kit relief-normal pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (24 draws) through the packaged-file look harness, package sha256 c8cbf4ead961.",
   "changes": "Added the shared maintenance grate to the dock deck and shared panel texture to the civic structure. Preserved the original single-sided glass behavior.",
@@ -20,9 +20,30 @@
     ".devshots/civic-candidate-shuttle_dock/__codex_shuttle_dock_inspect.png",
     "test/industrial-surfaces.test.mjs",
     ".devshots/industrial-civic-packaged-final/place_shuttle_dock_inspect.png",
-    ".devshots/material-pass-capture/frames/shuttle-dock-inspect.png"
+    ".devshots/material-pass-capture/frames/shuttle-dock-inspect.png",
+    ".devshots/graphics-review-dec02/assets/place_shuttle_dock_chase.png",
+    ".devshots/graphics-review-dec02/assets/place_shuttle_dock_close.png",
+    ".devshots/graphics-review-lantern-ward-current/receipt.json",
+    ".devshots/graphics-review-lantern-ward-current/zoomed-later.png",
+    ".devshots/graphics-review-lantern-ward-current/fixed/receipt.json",
+    ".devshots/graphics-review-lantern-ward-current/fixed/zoomed-later.png",
+    ".devshots/graphics-review-dec05/white-side-approach/followup-white-side-three.png",
+    ".devshots/graphics-review-dec05/white-side-approach/followup-white-side-glass.png",
+    ".devshots/graphics-review-dec05/white-side-approach/followup-report.json"
   ],
-  "remaining": "Inspect the final packaged glass setting in view and ordinary player-route appearance; assess frame-time and GPU-memory impact.",
+  "whiteSideRoute": "The exact mounted White Side Passenger Berth shows twelve presented leaves in the normal 50 degree Overhead approach. Its pale dock reads beside the Registry Walk. A closer stock zoom of 144 shows the walkway and submits the front-sided canopy-material batch. The served GLB matches the current digest.",
+  "remaining": "Other glass viewing angles, gameplay frame time and GPU-memory impact remain open.",
+  "lanternWardRoute": "Normal Adventure Continue from the Lantern Ward save, entity 205. At zoom 330 the old frame lost the dock after handoff. The fixed frame shows the pale berth deck and its guide-light edge. The exact package is visible with twelve linked leaves in the settled camera view.",
   "previousVerifiedSha256": "6dd3bea53523c1bb885685a86d8a67bdd56fa59188ddeb2cf5e364584cf1e1be",
-  "performance": "Packed primitive count remains 12; surface images are shared with existing packages. Gameplay performance and GPU residency are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 12 draws, close 12 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "Open grating and opposing guide-light rows make the berth readable. The grating has a separate map and the signals remain clean.",
+  "kitWearTextureDelivery": {
+    "previousPackageSha256": "c8cbf4ead96167dc7f244d729221f5cc77a16e1ce734d75bf95e77a09dccf2f7",
+    "currentPackageSha256": "e0b1dd0f1b5621cb73489eeb826795a17b4a6941d197c519b68c621771859b59",
+    "renderBytesBefore": 338012,
+    "renderBytesAfter": 176396,
+    "renderGlbBytesSaved": 161616,
+    "sharedImageCountAdded": 1,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+  }
 }

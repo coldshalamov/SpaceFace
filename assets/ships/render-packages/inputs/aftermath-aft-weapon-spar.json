@@ -1,0 +1,353 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d",
+      "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a",
+      "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+      "6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_aftermath_aft_weapon_spar",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": true
+  },
+  "pilot": {
+    "assetId": "sf.render.aftermath-aft-weapon-spar",
+    "dynamicNameIncludes": [],
+    "key": "aftermath-aft-weapon-spar",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/aftermath-aft-weapon-spar/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/aftermath-aft-weapon-spar",
+    "releaseAssetId": "place_aftermath_aft_weapon_spar",
+    "releaseBytes": 210192,
+    "releaseSha256": "8e6705900237ae20e026e0b879cf4f3469c5d36e101269d51549ebb5afe58023",
+    "runtimeAssetId": "place_aftermath_aft_weapon_spar",
+    "sceneRoot": true,
+    "sharedKtx2Hashes": [
+      "1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d",
+      "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a",
+      "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+      "6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444"
+    ],
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_aftermath_aft_weapon_spar.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 1,
+    "id": "place_aftermath_aft_weapon_spar",
+    "kind": "part:places",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 61,
+    "release": "assets/ships/release/parts/places/place_aftermath_aft_weapon_spar.glb",
+    "releaseBytes": 210192,
+    "releaseSha256": "8e6705900237ae20e026e0b879cf4f3469c5d36e101269d51549ebb5afe58023",
+    "source": "assets/incubator/wreck_aftermath_pack/source/aft_weapon_spar.glb",
+    "sourceBytes": 396228,
+    "sourceSha256": "0d023332fca8b062bd041eee9fbc299948bf5b081a78d9849f93e6a15c198e74",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "place_aftermath_aft_weapon_spar",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_aftermath_aft_weapon_spar.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.aftermath-aft-weapon-spar.anchor.socket-salvage-weapon",
+        "kind": "socket",
+        "node": "SOCKET_Salvage_Weapon",
+        "parentNodeId": "sf.render.aftermath-aft-weapon-spar.node.aft-weapon-spar"
+      }
+    ],
+    "assetId": "sf.render.aftermath-aft-weapon-spar",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.aftermath-aft-weapon-spar.flight-static-lane.1",
+        "nodeIds": [
+          "sf.render.aftermath-aft-weapon-spar.node.spar",
+          "sf.render.aftermath-aft-weapon-spar.node.sparend-tear0",
+          "sf.render.aftermath-aft-weapon-spar.node.sparend-tear1",
+          "sf.render.aftermath-aft-weapon-spar.node.sparend-tear2",
+          "sf.render.aftermath-aft-weapon-spar.node.sparend-tear3",
+          "sf.render.aftermath-aft-weapon-spar.node.turretbbarbette",
+          "sf.render.aftermath-aft-weapon-spar.node.turretbbarrel-0-22",
+          "sf.render.aftermath-aft-weapon-spar.node.turretbbarrel0-22",
+          "sf.render.aftermath-aft-weapon-spar.node.turretbbrake-0-22",
+          "sf.render.aftermath-aft-weapon-spar.node.turretbbrake0-22",
+          "sf.render.aftermath-aft-weapon-spar.node.turretbhouse",
+          "sf.render.aftermath-aft-weapon-spar.node.turretbmantlet",
+          "sf.render.aftermath-aft-weapon-spar.node.turretbrace",
+          "sf.render.aftermath-aft-weapon-spar.node.turretbring",
+          "sf.render.aftermath-aft-weapon-spar.node.turretbsight",
+          "sf.render.aftermath-aft-weapon-spar.node.turretbsleeve-0-22",
+          "sf.render.aftermath-aft-weapon-spar.node.turretbsleeve0-22"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-weapon-spar.node.aft-weapon-spar",
+        "independentlyCulled": false,
+        "mergeBoundary": "aft_weapon_spar",
+        "node": "aft_weapon_spar",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-weapon-spar.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-weapon-spar.node.socket-salvage-weapon",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Salvage_Weapon",
+        "node": "SOCKET_Salvage_Weapon",
+        "parentId": "sf.render.aftermath-aft-weapon-spar.node.aft-weapon-spar",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-weapon-spar.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-weapon-spar.node.spar",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "Spar",
+        "parentId": "sf.render.aftermath-aft-weapon-spar.node.aft-weapon-spar",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-weapon-spar.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-weapon-spar.node.sparend-tear0",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "sparEnd_tear0",
+        "parentId": "sf.render.aftermath-aft-weapon-spar.node.aft-weapon-spar",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-weapon-spar.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-weapon-spar.node.sparend-tear1",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "sparEnd_tear1",
+        "parentId": "sf.render.aftermath-aft-weapon-spar.node.aft-weapon-spar",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-weapon-spar.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-weapon-spar.node.sparend-tear2",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "sparEnd_tear2",
+        "parentId": "sf.render.aftermath-aft-weapon-spar.node.aft-weapon-spar",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-weapon-spar.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-weapon-spar.node.sparend-tear3",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "sparEnd_tear3",
+        "parentId": "sf.render.aftermath-aft-weapon-spar.node.aft-weapon-spar",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-weapon-spar.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-weapon-spar.node.turretbbarbette",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "TurretBBarbette",
+        "parentId": "sf.render.aftermath-aft-weapon-spar.node.aft-weapon-spar",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-weapon-spar.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-weapon-spar.node.turretbbarrel-0-22",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "TurretBBarrel-0.22",
+        "parentId": "sf.render.aftermath-aft-weapon-spar.node.aft-weapon-spar",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-weapon-spar.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-weapon-spar.node.turretbbarrel0-22",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "TurretBBarrel0.22",
+        "parentId": "sf.render.aftermath-aft-weapon-spar.node.aft-weapon-spar",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-weapon-spar.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-weapon-spar.node.turretbbrake-0-22",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "TurretBBrake-0.22",
+        "parentId": "sf.render.aftermath-aft-weapon-spar.node.aft-weapon-spar",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-weapon-spar.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-weapon-spar.node.turretbbrake0-22",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "TurretBBrake0.22",
+        "parentId": "sf.render.aftermath-aft-weapon-spar.node.aft-weapon-spar",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-weapon-spar.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-weapon-spar.node.turretbhouse",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "TurretBHouse",
+        "parentId": "sf.render.aftermath-aft-weapon-spar.node.aft-weapon-spar",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-weapon-spar.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-weapon-spar.node.turretbmantlet",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "TurretBMantlet",
+        "parentId": "sf.render.aftermath-aft-weapon-spar.node.aft-weapon-spar",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-weapon-spar.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-weapon-spar.node.turretbrace",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "TurretBRace",
+        "parentId": "sf.render.aftermath-aft-weapon-spar.node.aft-weapon-spar",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-weapon-spar.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-weapon-spar.node.turretbring",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "TurretBRing",
+        "parentId": "sf.render.aftermath-aft-weapon-spar.node.aft-weapon-spar",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-weapon-spar.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-weapon-spar.node.turretbsight",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "TurretBSight",
+        "parentId": "sf.render.aftermath-aft-weapon-spar.node.aft-weapon-spar",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-weapon-spar.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-weapon-spar.node.turretbsleeve-0-22",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "TurretBSleeve-0.22",
+        "parentId": "sf.render.aftermath-aft-weapon-spar.node.aft-weapon-spar",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-weapon-spar.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-weapon-spar.node.turretbsleeve0-22",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "TurretBSleeve0.22",
+        "parentId": "sf.render.aftermath-aft-weapon-spar.node.aft-weapon-spar",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-weapon-spar.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 210192,
+    "sha256": "8e6705900237ae20e026e0b879cf4f3469c5d36e101269d51549ebb5afe58023",
+    "uri": "assets/ships/release/parts/places/place_aftermath_aft_weapon_spar.glb"
+  }
+}

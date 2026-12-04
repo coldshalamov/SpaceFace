@@ -1,12 +1,16 @@
 {
   "packageKey": "helios-cradle",
-  "packageSha256": "6d0cb7167687407343617ac60399c5b92b73b1068d3c74d0898264b6f390923c",
+  "packageSha256": "2763c2dfe407ba700e3259145f25489f41e2caf358db346805dcc29276c86721",
   "status": "needs follow-up",
   "reviewed": "Packaged isolated inspect view: Warm engine strip, nose windows and cargo machinery are distinct; some broad armor surfaces appear smooth.",
   "changes": "None.",
   "evidence": [
-    ".devshots/wholeships-material-review-a/helios_cradle_inspect.png"
+    ".devshots/wholeships-material-review-a/helios_cradle_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls/helios_cradle_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls/helios_cradle_close.png"
   ],
   "remaining": "Inspect the ordinary player route and closer views before deciding whether to adjust surface materials; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 9 draws, close 9 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "Warm rails surround a visibly open load bay. The load and reinforced frame read as separate materials.",
+  "previousVerifiedSha256": "6d0cb7167687407343617ac60399c5b92b73b1068d3c74d0898264b6f390923c"
 }

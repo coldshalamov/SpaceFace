@@ -1,0 +1,15 @@
+{
+  "path": "assets/cinematics/C-INTRO-02.jpg",
+  "sha256": "eff46ea5df5275bfadc5bc260d80f7b0be6d23610ed8c2f5401033ff191ed79b",
+  "bytes": 289493,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-review/ui-1.jpg",
+    "src/ui/screens/codex.js"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current image at its relevant crop. The listed source owns its player-facing selection or presentation.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "exact bytes in earlier visual review",
+  "width": 1280,
+  "height": 720
+}

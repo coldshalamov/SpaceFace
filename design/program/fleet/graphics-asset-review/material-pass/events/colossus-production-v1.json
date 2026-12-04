@@ -1,6 +1,6 @@
 {
   "packageKey": "colossus-production-v1",
-  "packageSha256": "6e39bf44db0738197817160513086d53a2f180c6e7b163c44721587b881cdeb2",
+  "packageSha256": "679b08c97f476ab441930f6921b4727b9ccd19f3334268e280fd03e0150b1f7b",
   "status": "needs follow-up",
   "reviewed": "Packaged isolated inspect view: Long capital silhouette, red lighting and windows are legible; dark hull surface detail is difficult to judge at this view scale.",
   "changes": "None.",
@@ -8,5 +8,13 @@
     ".devshots/wholeships-material-review-a/colossus_production_v1_inspect.png"
   ],
   "remaining": "Inspect the ordinary player route and closer views before deciding whether to adjust surface materials; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "6e39bf44db0738197817160513086d53a2f180c6e7b163c44721587b881cdeb2",
+    "renderBytesBefore": 1163176,
+    "renderBytesAfter": 870020,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

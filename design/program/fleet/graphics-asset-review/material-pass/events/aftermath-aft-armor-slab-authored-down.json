@@ -1,6 +1,6 @@
 {
   "packageKey": "aftermath-aft-armor-slab-authored-down",
-  "packageSha256": "76acc9dc54d5bc9304fb02dd924e3b707544b4a8687d10a2cb2f63e21ce7281a",
+  "packageSha256": "9c91e2c850c189d81489a06b8d073c4a1abab8b6e53f4071cfa2172252daf891",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Dark slab and small detached plate are visible; inspect broad face from another angle. The authored-down variant uses a shared Material_Hull across the slab and detached piece. A staged swap to the generated damage image in the same texture slot produced no clearly visible improvement in matched isolated views, so it was not integrated.",
   "changes": "None.",
@@ -12,5 +12,22 @@
     ".devshots/aft-slab-down-damage/build.mjs"
   ],
   "remaining": "Inspect the opposite side and ordinary player route; investigate the shared material’s dark response before selecting another treatment.",
-  "performance": "No shipping changes. Both isolated views used two draws; the candidate replaced an existing map and was rejected for lack of a clear visible gain. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes. Both isolated views used two draws; the candidate replaced an existing map and was rejected for lack of a clear visible gain.",
+  "textureDelivery": {
+    "previousPackageSha256": "76acc9dc54d5bc9304fb02dd924e3b707544b4a8687d10a2cb2f63e21ce7281a",
+    "renderBytesBefore": 586300,
+    "renderBytesAfter": 280484,
+    "sharedImageCountAdded": 1,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "wreckSurfaceTextureDelivery": {
+    "previousPackageSha256": "a46e9bc51bd6ef7f1324d476f1837924d8fb49c066b8f1036c319156de9cfaee",
+    "currentPackageSha256": "9c91e2c850c189d81489a06b8d073c4a1abab8b6e53f4071cfa2172252daf891",
+    "renderBytesBefore": 280484,
+    "renderBytesAfter": 115936,
+    "renderGlbBytesSaved": 164548,
+    "sharedImageCountAdded": 2,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+  }
 }

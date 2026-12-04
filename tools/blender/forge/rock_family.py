@@ -14,6 +14,8 @@ proportions between sizes are what matter (~1 : 2 : 3).
 """
 import math
 import os
+from pathlib import Path
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -281,7 +283,10 @@ def build(ship_id, substance, size):
 def main(ship_id, substance, size):
     import forge_export as E
     ship = build(ship_id, substance, size).finish()
-    E.export_ship(ship, E.fleet_spec(ship_id), preview='--live' not in sys.argv)
+    written = E.export_ship(ship, E.fleet_spec(ship_id), preview='--live' not in sys.argv)
+    if substance in ('ice', 'crystal', 'cooked_rock'):
+        finish = Path(__file__).resolve().parents[2] / 'art' / 'apply-throwable-rock-finish.mjs'
+        subprocess.run(['node', str(finish), *(file for file, _ in written)], check=True)
 
 
 SUBSTANCES = tuple(SUBSTANCE_COLORS.keys())

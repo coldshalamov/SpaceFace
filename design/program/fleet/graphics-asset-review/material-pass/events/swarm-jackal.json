@@ -1,13 +1,45 @@
 {
   "packageKey": "swarm-jackal",
-  "packageSha256": "e7395d02d2f8df137ab9c52e2fad8d733d8b31531c654570ef8db2ced8e10273",
-  "status": "needs follow-up",
-  "reviewed": "Isolated inspect view and available comparison in .devshots/ship-material-review-core. Orange armor and dark deck show panel details in this view.",
-  "changes": "None.",
+  "packageSha256": "0591ceec7d79be97cb10fe6db37563f0ec6eb8b39d5d32f6e37634d331b959e2",
+  "status": "passed",
+  "reviewed": "In the archived chase frame, two parallel orange pods around the darker, squared mine deck read as a distinct split hull. The clean inspect view shows orange armor seams, ribbed dark decking, and small amber tell lights. Current panel maps serve orange armor, hull, warning, and accent surfaces, while separate machinery maps serve the mechanical materials. Signals, drive and navigation use opaque factor-only emission. An ordinary Round 28 Swarm Resume from a prepared private interruption record admitted the exact current Jackal boundary and served the matching GLB, descriptor, and motion bank. The opened close shot in that native scene catches the stock Jackal beneath an elevated Foundry gate structure, where the gate hides most of the deck and pods.",
+  "changes": "The authored specialist controller now reads the already-mirrored phase for the same actor life when the compact draw pose supplies only the ship recipe.",
   "evidence": [
+    ".devshots/graphics-review-dec03/swarm-specialist-native/03-jackal.png",
+    ".devshots/graphics-review-dec03/swarm-specialist-native/native-report.json",
+    ".devshots/fleet/graphics-overhaul-asset-review-current/rt-ships-named-npc-20261116/named-2/swarm_jackal_chase.png",
+    ".devshots/fleet/graphics-overhaul-asset-review-current/rt-ships-named-npc-20261116/named-2/report.json",
     ".devshots/ship-material-review-core/swarm_jackal_inspect.png",
-    ".devshots/ship-material-review-core/_sheet_inspect.png"
+    ".devshots/asset-cook-2/before/batch4a/swarm_jackal_inspect.png"
   ],
-  "remaining": "Inspect other sides and ordinary player-route presentation; assess practical rendering cost. Investigate visible LOD changes where noted.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The stock camera shows the clear hull and active wake in Round 28. The Round 8 introduction and a complete player-camera view of all three mine endpoints remain unsampled. Frame time remains unmeasured.",
+  "performance": "The private close camera in the native scene submitted 12 boundary meshes and 7,106 boundary triangles even though the gate hid most pixels. Current authored package levels contain 13 primitives and 7,190 triangles at LOD0, 13 and 2,874 at LOD1, and 13 and 1,292 at LOD2, excluding the collider. Four LOD0 primitives belong to the moving mine gates. Six KTX2 images supply 1024-square panel and 512-square machinery albedo, normal, and ORM. The combined ORM is reused for occlusion.",
+  "textureDelivery": {
+    "previousPackageSha256": "e7395d02d2f8df137ab9c52e2fad8d733d8b31531c654570ef8db2ced8e10273",
+    "renderBytesBefore": 571016,
+    "renderBytesAfter": 277812,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "foundryDeploymentReview": {
+    "status": "passed",
+    "route": "Public Swarm Resume Round 28, Black Friday, from a private interruption record. Ordinary Pilot steering and stock chase camera.",
+    "stock": "The pilot followed the Jackal out of the elevated entry structure. The tick 715 frame shows the split orange pods around the dark mine deck. In a different active frame at tick 1481 and 130 WU, the live specialist phase carried three salvo points and the authored hull was visible. The wake mesh was absent and both gates stayed at rest.",
+    "installed": "In the active tick 665 frame at 198 WU, the orange pods and dark mine deck read against the floor, both gates turn outward by 48 degrees, and the amber wake fans out from the hull. Existing combat-reactive presentation draws the updated scene through the player camera.",
+    "cost": "The before and after active frames each submitted 12 hull meshes and 7106 hull triangles. The restored wake is one existing effect mesh with three quads using its two-sided transparent passes. The same-life lookup runs only on specialist poses whose compact recipe does not carry the phase. Asset payloads and worker packets were unchanged.",
+    "verification": "The focused regression reproduced the missing wake before the source change. The six specialist presentation tests then passed, including rejection of recycled actor IDs. Both native runs served the exact GLB, descriptor and motion bank for all three specialists. The fixed run matched the wrapper response and all nine asset bytes. Chromium evicted the controller response body before the harness could record its served digest. The after image and the same-frame observations verify the restored effect and gate poses.",
+    "wrapperResponseSha256": "a16d0fdb6768e4b1d68fc4073970fbd964640720b447ff8275c6a8301e06db86",
+    "controllerDiskSha256": "30b948a7e3689cce53172d250212d82edd937266ae6c417653eaba376cef382e",
+    "evidence": [
+      ".devshots/graphics-review-dec04/specialists-stock/stock-jackal.png",
+      ".devshots/graphics-review-dec04/specialists-stock/phase-jackal.png",
+      ".devshots/graphics-review-dec04/specialists-stock/native-report.json",
+      ".devshots/graphics-review-dec04/specialists-cue-live/stock-jackal.png",
+      ".devshots/graphics-review-dec04/specialists-cue-live/native-report.json",
+      "src/render/partsLibrary.js",
+      "src/render/swarmSpecialistVisuals.js",
+      "test/swarm-specialist-presentation.test.mjs"
+    ]
+  }
 }

@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "d31da6ed1a1ebccc282b025d66ec2c9bc946cf7bc606c11c5b97bea540f8237b",
+  "contentHash": "6f45c0ea3b81faf31a2d79ffa7415c8c3c4bb416cae07c2a14813b94b69aed02",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -608,13 +608,13 @@
       },
       "drawMode": 4,
       "geometryHash": "be6600f1c32a398d44734247485733d535e15fcc0a7c681a89d133f1c605275a",
-      "id": "sf.render.rock-crystal-boulder.mesh.lod0-canopy.primitive.0",
+      "id": "sf.render.rock-crystal-boulder.mesh.lod0-amethyst.primitive.0",
       "indexCount": 2616,
       "indexed": true,
-      "materialHash": "bf4ca2f3831f9a5c8616e883fd7dba572dfc1a07731ece562668b6744bd7f457",
-      "materialPipelineKey": "blend",
+      "materialHash": "d87900f49e6edf10d517e5888a95bf18918e3e2430f0a7f4cf628f6bebd10245",
+      "materialPipelineKey": "opaque",
       "meshName": "LOD0_CANOPY",
-      "nodeId": "sf.render.rock-crystal-boulder.mesh.lod0-canopy",
+      "nodeId": "sf.render.rock-crystal-boulder.mesh.lod0-amethyst",
       "primitiveIndex": 0,
       "vertexCount": 908
     },
@@ -661,7 +661,7 @@
       "id": "sf.render.rock-crystal-boulder.mesh.lod0-stone-deep.primitive.0",
       "indexCount": 7680,
       "indexed": true,
-      "materialHash": "8102749042234e230ea291bf0173026d642beee06bf54d8e2695c84971441994",
+      "materialHash": "92c2bbc3f912801275b7a0692504bfb1ec53e6ec525ae66258eebca065cca48a",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Stone_deep",
       "nodeId": "sf.render.rock-crystal-boulder.mesh.lod0-stone-deep",
@@ -686,7 +686,7 @@
       "id": "sf.render.rock-crystal-boulder.mesh.lod0-stone.primitive.0",
       "indexCount": 3840,
       "indexed": true,
-      "materialHash": "b558af572b5014494370c85439d4cca62af6cfcdb2d807422b7b9095df3bbaeb",
+      "materialHash": "cfe2373c2e593eca77e7424839e28417981a07f6db9b37716481fbbe41eeb5f7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Stone",
       "nodeId": "sf.render.rock-crystal-boulder.mesh.lod0-stone",
@@ -708,13 +708,13 @@
       },
       "drawMode": 4,
       "geometryHash": "6d40ab079861757b1fb540402bce6354ac7bc2295e59f0d5f9477fb5355f22b2",
-      "id": "sf.render.rock-crystal-boulder.mesh.lod1-canopy.primitive.0",
+      "id": "sf.render.rock-crystal-boulder.mesh.lod1-amethyst.primitive.0",
       "indexCount": 282,
       "indexed": true,
-      "materialHash": "bf4ca2f3831f9a5c8616e883fd7dba572dfc1a07731ece562668b6744bd7f457",
-      "materialPipelineKey": "blend",
+      "materialHash": "d87900f49e6edf10d517e5888a95bf18918e3e2430f0a7f4cf628f6bebd10245",
+      "materialPipelineKey": "opaque",
       "meshName": "LOD1_CANOPY",
-      "nodeId": "sf.render.rock-crystal-boulder.mesh.lod1-canopy",
+      "nodeId": "sf.render.rock-crystal-boulder.mesh.lod1-amethyst",
       "primitiveIndex": 0,
       "vertexCount": 190
     },
@@ -761,7 +761,7 @@
       "id": "sf.render.rock-crystal-boulder.mesh.lod1-stone-deep.primitive.0",
       "indexCount": 2724,
       "indexed": true,
-      "materialHash": "8102749042234e230ea291bf0173026d642beee06bf54d8e2695c84971441994",
+      "materialHash": "92c2bbc3f912801275b7a0692504bfb1ec53e6ec525ae66258eebca065cca48a",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Stone_deep",
       "nodeId": "sf.render.rock-crystal-boulder.mesh.lod1-stone-deep",
@@ -786,7 +786,7 @@
       "id": "sf.render.rock-crystal-boulder.mesh.lod1-stone.primitive.0",
       "indexCount": 2652,
       "indexed": true,
-      "materialHash": "b558af572b5014494370c85439d4cca62af6cfcdb2d807422b7b9095df3bbaeb",
+      "materialHash": "cfe2373c2e593eca77e7424839e28417981a07f6db9b37716481fbbe41eeb5f7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Stone",
       "nodeId": "sf.render.rock-crystal-boulder.mesh.lod1-stone",
@@ -808,13 +808,13 @@
       },
       "drawMode": 4,
       "geometryHash": "4658ddac12320a05607040aff0d632f22c21a404188698873ab113c795750251",
-      "id": "sf.render.rock-crystal-boulder.mesh.lod2-canopy.primitive.0",
+      "id": "sf.render.rock-crystal-boulder.mesh.lod2-amethyst.primitive.0",
       "indexCount": 132,
       "indexed": true,
-      "materialHash": "bf4ca2f3831f9a5c8616e883fd7dba572dfc1a07731ece562668b6744bd7f457",
-      "materialPipelineKey": "blend",
+      "materialHash": "d87900f49e6edf10d517e5888a95bf18918e3e2430f0a7f4cf628f6bebd10245",
+      "materialPipelineKey": "opaque",
       "meshName": "LOD2_CANOPY",
-      "nodeId": "sf.render.rock-crystal-boulder.mesh.lod2-canopy",
+      "nodeId": "sf.render.rock-crystal-boulder.mesh.lod2-amethyst",
       "primitiveIndex": 0,
       "vertexCount": 116
     },
@@ -861,7 +861,7 @@
       "id": "sf.render.rock-crystal-boulder.mesh.lod2-stone-deep.primitive.0",
       "indexCount": 1104,
       "indexed": true,
-      "materialHash": "8102749042234e230ea291bf0173026d642beee06bf54d8e2695c84971441994",
+      "materialHash": "92c2bbc3f912801275b7a0692504bfb1ec53e6ec525ae66258eebca065cca48a",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Stone_deep",
       "nodeId": "sf.render.rock-crystal-boulder.mesh.lod2-stone-deep",
@@ -886,7 +886,7 @@
       "id": "sf.render.rock-crystal-boulder.mesh.lod2-stone.primitive.0",
       "indexCount": 1308,
       "indexed": true,
-      "materialHash": "b558af572b5014494370c85439d4cca62af6cfcdb2d807422b7b9095df3bbaeb",
+      "materialHash": "cfe2373c2e593eca77e7424839e28417981a07f6db9b37716481fbbe41eeb5f7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Stone",
       "nodeId": "sf.render.rock-crystal-boulder.mesh.lod2-stone",
@@ -899,20 +899,20 @@
   "lods": [],
   "materials": [
     {
-      "hash": "8102749042234e230ea291bf0173026d642beee06bf54d8e2695c84971441994",
-      "id": "material:8102749042234e230ea291bf",
+      "hash": "92c2bbc3f912801275b7a0692504bfb1ec53e6ec525ae66258eebca065cca48a",
+      "id": "material:92c2bbc3f912801275b7a069",
       "name": "Material_Stone_deep",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "forge_stone_albedo",
+          "name": "throwable_crystal_host_albedo",
           "slot": "baseColor",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "forge_stone_normal",
+          "name": "throwable_crystal_normal",
           "slot": "normal",
           "uri": null
         }
@@ -926,31 +926,44 @@
       "textures": []
     },
     {
-      "hash": "b558af572b5014494370c85439d4cca62af6cfcdb2d807422b7b9095df3bbaeb",
-      "id": "material:b558af572b5014494370c854",
+      "hash": "cfe2373c2e593eca77e7424839e28417981a07f6db9b37716481fbbe41eeb5f7",
+      "id": "material:cfe2373c2e593eca77e74248",
       "name": "Material_Stone",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "forge_stone_albedo",
+          "name": "throwable_crystal_host_albedo",
           "slot": "baseColor",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "forge_stone_normal",
+          "name": "throwable_crystal_normal",
           "slot": "normal",
           "uri": null
         }
       ]
     },
     {
-      "hash": "bf4ca2f3831f9a5c8616e883fd7dba572dfc1a07731ece562668b6744bd7f457",
-      "id": "material:bf4ca2f3831f9a5c8616e883",
-      "name": "Material_Canopy",
-      "pipelineKey": "opaque:double",
-      "textures": []
+      "hash": "d87900f49e6edf10d517e5888a95bf18918e3e2430f0a7f4cf628f6bebd10245",
+      "id": "material:d87900f49e6edf10d517e588",
+      "name": "Material_Amethyst",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "throwable_crystal_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "throwable_crystal_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
     }
   ],
   "nodes": [
@@ -1004,7 +1017,7 @@
       ]
     },
     {
-      "id": "sf.render.rock-crystal-boulder.mesh.lod0-canopy",
+      "id": "sf.render.rock-crystal-boulder.mesh.lod0-amethyst",
       "localTransform": [
         4.868152141571045,
         0,
@@ -1023,9 +1036,9 @@
         -0.010925531387329102,
         1
       ],
-      "materialPipelineKey": "blend",
-      "mergeBoundary": "LOD0_CANOPY",
-      "nodeName": "LOD0_CANOPY",
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_Amethyst",
+      "nodeName": "LOD0_Amethyst",
       "nodePath": [
         0,
         1
@@ -1200,7 +1213,7 @@
       ]
     },
     {
-      "id": "sf.render.rock-crystal-boulder.mesh.lod1-canopy",
+      "id": "sf.render.rock-crystal-boulder.mesh.lod1-amethyst",
       "localTransform": [
         4.872434616088867,
         0,
@@ -1219,9 +1232,9 @@
         -0.013210058212280273,
         1
       ],
-      "materialPipelineKey": "blend",
-      "mergeBoundary": "LOD1_CANOPY",
-      "nodeName": "LOD1_CANOPY",
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD1_Amethyst",
+      "nodeName": "LOD1_Amethyst",
       "nodePath": [
         0,
         5
@@ -1396,7 +1409,7 @@
       ]
     },
     {
-      "id": "sf.render.rock-crystal-boulder.mesh.lod2-canopy",
+      "id": "sf.render.rock-crystal-boulder.mesh.lod2-amethyst",
       "localTransform": [
         4.850477457046509,
         0,
@@ -1415,9 +1428,9 @@
         -0.013941287994384766,
         1
       ],
-      "materialPipelineKey": "blend",
-      "mergeBoundary": "LOD2_CANOPY",
-      "nodeName": "LOD2_CANOPY",
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_Amethyst",
+      "nodeName": "LOD2_Amethyst",
       "nodePath": [
         0,
         9
@@ -1642,22 +1655,42 @@
   ],
   "provenance": {
     "semantics": {
-      "sha256": "272afe05c71fd64ab094859dae8e3070fe037e57a7b161a91e424b4f945eac8f"
+      "sha256": "afcdbc5b9b0730421dc25e3475fcec5694112791bcf0416981adf44174db0903"
     },
     "sourceGlb": {
-      "bytes": 594100,
-      "sha256": "d5c408d27e2f634b583d279df581d9a0cbf1115cd0fafee643f584eff8cd113f",
+      "bytes": 418804,
+      "sha256": "6559c2195f8ff8e225f1e4fd993c85be52f97a97b547b30c25f521154a7d1594",
       "uri": "place_rock_crystal_boulder.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 12658,
+      "sha256": "637792a64e5cbda6e9bca6ec97efbdfb28084567fd0c39b89be727061ea8d2db",
+      "uri": "assets/ships/render-packages/inputs/rock-crystal-boulder.json"
     }
   },
   "render": {
-    "bytes": 598484,
-    "sha256": "51700f16e1bc7ccdffd2326ad2a040e8bf8812193a1b3ca48892ffd6f6c1e28f",
+    "bytes": 286988,
+    "resources": [
+      {
+        "bytes": 84310,
+        "mimeType": "image/ktx2",
+        "sha256": "17ef1cc6887e6110aa08f6942d450d59a5cf8848b5f48c961b3e03cc415ffb25",
+        "uri": "../_shared/images/17ef1cc6887e6110aa08f6942d450d59a5cf8848b5f48c961b3e03cc415ffb25.ktx2"
+      },
+      {
+        "bytes": 27288,
+        "mimeType": "image/ktx2",
+        "sha256": "e0c0d663f25ac6d407b43d4be4b1f64c382914b9eb693deb13e21559a11c1720",
+        "uri": "../_shared/images/e0c0d663f25ac6d407b43d4be4b1f64c382914b9eb693deb13e21559a11c1720.ktx2"
+      },
+      {
+        "bytes": 24670,
+        "mimeType": "image/ktx2",
+        "sha256": "f14b452b4c52f40193d8eb6b36fc204aed295c0c275e18c6d7151b77d46ad43f",
+        "uri": "../_shared/images/f14b452b4c52f40193d8eb6b36fc204aed295c0c275e18c6d7151b77d46ad43f.ktx2"
+      }
+    ],
+    "sha256": "d13f01840e6a1c980dfe89c5c1a32a6a85270d01e0e299ffdacebfc00f73d6b1",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2302,8 +2335,7 @@
       }
     ],
     "materialProfileRoles": {
-      "geology": 7,
-      "glass": 3,
+      "geology": 10,
       "signal": 3
     },
     "materialProfiles": [
@@ -2315,7 +2347,7 @@
       {
         "allowTextures": true,
         "planIndex": 3,
-        "role": "glass"
+        "role": "geology"
       },
       {
         "allowTextures": true,
@@ -2335,7 +2367,7 @@
       {
         "allowTextures": true,
         "planIndex": 7,
-        "role": "glass"
+        "role": "geology"
       },
       {
         "allowTextures": true,
@@ -2355,7 +2387,7 @@
       {
         "allowTextures": true,
         "planIndex": 11,
-        "role": "glass"
+        "role": "geology"
       },
       {
         "allowTextures": true,
@@ -2376,7 +2408,7 @@
     "nodeCount": 27,
     "primitives": [
       {
-        "canopy": true,
+        "canopy": false,
         "matrix": [
           4.868152141571045,
           0,
@@ -2395,10 +2427,10 @@
           -0.010925531387329102,
           1
         ],
-        "name": "LOD0_CANOPY",
+        "name": "LOD0_Amethyst",
         "planIndex": 3,
         "tags": {
-          "canopy": true,
+          "canopy": false,
           "lod": "lod0"
         }
       },
@@ -2484,7 +2516,7 @@
         }
       },
       {
-        "canopy": true,
+        "canopy": false,
         "matrix": [
           4.872434616088867,
           0,
@@ -2503,10 +2535,10 @@
           -0.013210058212280273,
           1
         ],
-        "name": "LOD1_CANOPY",
+        "name": "LOD1_Amethyst",
         "planIndex": 7,
         "tags": {
-          "canopy": true,
+          "canopy": false,
           "lod": "lod1"
         }
       },
@@ -2592,7 +2624,7 @@
         }
       },
       {
-        "canopy": true,
+        "canopy": false,
         "matrix": [
           4.850477457046509,
           0,
@@ -2611,10 +2643,10 @@
           -0.013941287994384766,
           1
         ],
-        "name": "LOD2_CANOPY",
+        "name": "LOD2_Amethyst",
         "planIndex": 11,
         "tags": {
-          "canopy": true,
+          "canopy": false,
           "lod": "lod2"
         }
       },
@@ -2704,7 +2736,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_rock_crystal_boulder.glb"
   },
-  "runtimeHash": "edac6d4c43b9187c9d14643cabc59bbd6fca1f2e7e4287fbbed0ab2fd3865d4e",
+  "runtimeHash": "44228ebc264d8dd60c00718446f2f0d771a7e7d8d67580c28f8aec370b82de8d",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
@@ -2723,15 +2755,15 @@
       "id": "sf.render.rock-crystal-boulder.body",
       "nodeIds": [
         "sf.render.rock-crystal-boulder.mesh.collision-hull",
-        "sf.render.rock-crystal-boulder.mesh.lod0-canopy",
+        "sf.render.rock-crystal-boulder.mesh.lod0-amethyst",
         "sf.render.rock-crystal-boulder.mesh.lod0-lights-cyan",
         "sf.render.rock-crystal-boulder.mesh.lod0-stone",
         "sf.render.rock-crystal-boulder.mesh.lod0-stone-deep",
-        "sf.render.rock-crystal-boulder.mesh.lod1-canopy",
+        "sf.render.rock-crystal-boulder.mesh.lod1-amethyst",
         "sf.render.rock-crystal-boulder.mesh.lod1-lights-cyan",
         "sf.render.rock-crystal-boulder.mesh.lod1-stone",
         "sf.render.rock-crystal-boulder.mesh.lod1-stone-deep",
-        "sf.render.rock-crystal-boulder.mesh.lod2-canopy",
+        "sf.render.rock-crystal-boulder.mesh.lod2-amethyst",
         "sf.render.rock-crystal-boulder.mesh.lod2-lights-cyan",
         "sf.render.rock-crystal-boulder.mesh.lod2-stone",
         "sf.render.rock-crystal-boulder.mesh.lod2-stone-deep",

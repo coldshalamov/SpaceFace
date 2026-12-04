@@ -1,6 +1,6 @@
 {
   "packageKey": "ceres-breaker-cutter-head",
-  "packageSha256": "bd13469a8678e9120532d4710732030c0b8eb130455205a192f0a5d33826aed8",
+  "packageSha256": "e770d1f7495a388e0f6d8738127a6c6bfe68b40e6e45bcb813043391abf564f6",
   "status": "needs follow-up",
   "reviewed": "Isolated inspect view. Main body has panel seams and lit details; several dark mechanical primitives lack mapped UVs. The missing-UV warning was traced to packaged COLLISION_* nodes explicitly marked nonRender; it does not identify a visible unmapped material.",
   "changes": "None.",
@@ -11,5 +11,13 @@
     "src/render/assetLoader.js"
   ],
   "remaining": "Inspect other sides and ordinary player-route or mounted appearance; assess practical rendering cost and surface concerns noted.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "bd13469a8678e9120532d4710732030c0b8eb130455205a192f0a5d33826aed8",
+    "renderBytesBefore": 408280,
+    "renderBytesAfter": 289376,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

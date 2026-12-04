@@ -1,12 +1,19 @@
 {
   "packageKey": "kilnback-cask",
-  "packageSha256": "ceac3955b9d156f1e5e246c804f9d9cb467b325968c55be21a051b3a94f52c34",
-  "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Ribbed cylinder and cyan indicator are clear; rounded end cap has little visible surface detail.",
-  "changes": "None.",
+  "packageSha256": "116590d724bb273670d5cf12ecb8c29498462b10009cd62dd7a84c9768f7af52",
+  "status": "passed",
+  "reviewed": "Packaged isolated inspect view: Ribbed cylinder and cyan indicator are clear; rounded end cap has little visible surface detail. Opened matched current package views with unrelated scene effects hidden. The ribbed cylinder separates visually from its smooth cap. Rust-red collars and cyan status strip are clear.",
+  "changes": "References the six existing content-addressed panel and machinery textures. Each resource is byte-identical to its original embedded image, with the material, texture, and sampler assignments preserved.",
   "evidence": [
-    ".devshots/wholeships-material-review-b/kilnback_cask_inspect.png"
+    ".devshots/wholeships-material-review-b/kilnback_cask_inspect.png",
+    ".devshots/graphics-review-dec03/pod-family/kilnback-cask-paired.png",
+    ".devshots/graphics-review-dec03/pod-family/shared-capture.json",
+    ".devshots/graphics-review-dec03/pod-family/kilnback-cask-live-approach.png",
+    ".devshots/graphics-review-dec03/pod-family/kilnback-cask-live-near.png",
+    ".devshots/graphics-review-dec03/pod-family/loose-payload-live-kilnback-cask.json"
   ],
-  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "liveReview": "Adventure Continue restored the native loose port tank in Ceres with the exact package, Ready appearance and five visible meshes. In the normal overhead view its warm metal and narrow cyan lights separate from the furnace hull. At nearer zoom it remains seated on the physical loose body and the stock Latch prompt points to it.",
+  "remaining": "The reviewed route covers the detached tank and its tether affordance. Latch motion and coolant rupture are separate effects. Gameplay timing remains unmeasured.",
+  "performance": "The exact native bake reduces the GLB from 356020 to 62876 bytes and keeps 5 preview draws, the same geometry and the same six compressed maps. The browser resolved all six exact shared resources. Cold-load and flight timing remain unmeasured.",
+  "previousVerifiedSha256": "ceac3955b9d156f1e5e246c804f9d9cb467b325968c55be21a051b3a94f52c34"
 }

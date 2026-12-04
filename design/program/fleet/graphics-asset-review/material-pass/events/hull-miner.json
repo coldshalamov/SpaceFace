@@ -1,23 +1,32 @@
 {
   "packageKey": "hull-miner",
-  "packageSha256": "653747af492717d8e925981abbf70d595e3eeb6ed53ca2deb237c39c47537674",
+  "packageSha256": "3dd1f9a8938ba65a74a6cca41ccc115352c204e4e9b19ca01acb3ea144e576b9",
   "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Broad hull and top rig are visible; large dark side panels lack readable material detail. The preview reports 1024px base-color maps on the visible material roles, so the low apparent detail is not simply an absent-map diagnosis. | Material-pass re-capture 2026-11-29: inspect (18 draws) through the packaged-file look harness, package sha256 653747af4927.",
-  "changes": "None.",
+  "reviewed": "Opened the exact modular Miner package in matched inspect and chase views. The bronze cargo bed and pale rails keep their shape and separation. The ordinary Pelican, Ironback and Helios miner traffic resolve their own complete hulls.",
+  "changes": "Filled the unwritten right-half red texels on the three packed 1024px ORM maps with a transition to neutral occlusion. Preserved the source roughness and metalness channels, albedo, Forge relief, all geometry, UVs and mounts.",
   "ruleAnswers": [
-    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
-    "R3 no 4x4 or neutral placeholder bound in a live slot",
-    "R4 tinted albedo on Material_Mechanical 0.35/0.38/0.41, Material_Hull 0.42/0.40/0.38, Material_Accent 0.55/0.28/0.18",
-    "R9 colour maps sRGB, normal and ORM linear",
-    "R13 emissive materials bind no albedo or normal",
-    "R14/15 3 materials, 18 draws at the inspect framing",
-    "R22 5 uncompressed buffer views",
-    "R5/R6 map sizes in use: 1024x1024"
+    "Five maps preserve the prior 1024px extents, mip layouts and slot bindings.",
+    "PNG roughness and metalness are byte-exact. At the same ETC1S transfer, the largest mean absolute roughness and metalness errors against the eight-bit source are 4.444 and 1.560 respectively.",
+    "All packed geometry hashes, mesh and socket transforms, and other image bytes match the previous package."
   ],
   "evidence": [
     ".devshots/hulls-material-review-a/hull_miner_inspect.png",
-    ".devshots/material-pass-capture/frames/hull-miner-inspect.png"
+    ".devshots/material-pass-capture/frames/hull-miner-inspect.png",
+    ".devshots/graphics-review-dec02/miner-ao/receipt.json",
+    ".devshots/graphics-review-dec02/miner-ao/orm-fidelity.json",
+    ".devshots/graphics-review-dec02/miner-ao/comparison-hull-miner/report.json",
+    ".devshots/graphics-review-dec02/miner-ao/comparison-hull-miner/hull-miner-after-inspect.png",
+    ".devshots/graphics-review-dec02/miner-ao/comparison-hull-miner/hull-miner-after-chase.png"
   ],
-  "remaining": "Inspect as an assembled ship on the ordinary player route, including lighting and attachments, before deciding on surface changes and assessing rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The authored asset view uses a fixed modular hull fixture. An ordinary encounter that mounts this exact modular part remains open.",
+  "performance": "Both matched inspect and chase views used nine submissions. The package fell from 3,038,644 to 1,760,136 bytes with the previous five sampled map extents.",
+  "previousVerifiedSha256": "653747af492717d8e925981abbf70d595e3eeb6ed53ca2deb237c39c47537674",
+  "textureDelivery": {
+    "previousPackageSha256": "8bbfa0be028b42eca74e54152de37b2e07d0eb1bde1457345bd91428431f41c8",
+    "renderBytesBefore": 1760136,
+    "renderBytesAfter": 1724392,
+    "sharedImageCountAdded": 1,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

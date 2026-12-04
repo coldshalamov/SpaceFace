@@ -5,8 +5,11 @@
     "schema": "spaceface.renderPackagePilots.v1"
   },
   "compiler": {
-    "externalizeKtx2": false,
-    "externalizeKtx2Hashes": null,
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4741fc6a1bd5da1857857646f06bf6ffa0f459ac2f137251a73de2880a115c0e",
+      "e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce"
+    ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
     "sourceAssetId": "place_hull_rack",
@@ -30,6 +33,10 @@
     "releaseSha256": "edeb2ac1e3e9d175554902a15c0cbd0f685703b28f77551de090fc528f66bb3a",
     "rootNode": "hull_rack",
     "runtimeAssetId": "place_hull_rack",
+    "sharedKtx2Hashes": [
+      "4741fc6a1bd5da1857857646f06bf6ffa0f459ac2f137251a73de2880a115c0e",
+      "e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce"
+    ],
     "slot": "place",
     "sourceUrl": "assets/ships/release/parts/places/place_hull_rack.glb"
   },

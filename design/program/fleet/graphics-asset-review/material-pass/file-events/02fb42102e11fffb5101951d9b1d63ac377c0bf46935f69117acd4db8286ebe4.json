@@ -1,0 +1,12 @@
+{
+  "path": "assets/ships/release/surfaces/planet-detail/arena-scorched.webp",
+  "sha256": "998b7db2956300e4ee8bdfc4e811020e430d779f22b10e7ef119e30eadec4c3c",
+  "status": "reviewed",
+  "reviewed": "The baked detail, silhouette and lighting were inspected in the mounted Swarm room.",
+  "changes": "Baked a lossless 512 × 256 surface from the existing terrain library. The planet draws its atmospheric rim on the main sphere and culls when outside the view.",
+  "evidence": [
+    ".devshots/play-route/graphics-dec02-lagrange-detail/arena-room.png",
+    ".devshots/play-route/graphics-dec02-lagrange-final/arena-room.png",
+    "assets/ships/release/surfaces/planet-detail/manifest.json"
+  ]
+}

@@ -1,17 +1,27 @@
 {
   "packageKey": "io-reach-wreck",
-  "packageSha256": "dcda2c6408680c965902ff143deb8a06bd3b89be081b03f6a5812e56b542a9dc",
+  "packageSha256": "07e6254fbe3a13d76be3b5594df79f436f36d56ce7f78fce45aba259330d7f26",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Wreck appears as plain intersecting box forms with untextured surfaces in this isolated view; inspect in its Adventure sector. The final packaged view has visible panel marks. Bright overlapping shapes in the ordinary isolated preview disappeared when other scene meshes were hidden during capture. | Material-pass re-capture 2026-11-29: inspect (4 draws) through the packaged-file look harness, package sha256 dcda2c640868.",
-  "changes": "Added UVs and the existing shared panel image to the constructed surfaces, preserving the landmark identity and shape.",
+  "reviewed": "Opened matched views at the production Cryo reactor-wreck placement beside the radiator and freighter. The end ribs and torn decking break up the slate beam ends under the warm reactor light. The first seeded Adventure approach showed movable bolthole rocks obscuring the center. The repeat after staging moved, with the public zoom control, shows the dark-steel silhouette clear of the rocks. The exact published fracture package mounted in a second prepared Adventure view, where exposed ribs are visible on the formerly blank plate.",
+  "changes": "The salvaged-alloy map and structural relief now include torn decking and exposed ribs on seven end faces. Those faces use a new tile in the same two 512-pixel atlases. Pixels beyond the used UV islands and their filter padding were simplified for compression. Topology, positions, normals, package transforms and collider inputs match the prior package. Moved the stationary Adventure wreck 140 WU along the bolthole's approach axis to give its broken profile room. The same optic rock cells and combat recipe still run at the shelter.",
+  "baseColorProvenance": {
+    "image": "io_reach_salvaged_alloy",
+    "authority": "Embedded 512 × 512 PNG in the published authoring GLB",
+    "authoringGlb": "assets/ships/parts/places/place_io_reach_wreck.glb",
+    "authoringImageSha256": "f995a95c4e26e349d5b09e42d8e3dae13d2610bcacecf08d0be3c8767dad4e15",
+    "cookedImageSha256": "e66d9ccc82d9599408cbb5a9bba8d47ccb0f7bfdf8555cfd0c22bd20b4ed1a12",
+    "basis": "The existing authority_panels seam, fastener and brushed grain image. Salvaged plate colors, cold scuffs and warm oxidation were authored against its existing panel courses.",
+    "basisSha256": "a891062035e6f1fcaef8c550d10b8a5d07ca59c64335e7d50f36a09ecd477063",
+    "recipe": ".devshots/graphics-review-dec02/io-wreck-finish/prepare-fracture.mjs"
+  },
   "ruleAnswers": [
     "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
     "R3 no 4x4 or neutral placeholder bound in a live slot",
-    "R4 tinted albedo on NaveHull 0.28/0.24/0.22, TranseptStub 0.42/0.30/0.22",
-    "R9 colour maps sRGB, normal and ORM linear",
-    "R13 emissive materials bind no albedo or normal",
-    "R14/15 2 materials, 4 draws at the inspect framing",
-    "R22 2 uncompressed buffer views",
+    "R4 salvage albedo tinted on NaveHull 0.255/0.27/0.28 and TranseptStub 0.36/0.265/0.197",
+    "R9 sRGB base-color and linear relief roles",
+    "R13 opaque solid construction with albedo and relief maps",
+    "R14/15 two packaged primitives and one merged integrated-GPU Cryo draw",
+    "R22 identical compiled positions, normals, indices and node transforms. Only seven faces change texture coordinates",
     "R5/R6 map sizes in use: 512x512"
   ],
   "evidence": [
@@ -20,8 +30,29 @@
     ".devshots/world-landmark-panel-final/place_io_reach_wreck_inspect.png",
     ".devshots/world-landmark-panel-isolated/place_io_reach_wreck_inspect.png",
     "test/landmark-panel-surfaces.test.mjs",
-    ".devshots/material-pass-capture/frames/io-reach-wreck-inspect.png"
+    ".devshots/material-pass-capture/frames/io-reach-wreck-inspect.png",
+    ".devshots/graphics-review-dec02/shared-map-cost/comparison-sedna-ringworld-arc/report.json",
+    ".devshots/graphics-review-dec02/shared-map-cost/comparison-sedna-ringworld-arc/io-reach-wreck-before-inspect.png",
+    ".devshots/graphics-review-dec02/shared-map-cost/comparison-sedna-ringworld-arc/io-reach-wreck-after-inspect.png",
+    ".devshots/graphics-review-dec02/io-wreck-finish/preview/before.png",
+    ".devshots/graphics-review-dec02/io-wreck-finish/finish-preview/after.png",
+    ".devshots/graphics-review-dec02/io-wreck-finish/review.json",
+    ".devshots/graphics-review-dec02/io-wreck-finish/adventure/io-reach-wreck.png",
+    ".devshots/graphics-review-dec02/io-wreck-finish/adventure/io-reach-wreck.json",
+    ".devshots/graphics-review-dec02/io-wreck-finish/adventure/io-east-approach.png",
+    ".devshots/graphics-review-dec02/io-wreck-finish/adventure/io-east-wide-after.png",
+    ".devshots/graphics-review-dec02/io-wreck-finish/adventure/io-bolthole-view-wide.json",
+    ".devshots/graphics-review-dec02/io-wreck-finish/fracture-candidate.json",
+    ".devshots/graphics-review-dec02/io-wreck-finish/fracture-preview/before-after.json",
+    ".devshots/graphics-review-dec02/io-wreck-finish/fracture-preview/after.png",
+    ".devshots/graphics-review-dec02/io-wreck-finish/adventure/io-east-wide-fracture.png",
+    ".devshots/graphics-review-dec02/io-wreck-finish/adventure/io-bolthole-view-fracture.json",
+    ".devshots/play-route/graphics-dec02-cryo-fracture-final/report.json",
+    "test/seed-sc-01-io-cathedral-4242.test.mjs",
+    "test/optic-focus-shelter.test.mjs",
+    ".devshots/play-route/graphics-dec02-cryo-wreck-final/report.json"
   ],
-  "remaining": "Inspect the landmark in its Adventure sector and improve the simple geometry if needed; assess practical gameplay rendering cost.",
-  "performance": "Two packed primitives remain, with one shared image added. Gameplay frame time and GPU texture residency are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The cleared Adventure view used a prepared entry point and public zoom. An ordinary gate-to-landmark flight remains open. Gameplay frame timing remains unmeasured.",
+  "performance": "The current embedded GLB is 136180 bytes, down 70392 bytes from the first salvaged-alloy finish. The earlier cold payload including the external albedo sidecar was 216743 bytes with one more resource request. The matched mounted Cryo scene stayed at 35 total draws and the single merged wreck batch. The two 512 × 512 roles and 72 triangles preserve the previous GPU resource layout. Nyx False Gate still uses the original shared sidecar.",
+  "previousVerifiedSha256": "22a55ac4172560f50e8f56763018588f616ea925030ac320d3060ce96335e592"
 }

@@ -1,0 +1,11 @@
+{
+  "path": "assets/portraits/portrait_cantor_lise.jpg",
+  "sha256": "36e59d7067bdc6ebd12fe4c7d7a143a847834a2845ae5f039f3b262ee65b65d5",
+  "status": "reviewed",
+  "reviewed": "Opened the accepted portrait crop for cantor_lise at the People screen sizes. The current registry binds it to the named character.",
+  "changes": "Promoted the selected crop from the original ImageGen PNG into a progressive JPEG.",
+  "evidence": [
+    "assets/portraits/manifest.json",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/cast-portrait-review.json"
+  ]
+}

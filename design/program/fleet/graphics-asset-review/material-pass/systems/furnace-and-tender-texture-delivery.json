@@ -1,0 +1,145 @@
+{
+  "schema": "spaceface.furnaceAndTenderTextureDeliveryReview.v1",
+  "date": "2026-12-03",
+  "change": "Kilnback and Mothlight at all three authored detail tiers share six exact panel and machinery maps already in use by their loose casks and lamps.",
+  "verification": "The normal package compiler rebuilt the six hull packages. Exact comparisons cover the compressed geometry payloads, scene graph, samplers, material assignments and image bytes, anchors, collision, and motion bank records. The shipped source models and motion bank bytes were pinned and retained.",
+  "appearance": "Previous renderer frames retain the Kilnback furnace collar and bright slats at small sizes. Mothlight retains its paired copper discs and triangular silhouette through both lower tiers. The LOD2 body still catches a broader highlight from the existing material and geometry.",
+  "evidence": [
+    ".devshots/graphics-review-dec04/remaining-shared-images/comparison.json",
+    ".devshots/graphics-review-dec04/remaining-shared-images/specialist-tier-inspections.png",
+    ".devshots/graphics-review-dec02/adventure-crew/issued-shader-settle/mothlight-default.png",
+    ".devshots/graphics-review-dec03/pod-family/kilnback-cask-live-near.png",
+    ".devshots/graphics-review-dec03/pod-family/mothlight-lamp-live-approach.png"
+  ],
+  "existingPlayerWitnesses": {
+    "kilnback": {
+      "sector": "sector_ceres_belt",
+      "payload": "kilnback-cask",
+      "payloadRenderSha256": "116590d724bb273670d5cf12ecb8c29498462b10009cd62dd7a84c9768f7af52",
+      "sameEncounterActorsInSave": [
+        798,
+        799
+      ],
+      "savedSeparationWu": 9.970074391180257,
+      "receipt": ".devshots/graphics-review-dec03/pod-family/loose-payload-live-kilnback-cask.json"
+    },
+    "mothlight": {
+      "sector": "sector_io_reach",
+      "payload": "mothlight-lamp",
+      "payloadRenderSha256": "3d498519984dfdea56b385041757d9ffe31585de5d5da89e9caedae1eb129a50",
+      "sameEncounterActorsInSave": [
+        759,
+        760
+      ],
+      "savedSeparationWu": 608.7485046378633,
+      "receipt": ".devshots/graphics-review-dec03/pod-family/loose-payload-live-mothlight-lamp.json"
+    }
+  },
+  "packageDelivery": {
+    "priorEmbeddedCopies": 36,
+    "renderGlbBytesSaved": 1759368,
+    "netPayloadBytesSaved": 1759368,
+    "newFiles": 0,
+    "bytesInTheSixExistingSharedMaps": 293279,
+    "sceneTradeoff": "When one of these maps is already resident, a tier or matching payload can reuse the same URI. A cold hull opening with none of these maps resident can initiate six shared-image requests. The six hull GLB savings are a complete package-bank total. Actual scene transfer will depend on the tiers and payloads used."
+  },
+  "packages": {
+    "kilnback": {
+      "previousPackageSha256": "bca6e5370b67d751659f9eee42e983d24d3644d7641767b721577a0f9e14a51a",
+      "currentPackageSha256": "44a44943bc92149c8687b9748539ccb5b8c3e93d7dd6a7568045cb2fac210edb",
+      "renderBytesBefore": 708864,
+      "renderBytesAfter": 415692,
+      "renderGlbBytesSaved": 293172,
+      "sharedImageCountAdded": 6,
+      "previousRuntimeHash": "637efb15bf20de590d99eb46fe67272e19aa629b4accd55da21bd8453b3b274c",
+      "currentRuntimeHash": "60f78695f2a64762a77fcfbc380e200eb894302fa2b48c036114e155d4a689d7",
+      "motionBank": {
+        "bytes": 6742,
+        "rigId": "kilnback_controls",
+        "sha256": "f12941fce46ad04d4e298cb6f04abfcb13e3e3936e347c5f4575400fc187a2f6",
+        "uri": "assets/ships/motions/kilnback.motion.json"
+      }
+    },
+    "kilnback-lod1": {
+      "previousPackageSha256": "5e05a15dd671c0b0f19320bca8cebd1d2d6110eacb38fb1847d23296a852039e",
+      "currentPackageSha256": "6a7914dcacdad2927281785a655efedd2f80e1aa0070d2fc6b159cbe04c48051",
+      "renderBytesBefore": 586520,
+      "renderBytesAfter": 293280,
+      "renderGlbBytesSaved": 293240,
+      "sharedImageCountAdded": 6,
+      "previousRuntimeHash": "341e79967931f4f9eb22f5785928adbc2a414a770e470c6e6ed48d93de703611",
+      "currentRuntimeHash": "2c066f795dec63867ccbf8b410eac8cc2e64100214263cfedb49b9a9e5eda8ee",
+      "motionBank": {
+        "bytes": 6742,
+        "rigId": "kilnback_controls",
+        "sha256": "f12941fce46ad04d4e298cb6f04abfcb13e3e3936e347c5f4575400fc187a2f6",
+        "uri": "assets/ships/motions/kilnback.motion.json"
+      }
+    },
+    "kilnback-lod2": {
+      "previousPackageSha256": "61dc0c4972d762fb19bf713580b68671666fa406782abb660a48d8ad07ce0a36",
+      "currentPackageSha256": "1ba76256fa4599396c350371690635377e3fafc46df8ab9725e187669a96e023",
+      "renderBytesBefore": 517400,
+      "renderBytesAfter": 224108,
+      "renderGlbBytesSaved": 293292,
+      "sharedImageCountAdded": 6,
+      "previousRuntimeHash": "56a14623cf2450f781341dc3ac8135234a27f5212658c2693da71bb8ff48f78c",
+      "currentRuntimeHash": "8040c08657311d74ddfcfd61fd494fed0325d3cfdbbe52cb77c72c4b5ea22931",
+      "motionBank": {
+        "bytes": 6742,
+        "rigId": "kilnback_controls",
+        "sha256": "f12941fce46ad04d4e298cb6f04abfcb13e3e3936e347c5f4575400fc187a2f6",
+        "uri": "assets/ships/motions/kilnback.motion.json"
+      }
+    },
+    "mothlight": {
+      "previousPackageSha256": "c283de16bdd2c44e06df213681b281b83d482cf62df8592889da58a7682b3eee",
+      "currentPackageSha256": "6991732d01faef07ef34133ca981d6a39666fa8c7c8deefca6b04142e429960d",
+      "renderBytesBefore": 647112,
+      "renderBytesAfter": 353936,
+      "renderGlbBytesSaved": 293176,
+      "sharedImageCountAdded": 6,
+      "previousRuntimeHash": "8757a774df8cb26c6f391b5983cf4785cf2ae127bd77866110b154ba0978176e",
+      "currentRuntimeHash": "1929fdac1876af8d9d18258cca93ea0089aa66202b7d08b35632b2898e6e5ce1",
+      "motionBank": {
+        "bytes": 9950,
+        "rigId": "mothlight_controls",
+        "sha256": "f1422ee16d84359eade9744ef6d0b5f4537d33768410ad415a27a1e6da3b9475",
+        "uri": "assets/ships/motions/mothlight.motion.json"
+      }
+    },
+    "mothlight-lod1": {
+      "previousPackageSha256": "853d0225e1448b69bcb60882a36fec395cf05daf8bcf46ba840a47cde504b7ce",
+      "currentPackageSha256": "49b2810711c54de66537bc73c316bbe4b12104e2c6a0123812a5151ab89d948b",
+      "renderBytesBefore": 505716,
+      "renderBytesAfter": 212488,
+      "renderGlbBytesSaved": 293228,
+      "sharedImageCountAdded": 6,
+      "previousRuntimeHash": "0d3fb8d6c03efcd9240e184501d2fdc31713abc01e5eacb12f3af2b18a96482c",
+      "currentRuntimeHash": "3df85d2f62ae5a6d663afa84c1960dba7b4fa0b2b44ba715a2b2d083a15a1c24",
+      "motionBank": {
+        "bytes": 9950,
+        "rigId": "mothlight_controls",
+        "sha256": "f1422ee16d84359eade9744ef6d0b5f4537d33768410ad415a27a1e6da3b9475",
+        "uri": "assets/ships/motions/mothlight.motion.json"
+      }
+    },
+    "mothlight-lod2": {
+      "previousPackageSha256": "e34872e94710d988730c3e6ce6f2bb7022429c2eb386837a12f555e1abb62935",
+      "currentPackageSha256": "cfc0bdfad65e46163ee882d5279f0b02054bf877016bac9324d2e96a6458d9e2",
+      "renderBytesBefore": 447668,
+      "renderBytesAfter": 154408,
+      "renderGlbBytesSaved": 293260,
+      "sharedImageCountAdded": 6,
+      "previousRuntimeHash": "82702d5c50e70c39b87d747e1c1205f175e540c3f792d5d78c2d38ab8eb8e046",
+      "currentRuntimeHash": "d98dd7c71d08db94c700aa0cf0f71817d16eb42656cd0a41c162d1266ff1c71f",
+      "motionBank": {
+        "bytes": 9950,
+        "rigId": "mothlight_controls",
+        "sha256": "f1422ee16d84359eade9744ef6d0b5f4537d33768410ad415a27a1e6da3b9475",
+        "uri": "assets/ships/motions/mothlight.motion.json"
+      }
+    }
+  },
+  "remaining": "The existing public Continue witnesses establish the parent encounters and cask/lamp mounts. Lower-tier visual references are isolated. This pass measured package bytes and preserved current art and distance policy. New live transition timing and scene transfer were unmeasured."
+}

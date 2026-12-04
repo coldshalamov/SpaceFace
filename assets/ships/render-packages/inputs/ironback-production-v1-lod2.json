@@ -1,0 +1,461 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "wholeship_ironback_production_v1_lod2",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.ironback-production-v1-lod2",
+    "dynamicNameIncludes": [
+      "HOOK_DRIVE",
+      "HOOK_NAV",
+      "HOOK_SECONDARY",
+      "HOOK_SENSOR",
+      "HOOK_ARMOR"
+    ],
+    "key": "ironback-production-v1-lod2",
+    "kind": "ship",
+    "metadataUrl": "assets/ships/release/render-packages/ironback-production-v1-lod2/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/ironback-production-v1-lod2",
+    "releaseAssetId": "wholeship_ironback_production_v1_lod2",
+    "releaseBytes": 468800,
+    "releaseSha256": "5d3ce0c3e0d1cf19eb4438e96578b5262869fee0f06d71e99cda87ded6e98d3d",
+    "rootNode": "IRONBACK_LOD2_ROOT",
+    "runtimeAssetId": "SF_IRONBACK_PRODUCTION_V1",
+    "sharedKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/ironback_production_v1_lod2.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 29,
+    "id": "wholeship_ironback_production_v1_lod2",
+    "kind": "part:wholeships",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 62,
+    "release": "assets/ships/release/parts/wholeships/ironback_production_v1_lod2.glb",
+    "releaseBytes": 468800,
+    "releaseSha256": "5d3ce0c3e0d1cf19eb4438e96578b5262869fee0f06d71e99cda87ded6e98d3d",
+    "source": "assets/ships/parts/wholeships/ironback_production_v1_lod2.glb",
+    "sourceBytes": 694264,
+    "sourceSha256": "a7c83c270526ec653621d148e33f58dba1ada389e44ff43d08f6ccf5357b1a45",
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_IRONBACK_PRODUCTION_V1",
+    "motionBank": {
+      "bytes": 7118,
+      "rigId": "hull",
+      "sha256": "5987c590537ea9b4bccd9b0c51230923fbaaea0bff4065aedcba4e2f06396ad3",
+      "uri": "assets/ships/motions/ironback-production-v1.motion.json"
+    },
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/ironback_production_v1_lod2.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.ironback-production-v1-lod2.anchor.socket-camera-focus",
+        "kind": "socket",
+        "node": "SOCKET_Camera_Focus",
+        "parentNodeId": "sf.render.ironback-production-v1-lod2.root"
+      },
+      {
+        "id": "sf.render.ironback-production-v1-lod2.anchor.socket-cargo-ventral",
+        "kind": "socket",
+        "node": "SOCKET_Cargo_Ventral",
+        "parentNodeId": "sf.render.ironback-production-v1-lod2.root"
+      },
+      {
+        "id": "sf.render.ironback-production-v1-lod2.anchor.socket-engine-main",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Main",
+        "parentNodeId": "sf.render.ironback-production-v1-lod2.root"
+      },
+      {
+        "id": "sf.render.ironback-production-v1-lod2.anchor.socket-mining-front",
+        "kind": "socket",
+        "node": "SOCKET_Mining_Front",
+        "parentNodeId": "sf.render.ironback-production-v1-lod2.root"
+      },
+      {
+        "id": "sf.render.ironback-production-v1-lod2.anchor.socket-rcs-port",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Port",
+        "parentNodeId": "sf.render.ironback-production-v1-lod2.root"
+      },
+      {
+        "id": "sf.render.ironback-production-v1-lod2.anchor.socket-rcs-starboard",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Starboard",
+        "parentNodeId": "sf.render.ironback-production-v1-lod2.root"
+      },
+      {
+        "id": "sf.render.ironback-production-v1-lod2.anchor.socket-tether-massline",
+        "kind": "socket",
+        "node": "SOCKET_Tether_Massline",
+        "parentNodeId": "sf.render.ironback-production-v1-lod2.root"
+      },
+      {
+        "id": "sf.render.ironback-production-v1-lod2.anchor.socket-trail-main",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Main",
+        "parentNodeId": "sf.render.ironback-production-v1-lod2.root"
+      },
+      {
+        "id": "sf.render.ironback-production-v1-lod2.anchor.socket-trail-port",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Port",
+        "parentNodeId": "sf.render.ironback-production-v1-lod2.root"
+      },
+      {
+        "id": "sf.render.ironback-production-v1-lod2.anchor.socket-trail-starboard",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Starboard",
+        "parentNodeId": "sf.render.ironback-production-v1-lod2.root"
+      },
+      {
+        "id": "sf.render.ironback-production-v1-lod2.anchor.socket-utility-dorsal",
+        "kind": "socket",
+        "node": "SOCKET_Utility_Dorsal",
+        "parentNodeId": "sf.render.ironback-production-v1-lod2.root"
+      },
+      {
+        "id": "sf.render.ironback-production-v1-lod2.anchor.socket-weapon-front",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Front",
+        "parentNodeId": "sf.render.ironback-production-v1-lod2.root"
+      }
+    ],
+    "assetId": "sf.render.ironback-production-v1-lod2",
+    "collisions": [
+      {
+        "id": "sf.render.ironback-production-v1-lod2.collision",
+        "nodeId": "sf.render.ironback-production-v1-lod2.mesh.collision-hull",
+        "reference": "COLLISION_HULL"
+      }
+    ],
+    "dynamicGroups": [
+      {
+        "id": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-drive-core.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-drive-core"
+      },
+      {
+        "id": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-nav-port"
+      },
+      {
+        "id": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-nav-starboard.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-hopper-mechanical.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-hopper-mechanical"
+      },
+      {
+        "id": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-hopper-mechanicaldark.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-hopper-mechanicaldark"
+      },
+      {
+        "id": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-sensor-mast-glow-red.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-sensor-mast-glow-red"
+      },
+      {
+        "id": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-sensor-mast-lights-cyan.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-sensor-mast-lights-cyan"
+      },
+      {
+        "id": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-sensor-mast-mechanical.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-sensor-mast-mechanical"
+      }
+    ],
+    "hlods": [],
+    "kind": "ship",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ironback-production-v1-lod2.mesh.collision-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_HULL",
+        "node": "COLLISION_HULL",
+        "parentId": "sf.render.ironback-production-v1-lod2.root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ironback-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Armor",
+        "node": "LOD0_MOTION_HULL_CORE_Armor",
+        "parentId": "sf.render.ironback-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ironback-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Beacon_Amber",
+        "node": "LOD0_MOTION_HULL_CORE_Beacon_Amber",
+        "parentId": "sf.render.ironback-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ironback-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_CANOPY",
+        "node": "LOD0_MOTION_HULL_CORE_CANOPY",
+        "parentId": "sf.render.ironback-production-v1-lod2.root",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ironback-production-v1-lod2.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.ironback-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ironback-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_NAV_PORT",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_NAV_PORT",
+        "parentId": "sf.render.ironback-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ironback-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.ironback-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ironback-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-hopper-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_HOPPER_Mechanical",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_HOPPER_Mechanical",
+        "parentId": "sf.render.ironback-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ironback-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-hopper-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_HOPPER_MechanicalDark",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_HOPPER_MechanicalDark",
+        "parentId": "sf.render.ironback-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ironback-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-sensor-mast-glow-red",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_MAST_glow_red",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_MAST_glow_red",
+        "parentId": "sf.render.ironback-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ironback-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-sensor-mast-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_MAST_Lights_Cyan",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_MAST_Lights_Cyan",
+        "parentId": "sf.render.ironback-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ironback-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hook-sensor-mast-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_MAST_Mechanical",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_MAST_Mechanical",
+        "parentId": "sf.render.ironback-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.ironback-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Hull",
+        "node": "LOD0_MOTION_HULL_CORE_Hull",
+        "parentId": "sf.render.ironback-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ironback-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-lights-cyan-oxide",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Lights_Cyan_oxide",
+        "node": "LOD0_MOTION_HULL_CORE_Lights_Cyan_oxide",
+        "parentId": "sf.render.ironback-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ironback-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Lights_Warm",
+        "node": "LOD0_MOTION_HULL_CORE_Lights_Warm",
+        "parentId": "sf.render.ironback-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ironback-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Mechanical",
+        "node": "LOD0_MOTION_HULL_CORE_Mechanical",
+        "parentId": "sf.render.ironback-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ironback-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_MechanicalDark",
+        "node": "LOD0_MOTION_HULL_CORE_MechanicalDark",
+        "parentId": "sf.render.ironback-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ironback-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ironback-production-v1-lod2.mesh.lod0-motion-hull-core-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Warning",
+        "node": "LOD0_MOTION_HULL_CORE_Warning",
+        "parentId": "sf.render.ironback-production-v1-lod2.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ironback-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ironback-production-v1-lod2.mesh.motion-hull-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_HULL_CORE",
+        "node": "MOTION_HULL_CORE",
+        "parentId": "sf.render.ironback-production-v1-lod2.root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ironback-production-v1-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ironback-production-v1-lod2.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "IRONBACK_LOD2_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ironback-production-v1-lod2.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 468800,
+    "sha256": "5d3ce0c3e0d1cf19eb4438e96578b5262869fee0f06d71e99cda87ded6e98d3d",
+    "uri": "assets/ships/release/parts/wholeships/ironback_production_v1_lod2.glb"
+  }
+}

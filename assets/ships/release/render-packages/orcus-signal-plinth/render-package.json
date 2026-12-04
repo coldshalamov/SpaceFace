@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "dc562b389126ab948e8ef4401cfe2ba9513a6dfd5b13571c2d2233b3f33933e8",
+  "contentHash": "9efdd5d379740498eb9def342358b56c82ead3f9a445294db758405f5f09fffb",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -256,22 +256,34 @@
       "uri": "place_orcus_signal_plinth.glb"
     },
     "sourceManifest": {
-      "bytes": 4655,
-      "sha256": "0165519874dc3464d25cc00ddf9463ea18d20e78997a83249bc3b688633e480d",
+      "bytes": 4951,
+      "sha256": "9f095fd8a141f67e6d75a4e3d10d1997f14e6132b7285b8b651932499ed53442",
       "uri": "assets/ships/render-packages/inputs/orcus-signal-plinth.json"
     }
   },
   "render": {
-    "bytes": 329468,
+    "bytes": 7008,
     "resources": [
+      {
+        "bytes": 29381,
+        "mimeType": "image/ktx2",
+        "sha256": "1040a93f9ef998c15784fb344de58e474350aee5f06c431707d35afb99fcaac4",
+        "uri": "../_shared/images/1040a93f9ef998c15784fb344de58e474350aee5f06c431707d35afb99fcaac4.ktx2"
+      },
       {
         "bytes": 77598,
         "mimeType": "image/ktx2",
         "sha256": "12e70c57785770abfd4815b8aeb3eed3581f99b0785a1aab47d588f9487275dd",
         "uri": "../_shared/images/12e70c57785770abfd4815b8aeb3eed3581f99b0785a1aab47d588f9487275dd.ktx2"
+      },
+      {
+        "bytes": 293114,
+        "mimeType": "image/ktx2",
+        "sha256": "fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35",
+        "uri": "../_shared/images/fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35.ktx2"
       }
     ],
-    "sha256": "7a806692332b95f57c01bd5c03d0d8bb4da2b05bb3110b0c4735f003ee2626ed",
+    "sha256": "b4fe496880dd973f424dadfe14c3442af438a5d052521e7a2102588dc274a3f3",
     "uri": "render.glb"
   },
   "runtime": {
@@ -377,7 +389,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_orcus_signal_plinth.glb"
   },
-  "runtimeHash": "53011ce0ba316a56de944e87db35f9cd5256af37bf14f835923db7910ff7d1a2",
+  "runtimeHash": "7a04459536b0ec4d4a0f5bd5a16e619b6641ebc1020fa46e6fca150f547492d4",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

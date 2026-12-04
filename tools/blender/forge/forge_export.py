@@ -169,6 +169,7 @@ def _copy_export_mesh(source, name):
 
 
 def _lod_meshes(ship, level, prefix):
+    lod_ratio = getattr(ship, 'lod_ratios', LOD_RATIOS).get(level)
     objs = [o for o in ship.objects if not (level >= 2 and o.get('forge_detail', 0) >= 1)]
     objs = [o for o in objs if not (level >= 1 and o.get('forge_detail', 0) >= 2)]
     # Hooked parts (damage roles: HOOK_SECONDARY_*, HOOK_SENSOR_*, HOOK_ARMOR_*) stay separate
@@ -185,17 +186,17 @@ def _lod_meshes(ship, level, prefix):
     objs = [o for o in objs if not o.get('forge_hook') and not o.get('forge_motion')]
     named = []
     for hook, parts in hooked.items():
-        named += _join_named(parts, level, f'{prefix}_{hook}')
+        named += _join_named(parts, level, f'{prefix}_{hook}', lod_ratio)
     for (rig, hook), parts in moving.items():
         pivot = ship.motion_pivots.get(rig)
         motion_prefix = f'{prefix}_MOTION_{rig.upper()}_{hook}' if hook else f'{prefix}_MOTION_{rig.upper()}'
-        for p in _join_named(parts, level, motion_prefix):
+        for p in _join_named(parts, level, motion_prefix, lod_ratio):
             if pivot is not None:
                 world = p.matrix_world.copy()
                 p.parent = pivot
                 p.matrix_world = world
             named.append(p)
-    result = named + _join_named(objs, level, prefix)
+    result = named + _join_named(objs, level, prefix, lod_ratio)
     finishes = getattr(ship, 'lod_normal_finishes', ())
     if level > 0 and finishes:
         for ob in result:
@@ -260,7 +261,7 @@ def _mount_motion_pivots(ship, root):
     return pivots
 
 
-def _join_named(objs, level, prefix):
+def _join_named(objs, level, prefix, lod_ratio=None):
     if not objs:
         return []
     dups = _duplicate(objs)
@@ -270,8 +271,13 @@ def _join_named(objs, level, prefix):
     if level > 0:
         mod = body.modifiers.new('ForgeLod', 'DECIMATE')
         mod.decimate_type = 'COLLAPSE'
-        mod.ratio = LOD_RATIOS[level]
+        mod.ratio = LOD_RATIOS[level] if lod_ratio is None else lod_ratio
         mod.use_collapse_triangulate = True
+        if body.vertex_groups.get('ForgeLodKeep'):
+            # Preserve selected livery boundaries by collapsing nearby unmarked faces first.
+            mod.vertex_group = 'ForgeLodKeep'
+            mod.invert_vertex_group = True
+            mod.vertex_group_factor = 64.0
         bpy.ops.object.modifier_apply(modifier='ForgeLod')
     _select_only([body])
     bpy.ops.mesh.separate(type='MATERIAL')
@@ -497,8 +503,11 @@ def export_place(ship, spec, preview=False):
     meshes_all = []
     # Some consumers instantiate every primitive in the GLB (the shipworks preview mounts
     # the dock interior whole — no LOD selection), so spec['lod_levels'] can pin LOD0-only.
+    finish_lod_meshes = spec.get('finish_lod_meshes')
     for level in spec.get('lod_levels', (0, 1, 2)):
         meshes = _lod_meshes(ship, level, f'LOD{level}')
+        if finish_lod_meshes is not None:
+            finish_lod_meshes(meshes, level)
         for m in meshes:
             if m.parent is None:
                 m.parent = root

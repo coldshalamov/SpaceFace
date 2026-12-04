@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "5d313ab3cb7075f96652f2288204714aa756ec6b7e05bc4dd902f9c66dfab097",
+  "contentHash": "8611a20bd28f7b16cae365b38bdb3629a1c1742dce5beef44027c121309bbf8d",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -1239,9 +1239,9 @@
       "uri": "place_works_derrick.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 9189,
+      "sha256": "a8971c20df9251f5d28f3c8d05247fe2c12b4a982fd901c878e2c13fa3bc1a00",
+      "uri": "assets/ships/render-packages/inputs/works-derrick.json"
     }
   },
   "render": {
@@ -1881,7 +1881,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/works/place_works_derrick.glb"
   },
-  "runtimeHash": "d915dc300bfdbf4b8e262c2cba9fb980ca55f271b6922b1df33eeefd44ac296d",
+  "runtimeHash": "4b812d9061ecdfeea5927300126e16a08b8615bbfa57445f9eae6132a85e11f2",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -1,12 +1,24 @@
 {
   "packageKey": "ranger-production-v1-lod2",
-  "packageSha256": "987158bb1f6a74566b216fd83f0117e70c03fd4f01e54cb608a0b48c6aeed967",
+  "packageSha256": "e6d78f5c5a89a8bc8032177a36a8fb232cd965f1885e4e8a45f2a681c1dfb3b8",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged LOD2 inspect view: Dark swept hull, teal lights and rear pods remain recognizable. Packaged geometry has 5910 vertex references and 4850 indexed triangles; preview observed 18 draws.",
   "changes": "None.",
   "evidence": [
-    ".devshots/lod-material-review-c/ranger_production_v1_lod2_inspect.png"
+    ".devshots/lod-material-review-c/ranger_production_v1_lod2_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/ranger_production_v1_lod2_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/ranger_production_v1_lod2_close.png"
   ],
   "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 10 draws, close 10 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "The silhouette and bright probe survive. Close reflections grow simpler and the preview drops to 10 draws.",
+  "previousVerifiedSha256": "987158bb1f6a74566b216fd83f0117e70c03fd4f01e54cb608a0b48c6aeed967",
+  "textureDelivery": {
+    "previousPackageSha256": "446b5747092fff8384f84e5602dc1a9e8674910ad4b9d8ebf08d2e7d4fea75d8",
+    "renderBytesBefore": 411148,
+    "renderBytesAfter": 117980,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

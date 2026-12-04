@@ -1,0 +1,989 @@
+{
+  "scope": "The 39 place packages marked needs follow-up after Resonant Cathedral, excluding rock, aftermath and Works conduit packages. All entries use current cooked payloads and opened gallery inspect views. Ordinary player-route checks remain in the individual records.",
+  "costBasis": "Payload bytes and GLB primitive, triangle, material and image counts cover the complete package, which can include multiple tiers and helpers. They quantify mesh and image footprint. Inspect draw counts come from the gallery where available.",
+  "currentPackageViews": 39,
+  "legacyOrMissingViews": 0,
+  "highImpactFollowUp": [
+    "The inspected station kits show several clear visual families, but Concord and Helix, Drift and Pitborn, and Archive and Verge rely on smaller distinctions inside the common ring profile. Check these pairings at real approach distance before adjusting their silhouettes.",
+    "Skerris Throne carries 108694 package triangles across its tiers and has dense warm lights. Measure the active tier and check silhouette readability in an ordinary view before changing either.",
+    "The large flat faces on Utility Module and Works Massline Core are visible in the current isolated frames. Check their installed lighting and relative scale before editing either.",
+    "Both Wasp fragments have long bright cyan rails. Their production placements can show whether the bright lines fit their particular wreck state."
+  ],
+  "rows": [
+    {
+      "key": "salvage-clamp",
+      "package": "assets/ships/release/render-packages/salvage-clamp/render.glb",
+      "sha256": "3143a4b900cb21ca2d9ceb32d006f832c697c439ac3006e095fba5d1a3d9c463",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/salvage-clamp-inspect-3143a4b900cb21ca.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "3143a4b900cb21ca"
+      },
+      "materials": "Warm painted base and dark cables fit a cheap handling rig. The broad base appears unusually flat.",
+      "silhouette": "The triangular hanging frame and cylindrical load create a recognizable silhouette.",
+      "cost": {
+        "payloadBytes": 239192,
+        "primitives": 5,
+        "triangles": 328,
+        "images": 2,
+        "externalImages": 0,
+        "mappedBaseMaterials": 4,
+        "mappedNormalMaterials": 4,
+        "materials": 5,
+        "inspectDraws": 5
+      },
+      "finding": "The low geometry is appropriate. Check the flat base beside other installed salvage machinery."
+    },
+    {
+      "key": "scrap-cage",
+      "package": "assets/ships/release/render-packages/scrap-cage/render.glb",
+      "sha256": "241c25ba0b649dca947c50bf4d7cf4d1539ff2b1691ae0d2a9cca946514ecaf6",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/scrap-cage-inspect-241c25ba0b649dca.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "241c25ba0b649dca"
+      },
+      "materials": "Dark steel rail faces are subordinate to long amber safety bars and corner posts.",
+      "silhouette": "The rectangular pen reads clearly from the open top.",
+      "cost": {
+        "payloadBytes": 285632,
+        "primitives": 31,
+        "triangles": 8146,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 7,
+        "mappedNormalMaterials": 7,
+        "materials": 10,
+        "inspectDraws": 10
+      },
+      "finding": "The wide glowing bars could be toned down if they obscure the wirework in the populated bay."
+    },
+    {
+      "key": "seamed-asteroid",
+      "package": "assets/ships/release/render-packages/seamed-asteroid/render.glb",
+      "sha256": "967e71b3cdae231c96b62b269f515538716c137020a139fd7421ed5a4a5360c0",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/seamed-asteroid-inspect-967e71b3cdae231c.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "967e71b3cdae231c"
+      },
+      "materials": "Rough brown rock frames a distinctly bright mineral seam.",
+      "silhouette": "The seam traces one side of an irregular, faceted mass and makes the mining target easy to identify.",
+      "cost": {
+        "payloadBytes": 766540,
+        "primitives": 14,
+        "triangles": 12138,
+        "images": 3,
+        "externalImages": 0,
+        "mappedBaseMaterials": 4,
+        "mappedNormalMaterials": 4,
+        "materials": 5,
+        "inspectDraws": 5
+      },
+      "finding": "Check whether the bright edge reads as exposed mineral or an artificial cut under local lighting."
+    },
+    {
+      "key": "sedna-ringworld-arc",
+      "package": "assets/ships/release/render-packages/sedna-ringworld-arc/render.glb",
+      "sha256": "e3b11fb21ff4800732280628a306b2180c4b519043544daccf5ebbffa682d67d",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/sedna-ringworld-arc-inspect-e3b11fb21ff48007.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "e3b11fb21ff48007"
+      },
+      "materials": "Large irregular mottling and dark fracture lines suit a damaged structural remnant.",
+      "silhouette": "The large C-shaped segment remains recognizable despite the sparse geometry.",
+      "cost": {
+        "payloadBytes": 388456,
+        "primitives": 2,
+        "triangles": 824,
+        "images": 2,
+        "externalImages": 0,
+        "mappedBaseMaterials": 2,
+        "mappedNormalMaterials": 2,
+        "materials": 2,
+        "inspectDraws": 2
+      },
+      "finding": "Good use of texture to support a landmark silhouette. Check readability from the natural approach angle."
+    },
+    {
+      "key": "sensor-mast",
+      "package": "assets/ships/release/render-packages/sensor-mast/render.glb",
+      "sha256": "a93dc96d7996c9e22e71b72a0a0e03ea65ca1c806c715c23ae3b8ba7d550992d",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/sensor-mast-inspect-a93dc96d7996c9e2.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "a93dc96d7996c9e2"
+      },
+      "materials": "Cyan instrumentation and red locator lights separate active hardware from dark support metal.",
+      "silhouette": "The thin mast, dish and wide lit head create a functional silhouette.",
+      "cost": {
+        "payloadBytes": 450972,
+        "primitives": 32,
+        "triangles": 22006,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 7,
+        "mappedNormalMaterials": 7,
+        "materials": 11,
+        "inspectDraws": 11
+      },
+      "finding": "The bright instruments remain isolated enough to carry their signals. Thin supports need a route-scale check."
+    },
+    {
+      "key": "shuttle-dock",
+      "package": "assets/ships/release/render-packages/shuttle-dock/render.glb",
+      "sha256": "c8cbf4ead96167dc7f244d729221f5cc77a16e1ce734d75bf95e77a09dccf2f7",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/shuttle-dock-inspect-c8cbf4ead96167dc.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "c8cbf4ead96167dc"
+      },
+      "materials": "Quiet slab panels put the small multicolored approach lamps first.",
+      "silhouette": "An open square frame and raised narrow landing structure suit a simple shuttle stop.",
+      "cost": {
+        "payloadBytes": 338012,
+        "primitives": 12,
+        "triangles": 1800,
+        "images": 3,
+        "externalImages": 0,
+        "mappedBaseMaterials": 6,
+        "mappedNormalMaterials": 5,
+        "materials": 12,
+        "inspectDraws": 12
+      },
+      "finding": "The approach lamps may be tiny at the normal camera. Check overall traffic readability in its placement."
+    },
+    {
+      "key": "skerris-throne",
+      "package": "assets/ships/release/render-packages/skerris-throne/render.glb",
+      "sha256": "148b3b86f8d0495a345845c62a447652f6a3f1a8cbce6ab84a6319c1af52b5c1",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/skerris-throne-inspect-148b3b86f8d0495a.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "148b3b86f8d0495a"
+      },
+      "materials": "Warm lights and dark layered hull fit a busy throne or warlord stronghold.",
+      "silhouette": "An asymmetrical stack of platforms reads as large architecture, although details compress in amber light.",
+      "cost": {
+        "payloadBytes": 2292392,
+        "primitives": 49,
+        "triangles": 108694,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 13,
+        "mappedNormalMaterials": 13,
+        "materials": 16,
+        "inspectDraws": 17
+      },
+      "finding": "Large raw geometry footprint and dense lights. Inspect active tier and readability in flight before tuning either."
+    },
+    {
+      "key": "solar-array",
+      "package": "assets/ships/release/render-packages/solar-array/render.glb",
+      "sha256": "c62ad29bd346ec35f28ee013942550e2775214d5f5b40485f33fdabf5589bfb9",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/solar-array-inspect-c62ad29bd346ec35.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "c62ad29bd346ec35"
+      },
+      "materials": "Muted violet panel grid is sufficiently distinct from its pale hinge and mast.",
+      "silhouette": "The flattened line of deployed wings reads unmistakably as a solar array.",
+      "cost": {
+        "payloadBytes": 286352,
+        "primitives": 8,
+        "triangles": 1148,
+        "images": 3,
+        "externalImages": 0,
+        "mappedBaseMaterials": 5,
+        "mappedNormalMaterials": 4,
+        "materials": 8,
+        "inspectDraws": 8
+      },
+      "finding": "The individual solar cells and the support structure are legible at inspect scale."
+    },
+    {
+      "key": "station-billboard",
+      "package": "assets/ships/release/render-packages/station-billboard/render.glb",
+      "sha256": "b5383912b9cf81d9a4d48c7f9324aab4d6db127f7200a91d7d2030cbe4873e28",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/station-billboard-inspect-b5383912b9cf81d9.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "b5383912b9cf81d9"
+      },
+      "materials": "Detailed gold and teal graphics and small corner fixtures give the board a strong designed face.",
+      "silhouette": "A raised broad panel reads as signage before the graphic is readable.",
+      "cost": {
+        "payloadBytes": 421572,
+        "primitives": 34,
+        "triangles": 9580,
+        "images": 7,
+        "externalImages": 0,
+        "mappedBaseMaterials": 7,
+        "mappedNormalMaterials": 6,
+        "materials": 11,
+        "inspectDraws": 11
+      },
+      "finding": "Check the largest signal marks at the authentic approach distance. The fine design is readable up close."
+    },
+    {
+      "key": "tally-post",
+      "package": "assets/ships/release/render-packages/tally-post/render.glb",
+      "sha256": "93a8aaa43e154ef0ff7c8aea87c4aecdd79fb400fd5c37040a161bd43a60b16c",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/tally-post-inspect-93a8aaa43e154ef0.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "93a8aaa43e154ef0"
+      },
+      "materials": "Warm wayfinding strips and dark support steel make a plausible counting or inspection gate.",
+      "silhouette": "An overhead beam with asymmetrical machinery on two legs makes a readily read portal.",
+      "cost": {
+        "payloadBytes": 161608,
+        "primitives": 31,
+        "triangles": 5602,
+        "images": 6,
+        "externalImages": 6,
+        "mappedBaseMaterials": 6,
+        "mappedNormalMaterials": 6,
+        "materials": 11,
+        "inspectDraws": 11
+      },
+      "finding": "Check the high light band against its intended tallies. The housing finish is quiet in the gallery."
+    },
+    {
+      "key": "tally-three",
+      "package": "assets/ships/release/render-packages/tally-three/render.glb",
+      "sha256": "a13751f405017be38f1bd094fd297b8d54f8e9afaa7467764d47a8079cdc55e5",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/tally-three-inspect-a13751f405017be3.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "a13751f405017be3"
+      },
+      "materials": "Warm mechanical rails and patterned dark panels distinguish its separate working bits.",
+      "silhouette": "A forked narrow craft with a circular end fixture has a readable silhouette.",
+      "cost": {
+        "payloadBytes": 639268,
+        "primitives": 34,
+        "triangles": 25167,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 4,
+        "mappedNormalMaterials": 4,
+        "materials": 8,
+        "inspectDraws": 11
+      },
+      "finding": "The thin projections remain clear here. Keep their separation when viewed against the authored background."
+    },
+    {
+      "key": "traffic-signal",
+      "package": "assets/ships/release/render-packages/traffic-signal/render.glb",
+      "sha256": "f5a88ede3ef89802793274876e88e218e3003899ec46c20541a209d885c0dbe2",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/traffic-signal-inspect-f5a88ede3ef89802.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "f5a88ede3ef89802"
+      },
+      "materials": "Green, amber and red fill dominate as expected on traffic hardware.",
+      "silhouette": "Three large vertical signal tiles and a broad foot read cleanly.",
+      "cost": {
+        "payloadBytes": 293216,
+        "primitives": 8,
+        "triangles": 256,
+        "images": 3,
+        "externalImages": 0,
+        "mappedBaseMaterials": 4,
+        "mappedNormalMaterials": 3,
+        "materials": 8,
+        "inspectDraws": 8
+      },
+      "finding": "Bright signal tiles are doing the gameplay job. Verify color separation and contrast at play scale."
+    },
+    {
+      "key": "transfer-arm",
+      "package": "assets/ships/release/render-packages/transfer-arm/render.glb",
+      "sha256": "ed81782e520c8a1f207f10823668e64f02f821b1155c30014d39ad23de760ef4",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/transfer-arm-inspect-ed81782e520c8a1f.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "ed81782e520c8a1f"
+      },
+      "materials": "Worn yellow-gold truss and small red end light fit mounted cargo machinery.",
+      "silhouette": "Its long articulated beam and blocky base are immediately readable.",
+      "cost": {
+        "payloadBytes": 361200,
+        "primitives": 27,
+        "triangles": 9446,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 6,
+        "mappedNormalMaterials": 6,
+        "materials": 9,
+        "inspectDraws": 9
+      },
+      "finding": "Check whether the far hinge stands out when mounted among surrounding trusses."
+    },
+    {
+      "key": "transponder-gate",
+      "package": "assets/ships/release/render-packages/transponder-gate/render.glb",
+      "sha256": "5f4f2d80f6a72a95ce3b45e95cae7c4c9c70dcc4ac9e5f115e72f35961ce68e5",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/transponder-gate-inspect-5f4f2d80f6a72a95.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "5f4f2d80f6a72a95"
+      },
+      "materials": "Cyan markers read as instrumentation inside a dark commercial service frame.",
+      "silhouette": "A wide rectangular gateway with inset rectangular screens is easy to pick out.",
+      "cost": {
+        "payloadBytes": 408684,
+        "primitives": 28,
+        "triangles": 12350,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 5,
+        "mappedNormalMaterials": 5,
+        "materials": 9,
+        "inspectDraws": 9
+      },
+      "finding": "The screen shape remains clear in the current preview. Route distance determines how much fine trim matters."
+    },
+    {
+      "key": "triton-aperture-monolith",
+      "package": "assets/ships/release/render-packages/triton-aperture-monolith/render.glb",
+      "sha256": "4d1b2c67d107cabc2e0eb7ae4c146b0d829ca3cea678cbbd482c350b40a5013d",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/triton-aperture-monolith-inspect-4d1b2c67d107cabc.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "4d1b2c67d107cabc"
+      },
+      "materials": "A weathered stone or aggregate frame and one cold mark give the aperture a restrained look.",
+      "silhouette": "Simple tall rectangular opening provides strong negative space.",
+      "cost": {
+        "payloadBytes": 329952,
+        "primitives": 2,
+        "triangles": 56,
+        "images": 3,
+        "externalImages": 1,
+        "mappedBaseMaterials": 1,
+        "mappedNormalMaterials": 1,
+        "materials": 2,
+        "inspectDraws": 2
+      },
+      "finding": "The sparse geometry works for this motif. Check if the lone mark carries the intended focus at approach scale."
+    },
+    {
+      "key": "utility-module",
+      "package": "assets/ships/release/render-packages/utility-module/render.glb",
+      "sha256": "63b668c91b97fdac92e11fd7d52a6968635f6b7f96455071564ae80868c2b25f",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/utility-module-inspect-63b668c91b97fdac.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "63b668c91b97fdac"
+      },
+      "materials": "Pale wall plates, teal trim and gold top rails suit civilian support hardware.",
+      "silhouette": "The simple cube is set apart by a raised fin and layered rail structure.",
+      "cost": {
+        "payloadBytes": 245484,
+        "primitives": 11,
+        "triangles": 276,
+        "images": 2,
+        "externalImages": 0,
+        "mappedBaseMaterials": 9,
+        "mappedNormalMaterials": 9,
+        "materials": 11,
+        "inspectDraws": 11
+      },
+      "finding": "Large walls still read as flat in the inspect picture. Check whether the existing maps provide enough surface break when installed."
+    },
+    {
+      "key": "var-station-kit-archive-v01",
+      "package": "assets/ships/release/render-packages/var-station-kit-archive-v01/render.glb",
+      "sha256": "3f4be12053efbb58d664d77d0fd87b205f39af67b7e500fbe4b798593e0b4c5d",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/var-station-kit-archive-v01-inspect-3f4be12053efbb58.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "3f4be12053efbb58"
+      },
+      "materials": "Violet outer rim and concentrated lower-purple fixtures fit an archival identity.",
+      "silhouette": "The closed rim and crowded hub preserve the common station outline.",
+      "cost": {
+        "payloadBytes": 1402740,
+        "primitives": 24,
+        "triangles": 63788,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 6,
+        "mappedNormalMaterials": 6,
+        "materials": 8,
+        "inspectDraws": 8
+      },
+      "finding": "Center values are quite dark. Check archive cues in ordinary station light rather than making the whole profile brighter."
+    },
+    {
+      "key": "var-station-kit-choir-v01",
+      "package": "assets/ships/release/render-packages/var-station-kit-choir-v01/render.glb",
+      "sha256": "4d6e8ea7cf876a14da634c775ece46fe3cc873b078cfe196f0c2d376d7aba84a",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/var-station-kit-choir-v01-inspect-4d6e8ea7cf876a14.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "4d6e8ea7cf876a14"
+      },
+      "materials": "Pink luminous rim accents are a strong faction cue beside nearer violet station variants.",
+      "silhouette": "A few tall spires and broken upper trim keep its circular form lively.",
+      "cost": {
+        "payloadBytes": 1023568,
+        "primitives": 21,
+        "triangles": 46151,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 6,
+        "mappedNormalMaterials": 6,
+        "materials": 7,
+        "inspectDraws": 7
+      },
+      "finding": "The intense magenta holds together in inspect. Check whether the active placement needs calmer spill."
+    },
+    {
+      "key": "var-station-kit-concord-v01",
+      "package": "assets/ships/release/render-packages/var-station-kit-concord-v01/render.glb",
+      "sha256": "153981fd074f133a918bce57f6c2f9e5f1c69cbf4791ebbf693ed192c7425143",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/var-station-kit-concord-v01-inspect-153981fd074f133a.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "153981fd074f133a"
+      },
+      "materials": "Cold blue-white trim sits cleanly against dark blue work modules.",
+      "silhouette": "The broad built-up rim and ordered inner structure look intentionally formal.",
+      "cost": {
+        "payloadBytes": 1044724,
+        "primitives": 18,
+        "triangles": 47724,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 5,
+        "mappedNormalMaterials": 5,
+        "materials": 6,
+        "inspectDraws": 6
+      },
+      "finding": "Similar hue to Helix makes the difference in roof and rim shape important in flight."
+    },
+    {
+      "key": "var-station-kit-drift-v01",
+      "package": "assets/ships/release/render-packages/var-station-kit-drift-v01/render.glb",
+      "sha256": "b5cda913e4c08af7059b9d32738c43453ce98b878f3e3668ad33c207fbe664cd",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/var-station-kit-drift-v01-inspect-b5cda913e4c08af7.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "b5cda913e4c08af7"
+      },
+      "materials": "Deep yellow-orange work lights and amber panels fit a hardworking station.",
+      "silhouette": "Tall side features break the otherwise common ring profile.",
+      "cost": {
+        "payloadBytes": 1155688,
+        "primitives": 21,
+        "triangles": 51729,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 6,
+        "mappedNormalMaterials": 6,
+        "materials": 7,
+        "inspectDraws": 7
+      },
+      "finding": "Check separation from Meridian and Pitborn when seen against warm lighting."
+    },
+    {
+      "key": "var-station-kit-frontier-v01",
+      "package": "assets/ships/release/render-packages/var-station-kit-frontier-v01/render.glb",
+      "sha256": "1a23dd7c3353c304beecf83c5292f9bcc4d07ea5eefe742a5d2600caf0fcd146",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/var-station-kit-frontier-v01-inspect-1a23dd7c3353c304.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "1a23dd7c3353c304"
+      },
+      "materials": "Quiet cyan edge bands and olive structural panels distinguish this workmanlike surface.",
+      "silhouette": "Extra modules near the rim interrupt the circular outline without obscuring its center.",
+      "cost": {
+        "payloadBytes": 1080728,
+        "primitives": 26,
+        "triangles": 46849,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 7,
+        "mappedNormalMaterials": 7,
+        "materials": 9,
+        "inspectDraws": 9
+      },
+      "finding": "The subtle finish needs a real approach look at station scale to see how much of the identity survives."
+    },
+    {
+      "key": "var-station-kit-fulfillment-v01",
+      "package": "assets/ships/release/render-packages/var-station-kit-fulfillment-v01/render.glb",
+      "sha256": "20bf5ea7baa6f1d0e7ab91435dce067783bc667634a45271921f4cd84147ab3b",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/var-station-kit-fulfillment-v01-inspect-20bf5ea7baa6f1d0.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "20bf5ea7baa6f1d0"
+      },
+      "materials": "White casing, red markings and small warm lights create a distinctive ordered livery.",
+      "silhouette": "A dense segmented outer rim and tidy middle preserve readability.",
+      "cost": {
+        "payloadBytes": 1216384,
+        "primitives": 18,
+        "triangles": 60562,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 5,
+        "mappedNormalMaterials": 5,
+        "materials": 6,
+        "inspectDraws": 6
+      },
+      "finding": "The strongest material separation of the white-rim station variants. Keep its marks readable in context."
+    },
+    {
+      "key": "var-station-kit-helix-v01",
+      "package": "assets/ships/release/render-packages/var-station-kit-helix-v01/render.glb",
+      "sha256": "e26a493d4993ec69a06b537bcd0408c5a0a6a557f55fbcb5c0a4d840d82018b5",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/var-station-kit-helix-v01-inspect-e26a493d4993ec69.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "e26a493d4993ec69"
+      },
+      "materials": "Light lavender-white casing and blue trim suggest a cleaner technical environment.",
+      "silhouette": "The circular central roof differentiates its silhouette from neighboring blue-white kits.",
+      "cost": {
+        "payloadBytes": 1159468,
+        "primitives": 23,
+        "triangles": 51910,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 5,
+        "mappedNormalMaterials": 5,
+        "materials": 8,
+        "inspectDraws": 9
+      },
+      "finding": "Close hue to Concord makes the central shape and rim graphics the practical identifiers."
+    },
+    {
+      "key": "var-station-kit-meridian-v01",
+      "package": "assets/ships/release/render-packages/var-station-kit-meridian-v01/render.glb",
+      "sha256": "89b09a1a83887d504b82a5566227a081e795ed78abe868fc00b707cd788aebf1",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/var-station-kit-meridian-v01-inspect-89b09a1a83887d50.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "89b09a1a83887d50"
+      },
+      "materials": "Gold strip lights along the clear edge and quieter inner housing suggest formal infrastructure.",
+      "silhouette": "Tall open outer rails give the ring a real silhouette difference from the solid-rim variants.",
+      "cost": {
+        "payloadBytes": 1035632,
+        "primitives": 20,
+        "triangles": 45992,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 5,
+        "mappedNormalMaterials": 5,
+        "materials": 7,
+        "inspectDraws": 7
+      },
+      "finding": "The lower bright rim is the primary cue. Confirm the rails and hub retain contrast under normal lighting."
+    },
+    {
+      "key": "var-station-kit-pitborn-v01",
+      "package": "assets/ships/release/render-packages/var-station-kit-pitborn-v01/render.glb",
+      "sha256": "f258542a4a50cb3420b2e720b12507c9c6d4dc4bcced29a5d9b6ae8b4e340053",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/var-station-kit-pitborn-v01-inspect-f258542a4a50cb34.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "f258542a4a50cb34"
+      },
+      "materials": "Orange-red casing and hot spots fit hotter, heavily worked machinery.",
+      "silhouette": "The circular face and dense outer equipment remain recognizable at inspect size.",
+      "cost": {
+        "payloadBytes": 1164344,
+        "primitives": 26,
+        "triangles": 55023,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 8,
+        "mappedNormalMaterials": 8,
+        "materials": 9,
+        "inspectDraws": 9
+      },
+      "finding": "Shares broad orange and gold cues with Drift. Check whether its darker equipment and orange bands read in the active route."
+    },
+    {
+      "key": "var-station-kit-quiet-v01",
+      "package": "assets/ships/release/render-packages/var-station-kit-quiet-v01/render.glb",
+      "sha256": "9827a899f903c27ccc4fc7dd42127e797452f67f988f8e09bcc2dee55cde3ce9",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/var-station-kit-quiet-v01-inspect-9827a899f903c27c.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "9827a899f903c27c"
+      },
+      "materials": "Muted violet inner trim and dim earth-toned walls are a coherent quiet finish.",
+      "silhouette": "Taller walls and irregular uprights separate the silhouette from the open Archive version.",
+      "cost": {
+        "payloadBytes": 896668,
+        "primitives": 18,
+        "triangles": 38857,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 5,
+        "mappedNormalMaterials": 5,
+        "materials": 6,
+        "inspectDraws": 6
+      },
+      "finding": "Its muted palette relies on the stronger silhouette. Dark center panels are less readable in isolation."
+    },
+    {
+      "key": "var-station-kit-reach-v01",
+      "package": "assets/ships/release/render-packages/var-station-kit-reach-v01/render.glb",
+      "sha256": "cccdf24384fe754fb75764692f535cd678aa8269356345d3e913e91c5b7d15a9",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/var-station-kit-reach-v01-inspect-cccdf24384fe754f.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "cccdf24384fe754f"
+      },
+      "materials": "Deep red and dark structural panels establish the strongest red version of the station kit.",
+      "silhouette": "Large upright fixtures and darker rim sectors give the shared ring some variation.",
+      "cost": {
+        "payloadBytes": 1041860,
+        "primitives": 21,
+        "triangles": 47814,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 6,
+        "mappedNormalMaterials": 6,
+        "materials": 7,
+        "inspectDraws": 7
+      },
+      "finding": "Red lights and paint remain distinguishable in the inspect picture. Check the actual placed station lighting."
+    },
+    {
+      "key": "var-station-kit-vael-v01",
+      "package": "assets/ships/release/render-packages/var-station-kit-vael-v01/render.glb",
+      "sha256": "ec4785724101203bb3c34dddfb5c4f3512667f08618370e2d186637d7e8d70c8",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/var-station-kit-vael-v01-inspect-ec4785724101203b.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "ec4785724101203b"
+      },
+      "materials": "Cool green pools and desaturated green edge surfaces make a clear faction distinction.",
+      "silhouette": "A quiet ring with green instrumentation contrasts with orange and red members of the same family.",
+      "cost": {
+        "payloadBytes": 1037968,
+        "primitives": 21,
+        "triangles": 47013,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 6,
+        "mappedNormalMaterials": 6,
+        "materials": 7,
+        "inspectDraws": 7
+      },
+      "finding": "Green lights read cleanly at inspect distance. Keep planned markings visible beside the glow."
+    },
+    {
+      "key": "var-station-kit-verge-v01",
+      "package": "assets/ships/release/render-packages/var-station-kit-verge-v01/render.glb",
+      "sha256": "166b1043a40a8cc212dec433943ea9c77140ad5b3b4898ed0b78ac25dc86bf38",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/var-station-kit-verge-v01-inspect-166b1043a40a8cc2.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "166b1043a40a8cc2"
+      },
+      "materials": "Warm purple-gray trim and white pinlights read as a restrained commercial finish.",
+      "silhouette": "A delicate rim and interior panels distinguish it at close scale while keeping the shared station form.",
+      "cost": {
+        "payloadBytes": 1089188,
+        "primitives": 24,
+        "triangles": 52610,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 6,
+        "mappedNormalMaterials": 6,
+        "materials": 8,
+        "inspectDraws": 8
+      },
+      "finding": "Compare how the fine distinction from Archive or Quiet survives the gameplay camera."
+    },
+    {
+      "key": "var-station-trade-hub-free-overlay-v01",
+      "package": "assets/ships/release/render-packages/var-station-trade-hub-free-overlay-v01/render.glb",
+      "sha256": "a94c4f380381ae8e017fa83c21df6782a24df9c779d423415d14382f42625ac4",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/var-station-trade-hub-free-overlay-v01-inspect-a94c4f380381ae8e.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "a94c4f380381ae8e"
+      },
+      "materials": "Muted worn cargo blocks have sensible industrial surface roles.",
+      "silhouette": "Disconnected boxes and traces around an open ring are expected for an overlay intended to mount on a host.",
+      "cost": {
+        "payloadBytes": 610464,
+        "primitives": 33,
+        "triangles": 20096,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 8,
+        "mappedNormalMaterials": 8,
+        "materials": 11,
+        "inspectDraws": 11
+      },
+      "finding": "Use an assembled view to judge fit, socket spacing and colors. The isolated view only shows the overlay export."
+    },
+    {
+      "key": "var-station-trade-hub-scn-overlay-v01",
+      "package": "assets/ships/release/render-packages/var-station-trade-hub-scn-overlay-v01/render.glb",
+      "sha256": "1c7a7893469279a5d90fc6602de63f3fbe455ad4e271055dafcc7c6f454092f8",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/var-station-trade-hub-scn-overlay-v01-inspect-1c7a7893469279a5.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "1c7a7893469279a5"
+      },
+      "materials": "Dark steel arcs and scattered gold fixtures give the assembly a quiet supporting finish.",
+      "silhouette": "A partially connected ring and projecting frame set it apart from the free overlay.",
+      "cost": {
+        "payloadBytes": 797352,
+        "primitives": 31,
+        "triangles": 39294,
+        "images": 6,
+        "externalImages": 6,
+        "mappedBaseMaterials": 6,
+        "mappedNormalMaterials": 6,
+        "materials": 10,
+        "inspectDraws": 10
+      },
+      "finding": "Main body and access cues need an assembled host view. Avoid brightening this dark overlay based only on its isolated image."
+    },
+    {
+      "key": "wasp-frag-aft",
+      "package": "assets/ships/release/render-packages/wasp-frag-aft/render.glb",
+      "sha256": "967e1d9e958bd57460b5bd7355ee8c3b7eeb99b1cdd0718596829d9a42f0d171",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/wasp-frag-aft-inspect-967e1d9e958bd574.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "967e1d9e958bd574"
+      },
+      "materials": "Strong cyan highlights contrast with darker oxidized engine panels, retaining Wasp identity.",
+      "silhouette": "Separated cylinders with fins and a broken edge suggest an aft fragment rather than a whole ship.",
+      "cost": {
+        "payloadBytes": 902140,
+        "primitives": 37,
+        "triangles": 53186,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 5,
+        "mappedNormalMaterials": 5,
+        "materials": 10,
+        "inspectDraws": 12
+      },
+      "finding": "Check in placed debris whether the bright residual rails read as deliberately powered or overly clean for a wreck."
+    },
+    {
+      "key": "wasp-frag-bow",
+      "package": "assets/ships/release/render-packages/wasp-frag-bow/render.glb",
+      "sha256": "49519f8c46a4924ff3ae0729ea800d04479f0e69692f4464e23d5c5d9e920cb0",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/wasp-frag-bow-inspect-49519f8c46a4924f.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "49519f8c46a4924f"
+      },
+      "materials": "Cyan edge accents preserve family identity beside more subdued dark metal and worn tips.",
+      "silhouette": "A thin pointed wedge makes the bow fragment distinguishable from the bulkier aft body.",
+      "cost": {
+        "payloadBytes": 446728,
+        "primitives": 28,
+        "triangles": 17610,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 4,
+        "mappedNormalMaterials": 4,
+        "materials": 7,
+        "inspectDraws": 10
+      },
+      "finding": "The long glowing accents are strong in isolation. Confirm they fit the authored damage state."
+    },
+    {
+      "key": "whistle",
+      "package": "assets/ships/release/render-packages/whistle/render.glb",
+      "sha256": "9cd3717394ad99abc2def5c58ce940f829c197c5a814447d2881f210f9d82f7f",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/whistle-inspect-9cd3717394ad99ab.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "9cd3717394ad99ab"
+      },
+      "materials": "Dark mount and warm metal around the circular aperture form one readable material division.",
+      "silhouette": "A single oversized ring on an uneven foot stays unmistakable.",
+      "cost": {
+        "payloadBytes": 185372,
+        "primitives": 22,
+        "triangles": 5329,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 5,
+        "mappedNormalMaterials": 5,
+        "materials": 7,
+        "inspectDraws": 7
+      },
+      "finding": "The open center is enough to identify it. Route context can show whether its edge should remain this dark."
+    },
+    {
+      "key": "worklight-tower",
+      "package": "assets/ships/release/render-packages/worklight-tower/render.glb",
+      "sha256": "04cb3756c5ac0ba07ecba8e619a3ac50b2b39cc1f2ab4caef68beadaba9bf0ee",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/worklight-tower-inspect-04cb3756c5ac0ba0.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "04cb3756c5ac0ba0"
+      },
+      "materials": "Warm clusters of lamp lenses give the weathered truss a credible utility finish.",
+      "silhouette": "A high bright head over a narrow column remains readable without broad glow.",
+      "cost": {
+        "payloadBytes": 531540,
+        "primitives": 28,
+        "triangles": 25353,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 5,
+        "mappedNormalMaterials": 5,
+        "materials": 9,
+        "inspectDraws": 9
+      },
+      "finding": "Verify practical lamps and their silhouette against the populated Works background."
+    },
+    {
+      "key": "works-cargo-port",
+      "package": "assets/ships/release/render-packages/works-cargo-port/render.glb",
+      "sha256": "c68ea846878894f3527741f15e9be785f3af59cd0759f6e11f3bcd6d3ad3905b",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/works-cargo-port-inspect-c68ea846878894f3.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "c68ea846878894f3"
+      },
+      "materials": "Light machinery housing, gold service surfaces and gray deck split materials sensibly.",
+      "silhouette": "Its projecting cargo bay and capped tower form a distinctive heavy footprint.",
+      "cost": {
+        "payloadBytes": 620840,
+        "primitives": 18,
+        "triangles": 16282,
+        "images": 3,
+        "externalImages": 0,
+        "mappedBaseMaterials": 1,
+        "mappedNormalMaterials": 1,
+        "materials": 1,
+        "inspectDraws": 9
+      },
+      "finding": "The large pale housing calls attention. Use established seated route evidence to judge value contrast rather than the isolated crop alone."
+    },
+    {
+      "key": "works-derrick",
+      "package": "assets/ships/release/render-packages/works-derrick/render.glb",
+      "sha256": "de20cfa5b3c1ed2bfd59ef40297d79aed6dbedb139bf642da5258c6576fb5234",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/works-derrick-inspect-de20cfa5b3c1ed2b.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "de20cfa5b3c1ed2b"
+      },
+      "materials": "Rusty low-key metal supports the fragile look of tall lifting hardware.",
+      "silhouette": "A long narrow derrick with open truss legs stays recognizable in the gallery.",
+      "cost": {
+        "payloadBytes": 707576,
+        "primitives": 14,
+        "triangles": 8376,
+        "images": 6,
+        "externalImages": 0,
+        "mappedBaseMaterials": 4,
+        "mappedNormalMaterials": 4,
+        "materials": 4,
+        "inspectDraws": 7
+      },
+      "finding": "The thin edges may vanish in Works lighting. Check tower contrast in its installed location."
+    },
+    {
+      "key": "works-inclusion-kit",
+      "package": "assets/ships/release/render-packages/works-inclusion-kit/render.glb",
+      "sha256": "cea36c4a9dd3fea844bc12824a787566c9fc19322d1d2c495aadddbaffc2fbad",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/works-inclusion-kit-inspect-cea36c4a9dd3fea8.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "cea36c4a9dd3fea8"
+      },
+      "materials": "Multiple rock tones and chunk shapes provide a useful shared palette of visible inclusions.",
+      "silhouette": "The preview grid shows differentiated pieces, with enough range in height and roughness to avoid a repeated silhouette.",
+      "cost": {
+        "payloadBytes": 547516,
+        "primitives": 36,
+        "triangles": 29893,
+        "images": 3,
+        "externalImages": 0,
+        "mappedBaseMaterials": 1,
+        "mappedNormalMaterials": 1,
+        "materials": 1,
+        "inspectDraws": 18
+      },
+      "finding": "Treat package totals as the full kit. Assess only the subset instantiated in a given mining surface for actual cost."
+    },
+    {
+      "key": "works-massline-core",
+      "package": "assets/ships/release/render-packages/works-massline-core/render.glb",
+      "sha256": "6c0fabf6ae8c533e90207e1463a9307008808ff37d16187f8915c67eebc3ca08",
+      "view": {
+        "status": "current package",
+        "frame": ".devshots/graphics-review-broad-bank/frames/works-massline-core-inspect-6c0fabf6ae8c533e.png",
+        "receipt": ".devshots/graphics-review-broad-bank/capture-report.json",
+        "captureDigestPrefix": "6c0fabf6ae8c533e"
+      },
+      "materials": "Pale gray housing and subdued purple-blue inner surfaces create a deliberate center-to-shell separation.",
+      "silhouette": "A broad square socket and exposed nested rings identify this as a central machine element.",
+      "cost": {
+        "payloadBytes": 1092212,
+        "primitives": 6,
+        "triangles": 8004,
+        "images": 8,
+        "externalImages": 0,
+        "mappedBaseMaterials": 2,
+        "mappedNormalMaterials": 2,
+        "materials": 2,
+        "inspectDraws": 3
+      },
+      "finding": "The enclosing walls are flat at inspect scale. Existing installed camera evidence is the right check for ring depth and finish consistency."
+    }
+  ]
+}

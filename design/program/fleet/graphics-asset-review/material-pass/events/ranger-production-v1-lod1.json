@@ -1,12 +1,24 @@
 {
   "packageKey": "ranger-production-v1-lod1",
-  "packageSha256": "940094970c49696ecad87aeaaced02d9daefd2d1c304b833b00fc649651e6e2e",
+  "packageSha256": "66bebecde005208040a40e243b6f2aa15eeac21ff2b2102b72329b94c3dbedc0",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged LOD1 inspect view: Dark swept hull, teal lights and rear pods remain recognizable. Packaged geometry has 11385 vertex references and 11290 indexed triangles; preview observed 19 draws.",
   "changes": "None.",
   "evidence": [
-    ".devshots/lod-material-review-c/ranger_production_v1_lod1_inspect.png"
+    ".devshots/lod-material-review-c/ranger_production_v1_lod1_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/ranger_production_v1_lod1_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/ranger_production_v1_lod1_close.png"
   ],
   "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 12 draws, close 12 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "Probe points and the amber dish keep their form. The preview remains at 12 draws.",
+  "previousVerifiedSha256": "940094970c49696ecad87aeaaced02d9daefd2d1c304b833b00fc649651e6e2e",
+  "textureDelivery": {
+    "previousPackageSha256": "a8b088be734b99660c790f94de5a46cd79aff7f7e27430bfc8304689190c38ae",
+    "renderBytesBefore": 491904,
+    "renderBytesAfter": 198752,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

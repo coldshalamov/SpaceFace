@@ -1,6 +1,6 @@
 {
   "packageKey": "orcus-signal-plinth",
-  "packageSha256": "7a806692332b95f57c01bd5c03d0d8bb4da2b05bb3110b0c4735f003ee2626ed",
+  "packageSha256": "b4fe496880dd973f424dadfe14c3442af438a5d052521e7a2102588dc274a3f3",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Plinth appears as plain boxes and a colored lamp in isolation; inspect in its Adventure sector. The development-source preview shows carved stone detail while retaining the signal. The final packaged view was checked with other scene meshes hidden to remove an overlapping preview artifact. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (4 draws) through the packaged-file look harness, package sha256 7a806692332b.",
   "changes": "Added mapped carved-stone detail using one new shared compressed image; the landmark geometry and signal material were retained.",
@@ -24,5 +24,14 @@
   ],
   "remaining": "Inspect in its Adventure sector, review simple geometry, and assess gameplay frame time and GPU texture residency.",
   "previousVerifiedSha256": "e16b8e831ac04b560038e0dbddd0bd5775cdb88583cb25214f269a5734c2c8b9",
-  "performance": "Packed primitive and triangle counts unchanged; one 77,598-byte compressed image is shared across the two packages. Gameplay performance and GPU memory are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Packed primitive and triangle counts unchanged; one 77,598-byte compressed image is shared across the two packages. Gameplay performance and GPU memory are unmeasured.",
+  "borrowedVoiceTextureDelivery": {
+    "previousPackageSha256": "7a806692332b95f57c01bd5c03d0d8bb4da2b05bb3110b0c4735f003ee2626ed",
+    "currentPackageSha256": "b4fe496880dd973f424dadfe14c3442af438a5d052521e7a2102588dc274a3f3",
+    "renderBytesBefore": 329468,
+    "renderBytesAfter": 7008,
+    "renderGlbBytesSaved": 322460,
+    "sharedImageCountAdded": 2,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/borrowed-voice-texture-delivery.json"
+  }
 }

@@ -1,9 +1,9 @@
 {
   "packageKey": "works-extractor",
   "packageSha256": "dbb209b5602276aad171238f41fbe6aadf4f2a8b2dc430650cd9389c7fb41ffe",
-  "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect views showed pale machinery faces much smoother than the rails and orange head. The original two atlases each contain many near-solid pale-metal islands. A generated pale painted-metal texture was applied selectively to those color values on both atlases. The first high-contrast trial looked too much like stone and was rejected; a lower-contrast version gives the broad beam a subtler worn finish in matched isolated close and simplified detail views. A developer-mounted Works fixture loaded the extractor in a carved gallery: the head and frame read clearly, but at that camera distance the pale beam wear is hard to distinguish.",
-  "changes": "Updated pale-metal RGB in the existing LOD0 and LOD1 atlases with a generated paint surface, preserving atlas size, texture count, alpha, geometry and UVs. Kept the generated source image. The Blender export path reapplies the surface using the baked atlas as an idempotent mask for each LOD and the combined exports.",
+  "status": "passed",
+  "reviewed": "Packaged isolated inspect views showed pale machinery faces much smoother than the rails and orange head. The original two atlases each contain many near-solid pale-metal islands. A generated pale painted-metal texture was applied selectively to those color values on both atlases. The first high-contrast trial looked too much like stone and was rejected; a lower-contrast version gives the broad beam a subtler worn finish in matched isolated close and simplified detail views. A developer-mounted Works fixture loaded the extractor in a carved gallery: the head and frame read clearly, but at that camera distance the pale beam wear is hard to distinguish. Exact current package close views in both authored detail levels show the same pale beam, orange extraction head, and muted wear. In the producing Sour Ferry mine the extractor holds a separate silhouette beside the active lower cargo run. The Work HUD partly covers the installed machine at the edge of the view, and the Site view is too small to judge the paint. The corrected Sour Ferry cargo run loaded the current extractor GLB over HTTP and its SHA-256 matched disk. The Work frame shows the pale head support and dark belt housing at the bottom-right beside the conduit run. The producing Work frame shows the same silhouette and cargo dots before the cargo fixture was added.",
+  "changes": "Updated pale-metal RGB in the existing LOD0 and LOD1 atlases with a generated paint surface, preserving atlas size, texture count, alpha, geometry and UVs. Kept the generated source image. The Blender export path reapplies the surface using the baked atlas as an idempotent mask for each LOD and the combined exports. The Works loader now shares the unchanged frame, head and lamp housing materials. Each production belt sampler, lens and placement ghost keeps its own state.",
   "evidence": [
     ".devshots/works-material-review-d/place_works_extractor_inspect.png",
     "assets/works/extractor/source/textures/extractor_paint_worn_v2.png",
@@ -19,8 +19,24 @@
     "tools/art/apply-extractor-paint.mjs",
     "tools/blender/build_works_extractor.py",
     ".devshots/check-extractor-rebuild.mjs",
-    ".devshots/check-works-prechange-dimensions.mjs"
+    ".devshots/check-works-prechange-dimensions.mjs",
+    ".devshots/graphics-review-dec02/assets/place_works_extractor_chase.png",
+    ".devshots/graphics-review-dec02/assets/place_works_extractor_close.png",
+    ".devshots/extractor-paint-v2-lod0-isolated/package-visual/report.json",
+    ".devshots/extractor-paint-v2-lod1-isolated/package-visual/report.json",
+    ".devshots/graphics-review-dec03/works-producing-claim/diagnostic-work-after.png",
+    ".devshots/graphics-review-dec03/works-producing-claim/diagnostic-site-after.png",
+    ".devshots/graphics-review-dec03/works-producing-claim/offline-restore.json",
+    ".devshots/graphics-review-dec03/works-machine-shells/verify-material-ownership.mjs",
+    ".devshots/graphics-review-dec03/works-cargo-port-seated/report.json",
+    ".devshots/graphics-review-dec03/works-cargo-port-seated/work.png",
+    ".devshots/graphics-review-dec03/works-cargo-port-seated/site.png",
+    ".devshots/graphics-review-dec05/works-lamp-selection/producing/work-motion.png",
+    ".devshots/graphics-review-dec05/works-lamp-selection/producing/report.json"
   ],
-  "remaining": "Inspect the ordinary player installation and visible LOD transition. The Works screenshot is a developer-mounted fixture and the surface wear is difficult to judge at its shown scale. The Blender hook ran on a disposable LOD and reproduced current LOD0/LOD1 authoring atlas pixels, but a full asset rebuild was not run.",
-  "performance": "Both matched isolated LOD0 and LOD1 views report five draws before and after; atlas dimensions and texture count are unchanged. Release GLB increased from 2014412 to 2100160 bytes. Gameplay frame time and GPU residency were not measured. Direct KTX inspection against the pre-change release confirmed the modified base-color maps retain their original 1024px dimensions. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The exact package was served and the restored claim showed the installed extractor in both registers. The Work HUD covers part of the machine and the Site view does not resolve the finish. The isolated paired views establish the paint. Full authoring rebuild and sustained gameplay timing remain outside this check.",
+  "performance": "The current packaged Work and Site models have 5 primitives each with 3,112 and 916 triangles. The loader now creates four instance materials per extractor instead of ten across the two registers. The texture and geometry assets retain their current bytes. Sustained frame timing is unmeasured.",
+  "december02Preview": "Charcoal equipment and exposed pale metal still separate. Generated cool-gray wear is bound to the pale atlas islands. Check its strength at the actual Works camera.",
+  "activeMotion": "The exact mounted Sour Ferry extractor stayed running and moved its piston about 0.061 local units between two Work samples. It owned the same second warm light under both selectors in Work and Site views. The lower portion of the Work composition crosses the HUD.",
+  "packageBinding": "Both isolated views carry the current exact render hash. The adjacent live mine evidence establishes placement and readability at the producing claim."
 }

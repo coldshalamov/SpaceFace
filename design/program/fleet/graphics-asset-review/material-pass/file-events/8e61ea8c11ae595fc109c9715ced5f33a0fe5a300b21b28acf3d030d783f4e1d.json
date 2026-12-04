@@ -1,0 +1,15 @@
+{
+  "path": "assets/ui/generated/help/rocks/rock_exotic.webp",
+  "sha256": "3e84088f19c01f86b0f3de555a59ff1673ead8a526af233ce2725797f9d6db21",
+  "bytes": 20034,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-coverage/help-1.jpg",
+    "src/ui/orrery/helpInstruments.js"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current Help display image alongside its peer types. The cutout reads against the instrument background.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "current contact sheet",
+  "width": 640,
+  "height": 640
+}

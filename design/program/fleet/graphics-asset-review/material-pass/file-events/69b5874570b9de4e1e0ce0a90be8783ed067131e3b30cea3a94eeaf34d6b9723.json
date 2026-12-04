@@ -1,0 +1,17 @@
+{
+  "path": "assets/background/foundry-worn-steel-v2.png",
+  "sha256": "2c24feb2f1d733d63a14a27de30f5937d74760db89e677a0c7fe6f9702368173",
+  "bytes": 97075,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-review/sky-1.jpg",
+    "src/render/arenaSets/foundrySet.js",
+    "src/render/arenaSets/stageDeckUtils.js",
+    "src/render/arenaSurface.js"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current image at its relevant crop. The listed source owns its player-facing selection or presentation.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "exact bytes in earlier visual review",
+  "width": 256,
+  "height": 256
+}

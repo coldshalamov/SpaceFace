@@ -1,0 +1,172 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_aftermath_frag_strut_shard",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.aftermath-frag-strut-shard",
+    "dynamicNameIncludes": [],
+    "key": "aftermath-frag-strut-shard",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/aftermath-frag-strut-shard/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/aftermath-frag-strut-shard",
+    "releaseAssetId": "place_aftermath_frag_strut_shard",
+    "releaseBytes": 45096,
+    "releaseSha256": "8b54c143a4a80343614e274bfedef01c43b82cd32e81f8e8f702c2e0d0a90853",
+    "rootNode": "frag_strut_shard",
+    "runtimeAssetId": "place_aftermath_frag_strut_shard",
+    "sharedKtx2Hashes": [
+      "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0"
+    ],
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_aftermath_frag_strut_shard.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 0,
+    "id": "place_aftermath_frag_strut_shard",
+    "kind": "part:places",
+    "ktx2Textures": 3,
+    "meshoptBufferViews": 16,
+    "release": "assets/ships/release/parts/places/place_aftermath_frag_strut_shard.glb",
+    "releaseBytes": 45096,
+    "releaseSha256": "8b54c143a4a80343614e274bfedef01c43b82cd32e81f8e8f702c2e0d0a90853",
+    "source": "assets/incubator/wreck_aftermath_pack/source/frag_strut_shard.glb",
+    "sourceBytes": 73972,
+    "sourceSha256": "0cee3d55b3269844511728ba21fc99354520085f7b4932209648cb1ab6e458eb",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 3
+  },
+  "runtime": {
+    "assetId": "place_aftermath_frag_strut_shard",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_aftermath_frag_strut_shard.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.aftermath-frag-strut-shard",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.aftermath-frag-strut-shard.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.aftermath-frag-strut-shard.mesh.strutfray-rib0",
+          "sf.render.aftermath-frag-strut-shard.mesh.strutfray-rib1",
+          "sf.render.aftermath-frag-strut-shard.mesh.strutfray-rib2",
+          "sf.render.aftermath-frag-strut-shard.mesh.strutmain",
+          "sf.render.aftermath-frag-strut-shard.mesh.strutside"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-strut-shard.mesh.strutfray-rib0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "strutFray_rib0",
+        "parentId": "sf.render.aftermath-frag-strut-shard.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-strut-shard.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-strut-shard.mesh.strutfray-rib1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "strutFray_rib1",
+        "parentId": "sf.render.aftermath-frag-strut-shard.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-strut-shard.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-strut-shard.mesh.strutfray-rib2",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "strutFray_rib2",
+        "parentId": "sf.render.aftermath-frag-strut-shard.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-strut-shard.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-strut-shard.mesh.strutmain",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "strutMain",
+        "parentId": "sf.render.aftermath-frag-strut-shard.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-strut-shard.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-strut-shard.mesh.strutside",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "strutSide",
+        "parentId": "sf.render.aftermath-frag-strut-shard.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-strut-shard.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-strut-shard.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "frag_strut_shard",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-strut-shard.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 45096,
+    "sha256": "8b54c143a4a80343614e274bfedef01c43b82cd32e81f8e8f702c2e0d0a90853",
+    "uri": "assets/ships/release/parts/places/place_aftermath_frag_strut_shard.glb"
+  }
+}

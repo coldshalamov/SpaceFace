@@ -1,0 +1,11 @@
+{
+  "path": "assets/portraits/portrait_petra_lusk.jpg",
+  "sha256": "175d4431d3180b085fb9c30522c8b9b2ac81983cc048cb557020848043ab1725",
+  "status": "reviewed",
+  "reviewed": "Opened the accepted portrait crop for petra_lusk at the People screen sizes. The current registry binds it to the named character.",
+  "changes": "Promoted the selected crop from the original ImageGen PNG into a progressive JPEG.",
+  "evidence": [
+    "assets/portraits/manifest.json",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/cast-portrait-review.json"
+  ]
+}

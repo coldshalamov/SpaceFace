@@ -5,8 +5,11 @@
     "schema": "spaceface.renderPackagePilots.v1"
   },
   "compiler": {
-    "externalizeKtx2": false,
-    "externalizeKtx2Hashes": null,
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4741fc6a1bd5da1857857646f06bf6ffa0f459ac2f137251a73de2880a115c0e",
+      "e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce"
+    ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
     "sourceAssetId": "place_drill_platform_cold",
@@ -30,6 +33,10 @@
     "releaseSha256": "cb59450b8552b5cb8a68d04cdeb1f86d620a574223cfb76a2dde22466f068244",
     "rootNode": "drill_platform_cold",
     "runtimeAssetId": "place_drill_platform_cold",
+    "sharedKtx2Hashes": [
+      "4741fc6a1bd5da1857857646f06bf6ffa0f459ac2f137251a73de2880a115c0e",
+      "e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce"
+    ],
     "slot": "place",
     "sourceUrl": "assets/ships/release/parts/places/place_drill_platform_cold.glb"
   },

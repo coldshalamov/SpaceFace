@@ -1,18 +1,18 @@
 {
   "packageKey": "borrowed-voice-ring",
-  "packageSha256": "fc36a758be100300e6e67762a835c4b5e16c24cc97189a33e40785a9cc8a6ff7",
-  "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Segmented curved ring is recognizable, with pale patches that need checking against intended damage treatment. A brighter version of the same texture trial makes the six pale fans appear pink and fleshy; fine grain is difficult to see at the packaged inspect distance. The source identifies these as dry fungal fans. Generated a pale dry fungal albedo and tested it in matched packaged views. With the original tint it was too dark; a brighter tint reveals detail but gives the organic feature a pink, fleshy cast under the preview lighting. Two cooler tint trials reduced the pink cast on the generated dry fungal map, but the strongest neutral-looking option is blue-gray and its fine detail is subtle at the isolated inspect distance. The warmer compromise again looks pink. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (30 draws) through the packaged-file look harness, package sha256 fc36a758be10.",
-  "changes": "None.",
+  "packageSha256": "8c33a52b943cecf62b260525410755fe0f6f6400fade75a412c04e893de0670b",
+  "status": "passed",
+  "reviewed": "Packaged isolated inspect view: Segmented curved ring is recognizable, with pale patches that need checking against intended damage treatment. A brighter version of the same texture trial makes the six pale fans appear pink and fleshy; fine grain is difficult to see at the packaged inspect distance. The source identifies these as dry fungal fans. Generated a pale dry fungal albedo and tested it in matched packaged views. With the original tint it was too dark; a brighter tint reveals detail but gives the organic feature a pink, fleshy cast under the preview lighting. Two cooler tint trials reduced the pink cast on the generated dry fungal map, but the strongest neutral-looking option is blue-gray and its fine detail is subtle at the isolated inspect distance. The warmer compromise again looks pink. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (30 draws) through the packaged-file look harness, package sha256 fc36a758be10. | Opened the four mounted stock and candidate packages on the normal Charon Continue and manual flight approach at the same two zooms. All six pale attachments still separate cleanly from the curved blue panels. The larger lower fans read as broader dry folds with less stone fleck in the near view.",
+  "changes": "Installed the exact reviewed 256px mipped dry membrane maps on the pale tissue. The six ring fan UVs now use about two repeats each. The same mesh, pivots, material slots, and texture channels carry the finish.",
   "ruleAnswers": [
     "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
     "R3 no 4x4 or neutral placeholder bound in a live slot",
-    "R4 tinted albedo on Material_Armor 0.20/0.22/0.18, Material_BrushedMetal 0.15/0.19/0.19, Material_Hull 0.09/0.12/0.13, Material_MechanicalDark 0.02/0.02/0.03, Material_Stone 0.28/0.33/0.33",
+    "R4 tinted albedo on Material_Armor 0.20/0.22/0.18, Material_BrushedMetal 0.15/0.19/0.19, Material_Hull 0.09/0.12/0.13, Material_MechanicalDark 0.02/0.02/0.03, dry membrane 0.29/0.29/0.29 in linear RGB",
     "R9 colour maps sRGB, normal and ORM linear",
     "R13 emissive materials bind no albedo or normal",
-    "R14/15 6 materials, 30 draws at the inspect framing",
+    "R14/15 6 materials and 15 raster primitives in the current native package",
     "R22 9 uncompressed buffer views",
-    "R5/R6 map sizes in use: 1024x1024, 512x512"
+    "R5/R6 map sizes in use: 1024x1024 panel, 512x512 machinery, 256x256 dry membrane"
   ],
   "evidence": [
     ".devshots/wholeships-material-review-a/borrowed_voice_ring_inspect.png",
@@ -23,9 +23,36 @@
     ".devshots/borrowed-dry-b/fungal.png",
     ".devshots/borrowed-dry-cool-ring-isolated/package-visual/comparison.png",
     ".devshots/borrowed-dry-neutral-ring-isolated/package-visual/comparison.png",
-    ".devshots/material-pass-capture/frames/borrowed-voice-ring-inspect.png"
+    ".devshots/material-pass-capture/frames/borrowed-voice-ring-inspect.png",
+    ".devshots/graphics-review-dec03/borrowed-voice-material/candidate-report.json",
+    ".devshots/graphics-review-dec03/borrowed-voice-material/live-comparison.json",
+    ".devshots/graphics-review-dec03/borrowed-voice-material/stock-failure.png",
+    ".devshots/graphics-review-dec03/borrowed-voice-material/far-live-comparison.json",
+    ".devshots/graphics-review-dec03/borrowed-voice-material/far-stock-approach.png",
+    ".devshots/graphics-review-dec03/borrowed-voice-material/far-candidate-approach.png",
+    ".devshots/graphics-review-dec03/borrowed-voice-material/far-stock-near.png",
+    ".devshots/graphics-review-dec03/borrowed-voice-material/far-candidate-near.png"
   ],
-  "remaining": "Inspect in the ordinary player route at relevant scale before adding a texture; the isolated view does not establish that the added texture would be noticeable enough to justify its cost.",
-  "previousVerifiedSha256": "bfbcb3fc5f48778b96ecd3ba314e285f5c63fb952bef760dd42f9e105e3d36ec",
-  "performance": "Temporary preview had unchanged draw counts (recorder 7, ring 15); residency and gameplay frame-time impact are unmeasured. No shipping changes. Latest isolated baseline and candidate each used 15 draws; the trial added a 256px texture, and gameplay performance was not measured. The cooler and neutral trials each retained 15 preview draws but would add a 256px KTX2 texture; gameplay cost remains unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The alternate authored tiers have separate ledger entries. The ordinary Borrowed Voice encounter uses these base packages.",
+  "previousVerifiedSha256": "fc36a758be100300e6e67762a835c4b5e16c24cc97189a33e40785a9cc8a6ff7",
+  "performance": "The native render payload fell from 1298352 to 772280 bytes with the same 15 raster primitives and nine images. Runtime frame time was unmeasured.",
+  "routeAttempt": "A save inside the Charon encounter hit the opening authored-upgrade deadline. The far Continue opened flight, then W and X closed to the package and parked. Both stock and candidate served exact metadata and render GLB bytes and mounted all four assets with zero page errors.",
+  "bakeRecipe": "tools/art/bake-borrowed-voice-membrane.mjs",
+  "textureDelivery": {
+    "previousPackageSha256": "8824f1f24b431923481946bccda45a47d70b888c378ea778cfb4c2fbe5a6fbef",
+    "renderBytesBefore": 772280,
+    "renderBytesAfter": 479160,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "borrowedVoiceTextureDelivery": {
+    "previousPackageSha256": "6eb8b5aae0d7f9b84ab0ead029be3b75baca29a6d72711c79bcd3e7a29e2050e",
+    "currentPackageSha256": "8c33a52b943cecf62b260525410755fe0f6f6400fade75a412c04e893de0670b",
+    "renderBytesBefore": 479160,
+    "renderBytesAfter": 391292,
+    "renderGlbBytesSaved": 87868,
+    "sharedImageCountAdded": 3,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/borrowed-voice-texture-delivery.json"
+  }
 }

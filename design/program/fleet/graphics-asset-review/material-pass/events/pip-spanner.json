@@ -1,6 +1,6 @@
 {
   "packageKey": "pip-spanner",
-  "packageSha256": "f54364ce6e366c768c50911423a149e11ef0b2474e979e5c3f70136b6cb4ba65",
+  "packageSha256": "4e3771cbe18d4e75ddb272eec3f6797e8a55d4e660e9634d4fd9cfba9ec7b61b",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Curved machinery and colored panels are visible, with a bright scene shape covering its center. Scene-mesh-isolated draw: The center is unobscured; the apparatus shows panel detail and dark mechanical surfaces.",
   "changes": "None.",
@@ -10,5 +10,13 @@
     ".devshots/world-material-review-c-isolated/place_pip_spanner_inspect.png"
   ],
   "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "f54364ce6e366c768c50911423a149e11ef0b2474e979e5c3f70136b6cb4ba65",
+    "renderBytesBefore": 427120,
+    "renderBytesAfter": 308208,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

@@ -1,9 +1,9 @@
 {
   "packageKey": "aftermath-deb-liner-hull-panel-authored-down",
-  "packageSha256": "50d2b99af5e9ccc2ccfde7f41aa20ce18d4e231903784a0b66b9129b9f2a5aff",
+  "packageSha256": "84c97ecfa5ad2f068e0fe238c2338258640dbc5277815fecaa9bfbfff2c086ad",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Hull shows panels, but its large cut face reads as a smooth gradient. A material-color diagnostic shows that the exposed end and exterior both use Material_Hull. A staged planar UV trial using the existing hull image produced no clear change in matched packaged views: the image itself is a dark low-detail surface. A 64-by-64 raster screen of all three LOD hull UVs found every atlas cell occupied under repeat wrapping, so no unused square region was found for a localized damage patch. This screen is not a precise texel-level proof. A generated 512px scorched hull image was tested in the existing material slot. Matched isolated views show some added exterior variation but the broad end still reads as a smooth gradient; the candidate was not shipped. Inspection of large end triangles confirms they have nonzero UV extents, so the issue is not simply an absent UV. A high-contrast checker confirmed that the PBR preview displays the map on the curved hull but not visibly on the end. An axis-colored temporary geometry diagnostic identified the end as an X-facing hull surface. Replacing the hull material with an unlit texture-only diagnostic showed the checker clearly on both end and exterior, confirming the end samples the map and implicating the lit shading path or lighting. A candidate with the generated worn image and metallic factor reduced from 1 to 0.15 did not materially restore detail in the matched view, so it was rejected. A temporary standard-lit material with the checker shows the pattern on the end. A separate candidate disabled the illustrated-surface hook and used the generated hull texture; detail reappeared but the entire asset became substantially darker. The runtime hull reports a strong wreck pigment and procedural layout. Removing the layout in an isolated trial removed much of the exterior panel definition without clarifying the end; disabling pigment alone did not visibly fix it. Neither change was shipped. These experiments implicate the illustrated material path but do not isolate an individual shader term. Shader-isolation previews found that removing either the physical specular term or the coat term did not restore end detail. Removing the illustrated rim term made the end much darker; a diffuse-only checker also revealed the texture. The rim is therefore a significant contributor to the flat bright appearance in this isolated view; a bounded, texture-aware rim candidate is being evaluated. A texture-weighted rim candidate restored some mottling on the end but made it substantially darker than the baseline. It also changes the shared wreck shader path, so it was not integrated from a single isolated preview.",
-  "changes": "None.",
+  "reviewed": "The oblique packaged view showed torn layers and conduits on the former blank end. The bronze outer seams and loose panels held in the close top view. Opening the cap was rejected because the visible interior still showed a blank back surface.",
+  "changes": "The pack builder assigns the longitudinal cap faces to the existing structural batch and projects the liner damage albedo onto them. A 256-pixel material image replaces the 512-pixel structural albedo. The other eleven maps and the triangle counts are preserved.",
   "evidence": [
     ".devshots/aftermath-material-review-c/place_aftermath_deb_liner_hull_panel_authored_down_inspect.png",
     ".devshots/aftermath-material-review-c/_sheet_inspect.png",
@@ -29,8 +29,25 @@
     ".devshots/liner-panel-down-nocoat-isolated/package-visual/aftermath-deb-liner-hull-panel-authored-down-candidate-inspect.png",
     ".devshots/liner-panel-down-norim-isolated/package-visual/aftermath-deb-liner-hull-panel-authored-down-candidate-inspect.png",
     ".devshots/liner-panel-down-texturedrim-isolated/package-visual/aftermath-deb-liner-hull-panel-authored-down-current-inspect.png",
-    ".devshots/liner-panel-down-texturedrim-isolated/package-visual/aftermath-deb-liner-hull-panel-authored-down-candidate-inspect.png"
+    ".devshots/liner-panel-down-texturedrim-isolated/package-visual/aftermath-deb-liner-hull-panel-authored-down-candidate-inspect.png",
+    "assets/incubator/wreck_aftermath_pack/maps/liner_damaged_bulkhead_v1.png",
+    ".devshots/graphics-review-dec03/liner-bulkhead/finish-comparison.json",
+    ".devshots/graphics-review-dec03/liner-bulkhead/finish-views/report.json",
+    ".devshots/graphics-review-dec03/liner-bulkhead/finish-views/aftermath-deb-liner-hull-panel-authored-down-before-close.png",
+    ".devshots/graphics-review-dec03/liner-bulkhead/finish-views/aftermath-deb-liner-hull-panel-authored-down-before-inspect.png",
+    ".devshots/graphics-review-dec03/liner-bulkhead/finish-views/aftermath-deb-liner-hull-panel-authored-down-after-close.png",
+    ".devshots/graphics-review-dec03/liner-bulkhead/finish-views/aftermath-deb-liner-hull-panel-authored-down-after-inspect.png"
   ],
-  "remaining": "Find a rim treatment that preserves both end-surface detail and silhouette readability; evaluate effects on other wrecks and ordinary gameplay, including representative performance.",
-  "performance": "No shipping changes. Matched baseline and UV trial each reported four isolated draws; the trial used the existing image and was rejected for lack of visible improvement. The generated replacement also used four isolated draws and the same texture dimensions/count; release GLB increased from 1195264 to 1241312 bytes. Gameplay impact is unmeasured. Metal-factor candidate used four draws; it was not shipped. The unlit and axis-color variants are diagnostics only. Layout and pigment diagnostic candidates retained four isolated draws, but were not shipped and gameplay frame times were not measured. The temporary texture-weighted rim was four draws in isolation, but introduces shader arithmetic and its gameplay cost is unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The selected asset is ordinary Adventure liner debris. The corrected finish has matching isolated game-renderer views; visibility in a naturally populated wreck field remains open.",
+  "performance": "Both matched views held at four draws. LOD0 has 2,912 triangles in both packages. The remapped seams add 127 LOD0 vertices, and the encoded package grows by 13,540 bytes. The replaced albedo uses one quarter of its former texels.",
+  "previousVerifiedSha256": "50d2b99af5e9ccc2ccfde7f41aa20ce18d4e231903784a0b66b9129b9f2a5aff",
+  "wreckSurfaceTextureDelivery": {
+    "previousPackageSha256": "5ab7d02eaec0dae313607b9767fa0d218600497f94c4c73471d8a65d705379a8",
+    "currentPackageSha256": "84c97ecfa5ad2f068e0fe238c2338258640dbc5277815fecaa9bfbfff2c086ad",
+    "renderBytesBefore": 590924,
+    "renderBytesAfter": 234308,
+    "renderGlbBytesSaved": 356616,
+    "sharedImageCountAdded": 5,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+  }
 }

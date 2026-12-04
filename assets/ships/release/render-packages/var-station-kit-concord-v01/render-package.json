@@ -559,7 +559,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "61e9f4e414033483ecc7bce17e0bb8a5d573730b19d5034581d3b7afe7fdb8e8",
+  "contentHash": "dd580e7c5dc3b39167d43252a7a6ff848d492f2d3d90d326c8f10c2048760d0d",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -2127,14 +2127,52 @@
       "uri": "var_station_kit_concord_v01.glb"
     },
     "sourceManifest": {
-      "bytes": 14882,
-      "sha256": "d0c11bfc97cee6275b01c1059a0bea1d7801c260694617ccab13cd0e0ac7788c",
+      "bytes": 15803,
+      "sha256": "bb86007bc2e7c7e3a348bb88ad70087fc96f2c65816f7766efbb05fb6d54ffc3",
       "uri": "assets/ships/render-packages/inputs/var-station-kit-concord-v01.json"
     }
   },
   "render": {
-    "bytes": 1044724,
-    "sha256": "153981fd074f133a918bce57f6c2f9e5f1c69cbf4791ebbf693ed192c7425143",
+    "bytes": 925872,
+    "resources": [
+      {
+        "bytes": 10835,
+        "mimeType": "image/ktx2",
+        "sha256": "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+        "uri": "../_shared/images/26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9.ktx2"
+      },
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 13407,
+        "mimeType": "image/ktx2",
+        "sha256": "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+        "uri": "../_shared/images/622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0.ktx2"
+      },
+      {
+        "bytes": 23880,
+        "mimeType": "image/ktx2",
+        "sha256": "81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161",
+        "uri": "../_shared/images/81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161.ktx2"
+      },
+      {
+        "bytes": 29743,
+        "mimeType": "image/ktx2",
+        "sha256": "b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a",
+        "uri": "../_shared/images/b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "e2102b8fc83e7aead2ab3e2d55dd74e647146f88672290cd0f3ef2b0d4f1f41c",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3367,7 +3405,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/var_station_kit_concord_v01.glb"
   },
-  "runtimeHash": "d15bd7726de50f39d9d6d88585cf96857a91e93f7ccee56dd820824071036258",
+  "runtimeHash": "fd370098b98d11db91484b8b7d78d2484629c907384fe9b24520160b82bf6d1e",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

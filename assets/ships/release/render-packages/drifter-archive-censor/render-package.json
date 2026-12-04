@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "20da1b9a5ce27ea4dfbeb80b3fce9f55b57e1b2dbffda9a092b64203268b272d",
+  "contentHash": "c689bb5ac89a4b30aa31cee033fbe7d8ac485906f51d36874647090d173a8ab8",
   "dynamicGroups": [
     {
       "id": "sf.render.drifter-archive-censor.mesh.lod0-motion-hull-core-hook-armor-winglet-armor.dynamic",
@@ -4333,14 +4333,52 @@
       "uri": "drifter_archive_censor.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "ffef537d1c1cb9c5115f121bba8d62e4191e5c0b45763f5835fd6f7460138fdc",
-      "uri": "pilots.json"
+      "bytes": 38690,
+      "sha256": "70b1b584e044c3019a3552d995d8223236197132961fec73680e93e21cb55d6e",
+      "uri": "assets/ships/render-packages/inputs/drifter-archive-censor.json"
     }
   },
   "render": {
-    "bytes": 1149924,
-    "sha256": "ebb69b581d46089edd19878e2aecc02151a72e28bf0c83ecb92268bc13907108",
+    "bytes": 856752,
+    "resources": [
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 72992,
+        "mimeType": "image/ktx2",
+        "sha256": "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+        "uri": "../_shared/images/884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5.ktx2"
+      },
+      {
+        "bytes": 58536,
+        "mimeType": "image/ktx2",
+        "sha256": "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+        "uri": "../_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2"
+      },
+      {
+        "bytes": 114191,
+        "mimeType": "image/ktx2",
+        "sha256": "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+        "uri": "../_shared/images/adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3.ktx2"
+      },
+      {
+        "bytes": 6409,
+        "mimeType": "image/ktx2",
+        "sha256": "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+        "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "1760771d7a14554974f98036e0282e8be50d5011031e75ecdb984f63920cf5aa",
     "uri": "render.glb"
   },
   "runtime": {
@@ -7565,7 +7603,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/drifter_archive_censor.glb"
   },
-  "runtimeHash": "3522bfaae9610e5dcb529dc313f978be6c173eed45803931e132f55954ba4b56",
+  "runtimeHash": "214388c9221796bdb1961b82fa08fcd9c60bf854141f3631290bd51905ba762b",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

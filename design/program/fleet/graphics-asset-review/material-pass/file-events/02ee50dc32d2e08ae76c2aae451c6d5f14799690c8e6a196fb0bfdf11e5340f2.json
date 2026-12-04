@@ -1,0 +1,11 @@
+{
+  "path": "assets/portraits/portrait_wex.jpg",
+  "sha256": "388a10abaf2a2fb4a4ff14a57225e69dd3b5364e9f6a013f4213a5f36014fe24",
+  "status": "reviewed",
+  "reviewed": "Opened the accepted portrait crop for wex at the People screen sizes. The current registry binds it to the named character.",
+  "changes": "Promoted the selected crop from the original ImageGen PNG into a progressive JPEG.",
+  "evidence": [
+    "assets/portraits/manifest.json",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/cast-portrait-review.json"
+  ]
+}

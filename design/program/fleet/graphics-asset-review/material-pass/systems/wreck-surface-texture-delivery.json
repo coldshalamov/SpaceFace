@@ -1,0 +1,170 @@
+{
+  "schema": "spaceface.wreckSurfaceTextureDeliveryReview.v1",
+  "date": "2026-12-03",
+  "change": "Share the exact alloy relief, burnt plating and exposed insulation maps across 16 wreck packages.",
+  "verification": "The ordinary compiler rebuilt all 16 packages. The comparison matched source and runtime contracts, primitive streams, collision, motion, samplers and the exact material payloads.",
+  "evidence": [
+    ".devshots/graphics-review-dec04/shared-wreck-surfaces/comparison.json",
+    ".devshots/graphics-review-dec04/shared-wreck-surfaces/exterior-report.json",
+    ".devshots/graphics-review-dec04/shared-wreck-surfaces/exterior-separated.png",
+    ".devshots/graphics-review-dec04/shared-wreck-surfaces/seeded-field-transfer-model.json"
+  ],
+  "native": {
+    "route": "Adventure Continue through Vesta southeast exterior with normal thrust and braking, then stock overhead zoom out",
+    "visiblePackages": [
+      "dead-hulk",
+      "aftermath-wreck-ore-freighter-hopper-authored-down"
+    ],
+    "hull": 170,
+    "zoom": 202.30963200000008,
+    "addedTextureRequests": 4,
+    "addedTextureTransferBytes": 436373
+  },
+  "performance": {
+    "renderGlbBytesSaved": 3933776,
+    "newFiles": 6,
+    "newFileBytes": 612642,
+    "netPayloadBytesSaved": 3321134,
+    "embeddedCopiesMoved": 38
+  },
+  "packages": {
+    "aftermath-aft-armor-slab": {
+      "previousPackageSha256": "b9a245ae9f768d2bc43e5fbe11b8c61a536d5e93102bf52a495f4c93b3b54814",
+      "currentPackageSha256": "df840aea12114819782d30bee79f80c754874aa3eeb8ca6f842c2b5e8c3f4e4d",
+      "renderBytesBefore": 307744,
+      "renderBytesAfter": 27436,
+      "renderGlbBytesSaved": 280308,
+      "sharedImageCountAdded": 2
+    },
+    "aftermath-aft-armor-slab-authored-down": {
+      "previousPackageSha256": "a46e9bc51bd6ef7f1324d476f1837924d8fb49c066b8f1036c319156de9cfaee",
+      "currentPackageSha256": "9c91e2c850c189d81489a06b8d073c4a1abab8b6e53f4071cfa2172252daf891",
+      "renderBytesBefore": 280484,
+      "renderBytesAfter": 115936,
+      "renderGlbBytesSaved": 164548,
+      "sharedImageCountAdded": 2
+    },
+    "aftermath-deb-corvette-armor-belt": {
+      "previousPackageSha256": "85a8dd2569b8ac24f48c3a8f93025bf72463a7185a94c2e6177eebba234338a7",
+      "currentPackageSha256": "0f0b38f1eae8c890a0bb84b5a6e0609d03d652237468a712bfd3c400cee0d111",
+      "renderBytesBefore": 380560,
+      "renderBytesAfter": 100256,
+      "renderGlbBytesSaved": 280304,
+      "sharedImageCountAdded": 2
+    },
+    "aftermath-deb-corvette-barbette-ring": {
+      "previousPackageSha256": "23005f1e0006f3eb2dfdfd51bbdcf4c3dadedeb8eda095682c87e46c3d1b2d35",
+      "currentPackageSha256": "1a110b3e36a7791eecfa62cd801d9c6d68a8dd6c09e56ea1914a729fd75f69c4",
+      "renderBytesBefore": 328060,
+      "renderBytesAfter": 47752,
+      "renderGlbBytesSaved": 280308,
+      "sharedImageCountAdded": 2
+    },
+    "aftermath-deb-liner-hull-panel": {
+      "previousPackageSha256": "e6c5635c11c5874f42a83e4f658bb61a677d49f41926f593387ebd0a994ee4be",
+      "currentPackageSha256": "a9734811d99b066326a2d668b03277c923ca61ecdf28ebe25e3a41d9fff4e995",
+      "renderBytesBefore": 353888,
+      "renderBytesAfter": 73564,
+      "renderGlbBytesSaved": 280324,
+      "sharedImageCountAdded": 2
+    },
+    "aftermath-deb-liner-hull-panel-authored-down": {
+      "previousPackageSha256": "5ab7d02eaec0dae313607b9767fa0d218600497f94c4c73471d8a65d705379a8",
+      "currentPackageSha256": "84c97ecfa5ad2f068e0fe238c2338258640dbc5277815fecaa9bfbfff2c086ad",
+      "renderBytesBefore": 590924,
+      "renderBytesAfter": 234308,
+      "renderGlbBytesSaved": 356616,
+      "sharedImageCountAdded": 5
+    },
+    "aftermath-deb-ore-freighter-hopper-lid-authored-down": {
+      "previousPackageSha256": "faed2284a55aa37976c7dabad6cb99fb1f9d08b3a7ad11224869447372581713",
+      "currentPackageSha256": "c595e30a67ba0fb5c2c10b1bd83acf048cff093568dc55ad9297a1afd44625cf",
+      "renderBytesBefore": 306704,
+      "renderBytesAfter": 227972,
+      "renderGlbBytesSaved": 78732,
+      "sharedImageCountAdded": 1
+    },
+    "aftermath-deb-ore-freighter-ring-span": {
+      "previousPackageSha256": "86dcc18c2207b06d6347c354f5207628231ce1e9ff04acf37f96528103583799",
+      "currentPackageSha256": "c9ba907b5b57ae745942031ee2b2f0c0ae6a754259b58954f90af0eba7643cfb",
+      "renderBytesBefore": 298276,
+      "renderBytesAfter": 17968,
+      "renderGlbBytesSaved": 280308,
+      "sharedImageCountAdded": 2
+    },
+    "aftermath-frag-grating-sheet-authored-down": {
+      "previousPackageSha256": "ab875cd2cb9d775e123fef0fc3f6b399afc97311570a97d7ee147598eb43c28a",
+      "currentPackageSha256": "e81c37ab12b24f101d8faec473c11448654e62036077b65ea4f63f6d0449ef3a",
+      "renderBytesBefore": 374184,
+      "renderBytesAfter": 127764,
+      "renderGlbBytesSaved": 246420,
+      "sharedImageCountAdded": 3
+    },
+    "aftermath-frag-plate-curl": {
+      "previousPackageSha256": "2ee04a0c7eeffa7aa1b4b5288990f018ff67824a99e74f90e811504d3a6e8091",
+      "currentPackageSha256": "61b6a6eaafd8e316f3475c8eade34684848c18099c6aefd9502534e4b815692c",
+      "renderBytesBefore": 106768,
+      "renderBytesAfter": 82364,
+      "renderGlbBytesSaved": 24404,
+      "sharedImageCountAdded": 1
+    },
+    "aftermath-wreck-liner-boatbay": {
+      "previousPackageSha256": "7e36fdf3ddbb4085bdcf24ac5ef5a5aee63228f47f9c16a0f1541f707b116ec1",
+      "currentPackageSha256": "89ae1cca401df4726fc4a2e9b040b113211c31144532a8e35c10f49fdf86954d",
+      "renderBytesBefore": 510156,
+      "renderBytesAfter": 229836,
+      "renderGlbBytesSaved": 280320,
+      "sharedImageCountAdded": 2
+    },
+    "aftermath-wreck-liner-boatbay-authored-down": {
+      "previousPackageSha256": "6438edb80265984dff933da747ac4550cf24f5f8e11e7f1b70484e2ba03256ad",
+      "currentPackageSha256": "a6c5a717e89795baf2725c9f45b0351e4878c514716b15e7784dcfe01b565409",
+      "renderBytesBefore": 890564,
+      "renderBytesAfter": 558360,
+      "renderGlbBytesSaved": 332204,
+      "sharedImageCountAdded": 4
+    },
+    "aftermath-wreck-liner-bow-authored-down": {
+      "previousPackageSha256": "8af5284a25675e5792f18f9558f91710e14b6822567b3cdea446118ce1319db3",
+      "currentPackageSha256": "b8c0d02ae1e300f342196c7474d6e4fa120804ae1a412f11cd29d35dc3983d79",
+      "renderBytesBefore": 816212,
+      "renderBytesAfter": 484008,
+      "renderGlbBytesSaved": 332204,
+      "sharedImageCountAdded": 4
+    },
+    "aftermath-wreck-ore-freighter-hopper-authored-down": {
+      "previousPackageSha256": "a30d8b3ad347a5fbff316b2dce1a6c8a5e3698235b1a67a03d93ddf6c95fba2e",
+      "currentPackageSha256": "3b1f377d67dfb646ccf430cf6a7c503cdb2f8cf1844ea86b5e7b99ce3d722120",
+      "renderBytesBefore": 482112,
+      "renderBytesAfter": 326132,
+      "renderGlbBytesSaved": 155980,
+      "sharedImageCountAdded": 2
+    },
+    "ceres-bait-wreck": {
+      "previousPackageSha256": "ad56d5d6194a69fc2fe56ded889da58286fc0310b23f752afb5dbd045acc60b8",
+      "currentPackageSha256": "63370188bc1685537b6394d9dbc7298b66d164513fae91bfb430a09d5ba6c327",
+      "renderBytesBefore": 550496,
+      "renderBytesAfter": 270144,
+      "renderGlbBytesSaved": 280352,
+      "sharedImageCountAdded": 2
+    },
+    "ceres-grave-shard": {
+      "previousPackageSha256": "a1b1bf3825b18dde9c66f0412cf3d6c4a8152e41e3a697617a0b21cf3ca087ae",
+      "currentPackageSha256": "c9d1beb9e2fe9199cc767e21f6e71a16345746d77641b45c17157a5a65b271c1",
+      "renderBytesBefore": 467056,
+      "renderBytesAfter": 186612,
+      "renderGlbBytesSaved": 280444,
+      "sharedImageCountAdded": 2
+    }
+  },
+  "seededFieldTransferModel": {
+    "scope": "Cold GLB bodies and newly extracted KTX2 for seeded Adventure aftermath dressing, each package once. Does not measure network timing or adjacent authored set pieces.",
+    "loads": 75,
+    "loadsWithCandidate": 67,
+    "loadsSharingWithinField": 45,
+    "largestReduction": 356492,
+    "largestColdIncrease": 124,
+    "requests": 6
+  },
+  "remaining": "The ordinary Vesta route verified the exact ore hopper finish and resource requests. Whole-scene frame timing remains unmeasured."
+}

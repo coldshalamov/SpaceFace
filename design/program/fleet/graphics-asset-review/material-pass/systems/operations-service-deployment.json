@@ -1,0 +1,847 @@
+{
+  "schema": "spaceface.operationsServiceDeploymentReview.v1",
+  "key": "operations-service-deployment",
+  "updated": "2026-12-03",
+  "category": "service",
+  "scope": "Twelve Operations Service pieces and all three authored export tiers, alongside the separate Power and Mechanisms ledgers.",
+  "disposition": "Retain the Service pieces in the authoring bank. Five have exact assembly uses in six offline recipes. Current gameplay uses separate sensing, safety or communications assets with explicit runtime bindings.",
+  "evidence": {
+    "operationsProducer": "tools/blender/forge/asset_bank_operations.py",
+    "recipeRegistry": "design/asset-bank/assemblies.json",
+    "sharedReleaseBoundary": [
+      "design/program/fleet/graphics-asset-review/material-pass/systems/operations-power-deployment.json",
+      "design/program/fleet/graphics-asset-review/material-pass/systems/operations-ore-deployment.json"
+    ],
+    "method": "Checked the 36 actual GLBs against their sidecars using the reuse-bank validator. Opened the two Service sheets and the revised camera and hose exports. Checked Service identities and export hashes against the current release and pilot manifests. Inspected the five nearest release GLB headers and traced their direct production builders.",
+    "assetCount": 12,
+    "glbCount": 36,
+    "filesBytes": 14968884,
+    "checkedReleaseSourceRows": 423,
+    "checkedPilotRows": 422,
+    "checkedRuntimeRows": 422,
+    "nearbyReleaseRowsWithOpsStamp": [],
+    "directRuntimeMatches": 0,
+    "copiedInExistingBuild": false,
+    "limits": "The five direct comparison roots establish the named alternatives. Independent raw geometry that lost all source markers is outside a registry and header check. The visuals are CPU export sheets and existing production evidence. No gameplay run or frame-time measurement was made."
+  },
+  "recipeUses": [
+    {
+      "recipe": "derelict_rib_corridor",
+      "count": 1,
+      "status": "reusable template, no canonical location/gameplay spawning",
+      "assetId": "ops_camera_pod",
+      "tiers": [
+        {
+          "level": 0,
+          "triangles": 8556,
+          "draws": 10
+        },
+        {
+          "level": 1,
+          "triangles": 2000,
+          "draws": 9
+        },
+        {
+          "level": 2,
+          "triangles": 796,
+          "draws": 7
+        }
+      ]
+    },
+    {
+      "recipe": "relief_berth",
+      "count": 1,
+      "status": "reusable template, no canonical location/gameplay spawning",
+      "assetId": "ops_docking_light_bar",
+      "tiers": [
+        {
+          "level": 0,
+          "triangles": 5828,
+          "draws": 5
+        },
+        {
+          "level": 1,
+          "triangles": 2330,
+          "draws": 5
+        },
+        {
+          "level": 2,
+          "triangles": 1048,
+          "draws": 5
+        }
+      ]
+    },
+    {
+      "recipe": "screened_illicit_intake",
+      "count": 1,
+      "status": "reusable template, no canonical location/gameplay spawning",
+      "assetId": "ops_exclusion_baffle",
+      "tiers": [
+        {
+          "level": 0,
+          "triangles": 2820,
+          "draws": 5
+        },
+        {
+          "level": 1,
+          "triangles": 1128,
+          "draws": 5
+        },
+        {
+          "level": 2,
+          "triangles": 506,
+          "draws": 5
+        }
+      ]
+    },
+    {
+      "recipe": "quarantine_transfer_platform",
+      "count": 1,
+      "status": "reusable template, no canonical location/gameplay spawning",
+      "assetId": "ops_fire_suppression_head",
+      "tiers": [
+        {
+          "level": 0,
+          "triangles": 7296,
+          "draws": 8
+        },
+        {
+          "level": 1,
+          "triangles": 1496,
+          "draws": 7
+        },
+        {
+          "level": 2,
+          "triangles": 432,
+          "draws": 6
+        }
+      ]
+    },
+    {
+      "recipe": "customs_inspection_pen",
+      "count": 1,
+      "status": "reusable template, no canonical location/gameplay spawning",
+      "assetId": "ops_optical_rangefinder",
+      "tiers": [
+        {
+          "level": 0,
+          "triangles": 8760,
+          "draws": 7
+        },
+        {
+          "level": 1,
+          "triangles": 2082,
+          "draws": 7
+        },
+        {
+          "level": 2,
+          "triangles": 936,
+          "draws": 7
+        }
+      ]
+    },
+    {
+      "recipe": "survey_cut_face_worksite",
+      "count": 1,
+      "status": "reusable template, no canonical location/gameplay spawning",
+      "assetId": "ops_optical_rangefinder",
+      "tiers": [
+        {
+          "level": 0,
+          "triangles": 8760,
+          "draws": 7
+        },
+        {
+          "level": 1,
+          "triangles": 2082,
+          "draws": 7
+        },
+        {
+          "level": 2,
+          "triangles": 936,
+          "draws": 7
+        }
+      ]
+    }
+  ],
+  "rejectedNameMatch": "The Ancient Service Threshold generator lists the sensor iris and phased array in its design tuple. Its separate branch instantiates jambs, lintels and measuring rails. Neither Service asset appears in the actual recipe membership or hash locks.",
+  "activeEquipment": [
+    {
+      "location": "Swarm / Lagrange Crucible sensor spine; Adventure / Pallas Drift Archive berth",
+      "selectors": [
+        "src/data/lagrangeLevel.js",
+        "src/render/arenaSets/arenaStageSet.js",
+        "src/data/factionBerths.js"
+      ],
+      "producers": [
+        "tools/blender/forge/ships/place_sensor_mast.py",
+        "tools/blender/build_everyday_space_kit.py"
+      ],
+      "models": [
+        {
+          "id": "place_sensor_mast",
+          "packageKey": "sensor-mast",
+          "release": "assets/ships/release/parts/places/place_sensor_mast.glb",
+          "sha256": "b42b8fbeb861bf190b7414aab9d1801e7aef3e78f5f46c0bc73053e033480008",
+          "meshes": 32,
+          "namedRoot": [
+            "SF_PLACE_SENSOR_MAST_ROOT"
+          ]
+        },
+        {
+          "id": "place_comms_array",
+          "packageKey": "comms-array",
+          "release": "assets/ships/release/parts/places/place_comms_array.glb",
+          "sha256": "b065e80002b209c6a3912573e9266c07f334d4b3166b9dee495086f379336359",
+          "meshes": 19,
+          "namedRoot": [
+            "comms_array"
+          ]
+        }
+      ],
+      "relationship": "The scenario and berth bind the standalone Sensor Mast and Comms Array packages. The Service antenna blade, phased array tile and rangefinder remain separate components in the offline bank.",
+      "priorReviews": [
+        "design/program/fleet/graphics-asset-review/material-pass/events/sensor-mast.json",
+        "design/program/fleet/graphics-asset-review/material-pass/events/comms-array.json"
+      ]
+    },
+    {
+      "location": "Adventure / Sedna Dark, Variance Pier; Swarm / Tethys Hub customs stage",
+      "selectors": [
+        "src/data/factionBerths.js",
+        "src/render/arenaSets/arenaStageSet.js"
+      ],
+      "producers": [
+        "tools/blender/build_everyday_space_kit.py"
+      ],
+      "models": [
+        {
+          "id": "place_traffic_signal",
+          "packageKey": "traffic-signal",
+          "release": "assets/ships/release/parts/places/place_traffic_signal.glb",
+          "sha256": "b6b41920661c95e578e2055135ec3f7d0def7980a483abd86d6f3b677996ddfc",
+          "meshes": 10,
+          "namedRoot": [
+            "traffic_signal"
+          ]
+        },
+        {
+          "id": "place_customs_pylon",
+          "packageKey": "customs-pylon",
+          "release": "assets/ships/release/parts/places/place_customs_pylon.glb",
+          "sha256": "1e60a193996cb1d3da724ab048beecf9b1ef80fa717195bc2c89ada785f74e28",
+          "meshes": 10,
+          "namedRoot": [
+            "customs_pylon"
+          ]
+        }
+      ],
+      "relationship": "Sedna uses its own Traffic Signal and two Customs Pylons. Tethys Hub uses four fitted instances of the Customs Pylon. The individual Service status housing and rangefinder belong to different exports.",
+      "priorReviews": [
+        "design/program/fleet/graphics-asset-review/material-pass/events/traffic-signal.json",
+        "design/program/fleet/graphics-asset-review/material-pass/events/customs-pylon.json"
+      ]
+    },
+    {
+      "location": "Adventure / Io Reach, Mothlight tender",
+      "selectors": [
+        "src/data/mothlight.js",
+        "src/render/partsLibrary.js"
+      ],
+      "producers": [
+        "tools/blender/forge/ships/mothlight.py"
+      ],
+      "models": [
+        {
+          "id": "wholeship_mothlight",
+          "packageKey": "mothlight",
+          "release": "assets/ships/release/parts/wholeships/mothlight.glb",
+          "sha256": "80705b1eb9d7bae3c1a4c4a394bf58c440d2e45971017b3ed800f363803a42f0",
+          "meshes": 27,
+          "namedRoot": [
+            "SF_SHIP_MOTHLIGHT_TENDER_ROOT"
+          ]
+        }
+      ],
+      "relationship": "The tender’s six-petal copper mechanical cue is built and grouped inside its whole-ship source. The Service sensor iris is a separate teal authoring export.",
+      "priorReviews": [
+        "design/program/fleet/graphics-asset-review/material-pass/events/mothlight.json",
+        "design/program/fleet/graphics-asset-review/material-pass/systems/furnace-and-tender-texture-delivery.json"
+      ]
+    }
+  ],
+  "performance": "The 36 Service GLBs account for 14,968,884 checkout bytes. They do not add current retail file requests, runtime submissions or LOD work. The recipe-level occurrence numbers apply only to offline authoring. This finishes the Operations audit at 36 distinct models and 108 authored GLBs across the three category ledgers.",
+  "assets": [
+    {
+      "assetId": "ops_camera_pod",
+      "sidecar": "assets/models/asset-bank/operations/ops_camera_pod.json",
+      "sidecarSha256": "97bd27e8629ffa8a654b320399807ce6260f8ce5ad23e8cbd3eb5fdcd001d99b",
+      "lods": [
+        {
+          "level": 0,
+          "file": "assets/models/asset-bank/operations/ops_camera_pod_lod0.glb",
+          "triangles": 8556,
+          "draws": 10,
+          "bytes": 670160,
+          "method": "source",
+          "sha256": "50714182dcf1c5debe00c8799496433db4535a0f6d7cd773c947dd6758ab666a"
+        },
+        {
+          "level": 1,
+          "file": "assets/models/asset-bank/operations/ops_camera_pod_lod1.glb",
+          "triangles": 2000,
+          "draws": 9,
+          "bytes": 341664,
+          "method": "Forge-decimation",
+          "sha256": "bf3fb957d800aed35f6b069ba30e8ab8d71939980fa9f6fb92adc925d81e2e3e"
+        },
+        {
+          "level": 2,
+          "file": "assets/models/asset-bank/operations/ops_camera_pod_lod2.glb",
+          "triangles": 796,
+          "draws": 7,
+          "bytes": 289324,
+          "method": "Forge-decimation",
+          "sha256": "e76e38beebe75edf3dda2273dea3f7141e32e99913df43f66aaff567cf4b2ed2"
+        }
+      ],
+      "recipeUses": [
+        {
+          "recipe": "derelict_rib_corridor",
+          "count": 1,
+          "status": "reusable template, no canonical location/gameplay spawning"
+        }
+      ],
+      "runtimeDisposition": "offline authoring assembly component",
+      "visual": {
+        "evidence": "assets/models/asset-bank/operations/evidence/operations_quality_six.png",
+        "views": [
+          "near"
+        ],
+        "detail": "Cream shell over a dark foot and teal sun hood gives the camera a clean near-view outline."
+      }
+    },
+    {
+      "assetId": "ops_docking_light_bar",
+      "sidecar": "assets/models/asset-bank/operations/ops_docking_light_bar.json",
+      "sidecarSha256": "8eeae0bf9d78b9de0f2109afb8dabe1ce5d80c7d8d5b6d63c772682f69ad55d2",
+      "lods": [
+        {
+          "level": 0,
+          "file": "assets/models/asset-bank/operations/ops_docking_light_bar_lod0.glb",
+          "triangles": 5828,
+          "draws": 5,
+          "bytes": 463428,
+          "method": "source",
+          "sha256": "7b765c7633a2ca31490a8143dc18563c5ab3873969baf1f852f9f9adba303fb1"
+        },
+        {
+          "level": 1,
+          "file": "assets/models/asset-bank/operations/ops_docking_light_bar_lod1.glb",
+          "triangles": 2330,
+          "draws": 5,
+          "bytes": 304136,
+          "method": "Forge-decimation",
+          "sha256": "9926fb458fbb83ce061aac371b9c22b1fb33a4c93a3ddbf4647f3f9a323fdac9"
+        },
+        {
+          "level": 2,
+          "file": "assets/models/asset-bank/operations/ops_docking_light_bar_lod2.glb",
+          "triangles": 1048,
+          "draws": 5,
+          "bytes": 244588,
+          "method": "Forge-decimation",
+          "sha256": "f69dd2ff4064473d5197efb0183582c6f4a516ba4fe08f5a43a0173c6b26ba75"
+        }
+      ],
+      "recipeUses": [
+        {
+          "recipe": "relief_berth",
+          "count": 1,
+          "status": "reusable template, no canonical location/gameplay spawning"
+        }
+      ],
+      "runtimeDisposition": "offline authoring assembly component",
+      "visual": {
+        "evidence": "assets/models/asset-bank/operations/evidence/operations_service_inspection_1.png",
+        "views": [
+          "near",
+          "top",
+          "LOD2"
+        ],
+        "detail": "Seven alternating cream and green tiles remain visible as separate housings from overhead and at LOD2."
+      }
+    },
+    {
+      "assetId": "ops_exclusion_baffle",
+      "sidecar": "assets/models/asset-bank/operations/ops_exclusion_baffle.json",
+      "sidecarSha256": "5e2caa8e4b84d52877f685cd6b7a14ccc8c9074537c1334d205d8f6b6ea7a4ec",
+      "lods": [
+        {
+          "level": 0,
+          "file": "assets/models/asset-bank/operations/ops_exclusion_baffle_lod0.glb",
+          "triangles": 2820,
+          "draws": 5,
+          "bytes": 377888,
+          "method": "source",
+          "sha256": "90635982f0a374cd84aa6eafce8fa37ceb0bbf11d7e7853d8ae67305b3a25bf5"
+        },
+        {
+          "level": 1,
+          "file": "assets/models/asset-bank/operations/ops_exclusion_baffle_lod1.glb",
+          "triangles": 1128,
+          "draws": 5,
+          "bytes": 303928,
+          "method": "Forge-decimation",
+          "sha256": "27a37743d5713d79f8e6a3623d44b51c46cbf963d34fbe95144ead002f893618"
+        },
+        {
+          "level": 2,
+          "file": "assets/models/asset-bank/operations/ops_exclusion_baffle_lod2.glb",
+          "triangles": 506,
+          "draws": 5,
+          "bytes": 267008,
+          "method": "Forge-decimation",
+          "sha256": "0d39517812a64035657af5b23cc23db868224be1d6d6331729d48e9ed265ea5e"
+        }
+      ],
+      "recipeUses": [
+        {
+          "recipe": "screened_illicit_intake",
+          "count": 1,
+          "status": "reusable template, no canonical location/gameplay spawning"
+        }
+      ],
+      "runtimeDisposition": "offline authoring assembly component",
+      "visual": {
+        "evidence": "assets/models/asset-bank/operations/evidence/operations_service_inspection_2.png",
+        "views": [
+          "near",
+          "top",
+          "LOD2"
+        ],
+        "detail": "Parallel teal blades and a yellow top edge make the barrier legible. The coarse model keeps the blade gaps."
+      }
+    },
+    {
+      "assetId": "ops_fire_suppression_head",
+      "sidecar": "assets/models/asset-bank/operations/ops_fire_suppression_head.json",
+      "sidecarSha256": "9a10fe489623154009132dc7c47975002c627a4675f9a6066529b21e70d98859",
+      "lods": [
+        {
+          "level": 0,
+          "file": "assets/models/asset-bank/operations/ops_fire_suppression_head_lod0.glb",
+          "triangles": 7296,
+          "draws": 8,
+          "bytes": 608724,
+          "method": "source",
+          "sha256": "fc696d7ff2ff1f42ce40ef55b23e229094fcb814fadaf1fca75975473669fba0"
+        },
+        {
+          "level": 1,
+          "file": "assets/models/asset-bank/operations/ops_fire_suppression_head_lod1.glb",
+          "triangles": 1496,
+          "draws": 7,
+          "bytes": 312492,
+          "method": "Forge-decimation",
+          "sha256": "9b1873caa0289403de3b084a55ce9f53390a0b755d6522b9b21bf50cd64466e9"
+        },
+        {
+          "level": 2,
+          "file": "assets/models/asset-bank/operations/ops_fire_suppression_head_lod2.glb",
+          "triangles": 432,
+          "draws": 6,
+          "bytes": 264992,
+          "method": "Forge-decimation",
+          "sha256": "39f662bca7ba68861c3993841502055be386d4aec9c3436dfa8d43911ad0c3d1"
+        }
+      ],
+      "recipeUses": [
+        {
+          "recipe": "quarantine_transfer_platform",
+          "count": 1,
+          "status": "reusable template, no canonical location/gameplay spawning"
+        }
+      ],
+      "runtimeDisposition": "offline authoring assembly component",
+      "visual": {
+        "evidence": "assets/models/asset-bank/operations/evidence/operations_service_inspection_2.png",
+        "views": [
+          "near",
+          "top",
+          "LOD2"
+        ],
+        "detail": "Rounded teal swivel and narrow steel barrel distinguish the nozzle from the broad optical sensor."
+      }
+    },
+    {
+      "assetId": "ops_hose_caddy",
+      "sidecar": "assets/models/asset-bank/operations/ops_hose_caddy.json",
+      "sidecarSha256": "42fa73d184181e1bb70da14fac506f388989e40f7ea6e90d79c6ce7b6fddd805",
+      "lods": [
+        {
+          "level": 0,
+          "file": "assets/models/asset-bank/operations/ops_hose_caddy_lod0.glb",
+          "triangles": 10900,
+          "draws": 5,
+          "bytes": 767628,
+          "method": "source",
+          "sha256": "0af68bb30c0951249788e76af8e836e946c4633f8e0d0855c76066213b159162"
+        },
+        {
+          "level": 1,
+          "file": "assets/models/asset-bank/operations/ops_hose_caddy_lod1.glb",
+          "triangles": 4360,
+          "draws": 5,
+          "bytes": 454944,
+          "method": "Forge-decimation",
+          "sha256": "bef002096f227ee9e499f9789a808ad3a804388e1558d2a4c71002585b27bcbd"
+        },
+        {
+          "level": 2,
+          "file": "assets/models/asset-bank/operations/ops_hose_caddy_lod2.glb",
+          "triangles": 1802,
+          "draws": 5,
+          "bytes": 342960,
+          "method": "Forge-decimation",
+          "sha256": "d59fca0a5ec16ea086d47b1014848ac13a7bd0733aed7385e15608dcfbb6de76"
+        }
+      ],
+      "recipeUses": [],
+      "runtimeDisposition": "standalone authoring bank component",
+      "visual": {
+        "evidence": "assets/models/asset-bank/operations/evidence/operations_quality_six.png",
+        "views": [
+          "near"
+        ],
+        "detail": "Two teal spool rims frame a dark wound hose. The central spokes and mounting foot keep the spool readable."
+      }
+    },
+    {
+      "assetId": "ops_narrowband_antenna_blade",
+      "sidecar": "assets/models/asset-bank/operations/ops_narrowband_antenna_blade.json",
+      "sidecarSha256": "c246d854aaa2e3ec2b8d3ab7f02e60c84a8bf98e298a618bd43af178b2f4f4e1",
+      "lods": [
+        {
+          "level": 0,
+          "file": "assets/models/asset-bank/operations/ops_narrowband_antenna_blade_lod0.glb",
+          "triangles": 4868,
+          "draws": 7,
+          "bytes": 484392,
+          "method": "source",
+          "sha256": "0b075a678479dfd6ca5e6eb8799ae270c6fcbaa8000f7188d5355b47556f0ac5"
+        },
+        {
+          "level": 1,
+          "file": "assets/models/asset-bank/operations/ops_narrowband_antenna_blade_lod1.glb",
+          "triangles": 526,
+          "draws": 5,
+          "bytes": 264580,
+          "method": "Forge-decimation",
+          "sha256": "a34dc9b5269a637111fe0def91cf2684d54ef862782765e0d1813f00aa0b2950"
+        },
+        {
+          "level": 2,
+          "file": "assets/models/asset-bank/operations/ops_narrowband_antenna_blade_lod2.glb",
+          "triangles": 236,
+          "draws": 5,
+          "bytes": 249484,
+          "method": "Forge-decimation",
+          "sha256": "e1bfc42d4faa34437893e04c16ddd536e7a50ed8c529c7fbc906f182d6b695e2"
+        }
+      ],
+      "recipeUses": [],
+      "runtimeDisposition": "standalone authoring bank component",
+      "visual": {
+        "evidence": "assets/models/asset-bank/operations/evidence/operations_service_inspection_1.png",
+        "views": [
+          "near",
+          "top",
+          "LOD2"
+        ],
+        "detail": "The vertical teal panel and cream tip remain distinct, although its long edge dominates overhead."
+      }
+    },
+    {
+      "assetId": "ops_optical_rangefinder",
+      "sidecar": "assets/models/asset-bank/operations/ops_optical_rangefinder.json",
+      "sidecarSha256": "c8473a01e1b361537b904b4b1ee3a56f262b0cc36419d20d88b43c8c14f6840e",
+      "lods": [
+        {
+          "level": 0,
+          "file": "assets/models/asset-bank/operations/ops_optical_rangefinder_lod0.glb",
+          "triangles": 8760,
+          "draws": 7,
+          "bytes": 672024,
+          "method": "source",
+          "sha256": "b81f34de23de629099be0ce1bee080e9baf9370a79f5cb3df1d751322cbf3d7f"
+        },
+        {
+          "level": 1,
+          "file": "assets/models/asset-bank/operations/ops_optical_rangefinder_lod1.glb",
+          "triangles": 2082,
+          "draws": 7,
+          "bytes": 341448,
+          "method": "Forge-decimation",
+          "sha256": "ded54a03dc152617769ebd2e4a4b743ad639016dfb55b6a0ef915758cb04faed"
+        },
+        {
+          "level": 2,
+          "file": "assets/models/asset-bank/operations/ops_optical_rangefinder_lod2.glb",
+          "triangles": 936,
+          "draws": 7,
+          "bytes": 295572,
+          "method": "Forge-decimation",
+          "sha256": "b6f491bf9b1e8f6b4554b6b999049d1bd91923dc0ffe7c14a669c790df7b5c0d"
+        }
+      ],
+      "recipeUses": [
+        {
+          "recipe": "customs_inspection_pen",
+          "count": 1,
+          "status": "reusable template, no canonical location/gameplay spawning"
+        },
+        {
+          "recipe": "survey_cut_face_worksite",
+          "count": 1,
+          "status": "reusable template, no canonical location/gameplay spawning"
+        }
+      ],
+      "runtimeDisposition": "offline authoring assembly component",
+      "visual": {
+        "evidence": "assets/models/asset-bank/operations/evidence/operations_service_inspection_1.png",
+        "views": [
+          "near",
+          "top",
+          "LOD2"
+        ],
+        "detail": "A cylindrical teal body, bright forward lens and paired dark side optics keep the camera sight distinct at the coarse tier."
+      }
+    },
+    {
+      "assetId": "ops_phased_array_tile",
+      "sidecar": "assets/models/asset-bank/operations/ops_phased_array_tile.json",
+      "sidecarSha256": "02d44f9ad6d177b388e4a0a058f73c0998daa48c90db382c8511cd483ea0e3a1",
+      "lods": [
+        {
+          "level": 0,
+          "file": "assets/models/asset-bank/operations/ops_phased_array_tile_lod0.glb",
+          "triangles": 9192,
+          "draws": 5,
+          "bytes": 711668,
+          "method": "source",
+          "sha256": "20bd991d6c32784c9a56f9f5ff877902ca3f145e3f235f45054930f1ba6415de"
+        },
+        {
+          "level": 1,
+          "file": "assets/models/asset-bank/operations/ops_phased_array_tile_lod1.glb",
+          "triangles": 2256,
+          "draws": 3,
+          "bytes": 365264,
+          "method": "Forge-decimation",
+          "sha256": "f0bda9810c43abd2f307519d651d15414a76ddc8bdb230f9d5e8eae212a1f109"
+        },
+        {
+          "level": 2,
+          "file": "assets/models/asset-bank/operations/ops_phased_array_tile_lod2.glb",
+          "triangles": 1014,
+          "draws": 3,
+          "bytes": 302364,
+          "method": "Forge-decimation",
+          "sha256": "94282f4b32fa8afbf68ec1b069218fa8ab4939a8ffe53504a54850810bfcfe62"
+        }
+      ],
+      "recipeUses": [],
+      "runtimeDisposition": "standalone authoring bank component",
+      "visual": {
+        "evidence": "assets/models/asset-bank/operations/evidence/operations_service_inspection_1.png",
+        "views": [
+          "near",
+          "top",
+          "LOD2"
+        ],
+        "detail": "The square pale tile grid remains clearly patterned within a teal frame even at LOD2."
+      }
+    },
+    {
+      "assetId": "ops_repair_tool_tray",
+      "sidecar": "assets/models/asset-bank/operations/ops_repair_tool_tray.json",
+      "sidecarSha256": "a4cc3a9a7d61c714f64f4e05d23836a363a27a1a69b4604a2af7fa0d637dbbfb",
+      "lods": [
+        {
+          "level": 0,
+          "file": "assets/models/asset-bank/operations/ops_repair_tool_tray_lod0.glb",
+          "triangles": 7892,
+          "draws": 4,
+          "bytes": 633996,
+          "method": "source",
+          "sha256": "89d15145a453b13f0f31a19b22a550b33e10e3d25d92b157c3914ba6a86b2669"
+        },
+        {
+          "level": 1,
+          "file": "assets/models/asset-bank/operations/ops_repair_tool_tray_lod1.glb",
+          "triangles": 1736,
+          "draws": 4,
+          "bytes": 332556,
+          "method": "Forge-decimation",
+          "sha256": "33fc0910096a74292f85b145b4fdf70eb6ab6951d5dea6fc92d50d3696d98142"
+        },
+        {
+          "level": 2,
+          "file": "assets/models/asset-bank/operations/ops_repair_tool_tray_lod2.glb",
+          "triangles": 780,
+          "draws": 4,
+          "bytes": 282880,
+          "method": "Forge-decimation",
+          "sha256": "42f77cbaffb2a41b2805a46aa771733f09dc591e1fffe3789736e84707902c0c"
+        }
+      ],
+      "recipeUses": [],
+      "runtimeDisposition": "standalone authoring bank component",
+      "visual": {
+        "evidence": "assets/models/asset-bank/operations/evidence/operations_service_inspection_2.png",
+        "views": [
+          "near",
+          "top",
+          "LOD2"
+        ],
+        "detail": "A low cream bin and three teal dividers frame the tools. The coarse view keeps the separation."
+      }
+    },
+    {
+      "assetId": "ops_robotic_tool_changer",
+      "sidecar": "assets/models/asset-bank/operations/ops_robotic_tool_changer.json",
+      "sidecarSha256": "66b80e6eaa79b048404d73d4483180f72fd331e3878a4c9972677ac8960cba87",
+      "lods": [
+        {
+          "level": 0,
+          "file": "assets/models/asset-bank/operations/ops_robotic_tool_changer_lod0.glb",
+          "triangles": 8560,
+          "draws": 7,
+          "bytes": 672660,
+          "method": "source",
+          "sha256": "f47efcbb7d38408fd496df51c23e42827b9d722447bc8d85f5d9a7d591838e4f"
+        },
+        {
+          "level": 1,
+          "file": "assets/models/asset-bank/operations/ops_robotic_tool_changer_lod1.glb",
+          "triangles": 1288,
+          "draws": 7,
+          "bytes": 302572,
+          "method": "Forge-decimation",
+          "sha256": "af6c079f6be619f25af49a6247a3d5b9dfc78545cad1b6387a6b3989f74038a7"
+        },
+        {
+          "level": 2,
+          "file": "assets/models/asset-bank/operations/ops_robotic_tool_changer_lod2.glb",
+          "triangles": 416,
+          "draws": 6,
+          "bytes": 265288,
+          "method": "Forge-decimation",
+          "sha256": "19481296c138e4631666648a35760d2f551300bb20424985b2b0e88751e34440"
+        }
+      ],
+      "recipeUses": [],
+      "runtimeDisposition": "standalone authoring bank component",
+      "visual": {
+        "evidence": "assets/models/asset-bank/operations/evidence/operations_service_inspection_2.png",
+        "views": [
+          "near",
+          "top",
+          "LOD2"
+        ],
+        "detail": "Three square retention tabs align around the teal hub. Larger facets still preserve the circular interface."
+      }
+    },
+    {
+      "assetId": "ops_sensor_iris",
+      "sidecar": "assets/models/asset-bank/operations/ops_sensor_iris.json",
+      "sidecarSha256": "4a12928f737ee712619623bbaa9ab53cb4c9694b04f02845037d87c492f5806a",
+      "lods": [
+        {
+          "level": 0,
+          "file": "assets/models/asset-bank/operations/ops_sensor_iris_lod0.glb",
+          "triangles": 10080,
+          "draws": 11,
+          "bytes": 756768,
+          "method": "source",
+          "sha256": "57fc89b507b228161f83f26a4ece3e82c817b95bb3f51e264bd95c24ab8d3c77"
+        },
+        {
+          "level": 1,
+          "file": "assets/models/asset-bank/operations/ops_sensor_iris_lod1.glb",
+          "triangles": 2560,
+          "draws": 10,
+          "bytes": 375436,
+          "method": "authored-topology",
+          "sha256": "c86b2e3fbd3906405aa710c8b7ad2ab62277ce663e33fddb4b8283fbf4b80137"
+        },
+        {
+          "level": 2,
+          "file": "assets/models/asset-bank/operations/ops_sensor_iris_lod2.glb",
+          "triangles": 736,
+          "draws": 10,
+          "bytes": 289516,
+          "method": "authored-topology",
+          "sha256": "ca1a65badbc49aefbfdd3f4f110e527b29f496671823fdccaddf38112c0d084b"
+        }
+      ],
+      "recipeUses": [],
+      "runtimeDisposition": "standalone authoring bank component",
+      "visual": {
+        "evidence": "assets/models/asset-bank/operations/evidence/operations_service_inspection_2.png",
+        "views": [
+          "near",
+          "top",
+          "LOD2"
+        ],
+        "detail": "The circular teal bezel frames the dark inner petals. The overhead cutout distinguishes it from the solid tool changer."
+      }
+    },
+    {
+      "assetId": "ops_status_signal_housing",
+      "sidecar": "assets/models/asset-bank/operations/ops_status_signal_housing.json",
+      "sidecarSha256": "c7fefc07856052d9d274ef233e226a5aa6076cdf0a4d66ef0aa34ac43f04986b",
+      "lods": [
+        {
+          "level": 0,
+          "file": "assets/models/asset-bank/operations/ops_status_signal_housing_lod0.glb",
+          "triangles": 9524,
+          "draws": 7,
+          "bytes": 709124,
+          "method": "source",
+          "sha256": "dcae78579d9dbb1283bcd6663aa8b16db882ef6ac7727596d1d844dfa883951b"
+        },
+        {
+          "level": 1,
+          "file": "assets/models/asset-bank/operations/ops_status_signal_housing_lod1.glb",
+          "triangles": 2388,
+          "draws": 7,
+          "bytes": 356760,
+          "method": "Forge-decimation",
+          "sha256": "f5f58417efe887655942603e8f0f393de8060b656beca953f81329f53bcf2bd9"
+        },
+        {
+          "level": 2,
+          "file": "assets/models/asset-bank/operations/ops_status_signal_housing_lod2.glb",
+          "triangles": 914,
+          "draws": 6,
+          "bytes": 290668,
+          "method": "Forge-decimation",
+          "sha256": "fc7c4b436a8e21ea80b8dfae4442c3e1d011f14ce3cd6e7f5ef11fabae7de10d"
+        }
+      ],
+      "recipeUses": [],
+      "runtimeDisposition": "standalone authoring bank component",
+      "visual": {
+        "evidence": "assets/models/asset-bank/operations/evidence/operations_service_inspection_1.png",
+        "views": [
+          "near",
+          "top",
+          "LOD2"
+        ],
+        "detail": "Stacked red, amber and green lenses give the slim housing its purpose. From straight overhead the broad cap occludes the colors."
+      }
+    }
+  ]
+}

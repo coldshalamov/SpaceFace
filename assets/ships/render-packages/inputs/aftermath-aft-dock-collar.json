@@ -1,0 +1,302 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d",
+      "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a",
+      "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+      "6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_aftermath_aft_dock_collar",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.aftermath-aft-dock-collar",
+    "dynamicNameIncludes": [],
+    "key": "aftermath-aft-dock-collar",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/aftermath-aft-dock-collar/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/aftermath-aft-dock-collar",
+    "releaseAssetId": "place_aftermath_aft_dock_collar",
+    "releaseBytes": 152964,
+    "releaseSha256": "e89eb53f1f0d9f8eba1f461add8ba31da65ff052e0936a87a50b7ae46b67f1c8",
+    "rootNode": "aft_dock_collar",
+    "runtimeAssetId": "place_aftermath_aft_dock_collar",
+    "sharedKtx2Hashes": [
+      "1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d",
+      "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a",
+      "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+      "6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444"
+    ],
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_aftermath_aft_dock_collar.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 1,
+    "id": "place_aftermath_aft_dock_collar",
+    "kind": "part:places",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 46,
+    "release": "assets/ships/release/parts/places/place_aftermath_aft_dock_collar.glb",
+    "releaseBytes": 152964,
+    "releaseSha256": "e89eb53f1f0d9f8eba1f461add8ba31da65ff052e0936a87a50b7ae46b67f1c8",
+    "source": "assets/incubator/wreck_aftermath_pack/source/aft_dock_collar.glb",
+    "sourceBytes": 252376,
+    "sourceSha256": "fb8f43f4caabfec7ebe4100a538bffa752a3e1ccd44cd8ab7e4cc09b47ef65f1",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "place_aftermath_aft_dock_collar",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_aftermath_aft_dock_collar.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.aftermath-aft-dock-collar.anchor.socket-salvage-collar",
+        "kind": "socket",
+        "node": "SOCKET_Salvage_Collar",
+        "parentNodeId": "sf.render.aftermath-aft-dock-collar.root"
+      }
+    ],
+    "assetId": "sf.render.aftermath-aft-dock-collar",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.aftermath-aft-dock-collar.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.aftermath-aft-dock-collar.mesh.collarcut-tear0",
+          "sf.render.aftermath-aft-dock-collar.mesh.collarcut-tear1",
+          "sf.render.aftermath-aft-dock-collar.mesh.collarcut-tear2",
+          "sf.render.aftermath-aft-dock-collar.mesh.collarcut-tear3",
+          "sf.render.aftermath-aft-dock-collar.mesh.collarcut-tear4",
+          "sf.render.aftermath-aft-dock-collar.mesh.collarcut-tear5",
+          "sf.render.aftermath-aft-dock-collar.mesh.dockcollar",
+          "sf.render.aftermath-aft-dock-collar.mesh.docklamp",
+          "sf.render.aftermath-aft-dock-collar.mesh.dockring",
+          "sf.render.aftermath-aft-dock-collar.mesh.dockring-xrib1a",
+          "sf.render.aftermath-aft-dock-collar.mesh.dockring-xrib1b",
+          "sf.render.aftermath-aft-dock-collar.mesh.servicehatch",
+          "sf.render.aftermath-aft-dock-collar.mesh.servicehatch-xrib1a",
+          "sf.render.aftermath-aft-dock-collar.mesh.servicehatch-xrib1b"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-dock-collar.mesh.collarcut-tear0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "collarCut_tear0",
+        "parentId": "sf.render.aftermath-aft-dock-collar.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-dock-collar.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-dock-collar.mesh.collarcut-tear1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "collarCut_tear1",
+        "parentId": "sf.render.aftermath-aft-dock-collar.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-dock-collar.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-dock-collar.mesh.collarcut-tear2",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "collarCut_tear2",
+        "parentId": "sf.render.aftermath-aft-dock-collar.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-dock-collar.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-dock-collar.mesh.collarcut-tear3",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "collarCut_tear3",
+        "parentId": "sf.render.aftermath-aft-dock-collar.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-dock-collar.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-dock-collar.mesh.collarcut-tear4",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "collarCut_tear4",
+        "parentId": "sf.render.aftermath-aft-dock-collar.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-dock-collar.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-dock-collar.mesh.collarcut-tear5",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "collarCut_tear5",
+        "parentId": "sf.render.aftermath-aft-dock-collar.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-dock-collar.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-dock-collar.mesh.dockcollar",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "DockCollar",
+        "parentId": "sf.render.aftermath-aft-dock-collar.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-dock-collar.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-dock-collar.mesh.docklamp",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "DockLamp",
+        "parentId": "sf.render.aftermath-aft-dock-collar.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-dock-collar.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-dock-collar.mesh.dockring",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "DockRing",
+        "parentId": "sf.render.aftermath-aft-dock-collar.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-dock-collar.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-dock-collar.mesh.dockring-xrib1a",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "DockRing_xrib1a",
+        "parentId": "sf.render.aftermath-aft-dock-collar.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-dock-collar.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-dock-collar.mesh.dockring-xrib1b",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "DockRing_xrib1b",
+        "parentId": "sf.render.aftermath-aft-dock-collar.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-dock-collar.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-dock-collar.mesh.servicehatch",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "ServiceHatch",
+        "parentId": "sf.render.aftermath-aft-dock-collar.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-dock-collar.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-dock-collar.mesh.servicehatch-xrib1a",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "ServiceHatch_xrib1a",
+        "parentId": "sf.render.aftermath-aft-dock-collar.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-dock-collar.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-dock-collar.mesh.servicehatch-xrib1b",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "ServiceHatch_xrib1b",
+        "parentId": "sf.render.aftermath-aft-dock-collar.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-dock-collar.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-dock-collar.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "aft_dock_collar",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-dock-collar.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 152964,
+    "sha256": "e89eb53f1f0d9f8eba1f461add8ba31da65ff052e0936a87a50b7ae46b67f1c8",
+    "uri": "assets/ships/release/parts/places/place_aftermath_aft_dock_collar.glb"
+  }
+}

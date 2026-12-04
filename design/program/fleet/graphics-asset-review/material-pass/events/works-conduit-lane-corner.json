@@ -1,14 +1,30 @@
 {
   "packageKey": "works-conduit-lane-corner",
   "packageSha256": "50962ec4b22ce7b1ef19acf1582cb838e750ebbf838edc8ef2420130d24883bb",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Curved blue rail and light cross ties read clearly, while the tall ochre outer wall has broad flat faces. The package uses a shared mapped material, including normal and ORM maps; apparent flatness is a visual observation rather than a missing-map diagnosis. The assembled lane network was also inspected at work and site distances: connections read as a continuous patterned route at the work distance, where the isolated side-panel flatness is less prominent.",
-  "changes": "None.",
+  "status": "passed",
+  "reviewed": "Isolated packaged inspect view. Curved blue rail and light cross ties read clearly, while the tall ochre outer wall has broad flat faces. The package uses a shared mapped material, including normal and ORM maps; apparent flatness is a visual observation rather than a missing-map diagnosis. The assembled lane network was also inspected at work and site distances: connections read as a continuous patterned route at the work distance, where the isolated side-panel flatness is less prominent. The blue belt and cross ties carry the read at Works scale. The broad underframe recedes behind them. The producing Sour Ferry claim was entered through Continue and the normal rover control. Work zoom shows separate cargo and power runs at the shared horizontal and vertical cuts. Site zoom keeps the whole route and moving cargo markers legible.",
+  "changes": "The Works mount separates shared lane and power centers by 0.44 WU in each direction per family. Fitted mouths ease to the centered grid seam where a single-family part or machine connects.",
   "evidence": [
     ".devshots/works-conduits-material-review/place_works_conduit_lane_corner_inspect.png",
     ".devshots/works-conduits-network-review/conduit_network_lane_work.png",
-    ".devshots/works-conduits-network-review/conduit_network_lane_site.png"
+    ".devshots/works-conduits-network-review/conduit_network_lane_site.png",
+    ".devshots/codex-conduit-main-site/site-network-work.png",
+    ".devshots/codex-works-cross-context/works-cross.png",
+    ".devshots/graphics-review-dec02/conduit-ports/mounted-work-shifted.png",
+    ".devshots/graphics-review-dec02/conduit-ports/mounted-work-fitted.png",
+    ".devshots/graphics-review-dec02/conduit-ports/mounted-site-shifted.png",
+    ".devshots/graphics-review-dec02/conduit-ports/mounted-site-fitted.png",
+    ".devshots/graphics-review-dec02/conduit-ports/mounted-mixed-ports.json",
+    "test/works-conduit-lifecycle.test.mjs",
+    ".devshots/graphics-review-dec03/works-explicit/works-work.png",
+    ".devshots/graphics-review-dec03/works-explicit/works-site.png",
+    ".devshots/graphics-review-dec03/works-explicit/report.json",
+    ".devshots/graphics-review-dec03/works-producing-claim/diagnostic-work-after.png",
+    ".devshots/graphics-review-dec03/works-producing-claim/diagnostic-site-after.png",
+    ".devshots/graphics-review-dec03/works-producing-claim/diagnostic-report.json"
   ],
-  "remaining": "Inspect in the ordinary player route and assess whether the close-up surface inconsistency warrants a targeted atlas change without harming seams or rendering performance.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The live capture covers one powered metallic claim with active cargo flow. Other wear, lighting, and weather states and sustained player frame timing remain unmeasured.",
+  "performance": "The matched 17-cell fixture submitted 36 draws at both registers with 14,286 Work triangles and 6,842 Site triangles in each placement. The draws include the neutral floor and grid. Each fitted layout is built once within its owning loader and shares geometry on remount.",
+  "connectionReview": "The original vertical-only placement broke mixed ports by 0.44 WU and hid gold on parallel vertical runs. The opened assembly shows continuous belt and power mouths in both axes and separate cues on shared horizontal and vertical runs. The lane markers use the same centered seam waypoints.",
+  "packageBinding": "The browser served the current render package with the same SHA-256 as this receipt. The producing site mounted 1 instance of this model in both Work and Site."
 }

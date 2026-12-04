@@ -1,0 +1,15 @@
+{
+  "path": "assets/portraits/portrait_hale.jpg",
+  "sha256": "786060a50b152b387d9f0819b8d6d6e0e6424f2d424c62d550333d38c6b7275c",
+  "bytes": 223137,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-coverage/named-portraits-1.jpg",
+    "src/data/portraits.js#registry"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current named portrait at selection scale. The subject and composition read in the existing portrait treatment.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "current contact sheet",
+  "width": 1024,
+  "height": 1024
+}

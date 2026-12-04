@@ -151,7 +151,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "8addc39b03b2720b2f23d1f45210aa563bfc81389ddef93732feea908c5aa340",
+  "contentHash": "7fb389159ba370d6c247f2dd906237c1c121195e1f6d7b1e1853f504234bce3b",
   "dynamicGroups": [
     {
       "id": "sf.render.ceres-bait-wreck.mesh.lod0-hook-nav-port.dynamic",
@@ -3308,14 +3308,64 @@
       "uri": "place_ceres_bait_wreck.glb"
     },
     "sourceManifest": {
-      "bytes": 21363,
-      "sha256": "78015341af3dbc1198daade62bae948f499af9e6fd696c8d3abbed6733b802e5",
+      "bytes": 22580,
+      "sha256": "dcc2f68706eded03441a68bd5a33fb5be3c96766945ab8d83817434923dc4d15",
       "uri": "assets/ships/render-packages/inputs/ceres-bait-wreck.json"
     }
   },
   "render": {
-    "bytes": 669356,
-    "sha256": "758d785028f892381bca311d2fecd6c2de9cec8e48b6a7d493e25f9fc06b5386",
+    "bytes": 270144,
+    "resources": [
+      {
+        "bytes": 10835,
+        "mimeType": "image/ktx2",
+        "sha256": "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+        "uri": "../_shared/images/26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9.ktx2"
+      },
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 13407,
+        "mimeType": "image/ktx2",
+        "sha256": "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+        "uri": "../_shared/images/622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0.ktx2"
+      },
+      {
+        "bytes": 23880,
+        "mimeType": "image/ktx2",
+        "sha256": "81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161",
+        "uri": "../_shared/images/81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161.ktx2"
+      },
+      {
+        "bytes": 29743,
+        "mimeType": "image/ktx2",
+        "sha256": "b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a",
+        "uri": "../_shared/images/b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      },
+      {
+        "bytes": 24433,
+        "mimeType": "image/ktx2",
+        "sha256": "ef9d61e9ea96df0f838afe39b42c085a21df3d0aa1e0df4d1661514c816ba55e",
+        "uri": "../_shared/images/ef9d61e9ea96df0f838afe39b42c085a21df3d0aa1e0df4d1661514c816ba55e.ktx2"
+      },
+      {
+        "bytes": 255910,
+        "mimeType": "image/ktx2",
+        "sha256": "fa43e2263fe3edcb456a9ff3481a22596a449351f247af36f96370f8999104ce",
+        "uri": "../_shared/images/fa43e2263fe3edcb456a9ff3481a22596a449351f247af36f96370f8999104ce.ktx2"
+      }
+    ],
+    "sha256": "63370188bc1685537b6394d9dbc7298b66d164513fae91bfb430a09d5ba6c327",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4739,7 +4789,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_ceres_bait_wreck.glb"
   },
-  "runtimeHash": "c616c750eb71c66e4de815ee1c98854d7a5219abe2f49fa62bbbd21cc063f2d9",
+  "runtimeHash": "2c3af594a54ef7def99f08cf88dc8f28a4dd03e3e85d60d9693490176ab7353e",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

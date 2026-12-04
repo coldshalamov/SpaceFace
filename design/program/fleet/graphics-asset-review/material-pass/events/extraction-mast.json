@@ -1,6 +1,6 @@
 {
   "packageKey": "extraction-mast",
-  "packageSha256": "1f4b5a3c75581ce0745ab71ce481cc53b4dbad64c502277569d790fc74e90380",
+  "packageSha256": "2436d811d899c51a3a388d28c836d75248779cd87bbb54eb1a86a50761cfb852",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Mast trusses and lights are visible; inspect the base and top housing at closer scale.",
   "changes": "None.",
@@ -9,5 +9,13 @@
     ".devshots/world-material-review-a/_sheet_inspect.png"
   ],
   "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "1f4b5a3c75581ce0745ab71ce481cc53b4dbad64c502277569d790fc74e90380",
+    "renderBytesBefore": 369128,
+    "renderBytesAfter": 296636,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

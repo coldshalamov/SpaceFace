@@ -1,6 +1,6 @@
 {
   "packageKey": "station-billboard",
-  "packageSha256": "b5383912b9cf81d9a4d48c7f9324aab4d6db127f7200a91d7d2030cbe4873e28",
+  "packageSha256": "7fcf9bc3141ed74d77456c2e66096ea823551b23766777989ccbe02028052118",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Large display has detailed graphics and illuminated corner lights; inspect supporting structure.",
   "changes": "None.",
@@ -9,5 +9,13 @@
     ".devshots/world-material-review-d/_sheet_inspect.png"
   ],
   "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "b5383912b9cf81d9a4d48c7f9324aab4d6db127f7200a91d7d2030cbe4873e28",
+    "renderBytesBefore": 421572,
+    "renderBytesAfter": 302684,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

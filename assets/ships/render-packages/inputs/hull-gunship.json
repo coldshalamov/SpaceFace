@@ -1,0 +1,237 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "hull_gunship",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.hull-gunship",
+    "dynamicNameIncludes": [],
+    "key": "hull-gunship",
+    "kind": "part",
+    "metadataUrl": "assets/ships/release/render-packages/hull-gunship/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/hull-gunship",
+    "releaseAssetId": "hull_gunship",
+    "releaseBytes": 3662624,
+    "releaseSha256": "7a43bf43b34253a8e917892a2546fb7f573ed5cbd2b96a6eb9098c8cf453a152",
+    "rootNode": "HULL_GUNSHIP_ROOT",
+    "runtimeAssetId": "SF_HULL_GUNSHIP",
+    "sharedKtx2Hashes": [
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/hulls/hull_gunship.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 18,
+    "id": "hull_gunship",
+    "kind": "part:hulls",
+    "ktx2Textures": 5,
+    "meshoptBufferViews": 34,
+    "release": "assets/ships/release/parts/hulls/hull_gunship.glb",
+    "releaseBytes": 3662624,
+    "releaseSha256": "7a43bf43b34253a8e917892a2546fb7f573ed5cbd2b96a6eb9098c8cf453a152",
+    "source": "assets/ships/parts/hulls/hull_gunship.glb",
+    "sourceBytes": 3762316,
+    "sourceSha256": "3be955b62d6ab28271c0c06b28b2d8a9fd31281d61ef279a0374e6d76cf66609",
+    "textures": 5
+  },
+  "runtime": {
+    "assetId": "SF_HULL_GUNSHIP",
+    "motionBank": null,
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/hulls/hull_gunship.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.hull-gunship.anchor.socket-trail-main",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Main",
+        "parentNodeId": "sf.render.hull-gunship.root"
+      },
+      {
+        "id": "sf.render.hull-gunship.anchor.socket-weapon-front",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Front",
+        "parentNodeId": "sf.render.hull-gunship.root"
+      }
+    ],
+    "assetId": "sf.render.hull-gunship",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "part",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-gunship.mesh.lod0-det-armor-plate",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_armor_plate",
+        "node": "LOD0_DET_armor_plate",
+        "parentId": "sf.render.hull-gunship.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-gunship.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-gunship.mesh.lod0-det-battle-scar",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_battle_scar",
+        "node": "LOD0_DET_battle_scar",
+        "parentId": "sf.render.hull-gunship.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-gunship.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-gunship.mesh.lod0-det-exhaust-soot",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_exhaust_soot",
+        "node": "LOD0_DET_exhaust_soot",
+        "parentId": "sf.render.hull-gunship.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-gunship.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-gunship.mesh.lod0-det-fracture-patch",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_fracture_patch",
+        "node": "LOD0_DET_fracture_patch",
+        "parentId": "sf.render.hull-gunship.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-gunship.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-gunship.mesh.lod0-det-military-stencil",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_military_stencil",
+        "node": "LOD0_DET_military_stencil",
+        "parentId": "sf.render.hull-gunship.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-gunship.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-gunship.mesh.lod0-det-sensor-dome",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_sensor_dome",
+        "node": "LOD0_DET_sensor_dome",
+        "parentId": "sf.render.hull-gunship.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-gunship.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-gunship.mesh.lod0-det-turret-mount",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_turret_mount",
+        "node": "LOD0_DET_turret_mount",
+        "parentId": "sf.render.hull-gunship.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-gunship.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-gunship.mesh.lod0-det-weapon-hardpoint",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_DET_weapon_hardpoint",
+        "node": "LOD0_DET_weapon_hardpoint",
+        "parentId": "sf.render.hull-gunship.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-gunship.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-gunship.mesh.lod0-hull-gunship-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HULL_GUNSHIP_MAIN",
+        "node": "LOD0_HULL_GUNSHIP_MAIN",
+        "parentId": "sf.render.hull-gunship.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-gunship.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-gunship.mesh.lod1-hull-gunship-silhouette",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HULL_GUNSHIP_SILHOUETTE",
+        "node": "LOD1_HULL_GUNSHIP_SILHOUETTE",
+        "parentId": "sf.render.hull-gunship.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-gunship.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-gunship.mesh.lod2-hull-gunship-silhouette",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HULL_GUNSHIP_SILHOUETTE",
+        "node": "LOD2_HULL_GUNSHIP_SILHOUETTE",
+        "parentId": "sf.render.hull-gunship.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-gunship.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hull-gunship.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "HULL_GUNSHIP_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hull-gunship.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 3662624,
+    "sha256": "7a43bf43b34253a8e917892a2546fb7f573ed5cbd2b96a6eb9098c8cf453a152",
+    "uri": "assets/ships/release/parts/hulls/hull_gunship.glb"
+  }
+}

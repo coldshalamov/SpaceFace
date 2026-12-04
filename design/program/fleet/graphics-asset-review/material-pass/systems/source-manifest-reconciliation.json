@@ -1,0 +1,412 @@
+{
+  "failures": 81,
+  "changedRows": [
+    "engine_vector",
+    "fin_wedge",
+    "hull_capital",
+    "hull_corvette",
+    "hull_fighter",
+    "hull_freighter",
+    "hull_frigate",
+    "hull_gunship",
+    "hull_interceptor",
+    "hull_miner",
+    "hull_multirole",
+    "hull_starter",
+    "place_rock_crystal_boulder",
+    "place_rock_crystal_monolith",
+    "place_rock_crystal_pebble",
+    "place_rock_ice_boulder",
+    "place_rock_ice_monolith",
+    "place_rock_ice_pebble",
+    "wholeship_ashline_dart",
+    "wholeship_ashline_lode",
+    "wholeship_ashline_rig",
+    "wholeship_ashline_rig_corsair_blade",
+    "wholeship_atlas_production_v1",
+    "wholeship_bastion_production_v1",
+    "wholeship_helios_cradle",
+    "wholeship_helios_lark",
+    "wholeship_hornet_production_v1",
+    "wholeship_ranger_production_v1",
+    "wholeship_repair_tender",
+    "wholeship_salvage_cutter",
+    "wholeship_survey_pin",
+    "wholeship_volatiles_tanker",
+    "wholeship_wasp_production_v1",
+    "wholeship_wasp_free_militia",
+    "wholeship_wasp_mts_escort",
+    "wholeship_wasp_scn_patrol",
+    "wholeship_hornet_scn_interdictor",
+    "wholeship_hornet_scn_customs_cutter",
+    "wholeship_wasp_quiet_ghost",
+    "wholeship_ashline_dart_choir",
+    "wholeship_ashline_lode_vael",
+    "wholeship_ashline_rig_quiet",
+    "wholeship_helios_cradle_dmc",
+    "wholeship_drifter_helix_courier",
+    "wholeship_drifter_archive_censor",
+    "wholeship_ranger_archive_censor",
+    "wholeship_ranger_verge_surveyor",
+    "wholeship_yard_tug",
+    "wholeship_last_argument"
+  ],
+  "swatches": [
+    {
+      "id": "place_rock_crystal_boulder",
+      "swatch": "canopy",
+      "before": "Material_Canopy",
+      "actualMaterial": null
+    },
+    {
+      "id": "place_rock_crystal_monolith",
+      "swatch": "canopy",
+      "before": "Material_Canopy",
+      "actualMaterial": null
+    },
+    {
+      "id": "place_rock_crystal_pebble",
+      "swatch": "canopy",
+      "before": "Material_Canopy",
+      "actualMaterial": null
+    },
+    {
+      "id": "place_rock_ice_boulder",
+      "swatch": "canopy",
+      "before": "Material_Canopy",
+      "actualMaterial": null
+    },
+    {
+      "id": "place_rock_ice_monolith",
+      "swatch": "canopy",
+      "before": "Material_Canopy",
+      "actualMaterial": null
+    },
+    {
+      "id": "place_rock_ice_pebble",
+      "swatch": "canopy",
+      "before": "Material_Canopy",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_ashline_dart",
+      "swatch": "dark",
+      "before": "Material_Armor",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_ashline_dart",
+      "swatch": "accent",
+      "before": "Material_Accent",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_ashline_lode",
+      "swatch": "dark",
+      "before": "Material_Armor",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_ashline_lode",
+      "swatch": "accent",
+      "before": "Material_Accent",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_ashline_rig",
+      "swatch": "dark",
+      "before": "Material_Armor",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_ashline_rig",
+      "swatch": "accent",
+      "before": "Material_Accent",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_ashline_rig_corsair_blade",
+      "swatch": "dark",
+      "before": "Material_Armor",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_ashline_rig_corsair_blade",
+      "swatch": "accent",
+      "before": "Material_Accent",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_atlas_production_v1",
+      "swatch": "dark",
+      "before": "Material_Armor",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_atlas_production_v1",
+      "swatch": "accent",
+      "before": "Material_Accent",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_bastion_production_v1",
+      "swatch": "dark",
+      "before": "Material_Armor",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_bastion_production_v1",
+      "swatch": "accent",
+      "before": "Material_Accent",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_helios_cradle",
+      "swatch": "dark",
+      "before": "Material_Armor",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_helios_cradle",
+      "swatch": "accent",
+      "before": "Material_Accent",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_helios_lark",
+      "swatch": "dark",
+      "before": "Material_Armor",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_helios_lark",
+      "swatch": "accent",
+      "before": "Material_Accent",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_hornet_production_v1",
+      "swatch": "dark",
+      "before": "Material_Armor",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_hornet_production_v1",
+      "swatch": "accent",
+      "before": "Material_Accent",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_ranger_production_v1",
+      "swatch": "dark",
+      "before": "Material_Armor",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_repair_tender",
+      "swatch": "dark",
+      "before": "Material_Armor",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_repair_tender",
+      "swatch": "accent",
+      "before": "Material_Accent",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_salvage_cutter",
+      "swatch": "dark",
+      "before": "Material_Armor",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_survey_pin",
+      "swatch": "dark",
+      "before": "Material_Armor",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_survey_pin",
+      "swatch": "accent",
+      "before": "Material_Accent",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_volatiles_tanker",
+      "swatch": "dark",
+      "before": "Material_Armor",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_volatiles_tanker",
+      "swatch": "accent",
+      "before": "Material_Accent",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_wasp_production_v1",
+      "swatch": "dark",
+      "before": "Material_Armor",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_wasp_free_militia",
+      "swatch": "dark",
+      "before": "Material_Armor",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_wasp_mts_escort",
+      "swatch": "dark",
+      "before": "Material_Armor",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_wasp_scn_patrol",
+      "swatch": "dark",
+      "before": "Material_Armor",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_hornet_scn_interdictor",
+      "swatch": "dark",
+      "before": "Material_Armor",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_hornet_scn_interdictor",
+      "swatch": "accent",
+      "before": "Material_Accent",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_hornet_scn_customs_cutter",
+      "swatch": "dark",
+      "before": "Material_Armor",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_hornet_scn_customs_cutter",
+      "swatch": "accent",
+      "before": "Material_Accent",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_wasp_quiet_ghost",
+      "swatch": "dark",
+      "before": "Material_Armor",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_ashline_dart_choir",
+      "swatch": "dark",
+      "before": "Material_Armor",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_ashline_dart_choir",
+      "swatch": "accent",
+      "before": "Material_Accent",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_ashline_lode_vael",
+      "swatch": "dark",
+      "before": "Material_Armor",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_ashline_lode_vael",
+      "swatch": "accent",
+      "before": "Material_Accent",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_ashline_rig_quiet",
+      "swatch": "dark",
+      "before": "Material_Armor",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_ashline_rig_quiet",
+      "swatch": "accent",
+      "before": "Material_Accent",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_helios_cradle_dmc",
+      "swatch": "dark",
+      "before": "Material_Armor",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_helios_cradle_dmc",
+      "swatch": "accent",
+      "before": "Material_Accent",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_drifter_helix_courier",
+      "swatch": "dark",
+      "before": "Material_Armor",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_drifter_helix_courier",
+      "swatch": "accent",
+      "before": "Material_Accent",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_drifter_archive_censor",
+      "swatch": "dark",
+      "before": "Material_Armor",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_drifter_archive_censor",
+      "swatch": "accent",
+      "before": "Material_Accent",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_ranger_archive_censor",
+      "swatch": "dark",
+      "before": "Material_Armor",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_ranger_verge_surveyor",
+      "swatch": "dark",
+      "before": "Material_Armor",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_yard_tug",
+      "swatch": "dark",
+      "before": "Material_Armor",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_last_argument",
+      "swatch": "dark",
+      "before": "Material_Armor",
+      "actualMaterial": null
+    },
+    {
+      "id": "wholeship_last_argument",
+      "swatch": "accent",
+      "before": "Material_Accent",
+      "actualMaterial": null
+    }
+  ],
+  "validation": "node scripts/check-parts-manifest.mjs: 9,026 pass, zero failures, 1,398 legacy diagnostics",
+  "scope": "Source asset records affected by prior GLB cooks and the current rock finishes",
+  "changes": "Refreshed measured fields on the selected parts rows. Removed stale swatch names from surfaces that have been merged or changed material, including the old canopy entries on all six rocks. The source GLBs were used as the authority.",
+  "evidence": [
+    ".devshots/graphics-review-dec02/parts-source-check.txt",
+    "assets/ships/parts/parts_manifest.json",
+    "scripts/check-parts-manifest.mjs"
+  ]
+}

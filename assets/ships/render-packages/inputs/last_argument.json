@@ -1,0 +1,3384 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "wholeship_last_argument",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.last_argument",
+    "dynamicNameIncludes": [
+      "HOOK_DRIVE",
+      "HOOK_NAV",
+      "HOOK_SECONDARY",
+      "HOOK_SENSOR",
+      "HOOK_ARMOR"
+    ],
+    "key": "last_argument",
+    "kind": "ship",
+    "metadataUrl": "assets/ships/release/render-packages/last_argument/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/last_argument",
+    "releaseAssetId": "wholeship_last_argument",
+    "releaseBytes": 985192,
+    "releaseSha256": "4cabd4aa724b7b11b418d12d888771444e9c8b7eb46450ef56d82443aaf4e1fd",
+    "runtimeAssetId": "SF_SHIP_LAST_ARGUMENT",
+    "sceneRoot": true,
+    "sharedKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/last_argument.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 198,
+    "id": "wholeship_last_argument",
+    "kind": "part:wholeships",
+    "ktx2Textures": 7,
+    "meshoptBufferViews": 115,
+    "release": "assets/ships/release/parts/wholeships/last_argument.glb",
+    "releaseBytes": 985192,
+    "releaseSha256": "4cabd4aa724b7b11b418d12d888771444e9c8b7eb46450ef56d82443aaf4e1fd",
+    "source": "assets/ships/parts/wholeships/last_argument.glb",
+    "sourceBytes": 4736312,
+    "sourceSha256": "703dae2d72b16e656e0c36a046e8c7ac6d3003c662528382e27f872570fe7575",
+    "textures": 7
+  },
+  "runtime": {
+    "assetId": "SF_SHIP_LAST_ARGUMENT",
+    "motionBank": null,
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/last_argument.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.last_argument.anchor.socket-engine-0",
+        "kind": "socket",
+        "node": "SOCKET_Engine_0",
+        "parentNodeId": "sf.render.last_argument.node.lod0-last-argument"
+      },
+      {
+        "id": "sf.render.last_argument.anchor.socket-engine-0-001",
+        "kind": "socket",
+        "node": "SOCKET_Engine_0.001",
+        "parentNodeId": "sf.render.last_argument.node.lod1-last-argument"
+      },
+      {
+        "id": "sf.render.last_argument.anchor.socket-engine-0-002",
+        "kind": "socket",
+        "node": "SOCKET_Engine_0.002",
+        "parentNodeId": "sf.render.last_argument.node.lod2-last-argument"
+      },
+      {
+        "id": "sf.render.last_argument.anchor.socket-engine-1",
+        "kind": "socket",
+        "node": "SOCKET_Engine_1",
+        "parentNodeId": "sf.render.last_argument.node.lod0-last-argument"
+      },
+      {
+        "id": "sf.render.last_argument.anchor.socket-engine-1-001",
+        "kind": "socket",
+        "node": "SOCKET_Engine_1.001",
+        "parentNodeId": "sf.render.last_argument.node.lod1-last-argument"
+      },
+      {
+        "id": "sf.render.last_argument.anchor.socket-engine-1-002",
+        "kind": "socket",
+        "node": "SOCKET_Engine_1.002",
+        "parentNodeId": "sf.render.last_argument.node.lod2-last-argument"
+      },
+      {
+        "id": "sf.render.last_argument.anchor.socket-tether-massline",
+        "kind": "socket",
+        "node": "SOCKET_Tether_Massline",
+        "parentNodeId": "sf.render.last_argument.node.lod0-last-argument"
+      },
+      {
+        "id": "sf.render.last_argument.anchor.socket-tether-massline-001",
+        "kind": "socket",
+        "node": "SOCKET_Tether_Massline.001",
+        "parentNodeId": "sf.render.last_argument.node.lod1-last-argument"
+      },
+      {
+        "id": "sf.render.last_argument.anchor.socket-tether-massline-002",
+        "kind": "socket",
+        "node": "SOCKET_Tether_Massline.002",
+        "parentNodeId": "sf.render.last_argument.node.lod2-last-argument"
+      },
+      {
+        "id": "sf.render.last_argument.anchor.socket-weapon-port",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Port",
+        "parentNodeId": "sf.render.last_argument.node.lod0-last-argument"
+      },
+      {
+        "id": "sf.render.last_argument.anchor.socket-weapon-port-001",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Port.001",
+        "parentNodeId": "sf.render.last_argument.node.lod1-last-argument"
+      },
+      {
+        "id": "sf.render.last_argument.anchor.socket-weapon-port-002",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Port.002",
+        "parentNodeId": "sf.render.last_argument.node.lod2-last-argument"
+      },
+      {
+        "id": "sf.render.last_argument.anchor.socket-weapon-spine",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Spine",
+        "parentNodeId": "sf.render.last_argument.node.lod0-last-argument"
+      },
+      {
+        "id": "sf.render.last_argument.anchor.socket-weapon-spine-001",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Spine.001",
+        "parentNodeId": "sf.render.last_argument.node.lod1-last-argument"
+      },
+      {
+        "id": "sf.render.last_argument.anchor.socket-weapon-spine-002",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Spine.002",
+        "parentNodeId": "sf.render.last_argument.node.lod2-last-argument"
+      },
+      {
+        "id": "sf.render.last_argument.anchor.socket-weapon-starboard",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Starboard",
+        "parentNodeId": "sf.render.last_argument.node.lod0-last-argument"
+      },
+      {
+        "id": "sf.render.last_argument.anchor.socket-weapon-starboard-001",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Starboard.001",
+        "parentNodeId": "sf.render.last_argument.node.lod1-last-argument"
+      },
+      {
+        "id": "sf.render.last_argument.anchor.socket-weapon-starboard-002",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Starboard.002",
+        "parentNodeId": "sf.render.last_argument.node.lod2-last-argument"
+      }
+    ],
+    "assetId": "sf.render.last_argument",
+    "collisions": [],
+    "dynamicGroups": [
+      {
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-0-armour-001.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-0-armour-001"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-0-armour-002.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-0-armour-002"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-0-armour.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-0-armour"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-0-metal-001.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-0-metal-001"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-0-metal.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-0-metal"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-1-armour-001.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-1-armour-001"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-1-armour-002.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-1-armour-002"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-1-armour.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-1-armour"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-1-metal-001.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-1-metal-001"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-1-metal.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-1-metal"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-2-armour-001.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-2-armour-001"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-2-armour-002.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-2-armour-002"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-2-armour.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-2-armour"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-2-metal-001.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-2-metal-001"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-2-metal.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-2-metal"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-3-armour-001.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-3-armour-001"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-3-armour-002.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-3-armour-002"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-3-armour.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-3-armour"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-3-metal-001.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-3-metal-001"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-3-metal.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-3-metal"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-4-armour-001.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-4-armour-001"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-4-armour-002.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-4-armour-002"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-4-armour.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-4-armour"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-4-metal-001.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-4-metal-001"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-4-metal.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-4-metal"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-5-armour-001.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-5-armour-001"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-5-armour-002.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-5-armour-002"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-5-armour.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-5-armour"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-5-metal-001.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-5-metal-001"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-5-metal.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-armor-la-vent-5-metal"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-charge-charge-001.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-charge-charge-001"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-charge-charge-002.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-charge-charge-002"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-charge-charge.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-charge-charge"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-hull-10.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-10"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-hull-11.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-11"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-hull-12.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-12"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-hull-13.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-13"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-hull-14.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-14"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-hull-15.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-15"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-hull-16.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-16"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-hull-17.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-17"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-hull-18.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-18"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-hull-2.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-2"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-hull-3.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-3"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-hull-4.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-4"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-hull-5.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-5"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-hull-6.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-6"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-hull-7.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-7"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-hull-8.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-8"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-hull-9.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull-9"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-hull.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-hull"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-0-black-001.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-0-black-001"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-0-black-002.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-0-black-002"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-0-black.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-0-black"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-0-metal-001.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-0-metal-001"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-0-metal-002.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-0-metal-002"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-0-metal.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-0-metal"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-1-black-001.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-1-black-001"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-1-black-002.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-1-black-002"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-1-black.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-1-black"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-1-metal-001.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-1-metal-001"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-1-metal-002.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-1-metal-002"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-1-metal.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-1-metal"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-2-black-001.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-2-black-001"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-2-black-002.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-2-black-002"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-2-black.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-2-black"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-2-metal-001.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-2-metal-001"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-2-metal-002.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-2-metal-002"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-2-metal.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-port-2-metal"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-spine-armour-001.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-armour-001"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-spine-armour-002.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-armour-002"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-spine-armour.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-armour"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-spine-black-001.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-black-001"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-spine-black-002.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-black-002"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-spine-black.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-black"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-spine-metal-001.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-metal-001"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-spine-metal-002.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-metal-002"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-spine-metal.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-spine-metal"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-0-black-001.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-0-black-001"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-0-black-002.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-0-black-002"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-0-black.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-0-black"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-0-metal-001.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-0-metal-001"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-0-metal-002.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-0-metal-002"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-0-metal.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-0-metal"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-1-black-001.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-1-black-001"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-1-black-002.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-1-black-002"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-1-black.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-1-black"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-1-metal-001.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-1-metal-001"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-1-metal-002.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-1-metal-002"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-1-metal.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-1-metal"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-2-black-001.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-2-black-001"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-2-black-002.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-2-black-002"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-2-black.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-2-black"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-2-metal-001.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-2-metal-001"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-2-metal-002.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-2-metal-002"
+      },
+      {
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-2-metal.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.last_argument.node.hook-secondary-la-starboard-2-metal"
+      }
+    ],
+    "hlods": [],
+    "kind": "ship",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.last_argument.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.last_argument.node.la-black",
+          "sf.render.last_argument.node.mechanical"
+        ]
+      },
+      {
+        "id": "sf.render.last_argument.static-opaque-lane.2",
+        "nodeIds": [
+          "sf.render.last_argument.node.la-black-2",
+          "sf.render.last_argument.node.mechanical-2"
+        ]
+      },
+      {
+        "id": "sf.render.last_argument.static-opaque-lane.3",
+        "nodeIds": [
+          "sf.render.last_argument.node.la-black-3",
+          "sf.render.last_argument.node.mechanical-3"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-0",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_0",
+        "node": "HOOK_ARMOR_LA_VENT_0",
+        "parentId": "sf.render.last_argument.node.lod0-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-0-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_0.001",
+        "node": "HOOK_ARMOR_LA_VENT_0.001",
+        "parentId": "sf.render.last_argument.node.lod1-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-0-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_0.002",
+        "node": "HOOK_ARMOR_LA_VENT_0.002",
+        "parentId": "sf.render.last_argument.node.lod2-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-0-armour",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_0_armour",
+        "node": "HOOK_ARMOR_LA_VENT_0_armour",
+        "parentId": "sf.render.last_argument.node.hook-armor-la-vent-0",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-0-armour-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_0_armour.001",
+        "node": "HOOK_ARMOR_LA_VENT_0_armour.001",
+        "parentId": "sf.render.last_argument.node.hook-armor-la-vent-0-001",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-0-armour-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_0_armour.002",
+        "node": "HOOK_ARMOR_LA_VENT_0_armour.002",
+        "parentId": "sf.render.last_argument.node.hook-armor-la-vent-0-002",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-0-metal",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_0_metal",
+        "node": "HOOK_ARMOR_LA_VENT_0_metal",
+        "parentId": "sf.render.last_argument.node.hook-armor-la-vent-0",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-0-metal-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_0_metal.001",
+        "node": "HOOK_ARMOR_LA_VENT_0_metal.001",
+        "parentId": "sf.render.last_argument.node.hook-armor-la-vent-0-001",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-1",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_1",
+        "node": "HOOK_ARMOR_LA_VENT_1",
+        "parentId": "sf.render.last_argument.node.lod0-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-1-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_1.001",
+        "node": "HOOK_ARMOR_LA_VENT_1.001",
+        "parentId": "sf.render.last_argument.node.lod1-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-1-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_1.002",
+        "node": "HOOK_ARMOR_LA_VENT_1.002",
+        "parentId": "sf.render.last_argument.node.lod2-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-1-armour",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_1_armour",
+        "node": "HOOK_ARMOR_LA_VENT_1_armour",
+        "parentId": "sf.render.last_argument.node.hook-armor-la-vent-1",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-1-armour-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_1_armour.001",
+        "node": "HOOK_ARMOR_LA_VENT_1_armour.001",
+        "parentId": "sf.render.last_argument.node.hook-armor-la-vent-1-001",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-1-armour-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_1_armour.002",
+        "node": "HOOK_ARMOR_LA_VENT_1_armour.002",
+        "parentId": "sf.render.last_argument.node.hook-armor-la-vent-1-002",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-1-metal",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_1_metal",
+        "node": "HOOK_ARMOR_LA_VENT_1_metal",
+        "parentId": "sf.render.last_argument.node.hook-armor-la-vent-1",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-1-metal-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_1_metal.001",
+        "node": "HOOK_ARMOR_LA_VENT_1_metal.001",
+        "parentId": "sf.render.last_argument.node.hook-armor-la-vent-1-001",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-2",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_2",
+        "node": "HOOK_ARMOR_LA_VENT_2",
+        "parentId": "sf.render.last_argument.node.lod0-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-2-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_2.001",
+        "node": "HOOK_ARMOR_LA_VENT_2.001",
+        "parentId": "sf.render.last_argument.node.lod1-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-2-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_2.002",
+        "node": "HOOK_ARMOR_LA_VENT_2.002",
+        "parentId": "sf.render.last_argument.node.lod2-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-2-armour",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_2_armour",
+        "node": "HOOK_ARMOR_LA_VENT_2_armour",
+        "parentId": "sf.render.last_argument.node.hook-armor-la-vent-2",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-2-armour-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_2_armour.001",
+        "node": "HOOK_ARMOR_LA_VENT_2_armour.001",
+        "parentId": "sf.render.last_argument.node.hook-armor-la-vent-2-001",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-2-armour-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_2_armour.002",
+        "node": "HOOK_ARMOR_LA_VENT_2_armour.002",
+        "parentId": "sf.render.last_argument.node.hook-armor-la-vent-2-002",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-2-metal",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_2_metal",
+        "node": "HOOK_ARMOR_LA_VENT_2_metal",
+        "parentId": "sf.render.last_argument.node.hook-armor-la-vent-2",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-2-metal-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_2_metal.001",
+        "node": "HOOK_ARMOR_LA_VENT_2_metal.001",
+        "parentId": "sf.render.last_argument.node.hook-armor-la-vent-2-001",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-3",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_3",
+        "node": "HOOK_ARMOR_LA_VENT_3",
+        "parentId": "sf.render.last_argument.node.lod0-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-3-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_3.001",
+        "node": "HOOK_ARMOR_LA_VENT_3.001",
+        "parentId": "sf.render.last_argument.node.lod1-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-3-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_3.002",
+        "node": "HOOK_ARMOR_LA_VENT_3.002",
+        "parentId": "sf.render.last_argument.node.lod2-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-3-armour",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_3_armour",
+        "node": "HOOK_ARMOR_LA_VENT_3_armour",
+        "parentId": "sf.render.last_argument.node.hook-armor-la-vent-3",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-3-armour-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_3_armour.001",
+        "node": "HOOK_ARMOR_LA_VENT_3_armour.001",
+        "parentId": "sf.render.last_argument.node.hook-armor-la-vent-3-001",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-3-armour-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_3_armour.002",
+        "node": "HOOK_ARMOR_LA_VENT_3_armour.002",
+        "parentId": "sf.render.last_argument.node.hook-armor-la-vent-3-002",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-3-metal",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_3_metal",
+        "node": "HOOK_ARMOR_LA_VENT_3_metal",
+        "parentId": "sf.render.last_argument.node.hook-armor-la-vent-3",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-3-metal-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_3_metal.001",
+        "node": "HOOK_ARMOR_LA_VENT_3_metal.001",
+        "parentId": "sf.render.last_argument.node.hook-armor-la-vent-3-001",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-4",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_4",
+        "node": "HOOK_ARMOR_LA_VENT_4",
+        "parentId": "sf.render.last_argument.node.lod0-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-4-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_4.001",
+        "node": "HOOK_ARMOR_LA_VENT_4.001",
+        "parentId": "sf.render.last_argument.node.lod1-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-4-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_4.002",
+        "node": "HOOK_ARMOR_LA_VENT_4.002",
+        "parentId": "sf.render.last_argument.node.lod2-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-4-armour",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_4_armour",
+        "node": "HOOK_ARMOR_LA_VENT_4_armour",
+        "parentId": "sf.render.last_argument.node.hook-armor-la-vent-4",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-4-armour-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_4_armour.001",
+        "node": "HOOK_ARMOR_LA_VENT_4_armour.001",
+        "parentId": "sf.render.last_argument.node.hook-armor-la-vent-4-001",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-4-armour-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_4_armour.002",
+        "node": "HOOK_ARMOR_LA_VENT_4_armour.002",
+        "parentId": "sf.render.last_argument.node.hook-armor-la-vent-4-002",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-4-metal",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_4_metal",
+        "node": "HOOK_ARMOR_LA_VENT_4_metal",
+        "parentId": "sf.render.last_argument.node.hook-armor-la-vent-4",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-4-metal-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_4_metal.001",
+        "node": "HOOK_ARMOR_LA_VENT_4_metal.001",
+        "parentId": "sf.render.last_argument.node.hook-armor-la-vent-4-001",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-5",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_5",
+        "node": "HOOK_ARMOR_LA_VENT_5",
+        "parentId": "sf.render.last_argument.node.lod0-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-5-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_5.001",
+        "node": "HOOK_ARMOR_LA_VENT_5.001",
+        "parentId": "sf.render.last_argument.node.lod1-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-5-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_5.002",
+        "node": "HOOK_ARMOR_LA_VENT_5.002",
+        "parentId": "sf.render.last_argument.node.lod2-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-5-armour",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_5_armour",
+        "node": "HOOK_ARMOR_LA_VENT_5_armour",
+        "parentId": "sf.render.last_argument.node.hook-armor-la-vent-5",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-5-armour-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_5_armour.001",
+        "node": "HOOK_ARMOR_LA_VENT_5_armour.001",
+        "parentId": "sf.render.last_argument.node.hook-armor-la-vent-5-001",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-5-armour-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_5_armour.002",
+        "node": "HOOK_ARMOR_LA_VENT_5_armour.002",
+        "parentId": "sf.render.last_argument.node.hook-armor-la-vent-5-002",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-5-metal",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_5_metal",
+        "node": "HOOK_ARMOR_LA_VENT_5_metal",
+        "parentId": "sf.render.last_argument.node.hook-armor-la-vent-5",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-armor-la-vent-5-metal-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_ARMOR_LA_VENT_5_metal.001",
+        "node": "HOOK_ARMOR_LA_VENT_5_metal.001",
+        "parentId": "sf.render.last_argument.node.hook-armor-la-vent-5-001",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_DRIVE_CORE",
+        "node": "HOOK_DRIVE_CORE",
+        "parentId": "sf.render.last_argument.node.lod0-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-drive-core-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_DRIVE_CORE.001",
+        "node": "HOOK_DRIVE_CORE.001",
+        "parentId": "sf.render.last_argument.node.lod1-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-drive-core-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_DRIVE_CORE.002",
+        "node": "HOOK_DRIVE_CORE.002",
+        "parentId": "sf.render.last_argument.node.lod2-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-drive-la-engine-0",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_DRIVE_LA_ENGINE_0",
+        "node": "HOOK_DRIVE_LA_ENGINE_0",
+        "parentId": "sf.render.last_argument.node.lod0-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-drive-la-engine-0-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_DRIVE_LA_ENGINE_0.001",
+        "node": "HOOK_DRIVE_LA_ENGINE_0.001",
+        "parentId": "sf.render.last_argument.node.lod1-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-drive-la-engine-0-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_DRIVE_LA_ENGINE_0.002",
+        "node": "HOOK_DRIVE_LA_ENGINE_0.002",
+        "parentId": "sf.render.last_argument.node.lod2-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-drive-la-engine-1",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_DRIVE_LA_ENGINE_1",
+        "node": "HOOK_DRIVE_LA_ENGINE_1",
+        "parentId": "sf.render.last_argument.node.lod0-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-drive-la-engine-1-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_DRIVE_LA_ENGINE_1.001",
+        "node": "HOOK_DRIVE_LA_ENGINE_1.001",
+        "parentId": "sf.render.last_argument.node.lod1-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-drive-la-engine-1-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_DRIVE_LA_ENGINE_1.002",
+        "node": "HOOK_DRIVE_LA_ENGINE_1.002",
+        "parentId": "sf.render.last_argument.node.lod2-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-drive-la-engine-2",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_DRIVE_LA_ENGINE_2",
+        "node": "HOOK_DRIVE_LA_ENGINE_2",
+        "parentId": "sf.render.last_argument.node.lod0-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-drive-la-engine-2-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_DRIVE_LA_ENGINE_2.001",
+        "node": "HOOK_DRIVE_LA_ENGINE_2.001",
+        "parentId": "sf.render.last_argument.node.lod1-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-drive-la-engine-2-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_DRIVE_LA_ENGINE_2.002",
+        "node": "HOOK_DRIVE_LA_ENGINE_2.002",
+        "parentId": "sf.render.last_argument.node.lod2-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-drive-la-engine-3",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_DRIVE_LA_ENGINE_3",
+        "node": "HOOK_DRIVE_LA_ENGINE_3",
+        "parentId": "sf.render.last_argument.node.lod0-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-drive-la-engine-3-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_DRIVE_LA_ENGINE_3.001",
+        "node": "HOOK_DRIVE_LA_ENGINE_3.001",
+        "parentId": "sf.render.last_argument.node.lod1-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-drive-la-engine-3-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_DRIVE_LA_ENGINE_3.002",
+        "node": "HOOK_DRIVE_LA_ENGINE_3.002",
+        "parentId": "sf.render.last_argument.node.lod2-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-drive-la-engine-4",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_DRIVE_LA_ENGINE_4",
+        "node": "HOOK_DRIVE_LA_ENGINE_4",
+        "parentId": "sf.render.last_argument.node.lod0-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-drive-la-engine-4-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_DRIVE_LA_ENGINE_4.001",
+        "node": "HOOK_DRIVE_LA_ENGINE_4.001",
+        "parentId": "sf.render.last_argument.node.lod1-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-drive-la-engine-4-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_DRIVE_LA_ENGINE_4.002",
+        "node": "HOOK_DRIVE_LA_ENGINE_4.002",
+        "parentId": "sf.render.last_argument.node.lod2-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-drive-la-engine-5",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_DRIVE_LA_ENGINE_5",
+        "node": "HOOK_DRIVE_LA_ENGINE_5",
+        "parentId": "sf.render.last_argument.node.lod0-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-drive-la-engine-5-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_DRIVE_LA_ENGINE_5.001",
+        "node": "HOOK_DRIVE_LA_ENGINE_5.001",
+        "parentId": "sf.render.last_argument.node.lod1-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-drive-la-engine-5-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_DRIVE_LA_ENGINE_5.002",
+        "node": "HOOK_DRIVE_LA_ENGINE_5.002",
+        "parentId": "sf.render.last_argument.node.lod2-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-charge",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_CHARGE",
+        "node": "HOOK_SECONDARY_LA_CHARGE",
+        "parentId": "sf.render.last_argument.node.lod0-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-charge-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_CHARGE.001",
+        "node": "HOOK_SECONDARY_LA_CHARGE.001",
+        "parentId": "sf.render.last_argument.node.lod1-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-charge-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_CHARGE.002",
+        "node": "HOOK_SECONDARY_LA_CHARGE.002",
+        "parentId": "sf.render.last_argument.node.lod2-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-charge-charge",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_CHARGE_charge",
+        "node": "HOOK_SECONDARY_LA_CHARGE_charge",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-charge",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-charge-charge-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_CHARGE_charge.001",
+        "node": "HOOK_SECONDARY_LA_CHARGE_charge.001",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-charge-001",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-charge-charge-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_CHARGE_charge.002",
+        "node": "HOOK_SECONDARY_LA_CHARGE_charge.002",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-charge-002",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_Hull",
+        "node": "HOOK_SECONDARY_LA_Hull",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-port-0",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-hull-10",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_Hull_10",
+        "node": "HOOK_SECONDARY_LA_Hull_10",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-starboard-0-001",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-hull-11",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_Hull_11",
+        "node": "HOOK_SECONDARY_LA_Hull_11",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-starboard-1-001",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-hull-12",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_Hull_12",
+        "node": "HOOK_SECONDARY_LA_Hull_12",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-starboard-2-001",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-hull-13",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_Hull_13",
+        "node": "HOOK_SECONDARY_LA_Hull_13",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-port-0-002",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-hull-14",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_Hull_14",
+        "node": "HOOK_SECONDARY_LA_Hull_14",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-port-1-002",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-hull-15",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_Hull_15",
+        "node": "HOOK_SECONDARY_LA_Hull_15",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-port-2-002",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-hull-16",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_Hull_16",
+        "node": "HOOK_SECONDARY_LA_Hull_16",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-starboard-0-002",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-hull-17",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_Hull_17",
+        "node": "HOOK_SECONDARY_LA_Hull_17",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-starboard-1-002",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-hull-18",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_Hull_18",
+        "node": "HOOK_SECONDARY_LA_Hull_18",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-starboard-2-002",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-hull-2",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_Hull_2",
+        "node": "HOOK_SECONDARY_LA_Hull_2",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-port-1",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-hull-3",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_Hull_3",
+        "node": "HOOK_SECONDARY_LA_Hull_3",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-port-2",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-hull-4",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_Hull_4",
+        "node": "HOOK_SECONDARY_LA_Hull_4",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-starboard-0",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-hull-5",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_Hull_5",
+        "node": "HOOK_SECONDARY_LA_Hull_5",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-starboard-1",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-hull-6",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_Hull_6",
+        "node": "HOOK_SECONDARY_LA_Hull_6",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-starboard-2",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-hull-7",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_Hull_7",
+        "node": "HOOK_SECONDARY_LA_Hull_7",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-port-0-001",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-hull-8",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_Hull_8",
+        "node": "HOOK_SECONDARY_LA_Hull_8",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-port-1-001",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-hull-9",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_Hull_9",
+        "node": "HOOK_SECONDARY_LA_Hull_9",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-port-2-001",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-0",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_PORT_0",
+        "node": "HOOK_SECONDARY_LA_PORT_0",
+        "parentId": "sf.render.last_argument.node.lod0-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-0-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_PORT_0.001",
+        "node": "HOOK_SECONDARY_LA_PORT_0.001",
+        "parentId": "sf.render.last_argument.node.lod1-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-0-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_PORT_0.002",
+        "node": "HOOK_SECONDARY_LA_PORT_0.002",
+        "parentId": "sf.render.last_argument.node.lod2-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-0-black",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_PORT_0_black",
+        "node": "HOOK_SECONDARY_LA_PORT_0_black",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-port-0",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-0-black-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_PORT_0_black.001",
+        "node": "HOOK_SECONDARY_LA_PORT_0_black.001",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-port-0-001",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-0-black-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_PORT_0_black.002",
+        "node": "HOOK_SECONDARY_LA_PORT_0_black.002",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-port-0-002",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-0-metal",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_PORT_0_metal",
+        "node": "HOOK_SECONDARY_LA_PORT_0_metal",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-port-0",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-0-metal-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_PORT_0_metal.001",
+        "node": "HOOK_SECONDARY_LA_PORT_0_metal.001",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-port-0-001",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-0-metal-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_PORT_0_metal.002",
+        "node": "HOOK_SECONDARY_LA_PORT_0_metal.002",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-port-0-002",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-1",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_PORT_1",
+        "node": "HOOK_SECONDARY_LA_PORT_1",
+        "parentId": "sf.render.last_argument.node.lod0-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-1-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_PORT_1.001",
+        "node": "HOOK_SECONDARY_LA_PORT_1.001",
+        "parentId": "sf.render.last_argument.node.lod1-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-1-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_PORT_1.002",
+        "node": "HOOK_SECONDARY_LA_PORT_1.002",
+        "parentId": "sf.render.last_argument.node.lod2-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-1-black",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_PORT_1_black",
+        "node": "HOOK_SECONDARY_LA_PORT_1_black",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-port-1",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-1-black-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_PORT_1_black.001",
+        "node": "HOOK_SECONDARY_LA_PORT_1_black.001",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-port-1-001",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-1-black-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_PORT_1_black.002",
+        "node": "HOOK_SECONDARY_LA_PORT_1_black.002",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-port-1-002",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-1-metal",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_PORT_1_metal",
+        "node": "HOOK_SECONDARY_LA_PORT_1_metal",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-port-1",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-1-metal-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_PORT_1_metal.001",
+        "node": "HOOK_SECONDARY_LA_PORT_1_metal.001",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-port-1-001",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-1-metal-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_PORT_1_metal.002",
+        "node": "HOOK_SECONDARY_LA_PORT_1_metal.002",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-port-1-002",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-2",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_PORT_2",
+        "node": "HOOK_SECONDARY_LA_PORT_2",
+        "parentId": "sf.render.last_argument.node.lod0-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-2-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_PORT_2.001",
+        "node": "HOOK_SECONDARY_LA_PORT_2.001",
+        "parentId": "sf.render.last_argument.node.lod1-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-2-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_PORT_2.002",
+        "node": "HOOK_SECONDARY_LA_PORT_2.002",
+        "parentId": "sf.render.last_argument.node.lod2-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-2-black",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_PORT_2_black",
+        "node": "HOOK_SECONDARY_LA_PORT_2_black",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-port-2",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-2-black-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_PORT_2_black.001",
+        "node": "HOOK_SECONDARY_LA_PORT_2_black.001",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-port-2-001",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-2-black-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_PORT_2_black.002",
+        "node": "HOOK_SECONDARY_LA_PORT_2_black.002",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-port-2-002",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-2-metal",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_PORT_2_metal",
+        "node": "HOOK_SECONDARY_LA_PORT_2_metal",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-port-2",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-2-metal-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_PORT_2_metal.001",
+        "node": "HOOK_SECONDARY_LA_PORT_2_metal.001",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-port-2-001",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-port-2-metal-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_PORT_2_metal.002",
+        "node": "HOOK_SECONDARY_LA_PORT_2_metal.002",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-port-2-002",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-spine",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_SPINE",
+        "node": "HOOK_SECONDARY_LA_SPINE",
+        "parentId": "sf.render.last_argument.node.lod0-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-spine-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_SPINE.001",
+        "node": "HOOK_SECONDARY_LA_SPINE.001",
+        "parentId": "sf.render.last_argument.node.lod1-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-spine-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_SPINE.002",
+        "node": "HOOK_SECONDARY_LA_SPINE.002",
+        "parentId": "sf.render.last_argument.node.lod2-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-spine-armour",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_SPINE_armour",
+        "node": "HOOK_SECONDARY_LA_SPINE_armour",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-spine",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-spine-armour-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_SPINE_armour.001",
+        "node": "HOOK_SECONDARY_LA_SPINE_armour.001",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-spine-001",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-spine-armour-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_SPINE_armour.002",
+        "node": "HOOK_SECONDARY_LA_SPINE_armour.002",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-spine-002",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-spine-black",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_SPINE_black",
+        "node": "HOOK_SECONDARY_LA_SPINE_black",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-spine",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-spine-black-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_SPINE_black.001",
+        "node": "HOOK_SECONDARY_LA_SPINE_black.001",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-spine-001",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-spine-black-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_SPINE_black.002",
+        "node": "HOOK_SECONDARY_LA_SPINE_black.002",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-spine-002",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-spine-metal",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_SPINE_metal",
+        "node": "HOOK_SECONDARY_LA_SPINE_metal",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-spine",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-spine-metal-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_SPINE_metal.001",
+        "node": "HOOK_SECONDARY_LA_SPINE_metal.001",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-spine-001",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-spine-metal-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_SPINE_metal.002",
+        "node": "HOOK_SECONDARY_LA_SPINE_metal.002",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-spine-002",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-0",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_STARBOARD_0",
+        "node": "HOOK_SECONDARY_LA_STARBOARD_0",
+        "parentId": "sf.render.last_argument.node.lod0-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-0-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_STARBOARD_0.001",
+        "node": "HOOK_SECONDARY_LA_STARBOARD_0.001",
+        "parentId": "sf.render.last_argument.node.lod1-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-0-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_STARBOARD_0.002",
+        "node": "HOOK_SECONDARY_LA_STARBOARD_0.002",
+        "parentId": "sf.render.last_argument.node.lod2-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-0-black",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_STARBOARD_0_black",
+        "node": "HOOK_SECONDARY_LA_STARBOARD_0_black",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-starboard-0",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-0-black-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_STARBOARD_0_black.001",
+        "node": "HOOK_SECONDARY_LA_STARBOARD_0_black.001",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-starboard-0-001",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-0-black-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_STARBOARD_0_black.002",
+        "node": "HOOK_SECONDARY_LA_STARBOARD_0_black.002",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-starboard-0-002",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-0-metal",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_STARBOARD_0_metal",
+        "node": "HOOK_SECONDARY_LA_STARBOARD_0_metal",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-starboard-0",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-0-metal-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_STARBOARD_0_metal.001",
+        "node": "HOOK_SECONDARY_LA_STARBOARD_0_metal.001",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-starboard-0-001",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-0-metal-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_STARBOARD_0_metal.002",
+        "node": "HOOK_SECONDARY_LA_STARBOARD_0_metal.002",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-starboard-0-002",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-1",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_STARBOARD_1",
+        "node": "HOOK_SECONDARY_LA_STARBOARD_1",
+        "parentId": "sf.render.last_argument.node.lod0-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-1-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_STARBOARD_1.001",
+        "node": "HOOK_SECONDARY_LA_STARBOARD_1.001",
+        "parentId": "sf.render.last_argument.node.lod1-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-1-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_STARBOARD_1.002",
+        "node": "HOOK_SECONDARY_LA_STARBOARD_1.002",
+        "parentId": "sf.render.last_argument.node.lod2-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-1-black",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_STARBOARD_1_black",
+        "node": "HOOK_SECONDARY_LA_STARBOARD_1_black",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-starboard-1",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-1-black-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_STARBOARD_1_black.001",
+        "node": "HOOK_SECONDARY_LA_STARBOARD_1_black.001",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-starboard-1-001",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-1-black-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_STARBOARD_1_black.002",
+        "node": "HOOK_SECONDARY_LA_STARBOARD_1_black.002",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-starboard-1-002",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-1-metal",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_STARBOARD_1_metal",
+        "node": "HOOK_SECONDARY_LA_STARBOARD_1_metal",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-starboard-1",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-1-metal-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_STARBOARD_1_metal.001",
+        "node": "HOOK_SECONDARY_LA_STARBOARD_1_metal.001",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-starboard-1-001",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-1-metal-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_STARBOARD_1_metal.002",
+        "node": "HOOK_SECONDARY_LA_STARBOARD_1_metal.002",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-starboard-1-002",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-2",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_STARBOARD_2",
+        "node": "HOOK_SECONDARY_LA_STARBOARD_2",
+        "parentId": "sf.render.last_argument.node.lod0-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-2-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_STARBOARD_2.001",
+        "node": "HOOK_SECONDARY_LA_STARBOARD_2.001",
+        "parentId": "sf.render.last_argument.node.lod1-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-2-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_STARBOARD_2.002",
+        "node": "HOOK_SECONDARY_LA_STARBOARD_2.002",
+        "parentId": "sf.render.last_argument.node.lod2-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-2-black",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_STARBOARD_2_black",
+        "node": "HOOK_SECONDARY_LA_STARBOARD_2_black",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-starboard-2",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-2-black-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_STARBOARD_2_black.001",
+        "node": "HOOK_SECONDARY_LA_STARBOARD_2_black.001",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-starboard-2-001",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-2-black-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_STARBOARD_2_black.002",
+        "node": "HOOK_SECONDARY_LA_STARBOARD_2_black.002",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-starboard-2-002",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-2-metal",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_STARBOARD_2_metal",
+        "node": "HOOK_SECONDARY_LA_STARBOARD_2_metal",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-starboard-2",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-2-metal-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_STARBOARD_2_metal.001",
+        "node": "HOOK_SECONDARY_LA_STARBOARD_2_metal.001",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-starboard-2-001",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-secondary-la-starboard-2-metal-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SECONDARY_LA_STARBOARD_2_metal.002",
+        "node": "HOOK_SECONDARY_LA_STARBOARD_2_metal.002",
+        "parentId": "sf.render.last_argument.node.hook-secondary-la-starboard-2-002",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-sensor-la-dish",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SENSOR_LA_DISH",
+        "node": "HOOK_SENSOR_LA_DISH",
+        "parentId": "sf.render.last_argument.node.lod0-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-sensor-la-dish-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SENSOR_LA_DISH.001",
+        "node": "HOOK_SENSOR_LA_DISH.001",
+        "parentId": "sf.render.last_argument.node.lod1-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.hook-sensor-la-dish-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "HOOK_SENSOR_LA_DISH.002",
+        "node": "HOOK_SENSOR_LA_DISH.002",
+        "parentId": "sf.render.last_argument.node.lod2-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.la-black",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "LA_black",
+        "parentId": "sf.render.last_argument.node.hook-sensor-la-dish",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.la-black-2",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "LA_black_2",
+        "parentId": "sf.render.last_argument.node.hook-sensor-la-dish-001",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.la-black-3",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "LA_black_3",
+        "parentId": "sf.render.last_argument.node.hook-sensor-la-dish-002",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.lod0-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Hull",
+        "node": "LOD0_Hull",
+        "parentId": "sf.render.last_argument.node.lod0-last-argument",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.lod0-la-black",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_LA_black",
+        "node": "LOD0_LA_black",
+        "parentId": "sf.render.last_argument.node.lod0-last-argument",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.lod0-last-argument",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_LAST_ARGUMENT",
+        "node": "LOD0_LAST_ARGUMENT",
+        "parentId": "sf.render.last_argument.node.sf-ship-last-argument-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.lod0-last-argument-glass",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_LAST_ARGUMENT_glass",
+        "node": "LOD0_LAST_ARGUMENT_glass",
+        "parentId": "sf.render.last_argument.node.lod0-last-argument",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.lod0-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Lights_Cyan",
+        "node": "LOD0_Lights_Cyan",
+        "parentId": "sf.render.last_argument.node.lod0-last-argument",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.lod0-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Mechanical",
+        "node": "LOD0_Mechanical",
+        "parentId": "sf.render.last_argument.node.lod0-last-argument",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.lod1-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Hull",
+        "node": "LOD1_Hull",
+        "parentId": "sf.render.last_argument.node.lod1-last-argument",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.lod1-la-black",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_LA_black",
+        "node": "LOD1_LA_black",
+        "parentId": "sf.render.last_argument.node.lod1-last-argument",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.lod1-last-argument",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_LAST_ARGUMENT",
+        "node": "LOD1_LAST_ARGUMENT",
+        "parentId": "sf.render.last_argument.node.sf-ship-last-argument-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.lod1-last-argument-glass",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_LAST_ARGUMENT_glass",
+        "node": "LOD1_LAST_ARGUMENT_glass",
+        "parentId": "sf.render.last_argument.node.lod1-last-argument",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.lod1-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Lights_Cyan",
+        "node": "LOD1_Lights_Cyan",
+        "parentId": "sf.render.last_argument.node.lod1-last-argument",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.lod1-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Mechanical",
+        "node": "LOD1_Mechanical",
+        "parentId": "sf.render.last_argument.node.lod1-last-argument",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.lod2-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Hull",
+        "node": "LOD2_Hull",
+        "parentId": "sf.render.last_argument.node.lod2-last-argument",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.lod2-la-black",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_LA_black",
+        "node": "LOD2_LA_black",
+        "parentId": "sf.render.last_argument.node.lod2-last-argument",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.lod2-last-argument",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_LAST_ARGUMENT",
+        "node": "LOD2_LAST_ARGUMENT",
+        "parentId": "sf.render.last_argument.node.sf-ship-last-argument-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.lod2-last-argument-glass",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_LAST_ARGUMENT_glass",
+        "node": "LOD2_LAST_ARGUMENT_glass",
+        "parentId": "sf.render.last_argument.node.lod2-last-argument",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.lod2-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Lights_Cyan",
+        "node": "LOD2_Lights_Cyan",
+        "parentId": "sf.render.last_argument.node.lod2-last-argument",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.lod2-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Mechanical",
+        "node": "LOD2_Mechanical",
+        "parentId": "sf.render.last_argument.node.lod2-last-argument",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "Mechanical",
+        "parentId": "sf.render.last_argument.node.hook-sensor-la-dish",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.mechanical-2",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "Mechanical_2",
+        "parentId": "sf.render.last_argument.node.hook-sensor-la-dish-001",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.mechanical-3",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "Mechanical_3",
+        "parentId": "sf.render.last_argument.node.hook-sensor-la-dish-002",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.sf-ship-last-argument-root",
+        "independentlyCulled": false,
+        "mergeBoundary": "SF_SHIP_LAST_ARGUMENT_ROOT",
+        "node": "SF_SHIP_LAST_ARGUMENT_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.socket-engine-0",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Engine_0",
+        "node": "SOCKET_Engine_0",
+        "parentId": "sf.render.last_argument.node.lod0-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.socket-engine-0-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Engine_0.001",
+        "node": "SOCKET_Engine_0.001",
+        "parentId": "sf.render.last_argument.node.lod1-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.socket-engine-0-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Engine_0.002",
+        "node": "SOCKET_Engine_0.002",
+        "parentId": "sf.render.last_argument.node.lod2-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.socket-engine-1",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Engine_1",
+        "node": "SOCKET_Engine_1",
+        "parentId": "sf.render.last_argument.node.lod0-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.socket-engine-1-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Engine_1.001",
+        "node": "SOCKET_Engine_1.001",
+        "parentId": "sf.render.last_argument.node.lod1-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.socket-engine-1-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Engine_1.002",
+        "node": "SOCKET_Engine_1.002",
+        "parentId": "sf.render.last_argument.node.lod2-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.socket-tether-massline",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Tether_Massline",
+        "node": "SOCKET_Tether_Massline",
+        "parentId": "sf.render.last_argument.node.lod0-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.socket-tether-massline-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Tether_Massline.001",
+        "node": "SOCKET_Tether_Massline.001",
+        "parentId": "sf.render.last_argument.node.lod1-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.socket-tether-massline-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Tether_Massline.002",
+        "node": "SOCKET_Tether_Massline.002",
+        "parentId": "sf.render.last_argument.node.lod2-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.socket-weapon-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Weapon_Port",
+        "node": "SOCKET_Weapon_Port",
+        "parentId": "sf.render.last_argument.node.lod0-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.socket-weapon-port-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Weapon_Port.001",
+        "node": "SOCKET_Weapon_Port.001",
+        "parentId": "sf.render.last_argument.node.lod1-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.socket-weapon-port-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Weapon_Port.002",
+        "node": "SOCKET_Weapon_Port.002",
+        "parentId": "sf.render.last_argument.node.lod2-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.socket-weapon-spine",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Weapon_Spine",
+        "node": "SOCKET_Weapon_Spine",
+        "parentId": "sf.render.last_argument.node.lod0-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.socket-weapon-spine-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Weapon_Spine.001",
+        "node": "SOCKET_Weapon_Spine.001",
+        "parentId": "sf.render.last_argument.node.lod1-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.socket-weapon-spine-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Weapon_Spine.002",
+        "node": "SOCKET_Weapon_Spine.002",
+        "parentId": "sf.render.last_argument.node.lod2-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.socket-weapon-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Weapon_Starboard",
+        "node": "SOCKET_Weapon_Starboard",
+        "parentId": "sf.render.last_argument.node.lod0-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.socket-weapon-starboard-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Weapon_Starboard.001",
+        "node": "SOCKET_Weapon_Starboard.001",
+        "parentId": "sf.render.last_argument.node.lod1-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.socket-weapon-starboard-002",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Weapon_Starboard.002",
+        "node": "SOCKET_Weapon_Starboard.002",
+        "parentId": "sf.render.last_argument.node.lod2-last-argument",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.thruster",
+        "independentlyCulled": false,
+        "mergeBoundary": "Thruster",
+        "node": "Thruster",
+        "parentId": "sf.render.last_argument.node.hook-drive-la-engine-0",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.thruster-10",
+        "independentlyCulled": false,
+        "mergeBoundary": "Thruster_10",
+        "node": "Thruster_10",
+        "parentId": "sf.render.last_argument.node.hook-drive-la-engine-3-001",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.thruster-11",
+        "independentlyCulled": false,
+        "mergeBoundary": "Thruster_11",
+        "node": "Thruster_11",
+        "parentId": "sf.render.last_argument.node.hook-drive-la-engine-4-001",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.thruster-12",
+        "independentlyCulled": false,
+        "mergeBoundary": "Thruster_12",
+        "node": "Thruster_12",
+        "parentId": "sf.render.last_argument.node.hook-drive-la-engine-5-001",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.thruster-13",
+        "independentlyCulled": false,
+        "mergeBoundary": "Thruster_13",
+        "node": "Thruster_13",
+        "parentId": "sf.render.last_argument.node.hook-drive-la-engine-0-002",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.thruster-14",
+        "independentlyCulled": false,
+        "mergeBoundary": "Thruster_14",
+        "node": "Thruster_14",
+        "parentId": "sf.render.last_argument.node.hook-drive-la-engine-1-002",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.thruster-15",
+        "independentlyCulled": false,
+        "mergeBoundary": "Thruster_15",
+        "node": "Thruster_15",
+        "parentId": "sf.render.last_argument.node.hook-drive-la-engine-2-002",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.thruster-16",
+        "independentlyCulled": false,
+        "mergeBoundary": "Thruster_16",
+        "node": "Thruster_16",
+        "parentId": "sf.render.last_argument.node.hook-drive-la-engine-3-002",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.thruster-17",
+        "independentlyCulled": false,
+        "mergeBoundary": "Thruster_17",
+        "node": "Thruster_17",
+        "parentId": "sf.render.last_argument.node.hook-drive-la-engine-4-002",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.thruster-18",
+        "independentlyCulled": false,
+        "mergeBoundary": "Thruster_18",
+        "node": "Thruster_18",
+        "parentId": "sf.render.last_argument.node.hook-drive-la-engine-5-002",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.thruster-2",
+        "independentlyCulled": false,
+        "mergeBoundary": "Thruster_2",
+        "node": "Thruster_2",
+        "parentId": "sf.render.last_argument.node.hook-drive-la-engine-1",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.thruster-3",
+        "independentlyCulled": false,
+        "mergeBoundary": "Thruster_3",
+        "node": "Thruster_3",
+        "parentId": "sf.render.last_argument.node.hook-drive-la-engine-2",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.thruster-4",
+        "independentlyCulled": false,
+        "mergeBoundary": "Thruster_4",
+        "node": "Thruster_4",
+        "parentId": "sf.render.last_argument.node.hook-drive-la-engine-3",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.thruster-5",
+        "independentlyCulled": false,
+        "mergeBoundary": "Thruster_5",
+        "node": "Thruster_5",
+        "parentId": "sf.render.last_argument.node.hook-drive-la-engine-4",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.thruster-6",
+        "independentlyCulled": false,
+        "mergeBoundary": "Thruster_6",
+        "node": "Thruster_6",
+        "parentId": "sf.render.last_argument.node.hook-drive-la-engine-5",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.thruster-7",
+        "independentlyCulled": false,
+        "mergeBoundary": "Thruster_7",
+        "node": "Thruster_7",
+        "parentId": "sf.render.last_argument.node.hook-drive-la-engine-0-001",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.thruster-8",
+        "independentlyCulled": false,
+        "mergeBoundary": "Thruster_8",
+        "node": "Thruster_8",
+        "parentId": "sf.render.last_argument.node.hook-drive-la-engine-1-001",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.last_argument.node.thruster-9",
+        "independentlyCulled": false,
+        "mergeBoundary": "Thruster_9",
+        "node": "Thruster_9",
+        "parentId": "sf.render.last_argument.node.hook-drive-la-engine-2-001",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.last_argument.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 985192,
+    "sha256": "4cabd4aa724b7b11b418d12d888771444e9c8b7eb46450ef56d82443aaf4e1fd",
+    "uri": "assets/ships/release/parts/wholeships/last_argument.glb"
+  }
+}

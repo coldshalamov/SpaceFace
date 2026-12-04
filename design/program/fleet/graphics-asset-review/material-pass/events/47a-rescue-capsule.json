@@ -13,5 +13,5 @@
     ".devshots/capsule-machinery-occupied.png"
   ],
   "remaining": "Inspect the ordinary player route and other angles; the front plate may need material or lighting treatment that retains shared texture residency, rather than the rejected atlas candidate.",
-  "performance": "No shipping changes. Both isolated candidate and current packages submitted nine draws; candidate would have replaced a shared atlas with a unique 512px atlas, so texture residency could increase and was not accepted. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes. Both isolated candidate and current packages submitted nine draws; candidate would have replaced a shared atlas with a unique 512px atlas, so texture residency could increase and was not accepted."
 }

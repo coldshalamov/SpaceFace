@@ -1,6 +1,6 @@
 {
   "packageKey": "ash-pin",
-  "packageSha256": "c73e7f9ee737c9a25fb6601c5e5a7184e6d98dc80330de28b0c5b0b750b553b6",
+  "packageSha256": "3024e386c075721c04eef677e1faa0dfadb33a5453a025e8892f22b11f41a16f",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Platform shows panel lines and a central fitting; inspect side faces in context.",
   "changes": "None.",
@@ -9,5 +9,13 @@
     ".devshots/landmark-material-review-a/_sheet_inspect.png"
   ],
   "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "c73e7f9ee737c9a25fb6601c5e5a7184e6d98dc80330de28b0c5b0b750b553b6",
+    "renderBytesBefore": 186720,
+    "renderBytesAfter": 152980,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

@@ -1,12 +1,22 @@
 {
   "packageKey": "stormshift-receiver",
-  "packageSha256": "cdb1643837ec201971b250ad7b32ccdc9905c642c340531e4015b06d3dfd43e4",
+  "packageSha256": "6d2e95a13739a9d13d10186496003f4d1403161a0c74d3270ac702b1a2decf89",
   "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Open arms, cyan illuminated panels and broad top housing are legible; inspect housing surface close up.",
+  "reviewed": "The isolated view shows open arms, cyan illuminated panels and a broad top housing. The exact receiving tender also drew in the normal Tethys Continue camera, beside the outbound Collector. Its open squared form reads separately from the Collector's folding fans and angled jaws.",
   "changes": "None.",
   "evidence": [
-    ".devshots/wholeships-material-review-d/ship_stormshift_receiver_v01_inspect.png"
+    ".devshots/wholeships-material-review-d/ship_stormshift_receiver_v01_inspect.png",
+    ".devshots/graphics-review-dec04/stormshift-collector/live/candidate-retry-outbound.png",
+    ".devshots/graphics-review-dec04/stormshift-collector/live/candidate-retry-report.json"
   ],
-  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The approach shows the receiving-phase berth. A moving transfer and changing racks remain open.",
+  "performance": "The exact current Tethys root had 25 visible assembled meshes at tick 2. Frame time remains unmeasured.",
+  "textureDelivery": {
+    "previousPackageSha256": "cdb1643837ec201971b250ad7b32ccdc9905c642c340531e4015b06d3dfd43e4",
+    "renderBytesBefore": 1063564,
+    "renderBytesAfter": 770424,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

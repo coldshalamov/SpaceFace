@@ -1,6 +1,6 @@
 {
   "packageKey": "pod-47a-evidence-spindle",
-  "packageSha256": "30a45ce134437deae4affe9f32def6d0d4d8acb0da81690fc071591ee5199999",
+  "packageSha256": "a8f064ec727d1707cfd982691f83c757ac950c7a98009ca8fc28a5e02704b035",
   "status": "needs follow-up",
   "reviewed": "Packaged isolated inspect view: Red straps and top fittings are distinct; a broad pale end face appears blank in this view and needs close inspection. The pale end was confirmed in a full-size isolated frame. The package reports a 512px hull base-color map; its source hull geometry already has UVs on the end-facing vertices, so an absent texture or missing UV cannot be assumed. Temporary material isolation confirmed the pale end and detailed top use Material_Hull. An isolated UV trial remapped 12 end-facing vertices onto the existing hull image, but the resulting end still appeared largely blank; the trial was not integrated. A face-selection diagnostic confirmed that the 12 selected vertices cover the visible end. The shared panel image and projected UVs show clear panel lines with an unlit diagnostic material, but the lit material trial leaves them washed out; a roughness/color trial made the full hull too dark. Neither candidate was integrated. A matched packaged comparison of a higher-contrast panel atlas and remapped end faces shows subtle panel divisions on the pale end; the top and side retain their original structure and palette. Source and release geometry and transforms are unchanged. A short ordinary Adventure opening capture reached flight and exercised the Line, but its contact sheet does not identify the evidence spindle clearly enough to judge its texture. The capture also recorded unsuccessful mining and docking steps within the short session; these were not investigated as texture outcomes.",
   "changes": "Projected twelve isolated end-face vertices onto a contrast-adjusted copy of the existing panel atlas. Saved its authoring image at assets/ships/parts/textures/pod_47a_evidence_spindle/panel_albedo.png.",
@@ -23,5 +23,13 @@
     "test/last-shift-recorder-visual.test.mjs"
   ],
   "remaining": "Inspect the specific opening mission spindle at a readable gameplay distance and measure GPU and gameplay frame-time cost. The short opening capture did not establish the spindle appearance.",
-  "performance": "Matched isolated previews use five draws before and after. The replaced compressed color map remains 512x512; total texture count is unchanged. Release GLB grows from 333,508 to 364,856 bytes. GPU residency and gameplay frame-time impact remain unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Matched isolated previews use five draws before and after. The replaced compressed color map remains 512x512; total texture count is unchanged. Release GLB grows from 333,508 to 364,856 bytes. GPU residency and gameplay frame-time impact remain unmeasured.",
+  "textureDelivery": {
+    "previousPackageSha256": "30a45ce134437deae4affe9f32def6d0d4d8acb0da81690fc071591ee5199999",
+    "renderBytesBefore": 330608,
+    "renderBytesAfter": 190484,
+    "sharedImageCountAdded": 5,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

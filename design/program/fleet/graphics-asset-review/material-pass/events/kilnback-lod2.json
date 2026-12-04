@@ -1,12 +1,34 @@
 {
   "packageKey": "kilnback-lod2",
-  "packageSha256": "7e1259c5039233d2686d8e539db7d2323b67daffadbc3aacafc53fa7045d895b",
+  "packageSha256": "1ba76256fa4599396c350371690635377e3fafc46df8ab9725e187669a96e023",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged LOD2 inspect view: Rounded dark body, red band and glowing upper grille remain recognizable. Packaged geometry has 8159 vertex references and 5424 indexed triangles; preview observed 42 draws.",
-  "changes": "None.",
+  "reviewed": "Matched game-renderer close and chase views restore the full-detail red collar behind the Kilnback furnace nose. The red ring remains continuous at reduced screen size. Heat slats, ceramic cheeks, side casks and hull panels retain their distinct finishes.",
+  "changes": "The Forge recipe protects existing collar edges while simplifying the lower tiers. The live-ready authoring inputs derive from the opened build with only recipe provenance restamped. Compiled geometry and texture binary data, nodes and material assignments were verified byte-identical with the viewed candidate.",
   "evidence": [
-    ".devshots/lod-material-review-b/kilnback_lod2_inspect.png"
+    ".devshots/graphics-review-kilnback-mothlight-tiers/comparison-report.json",
+    ".devshots/graphics-review-kilnback-mothlight-tiers/publish-input/comparison-inputs.json",
+    ".devshots/graphics-review-kilnback-mothlight-tiers/kilnback-lod2-three-quarter-stock.png",
+    ".devshots/graphics-review-kilnback-mothlight-tiers/kilnback-lod2-flight-size-stock.png",
+    ".devshots/graphics-review-kilnback-mothlight-tiers/kilnback-lod2-three-quarter-candidate.png",
+    ".devshots/graphics-review-kilnback-mothlight-tiers/kilnback-lod2-flight-size-candidate.png"
   ],
-  "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The exact asset change passed in the isolated native renderer. The ordinary player route and a live distance transition were outside the paired check.",
+  "performance": "Matched views held at 42 draw calls. The authored level uses 41 visible primitives, 4,524 render triangles and the same six KTX2 payloads. The retained collar adds 584 encoded bytes without increasing the triangle or submission count. Collider, sockets and motion groups match.",
+  "specialistHullTextureDelivery": {
+    "previousPackageSha256": "61dc0c4972d762fb19bf713580b68671666fa406782abb660a48d8ad07ce0a36",
+    "currentPackageSha256": "1ba76256fa4599396c350371690635377e3fafc46df8ab9725e187669a96e023",
+    "renderBytesBefore": 517400,
+    "renderBytesAfter": 224108,
+    "renderGlbBytesSaved": 293292,
+    "sharedImageCountAdded": 6,
+    "previousRuntimeHash": "56a14623cf2450f781341dc3ac8135234a27f5212658c2693da71bb8ff48f78c",
+    "currentRuntimeHash": "8040c08657311d74ddfcfd61fd494fed0325d3cfdbbe52cb77c72c4b5ea22931",
+    "motionBank": {
+      "bytes": 6742,
+      "rigId": "kilnback_controls",
+      "sha256": "f12941fce46ad04d4e298cb6f04abfcb13e3e3936e347c5f4575400fc187a2f6",
+      "uri": "assets/ships/motions/kilnback.motion.json"
+    },
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/furnace-and-tender-texture-delivery.json"
+  }
 }

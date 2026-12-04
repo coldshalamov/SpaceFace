@@ -1,0 +1,15 @@
+{
+  "path": "assets/ui/generated/codex/beat6.webp",
+  "sha256": "9844b7ea034bcb0548e9810a51c03249bc6b6b408d512895bc9577f77105cd4c",
+  "bytes": 89882,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-coverage/codex-1.jpg",
+    "src/ui/screens/codex.js"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current circular plate at the reader scale. The art has an intact crop and the selected entry owns its binding.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "current contact sheet",
+  "width": 640,
+  "height": 640
+}

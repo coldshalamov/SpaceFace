@@ -1,6 +1,6 @@
 {
   "packageKey": "aftermath-deb-corvette-armor-belt",
-  "packageSha256": "d4bf007ce5e616ea67a9f633f3e5c7855fb58d527d872de4bf1fb57fab28bbed",
+  "packageSha256": "0f0b38f1eae8c890a0bb84b5a6e0609d03d652237468a712bfd3c400cee0d111",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Dark open frame and painted edge bands are visible; inspect broad sides in context. A generated damaged-metal image was assigned only to the paint material. In matched isolated views the broad dark armor faces gained visible wear while red bands and the frame stayed recognizable; the export helper reproduced the candidate texture and material. | Material-pass re-capture 2026-11-29: inspect (4 draws) through the packaged-file look harness, package sha256 d4bf007ce5e6.",
   "changes": "Added a 256px compressed damage surface for the paint material, removed its mismatched normal map, and wired the treatment into the Blender exporter.",
@@ -24,5 +24,22 @@
     ".devshots/material-pass-capture/frames/aftermath-deb-corvette-armor-belt-inspect.png"
   ],
   "remaining": "Inspect additional angles and ordinary player-route appearance, and measure GPU residency and gameplay frame time.",
-  "performance": "Both isolated views used four draws. Adds one 256px KTX2 texture; release GLB grows from 220072 to 249920 bytes. Positions, normals and transforms match the originals. GPU residency and frame time remain unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Both isolated views used four draws. Adds one 256px KTX2 texture; release GLB grows from 220072 to 249920 bytes. Positions, normals and transforms match the originals. GPU residency and frame time remain unmeasured.",
+  "textureDelivery": {
+    "previousPackageSha256": "d4bf007ce5e616ea67a9f633f3e5c7855fb58d527d872de4bf1fb57fab28bbed",
+    "renderBytesBefore": 484060,
+    "renderBytesAfter": 380560,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "wreckSurfaceTextureDelivery": {
+    "previousPackageSha256": "85a8dd2569b8ac24f48c3a8f93025bf72463a7185a94c2e6177eebba234338a7",
+    "currentPackageSha256": "0f0b38f1eae8c890a0bb84b5a6e0609d03d652237468a712bfd3c400cee0d111",
+    "renderBytesBefore": 380560,
+    "renderBytesAfter": 100256,
+    "renderGlbBytesSaved": 280304,
+    "sharedImageCountAdded": 2,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+  }
 }

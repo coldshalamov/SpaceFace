@@ -1,6 +1,6 @@
 {
   "packageKey": "var-station-kit-pitborn-v01",
-  "packageSha256": "f258542a4a50cb3420b2e720b12507c9c6d4dc4bcced29a5d9b6ae8b4e340053",
+  "packageSha256": "36c30b0f195c98eab5c539723529c0800f7311e22fb5f53d03cf350a7d16c61f",
   "status": "needs follow-up",
   "reviewed": "Baseline and final packed isolated inspect views of pitborn; representative light and dark variants staged for comparison.",
   "changes": "Adjusted shell UV repeat and paint values so the existing panel texture reads at normal preview scale; retained faction accents and maps.",
@@ -12,5 +12,13 @@
     "test/station-kit-surface.test.mjs"
   ],
   "remaining": "Inspect additional sides, ordinary player-route appearance and gameplay performance.",
-  "performance": "9 observed preview draws before and after; packed primitive and image counts unchanged. Gameplay frame time is unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "9 observed preview draws before and after; packed primitive and image counts unchanged. Gameplay frame time is unmeasured.",
+  "textureDelivery": {
+    "previousPackageSha256": "f258542a4a50cb3420b2e720b12507c9c6d4dc4bcced29a5d9b6ae8b4e340053",
+    "renderBytesBefore": 1164344,
+    "renderBytesAfter": 1045468,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

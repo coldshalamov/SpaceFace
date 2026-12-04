@@ -1,6 +1,6 @@
 {
   "packageKey": "transponder-gate",
-  "packageSha256": "5f4f2d80f6a72a95ce3b45e95cae7c4c9c70dcc4ac9e5f115e72f35961ce68e5",
+  "packageSha256": "8208eff4d2a20bf9b034ceb5ec4c077fda19f6ed63a45d75d4ea89629bfdcfe1",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Trussed gate has lights and warning markings; inspect its broad columns at gameplay distance.",
   "changes": "None.",
@@ -9,5 +9,13 @@
     ".devshots/world-material-review-d/_sheet_inspect.png"
   ],
   "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "5f4f2d80f6a72a95ce3b45e95cae7c4c9c70dcc4ac9e5f115e72f35961ce68e5",
+    "renderBytesBefore": 408684,
+    "renderBytesAfter": 289788,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

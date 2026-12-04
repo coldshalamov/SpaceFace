@@ -1,13 +1,25 @@
 {
   "packageKey": "last-shift-fairlead",
-  "packageSha256": "1cb9529a616b6fb0f8fbe8aa75e7ea653c297b03b9ed75c0fa6251e1ebb7e9d0",
-  "status": "needs follow-up",
+  "packageSha256": "7c78ce58748ef914dd5b66bc6aaf99319dd1a502f8e61ff622d259e64f7344ed",
+  "status": "passed",
   "reviewed": "Isolated packaged inspect view. Platform has visible panels and mechanical fittings, with some dark surfaces.",
-  "changes": "None.",
+  "changes": "Updated the authored collision evidence pin and the single model-truth census row for the current shared-texture package. The previous package with six embedded textures produces the exact current render GLB through image externalization.",
   "evidence": [
     ".devshots/world-material-review-b/place_last_shift_fairlead_inspect.png",
-    ".devshots/world-material-review-b/_sheet_inspect.png"
+    ".devshots/world-material-review-b/_sheet_inspect.png",
+    ".devshots/graphics-review-dec04/last-shift-clues/entry.png",
+    ".devshots/graphics-review-dec04/last-shift-clues/wide.png",
+    ".devshots/graphics-review-dec04/last-shift-clues/report.json"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "placement": "The current nine-mesh fairlead mounts at the original Ceres clue position on Adventure Continue from a prepared checkpoint inside discovery range. The roller and torn lip read at stock zoom and beside the separated rack and recorder at zoom 330. The current convex match passed exact fit and tolerance checks at all three tiers, along with the existing native clearance and contact cases.",
+  "remaining": "Cadence and the complete pre-discovery flight remain unmeasured.",
+  "performance": "The render GLB retains 9,271 aggregate triangles and the exact moving or static bindings. Shared delivery removes 118,924 GLB bytes. Ceres draws nine visible fairlead meshes at the witnessed tier.",
+  "textureDelivery": {
+    "previousPackageSha256": "1cb9529a616b6fb0f8fbe8aa75e7ea653c297b03b9ed75c0fa6251e1ebb7e9d0",
+    "renderBytesBefore": 337068,
+    "renderBytesAfter": 218144,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

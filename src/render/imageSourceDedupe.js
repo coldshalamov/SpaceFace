@@ -159,6 +159,28 @@ export function imageSourceKey(bytes, byteLength, mimeType) {
   return `fnv1a:${fnv1a64Hex(bytes)}:${length}:${String(mimeType || '')}`;
 }
 
+function keyMemoForBuffer(buffer) {
+  if (!buffer) return null;
+  let memo = keyMemoByBuffer.get(buffer);
+  if (!memo) {
+    memo = new Map();
+    keyMemoByBuffer.set(buffer, memo);
+  }
+  return memo;
+}
+
+/** Seed the same range key an embedded image of these verified bytes would compute. */
+export function rememberVerifiedImageSourceKey(bytes, sha256, mimeType) {
+  // Keep the source key compatible with embedded peers when this runtime uses the FNV fallback.
+  if (typeof globalThis.crypto?.subtle?.digest !== 'function') return;
+  const view = asByteView(bytes);
+  if (!view) return;
+  const length = view.byteLength;
+  const mime = String(mimeType || '');
+  keyMemoForBuffer(view.buffer).set(`${view.byteOffset}:${length}:${mime}`,
+    Promise.resolve(`sha256:${sha256}:${length}:${mime}`));
+}
+
 /**
  * Async content key: native SHA-256 via crypto.subtle where available (the digest runs on the
  * platform's own path, not a JS byte loop), FNV-1a otherwise. Memoised by the bytes' underlying
@@ -169,13 +191,8 @@ export function imageSourceKeyAsync(bytes, byteLength, mimeType) {
   const view = asByteView(bytes);
   const length = Number.isInteger(byteLength) ? byteLength : (view ? view.byteLength : 0);
   const mime = String(mimeType || '');
-  const buffer = view && view.buffer;
   const memoKey = `${view ? view.byteOffset : 0}:${length}:${mime}`;
-  let memo = buffer ? keyMemoByBuffer.get(buffer) : null;
-  if (!memo && buffer) {
-    memo = new Map();
-    keyMemoByBuffer.set(buffer, memo);
-  }
+  const memo = keyMemoForBuffer(view?.buffer);
   const cached = memo && memo.get(memoKey);
   if (cached) {
     digestMemoHits++;

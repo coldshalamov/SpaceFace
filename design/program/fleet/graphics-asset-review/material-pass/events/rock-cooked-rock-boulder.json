@@ -1,25 +1,43 @@
 {
   "packageKey": "rock-cooked-rock-boulder",
-  "packageSha256": "312ef72246efb07c7b5a9633d297edb1adb38cc3b92c1db30df8e35d0b1335d8",
-  "status": "needs follow-up",
-  "reviewed": "Isolated inspect view and comparison across the three size variants. Rough dark rock has bright orange seams and green points in this view. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (6 draws) through the packaged-file look harness, package sha256 312ef72246ef.",
-  "changes": "None.",
+  "packageSha256": "455f0921966ba3467a362a27f2aa5e91ab98ba9326d12859177a4123d18fd4a0",
+  "status": "passed",
+  "reviewed": "The texture coverage pass found no untextured material slot. Paired place and inspect frames show charcoal facets and green mineral points with less spill. On December 3 a restored ladder profile selected the stock Cinder Sluice Round 11 checkpoint (seed 73313). The served package matched the current SHA-256. The smaller-body replay framed authored boulder 36 (15.80 wu radius). The opened approach shows compact teal-edged facets in a dark pocket. The player hit that boulder at tick 1038 at 148.02 wu/s closing, followed by a burst in the opened post-contact frame.",
+  "changes": "Lifted the two host-stone multipliers and reduced green fissure emission. The Forge finish carries the same values on rebuild.",
   "ruleAnswers": [
     "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
     "R3 no 4x4 or neutral placeholder bound in a live slot",
-    "R4 tinted albedo on Material_Stone 0.01/0.01/0.01, Material_Stone_deep 0.01/0.01/0.01",
+    "R4 tinted albedo on Material_Stone 0.021/0.023/0.018, Material_Stone_deep 0.015/0.017/0.013",
     "R9 colour maps sRGB, normal and ORM linear",
     "R13 emissive materials bind no albedo or normal",
-    "R14/15 3 materials, 6 draws at the inspect framing",
+    "R14/15 3 materials and 3 matched package draws in both the place and inspect views",
     "R22 2 uncompressed buffer views",
     "R5/R6 map sizes in use: 512x512"
   ],
   "evidence": [
     ".devshots/rock-material-review-a/place_rock_cooked_rock_boulder_inspect.png",
     ".devshots/rock-material-review-a/_sheet_inspect.png",
-    ".devshots/material-pass-capture/frames/rock-cooked-rock-boulder-inspect.png"
+    ".devshots/material-pass-capture/frames/rock-cooked-rock-boulder-inspect.png",
+    ".devshots/graphics-review-dec03/cooked-rock-palette/rock-cooked-rock-boulder-place-stock.png",
+    ".devshots/graphics-review-dec03/cooked-rock-palette/rock-cooked-rock-boulder-inspect-stock.png",
+    ".devshots/graphics-review-dec03/cooked-rock-palette/rock-cooked-rock-boulder-place-candidate.png",
+    ".devshots/graphics-review-dec03/cooked-rock-palette/rock-cooked-rock-boulder-inspect-candidate.png",
+    ".devshots/graphics-review-dec03/cooked-rock-impact/trusted-flight-live-report.json",
+    ".devshots/graphics-review-dec03/cooked-rock-impact/small-shapes-live-report.json",
+    ".devshots/graphics-review-dec03/cooked-rock-impact/small-shapes-boulder-approach-1.png",
+    ".devshots/graphics-review-dec03/cooked-rock-impact/small-shapes-boulder-approach-2.png",
+    ".devshots/graphics-review-dec03/cooked-rock-impact/small-shapes-boulder-impact.png"
   ],
-  "remaining": "Inspect other sides and normal player-route scale; assess attached flat surfaces where noted and practical rendering cost.",
-  "previousVerifiedSha256": "6b8c4fdcd6c2ff1e671d2ff862265af21cc86340af8816b6c05cab89c81d2449",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "Cinder Sluice approach and native impact were reviewed. Other arena lighting and sustained frame timing were outside this check.",
+  "previousVerifiedSha256": "312ef72246efb07c7b5a9633d297edb1adb38cc3b92c1db30df8e35d0b1335d8",
+  "performance": "The palette update saved 172 bytes. Both matched views keep 3 draws and the entire binary payload is identical.",
+  "rockTextureDelivery": {
+    "previousPackageSha256": "a62912232a8a8f1a6c9d1a334fa6ecd809cc6e70295dd2a74bf24a7253b2dad7",
+    "currentPackageSha256": "455f0921966ba3467a362a27f2aa5e91ab98ba9326d12859177a4123d18fd4a0",
+    "renderBytesBefore": 590968,
+    "renderBytesAfter": 279516,
+    "renderGlbBytesSaved": 311452,
+    "sharedImageCountAdded": 2,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/rock-texture-delivery.json"
+  }
 }

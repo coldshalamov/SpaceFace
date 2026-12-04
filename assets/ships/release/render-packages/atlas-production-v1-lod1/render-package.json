@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "972dfeb493ca1cb61d59240d666f25a8c839123d6178315cfa6512967058d543",
+  "contentHash": "5a6103dfac255344f3e2e9c19627b9de95fec2cdbfacec13d39fc5f2d804dd14",
   "dynamicGroups": [
     {
       "id": "sf.render.atlas-production-v1-lod1.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -2501,14 +2501,52 @@
       "uri": "atlas_production_v1_lod1.glb"
     },
     "sourceManifest": {
-      "bytes": 353862,
-      "sha256": "1f0853900451c0647d58036440d01f211826161bc11e3a7905519d83233cc75a",
-      "uri": "pilots.json"
+      "bytes": 23477,
+      "sha256": "059be4fc3f4b131ebdcbbd56bf768acc27b25cdf1ecae26337ed69ac562ef357",
+      "uri": "assets/ships/render-packages/inputs/atlas-production-v1-lod1.json"
     }
   },
   "render": {
-    "bytes": 602036,
-    "sha256": "8e3152eddc796859133a164a56f2c7e7e1ab8608d40b95b01c146b31bd829e24",
+    "bytes": 308876,
+    "resources": [
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 72992,
+        "mimeType": "image/ktx2",
+        "sha256": "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+        "uri": "../_shared/images/884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5.ktx2"
+      },
+      {
+        "bytes": 58536,
+        "mimeType": "image/ktx2",
+        "sha256": "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+        "uri": "../_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2"
+      },
+      {
+        "bytes": 114191,
+        "mimeType": "image/ktx2",
+        "sha256": "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+        "uri": "../_shared/images/adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3.ktx2"
+      },
+      {
+        "bytes": 6409,
+        "mimeType": "image/ktx2",
+        "sha256": "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+        "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "17f1709fcec0aafc3b530f9824ac382deb86f1a228d0da09435fef35394a6f5d",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3964,7 +4002,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/atlas_production_v1_lod1.glb"
   },
-  "runtimeHash": "6ea882cf8a926c9afcb2fa428929fd56a10b1a3b85462a32127eedc6bf826d7f",
+  "runtimeHash": "83a8fb859ef64edf20312cbde6c597715a9587f99a7c3f4c421d8199b8058798",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -1,12 +1,16 @@
 {
   "packageKey": "repair-tender",
-  "packageSha256": "1ad5bf060619e9257babe8f5340f5dc2767728d0209b81d050f18b26d965a17f",
+  "packageSha256": "5135e726452d57de60a9d789cd6af81a73da9a343f4be584070816d34aab96c2",
   "status": "needs follow-up",
   "reviewed": "Packaged isolated inspect view: Articulated front arms and yellow trim are distinct; check dark and pale body surfaces close up.",
   "changes": "None.",
   "evidence": [
-    ".devshots/wholeships-material-review-c/repair_tender_inspect.png"
+    ".devshots/wholeships-material-review-c/repair_tender_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/repair_tender_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/repair_tender_close.png"
   ],
   "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 10 draws, close 10 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "The lighted jaws and exposed tool bays make the maintenance job readable. The amber structure and cool guide lights remain distinct.",
+  "previousVerifiedSha256": "1ad5bf060619e9257babe8f5340f5dc2767728d0209b81d050f18b26d965a17f"
 }

@@ -1,0 +1,14 @@
+{
+  "path": "assets/cinematics/intro-visualizer.mp4",
+  "sha256": "27788810e75a106f113b290dc5174463f8864cacc0de5fac464ca62448bb9c13",
+  "status": "visual-sampled",
+  "views": "The floating planet, ring and narrow neon contours maintain a deliberate silhouette.",
+  "changes": "",
+  "remaining": "Whole-route frame pacing remains unmeasured.",
+  "evidence": [
+    ".devshots/graphics-review-dec02/cinematics/boot-variants.png",
+    ".devshots/graphics-review-dec02/cinematics/clip_12.png",
+    ".devshots/graphics-review-dec02/cinematics/clip_13.png",
+    ".devshots/graphics-review-dec02/cinematics/clip_14.png"
+  ]
+}

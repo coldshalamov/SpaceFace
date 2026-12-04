@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "dee127cc245484272e6f0a30ed253aeff65f28ce58fef8ee8db1cc09c389046d",
+  "contentHash": "a866255d6665d79ce96730ae489352b8e540467e9b4582b09039dfe297b6c601",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -2183,14 +2183,64 @@
       "uri": "place_rock_junk_boulder.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 15888,
+      "sha256": "df1a049a191dde67006ecb969644a32b73c010d93589b012d52a1b807a783df5",
+      "uri": "assets/ships/render-packages/inputs/rock-junk-boulder.json"
     }
   },
   "render": {
-    "bytes": 715016,
-    "sha256": "85e98c36b3c6a420ae2580b1f42b04b12092970ddf630427e454750f6ae23dd8",
+    "bytes": 331108,
+    "resources": [
+      {
+        "bytes": 18369,
+        "mimeType": "image/ktx2",
+        "sha256": "08153a496fa8dcf107c0897df0a552f043e5b6dc3d79d3eac527308f9c55159b",
+        "uri": "../_shared/images/08153a496fa8dcf107c0897df0a552f043e5b6dc3d79d3eac527308f9c55159b.ktx2"
+      },
+      {
+        "bytes": 10835,
+        "mimeType": "image/ktx2",
+        "sha256": "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+        "uri": "../_shared/images/26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9.ktx2"
+      },
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 13407,
+        "mimeType": "image/ktx2",
+        "sha256": "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+        "uri": "../_shared/images/622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0.ktx2"
+      },
+      {
+        "bytes": 10556,
+        "mimeType": "image/ktx2",
+        "sha256": "6de8052659abf15109f5f6de1a260e4a22fd9357b05c8648d48893ad681c3ae0",
+        "uri": "../_shared/images/6de8052659abf15109f5f6de1a260e4a22fd9357b05c8648d48893ad681c3ae0.ktx2"
+      },
+      {
+        "bytes": 11482,
+        "mimeType": "image/ktx2",
+        "sha256": "b7ebf7b3da6f9e157bee85673016ad0ffcb9735934551bee2c67866935f5f4cc",
+        "uri": "../_shared/images/b7ebf7b3da6f9e157bee85673016ad0ffcb9735934551bee2c67866935f5f4cc.ktx2"
+      },
+      {
+        "bytes": 20967,
+        "mimeType": "image/ktx2",
+        "sha256": "e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5",
+        "uri": "../_shared/images/e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5.ktx2"
+      },
+      {
+        "bytes": 293114,
+        "mimeType": "image/ktx2",
+        "sha256": "fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35",
+        "uri": "../_shared/images/fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35.ktx2"
+      }
+    ],
+    "sha256": "8d572f363eacac51339fe30ce4e7c22ddb34e6c4ed2e03b8a5cd4600ff8850df",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3430,7 +3480,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_rock_junk_boulder.glb"
   },
-  "runtimeHash": "fc93434c8ab102a487e5c1c4dd20319765e1fac54fd5b1a28ddf585e95faeed3",
+  "runtimeHash": "7a6004d508e436ee69a45ab7dd1172d1733c1df4938fc467e9f0822c6c2ab27b",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

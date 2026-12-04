@@ -8,9 +8,12 @@
     "externalizeKtx2": true,
     "externalizeKtx2Hashes": [
       "22601a035528934734c6af46603b3154e15298bea3c974cb921153e2added2cf",
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
       "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc",
       "7c5e5c9f575242a2b6d42c39a7338b7577029e1d573351a27d744e7cb56b285b",
-      "9220dd5467d11daf3b3e621bcce7c905bc80db01d132f22bd2db04d6c264af0c"
+      "9220dd5467d11daf3b3e621bcce7c905bc80db01d132f22bd2db04d6c264af0c",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
     ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
@@ -37,9 +40,12 @@
     "sceneRoot": true,
     "sharedKtx2Hashes": [
       "22601a035528934734c6af46603b3154e15298bea3c974cb921153e2added2cf",
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
       "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc",
       "7c5e5c9f575242a2b6d42c39a7338b7577029e1d573351a27d744e7cb56b285b",
-      "9220dd5467d11daf3b3e621bcce7c905bc80db01d132f22bd2db04d6c264af0c"
+      "9220dd5467d11daf3b3e621bcce7c905bc80db01d132f22bd2db04d6c264af0c",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
     ],
     "slot": "weapon",
     "sourceUrl": "assets/ships/release/parts/weapons/weapon_pulse_cannon.glb"

@@ -1,13 +1,25 @@
 {
   "packageKey": "bastion-production-v1-lod2",
-  "packageSha256": "3622924d5780ff0931b10e877df6c5cb12a5d852cd349e18338e880ce4a4a300",
+  "packageSha256": "5cb81f5fed001aff41ea8717a4cc998f140db49e28eeac78cb74ef7e65ed951e",
   "status": "needs follow-up",
   "reviewed": "Isolated inspect view and available comparison in .devshots/ship-material-review-core. Dark hull and red stripe remain coherent in this angle.",
   "changes": "None.",
   "evidence": [
     ".devshots/ship-material-review-core/bastion_production_v1_lod2_inspect.png",
-    ".devshots/ship-material-review-core/_sheet_inspect.png"
+    ".devshots/ship-material-review-core/_sheet_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls/bastion_production_v1_lod2_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls/bastion_production_v1_lod2_close.png"
   ],
   "remaining": "Inspect other sides and ordinary player-route presentation; assess practical rendering cost. Investigate visible LOD changes where noted.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 7 draws, close 7 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "The red outline survives and the preview drops to seven draws. The simplification is visible in close deck details.",
+  "previousVerifiedSha256": "3622924d5780ff0931b10e877df6c5cb12a5d852cd349e18338e880ce4a4a300",
+  "textureDelivery": {
+    "previousPackageSha256": "c1ce7a5a81843cd2d46e0fd8fea7199be1dd5b00e4bf646e43bbd7822e2ec355",
+    "renderBytesBefore": 433400,
+    "renderBytesAfter": 140244,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

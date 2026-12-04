@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "3e455f90b344f4ac29c33b9c32eddd65f7bd15a3a3849ecc126d1e16820ff6a4",
+  "contentHash": "102969b0de96a54860bd15c4826e51446d40e564fcb6d6d0d09530ba144bf201",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -3888,14 +3888,52 @@
       "uri": "place_aftermath_wreck_corvette_engine.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 40623,
+      "sha256": "72c2ab740bae2784f258be2596bd4f80721aee6fb2c1493b2b9c2fb6720f6261",
+      "uri": "assets/ships/render-packages/inputs/aftermath-wreck-corvette-engine.json"
     }
   },
   "render": {
-    "bytes": 332648,
-    "sha256": "421e7872b04ef77c765e823f9a646a3951c4b342b5a551f31b83bc39008ca837",
+    "bytes": 229136,
+    "resources": [
+      {
+        "bytes": 29332,
+        "mimeType": "image/ktx2",
+        "sha256": "1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d",
+        "uri": "../_shared/images/1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d.ktx2"
+      },
+      {
+        "bytes": 10835,
+        "mimeType": "image/ktx2",
+        "sha256": "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+        "uri": "../_shared/images/26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9.ktx2"
+      },
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 22990,
+        "mimeType": "image/ktx2",
+        "sha256": "56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a",
+        "uri": "../_shared/images/56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a.ktx2"
+      },
+      {
+        "bytes": 13407,
+        "mimeType": "image/ktx2",
+        "sha256": "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+        "uri": "../_shared/images/622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0.ktx2"
+      },
+      {
+        "bytes": 21717,
+        "mimeType": "image/ktx2",
+        "sha256": "6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444",
+        "uri": "../_shared/images/6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444.ktx2"
+      }
+    ],
+    "sha256": "9839b5c6fc33a9a9530b6c4515aa32417d9865873b2e4450da9f3f3dc3158cfe",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4400,7 +4438,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_wreck_corvette_engine.glb"
   },
-  "runtimeHash": "660f777e68d19956ff1044eb5e20ad1fd500e0a6f2ca5895e6ddec22b96446db",
+  "runtimeHash": "140ed82361b9d262146ff2a008bf1f36f3a5db39eb2e5c3dc0486e44eb428104",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

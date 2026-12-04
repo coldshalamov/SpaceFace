@@ -1,0 +1,190 @@
+{
+  "date": "2026-12-02",
+  "method": "Three samples at 20, 47 and 78 percent of each runtime clip. Opened both contact sheets. Native H.264 4:2:0 at 24 frames per second. In all seven files MP4 metadata precedes media data.",
+  "routes": [
+    "src/ui/bootMediaPlayback.js",
+    "src/ui/screens/codex.js",
+    "src/ui/uiRoot.js"
+  ],
+  "bootProvenance": "assets/cinematics/boot-visualizer.manifest.json",
+  "checks": [
+    "tools/cinematic/check-boot-media-assets.mjs"
+  ],
+  "files": [
+    {
+      "path": "assets/cinematics/C-INTRO-01_6s.mp4",
+      "sha256": "178ed346c1af97ebb7064a3e66e872e9757dd99104cb0599a010ccdef202cf11",
+      "bytes": 2400392,
+      "route": "Codex Arrival",
+      "observation": "The brass jump ring, small courier and distant ore field establish size.",
+      "dimensions": [
+        736,
+        400
+      ],
+      "fps": 24,
+      "seconds": 6.041667,
+      "evidence": [
+        ".devshots/graphics-review-dec02/cinematics/codex-clips.png",
+        ".devshots/graphics-review-dec02/cinematics/clip_00.png",
+        ".devshots/graphics-review-dec02/cinematics/clip_01.png",
+        ".devshots/graphics-review-dec02/cinematics/clip_02.png"
+      ],
+      "fileEvent": "design/program/fleet/graphics-asset-review/material-pass/file-events/38326875744a94f3e3908771efa90aa4e9b8bdf10017da80c6fc14670b09dda7.json"
+    },
+    {
+      "path": "assets/cinematics/C-INTRO-02_6s.mp4",
+      "sha256": "19ee340426064690eebf9dfe21dbe158ae6a2e3fb7567bf9ba09e2388a6f3735",
+      "bytes": 1950635,
+      "route": "Codex Masslines",
+      "observation": "The large rear drive and spread tow field give the hauler a working silhouette.",
+      "dimensions": [
+        736,
+        400
+      ],
+      "fps": 24,
+      "seconds": 6.041667,
+      "evidence": [
+        ".devshots/graphics-review-dec02/cinematics/codex-clips.png",
+        ".devshots/graphics-review-dec02/cinematics/clip_03.png",
+        ".devshots/graphics-review-dec02/cinematics/clip_04.png",
+        ".devshots/graphics-review-dec02/cinematics/clip_05.png"
+      ],
+      "fileEvent": "design/program/fleet/graphics-asset-review/material-pass/file-events/fedfabcbfb06a2128b4d900c056afa087f6bc8acc61089ae19fa4994ce55cd3f.json"
+    },
+    {
+      "path": "assets/cinematics/C-INTRO-03_6s.mp4",
+      "sha256": "5a3225ec3c2e124bb2eb488d05ebde1484961d6b3f33af0d8e59383c60501128",
+      "bytes": 2454117,
+      "route": "Codex Violet Core",
+      "observation": "A bright violet optical event develops around the small craft with independent rock movement.",
+      "dimensions": [
+        736,
+        400
+      ],
+      "fps": 24,
+      "seconds": 6.041667,
+      "evidence": [
+        ".devshots/graphics-review-dec02/cinematics/codex-clips.png",
+        ".devshots/graphics-review-dec02/cinematics/clip_06.png",
+        ".devshots/graphics-review-dec02/cinematics/clip_07.png",
+        ".devshots/graphics-review-dec02/cinematics/clip_08.png"
+      ],
+      "fileEvent": "design/program/fleet/graphics-asset-review/material-pass/file-events/102572c845e72dc68099d8186265b2a6c60f87c5384e98ce4ddbdeb9ded656c7.json"
+    },
+    {
+      "path": "assets/cinematics/C-INTRO-04_6s.mp4",
+      "sha256": "c9c17cac3f9d3c193c023378dd2afe44cd3986cad38bcc892120d3655a73425e",
+      "bytes": 1760302,
+      "route": "Codex Docking",
+      "observation": "A lit berth appears from the dark station wall as the camera closes.",
+      "dimensions": [
+        736,
+        400
+      ],
+      "fps": 24,
+      "seconds": 6.041667,
+      "evidence": [
+        ".devshots/graphics-review-dec02/cinematics/codex-clips.png",
+        ".devshots/graphics-review-dec02/cinematics/clip_09.png",
+        ".devshots/graphics-review-dec02/cinematics/clip_10.png",
+        ".devshots/graphics-review-dec02/cinematics/clip_11.png"
+      ],
+      "fileEvent": "design/program/fleet/graphics-asset-review/material-pass/file-events/23c6efbe79208afef49c528cb9758a0c28cbaaac56c191c3d1ea4ac220f2d1cf.json"
+    },
+    {
+      "path": "assets/cinematics/intro-visualizer.mp4",
+      "sha256": "27788810e75a106f113b290dc5174463f8864cacc0de5fac464ca62448bb9c13",
+      "bytes": 28803454,
+      "route": "Codex full relay and boot fallback",
+      "observation": "The floating planet, ring and narrow neon contours maintain a deliberate silhouette.",
+      "dimensions": [
+        1920,
+        1080
+      ],
+      "fps": 24,
+      "seconds": 32,
+      "evidence": [
+        ".devshots/graphics-review-dec02/cinematics/boot-variants.png",
+        ".devshots/graphics-review-dec02/cinematics/clip_12.png",
+        ".devshots/graphics-review-dec02/cinematics/clip_13.png",
+        ".devshots/graphics-review-dec02/cinematics/clip_14.png"
+      ],
+      "fileEvent": "design/program/fleet/graphics-asset-review/material-pass/file-events/828d450a508eabb7751caa657a2998ad5fb6e2c3c75b6e5b2f20b8b028613e5c.json"
+    },
+    {
+      "path": "assets/cinematics/boot-visualizer.mp4",
+      "sha256": "f9e0662d4dd0e9d1f643260733cc13e3de89b6dd47b33be18089993a3105a85c",
+      "bytes": 6969561,
+      "route": "Ordinary startup",
+      "observation": "The dark signal grade keeps the sculptures and pale lighting clear of startup copy.",
+      "dimensions": [
+        1280,
+        720
+      ],
+      "fps": 24,
+      "seconds": 17.5,
+      "evidence": [
+        ".devshots/graphics-review-dec02/cinematics/boot-visualizer-comparison.png",
+        ".devshots/graphics-review-dec02/cinematics/boot-visualizer_compare_06.png",
+        ".devshots/graphics-review-dec02/cinematics/boot-visualizer_compare_07.png",
+        ".devshots/graphics-review-dec02/cinematics/boot-visualizer_compare_08.png"
+      ],
+      "fileEvent": "design/program/fleet/graphics-asset-review/material-pass/file-events/69bcd047e5103c6d33c4fc7f4c41160d556a2843b1172ed5a25b299d8fe7cedc.json"
+    },
+    {
+      "path": "assets/cinematics/boot-visualizer-quiet.mp4",
+      "sha256": "a26f2a031c0517df5239aab01d05aed3a18bbfa3106c2f080a51bc1091cb721d",
+      "bytes": 10730431,
+      "route": "Reduced-flash startup",
+      "observation": "A separate quiet bake keeps the same design and timing with restrained transitions.",
+      "dimensions": [
+        1280,
+        720
+      ],
+      "fps": 24,
+      "seconds": 17.5,
+      "evidence": [
+        ".devshots/graphics-review-dec02/cinematics/boot-visualizer-quiet-comparison.png",
+        ".devshots/graphics-review-dec02/cinematics/boot-visualizer-quiet_compare_06.png",
+        ".devshots/graphics-review-dec02/cinematics/boot-visualizer-quiet_compare_07.png",
+        ".devshots/graphics-review-dec02/cinematics/boot-visualizer-quiet_compare_08.png"
+      ],
+      "fileEvent": "design/program/fleet/graphics-asset-review/material-pass/file-events/d7e111437be424e0d2af9ea46aa2dbd28723f12805b8d059f8fb065cddfb1ed5.json"
+    }
+  ],
+  "bootRefresh": {
+    "compare": "Each three-row sheet shows the prior file, the first rebuild, and the accepted smaller rebuild at the same three times.",
+    "boards": [
+      ".devshots/graphics-review-dec02/cinematics/boot-visualizer-comparison.png",
+      ".devshots/graphics-review-dec02/cinematics/boot-visualizer-quiet-comparison.png"
+    ],
+    "inputsAndOutputs": "The shipping source and both media variants passed tools/cinematic/check-boot-media-assets.mjs.",
+    "files": [
+      {
+        "file": "boot-visualizer.mp4",
+        "oldBytes": 11793858,
+        "newBytes": 6969561,
+        "sha256": "f9e0662d4dd0e9d1f643260733cc13e3de89b6dd47b33be18089993a3105a85c"
+      },
+      {
+        "file": "boot-visualizer-quiet.mp4",
+        "oldBytes": 15830641,
+        "newBytes": 10730431,
+        "sha256": "a26f2a031c0517df5239aab01d05aed3a18bbfa3106c2f080a51bc1091cb721d"
+      },
+      {
+        "file": "boot-visualizer.jpg",
+        "oldBytes": 76991,
+        "newBytes": 60097,
+        "sha256": "72afa63123a2c740cecedeec1c0a7feefad9aca535785e2e5b03ded2710ade60"
+      }
+    ],
+    "evidence": ".devshots/graphics-review-dec02/cinematics/publication.json"
+  },
+  "poster": {
+    "path": "assets/cinematics/boot-visualizer.jpg",
+    "sha256": "72afa63123a2c740cecedeec1c0a7feefad9aca535785e2e5b03ded2710ade60",
+    "bytes": 60097,
+    "fileEvent": "design/program/fleet/graphics-asset-review/material-pass/file-events/c43135fc81878ebcd7213e742e39ec99099687cc0c3e8b4a22183b90e43f6cf4.json"
+  }
+}

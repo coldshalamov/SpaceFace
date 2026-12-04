@@ -1,0 +1,1681 @@
+{
+  "scope": "First 45 alphabetical needs-follow-up whole-ship package keys with slot hull at inventory time, excluding Swarm Warden, Jackal and Anchor.",
+  "method": "Opened game-renderer inspect contact sheets for every keyed subject and joined each inspected view to its current on-disk full GLB SHA-256 where the capture reported one. Triangle and primitive totals omit package-declared non-render geometry. Tags describe the GLB node label, so some independently packaged LOD1 and LOD2 tiers use an in-file lod0 root. Preview draws measure the isolated render route.",
+  "coverage": {
+    "total": 45,
+    "exactCurrent": 45,
+    "legacyOrUnattested": 0
+  },
+  "findings": [
+    "The fleet has distinguishable task silhouettes across spearhead, claw, freight block, service fork, split delta and modular Ark families. Ashline and Helios faction treatments reuse geometry and register different accents. Hornet Customs Cutter and Interdictor share pale plating and blue signal strips, so their role distinction at reduced size rests mostly on the central panel. There is no evidence here that calls for new textures.",
+    "Ceres Breaker retains 35 package primitives at all three geometry levels. Ilex Ark retains 29 and Colossus retains 19 across their separate tiers. Their lower meshes reduce triangles, while the authored per-hull submission ceiling largely stays. A same-parent and same-material screen of Ceres Breaker, Colossus, Ilex Ark, Inspection Cutter and Ironback Pitborn Junk found no free sibling merge in their current high tiers.",
+    "The colored material collars, backed cab glazing and glowing signal surfaces inspected here read intentionally. The exact Helios Span MTS close view keeps its cargo treatment coherent. No art rebuild was indicated by these views."
+  ],
+  "reuse": {
+    "textureEntries": 299,
+    "uniqueImagePayloads": 22,
+    "totalImageBytesReferenced": 14384002,
+    "texturePayloadBytesByUniqueSha": 932919,
+    "alreadyPublishedSharedImageHashes": [
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+    ],
+    "embeddedBytesMatchingPublishedSharedHashes": 11658168,
+    "candidate": "Use the existing sharedKtx2Hashes compiler route for byte-identical panel and machinery textures already available at their shared URIs. This is a package transfer and storage candidate. The runtime already deduplicates eligible decoded embedded textures, and the actual savings depend on the packages and URI cache hit in play."
+  },
+  "limitations": "Isolated visual results cover silhouette and surface finish at inspect scale. Ordinary route, live animation tells, LOD handoffs, and whole-game cadence are separate evidence. No runtime or asset changes were made in this cohort.",
+  "entries": {
+    "apron-shuttle": {
+      "package": "assets/ships/release/render-packages/apron-shuttle/render.glb",
+      "packageSha256": "dd80fc6cd5b66c51b290f458bbec4759452c40d7e1a71df3f6b581e84070f642",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/apron-shuttle-inspect-dd80fc6cd5b66c51.png",
+        "pictureSha256": "f097e76fbeff96cc7c44c26f958218e1eccfead00f59f20df762a4e534df63af",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Rounded transit tube, alternating cream windows and fine cyan crown rail read civilian commuter at this size. The dark cab glass stays distinct from the window line.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 13,
+            "triangles": 25978
+          },
+          "lod1": {
+            "primitives": 13,
+            "triangles": 10390
+          },
+          "lod2": {
+            "primitives": 12,
+            "triangles": 4164
+          }
+        },
+        "visiblePrimitivesInPackage": 38,
+        "visibleTrianglesInPackage": 40532,
+        "nativePreviewDrawCalls": 14,
+        "packageBytes": 654496,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 0
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "ashline-dart": {
+      "package": "assets/ships/release/render-packages/ashline-dart/render.glb",
+      "packageSha256": "092e45e16091e94375f6ccad6b5b1fd6fe63eeb01c725d96a8396ce318a8b811",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/ashline-dart-inspect-092e45e16091e943.png",
+        "pictureSha256": "645d9fab6edac2ddb4c7185ad3664aef982ad405b1a32dfa0aa4dbab09092313",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Long narrow spearhead and twin amber inlays make the interceptor legible without a broad wing silhouette. Dark panels contain the light.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 7,
+            "triangles": 24436
+          },
+          "lod1": {
+            "primitives": 7,
+            "triangles": 9750
+          },
+          "lod2": {
+            "primitives": 7,
+            "triangles": 3926
+          }
+        },
+        "visiblePrimitivesInPackage": 21,
+        "visibleTrianglesInPackage": 38112,
+        "nativePreviewDrawCalls": 8,
+        "packageBytes": 857924,
+        "images": 7,
+        "imageBytes": 293820,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3,
+          "32x8": 1
+        },
+        "embeddedImageBytes": 293820
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "ashline-dart-choir": {
+      "package": "assets/ships/release/render-packages/ashline-dart-choir/render.glb",
+      "packageSha256": "2523b8191f52b8be3d041a676de0b033894bc3ddffa07c8b9518670e436c2412",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/ashline-dart-choir-inspect-2523b8191f52b8be.png",
+        "pictureSha256": "d524cdc0c3ff492752382ae0d8a8e78da6dbd550c7d89573628a68b481ce2aa4",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Keeps the Dart's needle profile while magenta twin inlays and exhaust ring give the Choir craft a clear identity.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 7,
+            "triangles": 24436
+          },
+          "lod1": {
+            "primitives": 7,
+            "triangles": 9750
+          },
+          "lod2": {
+            "primitives": 7,
+            "triangles": 3926
+          }
+        },
+        "visiblePrimitivesInPackage": 21,
+        "visibleTrianglesInPackage": 38112,
+        "nativePreviewDrawCalls": 8,
+        "packageBytes": 858496,
+        "images": 7,
+        "imageBytes": 293814,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3,
+          "32x8": 1
+        },
+        "embeddedImageBytes": 293814
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "ashline-dart-lod1": {
+      "package": "assets/ships/release/render-packages/ashline-dart-lod1/render.glb",
+      "packageSha256": "4a5eb99ba8e05d7ea573f96ee738f188409b2349f4649463e072a0b7591da9be",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/ashline-dart-lod1-inspect-4a5eb99ba8e05d7e.png",
+        "pictureSha256": "73c7970e3b5a568a87578a90381e1fbe8ef0f6b2a027cb2c05f1a43544d59815",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The long pointed bow, two amber edge marks and circle at the engine survive the simplification.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod1": {
+            "primitives": 7,
+            "triangles": 9831
+          }
+        },
+        "visiblePrimitivesInPackage": 7,
+        "visibleTrianglesInPackage": 9831,
+        "nativePreviewDrawCalls": 8,
+        "packageBytes": 465560,
+        "images": 7,
+        "imageBytes": 293820,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3,
+          "32x8": 1
+        },
+        "embeddedImageBytes": 293820
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "ashline-dart-lod2": {
+      "package": "assets/ships/release/render-packages/ashline-dart-lod2/render.glb",
+      "packageSha256": "6f8e07fbe956b2ce4ade87379c4cc2a6d0d927bb5d759cfe243a1af25a399eef",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/ashline-dart-lod2-inspect-6f8e07fbe956b2ce.png",
+        "pictureSha256": "f669fe58974a596752c7facb4f3b55cb9d72a75f938caea964a8104412d0a4c9",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The distant shell still has the narrow wedge, side fins and paired amber marks. Small side details flatten cleanly.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod2": {
+            "primitives": 7,
+            "triangles": 4009
+          }
+        },
+        "visiblePrimitivesInPackage": 7,
+        "visibleTrianglesInPackage": 4009,
+        "nativePreviewDrawCalls": 8,
+        "packageBytes": 396124,
+        "images": 7,
+        "imageBytes": 293820,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3,
+          "32x8": 1
+        },
+        "embeddedImageBytes": 293820
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "ashline-lode": {
+      "package": "assets/ships/release/render-packages/ashline-lode/render.glb",
+      "packageSha256": "b6c578e0121c80af2d2db23e6cb4be9c7116ed2249dffac5aa38835abc4cfa6f",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/ashline-lode-inspect-b6c578e0121c80af.png",
+        "pictureSha256": "a3db0ad2031965ff6b9792d596c0553aa692a3ee7a617d83813030ad32ca001c",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Heavier twin side rails, short hatched nose and stepped armored box distinguish this ship from the Dart.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 6,
+            "triangles": 20836
+          },
+          "lod1": {
+            "primitives": 6,
+            "triangles": 8382
+          },
+          "lod2": {
+            "primitives": 6,
+            "triangles": 3342
+          }
+        },
+        "visiblePrimitivesInPackage": 18,
+        "visibleTrianglesInPackage": 32560,
+        "nativePreviewDrawCalls": 6,
+        "packageBytes": 822372,
+        "images": 7,
+        "imageBytes": 293820,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3,
+          "32x8": 1
+        },
+        "embeddedImageBytes": 293820
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "ashline-lode-vael": {
+      "package": "assets/ships/release/render-packages/ashline-lode-vael/render.glb",
+      "packageSha256": "116ed7cb41bbacde8e8148895f5d6f0e9d2d9effcebb6520051529f04bb49d0d",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/ashline-lode-vael-inspect-116ed7cb41bbacde.png",
+        "pictureSha256": "6e61e23e28f99adc70dba2f3060da3975325808e17fd96d0bffc7f59ced71f34",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Same heavier twin-rail shape as the Lode, with cool teal edge lights and green nose bands that read separately from the orange base.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 6,
+            "triangles": 20836
+          },
+          "lod1": {
+            "primitives": 6,
+            "triangles": 8382
+          },
+          "lod2": {
+            "primitives": 6,
+            "triangles": 3342
+          }
+        },
+        "visiblePrimitivesInPackage": 18,
+        "visibleTrianglesInPackage": 32560,
+        "nativePreviewDrawCalls": 6,
+        "packageBytes": 822748,
+        "images": 7,
+        "imageBytes": 293816,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3,
+          "32x8": 1
+        },
+        "embeddedImageBytes": 293816
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "ashline-rig": {
+      "package": "assets/ships/release/render-packages/ashline-rig/render.glb",
+      "packageSha256": "37e3b1a8865c04d239953704fd8c1ac32eacc17194a021874b405fe4e1cc1984",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/ashline-rig-inspect-37e3b1a8865c04d2.png",
+        "pictureSha256": "a53e67ec28f3326608e5fd9bdd7c5df59093aabd55fa8981af6372e2716d6dcb",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Open two-prong front and long narrow working spine establish the towing role. The warm recessed rail is clear against the mechanical joints.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 7,
+            "triangles": 23977
+          },
+          "lod1": {
+            "primitives": 7,
+            "triangles": 9599
+          },
+          "lod2": {
+            "primitives": 7,
+            "triangles": 3941
+          }
+        },
+        "visiblePrimitivesInPackage": 21,
+        "visibleTrianglesInPackage": 37517,
+        "nativePreviewDrawCalls": 8,
+        "packageBytes": 915452,
+        "images": 7,
+        "imageBytes": 293820,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3,
+          "32x8": 1
+        },
+        "embeddedImageBytes": 293820
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "ashline-rig-corsair-blade": {
+      "package": "assets/ships/release/render-packages/ashline-rig-corsair-blade/render.glb",
+      "packageSha256": "ffd98ecd8ee5a0d1123387bb247448b417b46b6f4946a90dba155f5a74b8eb44",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/ashline-rig-corsair-blade-inspect-ffd98ecd8ee5a0d1.png",
+        "pictureSha256": "fd09352510015d8765af5843200713a67bf0746a88f3156ac7ae5492fb5b7dad",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Closed needle nose and sloping outer armor make this Rig variant read as a narrower blade while the long working spine remains recognizable.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 7,
+            "triangles": 24032
+          },
+          "lod1": {
+            "primitives": 7,
+            "triangles": 9596
+          },
+          "lod2": {
+            "primitives": 7,
+            "triangles": 3846
+          }
+        },
+        "visiblePrimitivesInPackage": 21,
+        "visibleTrianglesInPackage": 37474,
+        "nativePreviewDrawCalls": 8,
+        "packageBytes": 899188,
+        "images": 7,
+        "imageBytes": 293820,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3,
+          "32x8": 1
+        },
+        "embeddedImageBytes": 293820
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "ashline-rig-lod1": {
+      "package": "assets/ships/release/render-packages/ashline-rig-lod1/render.glb",
+      "packageSha256": "a5565124dde4cb7a06537507b971cfdf42718ee3132ed91caebba04882c4896c",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/ashline-rig-lod1-inspect-a5565124dde4cb7a.png",
+        "pictureSha256": "240a4fbdcd36bf1fabda33a5375a0e086954413899346aa1b3e0544adadac7aa",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The open claw, round joints and single lit spine keep the towing profile coherent with trimmed surface detail.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod1": {
+            "primitives": 7,
+            "triangles": 9621
+          }
+        },
+        "visiblePrimitivesInPackage": 7,
+        "visibleTrianglesInPackage": 9621,
+        "nativePreviewDrawCalls": 8,
+        "packageBytes": 479724,
+        "images": 7,
+        "imageBytes": 293820,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3,
+          "32x8": 1
+        },
+        "embeddedImageBytes": 293820
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "ashline-rig-lod2": {
+      "package": "assets/ships/release/render-packages/ashline-rig-lod2/render.glb",
+      "packageSha256": "e04baecf79d483da9691c64e278befc66b1f0dcf87d010510bcb679baaf8f16b",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/ashline-rig-lod2-inspect-e04baecf79d483da.png",
+        "pictureSha256": "4430eaa37a7e30f310c7761f6906238ad5167904f802a989b69594cb93e6335e",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The claw gap and central amber rail remain readable with a simpler, darker mechanical frame.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod2": {
+            "primitives": 7,
+            "triangles": 3963
+          }
+        },
+        "visiblePrimitivesInPackage": 7,
+        "visibleTrianglesInPackage": 3963,
+        "nativePreviewDrawCalls": 8,
+        "packageBytes": 409128,
+        "images": 7,
+        "imageBytes": 293820,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3,
+          "32x8": 1
+        },
+        "embeddedImageBytes": 293820
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "ashline-rig-quiet": {
+      "package": "assets/ships/release/render-packages/ashline-rig-quiet/render.glb",
+      "packageSha256": "96087a11e4dabd10903014deca7ba76495dedcc387363ad315780cda3ee88b18",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/ashline-rig-quiet-inspect-96087a11e4dabd10.png",
+        "pictureSha256": "f588ab60f5ce00b0e1f449d118b062750a0f45f450956335d4bc35f56488761d",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Purple spine and cooler claw ends establish the quieter livery while keeping the clearly forked Rig form.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 7,
+            "triangles": 23977
+          },
+          "lod1": {
+            "primitives": 7,
+            "triangles": 9599
+          },
+          "lod2": {
+            "primitives": 7,
+            "triangles": 3941
+          }
+        },
+        "visiblePrimitivesInPackage": 21,
+        "visibleTrianglesInPackage": 37517,
+        "nativePreviewDrawCalls": 8,
+        "packageBytes": 915912,
+        "images": 7,
+        "imageBytes": 293822,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3,
+          "32x8": 1
+        },
+        "embeddedImageBytes": 293822
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "atlas-production-v1": {
+      "package": "assets/ships/release/render-packages/atlas-production-v1/render.glb",
+      "packageSha256": "19417bf18315cab4195dcde2b03ecf33173d9d42811c678a69b7630e3efb117a",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/atlas-production-v1-inspect-19417bf18315cab4.png",
+        "pictureSha256": "89f52d407a63663d50057277d04f40089a1751231730f6446d402a80fa6067a9",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Repeated rectangular cargo blocks, broad flat flanks and warm axial lights read as a loaded cargo hull.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 13,
+            "triangles": 39646
+          }
+        },
+        "visiblePrimitivesInPackage": 13,
+        "visibleTrianglesInPackage": 39646,
+        "nativePreviewDrawCalls": 14,
+        "packageBytes": 583992,
+        "images": 7,
+        "imageBytes": 293714,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3,
+          "16x8": 1
+        },
+        "embeddedImageBytes": 435
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "atlas-production-v1-lod1": {
+      "package": "assets/ships/release/render-packages/atlas-production-v1-lod1/render.glb",
+      "packageSha256": "8e3152eddc796859133a164a56f2c7e7e1ab8608d40b95b01c146b31bd829e24",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/atlas-production-v1-lod1-inspect-8e3152eddc796859.png",
+        "pictureSha256": "e1abf19b40fd5a61de40b232331b49e99bb3c781f97d14de116c960d4393a491",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Cargo steps and dark cab stay crisp. The brighter line across the upper modules still follows the same structure.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 13,
+            "triangles": 15268
+          }
+        },
+        "visiblePrimitivesInPackage": 13,
+        "visibleTrianglesInPackage": 15268,
+        "nativePreviewDrawCalls": 14,
+        "packageBytes": 602036,
+        "images": 7,
+        "imageBytes": 293714,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3,
+          "16x8": 1
+        },
+        "embeddedImageBytes": 293714
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "atlas-production-v1-lod2": {
+      "package": "assets/ships/release/render-packages/atlas-production-v1-lod2/render.glb",
+      "packageSha256": "152e6c48180e0883724547071af77c176d2ee524a6df54364f849e01188c277c",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/atlas-production-v1-lod2-inspect-152e6c48180e0883.png",
+        "pictureSha256": "a4f107d2d36cab2a968873e953a31272431857e54895cd39576c39c25f24a54d",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The blunt cab and cargo block rhythm survive. The broad bands read at this relative size as trim on the crate edges.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 10,
+            "triangles": 6421
+          }
+        },
+        "visiblePrimitivesInPackage": 10,
+        "visibleTrianglesInPackage": 6421,
+        "nativePreviewDrawCalls": 11,
+        "packageBytes": 176808,
+        "images": 7,
+        "imageBytes": 293714,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3,
+          "16x8": 1
+        },
+        "embeddedImageBytes": 435
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "bastion-production-v1": {
+      "package": "assets/ships/release/render-packages/bastion-production-v1/render.glb",
+      "packageSha256": "c66acc0d1914bf5f9d1b9efb2bcf5fe86f54cb24defda1eb34095c5c0b61902b",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/bastion-production-v1-inspect-c66acc0d1914bf5f.png",
+        "pictureSha256": "efe29ded7fb31ec449e1c57b06dd15152162e9529ffd933a8642ebb8fd02c287",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Red lower side stripe under dark layered decks distinguishes this pointed warship from the broad cargo hulls.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 10,
+            "triangles": 34483
+          }
+        },
+        "visiblePrimitivesInPackage": 10,
+        "visibleTrianglesInPackage": 34483,
+        "nativePreviewDrawCalls": 10,
+        "packageBytes": 799404,
+        "images": 7,
+        "imageBytes": 293814,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3,
+          "32x8": 1
+        },
+        "embeddedImageBytes": 293814
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "bastion-production-v1-lod1": {
+      "package": "assets/ships/release/render-packages/bastion-production-v1-lod1/render.glb",
+      "packageSha256": "8d6bc5a342f895830affde06dcbf15eac032fe19108c60db4cb242a45e429d03",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/bastion-production-v1-lod1-inspect-8d6bc5a342f89583.png",
+        "pictureSha256": "5b94363bb7aa76b3641e3a233c1424b365c8f343cf87f1dde48c1a16556d497b",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The long red band and central bridge shape stay clear as deck edges simplify.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 10,
+            "triangles": 13073
+          }
+        },
+        "visiblePrimitivesInPackage": 10,
+        "visibleTrianglesInPackage": 13073,
+        "nativePreviewDrawCalls": 10,
+        "packageBytes": 542972,
+        "images": 7,
+        "imageBytes": 293814,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3,
+          "32x8": 1
+        },
+        "embeddedImageBytes": 293814
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "bastion-production-v1-lod2": {
+      "package": "assets/ships/release/render-packages/bastion-production-v1-lod2/render.glb",
+      "packageSha256": "c1ce7a5a81843cd2d46e0fd8fea7199be1dd5b00e4bf646e43bbd7822e2ec355",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/bastion-production-v1-lod2-inspect-c1ce7a5a81843cd2.png",
+        "pictureSha256": "ad7364c10babad401790d388fc96af7e151694d503765730dab1e7cd71c8d51e",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The red wedge nose and single recessed deck run keep its role readable after the armor subdivision drops.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 7,
+            "triangles": 5415
+          }
+        },
+        "visiblePrimitivesInPackage": 7,
+        "visibleTrianglesInPackage": 5415,
+        "nativePreviewDrawCalls": 7,
+        "packageBytes": 433400,
+        "images": 7,
+        "imageBytes": 293814,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3,
+          "32x8": 1
+        },
+        "embeddedImageBytes": 293814
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "borrowed-voice-ring-lod1": {
+      "package": "assets/ships/release/render-packages/borrowed-voice-ring-lod1/render.glb",
+      "packageSha256": "6b1537c555609db229f78aa1f723216952801fde2e0cd80649176c605702fb60",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/borrowed-voice-ring-lod1-inspect-6b1537c555609db2.png",
+        "pictureSha256": "b33372dee10f978ce58ad222b7905fb37ab161885f033773724a2990fe85c7ca",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Segmented olive horseshoe and pale growth patches are clearly organic on a manufactured hull. The wheel shape remains open.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod1": {
+            "primitives": 15,
+            "triangles": 9582
+          }
+        },
+        "visiblePrimitivesInPackage": 15,
+        "visibleTrianglesInPackage": 9582,
+        "nativePreviewDrawCalls": 15,
+        "packageBytes": 1123188,
+        "images": 9,
+        "imageBytes": 907351,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 6
+        },
+        "embeddedImageBytes": 907351
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "borrowed-voice-ring-lod2": {
+      "package": "assets/ships/release/render-packages/borrowed-voice-ring-lod2/render.glb",
+      "packageSha256": "b35126f5b877d564f2deb9e18d1b6aea6126083e05e5366aa48b07ccb0e94072",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/borrowed-voice-ring-lod2-inspect-b35126f5b877d564.png",
+        "pictureSha256": "6a34b289ef07a5bf725a8b64a342212cf03a1d39f837c098487aa05d2c602b00",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The broad dark panels, pale growth and missing ring segment are legible at reduced detail. The larger growth maps are visible as tonal patches.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod2": {
+            "primitives": 15,
+            "triangles": 4296
+          }
+        },
+        "visiblePrimitivesInPackage": 15,
+        "visibleTrianglesInPackage": 4296,
+        "nativePreviewDrawCalls": 15,
+        "packageBytes": 1058948,
+        "images": 9,
+        "imageBytes": 907351,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 6
+        },
+        "embeddedImageBytes": 907351
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "ceres-breaker": {
+      "package": "assets/ships/release/render-packages/ceres-breaker/render.glb",
+      "packageSha256": "59e7e910672430e8158e2da846450c8560a4e2e2f6aa9782d498016c0404299a",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/ceres-breaker-inspect-59e7e910672430e8.png",
+        "pictureSha256": "2ee19e46a6c7c94cb0d14beee71512244d3ba2abdab81562f86d1a0a792f98e8",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Large open fork with truss bays, dusty steel and warm hazard edging communicates a cutter rather than a closed military hull.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 35,
+            "triangles": 44846
+          },
+          "lod1": {
+            "primitives": 35,
+            "triangles": 19574
+          },
+          "lod2": {
+            "primitives": 35,
+            "triangles": 10096
+          }
+        },
+        "visiblePrimitivesInPackage": 105,
+        "visibleTrianglesInPackage": 74516,
+        "nativePreviewDrawCalls": 36,
+        "packageBytes": 1672676,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "512x512": 3,
+          "1024x1024": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "colossus-production-v1": {
+      "package": "assets/ships/release/render-packages/colossus-production-v1/render.glb",
+      "packageSha256": "6e39bf44db0738197817160513086d53a2f180c6e7b163c44721587b881cdeb2",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/colossus-production-v1-inspect-6e39bf44db073819.png",
+        "pictureSha256": "054a08b62e9246fd716ea7f8fa476008e8e00394858cea6a1363c53d13eb0ce9",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Heavy crosspiece at the rear, long plated spine and perimeter gun/deck lights give the capital silhouette recognizable mass.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 19,
+            "triangles": 58626
+          }
+        },
+        "visiblePrimitivesInPackage": 19,
+        "visibleTrianglesInPackage": 58626,
+        "nativePreviewDrawCalls": 19,
+        "packageBytes": 1163176,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "colossus-production-v1-lod1": {
+      "package": "assets/ships/release/render-packages/colossus-production-v1-lod1/render.glb",
+      "packageSha256": "bc337c28f31af01119c44832f3f3abce80d9267d7d851f51e823ae5836238699",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/colossus-production-v1-lod1-inspect-bc337c28f31af011.png",
+        "pictureSha256": "0969442362a34e02ed3c814ed1b66c60a1456bf60722ee1b682db57db8b664e7",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Rounded structures along the sides and long red-orange deck stripe remain distinct as panel detail drops.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 19,
+            "triangles": 23398
+          }
+        },
+        "visiblePrimitivesInPackage": 19,
+        "visibleTrianglesInPackage": 23398,
+        "nativePreviewDrawCalls": 19,
+        "packageBytes": 766196,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "colossus-production-v1-lod2": {
+      "package": "assets/ships/release/render-packages/colossus-production-v1-lod2/render.glb",
+      "packageSha256": "4830536c326df2f3fa96e1780332614cc65afdf58f2c9e5641f82c6d55e9c64b",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/colossus-production-v1-lod2-inspect-4830536c326df2f3.png",
+        "pictureSha256": "ec91a92f43d4db4856304ccc52225cdbbe0cf51308fce0af51e32f70a772c8ea",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The massive rear bar, center spine and recurring side arcs still read. Fine stripes compress into a clearer outline.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 19,
+            "triangles": 9650
+          }
+        },
+        "visiblePrimitivesInPackage": 19,
+        "visibleTrianglesInPackage": 9650,
+        "nativePreviewDrawCalls": 19,
+        "packageBytes": 560860,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "drifter-archive-censor": {
+      "package": "assets/ships/release/render-packages/drifter-archive-censor/render.glb",
+      "packageSha256": "ebb69b581d46089edd19878e2aecc02151a72e28bf0c83ecb92268bc13907108",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/drifter-archive-censor-inspect-ebb69b581d46089e.png",
+        "pictureSha256": "4e773794278692aa55a385a032d89d3dc9c6d2a610390bda8bb3cf931bab1865",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Dark swept hull, projecting engine pods and cool violet ring distinguish the Archive variant without changing family silhouette.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 17,
+            "triangles": 38776
+          },
+          "lod1": {
+            "primitives": 17,
+            "triangles": 15004
+          },
+          "lod2": {
+            "primitives": 10,
+            "triangles": 6434
+          }
+        },
+        "visiblePrimitivesInPackage": 44,
+        "visibleTrianglesInPackage": 60214,
+        "nativePreviewDrawCalls": 18,
+        "packageBytes": 1149924,
+        "images": 7,
+        "imageBytes": 293820,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3,
+          "32x8": 1
+        },
+        "embeddedImageBytes": 293820
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "drifter-helix-courier": {
+      "package": "assets/ships/release/render-packages/drifter-helix-courier/render.glb",
+      "packageSha256": "3a632bbd9752f8cdf224297dde80eea9e4077a33cb9560ddb41f6d82e6da7a76",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/drifter-helix-courier-inspect-3a632bbd9752f8cd.png",
+        "pictureSha256": "13804c683c03616b07d6df1035bf14eee7010d50ce24a28b25910f29b92ed88e",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Pale forward collar and swept dark body distinguish the Helix livery from purple Archive trim.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 17,
+            "triangles": 38776
+          },
+          "lod1": {
+            "primitives": 17,
+            "triangles": 15004
+          },
+          "lod2": {
+            "primitives": 10,
+            "triangles": 6434
+          }
+        },
+        "visiblePrimitivesInPackage": 44,
+        "visibleTrianglesInPackage": 60214,
+        "nativePreviewDrawCalls": 18,
+        "packageBytes": 1149820,
+        "images": 7,
+        "imageBytes": 293817,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3,
+          "32x8": 1
+        },
+        "embeddedImageBytes": 293817
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "drifter-production-v1-lod2": {
+      "package": "assets/ships/release/render-packages/drifter-production-v1-lod2/render.glb",
+      "packageSha256": "179b55592315d0bf75f1693f66018a78538b196c712cddee5594389f02600456",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/drifter-production-v1-lod2-inspect-179b55592315d0bf.png",
+        "pictureSha256": "5c4f1aa1b3fe4c50db5b76c085fc2a2bf6f0e75bba2eb945cb40cf24cdb2fe5c",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Twin rear pods and thin orange nose still define the reduced transport. The brighter upper deck is a readable focal point.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 10,
+            "triangles": 6434
+          }
+        },
+        "visiblePrimitivesInPackage": 10,
+        "visibleTrianglesInPackage": 6434,
+        "nativePreviewDrawCalls": 11,
+        "packageBytes": 432456,
+        "images": 7,
+        "imageBytes": 293714,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3,
+          "16x8": 1
+        },
+        "embeddedImageBytes": 293714
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "helios-arclight": {
+      "package": "assets/ships/release/render-packages/helios-arclight/render.glb",
+      "packageSha256": "a278fbed7b998bb4e12c13d476368063b3569f8b5733c251958785b42958f8a4",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/helios-arclight-inspect-a278fbed7b998bb4.png",
+        "pictureSha256": "c119da023781afbdc8278561da72209f6817a2409cea150e52afd41b858f398d",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Open triangular bracing under one cyan roof arc and long warm window strips separates this from the closed Helios passenger hulls.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 14,
+            "triangles": 40712
+          },
+          "lod1": {
+            "primitives": 14,
+            "triangles": 16304
+          },
+          "lod2": {
+            "primitives": 13,
+            "triangles": 6908
+          }
+        },
+        "visiblePrimitivesInPackage": 41,
+        "visibleTrianglesInPackage": 63924,
+        "nativePreviewDrawCalls": 15,
+        "packageBytes": 1286736,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "helios-cradle": {
+      "package": "assets/ships/release/render-packages/helios-cradle/render.glb",
+      "packageSha256": "2763c2dfe407ba700e3259145f25489f41e2caf358db346805dcc29276c86721",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/helios-cradle-inspect-2763c2dfe407ba70.png",
+        "pictureSha256": "b3bdd97d3f91d6f61dee3d427803ca30ea7fd08798d89626a8d51e3f8c6d875f",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Larger rounded cab and recessed open cradle bays clearly read as cargo machinery. Warm collar and windows anchor the finish.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 8,
+            "triangles": 43770
+          },
+          "lod1": {
+            "primitives": 8,
+            "triangles": 17512
+          },
+          "lod2": {
+            "primitives": 7,
+            "triangles": 7290
+          }
+        },
+        "visiblePrimitivesInPackage": 23,
+        "visibleTrianglesInPackage": 68572,
+        "nativePreviewDrawCalls": 9,
+        "packageBytes": 1017740,
+        "images": 7,
+        "imageBytes": 293820,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3,
+          "32x8": 1
+        },
+        "embeddedImageBytes": 541
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "helios-cradle-dmc": {
+      "package": "assets/ships/release/render-packages/helios-cradle-dmc/render.glb",
+      "packageSha256": "4f6b67426b888a56f33be1c791c0a84ca427f9a2d47ee7e697f4492e768d0990",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/helios-cradle-dmc-inspect-4f6b67426b888a56.png",
+        "pictureSha256": "e3b3d38d9510f675e699dba11f532145dd7191499fd0b344bb2897941b44018b",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Broader red-orange cab and edge indicators give the DMC cargo cradle a readable livery on the reused silhouette.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 8,
+            "triangles": 43770
+          },
+          "lod1": {
+            "primitives": 8,
+            "triangles": 17512
+          },
+          "lod2": {
+            "primitives": 7,
+            "triangles": 7290
+          }
+        },
+        "visiblePrimitivesInPackage": 23,
+        "visibleTrianglesInPackage": 68572,
+        "nativePreviewDrawCalls": 9,
+        "packageBytes": 1311180,
+        "images": 7,
+        "imageBytes": 293820,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3,
+          "32x8": 1
+        },
+        "embeddedImageBytes": 293820
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "helios-lark": {
+      "package": "assets/ships/release/render-packages/helios-lark/render.glb",
+      "packageSha256": "15f27c7564ca574da95508f64d50bae1ddcd7168decf3244476298cdda17454a",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/helios-lark-inspect-15f27c7564ca574d.png",
+        "pictureSha256": "c79d59ecd5fb82339a93ebc60ffe53a970b2b9c19f351fb64cacae99f8ae135a",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Long slim fuselage, outboard tail engines and restrained teal collars keep a lighter passenger silhouette beside the stockier Helios ships.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 8,
+            "triangles": 15748
+          },
+          "lod1": {
+            "primitives": 8,
+            "triangles": 6302
+          },
+          "lod2": {
+            "primitives": 8,
+            "triangles": 2232
+          }
+        },
+        "visiblePrimitivesInPackage": 24,
+        "visibleTrianglesInPackage": 24282,
+        "nativePreviewDrawCalls": 9,
+        "packageBytes": 620828,
+        "images": 7,
+        "imageBytes": 240133,
+        "imageSizes": {
+          "1024x1024": 2,
+          "256x256": 1,
+          "512x512": 3,
+          "32x8": 1
+        },
+        "embeddedImageBytes": 240133
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "helios-span": {
+      "package": "assets/ships/release/render-packages/helios-span/render.glb",
+      "packageSha256": "daeae816c45221ec82b67d7e164d1b163e3ced7583dd750610828cda37525381",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/helios-span-inspect-daeae816c45221ec.png",
+        "pictureSha256": "01a16a130b487081ebfd319e950e4be7942e29c87da19012aaf687a73369e95d",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Regular cargo rectangles and blue central seam read as the baseline freight carrier. The cockpit and tail terminate the block rhythm.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 19,
+            "triangles": 34277
+          },
+          "lod1": {
+            "primitives": 18,
+            "triangles": 13652
+          },
+          "lod2": {
+            "primitives": 17,
+            "triangles": 5702
+          }
+        },
+        "visiblePrimitivesInPackage": 54,
+        "visibleTrianglesInPackage": 53631,
+        "nativePreviewDrawCalls": 20,
+        "packageBytes": 902116,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 0
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "helios-span-dmc": {
+      "package": "assets/ships/release/render-packages/helios-span-dmc/render.glb",
+      "packageSha256": "430ea44678dfef7ca3d368a936975524abf2b8ffe2e443ffcb3998a6fd3e6646",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/helios-span-dmc-inspect-430ea44678dfef7c.png",
+        "pictureSha256": "9e5e733271fb175239725e7d17f9bbe35e8412cc698a47c5c494da860dffd867",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Warm orange center seam against brown freight blocks distinguishes the DMC treatment at thumbnail scale.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 19,
+            "triangles": 34277
+          },
+          "lod1": {
+            "primitives": 18,
+            "triangles": 13652
+          },
+          "lod2": {
+            "primitives": 17,
+            "triangles": 5702
+          }
+        },
+        "visiblePrimitivesInPackage": 54,
+        "visibleTrianglesInPackage": 53631,
+        "nativePreviewDrawCalls": 20,
+        "packageBytes": 1195732,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "helios-span-mts": {
+      "package": "assets/ships/release/render-packages/helios-span-mts/render.glb",
+      "packageSha256": "aa6c1c491fe3b15c2dd08f55185cf1b0f86891e0100d4312723de46038b25a91",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/helios-span-cargo-isolated/package-visual/helios-span-mts-current-inspect.png",
+        "pictureSha256": "ce3ccb7fb0388861d829d9377f16386cd0bc50dfdfd22367f1c3c4d9903d8f43",
+        "report": ".devshots/helios-span-cargo-isolated/package-visual/report.json"
+      },
+      "reviewed": "Dark freight crates, warm gold central seam and rounded cab stay coherent in the exact close view. The muted cargo finish remains legible against open space.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 19,
+            "triangles": 34277
+          },
+          "lod1": {
+            "primitives": 18,
+            "triangles": 13652
+          },
+          "lod2": {
+            "primitives": 17,
+            "triangles": 5702
+          }
+        },
+        "visiblePrimitivesInPackage": 54,
+        "visibleTrianglesInPackage": 53631,
+        "nativePreviewDrawCalls": 20,
+        "packageBytes": 1195632,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "helios-span-reach": {
+      "package": "assets/ships/release/render-packages/helios-span-reach/render.glb",
+      "packageSha256": "e54c86948552de657e801438ea0016ef1412ee88ca47f89e27bd5ff9ff758635",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/helios-span-reach-inspect-e54c86948552de65.png",
+        "pictureSha256": "aa53e3c31dc19eb82eb952e389fef00f2de94dcd1e4c320da9123e3927c993dd",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Long red center seam and red cab ring separate the Reach treatment while preserving the same freight silhouette.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 19,
+            "triangles": 34277
+          },
+          "lod1": {
+            "primitives": 18,
+            "triangles": 13652
+          },
+          "lod2": {
+            "primitives": 17,
+            "triangles": 5702
+          }
+        },
+        "visiblePrimitivesInPackage": 54,
+        "visibleTrianglesInPackage": 53631,
+        "nativePreviewDrawCalls": 20,
+        "packageBytes": 1195864,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "hornet-production-v1": {
+      "package": "assets/ships/release/render-packages/hornet-production-v1/render.glb",
+      "packageSha256": "f62543e2c8bced8e8d2a4b6f3e942e60012983ef1f900a129867c0ff6b3d7998",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/hornet-production-v1-inspect-f62543e2c8bced8e.png",
+        "pictureSha256": "7df3e3d8ec5d4a8fcc404d3c8e49e82a519ce12b5eb97ef44ef76509903ac285",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Bright orange triangular wings, black center wedges and short nose keep the player fighter readable.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 11,
+            "triangles": 15769
+          }
+        },
+        "visiblePrimitivesInPackage": 11,
+        "visibleTrianglesInPackage": 15769,
+        "nativePreviewDrawCalls": 12,
+        "packageBytes": 567528,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "hornet-production-v1-lod1": {
+      "package": "assets/ships/release/render-packages/hornet-production-v1-lod1/render.glb",
+      "packageSha256": "977e0da71b61525277c477e4791703116abb184965de173015a0fd23f91f55f9",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/hornet-production-v1-lod1-inspect-977e0da71b615252.png",
+        "pictureSha256": "62c3afaf435f97cc6dd151965c0f271c7925cd6e936c4c0aa37d9277349ebfcc",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "The orange split delta and black target-shaped panel field remain; reduced detail leaves cleaner major edges.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 11,
+            "triangles": 5357
+          }
+        },
+        "visiblePrimitivesInPackage": 11,
+        "visibleTrianglesInPackage": 5357,
+        "nativePreviewDrawCalls": 12,
+        "packageBytes": 419628,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "hornet-production-v1-lod2": {
+      "package": "assets/ships/release/render-packages/hornet-production-v1-lod2/render.glb",
+      "packageSha256": "7ceb480499d54651b396773113b94fc3592eb71b941b39ba0c0795ef09a6203c",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/hornet-production-v1-lod2-inspect-7ceb480499d54651.png",
+        "pictureSha256": "f990d400bfd3ea1e532645ef6232d80a12e917b67b45d4eafceb6424dfa3b432",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Orange outer wings, dark center and wing-tip lights retain the player silhouette at the cheapest tier.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 8,
+            "triangles": 1750
+          }
+        },
+        "visiblePrimitivesInPackage": 8,
+        "visibleTrianglesInPackage": 1750,
+        "nativePreviewDrawCalls": 9,
+        "packageBytes": 364900,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "hornet-scn-customs-cutter": {
+      "package": "assets/ships/release/render-packages/hornet-scn-customs-cutter/render.glb",
+      "packageSha256": "728520920bc4ffe9a5fd447139913c89ac671d974ec81d667383bf623a640cfd",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/hornet-scn-customs-cutter-inspect-728520920bc4ffe9.png",
+        "pictureSha256": "a736004c4f02664be994f26bde79d4d08b32e753bd173d1ae19054b49ea31c65",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Light wing plates with dark stencil markings and blue-white bars convey a service variant of the Hornet.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 11,
+            "triangles": 16849
+          },
+          "lod1": {
+            "primitives": 11,
+            "triangles": 5837
+          },
+          "lod2": {
+            "primitives": 8,
+            "triangles": 1996
+          }
+        },
+        "visiblePrimitivesInPackage": 30,
+        "visibleTrianglesInPackage": 24682,
+        "nativePreviewDrawCalls": 12,
+        "packageBytes": 740836,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "hornet-scn-interdictor": {
+      "package": "assets/ships/release/render-packages/hornet-scn-interdictor/render.glb",
+      "packageSha256": "addf35c766042a57537c04df643ee4d69943ac6f62116bd183542411169d2020",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/hornet-scn-interdictor-inspect-addf35c766042a57.png",
+        "pictureSha256": "bf747b51d9187b807bcfe1314f87f4f0358cce6824a3d42ba66d50b30c570e20",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Deep blue center triangle and thin ice-blue outer strips distinguish this enforcement livery from the lighter Cutter.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 11,
+            "triangles": 15889
+          },
+          "lod1": {
+            "primitives": 11,
+            "triangles": 5453
+          },
+          "lod2": {
+            "primitives": 8,
+            "triangles": 1822
+          }
+        },
+        "visiblePrimitivesInPackage": 30,
+        "visibleTrianglesInPackage": 23164,
+        "nativePreviewDrawCalls": 12,
+        "packageBytes": 723052,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "ilex-ark": {
+      "package": "assets/ships/release/render-packages/ilex-ark/render.glb",
+      "packageSha256": "46de6b3f4541f18cab0e1e74490d43d724c34c14c0140a0a6a133d5e864072ab",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/ilex-ark-inspect-46de6b3f4541f18c.png",
+        "pictureSha256": "a0a9c594c5a0efbc136a32b945af54fe51200b7f1c1dd8dc4393ab2e97fac10f",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Long pressure spine and six spaced green field vaults create a recognizable Ark shape. Dark transparent-looking inserts retain hull framing.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 29,
+            "triangles": 44704
+          }
+        },
+        "visiblePrimitivesInPackage": 29,
+        "visibleTrianglesInPackage": 44704,
+        "nativePreviewDrawCalls": 36,
+        "packageBytes": 911372,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "ilex-ark-lod1": {
+      "package": "assets/ships/release/render-packages/ilex-ark-lod1/render.glb",
+      "packageSha256": "f6a01ff59dcf82573320f14e6059958732a2dfa0e8f21f04518d8b3233d9c001",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/ilex-ark-lod1-inspect-f6a01ff59dcf8257.png",
+        "pictureSha256": "6fa8f710e36e98dd83c823d82acdf5ea289539f07e7b1b00280bed0d7fe7a1a7",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Six individual vault pods and the broad central spine remain distinct as the vault skin is simplified.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod1": {
+            "primitives": 29,
+            "triangles": 17872
+          }
+        },
+        "visiblePrimitivesInPackage": 29,
+        "visibleTrianglesInPackage": 17872,
+        "nativePreviewDrawCalls": 36,
+        "packageBytes": 711500,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "ilex-ark-lod2": {
+      "package": "assets/ships/release/render-packages/ilex-ark-lod2/render.glb",
+      "packageSha256": "0fefd386e9c195cb3928ec094e88e0964a9e8bba4a892abe62514295731f620b",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/ilex-ark-lod2-inspect-0fefd386e9c195cb.png",
+        "pictureSha256": "6977d29b7fe78516fe5886048642f1659ae744ce8d1a8ffd3ecf2b2f462f424b",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "All six vaults and their readable spacing survive the lower tier, preserving the dashed outer silhouette.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod2": {
+            "primitives": 29,
+            "triangles": 8036
+          }
+        },
+        "visiblePrimitivesInPackage": 29,
+        "visibleTrianglesInPackage": 8036,
+        "nativePreviewDrawCalls": 36,
+        "packageBytes": 573176,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "inspection-cutter": {
+      "package": "assets/ships/release/render-packages/inspection-cutter/render.glb",
+      "packageSha256": "150a2ba5e2790c41804b918cbf7f3bf838e0e1f40f1f4f6a5901e6d43effad1c",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/inspection-cutter-inspect-150a2ba5e2790c41.png",
+        "pictureSha256": "14a2424331f0e3d0f639ae32c862380cf160f13ff7920d65a299dd7f2cc187b1",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Long faceted nose, twin pale signal rings and small raked tail read as a tall slender patrol craft.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 19,
+            "triangles": 27746
+          },
+          "lod1": {
+            "primitives": 19,
+            "triangles": 11086
+          },
+          "lod2": {
+            "primitives": 19,
+            "triangles": 4568
+          }
+        },
+        "visiblePrimitivesInPackage": 57,
+        "visibleTrianglesInPackage": 43400,
+        "nativePreviewDrawCalls": 20,
+        "packageBytes": 1003892,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    },
+    "ironback-pitborn-junk": {
+      "package": "assets/ships/release/render-packages/ironback-pitborn-junk/render.glb",
+      "packageSha256": "4efc8779fb63a5239e6bf32a20c44688a7f78faa7296b8ce492d3c19dcfd8bad",
+      "inspected": {
+        "class": "exact-current-isolated-renderer",
+        "view": "inspect",
+        "picture": ".devshots/graphics-review-broad-bank/frames/ironback-pitborn-junk-inspect-4efc8779fb63a523.png",
+        "pictureSha256": "5441ff19e942f05e2b8f037fb9f5ed2ab582c1db52435662a813643684385c49",
+        "report": ".devshots/graphics-review-broad-bank/capture-report.json"
+      },
+      "reviewed": "Bulky open front plates, stacked ochre armor and uneven engine-end mass make a recognizably rough workboat.",
+      "drawAndTextureCost": {
+        "visiblePrimitiveTiersByNodeTag": {
+          "lod0": {
+            "primitives": 23,
+            "triangles": 45596
+          },
+          "lod1": {
+            "primitives": 23,
+            "triangles": 18238
+          },
+          "lod2": {
+            "primitives": 22,
+            "triangles": 7607
+          }
+        },
+        "visiblePrimitivesInPackage": 68,
+        "visibleTrianglesInPackage": 71441,
+        "nativePreviewDrawCalls": 24,
+        "packageBytes": 1436280,
+        "images": 6,
+        "imageBytes": 293279,
+        "imageSizes": {
+          "1024x1024": 3,
+          "512x512": 3
+        },
+        "embeddedImageBytes": 293279
+      },
+      "disposition": "passes isolated silhouette and finish review"
+    }
+  }
+}

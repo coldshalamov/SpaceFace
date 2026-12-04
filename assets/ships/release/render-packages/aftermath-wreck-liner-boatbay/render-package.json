@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "080ed87dfd1627aa295bf73b44962077f891474dab068463786ae680b9316b07",
+  "contentHash": "af6754e452b0e388c03434a1aed8758004a1a03c457077764c8411e5abc74648",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -6242,14 +6242,64 @@
       "uri": "place_aftermath_wreck_liner_boatbay.glb"
     },
     "sourceManifest": {
-      "bytes": 64213,
-      "sha256": "f00547b2bc63984193662d8fcb39029e9d5e2c8e006d08bd875225933fefb2ea",
+      "bytes": 65430,
+      "sha256": "ac58188821384d0f230bb3029a5668df38f9290249e87a14232ff8f416d56bbe",
       "uri": "assets/ships/render-packages/inputs/aftermath-wreck-liner-boatbay.json"
     }
   },
   "render": {
-    "bytes": 613652,
-    "sha256": "87422d15ba35bae488f86b583817f79c82d82523ac373bb80d0f08b711354484",
+    "bytes": 229836,
+    "resources": [
+      {
+        "bytes": 29332,
+        "mimeType": "image/ktx2",
+        "sha256": "1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d",
+        "uri": "../_shared/images/1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d.ktx2"
+      },
+      {
+        "bytes": 10835,
+        "mimeType": "image/ktx2",
+        "sha256": "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+        "uri": "../_shared/images/26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9.ktx2"
+      },
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 22990,
+        "mimeType": "image/ktx2",
+        "sha256": "56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a",
+        "uri": "../_shared/images/56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a.ktx2"
+      },
+      {
+        "bytes": 13407,
+        "mimeType": "image/ktx2",
+        "sha256": "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+        "uri": "../_shared/images/622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0.ktx2"
+      },
+      {
+        "bytes": 21717,
+        "mimeType": "image/ktx2",
+        "sha256": "6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444",
+        "uri": "../_shared/images/6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444.ktx2"
+      },
+      {
+        "bytes": 24433,
+        "mimeType": "image/ktx2",
+        "sha256": "ef9d61e9ea96df0f838afe39b42c085a21df3d0aa1e0df4d1661514c816ba55e",
+        "uri": "../_shared/images/ef9d61e9ea96df0f838afe39b42c085a21df3d0aa1e0df4d1661514c816ba55e.ktx2"
+      },
+      {
+        "bytes": 255910,
+        "mimeType": "image/ktx2",
+        "sha256": "fa43e2263fe3edcb456a9ff3481a22596a449351f247af36f96370f8999104ce",
+        "uri": "../_shared/images/fa43e2263fe3edcb456a9ff3481a22596a449351f247af36f96370f8999104ce.ktx2"
+      }
+    ],
+    "sha256": "89ae1cca401df4726fc4a2e9b040b113211c31144532a8e35c10f49fdf86954d",
     "uri": "render.glb"
   },
   "runtime": {
@@ -6850,7 +6900,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_wreck_liner_boatbay.glb"
   },
-  "runtimeHash": "8dad148c246ac12c69a778c9c1ef40c62df49a5ee43d3df5fcbd2ecef6f48a97",
+  "runtimeHash": "1892f6bad7f1e66c0352a6d479f81079339a5088233745a5d1b8600825a37abf",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

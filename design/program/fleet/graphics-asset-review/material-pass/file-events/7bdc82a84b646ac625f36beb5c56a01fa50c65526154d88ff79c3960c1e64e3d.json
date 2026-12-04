@@ -1,0 +1,15 @@
+{
+  "path": "assets/ui/kit/assets/tiles/tile.mode.swarm.png",
+  "sha256": "9cd1bec8bf985c88d41a19a2253b3c5cbde72536c9b66eacf98f98a732414d9d",
+  "bytes": 173008,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-review/tiles-1.jpg",
+    "src/ui/screens/crucible.js"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current image at its relevant crop. The listed source owns its player-facing selection or presentation.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "exact bytes in earlier visual review",
+  "width": 320,
+  "height": 320
+}

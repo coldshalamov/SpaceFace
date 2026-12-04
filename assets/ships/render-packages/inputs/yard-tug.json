@@ -1,0 +1,1153 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "wholeship_yard_tug",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.yard-tug",
+    "dynamicNameIncludes": [
+      "HOOK_DRIVE",
+      "HOOK_NAV",
+      "HOOK_SECONDARY",
+      "HOOK_SENSOR",
+      "HOOK_ARMOR"
+    ],
+    "key": "yard-tug",
+    "kind": "ship",
+    "metadataUrl": "assets/ships/release/render-packages/yard-tug/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/yard-tug",
+    "releaseAssetId": "wholeship_yard_tug",
+    "releaseBytes": 1321388,
+    "releaseSha256": "7a727819779bdd66413a6279dec69b4479ea41061dbf4fbd326f2f5e6b441825",
+    "runtimeAssetId": "SF_WHOLESHIP_YARD_TUG",
+    "sceneRoot": true,
+    "sharedKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/yard_tug.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 66,
+    "id": "wholeship_yard_tug",
+    "kind": "part:wholeships",
+    "ktx2Textures": 7,
+    "meshoptBufferViews": 225,
+    "release": "assets/ships/release/parts/wholeships/yard_tug.glb",
+    "releaseBytes": 1321388,
+    "releaseSha256": "7a727819779bdd66413a6279dec69b4479ea41061dbf4fbd326f2f5e6b441825",
+    "source": "assets/ships/parts/wholeships/yard_tug.glb",
+    "sourceBytes": 4469380,
+    "sourceSha256": "ab5f41110b4fd3bb6c620e37dcf3a1b3acb8ca92aca9c77b75acb4140b589151",
+    "textures": 7
+  },
+  "runtime": {
+    "assetId": "SF_WHOLESHIP_YARD_TUG",
+    "motionBank": {
+      "bytes": 19510,
+      "rigId": "yard_tug_winch",
+      "sha256": "861aa3685521ebf67e08ff2d4992a8fc9b87b6ad2407db687fd88e87a7567fa5",
+      "uri": "assets/ships/motions/yard-tug.motion.json"
+    },
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/yard_tug.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.yard-tug.anchor.socket-camera-focus",
+        "kind": "socket",
+        "node": "SOCKET_Camera_Focus",
+        "parentNodeId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root"
+      },
+      {
+        "id": "sf.render.yard-tug.anchor.socket-cargo-ventral",
+        "kind": "socket",
+        "node": "SOCKET_Cargo_Ventral",
+        "parentNodeId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root"
+      },
+      {
+        "id": "sf.render.yard-tug.anchor.socket-engine-main",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Main",
+        "parentNodeId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root"
+      },
+      {
+        "id": "sf.render.yard-tug.anchor.socket-mining-front",
+        "kind": "socket",
+        "node": "SOCKET_Mining_Front",
+        "parentNodeId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root"
+      },
+      {
+        "id": "sf.render.yard-tug.anchor.socket-rcs-port",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Port",
+        "parentNodeId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root"
+      },
+      {
+        "id": "sf.render.yard-tug.anchor.socket-rcs-starboard",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Starboard",
+        "parentNodeId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root"
+      },
+      {
+        "id": "sf.render.yard-tug.anchor.socket-tether-massline",
+        "kind": "socket",
+        "node": "SOCKET_Tether_Massline",
+        "parentNodeId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root"
+      },
+      {
+        "id": "sf.render.yard-tug.anchor.socket-trail-main",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Main",
+        "parentNodeId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root"
+      },
+      {
+        "id": "sf.render.yard-tug.anchor.socket-trail-port",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Port",
+        "parentNodeId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root"
+      },
+      {
+        "id": "sf.render.yard-tug.anchor.socket-trail-starboard",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Starboard",
+        "parentNodeId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root"
+      },
+      {
+        "id": "sf.render.yard-tug.anchor.socket-utility-dorsal",
+        "kind": "socket",
+        "node": "SOCKET_Utility_Dorsal",
+        "parentNodeId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root"
+      },
+      {
+        "id": "sf.render.yard-tug.anchor.socket-weapon-front",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Front",
+        "parentNodeId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root"
+      }
+    ],
+    "assetId": "sf.render.yard-tug",
+    "collisions": [
+      {
+        "id": "sf.render.yard-tug.collision",
+        "nodeId": "sf.render.yard-tug.node.collision-hull",
+        "reference": "COLLISION_HULL"
+      }
+    ],
+    "dynamicGroups": [
+      {
+        "id": "sf.render.yard-tug.node.lod0-hook-armor-winch-armor.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.yard-tug.node.lod0-hook-armor-winch-armor"
+      },
+      {
+        "id": "sf.render.yard-tug.node.lod0-hook-drive-core.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.yard-tug.node.lod0-hook-drive-core"
+      },
+      {
+        "id": "sf.render.yard-tug.node.lod0-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.yard-tug.node.lod0-hook-nav-port"
+      },
+      {
+        "id": "sf.render.yard-tug.node.lod0-hook-nav-starboard.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.yard-tug.node.lod0-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.yard-tug.node.lod0-hook-secondary-mast-glow-red.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.yard-tug.node.lod0-hook-secondary-mast-glow-red"
+      },
+      {
+        "id": "sf.render.yard-tug.node.lod0-hook-secondary-mast-mechanical.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.yard-tug.node.lod0-hook-secondary-mast-mechanical"
+      },
+      {
+        "id": "sf.render.yard-tug.node.lod0-hook-sensor-beacon-beacon-amber-beacon.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.yard-tug.node.lod0-hook-sensor-beacon-beacon-amber-beacon"
+      },
+      {
+        "id": "sf.render.yard-tug.node.lod0-motion-yard-tug-fairlead-hook-secondary-towgear-armor.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.yard-tug.node.lod0-motion-yard-tug-fairlead-hook-secondary-towgear-armor"
+      },
+      {
+        "id": "sf.render.yard-tug.node.lod0-motion-yard-tug-fairlead-hook-secondary-towgear-brushedmetal.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.yard-tug.node.lod0-motion-yard-tug-fairlead-hook-secondary-towgear-brushedmetal"
+      },
+      {
+        "id": "sf.render.yard-tug.node.lod0-motion-yard-tug-hook-hook-secondary-towgear-warning.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.yard-tug.node.lod0-motion-yard-tug-hook-hook-secondary-towgear-warning"
+      },
+      {
+        "id": "sf.render.yard-tug.node.lod1-hook-armor-winch-armor.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.yard-tug.node.lod1-hook-armor-winch-armor"
+      },
+      {
+        "id": "sf.render.yard-tug.node.lod1-hook-drive-core.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.yard-tug.node.lod1-hook-drive-core"
+      },
+      {
+        "id": "sf.render.yard-tug.node.lod1-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.yard-tug.node.lod1-hook-nav-port"
+      },
+      {
+        "id": "sf.render.yard-tug.node.lod1-hook-nav-starboard.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.yard-tug.node.lod1-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.yard-tug.node.lod1-hook-secondary-mast-glow-red.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.yard-tug.node.lod1-hook-secondary-mast-glow-red"
+      },
+      {
+        "id": "sf.render.yard-tug.node.lod1-hook-secondary-mast-mechanical.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.yard-tug.node.lod1-hook-secondary-mast-mechanical"
+      },
+      {
+        "id": "sf.render.yard-tug.node.lod1-hook-sensor-beacon-beacon-amber-beacon.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.yard-tug.node.lod1-hook-sensor-beacon-beacon-amber-beacon"
+      },
+      {
+        "id": "sf.render.yard-tug.node.lod1-motion-yard-tug-fairlead-hook-secondary-towgear-armor.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.yard-tug.node.lod1-motion-yard-tug-fairlead-hook-secondary-towgear-armor"
+      },
+      {
+        "id": "sf.render.yard-tug.node.lod1-motion-yard-tug-fairlead-hook-secondary-towgear-brushedmetal.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.yard-tug.node.lod1-motion-yard-tug-fairlead-hook-secondary-towgear-brushedmetal"
+      },
+      {
+        "id": "sf.render.yard-tug.node.lod1-motion-yard-tug-hook-hook-secondary-towgear-warning.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.yard-tug.node.lod1-motion-yard-tug-hook-hook-secondary-towgear-warning"
+      },
+      {
+        "id": "sf.render.yard-tug.node.lod2-hook-drive-core.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.yard-tug.node.lod2-hook-drive-core"
+      },
+      {
+        "id": "sf.render.yard-tug.node.lod2-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.yard-tug.node.lod2-hook-nav-port"
+      },
+      {
+        "id": "sf.render.yard-tug.node.lod2-hook-nav-starboard.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.yard-tug.node.lod2-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.yard-tug.node.lod2-hook-sensor-beacon-beacon-amber-beacon.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.yard-tug.node.lod2-hook-sensor-beacon-beacon-amber-beacon"
+      }
+    ],
+    "hlods": [],
+    "kind": "ship",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.collision-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_HULL",
+        "node": "COLLISION_HULL",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod0-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_BrushedMetal",
+        "node": "LOD0_BrushedMetal",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod0-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_CANOPY",
+        "node": "LOD0_CANOPY",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod0-hook-armor-winch-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_ARMOR_WINCH_Armor",
+        "node": "LOD0_HOOK_ARMOR_WINCH_Armor",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod0-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_DRIVE_CORE",
+        "node": "LOD0_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod0-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_NAV_PORT",
+        "node": "LOD0_HOOK_NAV_PORT",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod0-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_NAV_STARBOARD",
+        "node": "LOD0_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod0-hook-secondary-mast-glow-red",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_SECONDARY_MAST_glow_red",
+        "node": "LOD0_HOOK_SECONDARY_MAST_glow_red",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod0-hook-secondary-mast-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_SECONDARY_MAST_Mechanical",
+        "node": "LOD0_HOOK_SECONDARY_MAST_Mechanical",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod0-hook-sensor-beacon-beacon-amber-beacon",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_SENSOR_BEACON_Beacon_Amber_beacon",
+        "node": "LOD0_HOOK_SENSOR_BEACON_Beacon_Amber_beacon",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod0-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Hull",
+        "node": "LOD0_Hull",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod0-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Lights_Cyan",
+        "node": "LOD0_Lights_Cyan",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod0-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Mechanical",
+        "node": "LOD0_Mechanical",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod0-motion-yard-tug-fairlead-hook-secondary-towgear-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_YARD_TUG_FAIRLEAD_HOOK_SECONDARY_TOWGEAR_Armor",
+        "node": "LOD0_MOTION_YARD_TUG_FAIRLEAD_HOOK_SECONDARY_TOWGEAR_Armor",
+        "parentId": "sf.render.yard-tug.node.motion-yard-tug-fairlead",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod0-motion-yard-tug-fairlead-hook-secondary-towgear-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_YARD_TUG_FAIRLEAD_HOOK_SECONDARY_TOWGEAR_BrushedMetal",
+        "node": "LOD0_MOTION_YARD_TUG_FAIRLEAD_HOOK_SECONDARY_TOWGEAR_BrushedMetal",
+        "parentId": "sf.render.yard-tug.node.motion-yard-tug-fairlead",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod0-motion-yard-tug-hook-hook-secondary-towgear-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_YARD_TUG_HOOK_HOOK_SECONDARY_TOWGEAR_Warning",
+        "node": "LOD0_MOTION_YARD_TUG_HOOK_HOOK_SECONDARY_TOWGEAR_Warning",
+        "parentId": "sf.render.yard-tug.node.motion-yard-tug-hook",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod0-motion-yard-tug-hook-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_YARD_TUG_HOOK_Mechanical",
+        "node": "LOD0_MOTION_YARD_TUG_HOOK_Mechanical",
+        "parentId": "sf.render.yard-tug.node.motion-yard-tug-hook",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod0-motion-yard-tug-winch-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_YARD_TUG_WINCH_BrushedMetal",
+        "node": "LOD0_MOTION_YARD_TUG_WINCH_BrushedMetal",
+        "parentId": "sf.render.yard-tug.node.motion-yard-tug-winch",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod0-motion-yard-tug-winch-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_YARD_TUG_WINCH_Hull",
+        "node": "LOD0_MOTION_YARD_TUG_WINCH_Hull",
+        "parentId": "sf.render.yard-tug.node.motion-yard-tug-winch",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod0-motion-yard-tug-winch-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_YARD_TUG_WINCH_Mechanical",
+        "node": "LOD0_MOTION_YARD_TUG_WINCH_Mechanical",
+        "parentId": "sf.render.yard-tug.node.motion-yard-tug-winch",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod1-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_BrushedMetal",
+        "node": "LOD1_BrushedMetal",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod1-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_CANOPY",
+        "node": "LOD1_CANOPY",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod1-hook-armor-winch-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_ARMOR_WINCH_Armor",
+        "node": "LOD1_HOOK_ARMOR_WINCH_Armor",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod1-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_DRIVE_CORE",
+        "node": "LOD1_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod1-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_NAV_PORT",
+        "node": "LOD1_HOOK_NAV_PORT",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod1-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_NAV_STARBOARD",
+        "node": "LOD1_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod1-hook-secondary-mast-glow-red",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_SECONDARY_MAST_glow_red",
+        "node": "LOD1_HOOK_SECONDARY_MAST_glow_red",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod1-hook-secondary-mast-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_SECONDARY_MAST_Mechanical",
+        "node": "LOD1_HOOK_SECONDARY_MAST_Mechanical",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod1-hook-sensor-beacon-beacon-amber-beacon",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_SENSOR_BEACON_Beacon_Amber_beacon",
+        "node": "LOD1_HOOK_SENSOR_BEACON_Beacon_Amber_beacon",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod1-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Hull",
+        "node": "LOD1_Hull",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod1-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Lights_Cyan",
+        "node": "LOD1_Lights_Cyan",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod1-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Mechanical",
+        "node": "LOD1_Mechanical",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod1-motion-yard-tug-fairlead-hook-secondary-towgear-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_YARD_TUG_FAIRLEAD_HOOK_SECONDARY_TOWGEAR_Armor",
+        "node": "LOD1_MOTION_YARD_TUG_FAIRLEAD_HOOK_SECONDARY_TOWGEAR_Armor",
+        "parentId": "sf.render.yard-tug.node.motion-yard-tug-fairlead",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod1-motion-yard-tug-fairlead-hook-secondary-towgear-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_YARD_TUG_FAIRLEAD_HOOK_SECONDARY_TOWGEAR_BrushedMetal",
+        "node": "LOD1_MOTION_YARD_TUG_FAIRLEAD_HOOK_SECONDARY_TOWGEAR_BrushedMetal",
+        "parentId": "sf.render.yard-tug.node.motion-yard-tug-fairlead",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod1-motion-yard-tug-hook-hook-secondary-towgear-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_YARD_TUG_HOOK_HOOK_SECONDARY_TOWGEAR_Warning",
+        "node": "LOD1_MOTION_YARD_TUG_HOOK_HOOK_SECONDARY_TOWGEAR_Warning",
+        "parentId": "sf.render.yard-tug.node.motion-yard-tug-hook",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod1-motion-yard-tug-hook-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_YARD_TUG_HOOK_Mechanical",
+        "node": "LOD1_MOTION_YARD_TUG_HOOK_Mechanical",
+        "parentId": "sf.render.yard-tug.node.motion-yard-tug-hook",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod1-motion-yard-tug-winch-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_YARD_TUG_WINCH_BrushedMetal",
+        "node": "LOD1_MOTION_YARD_TUG_WINCH_BrushedMetal",
+        "parentId": "sf.render.yard-tug.node.motion-yard-tug-winch",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod1-motion-yard-tug-winch-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_YARD_TUG_WINCH_Hull",
+        "node": "LOD1_MOTION_YARD_TUG_WINCH_Hull",
+        "parentId": "sf.render.yard-tug.node.motion-yard-tug-winch",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod1-motion-yard-tug-winch-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_YARD_TUG_WINCH_Mechanical",
+        "node": "LOD1_MOTION_YARD_TUG_WINCH_Mechanical",
+        "parentId": "sf.render.yard-tug.node.motion-yard-tug-winch",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod2-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_BrushedMetal",
+        "node": "LOD2_BrushedMetal",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod2-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_CANOPY",
+        "node": "LOD2_CANOPY",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod2-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_DRIVE_CORE",
+        "node": "LOD2_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod2-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_NAV_PORT",
+        "node": "LOD2_HOOK_NAV_PORT",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod2-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_NAV_STARBOARD",
+        "node": "LOD2_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod2-hook-sensor-beacon-beacon-amber-beacon",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_SENSOR_BEACON_Beacon_Amber_beacon",
+        "node": "LOD2_HOOK_SENSOR_BEACON_Beacon_Amber_beacon",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod2-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Hull",
+        "node": "LOD2_Hull",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod2-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Lights_Cyan",
+        "node": "LOD2_Lights_Cyan",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod2-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Mechanical",
+        "node": "LOD2_Mechanical",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod2-motion-yard-tug-fairlead-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_YARD_TUG_FAIRLEAD_BrushedMetal",
+        "node": "LOD2_MOTION_YARD_TUG_FAIRLEAD_BrushedMetal",
+        "parentId": "sf.render.yard-tug.node.motion-yard-tug-fairlead",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod2-motion-yard-tug-fairlead-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_YARD_TUG_FAIRLEAD_Hull",
+        "node": "LOD2_MOTION_YARD_TUG_FAIRLEAD_Hull",
+        "parentId": "sf.render.yard-tug.node.motion-yard-tug-fairlead",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod2-motion-yard-tug-hook-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_YARD_TUG_HOOK_Hull",
+        "node": "LOD2_MOTION_YARD_TUG_HOOK_Hull",
+        "parentId": "sf.render.yard-tug.node.motion-yard-tug-hook",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod2-motion-yard-tug-hook-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_YARD_TUG_HOOK_Mechanical",
+        "node": "LOD2_MOTION_YARD_TUG_HOOK_Mechanical",
+        "parentId": "sf.render.yard-tug.node.motion-yard-tug-hook",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod2-motion-yard-tug-winch-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_YARD_TUG_WINCH_BrushedMetal",
+        "node": "LOD2_MOTION_YARD_TUG_WINCH_BrushedMetal",
+        "parentId": "sf.render.yard-tug.node.motion-yard-tug-winch",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod2-motion-yard-tug-winch-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_YARD_TUG_WINCH_Hull",
+        "node": "LOD2_MOTION_YARD_TUG_WINCH_Hull",
+        "parentId": "sf.render.yard-tug.node.motion-yard-tug-winch",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.lod2-motion-yard-tug-winch-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_YARD_TUG_WINCH_Mechanical",
+        "node": "LOD2_MOTION_YARD_TUG_WINCH_Mechanical",
+        "parentId": "sf.render.yard-tug.node.motion-yard-tug-winch",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.motion-yard-tug-fairlead",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_YARD_TUG_FAIRLEAD",
+        "node": "MOTION_YARD_TUG_FAIRLEAD",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.motion-yard-tug-hook",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_YARD_TUG_HOOK",
+        "node": "MOTION_YARD_TUG_HOOK",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.motion-yard-tug-winch",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_YARD_TUG_WINCH",
+        "node": "MOTION_YARD_TUG_WINCH",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "independentlyCulled": false,
+        "mergeBoundary": "SF_NPCWORK_YARD_TUG_ROOT",
+        "node": "SF_NPCWORK_YARD_TUG_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.socket-camera-focus",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Camera_Focus",
+        "node": "SOCKET_Camera_Focus",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.socket-cargo-ventral",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Cargo_Ventral",
+        "node": "SOCKET_Cargo_Ventral",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.socket-engine-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Engine_Main",
+        "node": "SOCKET_Engine_Main",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.socket-mining-front",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Mining_Front",
+        "node": "SOCKET_Mining_Front",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.socket-rcs-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_RCS_Port",
+        "node": "SOCKET_RCS_Port",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.socket-rcs-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_RCS_Starboard",
+        "node": "SOCKET_RCS_Starboard",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.socket-tether-massline",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Tether_Massline",
+        "node": "SOCKET_Tether_Massline",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.socket-trail-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Trail_Main",
+        "node": "SOCKET_Trail_Main",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.socket-trail-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Trail_Port",
+        "node": "SOCKET_Trail_Port",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.socket-trail-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Trail_Starboard",
+        "node": "SOCKET_Trail_Starboard",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.socket-utility-dorsal",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Utility_Dorsal",
+        "node": "SOCKET_Utility_Dorsal",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.yard-tug.node.socket-weapon-front",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Weapon_Front",
+        "node": "SOCKET_Weapon_Front",
+        "parentId": "sf.render.yard-tug.node.sf-npcwork-yard-tug-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.yard-tug.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 1321388,
+    "sha256": "7a727819779bdd66413a6279dec69b4479ea41061dbf4fbd326f2f5e6b441825",
+    "uri": "assets/ships/release/parts/wholeships/yard_tug.glb"
+  }
+}

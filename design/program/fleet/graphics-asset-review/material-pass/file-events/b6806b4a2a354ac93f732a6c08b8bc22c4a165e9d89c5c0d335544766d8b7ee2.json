@@ -1,0 +1,13 @@
+{
+  "path": "assets/ui/generated/help/hulls/ship_drifter.hero.webp",
+  "sha256": "51eca50e1693307132185b7f755946fd8040b44101ea752cbf10cd863e52c699",
+  "bytes": 33086,
+  "status": "source-only",
+  "reviewed": "The shared hero poster resolves before the legacy Help fallback.",
+  "changes": "Excluded this unused alternate from the retail UI projection and retained the authoring file.",
+  "evidence": [
+    "src/ui/orrery/helpInstruments.js",
+    "scripts/lib/releasePackaging.mjs",
+    "test/m6-packaging-parity.test.mjs"
+  ]
+}

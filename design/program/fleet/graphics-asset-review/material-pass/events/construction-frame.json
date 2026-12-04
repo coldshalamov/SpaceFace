@@ -1,6 +1,6 @@
 {
   "packageKey": "construction-frame",
-  "packageSha256": "e391bc9ea5b91b3cdd14bdffafd0e4c1f934d3229570bd573b4a37d04d2f3240",
+  "packageSha256": "af71fcf94a9f6eb2c1c599232c9eedd8da94f86c8f066bcda3786f9646ca5d7d",
   "status": "needs follow-up",
   "reviewed": "Baseline, staged and final packed isolated inspect views; package material and geometry structure checked. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the everyday-kit relief-normal pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (8 draws) through the packaged-file look harness, package sha256 e391bc9ea5b9.",
   "changes": "Added shared panel detail to the civic surface.",
@@ -19,9 +19,29 @@
     ".devshots/cargo-service-review-retry/place_construction_frame_inspect.png",
     ".devshots/habitat-construction-preview/_sheet_inspect.png",
     "test/habitat-construction-surface.test.mjs",
-    ".devshots/material-pass-capture/frames/construction-frame-inspect.png"
+    ".devshots/material-pass-capture/frames/construction-frame-inspect.png",
+    ".devshots/graphics-review-dec03/rig-workshop-route/authored-report.json",
+    ".devshots/graphics-review-dec03/rig-workshop-route/whole-yard.png"
   ],
-  "remaining": "Inspect additional sides, ordinary player-route appearance and gameplay cost.",
+  "remaining": "Check the offshore face and strain cues when a loaded rig is turned under thrust.",
   "previousVerifiedSha256": "f8d526112529314ae375476bf7d009c265431bfce24060c2cbed20996e45ee24",
-  "performance": "Packed primitives unchanged; panel and solar images are shared with existing assets. Gameplay frame-time and GPU-memory impact unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Packed primitives unchanged; panel and solar images are shared with existing assets. Gameplay frame-time and GPU-memory impact unmeasured.",
+  "ordinaryRigWorkshop": "Both assembled starter rigs use the exact current pale keel frame. Its load-bearing lattice reads separately from the side braces.",
+  "textureDelivery": {
+    "previousPackageSha256": "e391bc9ea5b91b3cdd14bdffafd0e4c1f934d3229570bd573b4a37d04d2f3240",
+    "renderBytesBefore": 281468,
+    "renderBytesAfter": 227352,
+    "sharedImageCountAdded": 1,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "kitWearTextureDelivery": {
+    "previousPackageSha256": "4e0c8074dd18adc6bec2659aa2e02913cb57ccf3e48289a1b280341d830af7c2",
+    "currentPackageSha256": "af71fcf94a9f6eb2c1c599232c9eedd8da94f86c8f066bcda3786f9646ca5d7d",
+    "renderBytesBefore": 227352,
+    "renderBytesAfter": 65720,
+    "renderGlbBytesSaved": 161632,
+    "sharedImageCountAdded": 1,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+  }
 }

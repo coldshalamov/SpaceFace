@@ -1,13 +1,19 @@
 {
   "packageKey": "rhea-slag-hauler",
-  "packageSha256": "20de87bebedc98e5c4f3260f9abe034a4569d5f448dcde58e22cd97b14470be2",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Long industrial structure has rings and fittings; dark surfaces need closer inspection.",
-  "changes": "None.",
+  "packageSha256": "93fc8bdad8fe29b3fe62efe781e4c200e52804d6b1a5a69ab743f1efd1859063",
+  "status": "passed",
+  "reviewed": "Isolated packaged inspect view. Long industrial structure has rings and fittings; dark surfaces need closer inspection. Public Swarm Cinder Round 1 loaded the exact 12-primitive authored tier on 2 placements. The occupied stage and matched close cameras used the recorded current package. The blackened pot sequence reads clearly along the cooler keel. The soot and lifted burnt primer distinguish the tilted and broken vessels, while the open cradle still reads as a gap.",
+  "changes": "Lifted the soot, deep-keel paint and oxidized primer values in the existing authored materials. The same surfaces, atlas assignments, and lamp values carry the finish. References the six byte-identical shared KTX2 files already in the bank.",
   "evidence": [
     ".devshots/world-material-review-c/place_rhea_slag_hauler_inspect.png",
-    ".devshots/world-material-review-c/_sheet_inspect.png"
+    ".devshots/world-material-review-c/_sheet_inspect.png",
+    ".devshots/graphics-review-cinder-plant/stock-hauler.png",
+    ".devshots/graphics-review-cinder-plant/candidate-hauler.png",
+    ".devshots/graphics-review-cinder-plant/candidate-flight.png",
+    ".devshots/graphics-review-cinder-plant/native-comparison.json",
+    ".devshots/graphics-review-cinder-plant/author-rebuild/receipt.json"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The installed Cinder tier and finish passed. The Rhea Adventure occurrence remains an additional context for this same asset.",
+  "performance": "The native render GLB is 118888 bytes smaller. Texture count, dimensions, samplers, mesh structure, collision and anchors are preserved. The exact LOD1 primitive count stays 12 per placement. Frame time was unmeasured.",
+  "previousVerifiedSha256": "20de87bebedc98e5c4f3260f9abe034a4569d5f448dcde58e22cd97b14470be2"
 }

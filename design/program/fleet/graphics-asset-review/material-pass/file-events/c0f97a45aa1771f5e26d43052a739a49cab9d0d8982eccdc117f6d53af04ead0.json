@@ -1,0 +1,12 @@
+{
+  "path": "assets/characters/ruckus/pressure-core.glb",
+  "sha256": "cc9b9cc86a4677334f825aa63d0c2296d5f15d5f1885f7f55b511ee2017c5b80",
+  "bytes": 350032,
+  "status": "reviewed",
+  "basis": "Exact standalone GLB digest received by the Ceres Adventure checkpoint.",
+  "reviewed": "Opened the authored gold cage and turquoise drum on the live Ceres renderer. Public Continue mounted the exact GLB. Public scan, Line and flight controls completed the third live retrieval from prepared prior returns, and the resulting actual charge confirmed the amber boundary and fuse in flight.",
+  "changes": "The factory retains the authored core, the cold restore populates its root through the shared model warm, and the worker transfers current fuse state. Its warning stays in the native flight plane during ordnance presentation.",
+  "evidence": [".devshots/graphics-review-dec02/procedural/ruckus-context/core-at-play-scale.png", ".devshots/graphics-review-dec02/procedural/ruckus-context-fixed/core-at-play-scale.png", ".devshots/graphics-review-dec02/procedural/ruckus-context-fixed/core-detail.png", ".devshots/graphics-review-dec02/procedural/ruckus-encounter-fixed/report.json", ".devshots/graphics-review-dec02/procedural/ruckus-plane/native-plane-at-play-scale.png", ".devshots/graphics-review-dec02/procedural/ruckus-encounter-east-retry/report.json", ".devshots/graphics-review-dec02/procedural/ruckus-encounter-east-retry/charged-core-live.png", ".devshots/graphics-review-dec02/procedural/ruckus-encounter-east-retry/charged-core-live-at-play-scale.png"],
+  "remaining": "The first two returns were prepared with the Rapier workshop. Native Adventure confirmed the third retrieval and discharge. The stock discharge picture clips the core above the glass.",
+  "performance": "The uncharged core submits five meshes with 6,568 triangles and zero texture maps. The former cargo substitute submitted 7,720 triangles with five base-colour map bindings. The full-size warning and three fuse arcs add four draws and 2,560 triangles while charged. The planar pose preserves these budgets."
+}

@@ -1,6 +1,6 @@
 {
   "packageKey": "weapon-turret-dual",
-  "packageSha256": "3c74b258cf24272302583ad159ad1ffed32e1cc413a526ea95500a7bb96ef628",
+  "packageSha256": "4b7f7fa9d4dbc908a5f430c3d3e3c0e6283e5812875f313455cd9698fb1f6fb7",
   "status": "needs follow-up",
   "reviewed": "Baseline and final packed isolated inspect views; material and primitive structure checked. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (20 draws) through the packaged-file look harness, package sha256 3c74b258cf24.",
   "changes": "Replaced the flat ceramic housing albedo with a shared detailed panel texture and mapped its housing surfaces.",
@@ -27,5 +27,13 @@
   ],
   "remaining": "Inspect other sides and mounted ordinary player-route appearance; measure gameplay cost.",
   "previousVerifiedSha256": "9ba928255f071aef7268ec29c7f8dd2b1130b584cdea6a37949f3d88931b6d0a",
-  "performance": "Packed primitive count unchanged; all six reuse one 293414-byte compressed image. Gameplay frame-time and GPU-memory impact unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Packed primitive count unchanged; all six reuse one 293414-byte compressed image. Gameplay frame-time and GPU-memory impact unmeasured.",
+  "textureDelivery": {
+    "previousPackageSha256": "3c74b258cf24272302583ad159ad1ffed32e1cc413a526ea95500a7bb96ef628",
+    "renderBytesBefore": 136112,
+    "renderBytesAfter": 65852,
+    "sharedImageCountAdded": 3,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

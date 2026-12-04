@@ -1,0 +1,843 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "5eb890f90d16f70945624637bdc4cd5f11ee4a282f5eae929c0d29fd09abb6e7",
+      "6b07c649b317b521a5893aeb849ed7c0251e7892b8542626203c8c040a0645c7",
+      "8180e3b20cd099e64a2998b71edb3a263bbfa0fd13a014046d39c1ed8dd7f21c",
+      "919b14b149d72fa3c038e6719180cd3fc58a61c13b279c6862cf63909ea07131",
+      "be229111d7e5059db7d3a1c89d4e79f1fec535ff16d99d0c9e6019dd1e138db2",
+      "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_interdiction_buoy",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.interdiction-buoy",
+    "dynamicNameIncludes": [
+      "HOOK_DRIVE",
+      "HOOK_NAV",
+      "HOOK_SECONDARY",
+      "HOOK_SENSOR",
+      "HOOK_ARMOR"
+    ],
+    "key": "interdiction-buoy",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/interdiction-buoy/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/interdiction-buoy",
+    "releaseAssetId": "place_interdiction_buoy",
+    "releaseBytes": 276576,
+    "releaseSha256": "5fbca2d9503e0f103f1e9c27a24255de7f673f9446804e48e7ce46d911c71169",
+    "rootNode": "SF_PLACE_INTERDICTION_BUOY_ROOT",
+    "runtimeAssetId": "place_interdiction_buoy",
+    "sharedKtx2Hashes": [
+      "5eb890f90d16f70945624637bdc4cd5f11ee4a282f5eae929c0d29fd09abb6e7",
+      "6b07c649b317b521a5893aeb849ed7c0251e7892b8542626203c8c040a0645c7",
+      "8180e3b20cd099e64a2998b71edb3a263bbfa0fd13a014046d39c1ed8dd7f21c",
+      "919b14b149d72fa3c038e6719180cd3fc58a61c13b279c6862cf63909ea07131",
+      "be229111d7e5059db7d3a1c89d4e79f1fec535ff16d99d0c9e6019dd1e138db2",
+      "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d"
+    ],
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_interdiction_buoy.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 51,
+    "id": "place_interdiction_buoy",
+    "kind": "part:places",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 182,
+    "release": "assets/ships/release/parts/places/place_interdiction_buoy.glb",
+    "releaseBytes": 276576,
+    "releaseSha256": "5fbca2d9503e0f103f1e9c27a24255de7f673f9446804e48e7ce46d911c71169",
+    "source": "assets/ships/parts/places/place_interdiction_buoy.glb",
+    "sourceBytes": 773308,
+    "sourceSha256": "fe80cf26887ca9411d9d1cf01342a1eedca42fa3f941b608b1d024ab5fb3530f",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "place_interdiction_buoy",
+    "motionBank": {
+      "bytes": 23518,
+      "rigId": "interdiction_buoy",
+      "sha256": "ba38ae7bf2e48bae59905b2029755a8d9663f8e54f04723bf630861795772448",
+      "uri": "assets/ships/motions/interdiction-buoy.motion.json"
+    },
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_interdiction_buoy.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.interdiction-buoy.anchor.socket-field-emitter",
+        "kind": "socket",
+        "node": "SOCKET_Field_Emitter",
+        "parentNodeId": "sf.render.interdiction-buoy.root"
+      }
+    ],
+    "assetId": "sf.render.interdiction-buoy",
+    "collisions": [
+      {
+        "id": "sf.render.interdiction-buoy.collision",
+        "nodeId": "sf.render.interdiction-buoy.mesh.collision-hull",
+        "reference": "COLLISION_HULL"
+      }
+    ],
+    "dynamicGroups": [
+      {
+        "id": "sf.render.interdiction-buoy.mesh.lod0-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.interdiction-buoy.mesh.lod0-hook-nav-port"
+      },
+      {
+        "id": "sf.render.interdiction-buoy.mesh.lod1-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.interdiction-buoy.mesh.lod1-hook-nav-port"
+      },
+      {
+        "id": "sf.render.interdiction-buoy.mesh.lod2-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.interdiction-buoy.mesh.lod2-hook-nav-port"
+      }
+    ],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.collision-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_HULL",
+        "node": "COLLISION_HULL",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod0-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Armor",
+        "node": "LOD0_Armor",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod0-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Beacon_Amber",
+        "node": "LOD0_Beacon_Amber",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod0-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_NAV_PORT",
+        "node": "LOD0_HOOK_NAV_PORT",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod0-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Lights_Cyan",
+        "node": "LOD0_Lights_Cyan",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod0-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Mechanical",
+        "node": "LOD0_Mechanical",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod0-mechanical-navy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Mechanical_navy",
+        "node": "LOD0_Mechanical_navy",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod0-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MechanicalDark",
+        "node": "LOD0_MechanicalDark",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod0-motion-snare-core-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_SNARE_CORE_Armor",
+        "node": "LOD0_MOTION_SNARE_CORE_Armor",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod0-motion-snare-core-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_SNARE_CORE_Lights_Cyan",
+        "node": "LOD0_MOTION_SNARE_CORE_Lights_Cyan",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod0-motion-snare-core-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_SNARE_CORE_Mechanical",
+        "node": "LOD0_MOTION_SNARE_CORE_Mechanical",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod0-motion-snare-petal-0-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_SNARE_PETAL_0_Armor",
+        "node": "LOD0_MOTION_SNARE_PETAL_0_Armor",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod0-motion-snare-petal-1-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_SNARE_PETAL_1_Armor",
+        "node": "LOD0_MOTION_SNARE_PETAL_1_Armor",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod0-motion-snare-petal-2-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_SNARE_PETAL_2_Armor",
+        "node": "LOD0_MOTION_SNARE_PETAL_2_Armor",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod0-motion-snare-petal-3-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_SNARE_PETAL_3_Armor",
+        "node": "LOD0_MOTION_SNARE_PETAL_3_Armor",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod0-motion-snare-petal-4-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_SNARE_PETAL_4_Armor",
+        "node": "LOD0_MOTION_SNARE_PETAL_4_Armor",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod0-motion-snare-petal-5-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_SNARE_PETAL_5_Armor",
+        "node": "LOD0_MOTION_SNARE_PETAL_5_Armor",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod0-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Warning",
+        "node": "LOD0_Warning",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod1-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Armor",
+        "node": "LOD1_Armor",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod1-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Beacon_Amber",
+        "node": "LOD1_Beacon_Amber",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod1-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_NAV_PORT",
+        "node": "LOD1_HOOK_NAV_PORT",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod1-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Lights_Cyan",
+        "node": "LOD1_Lights_Cyan",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod1-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Mechanical",
+        "node": "LOD1_Mechanical",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod1-mechanical-navy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Mechanical_navy",
+        "node": "LOD1_Mechanical_navy",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod1-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MechanicalDark",
+        "node": "LOD1_MechanicalDark",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod1-motion-snare-core-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_SNARE_CORE_Armor",
+        "node": "LOD1_MOTION_SNARE_CORE_Armor",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod1-motion-snare-core-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_SNARE_CORE_Lights_Cyan",
+        "node": "LOD1_MOTION_SNARE_CORE_Lights_Cyan",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod1-motion-snare-core-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_SNARE_CORE_Mechanical",
+        "node": "LOD1_MOTION_SNARE_CORE_Mechanical",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod1-motion-snare-petal-0-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_SNARE_PETAL_0_Armor",
+        "node": "LOD1_MOTION_SNARE_PETAL_0_Armor",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod1-motion-snare-petal-1-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_SNARE_PETAL_1_Armor",
+        "node": "LOD1_MOTION_SNARE_PETAL_1_Armor",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod1-motion-snare-petal-2-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_SNARE_PETAL_2_Armor",
+        "node": "LOD1_MOTION_SNARE_PETAL_2_Armor",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod1-motion-snare-petal-3-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_SNARE_PETAL_3_Armor",
+        "node": "LOD1_MOTION_SNARE_PETAL_3_Armor",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod1-motion-snare-petal-4-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_SNARE_PETAL_4_Armor",
+        "node": "LOD1_MOTION_SNARE_PETAL_4_Armor",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod1-motion-snare-petal-5-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_SNARE_PETAL_5_Armor",
+        "node": "LOD1_MOTION_SNARE_PETAL_5_Armor",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod1-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Warning",
+        "node": "LOD1_Warning",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod2-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Armor",
+        "node": "LOD2_Armor",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod2-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Beacon_Amber",
+        "node": "LOD2_Beacon_Amber",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod2-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_NAV_PORT",
+        "node": "LOD2_HOOK_NAV_PORT",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod2-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Lights_Cyan",
+        "node": "LOD2_Lights_Cyan",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod2-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Mechanical",
+        "node": "LOD2_Mechanical",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod2-mechanical-navy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Mechanical_navy",
+        "node": "LOD2_Mechanical_navy",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod2-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MechanicalDark",
+        "node": "LOD2_MechanicalDark",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod2-motion-snare-core-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_SNARE_CORE_Armor",
+        "node": "LOD2_MOTION_SNARE_CORE_Armor",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod2-motion-snare-core-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_SNARE_CORE_Mechanical",
+        "node": "LOD2_MOTION_SNARE_CORE_Mechanical",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod2-motion-snare-petal-0-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_SNARE_PETAL_0_Armor",
+        "node": "LOD2_MOTION_SNARE_PETAL_0_Armor",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod2-motion-snare-petal-1-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_SNARE_PETAL_1_Armor",
+        "node": "LOD2_MOTION_SNARE_PETAL_1_Armor",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod2-motion-snare-petal-2-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_SNARE_PETAL_2_Armor",
+        "node": "LOD2_MOTION_SNARE_PETAL_2_Armor",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod2-motion-snare-petal-3-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_SNARE_PETAL_3_Armor",
+        "node": "LOD2_MOTION_SNARE_PETAL_3_Armor",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod2-motion-snare-petal-4-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_SNARE_PETAL_4_Armor",
+        "node": "LOD2_MOTION_SNARE_PETAL_4_Armor",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod2-motion-snare-petal-5-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_SNARE_PETAL_5_Armor",
+        "node": "LOD2_MOTION_SNARE_PETAL_5_Armor",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.lod2-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Warning",
+        "node": "LOD2_Warning",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.motion-snare-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_SNARE_CORE",
+        "node": "MOTION_SNARE_CORE",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.motion-snare-petal-0",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_SNARE_PETAL_0",
+        "node": "MOTION_SNARE_PETAL_0",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.motion-snare-petal-1",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_SNARE_PETAL_1",
+        "node": "MOTION_SNARE_PETAL_1",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.motion-snare-petal-2",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_SNARE_PETAL_2",
+        "node": "MOTION_SNARE_PETAL_2",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.motion-snare-petal-3",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_SNARE_PETAL_3",
+        "node": "MOTION_SNARE_PETAL_3",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.motion-snare-petal-4",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_SNARE_PETAL_4",
+        "node": "MOTION_SNARE_PETAL_4",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.mesh.motion-snare-petal-5",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_SNARE_PETAL_5",
+        "node": "MOTION_SNARE_PETAL_5",
+        "parentId": "sf.render.interdiction-buoy.root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.interdiction-buoy.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "SF_PLACE_INTERDICTION_BUOY_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.interdiction-buoy.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 276576,
+    "sha256": "5fbca2d9503e0f103f1e9c27a24255de7f673f9446804e48e7ce46d911c71169",
+    "uri": "assets/ships/release/parts/places/place_interdiction_buoy.glb"
+  }
+}

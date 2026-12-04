@@ -1,6 +1,6 @@
 {
   "packageKey": "kestrel-understory-growth",
-  "packageSha256": "219b43284e675ce05dbe1c8f5443b62e422ec98fbdb93c78beec24d4d90505f5",
+  "packageSha256": "b10a964476dbc482bf3b00d507e231c79004de1253993a6ac41dfa94bb6745e6",
   "status": "needs follow-up",
   "reviewed": "Packaged isolated inspect view: The package preview shows a long dark green-lit vessel; the growth itself is difficult to distinguish at this scale and needs a close in-world view. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (81 draws) through the packaged-file look harness, package sha256 219b43284e67.",
   "changes": "None.",
@@ -20,5 +20,22 @@
   ],
   "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
   "previousVerifiedSha256": "1c2f90c45ebfc9a22fa8eb764b21e0b6d9b26d31ed757feb65880400e031d2a9",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "219b43284e675ce05dbe1c8f5443b62e422ec98fbdb93c78beec24d4d90505f5",
+    "renderBytesBefore": 2076708,
+    "renderBytesAfter": 1783516,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "borrowedVoiceTextureDelivery": {
+    "previousPackageSha256": "98defb734d50a17de68adeb4ca2e76d582edbc41ff13eb34ad6f71b9c51f0c71",
+    "currentPackageSha256": "b10a964476dbc482bf3b00d507e231c79004de1253993a6ac41dfa94bb6745e6",
+    "renderBytesBefore": 1783516,
+    "renderBytesAfter": 1169156,
+    "renderGlbBytesSaved": 614360,
+    "sharedImageCountAdded": 3,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/borrowed-voice-texture-delivery.json"
+  }
 }

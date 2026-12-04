@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "92a3ccfdc110219a0743e4b29ff37ecf7c8d67422bd9851aba311adb44324a7e",
+  "contentHash": "7bd1bd99d164ecd9d46531c58508718522cdd7c8800e08db274734943bab5062",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -2076,9 +2076,9 @@
       "uri": "place_aftermath_aft_cockpit_section.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 23028,
+      "sha256": "64cb4d6e7ce1f941b4753bdbf45a3cbb0e8e3e9b21f38f3354a17d517328b788",
+      "uri": "assets/ships/render-packages/inputs/aftermath-aft-cockpit-section.json"
     }
   },
   "render": {
@@ -2532,7 +2532,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_aft_cockpit_section.glb"
   },
-  "runtimeHash": "2d52453899885db7acbd67ab9f1d401226955ecc54e53a212b94660b41a2dd11",
+  "runtimeHash": "dc35b9e0b74c70dc31d2a7e93633358b880c7b0061d38a87e8633a7cf7f3d33e",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

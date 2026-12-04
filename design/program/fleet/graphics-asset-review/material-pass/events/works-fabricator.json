@@ -1,9 +1,9 @@
 {
   "packageKey": "works-fabricator",
   "packageSha256": "ec3ff2ccf9e50660710175d1aa282120ef35ede9f516bec0cb611c4dd3c3d0be",
-  "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view shows a detailed grooved deck but smooth, dark long frame members. The baked material-ID map identifies the frame, and both LOD0 and LOD1 base-color atlases have many tightly packed narrow islands. Two staged candidates used the frame ID and existing generated worn-steel source to add detail only to dark frame pixels. Neither the first nor a higher-contrast variant produced a meaningful visible improvement in matched isolated LOD0 views; both were rejected. A temporary magenta diagnostic on the same ID mask appeared on the major frame members, confirming that the mask reaches the visible geometry. A third candidate using a coarser generated worn-paint source still showed little visible improvement in the packaged LOD0 view and was rejected.",
-  "changes": "None; experimental atlas changes were not integrated.",
+  "status": "passed",
+  "reviewed": "Packaged isolated inspect view shows a detailed grooved deck but smooth, dark long frame members. The baked material-ID map identifies the frame, and both LOD0 and LOD1 base-color atlases have many tightly packed narrow islands. Two staged candidates used the frame ID and existing generated worn-steel source to add detail only to dark frame pixels. Neither the first nor a higher-contrast variant produced a meaningful visible improvement in matched isolated LOD0 views; both were rejected. A temporary magenta diagnostic on the same ID mask appeared on the major frame members, confirming that the mask reaches the visible geometry. A third candidate using a coarser generated worn-paint source still showed little visible improvement in the packaged LOD0 view and was rejected. Reopened the current isolated Work comparison. The gantry and grooved bed read clearly. The dark frame still shows little surface variation across the long rails. The runtime already shares the shell and gantry materials and isolates only the two register lamp shells. A public palette click installed m4 at (16,3) and the exact current package was served. The first Work picture shows the one-cell floor-mounted gantry standing edge-on because the live Y-up group had no Works quarter-turn. With the seating correction the opened Work frame shows the grooved bed, dark perimeter rails and gantry without a larger footprint. The body, gantry and lamp presented in both registers. A native building receipt was captured in the same fixture before the paired seated pictures.",
+  "changes": "The common Fabricator binder now seats the Y-up asset into the Works plane for both installed and preview models. The focused test verifies that the gantry still travels along its authored +X rail. The staged atlas trials remain experimental.",
   "evidence": [
     ".devshots/works-material-review-d/place_works_fabricator_inspect.png",
     "assets/works/fabricator/source/textures/fabricator_atlas_lod0_id.png",
@@ -14,8 +14,17 @@
     ".devshots/fabricator-paint-v2-lod0-isolated/package-visual/works-fabricator-candidate-inspect.png",
     ".devshots/fabricator-id-diagnostic-isolated/package-visual/works-fabricator-candidate-inspect.png",
     ".devshots/fabricator-paint-v3-lod0-isolated/package-visual/works-fabricator-candidate-inspect.png",
-    ".devshots/fabricator-paint-v3-candidate/generated-paint.png"
+    ".devshots/fabricator-paint-v3-candidate/generated-paint.png",
+    ".devshots/fabricator-paint-v3-lod0-isolated/package-visual/works-fabricator-current-inspect.png",
+    ".devshots/graphics-review-dec03/works-processor-install/offline-restore.json",
+    ".devshots/graphics-review-dec03/works-processor-install/presented-live-report.json",
+    ".devshots/graphics-review-dec03/works-processor-install/presented-work.png",
+    ".devshots/graphics-review-dec03/works-processor-install/presented-site.png",
+    ".devshots/graphics-review-dec03/works-processor-install/live-report.json",
+    ".devshots/graphics-review-dec03/works-processor-install/failure.png",
+    "src/ui/asteroid/asteroidRenderer3d.js",
+    "test/works-fabricator-wire.test.mjs"
   ],
-  "remaining": "The frame mask is confirmed. Investigate how its dark base color and material response suppress surface variation, then inspect a worthwhile treatment at both detail levels and on the ordinary player route.",
-  "performance": "Both LOD0 trial comparisons reported three draws before and after; no shipping changes or gameplay frame-time measurements. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The exact installed Work and Site stills show the corrected floor seat. Dark frame rails retain subtle wear. The full active gantry cycle and sustained gameplay timing were outside this check.",
+  "performance": "The current Work and Site packages keep 3 primitives with 8,872 and 808 triangles respectively. A local root rotation corrects the seat with identical asset bytes, register meshes, materials and texture bindings."
 }

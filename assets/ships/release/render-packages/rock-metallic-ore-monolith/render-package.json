@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "41d0ab61e4da225bad63f6cd931ff1664cbe09571c83d6044ba5b1645db8bd8d",
+  "contentHash": "f6770e95aba560949dbebb66608a00e19394914e6574a21a0bd762e4278f392b",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -1917,14 +1917,46 @@
       "uri": "place_rock_metallic_ore_monolith.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 14937,
+      "sha256": "7c8fc58f16897406919075aa8757d32fc9a9f6cbd552962a13111170fd85707f",
+      "uri": "assets/ships/render-packages/inputs/rock-metallic-ore-monolith.json"
     }
   },
   "render": {
-    "bytes": 807304,
-    "sha256": "ab7facae1bd26d826a87ca1035aa36dcb6df1bcb0af92d9f69788841fa0d64c5",
+    "bytes": 406552,
+    "resources": [
+      {
+        "bytes": 18369,
+        "mimeType": "image/ktx2",
+        "sha256": "08153a496fa8dcf107c0897df0a552f043e5b6dc3d79d3eac527308f9c55159b",
+        "uri": "../_shared/images/08153a496fa8dcf107c0897df0a552f043e5b6dc3d79d3eac527308f9c55159b.ktx2"
+      },
+      {
+        "bytes": 23880,
+        "mimeType": "image/ktx2",
+        "sha256": "81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161",
+        "uri": "../_shared/images/81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161.ktx2"
+      },
+      {
+        "bytes": 29743,
+        "mimeType": "image/ktx2",
+        "sha256": "b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a",
+        "uri": "../_shared/images/b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      },
+      {
+        "bytes": 293114,
+        "mimeType": "image/ktx2",
+        "sha256": "fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35",
+        "uri": "../_shared/images/fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35.ktx2"
+      }
+    ],
+    "sha256": "1a60e4919131f97ae3315ed51ad1e3c78dbdf63c6378e25854f571c1bd83ff65",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3067,7 +3099,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_rock_metallic_ore_monolith.glb"
   },
-  "runtimeHash": "e4533d6d1273736a50449ce40a10273f85cb672f70fbddfc559baca31a7cca20",
+  "runtimeHash": "5be35367cdeed74cb6189603b3323bdbf8fb1b1fa6959f05e3111e915873667d",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

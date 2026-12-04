@@ -1,13 +1,16 @@
 {
   "path": "assets/ui/arsenal/wpn_saucer_death_ray.svg",
-  "sha256": "c27a3df8bc3f337ccf05f213e6a7d103e15828b6ad7f1f95afc4d918c20f4d32",
-  "status": "needs follow-up",
-  "reviewed": "Inspected in the 142-icon arsenal family contact sheets at 48px. The family has consistent line weight and recognisable silhouettes; variants share visual motifs. The sheet is a source-art view, not a runtime interface or legibility check.",
-  "changes": "None.",
+  "sha256": "6b1379bf0e841363bc21c1582e60fca8b179dc7dbae12149e5f6625b7232ff17",
+  "status": "reviewed",
+  "reviewed": "The weapon mark retains its firing-family silhouette at 24 pixels. Opened the exact current SVG at 24 and 38 pixels. It matches the runtime inline glyph bytes.",
+  "changes": "Reviewed the current instrument redraw and the flame-cone addition.",
   "evidence": [
-    ".devshots/arsenal-inventory/page-3.png",
-    "src/ui/orrery/arsenalGlyphs.js"
+    ".devshots/graphics-review-dec02/arsenal-current/marks-4.png",
+    "src/ui/orrery/arsenalGlyphs.js",
+    "src/ui/orrery/arsenalMarks.js",
+    "test/arsenal-identity.test.mjs",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/arsenal-art.json"
   ],
-  "remaining": "Trace whether this individual SVG is served or is an authoring reference; the UI also contains inline arsenal glyphs. Verify any live use at actual display size.",
-  "performance": "No shipping changes; runtime usage not established."
+  "remaining": "Game layout and the equipped combination are evaluated in the live HUD and fitting views.",
+  "performance": "The exact artwork ships as inline vector markup. The Gyre also has a reachable CSS mask export."
 }

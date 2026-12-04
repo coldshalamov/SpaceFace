@@ -1,6 +1,6 @@
 {
   "packageKey": "helios-span-mts",
-  "packageSha256": "aa6c1c491fe3b15c2dd08f55185cf1b0f86891e0100d4312723de46038b25a91",
+  "packageSha256": "23a6d25f7966b786ee3dec1cf99c98337be539005db846cc4c15e4fc36a47286",
   "status": "needs follow-up",
   "reviewed": "Packaged isolated inspect view: Yellow spine and dark cargo stacks are clear; broad cargo panel surfaces appear plain. Follow-up tested doubling UV scale for the box, blue-gray and teal armor materials across three LODs. A matched packaged view showed no clear improvement. A second candidate bound the 256px small-engine metal sheet to those three materials; preview metadata confirmed 256px maps, but the cargo still appeared largely unchanged at the inspected scale. Neither candidate was integrated.",
   "changes": "None.",
@@ -12,5 +12,13 @@
     ".devshots/helios-span-cargo-isolated/package-visual/report.json"
   ],
   "remaining": "Identify the visible cargo material and inspect closer or on the player route before another treatment; assess practical cost.",
-  "performance": "No shipping changes. The matched previews used 20 draws. The replacement-map candidate would add a 256px image reference; actual GPU residency and frame time are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes. The matched previews used 20 draws. The replacement-map candidate would add a 256px image reference; actual GPU residency and frame time are unmeasured.",
+  "textureDelivery": {
+    "previousPackageSha256": "aa6c1c491fe3b15c2dd08f55185cf1b0f86891e0100d4312723de46038b25a91",
+    "renderBytesBefore": 1195632,
+    "renderBytesAfter": 902444,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

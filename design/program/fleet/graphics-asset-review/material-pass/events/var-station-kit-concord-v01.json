@@ -1,8 +1,8 @@
 {
   "packageKey": "var-station-kit-concord-v01",
-  "packageSha256": "153981fd074f133a918bce57f6c2f9e5f1c69cbf4791ebbf693ed192c7425143",
+  "packageSha256": "e2102b8fc83e7aead2ab3e2d55dd74e647146f88672290cd0f3ef2b0d4f1f41c",
   "status": "needs follow-up",
-  "reviewed": "Baseline and final packed isolated inspect views of concord; representative light and dark variants staged for comparison. | Material-pass re-capture 2026-11-29: inspect (12 draws) through the packaged-file look harness, package sha256 153981fd074f.",
+  "reviewed": "Baseline and final packed isolated inspect views of concord; representative light and dark variants staged for comparison. | Material-pass re-capture 2026-11-29: inspect (12 draws) through the packaged-file look harness, package sha256 153981fd074f. | Current isolated family material pass: The lighter panel lines, rim caps, thin indigo trim and blue lamps distinguish Concord from Archive and Understory even when the common station envelope is clear. The broad plate texture is readable on the outer band.",
   "changes": "Adjusted shell UV repeat and paint values so the existing panel texture reads at normal preview scale; retained faction accents and maps.",
   "ruleAnswers": [
     "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
@@ -22,6 +22,14 @@
     "test/station-kit-surface.test.mjs",
     ".devshots/material-pass-capture/frames/var-station-kit-concord-v01-inspect.png"
   ],
-  "remaining": "Inspect additional sides, ordinary player-route appearance and gameplay performance.",
-  "performance": "6 observed preview draws before and after; packed primitive and image counts unchanged. Gameplay frame time is unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "Dione Customs is a military archetype eligible for the Concord faction kit. The tailored trade-hub overlay takes precedence on Concord trade hubs. Inspect the military kit mounted at Dione.",
+  "performance": "6 observed preview draws before and after; packed primitive and image counts unchanged. Gameplay frame time is unmeasured. The current package is 1044724 bytes with 6, 6 and 6 raster primitives across its three authored tiers. The current isolated inspect records 12 draws.",
+  "textureDelivery": {
+    "previousPackageSha256": "153981fd074f133a918bce57f6c2f9e5f1c69cbf4791ebbf693ed192c7425143",
+    "renderBytesBefore": 1044724,
+    "renderBytesAfter": 925872,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

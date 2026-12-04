@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "695fdd316f039f9cb1d9e7d89de5dd83a596260b0f6f20328ed0b0122355b074",
+  "contentHash": "756e268442973bbb02713e0d9b27d74ef7719b20ae96629c4c6bed0e5f3dc72e",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -1152,14 +1152,22 @@
       "uri": "hull_capital.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 8889,
+      "sha256": "05e132c4c673964e63d6d1d00aa2d2fc0c87c310da17df771703ca2fbbaf6a1c",
+      "uri": "assets/ships/render-packages/inputs/hull-capital.json"
     }
   },
   "render": {
-    "bytes": 3143108,
-    "sha256": "92770a126b67375a5f1de3167cd5e456a28699e5589f1792a12b1e238f7e9cb3",
+    "bytes": 3107364,
+    "resources": [
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "5c9ed0d38f1d0d7df900b8e48de08d13e23fd12a54cf03017f83ffe4241c2fd3",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1842,7 +1850,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/hulls/hull_capital.glb"
   },
-  "runtimeHash": "22da92731e5bb9e8dbf53544fb24a28b1f4f8082a7044d90f3a4e5b02d3b5455",
+  "runtimeHash": "9ac8bc15580d82034a9f2274e5c8f09d5e7b0aa0e42700a3c9a725a19c635f3a",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

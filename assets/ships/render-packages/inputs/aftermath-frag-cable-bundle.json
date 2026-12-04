@@ -1,0 +1,250 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_aftermath_frag_cable_bundle",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.aftermath-frag-cable-bundle",
+    "dynamicNameIncludes": [],
+    "key": "aftermath-frag-cable-bundle",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/aftermath-frag-cable-bundle/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/aftermath-frag-cable-bundle",
+    "releaseAssetId": "place_aftermath_frag_cable_bundle",
+    "releaseBytes": 97548,
+    "releaseSha256": "0ecd5d7637d75fba2454529da6fcd8bc0537e30183734f8c608a796b921050a7",
+    "rootNode": "frag_cable_bundle",
+    "runtimeAssetId": "place_aftermath_frag_cable_bundle",
+    "sharedKtx2Hashes": [
+      "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0"
+    ],
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_aftermath_frag_cable_bundle.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 0,
+    "id": "place_aftermath_frag_cable_bundle",
+    "kind": "part:places",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 34,
+    "release": "assets/ships/release/parts/places/place_aftermath_frag_cable_bundle.glb",
+    "releaseBytes": 97548,
+    "releaseSha256": "0ecd5d7637d75fba2454529da6fcd8bc0537e30183734f8c608a796b921050a7",
+    "source": "assets/incubator/wreck_aftermath_pack/source/frag_cable_bundle.glb",
+    "sourceBytes": 212452,
+    "sourceSha256": "ddddca90ce813c2effa93951df64ee091160b8beb2a8fd7e1d75257f190742a8",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "place_aftermath_frag_cable_bundle",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_aftermath_frag_cable_bundle.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.aftermath-frag-cable-bundle",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.aftermath-frag-cable-bundle.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.aftermath-frag-cable-bundle.mesh.cab00",
+          "sf.render.aftermath-frag-cable-bundle.mesh.cab01",
+          "sf.render.aftermath-frag-cable-bundle.mesh.cab10",
+          "sf.render.aftermath-frag-cable-bundle.mesh.cab11",
+          "sf.render.aftermath-frag-cable-bundle.mesh.cab20",
+          "sf.render.aftermath-frag-cable-bundle.mesh.cab21",
+          "sf.render.aftermath-frag-cable-bundle.mesh.cab30",
+          "sf.render.aftermath-frag-cable-bundle.mesh.cab31",
+          "sf.render.aftermath-frag-cable-bundle.mesh.cab40",
+          "sf.render.aftermath-frag-cable-bundle.mesh.cab41",
+          "sf.render.aftermath-frag-cable-bundle.mesh.cabcollar"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-cable-bundle.mesh.cab00",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "cab00",
+        "parentId": "sf.render.aftermath-frag-cable-bundle.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-cable-bundle.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-cable-bundle.mesh.cab01",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "cab01",
+        "parentId": "sf.render.aftermath-frag-cable-bundle.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-cable-bundle.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-cable-bundle.mesh.cab10",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "cab10",
+        "parentId": "sf.render.aftermath-frag-cable-bundle.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-cable-bundle.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-cable-bundle.mesh.cab11",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "cab11",
+        "parentId": "sf.render.aftermath-frag-cable-bundle.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-cable-bundle.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-cable-bundle.mesh.cab20",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "cab20",
+        "parentId": "sf.render.aftermath-frag-cable-bundle.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-cable-bundle.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-cable-bundle.mesh.cab21",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "cab21",
+        "parentId": "sf.render.aftermath-frag-cable-bundle.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-cable-bundle.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-cable-bundle.mesh.cab30",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "cab30",
+        "parentId": "sf.render.aftermath-frag-cable-bundle.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-cable-bundle.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-cable-bundle.mesh.cab31",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "cab31",
+        "parentId": "sf.render.aftermath-frag-cable-bundle.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-cable-bundle.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-cable-bundle.mesh.cab40",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "cab40",
+        "parentId": "sf.render.aftermath-frag-cable-bundle.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-cable-bundle.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-cable-bundle.mesh.cab41",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "cab41",
+        "parentId": "sf.render.aftermath-frag-cable-bundle.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-cable-bundle.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-cable-bundle.mesh.cabcollar",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "cabCollar",
+        "parentId": "sf.render.aftermath-frag-cable-bundle.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-cable-bundle.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-cable-bundle.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "frag_cable_bundle",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-cable-bundle.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 97548,
+    "sha256": "0ecd5d7637d75fba2454529da6fcd8bc0537e30183734f8c608a796b921050a7",
+    "uri": "assets/ships/release/parts/places/place_aftermath_frag_cable_bundle.glb"
+  }
+}

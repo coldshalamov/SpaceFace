@@ -1,0 +1,19 @@
+{
+  "path": "assets/ui/generated/chart/sector_the_bolus.webp",
+  "sha256": "358a67b2a2b8bb0115cc4e2f9b03fd016fbdb579e044054666844e066c076be3",
+  "bytes": 16610,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-coverage/bolus-chart-inspector.png",
+    ".devshots/graphics-review-dec02/raster-coverage/bolus-chart-inspector.json",
+    ".devshots/graphics-review-dec02/raster-coverage/bolus-token-sizes.png",
+    "assets/concept/map/sector_the_bolus.source.json",
+    "src/ui/orrery/chartInstruments.js",
+    "src/ui/galaxyMap.js"
+  ],
+  "status": "reviewed",
+  "reviewed": "Opened the actual Galaxy chart and inspector after selecting The Bolus via Places. The pale calcified rib reads in the chart token and the 70 px inspector. The response bytes matched this WebP.",
+  "changes": "Added the authored token at the existing sector resolver path. The original and render settings are recorded beside the source.",
+  "basis": "actual Chart Places search and Inspector",
+  "width": 256,
+  "height": 256
+}

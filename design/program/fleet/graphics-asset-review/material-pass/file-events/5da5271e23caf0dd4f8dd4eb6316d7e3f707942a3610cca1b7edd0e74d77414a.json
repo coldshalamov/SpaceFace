@@ -1,0 +1,16 @@
+{
+  "path": "assets/ships/release/media/wreck-cathedral/wireframe_flythrough.png",
+  "sha256": "ec1413d744f2724e9ac01538a75e4b5f5cecfd393e12a5311c797b851de9aa0f",
+  "bytes": 1979880,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-review/world-1.jpg",
+    ".devshots/graphics-review-dec02/ledger-image-compression/receipt.json",
+    "src/data/wreckCathedralEvidenceCatalog.js#registry"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current image at its relevant crop. The listed source owns its player-facing selection or presentation.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "pixel-identical PNG repack",
+  "width": 1920,
+  "height": 1080
+}

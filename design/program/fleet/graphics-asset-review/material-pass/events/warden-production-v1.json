@@ -1,12 +1,23 @@
 {
   "packageKey": "warden-production-v1",
-  "packageSha256": "9a19cdc009fc7e38953055572346338dea66f3082b59f575fc2fc9288ef51c43",
+  "packageSha256": "a3c34f64f2d99247f3b916b0c1dbca6fcb76e77b1930b4ad45cc398596f47ddb",
   "status": "needs follow-up",
   "reviewed": "Packaged isolated inspect view: Long capital hull, yellow spine and window rows are legible; fine dark plating is hard to assess at this distance.",
   "changes": "None.",
   "evidence": [
-    ".devshots/wholeships-material-review-d/warden_production_v1_inspect.png"
+    ".devshots/wholeships-material-review-d/warden_production_v1_inspect.png",
+    ".devshots/graphics-review-dec02/fleet-next-hardware/warden_production_v1_chase.png",
+    ".devshots/graphics-review-dec02/fleet-next-hardware/warden_production_v1_close.png"
   ],
   "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 20 draws, close 20 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "Embossed blue-black panels and yellow illumination define a long armored hull. The fine surface pattern remains secondary to the outline.",
+  "textureDelivery": {
+    "previousPackageSha256": "9a19cdc009fc7e38953055572346338dea66f3082b59f575fc2fc9288ef51c43",
+    "renderBytesBefore": 999388,
+    "renderBytesAfter": 706232,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

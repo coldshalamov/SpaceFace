@@ -1,0 +1,217 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "wholeship_ilex_vault",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.ilex-vault",
+    "dynamicNameIncludes": [],
+    "key": "ilex-vault",
+    "kind": "prop",
+    "metadataUrl": "assets/ships/release/render-packages/ilex-vault/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/ilex-vault",
+    "releaseAssetId": "wholeship_ilex_vault",
+    "releaseBytes": 394628,
+    "releaseSha256": "d65dc87ea24da97fd33fb7c8e1bf736032854039b499bf754a9fd68c0337f436",
+    "runtimeAssetId": "SF_PROP_ILEX_VAULT",
+    "sceneRoot": true,
+    "sharedKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "slot": "pod",
+    "sourceUrl": "assets/ships/release/parts/wholeships/ilex_vault.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 7,
+    "id": "wholeship_ilex_vault",
+    "kind": "part:wholeships",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 23,
+    "release": "assets/ships/release/parts/wholeships/ilex_vault.glb",
+    "releaseBytes": 394628,
+    "releaseSha256": "d65dc87ea24da97fd33fb7c8e1bf736032854039b499bf754a9fd68c0337f436",
+    "source": "assets/ships/parts/wholeships/ilex_vault.glb",
+    "sourceBytes": 541672,
+    "sourceSha256": "0ccee4c5e697b84403f277f04a1400ca9ac88c38537b33fc7b0f02274925068d",
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_PROP_ILEX_VAULT",
+    "motionBank": null,
+    "slot": "pod",
+    "sourceUrl": "assets/ships/release/parts/wholeships/ilex_vault.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.ilex-vault.anchor.socket-camera-focus",
+        "kind": "socket",
+        "node": "SOCKET_Camera_Focus",
+        "parentNodeId": "sf.render.ilex-vault.node.sf-prop-ilex-vault-root"
+      },
+      {
+        "id": "sf.render.ilex-vault.anchor.socket-massline",
+        "kind": "socket",
+        "node": "SOCKET_Massline",
+        "parentNodeId": "sf.render.ilex-vault.node.sf-prop-ilex-vault-root"
+      }
+    ],
+    "assetId": "sf.render.ilex-vault",
+    "collisions": [
+      {
+        "id": "sf.render.ilex-vault.node.collision-ilex-vault-vault.collision",
+        "nodeId": "sf.render.ilex-vault.node.collision-ilex-vault-vault",
+        "reference": "COLLISION_ILEX_VAULT_VAULT"
+      }
+    ],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "prop",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-vault.node.collision-ilex-vault-vault",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_ILEX_VAULT_VAULT",
+        "node": "COLLISION_ILEX_VAULT_VAULT",
+        "parentId": "sf.render.ilex-vault.node.sf-prop-ilex-vault-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ilex-vault.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-vault.node.lod0-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Armor",
+        "node": "LOD0_Armor",
+        "parentId": "sf.render.ilex-vault.node.sf-prop-ilex-vault-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ilex-vault.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-vault.node.lod0-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_CANOPY",
+        "node": "LOD0_CANOPY",
+        "parentId": "sf.render.ilex-vault.node.sf-prop-ilex-vault-root",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ilex-vault.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-vault.node.lod0-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Hull",
+        "node": "LOD0_Hull",
+        "parentId": "sf.render.ilex-vault.node.sf-prop-ilex-vault-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ilex-vault.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-vault.node.lod0-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Lights_Warm",
+        "node": "LOD0_Lights_Warm",
+        "parentId": "sf.render.ilex-vault.node.sf-prop-ilex-vault-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ilex-vault.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-vault.node.lod0-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MechanicalDark",
+        "node": "LOD0_MechanicalDark",
+        "parentId": "sf.render.ilex-vault.node.sf-prop-ilex-vault-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ilex-vault.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-vault.node.sf-prop-ilex-vault-root",
+        "independentlyCulled": false,
+        "mergeBoundary": "SF_PROP_ILEX_VAULT_ROOT",
+        "node": "SF_PROP_ILEX_VAULT_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ilex-vault.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-vault.node.socket-camera-focus",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Camera_Focus",
+        "node": "SOCKET_Camera_Focus",
+        "parentId": "sf.render.ilex-vault.node.sf-prop-ilex-vault-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ilex-vault.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.ilex-vault.node.socket-massline",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Massline",
+        "node": "SOCKET_Massline",
+        "parentId": "sf.render.ilex-vault.node.sf-prop-ilex-vault-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.ilex-vault.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 394628,
+    "sha256": "d65dc87ea24da97fd33fb7c8e1bf736032854039b499bf754a9fd68c0337f436",
+    "uri": "assets/ships/release/parts/wholeships/ilex_vault.glb"
+  }
+}

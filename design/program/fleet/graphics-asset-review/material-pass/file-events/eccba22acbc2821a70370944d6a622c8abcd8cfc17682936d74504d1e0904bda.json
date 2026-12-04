@@ -1,0 +1,13 @@
+{
+  "path": "assets/ui/command-deck-refit/orbital-berth.svg",
+  "sha256": "e29330d13e549329edf2cd1c7d5eccfc5203fe432229a7fed67adcd1ca0533b5",
+  "status": "source-only",
+  "reviewed": "Retained art for the Command Deck Refit fixture. It is referenced by the optional fixture stylesheet or its test/lab module. The live station imports only the independent semantic hooks.",
+  "evidence": [
+    "src/ui/commandDeckRefit.js",
+    "styles/command-deck-refit.css",
+    "src/ui/station/stationApp.js",
+    "test/command-deck-refit.test.mjs"
+  ],
+  "performance": "No ordinary route fetch established. The current retail copy still retains the fixture art."
+}

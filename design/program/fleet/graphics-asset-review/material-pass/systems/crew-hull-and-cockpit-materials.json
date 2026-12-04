@@ -1,0 +1,693 @@
+{
+  "key": "crew-hull-and-cockpit-materials",
+  "updated": "2026-12-02",
+  "status": "Selected material candidates and source records",
+  "reviewed": "Opened packaged inspect and chase frames for the selected work hull tiers, the retained crew hulls, and the three cockpit modules. A separate fitted frigate preview checked cockpit material readability on the mount.",
+  "verification": "Source and cooked package checks preserved ship triangle counts, texture hashes, sockets, motion pivots and collider topology. Maximum render bounds drift was 0.00015 m on the simplified Kit LOD2. Retained cockpit meshes kept their transforms, indices, positions and normals. The recessed glass change produced fewer draws in the same packaged preview.",
+  "reproduction": {
+    "authoring": "Run the listed Blender source with its scratch --out path. For mothlight.py or towline_table.py also pass --family with the Forge family name. For the recessed cockpit recover the listed input blob as a GLB and run node tools/art/calibrate-cockpit-glazing.mjs <input.glb> <new candidate.glb>.",
+    "shipCook": "Run node scripts/cook-collapse-materials.mjs --files=<the three emitted GLBs> --out=<candidate directory> before release packaging.",
+    "release": "Build the SG04 candidate using --only with the exact part ID then compile only the matching render-package pilot. Publish the resealed bank first and regenerate each affected package so its runtime motion binding matches the new bank hash."
+  },
+  "remaining": "Public Continue reached flight with the exact reviewed packages for Sable Patchwork, Towline Kit and Mothlight in prepared encounters. The Ceres crew panel partially covers Sable. Kit's authored yard berth clears the station proxy, and the structural Ceres contact reaches Ready after the publication fix. The opening crew card hid the badge in the newest frame, and the earlier working-tow view still had partial station occlusion. The Mothlight frame shows the copper dishes and tender silhouette at 60 m. Quiet-host frame timing remains open. The fitted frigate uses deliberate modular fixtures.",
+  "adventureRoutes": [
+    {
+      "family": "mothlight",
+      "sector": "sector_io_reach",
+      "actor": "mothlight:first-lights",
+      "ordinaryRoute": "Reach charted Io Reach in free flight after the Scissorwake introduction and at least 240 simulation seconds. The director waits for live Scissorwake and Kilnback actors to clear and selects a normal pacing slot before the tender appears.",
+      "owner": "src/systems/mothlight.js",
+      "fixture": "test/mothlight.test.mjs"
+    },
+    {
+      "family": "sable-patchwork",
+      "sector": "sector_ceres_belt",
+      "actor": "ceres:sable-venn:patchwork",
+      "ordinaryRoute": "Make an accepted module purchase, then visit Ceres Refinery. The workshop appears beside the station when it has berth room and an actor budget. Dock at Ceres to use the live workshop.",
+      "owner": "src/systems/sableVenn.js",
+      "fixture": "test/sable-venn.test.mjs"
+    },
+    {
+      "family": "towline-kit",
+      "sector": "sector_ceres_belt",
+      "actor": "ceres:towline-table:kit",
+      "ordinaryRoute": "Complete a cargo delivery or salvage retrieval, or deliver the Tally Three salvage crate. Visit Ceres Refinery while Kit is still available to meet the rescue skiff and its finite recovery job.",
+      "owner": "src/systems/towlineTable.js",
+      "fixture": "test/towline-table.test.mjs"
+    }
+  ],
+  "preparedEncounterCheck": {
+    "command": "node scripts/fleet/game-lock.mjs run -- node .devshots/graphics-review-dec02/crew-fit/check-encounter-packages.mjs",
+    "evidence": ".devshots/graphics-review-dec02/crew-fit/encounter-package-route.json",
+    "result": "All three actors spawned through their production encounter owners. The live preload selector picked each of the nine published tiers. Release and motion-bank hashes matched the manifest, and the render bytes matched the reviewed payloads in every tier.",
+    "coverage": "The Io Reach checkpoint supplies the discovered route and earlier Scissorwake introduction. The normal director admitted Mothlight at tick 30110. The Ceres checkpoint uses an accepted module purchase and a prepared prior recovery receipt. Sable and Kit were both present at tick 600. This check runs the authoritative simulation with rendering disabled."
+  },
+  "publicContinueAttempt": {
+    "command": "node scripts/fleet/game-lock.mjs run -- node .devshots/graphics-review-dec02/crew-fit/capture-adventure-checkpoints.mjs",
+    "report": ".devshots/graphics-review-dec02/adventure-crew/capture/report.json",
+    "checkpoints": ".devshots/graphics-review-dec02/adventure-crew/checkpoints.json",
+    "coverage": "Three isolated browser profiles seeded the serialized encounter saves into slot 1 and clicked the public Continue button. All emitted save:loaded and save:restoreCommitted. The failure frames showed the game's startup interruption pane before flight was revealed.",
+    "gate": "gpu-resources",
+    "code": "GPU_RESIDENCY_UNAVAILABLE",
+    "outcomes": [
+      {
+        "checkpoint": "sable-patchwork",
+        "sector": "sector_ceres_belt",
+        "restoredTick": 600,
+        "reason": "Opening first-picture preparation timed out.",
+        "frame": ".devshots/graphics-review-dec02/adventure-crew/capture/sable-patchwork-failure.png"
+      },
+      {
+        "checkpoint": "towline-kit",
+        "sector": "sector_ceres_belt",
+        "restoredTick": 600,
+        "mountedHulls": [
+          "assets/ships/release/parts/wholeships/sable_patchwork.glb",
+          "assets/ships/release/parts/wholeships/towline_kit.glb"
+        ],
+        "reason": "The sf-floor-marks-material fragment shader failed to link at line 84 on a vec3-to-float assignment.",
+        "frame": ".devshots/graphics-review-dec02/adventure-crew/capture/towline-kit-failure.png"
+      },
+      {
+        "checkpoint": "mothlight",
+        "sector": "sector_io_reach",
+        "restoredTick": 30110,
+        "mountedHulls": [
+          "assets/ships/release/parts/wholeships/mothlight.glb"
+        ],
+        "reason": "The same sf-floor-marks-material fragment shader error blocked the first picture.",
+        "frame": ".devshots/graphics-review-dec02/adventure-crew/capture/mothlight-failure.png"
+      }
+    ],
+    "charonFighter": "Deferred. Four bounded production preparations at seeds 710 through 713 selected other modular hulls for the nursery cutters. The existing lighter Charon fixture still verifies the Fighter package route."
+  },
+  "publicContinueShaderRetry": {
+    "report": ".devshots/graphics-review-dec02/adventure-crew/shader-retry/report.json",
+    "captureLabel": "shader-retry",
+    "coverage": "One locked Intel D3D11 Chromium session retried the same three prepared saves through public Continue after the floor-mark shader repairs. All three saves restored and staged the expected first pictures.",
+    "outcomes": [
+      {
+        "checkpoint": "sable-patchwork",
+        "sector": "sector_ceres_belt",
+        "renderedTick": 601,
+        "hull": "assets/ships/release/parts/wholeships/sable_patchwork.glb",
+        "servedRenderSha256": "d55e0cae6fb04de3aa1b92aab56353b910a5e0bcb2fb3ea6b5754a1f77cb949d",
+        "frame": ".devshots/graphics-review-dec02/adventure-crew/shader-retry/sable-patchwork-default.png",
+        "observations": "The Ceres frame shows the teal pontoon, warm replacement plates and dark canopy. The crew panel covers the right edge of the asymmetric hull. The mounted render package response matched the reviewed release hash."
+      },
+      {
+        "checkpoint": "towline-kit",
+        "sector": "sector_ceres_belt",
+        "restoredTick": 600,
+        "frame": ".devshots/graphics-review-dec02/adventure-crew/shader-retry/towline-kit-failure.png"
+      },
+      {
+        "checkpoint": "mothlight",
+        "sector": "sector_io_reach",
+        "restoredTick": 30110,
+        "frame": ".devshots/graphics-review-dec02/adventure-crew/shader-retry/mothlight-failure.png"
+      }
+    ],
+    "blocker": "Towline Kit and Mothlight reached the renderer's upgrade-settle deadline before flight. Both reported GPU_RESIDENCY_UNAVAILABLE at gpu-resources with 'opening first-picture preparation timed out'. Their opened frames show the startup interruption pane. The individual pending resources remain unidentified."
+  },
+  "publicContinueIssuedShaderSettle": {
+    "report": ".devshots/graphics-review-dec02/adventure-crew/issued-shader-settle/report.json",
+    "captureLabel": "issued-shader-settle",
+    "command": "node scripts/fleet/game-lock.mjs run -- node .devshots/graphics-review-dec02/crew-fit/capture-adventure-checkpoints.mjs towline-kit mothlight",
+    "openingFix": "a9fbf407f3",
+    "coverage": "One locked Intel D3D11 Chromium session continued both prepared encounter saves after opening admission began settling only issued shader work. All six Kit and Mothlight tier hashes and release pins matched before launch. Both live encounters entered flight and fetched the matching reviewed package.",
+    "outcomes": [
+      {
+        "checkpoint": "towline-kit",
+        "sector": "sector_ceres_belt",
+        "actor": "ceres:towline-table:kit",
+        "renderedTick": 601,
+        "hull": "assets/ships/release/parts/wholeships/towline_kit.glb",
+        "servedRenderSha256": "68f7879deb5db715c848502eca76f8afbcc935de6dc9505a16403fd4e023765e",
+        "frame": ".devshots/graphics-review-dec02/adventure-crew/issued-shader-settle/towline-kit-default.png",
+        "observations": "The rescue skiff mounted in live Ceres flight. Its projected extent overlaps the station berth and crew panel in the opened frame. The matched gallery remains the clear view of the deck and cradle materials."
+      },
+      {
+        "checkpoint": "mothlight",
+        "sector": "sector_io_reach",
+        "actor": "mothlight:mothlight:first-lights:tender",
+        "renderedTick": 30111,
+        "hull": "assets/ships/release/parts/wholeships/mothlight.glb",
+        "servedRenderSha256": "c283de16bdd2c44e06df213681b281b83d482cf62df8592889da58a7682b3eee",
+        "frame": ".devshots/graphics-review-dec02/adventure-crew/issued-shader-settle/mothlight-default.png",
+        "observations": "At 60 m in Io Reach the two warm copper dishes read cleanly against the dark wedge hull and teal edge. The rims remain distinct and the paired dishes preserve the tender's silhouette."
+      }
+    ]
+  },
+  "kitBerthFlightView": {
+    "report": ".devshots/graphics-review-dec02/adventure-crew/kit-berth-view/report.json",
+    "captureLabel": "kit-berth-view",
+    "captureFlag": "SF_CREW_KIT_BERTH_VIEW=1",
+    "checkpoint": "towline-kit",
+    "actor": "ceres:towline-table:kit",
+    "station": "station_ceres",
+    "coverage": "Public Continue loaded the same prepared Ceres encounter. Leave Open and Not now cleared the crew cards. One stock mouse-aim, W and X approach moved the pilot about 38 m. Kit stayed near the cleanup receiver approach with about half a meter of drift under normal flight simulation.",
+    "frames": [
+      {
+        "frame": ".devshots/graphics-review-dec02/adventure-crew/kit-berth-view/towline-kit-berth.png",
+        "observedTick": 711,
+        "kitStationCenterDistanceM": 70.52,
+        "skiffRayHits": 16,
+        "stationBeforeHull": 8,
+        "crewPanelOverlap": 0
+      },
+      {
+        "frame": ".devshots/graphics-review-dec02/adventure-crew/kit-berth-view/towline-kit-berth-reposition.png",
+        "observedTick": 834,
+        "kitStationCenterDistanceM": 71.02,
+        "skiffRayHits": 20,
+        "stationBeforeHull": 10,
+        "crewPanelOverlap": 0
+      }
+    ],
+    "observations": "Kit is about 71 m along positive world X from the Ceres center at this working pose. The visible station armor, hull and livery project in front of half the sampled skiff geometry. The station HUD labels its appearance as loading. A clear material view is available in the matched gallery."
+  },
+  "kitBerthClearance": {
+    "owner": "src/systems/towlineTable.js",
+    "fixture": ".devshots/graphics-review-dec02/crew-fit/check-encounter-packages.mjs",
+    "physicalCheck": "The production fixture distinguishes the authored yard point from the observed working pose. The yard berth sits about 503 m from the station center and has 431 m of signed clearance to the resolved proxy. The prepared save already holds an active cleanup tow. At its observed working pose the center has 8.23 m signed clearance and the native Kit and Ceres collider pair records zero contact points.",
+    "stockCheck": {
+      "report": ".devshots/graphics-review-dec02/adventure-crew/kit-settled-approach/report.json",
+      "captureFlag": "SF_CREW_KIT_SETTLED_VIEW=1",
+      "checkpoint": "towline-kit",
+      "stationReadyBudgetS": 28,
+      "stationAdmission": "pending",
+      "workingFrame": ".devshots/graphics-review-dec02/adventure-crew/kit-settled-approach/towline-kit-berth.png",
+      "stationBeforeHull": 5,
+      "skiffRayHits": 12,
+      "crewPanelOverlap": 0,
+      "approachFrame": ".devshots/graphics-review-dec02/adventure-crew/kit-settled-approach/towline-kit-berth-reposition.png",
+      "observations": "The stock approach carried the pilot about 119 m and moved the skiff outside the frame. The opened working frame still shows Ceres station surfaces ahead of Kit and the Appearance loading label. The settled live appearance check remains open."
+    }
+  },
+  "kitAppearanceAdmission": {
+    "stockEvidence": ".devshots/graphics-review-dec02/adventure-crew/kit-settled-approach/report.json",
+    "finding": "The live Ceres entity stayed pending while the renderer drew 41 station meshes, including LOD0_Armor and LOD0_Hull from the refinery's authored composition. The prior capture lacks binder life stamps, so the exact live rebind sequence remains unobserved.",
+    "handoff": "applySpawnInfos retains the render-owned admission on same-life replay and initializes a new station life as pending. The kept-GPU reattach path can reuse the stable station boundary for that new life. Its prior ready publication remains attached to the old entity unless the renderer transfers it with the successful bind.",
+    "owner": "src/render/renderer.js::_bindPresentationMesh",
+    "change": "Carry Ready after a successful bind of the exact already-admitted station package. The authored child must still be attached to the matching root on the current scene. Existing GPU draw and residency holds continue to guard the handoff.",
+    "regression": "test/station-admission-rebind.test.mjs",
+    "result": "The new station replay failed pending-versus-ready before the change. It now passes, including the same-life replay, the live action gate, and the mismatched, unadmitted, held and refused binding cases. The stock Ceres capture also exposes a publication handoff after the initial bind.",
+    "stockRetry": {
+      "report": ".devshots/graphics-review-dec02/adventure-crew/kit-resident-admission/report.json",
+      "stationEntityGeneration": 2,
+      "boundMeshGeneration": 2,
+      "rootState": "authored",
+      "liveAdmission": "pending",
+      "basePlace": "assets/ships/release/parts/places/place_station_refinery.glb",
+      "overlay": "assets/ships/release/parts/places/var_station_kit_drift_v01.glb",
+      "workingFrame": ".devshots/graphics-review-dec02/adventure-crew/kit-resident-admission/towline-kit-berth.png",
+      "approachFrame": ".devshots/graphics-review-dec02/adventure-crew/kit-resident-admission/towline-kit-berth-reposition.png",
+      "findings": "Both samples contained 41 station meshes and the attached refinery root and child were admitted. Pipeline, geometry and residency holds were clear. The working view showed Appearance loading with 5 of 12 sampled Kit rays blocked by Ceres. The lateral input carried Kit to the viewport edge, leaving one sampled skiff ray. A clear stock material view remains open."
+    },
+    "publicationDiagnostic": {
+      "owner": "src/render/partsLibrary.js::commitAuthoredPlaceBoundary",
+      "result": "A CPU fixture bound an awaiting station boundary to the live worker row, then invoked exact place publication with a captured copy of that station. The copied record received Ready. The bound entity had the same generation, an authored and admitted boundary, and a pending appearance. boundaryLiveEntity correctly resolved the visible boundary's actual owner.",
+      "change": "The normal station Ready publication now reaches the currently bound live owner after the authored graft when the station ID, entity ID, occupant generation and authored place slot match. Existing GPU publication gates still own the graft and Ready transition.",
+      "regression": "The resident-rebind and cold-publication tests fail independently when their owning handoff is omitted. The guards cover mismatched station IDs, placement slots and stale occupant generations."
+    },
+    "finalStockObservation": {
+      "report": ".devshots/graphics-review-dec02/adventure-crew/kit-published-admission/report.json",
+      "workingFrame": ".devshots/graphics-review-dec02/adventure-crew/kit-published-admission/towline-kit-berth.png",
+      "approachFrame": ".devshots/graphics-review-dec02/adventure-crew/kit-published-admission/towline-kit-berth-reposition.png",
+      "stationEntityGeneration": 2,
+      "boundMeshGeneration": 2,
+      "liveAdmission": "pending",
+      "authoredRootState": "authored",
+      "result": "After both handoff fixes, public Continue still reported Appearance loading in the opened frames. The exact refinery and drift overlay were attached and admitted, with 41 station meshes and zero geometry, pipeline or residency holds. The shorter stock approach kept Kit on screen and changed the station overlap from 5 of 12 sampled skiff rays to 4 of 12. The source of the remaining stale badge in this route and a clear working-tow material frame remain open."
+    },
+    "writerProbe": {
+      "report": ".devshots/graphics-review-dec02/adventure-crew/ceres-admission-writer/report.json",
+      "frame": ".devshots/graphics-review-dec02/adventure-crew/ceres-admission-writer/towline-kit-failure.png",
+      "captureFlag": "SF_CREW_TRACE_CERES_ADMISSION=1",
+      "writer": "The read model initialized and adopted station_ceres entity 2, generation 2, as object 1. During the restored Ceres first picture, the renderer's build queue passed the packet-owned station facade to wrapStationArchetypeWithAuthoredPart, which wrote Pending to distinct object 2 at that same id and generation. Object 1 was current in state.entities at that write.",
+      "gate": "The instrumented Continue reached the staged picture at tick 600 and timed out in the upgrade-settle phase while eight non-station authored upgrades were pending. This captured the construction split and startup interruption before a Ready write or flight frame."
+    },
+    "structuralPublication": {
+      "change": "The authored place publisher now carries Ready from the bound station facade to its structural interaction record. It retains the same site, place slot, numerical entity and occupant generation checks, with the existing bound root and GPU publication gates.",
+      "verification": "The new packet-owned refinery test reproduced the loading badge on the structural station while the admitted facade owned the visible mesh. The change makes both records Ready and opens the structural interaction gate. Five checks pass, including mismatched and stale packet-owned publication cases."
+    },
+    "postStructuralStock": {
+      "report": ".devshots/graphics-review-dec02/adventure-crew/kit-structural-admission/report.json",
+      "frame": ".devshots/graphics-review-dec02/adventure-crew/kit-structural-admission/towline-kit-failure.png",
+      "stationAdmitted": true,
+      "observedTick": 668,
+      "route": "The normal browser Continue restored the prepared Ceres save at tick 600 and reached live flight. The wait for the structural Ceres entity to report Ready with its refinery root attached succeeded. Both prepared crew hulls were mounted as authored assets.",
+      "captureLimit": "The recorder attempted to dispose a plain CSP polling value immediately after the successful readiness condition. The catch frame shows flight with the crew card over the station status. The recorder now consumes the returned condition through its supported helper."
+    },
+    "stockSternObservation": {
+      "report": ".devshots/graphics-review-dec02/adventure-crew/kit-stock-stern/report.json",
+      "captureFlag": "SF_CREW_KIT_STERN_VIEW=1",
+      "route": "Public Continue restored the existing prepared Ceres cleanup approach at tick 600. Leave Open and Not now dismissed the original crew decisions. Backslash switched to the stock stern steering camera with the pilot stationary.",
+      "stationReadyTick": 605,
+      "stationEntityGeneration": 2,
+      "boundMeshGeneration": 2,
+      "stationMeshCount": 41,
+      "appearanceLoadingVisible": false,
+      "overhead": {
+        "frame": ".devshots/graphics-review-dec02/adventure-crew/kit-stock-stern/towline-kit-berth.png",
+        "observedTick": 720,
+        "skiffRayHits": 16,
+        "stationBeforeHull": 8,
+        "crewPanelOverlap": 0
+      },
+      "stern": {
+        "frame": ".devshots/graphics-review-dec02/adventure-crew/kit-stock-stern/towline-kit-stern.png",
+        "observedTick": 842,
+        "skiffRayHits": 11,
+        "stationBeforeHull": 4,
+        "crewPanelOverlap": 0
+      },
+      "observations": "Both opened frames show the authored Ceres refinery with the standard station label and Fly to berth action. The stern view shows Kit's blue-green cradle, panel edges and paired cool nozzles. Refinery armor and hull still mask part of the skiff silhouette at the working position. The matched gallery contains the full isolated hull."
+    }
+  },
+  "ships": [
+    {
+      "family": "mothlight",
+      "observations": "Continuous warm copper reflection and a restrained turning band identify the paired dish shells and their rolled lips. The underlying lacquer retains the panel drawing. The brighter first copper trial was replaced by the quieter final tint.",
+      "remaining": "The inherited decimated rim normals show an angular glint when LOD2 is deliberately enlarged in inspect. The pair stays distinct at chase scale.",
+      "source": "tools/blender/forge/ships/mothlight.py",
+      "sourceSha256": "e67c0f6d752dc501ad9a4d2bc1903d9c8b22084815e0e59230205e9807702766",
+      "editableScene": ".devshots/graphics-review-dec02/crew-fit-v2/raw/mothlight/mothlight.blend",
+      "uncookedMeasurements": ".devshots/graphics-review-dec02/crew-fit-v2/raw/mothlight/measured-contract.json",
+      "motion": {
+        "origin": "assets/ships/motions/mothlight.motion.json",
+        "stagedBank": ".devshots/graphics-review-dec02/crew-fit-v2/motions/mothlight.motion.json",
+        "bankSha256": "f1422ee16d84359eade9744ef6d0b5f4537d33768410ad415a27a1e6da3b9475",
+        "authorSourceSha256": "6ecf7e9365e00dce7e3cd3e3f0563d1eb5b09b99d5ae0b4801de65cc6aba6dae",
+        "changes": "Source hash resealed to the cooked source GLB. Keys, rest transforms and channels carry forward from the production bank."
+      },
+      "packages": [
+        {
+          "key": "mothlight",
+          "sourcePath": ".devshots/graphics-review-dec02/crew-fit-v2/author/mothlight.glb",
+          "beforeBytes": 652268,
+          "afterBytes": 647112,
+          "beforeHash": "64740434aa790859449419262775c17d6db9264ddda0a09e7a4e185480a1a5a1",
+          "afterHash": "c283de16bdd2c44e06df213681b281b83d482cf62df8592889da58a7682b3eee",
+          "materialCount": 6,
+          "textureCount": 6,
+          "sourceTriangles": 22720,
+          "bounds": [
+            -10.12,
+            -1.1,
+            -16,
+            12.96223,
+            2.26993,
+            16
+          ],
+          "boundsDelta": 0,
+          "maxCollisionDelta": 0,
+          "authoring": "assets/ships/parts/wholeships/mothlight.glb",
+          "authoringSha256": "6ecf7e9365e00dce7e3cd3e3f0563d1eb5b09b99d5ae0b4801de65cc6aba6dae",
+          "stagedPackage": ".devshots/graphics-review-dec02/crew-fit-v2/staged/assets/ships/release/render-packages/mothlight/render-package.json",
+          "observedDraws": [
+            27,
+            27
+          ]
+        },
+        {
+          "key": "mothlight-lod1",
+          "sourcePath": ".devshots/graphics-review-dec02/crew-fit-v2/author/mothlight_lod1.glb",
+          "beforeBytes": 510312,
+          "afterBytes": 505716,
+          "beforeHash": "2447c73a346e08c4f6ac88e3cd62165a0e24d235baa8c4f238df15ea48815b56",
+          "afterHash": "853d0225e1448b69bcb60882a36fec395cf05daf8bcf46ba840a47cde504b7ce",
+          "materialCount": 6,
+          "textureCount": 6,
+          "sourceTriangles": 9078,
+          "bounds": [
+            -10.12099,
+            -1.1,
+            -15.99352,
+            12.96087,
+            2.26993,
+            15.99352
+          ],
+          "boundsDelta": 0,
+          "maxCollisionDelta": 0,
+          "authoring": "assets/ships/parts/wholeships/mothlight_lod1.glb",
+          "authoringSha256": "a58ff8a2964ca01c96ba72c21bec41a10d00c58686dae7ab06d6f29f314d80e4",
+          "stagedPackage": ".devshots/graphics-review-dec02/crew-fit-v2/staged/assets/ships/release/render-packages/mothlight-lod1/render-package.json",
+          "observedDraws": [
+            27,
+            27
+          ]
+        },
+        {
+          "key": "mothlight-lod2",
+          "sourcePath": ".devshots/graphics-review-dec02/crew-fit-v2/author/mothlight_lod2.glb",
+          "beforeBytes": 450284,
+          "afterBytes": 447668,
+          "beforeHash": "70e6fc339ccb516a95924cb504a4c45539bbd65e5e61af0e13437e9f482f168d",
+          "afterHash": "e34872e94710d988730c3e6ce6f2bb7022429c2eb386837a12f555e1abb62935",
+          "materialCount": 6,
+          "textureCount": 6,
+          "sourceTriangles": 4084,
+          "bounds": [
+            -10.12083,
+            -1.08448,
+            -15.99352,
+            12.97164,
+            2.26566,
+            15.99352
+          ],
+          "boundsDelta": 0,
+          "maxCollisionDelta": 0,
+          "authoring": "assets/ships/parts/wholeships/mothlight_lod2.glb",
+          "authoringSha256": "7e18c4537a203022e61be98451b61528730586c11e67d261dcf85415e97066ab",
+          "stagedPackage": ".devshots/graphics-review-dec02/crew-fit-v2/staged/assets/ships/release/render-packages/mothlight-lod2/render-package.json",
+          "observedDraws": [
+            27,
+            27
+          ]
+        }
+      ]
+    },
+    {
+      "family": "sable-patchwork",
+      "observations": "The port tool store reads as a blue-gray salvaged hull beside the warm office and starboard service case. The cobalt rail and stripe tie the assembly together. The replacement nose course remains subtle.",
+      "source": "tools/blender/forge/ships/sable_patchwork.py",
+      "sourceSha256": "e7762251234ace9cd75fb6eb9a6c04abfc79ce876db4eaa05c385608e30d632d",
+      "editableScene": ".devshots/graphics-review-dec02/crew-fit/raw/sable_patchwork/sable_patchwork.blend",
+      "uncookedMeasurements": ".devshots/graphics-review-dec02/crew-fit/raw/sable_patchwork/measured-contract.json",
+      "motion": {
+        "origin": "assets/ships/motions/sable-patchwork.motion.json",
+        "stagedBank": ".devshots/graphics-review-dec02/crew-fit/motions/sable-patchwork.motion.json",
+        "bankSha256": "184a8947fd3e6a3ecaa104cffa2e82176b41590ecfa8945db20bac05c17c491b",
+        "authorSourceSha256": "86e531ebec365eaf424647f1d9c74500f48f33eab0b95e4c64423b847991c1fb",
+        "changes": "Source hash resealed to the cooked source GLB. Keys, rest transforms and channels carry forward from the production bank."
+      },
+      "packages": [
+        {
+          "key": "sable-patchwork",
+          "sourcePath": ".devshots/graphics-review-dec02/crew-fit/author/sable_patchwork.glb",
+          "beforeBytes": 669868,
+          "afterBytes": 670744,
+          "beforeHash": "3da094a5be7bb5b6facb1072d561c7343938f1b697c110a232fd762610303bd2",
+          "afterHash": "d55e0cae6fb04de3aa1b92aab56353b910a5e0bcb2fb3ea6b5754a1f77cb949d",
+          "materialCount": 7,
+          "textureCount": 6,
+          "sourceTriangles": 23254,
+          "bounds": [
+            -17.07,
+            -1.7,
+            -12.05,
+            16.7,
+            5.7615,
+            12.05
+          ],
+          "boundsDelta": 0,
+          "maxCollisionDelta": 5.960464477539063e-8,
+          "authoring": "assets/ships/parts/wholeships/sable_patchwork.glb",
+          "authoringSha256": "86e531ebec365eaf424647f1d9c74500f48f33eab0b95e4c64423b847991c1fb",
+          "stagedPackage": ".devshots/graphics-review-dec02/crew-fit/staged/assets/ships/release/render-packages/sable-patchwork/render-package.json",
+          "observedDraws": [
+            13,
+            13
+          ]
+        },
+        {
+          "key": "sable-patchwork-lod1",
+          "sourcePath": ".devshots/graphics-review-dec02/crew-fit/author/sable_patchwork_lod1.glb",
+          "beforeBytes": 507668,
+          "afterBytes": 508528,
+          "beforeHash": "3ef606c9db8e2e0ea36c78d17c057e80153e9d11ed4b3632aaa751200bed1e13",
+          "afterHash": "7287ab8a4331fb72b8b45e72c944fbd5146dda79be81565480f24383a7404cd9",
+          "materialCount": 7,
+          "textureCount": 6,
+          "sourceTriangles": 9298,
+          "bounds": [
+            -17.07,
+            -1.70006,
+            -12.05,
+            16.70003,
+            5.7615,
+            12.05
+          ],
+          "boundsDelta": 0,
+          "maxCollisionDelta": 5.960464477539063e-8,
+          "authoring": "assets/ships/parts/wholeships/sable_patchwork_lod1.glb",
+          "authoringSha256": "bb0633501d4b01d9d1b2cb337d9fa7b9a58090062061c8c914a2ab055f1c1c69",
+          "stagedPackage": ".devshots/graphics-review-dec02/crew-fit/staged/assets/ships/release/render-packages/sable-patchwork-lod1/render-package.json",
+          "observedDraws": [
+            13,
+            13
+          ]
+        },
+        {
+          "key": "sable-patchwork-lod2",
+          "sourcePath": ".devshots/graphics-review-dec02/crew-fit/author/sable_patchwork_lod2.glb",
+          "beforeBytes": 443148,
+          "afterBytes": 443776,
+          "beforeHash": "8c4e4ebfc1ef1f849f61d643368f7e5e2ecc0a997ff74781c1ffd9ed2724606b",
+          "afterHash": "25ce993ffdc13e9aad6ba1e3995d4d4ffbf9dd09c8b8e15f94609008f7091d6b",
+          "materialCount": 7,
+          "textureCount": 6,
+          "sourceTriangles": 4178,
+          "bounds": [
+            -17.07104,
+            -1.70006,
+            -12.05,
+            16.698,
+            5.7615,
+            12.05
+          ],
+          "boundsDelta": 0,
+          "maxCollisionDelta": 5.960464477539063e-8,
+          "authoring": "assets/ships/parts/wholeships/sable_patchwork_lod2.glb",
+          "authoringSha256": "0cff61cad4b0817393c2370e847db9488407ff3eb5707d715130857ba33a0884",
+          "stagedPackage": ".devshots/graphics-review-dec02/crew-fit/staged/assets/ships/release/render-packages/sable-patchwork-lod2/render-package.json",
+          "observedDraws": [
+            13,
+            13
+          ]
+        }
+      ]
+    },
+    {
+      "family": "towline-kit",
+      "observations": "Amber enamel picks out both empty rescue cradles. Larger teal deck plates give the hull a calmer surface behind the berth edges and the cabin.",
+      "source": "tools/blender/forge/ships/towline_table.py",
+      "sourceSha256": "76127c871d5662dfb4d5646f01e745baa45be966ef8cafa2452674ecaf1798a1",
+      "editableScene": ".devshots/graphics-review-dec02/crew-fit/raw/towline_kit/towline_kit.blend",
+      "uncookedMeasurements": ".devshots/graphics-review-dec02/crew-fit/raw/towline_kit/measured-contract.json",
+      "motion": {
+        "origin": "assets/ships/motions/towline-kit.motion.json",
+        "stagedBank": ".devshots/graphics-review-dec02/crew-fit/motions/towline-kit.motion.json",
+        "bankSha256": "09d8e13ecf932961970b3b11a7e9d94a354b860700d2a9e6afb7da943a555f91",
+        "authorSourceSha256": "cd403d41dc45b7e6a07c3e72fa747d1ec5444c6f35475ea363e43db5da219cdc",
+        "changes": "Source hash resealed to the cooked source GLB. Keys, rest transforms and channels carry forward from the production bank."
+      },
+      "packages": [
+        {
+          "key": "towline-kit",
+          "sourcePath": ".devshots/graphics-review-dec02/crew-fit/author/towline_kit.glb",
+          "beforeBytes": 418420,
+          "afterBytes": 418428,
+          "beforeHash": "7170b4c0111dfef3afeac452d4721b2017ad17354ccbf3b1b323cec85d7e4b53",
+          "afterHash": "68f7879deb5db715c848502eca76f8afbcc935de6dc9505a16403fd4e023765e",
+          "materialCount": 4,
+          "textureCount": 6,
+          "sourceTriangles": 5588,
+          "bounds": [
+            -11.14,
+            -1.225,
+            -9,
+            12,
+            3.475,
+            9
+          ],
+          "boundsDelta": 0,
+          "maxCollisionDelta": 0,
+          "authoring": "assets/ships/parts/wholeships/towline_kit.glb",
+          "authoringSha256": "cd403d41dc45b7e6a07c3e72fa747d1ec5444c6f35475ea363e43db5da219cdc",
+          "stagedPackage": ".devshots/graphics-review-dec02/crew-fit/staged/assets/ships/release/render-packages/towline-kit/render-package.json",
+          "observedDraws": [
+            7,
+            7
+          ]
+        },
+        {
+          "key": "towline-kit-lod1",
+          "sourcePath": ".devshots/graphics-review-dec02/crew-fit/author/towline_kit_lod1.glb",
+          "beforeBytes": 383404,
+          "afterBytes": 380348,
+          "beforeHash": "6af688f792bdcd3fa1f94d9a08cc8d36e3ef2a7820aae0042e36bcd43c2ce5cb",
+          "afterHash": "2df445c20113e2b8fd8d5ab9bbcd30dff7809657cdbf27a8e3db14d348e08598",
+          "materialCount": 4,
+          "textureCount": 6,
+          "sourceTriangles": 2234,
+          "bounds": [
+            -11.14091,
+            -1.225,
+            -9,
+            11.99864,
+            3.47083,
+            9
+          ],
+          "boundsDelta": 0,
+          "maxCollisionDelta": 0,
+          "authoring": "assets/ships/parts/wholeships/towline_kit_lod1.glb",
+          "authoringSha256": "f624ed65d25d474382b783160897bc96de414bf781ca1a1b797f4315a5055ad0",
+          "stagedPackage": ".devshots/graphics-review-dec02/crew-fit/staged/assets/ships/release/render-packages/towline-kit-lod1/render-package.json",
+          "observedDraws": [
+            7,
+            7
+          ]
+        },
+        {
+          "key": "towline-kit-lod2",
+          "sourcePath": ".devshots/graphics-review-dec02/crew-fit/author/towline_kit_lod2.glb",
+          "beforeBytes": 360708,
+          "afterBytes": 358844,
+          "beforeHash": "5ca0e16af3fce5b4cdc6762fa6b2c234c8a72e784ef77f4461c6b285207cc4e9",
+          "afterHash": "cc48b6238e3ff1b80b3fb5c3575cea50b6c9f015146dcf7812f4dd91473cbda9",
+          "materialCount": 4,
+          "textureCount": 6,
+          "sourceTriangles": 1004,
+          "bounds": [
+            -11.14118,
+            -1.2172,
+            -9,
+            11.994,
+            3.46284,
+            9
+          ],
+          "boundsDelta": 0.0001499999999996504,
+          "maxCollisionDelta": 0,
+          "authoring": "assets/ships/parts/wholeships/towline_kit_lod2.glb",
+          "authoringSha256": "fc6dd7648e5f956f423f2adf79bec618c439a1b38a66aa39e1aba81ee2182981",
+          "stagedPackage": ".devshots/graphics-review-dec02/crew-fit/staged/assets/ships/release/render-packages/towline-kit-lod2/render-package.json",
+          "observedDraws": [
+            7,
+            7
+          ]
+        }
+      ]
+    }
+  ],
+  "cockpit": [
+    {
+      "key": "cockpit-recessed",
+      "source": "tools/art/calibrate-cockpit-glazing.mjs",
+      "sourceSha256": "fcc86c69f337b20f9443c2695ad26cf4fba140b249e9cb2aff6b320ec67eea9a",
+      "inputGitBlob": "61c57160f6cac1bef36c2bc22270e7c041417bc3",
+      "inputSha256": "dfbd013e5557c3c1a3d7ace7f1c162cbb55c3297b344a6fe744177e387a2c5e0",
+      "sourcePath": ".devshots/graphics-review-dec02/crew-fit/author/cockpit_recessed.glb",
+      "authoring": "assets/ships/parts/cockpits/cockpit_recessed.glb",
+      "authoringSha256": "376dae9da675fe950fa269b32770ca26e1ee2911e9bb40ff7754c3c83501e9ec",
+      "stagedPackage": ".devshots/graphics-review-dec02/crew-fit/staged/assets/ships/release/render-packages/cockpit-recessed/render-package.json",
+      "beforePackageSha256": "903f36d7a1424b982138ec088dc2df19ea97d94a2beffd6e0cbc9425f1be7a03",
+      "selectedPackageSha256": "ece349054885173f735f9579751314ac42992e7e55320e8eb087f6b6ca0d8457",
+      "packageBytes": [
+        121212,
+        116508
+      ],
+      "observedDraws": [
+        14,
+        6
+      ],
+      "observations": "Smoke-blue sealed sensor glazing replaces the wide cyan glint. The obsolete illuminated wear strip sat beyond the deck and was removed. The fitted frigate preview keeps the sensor panel readable alongside the surrounding armor.",
+      "evidence": [
+        ".devshots/graphics-review-dec02/crew-fit/comparison-cockpit-recessed/report.json",
+        ".devshots/graphics-review-dec02/crew-fit/mounted-cockpits/report.json"
+      ]
+    }
+  ],
+  "trials": [
+    {
+      "key": "cockpit-slab",
+      "beforePackageSha256": "12643de0204565d0c254915305124d6996fc481640e45cb679d2d0cd84dc96b5",
+      "trialPackageSha256": "dce3fe784b7a11cd87ac446906c83943d29d55fac3ad13ce0634b09cefd1a9b4",
+      "packageBytes": [
+        907724,
+        907704
+      ],
+      "observedDraws": [
+        27,
+        13
+      ],
+      "disposition": "Rejected. The opaque trial reduced scene work and the fitted pane read weakened.",
+      "evidence": [
+        ".devshots/graphics-review-dec02/crew-fit/comparison-cockpit-recessed/report.json",
+        ".devshots/graphics-review-dec02/crew-fit/mounted-cockpits/report.json"
+      ]
+    },
+    {
+      "key": "cockpit-slab",
+      "beforePackageSha256": "12643de0204565d0c254915305124d6996fc481640e45cb679d2d0cd84dc96b5",
+      "trialPackageSha256": "9ba3a6778e1918837bf30238585d4c3d2fd5d85ef81988f8a571a3e6c6337dac",
+      "packageBytes": [
+        907724,
+        904752
+      ],
+      "observedDraws": [
+        27,
+        13
+      ],
+      "disposition": "Rejected. The opaque trial reduced scene work and the fitted pane read weakened.",
+      "evidence": [
+        ".devshots/graphics-review-dec02/crew-fit-slab-v2/comparison-cockpit-slab/report.json",
+        ".devshots/graphics-review-dec02/crew-fit-slab-v2/mounted-cockpits/report.json"
+      ]
+    }
+  ],
+  "retained": [
+    {
+      "key": "cockpit-dome",
+      "packageSha256": "03a469b16ff52a86cde56856f28c7aa93358e5702c5515eff3c151225ff95289",
+      "disposition": "Retained. The curved cockpit shows a real cabin, hoop and frame through tinted glazing."
+    },
+    {
+      "key": "cockpit-slab",
+      "packageSha256": "12643de0204565d0c254915305124d6996fc481640e45cb679d2d0cd84dc96b5",
+      "disposition": "Retained. The exposed panes stayed easiest to read with the current glazing in the fitted preview."
+    },
+    {
+      "key": "towline-mara",
+      "packageSha256": "a6c2f487096e2c786b8c29e13789a8fd9d01bb9ba452cbf8085e4e579610021e",
+      "disposition": "Retained. Oxide-red twin arms and the olive body separate the open clamp from the crew scuff bars."
+    },
+    {
+      "key": "towline-mara-lod1",
+      "packageSha256": "1072fc7accb125ae5364bbf50a2899960a127e32286699cc48c093d05970751b",
+      "disposition": "Retained. Oxide-red twin arms and the olive body separate the open clamp from the crew scuff bars."
+    },
+    {
+      "key": "towline-mara-lod2",
+      "packageSha256": "26d218c7e74fda8627a4c9cd71f5615d7756341f101589e67cd365f6dfa94762",
+      "disposition": "Retained. Oxide-red twin arms and the olive body separate the open clamp from the crew scuff bars."
+    },
+    {
+      "key": "towline-odo",
+      "packageSha256": "2dfafaf74e42f92f4bb80bda3fcb23f177769e564aa9a29d6de3c7bc6ab78ec2",
+      "disposition": "Retained. The teal drive spine, copper winch housing and pale guide markings read as different assemblies."
+    },
+    {
+      "key": "towline-odo-lod1",
+      "packageSha256": "9e0a3c901ac047626d4b87a72252dadf070385f472ec65ee8ef84d0b303f52a3",
+      "disposition": "Retained. The teal drive spine, copper winch housing and pale guide markings read as different assemblies."
+    },
+    {
+      "key": "towline-odo-lod2",
+      "packageSha256": "34cca25220a61465b7c63c230c93709aa0a9c44a0cdf5fb1440d5f2a0c08761f",
+      "disposition": "Retained. The teal drive spine, copper winch housing and pale guide markings read as different assemblies."
+    }
+  ],
+  "evidence": [
+    ".devshots/graphics-review-dec02/crew-and-glass/_sheet_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/report.json",
+    ".devshots/graphics-review-dec02/crew-fit/geometry-and-texture-parity.json",
+    ".devshots/graphics-review-dec02/crew-fit/shipped-hull-candidates.png",
+    ".devshots/graphics-review-dec02/crew-fit/comparison-mothlight/report.json",
+    ".devshots/graphics-review-dec02/crew-fit-v2/comparison-mothlight/report.json",
+    ".devshots/graphics-review-dec02/crew-fit/comparison-sable-patchwork/report.json",
+    ".devshots/graphics-review-dec02/crew-fit/retained-towline.png"
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "key": "mill-crusher-rotors",
+  "updated": "2026-12-03",
+  "status": "pass",
+  "sources": {
+    "src/render/arenaSets/arenaStageSet.js": "08bd01399b9ee499f951457512d9a77d80a3754d5f1b381ee6e43330621b6afe"
+  },
+  "models": [
+    "Asteroid Mill port crusher rotor",
+    "Asteroid Mill starboard crusher rotor"
+  ],
+  "reviewed": "The public Swarm picker launched Asteroid Mill Round 1. The matched native frames show both counter-turning wheels, their spokes, teeth, rim highlights and orange caps. Both frames retain the dim cast-steel finish, with the right wheel in deeper shadow.",
+  "changes": "Each wheel retains its cylindrical hub and submits the forged parts and emissive strips as two static instance batches under the original rotating parent. The receiving-shadow program is warmed with the existing arena programs. The stage owns and disposes the four instance buffers.",
+  "performance": "Matched native pictures reduced the two rotor submissions from 72 to 6. Both versions draw the same 936 rotor triangles when both wheels are fully in frame. Four deterministic samples kept every part, material, shadow flag, transform, opposite rotation, and accessibility policy within Float32 instance precision. Gameplay frame time is unmeasured.",
+  "evidence": [
+    ".devshots/graphics-review-dec04/mill-crushers/ordinary-flight.png",
+    ".devshots/graphics-review-dec04/mill-crushers/stock-stage.png",
+    ".devshots/graphics-review-dec04/mill-crushers/candidate-stage.png",
+    ".devshots/graphics-review-dec04/mill-crushers/live-report.json",
+    ".devshots/graphics-review-dec04/mill-crushers/structure.json"
+  ],
+  "remaining": "The matched finish comparison covers both rotors in Asteroid Mill Round 1. Surrounding Mill props retain their own records. Frame time remains unmeasured.",
+  "finishReview": {
+    "status": "pass",
+    "sourcePath": "src/render/arenaSets/arenaStageSet.js",
+    "stockSourceSha256": "474f2d7e6ac6eac792db6d086a50f6fb9593d41509fb5014f8bd0c213e7619b9",
+    "installedSourceSha256": "f712ae80e484c7f5b046361c30675c20152563d4adea22186aca0e0a044e5891",
+    "result": "The muted cast steel separates the right wheel's spokes, teeth and hub from the pit floor at flight scale. The left wheel retains its cooler side light and the amber safety bars and caps stay the brightest parts of the pit.",
+    "change": "Asteroid Mill sets the already shared rotor material color to 0x56534d at stage build. Only the two hubs and two forged batches use it. The accent base color, roughness, metalness and lighting retain their original values.",
+    "verification": "The public Swarm picker launched Asteroid Mill Round 1. The same active flight tick 93 was rendered with only the native rotor material color changed, at the live camera and the matched pit framing. Constructing the installed stage binds that exact color to the same metal meshes.",
+    "performance": "Each matched view submits six rotor draws and 936 triangles before and after. This is one setup-time material edit using existing geometry, shader and lighting.",
+    "evidence": [
+      ".devshots/graphics-review-dec04/mill-rotor-finish/ordinary-flight.png",
+      ".devshots/graphics-review-dec04/mill-rotor-finish/flight-stock-stage.png",
+      ".devshots/graphics-review-dec04/mill-rotor-finish/flight-candidate-stage.png",
+      ".devshots/graphics-review-dec04/mill-rotor-finish/pit-stock-stage.png",
+      ".devshots/graphics-review-dec04/mill-rotor-finish/pit-candidate-stage.png",
+      ".devshots/graphics-review-dec04/mill-rotor-finish/live-report.json"
+    ]
+  }
+}

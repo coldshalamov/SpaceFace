@@ -1,0 +1,317 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "wholeship_towline_odo",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.towline-odo",
+    "dynamicNameIncludes": [
+      "MOTION_TOWLINE_WINCH"
+    ],
+    "key": "towline-odo",
+    "kind": "ship",
+    "metadataUrl": "assets/ships/release/render-packages/towline-odo/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/towline-odo",
+    "releaseAssetId": "wholeship_towline_odo",
+    "releaseBytes": 390052,
+    "releaseSha256": "98a57717961aacc9b2e203970d52ab8d1f08d510926b86e519e405945ceeed33",
+    "runtimeAssetId": "SF_SHIP_TOWLINE_ODO",
+    "sceneRoot": true,
+    "sharedKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/towline_odo.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 10,
+    "id": "wholeship_towline_odo",
+    "kind": "part:wholeships",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 31,
+    "release": "assets/ships/release/parts/wholeships/towline_odo.glb",
+    "releaseBytes": 390052,
+    "releaseSha256": "98a57717961aacc9b2e203970d52ab8d1f08d510926b86e519e405945ceeed33",
+    "source": "assets/ships/parts/wholeships/towline_odo.glb",
+    "sourceBytes": 538012,
+    "sourceSha256": "8dcbbc020a4b2df5e814dd00644255f194d5f7d501513688b4489efc04458e4f",
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_SHIP_TOWLINE_ODO",
+    "motionBank": {
+      "bytes": 1181,
+      "rigId": "towline_odo_controls",
+      "sha256": "93be3ea9d537bd3e426876cdc48a55f0b96a666ec1fb93b7c9d6a42b89baaf4b",
+      "uri": "assets/ships/motions/towline-odo.motion.json"
+    },
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/towline_odo.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.towline-odo.anchor.socket-camera-focus",
+        "kind": "socket",
+        "node": "SOCKET_Camera_Focus",
+        "parentNodeId": "sf.render.towline-odo.node.sf-ship-towline-odo-root"
+      },
+      {
+        "id": "sf.render.towline-odo.anchor.socket-engine-main",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Main",
+        "parentNodeId": "sf.render.towline-odo.node.sf-ship-towline-odo-root"
+      },
+      {
+        "id": "sf.render.towline-odo.anchor.socket-massline",
+        "kind": "socket",
+        "node": "SOCKET_Massline",
+        "parentNodeId": "sf.render.towline-odo.node.sf-ship-towline-odo-root"
+      },
+      {
+        "id": "sf.render.towline-odo.anchor.socket-trail-main",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Main",
+        "parentNodeId": "sf.render.towline-odo.node.sf-ship-towline-odo-root"
+      }
+    ],
+    "assetId": "sf.render.towline-odo",
+    "collisions": [
+      {
+        "id": "sf.render.towline-odo.node.collision-towline-odo-core.collision",
+        "nodeId": "sf.render.towline-odo.node.collision-towline-odo-core",
+        "reference": "COLLISION_TOWLINE_ODO_CORE"
+      },
+      {
+        "id": "sf.render.towline-odo.node.collision-towline-odo-drum-bed.collision",
+        "nodeId": "sf.render.towline-odo.node.collision-towline-odo-drum-bed",
+        "reference": "COLLISION_TOWLINE_ODO_DRUM_BED"
+      }
+    ],
+    "dynamicGroups": [
+      {
+        "id": "sf.render.towline-odo.node.lod0-motion-towline-winch-hull.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.towline-odo.node.lod0-motion-towline-winch-hull"
+      },
+      {
+        "id": "sf.render.towline-odo.node.lod0-motion-towline-winch-mechanicaldark.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.towline-odo.node.lod0-motion-towline-winch-mechanicaldark"
+      },
+      {
+        "id": "sf.render.towline-odo.node.motion-towline-winch.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.towline-odo.node.motion-towline-winch"
+      }
+    ],
+    "hlods": [],
+    "kind": "ship",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.towline-odo.node.collision-towline-odo-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_TOWLINE_ODO_CORE",
+        "node": "COLLISION_TOWLINE_ODO_CORE",
+        "parentId": "sf.render.towline-odo.node.sf-ship-towline-odo-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.towline-odo.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.towline-odo.node.collision-towline-odo-drum-bed",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_TOWLINE_ODO_DRUM_BED",
+        "node": "COLLISION_TOWLINE_ODO_DRUM_BED",
+        "parentId": "sf.render.towline-odo.node.sf-ship-towline-odo-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.towline-odo.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.towline-odo.node.lod0-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_DRIVE_CORE",
+        "node": "LOD0_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.towline-odo.node.sf-ship-towline-odo-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.towline-odo.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.towline-odo.node.lod0-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Hull",
+        "node": "LOD0_Hull",
+        "parentId": "sf.render.towline-odo.node.sf-ship-towline-odo-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.towline-odo.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.towline-odo.node.lod0-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Lights_Warm",
+        "node": "LOD0_Lights_Warm",
+        "parentId": "sf.render.towline-odo.node.sf-ship-towline-odo-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.towline-odo.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.towline-odo.node.lod0-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MechanicalDark",
+        "node": "LOD0_MechanicalDark",
+        "parentId": "sf.render.towline-odo.node.sf-ship-towline-odo-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.towline-odo.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.towline-odo.node.lod0-motion-towline-winch-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_TOWLINE_WINCH_Hull",
+        "node": "LOD0_MOTION_TOWLINE_WINCH_Hull",
+        "parentId": "sf.render.towline-odo.node.motion-towline-winch",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.towline-odo.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.towline-odo.node.lod0-motion-towline-winch-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_TOWLINE_WINCH_MechanicalDark",
+        "node": "LOD0_MOTION_TOWLINE_WINCH_MechanicalDark",
+        "parentId": "sf.render.towline-odo.node.motion-towline-winch",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.towline-odo.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.towline-odo.node.motion-towline-winch",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_TOWLINE_WINCH",
+        "node": "MOTION_TOWLINE_WINCH",
+        "parentId": "sf.render.towline-odo.node.sf-ship-towline-odo-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.towline-odo.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.towline-odo.node.sf-ship-towline-odo-root",
+        "independentlyCulled": false,
+        "mergeBoundary": "SF_SHIP_TOWLINE_ODO_ROOT",
+        "node": "SF_SHIP_TOWLINE_ODO_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.towline-odo.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.towline-odo.node.socket-camera-focus",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Camera_Focus",
+        "node": "SOCKET_Camera_Focus",
+        "parentId": "sf.render.towline-odo.node.sf-ship-towline-odo-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.towline-odo.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.towline-odo.node.socket-engine-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Engine_Main",
+        "node": "SOCKET_Engine_Main",
+        "parentId": "sf.render.towline-odo.node.sf-ship-towline-odo-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.towline-odo.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.towline-odo.node.socket-massline",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Massline",
+        "node": "SOCKET_Massline",
+        "parentId": "sf.render.towline-odo.node.sf-ship-towline-odo-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.towline-odo.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.towline-odo.node.socket-trail-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Trail_Main",
+        "node": "SOCKET_Trail_Main",
+        "parentId": "sf.render.towline-odo.node.sf-ship-towline-odo-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.towline-odo.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 390052,
+    "sha256": "98a57717961aacc9b2e203970d52ab8d1f08d510926b86e519e405945ceeed33",
+    "uri": "assets/ships/release/parts/wholeships/towline_odo.glb"
+  }
+}

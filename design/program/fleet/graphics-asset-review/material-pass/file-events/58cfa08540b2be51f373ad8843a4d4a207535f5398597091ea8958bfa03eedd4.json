@@ -1,0 +1,15 @@
+{
+  "path": "assets/portraits/portrait_mara_children.jpg",
+  "sha256": "d5fc132ee905c94f4b6f9a0d8918abc9d950eb86807bd9fc5c5319470f219620",
+  "bytes": 217462,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-coverage/named-portraits-1.jpg",
+    "src/data/portraits.js#registry"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current named portrait at selection scale. The subject and composition read in the existing portrait treatment.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "current contact sheet",
+  "width": 1024,
+  "height": 1024
+}

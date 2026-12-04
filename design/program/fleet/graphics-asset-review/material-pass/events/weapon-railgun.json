@@ -1,6 +1,6 @@
 {
   "packageKey": "weapon-railgun",
-  "packageSha256": "31c061c215df75bb3b5245a10185aaeb536198f398745743c62df630b77ae28e",
+  "packageSha256": "1fcaea959ca3c963c6bc36d34ce82fd77a84175483d0155019d3918e4f070dc4",
   "status": "needs follow-up",
   "reviewed": "Baseline and final packed isolated inspect views; material and primitive structure checked. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (14 draws) through the packaged-file look harness, package sha256 31c061c215df.",
   "changes": "Replaced the flat ceramic housing albedo with a shared detailed panel texture and mapped its housing surfaces.",
@@ -24,5 +24,13 @@
   ],
   "remaining": "Inspect other sides and mounted ordinary player-route appearance; measure gameplay cost.",
   "previousVerifiedSha256": "1f11e4068a6402ad067d414ceb5456c3f9f7d9bf2d4abf6f216ad3fd1fad2699",
-  "performance": "Packed primitive count unchanged; all six reuse one 293414-byte compressed image. Gameplay frame-time and GPU-memory impact unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Packed primitive count unchanged; all six reuse one 293414-byte compressed image. Gameplay frame-time and GPU-memory impact unmeasured.",
+  "textureDelivery": {
+    "previousPackageSha256": "31c061c215df75bb3b5245a10185aaeb536198f398745743c62df630b77ae28e",
+    "renderBytesBefore": 133004,
+    "renderBytesAfter": 62744,
+    "sharedImageCountAdded": 3,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

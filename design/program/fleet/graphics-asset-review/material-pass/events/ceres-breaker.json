@@ -1,6 +1,6 @@
 {
   "packageKey": "ceres-breaker",
-  "packageSha256": "59e7e910672430e8158e2da846450c8560a4e2e2f6aa9782d498016c0404299a",
+  "packageSha256": "5781d1b40723a6ec80a1bc575e5c0b3423057e7cd969365225a90376b50cd86e",
   "status": "needs follow-up",
   "reviewed": "Isolated inspect view. Large truss and hull show structural panel detail; several dark mechanical primitives lack mapped UVs and need targeted assessment. The missing-UV warning was traced to packaged COLLISION_* nodes explicitly marked nonRender; it does not identify a visible unmapped material.",
   "changes": "None.",
@@ -8,8 +8,19 @@
     ".devshots/material-review-ceres-weapons/ceres_breaker_inspect.png",
     ".devshots/material-review-ceres-weapons/_sheet_inspect.png",
     "scripts/build-render-package-pilots.mjs",
-    "src/render/assetLoader.js"
+    "src/render/assetLoader.js",
+    ".devshots/graphics-review-dec02/fleet-next-hardware/ceres_breaker_chase.png",
+    ".devshots/graphics-review-dec02/fleet-next-hardware/ceres_breaker_close.png"
   ],
   "remaining": "Inspect other sides and ordinary player-route or mounted appearance; assess practical rendering cost and surface concerns noted.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 36 draws, close 36 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "Open-sided yellow gantry and fine rail detail give it an appropriate yard scale. The chase crop cuts off the arms. Use the larger-ship framing for that view.",
+  "textureDelivery": {
+    "previousPackageSha256": "59e7e910672430e8158e2da846450c8560a4e2e2f6aa9782d498016c0404299a",
+    "renderBytesBefore": 1672676,
+    "renderBytesAfter": 1379424,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

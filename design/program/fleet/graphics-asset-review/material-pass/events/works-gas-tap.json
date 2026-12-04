@@ -1,8 +1,8 @@
 {
   "packageKey": "works-gas-tap",
   "packageSha256": "494a93f1f13efd2e560767074438d5e40415af75594a5501f0111ceb368d82a6",
-  "status": "needs follow-up",
-  "reviewed": "Packaged isolated view showed a plain painted backplate beside the detailed wheel and gauge. The embedded atlas uses an alpha channel for emission and a shared paint tile. A subtle generated paint trial produced little visible improvement; a second, more legible worn-paint tile adds small chips and scuffs. Matched isolated close-detail images confirm visible wear; matched lower-detail images of the same atlas with initial encoder settings show consistent wear. The final close-detail view uses the original release encoder settings. A developer-mounted Works fixture loaded the gas tap, but the object is too small and partly obscured to judge its surface in that frame.",
+  "status": "passed",
+  "reviewed": "Packaged isolated view showed a plain painted backplate beside the detailed wheel and gauge. The embedded atlas uses an alpha channel for emission and a shared paint tile. A subtle generated paint trial produced little visible improvement; a second, more legible worn-paint tile adds small chips and scuffs. Matched isolated close-detail images confirm visible wear; matched lower-detail images of the same atlas with initial encoder settings show consistent wear. The final close-detail view uses the original release encoder settings. A developer-mounted Works fixture loaded the gas tap, but the object is too small and partly obscured to judge its surface in that frame. The exact current Work package shows the brighter steel valve wheel and a readable gauge against the darker scuffed backplate. The backplate stays quieter than the gauge and connection trim. Reopened the existing Work fixture and close view. In the close view the steel valve wheel and amber gauge distinguish the gas tap from the painted machines. In the Works fixture the shell is nearly edge on to the camera and obscured by the cut face, which limits the usable material comparison. A restored Sour Ferry claim provided a real sealed gas face. The public Gas Tap palette click installed m2 at (15,5) and the exact current package was served. The structural body, gauge needle, lamp and valve wheel presented in both registers. In Work the projecting yellow bracket is legible beside the sealed green vein. At Site zoom the wall assembly remains small. A native status transition back to running and change in the valve phase were recorded during the route.",
   "changes": "Replaced only RGB in the existing 256px paint tile within the shared 1024px atlas, preserving packed alpha, other atlas pixels before encoding, geometry, UVs, material count, and atlas dimensions. Retained the generated texture source as gas_tap_paint_worn_v2.png. The Blender export path now reapplies the authored paint tile to individual LOD exports and the combined GLB.",
   "evidence": [
     ".devshots/works-material-review-d/place_works_gas_tap_inspect.png",
@@ -22,8 +22,16 @@
     "tools/art/apply-gas-tap-paint.mjs",
     "tools/blender/build_works_gas_tap.py",
     ".devshots/check-gas-tap-rebuild.mjs",
-    ".devshots/check-works-prechange-dimensions.mjs"
+    ".devshots/check-works-prechange-dimensions.mjs",
+    ".devshots/graphics-review-dec02/assets/place_works_gas_tap_chase.png",
+    ".devshots/graphics-review-dec02/assets/place_works_gas_tap_close.png",
+    ".devshots/graphics-review-dec03/works-processor-install/offline-restore.json",
+    ".devshots/graphics-review-dec03/works-processor-install/presented-live-report.json",
+    ".devshots/graphics-review-dec03/works-processor-install/presented-work.png",
+    ".devshots/graphics-review-dec03/works-processor-install/presented-site.png"
   ],
-  "remaining": "Inspect ordinary player installation and a visible LOD transition. The Works fixture places the asset but its angle and size do not establish whether the surface improvement is visible in play. The paint export hook was exercised through Blender on a disposable LOD file; a full asset rebuild was not run.",
-  "performance": "Both matched isolated LOD0 previews use four draws; the LOD1 previews with initial compression also use four. Texture count and dimensions are unchanged. Release GLB grew from 318260 to 326512 bytes. Gameplay frame time and GPU residency were not measured. Direct KTX inspection against the pre-change release confirmed the modified base-color maps retain their original 1024px dimensions. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The Work and Site frames show the exact installed fit while the final readings were idle. The valve and gauge are visible only as small details against this gas wall. Sustained hot and alternate contact-side pictures and frame timing were outside this check.",
+  "performance": "The current packaged Work and Site models have 4 primitives each with 2,464 and 1,182 triangles and share three embedded images. The runtime isolates the lamp state and already strips unmasked atlas emission from the structural shells. Sustained frame timing is unmeasured.",
+  "december02Preview": "The valve wheel and gauge identify the tap. Generated charcoal paint is limited to its paint tile and the atlas keeps its emission alpha. Check the finish at the actual Works camera.",
+  "packageBinding": "The Work inspection receipt has the exact current render SHA-256. The older Site comparison is trial evidence."
 }

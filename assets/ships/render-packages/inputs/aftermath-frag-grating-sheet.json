@@ -1,0 +1,308 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+      "81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161",
+      "b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_aftermath_frag_grating_sheet",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.aftermath-frag-grating-sheet",
+    "dynamicNameIncludes": [],
+    "key": "aftermath-frag-grating-sheet",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/aftermath-frag-grating-sheet/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/aftermath-frag-grating-sheet",
+    "releaseAssetId": "place_aftermath_frag_grating_sheet",
+    "releaseBytes": 153696,
+    "releaseSha256": "6fa5c4ce53bc75ce8608f69ac8057774a5de357898839f785432e81828108ba1",
+    "rootNode": "frag_grating_sheet",
+    "runtimeAssetId": "place_aftermath_frag_grating_sheet",
+    "sharedKtx2Hashes": [
+      "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+      "81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161",
+      "b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_aftermath_frag_grating_sheet.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 0,
+    "id": "place_aftermath_frag_grating_sheet",
+    "kind": "part:places",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 41,
+    "release": "assets/ships/release/parts/places/place_aftermath_frag_grating_sheet.glb",
+    "releaseBytes": 153696,
+    "releaseSha256": "6fa5c4ce53bc75ce8608f69ac8057774a5de357898839f785432e81828108ba1",
+    "source": "assets/incubator/wreck_aftermath_pack/source/frag_grating_sheet.glb",
+    "sourceBytes": 250248,
+    "sourceSha256": "80a946be67b7d9528e71e7ad8c012d429aae360d54e0a018d0caa7940578a87f",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "place_aftermath_frag_grating_sheet",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_aftermath_frag_grating_sheet.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.aftermath-frag-grating-sheet",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.aftermath-frag-grating-sheet.static-opaque-lane.1",
+        "nodeIds": [
+          "sf.render.aftermath-frag-grating-sheet.mesh.batten0",
+          "sf.render.aftermath-frag-grating-sheet.mesh.batten1",
+          "sf.render.aftermath-frag-grating-sheet.mesh.batten2",
+          "sf.render.aftermath-frag-grating-sheet.mesh.bearer0",
+          "sf.render.aftermath-frag-grating-sheet.mesh.bearer1",
+          "sf.render.aftermath-frag-grating-sheet.mesh.bearer2",
+          "sf.render.aftermath-frag-grating-sheet.mesh.bearer3a",
+          "sf.render.aftermath-frag-grating-sheet.mesh.bearer3b",
+          "sf.render.aftermath-frag-grating-sheet.mesh.bearer4",
+          "sf.render.aftermath-frag-grating-sheet.mesh.bearer5",
+          "sf.render.aftermath-frag-grating-sheet.mesh.hanger0",
+          "sf.render.aftermath-frag-grating-sheet.mesh.hanger1",
+          "sf.render.aftermath-frag-grating-sheet.mesh.raila",
+          "sf.render.aftermath-frag-grating-sheet.mesh.railb",
+          "sf.render.aftermath-frag-grating-sheet.mesh.treadpatch"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-grating-sheet.mesh.batten0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "batten0",
+        "parentId": "sf.render.aftermath-frag-grating-sheet.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-grating-sheet.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-grating-sheet.mesh.batten1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "batten1",
+        "parentId": "sf.render.aftermath-frag-grating-sheet.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-grating-sheet.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-grating-sheet.mesh.batten2",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "batten2",
+        "parentId": "sf.render.aftermath-frag-grating-sheet.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-grating-sheet.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-grating-sheet.mesh.bearer0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "bearer0",
+        "parentId": "sf.render.aftermath-frag-grating-sheet.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-grating-sheet.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-grating-sheet.mesh.bearer1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "bearer1",
+        "parentId": "sf.render.aftermath-frag-grating-sheet.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-grating-sheet.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-grating-sheet.mesh.bearer2",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "bearer2",
+        "parentId": "sf.render.aftermath-frag-grating-sheet.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-grating-sheet.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-grating-sheet.mesh.bearer3a",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "bearer3a",
+        "parentId": "sf.render.aftermath-frag-grating-sheet.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-grating-sheet.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-grating-sheet.mesh.bearer3b",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "bearer3b",
+        "parentId": "sf.render.aftermath-frag-grating-sheet.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-grating-sheet.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-grating-sheet.mesh.bearer4",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "bearer4",
+        "parentId": "sf.render.aftermath-frag-grating-sheet.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-grating-sheet.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-grating-sheet.mesh.bearer5",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "bearer5",
+        "parentId": "sf.render.aftermath-frag-grating-sheet.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-grating-sheet.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-grating-sheet.mesh.hanger0",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "hanger0",
+        "parentId": "sf.render.aftermath-frag-grating-sheet.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-grating-sheet.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-grating-sheet.mesh.hanger1",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "hanger1",
+        "parentId": "sf.render.aftermath-frag-grating-sheet.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-grating-sheet.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-grating-sheet.mesh.raila",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "railA",
+        "parentId": "sf.render.aftermath-frag-grating-sheet.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-grating-sheet.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-grating-sheet.mesh.railb",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "railB",
+        "parentId": "sf.render.aftermath-frag-grating-sheet.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-grating-sheet.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-grating-sheet.mesh.treadpatch",
+        "independentlyCulled": false,
+        "mergeBoundary": "static:opaque",
+        "node": "treadPatch",
+        "parentId": "sf.render.aftermath-frag-grating-sheet.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-grating-sheet.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-frag-grating-sheet.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "frag_grating_sheet",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-frag-grating-sheet.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 153696,
+    "sha256": "6fa5c4ce53bc75ce8608f69ac8057774a5de357898839f785432e81828108ba1",
+    "uri": "assets/ships/release/parts/places/place_aftermath_frag_grating_sheet.glb"
+  }
+}

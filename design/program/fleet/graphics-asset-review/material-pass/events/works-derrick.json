@@ -8,5 +8,5 @@
     ".devshots/works-material-review-d/place_works_derrick_inspect.png"
   ],
   "remaining": "Inspect closer and assembled ordinary player-route views before adjusting surface materials; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection."
 }

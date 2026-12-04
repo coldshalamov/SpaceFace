@@ -1,0 +1,15 @@
+{
+  "path": "assets/portraits/portrait_question.jpg",
+  "sha256": "7dbd468cf2cf2b50c7c3af280a68f53ab7953d262b5e60d1ecbbecf828a8fc73",
+  "bytes": 305158,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-coverage/named-portraits-1.jpg",
+    "src/data/portraits.js#registry"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current named portrait at selection scale. The subject and composition read in the existing portrait treatment.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "current contact sheet",
+  "width": 1024,
+  "height": 1024
+}

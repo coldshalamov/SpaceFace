@@ -1,0 +1,132 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "fin_swept_smuggler",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.fin-swept-smuggler",
+    "dynamicNameIncludes": [],
+    "key": "fin-swept-smuggler",
+    "kind": "part",
+    "metadataUrl": "assets/ships/release/render-packages/fin-swept-smuggler/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/fin-swept-smuggler",
+    "releaseAssetId": "fin_swept_smuggler",
+    "releaseBytes": 452904,
+    "releaseSha256": "0089625b8f14bb238ede9a8f7509d431c33e8a9203e11503a9c2c1e1eb507aa0",
+    "rootNode": "fin_swept_smuggler",
+    "runtimeAssetId": "SF_PART_FIN_SWEPT_SMUGGLER",
+    "sharedKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+    ],
+    "slot": "fin",
+    "sourceUrl": "assets/ships/release/parts/fins/fin_swept_smuggler.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 1,
+    "id": "fin_swept_smuggler",
+    "kind": "part:fins",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 12,
+    "release": "assets/ships/release/parts/fins/fin_swept_smuggler.glb",
+    "releaseBytes": 452904,
+    "releaseSha256": "0089625b8f14bb238ede9a8f7509d431c33e8a9203e11503a9c2c1e1eb507aa0",
+    "source": "assets/ships/parts/fins/fin_swept_smuggler.glb",
+    "sourceBytes": 257740,
+    "sourceSha256": "16c9bb1ce2959dfecedfffb839d7b741bc7894b9b93524e058f1014074d8007a",
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_PART_FIN_SWEPT_SMUGGLER",
+    "motionBank": null,
+    "slot": "fin",
+    "sourceUrl": "assets/ships/release/parts/fins/fin_swept_smuggler.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.fin-swept-smuggler",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "part",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.fin-swept-smuggler.mesh.fin-swept-smuggler-material-mechanical-merged",
+        "independentlyCulled": false,
+        "mergeBoundary": "fin_swept_smuggler_Material_Mechanical_Merged",
+        "node": "fin_swept_smuggler_Material_Mechanical_Merged",
+        "parentId": "sf.render.fin-swept-smuggler.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.fin-swept-smuggler.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.fin-swept-smuggler.mesh.swept-blade",
+        "independentlyCulled": false,
+        "mergeBoundary": "Swept_Blade",
+        "node": "Swept_Blade",
+        "parentId": "sf.render.fin-swept-smuggler.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.fin-swept-smuggler.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.fin-swept-smuggler.mesh.swept-edge",
+        "independentlyCulled": false,
+        "mergeBoundary": "Swept_Edge",
+        "node": "Swept_Edge",
+        "parentId": "sf.render.fin-swept-smuggler.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.fin-swept-smuggler.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.fin-swept-smuggler.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "fin_swept_smuggler",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.fin-swept-smuggler.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 452904,
+    "sha256": "0089625b8f14bb238ede9a8f7509d431c33e8a9203e11503a9c2c1e1eb507aa0",
+    "uri": "assets/ships/release/parts/fins/fin_swept_smuggler.glb"
+  }
+}

@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "e120845d607f8df66fd7abf14499bf6456e18bd74fe36e7b68eb74584d380734",
+  "contentHash": "06a9e7ad9548d49eeecf315f0c921411bade06e8a1ab8facecd59c3eef8dbda7",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -27,7 +27,7 @@
       "id": "sf.render.cockpit-recessed.node.cockpit-recessed-material-accent-merged.primitive.0",
       "indexCount": 720,
       "indexed": true,
-      "materialHash": "5f507e12383f7f6bd09b9d5163b5fe80fa5c0a55f9642972a54f2d3b90ebda3b",
+      "materialHash": "aaca4e52e8bbba1c562a900c569b8e93ac64319fb6d210ced5211c2354a3f876",
       "materialPipelineKey": "opaque",
       "meshName": "cockpit_recessed_Material_Accent_Merged",
       "nodeId": "sf.render.cockpit-recessed.node.cockpit-recessed-material-accent-merged",
@@ -112,31 +112,6 @@
     {
       "bounds": {
         "max": [
-          3.4049289226531982,
-          0.27902707667323773,
-          -2.1799799066607553
-        ],
-        "min": [
-          1.8049290180206299,
-          0.24894803552654557,
-          -2.2200201887066764
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "c7b34bac0a1a4a7893735322cad28dec7b9a0db3a949a3a0715c39882ebd2ccf",
-      "id": "sf.render.cockpit-recessed.node.det-canopy-wear-streak.primitive.0",
-      "indexCount": 324,
-      "indexed": true,
-      "materialHash": "5f507e12383f7f6bd09b9d5163b5fe80fa5c0a55f9642972a54f2d3b90ebda3b",
-      "materialPipelineKey": "blend",
-      "meshName": "Cube",
-      "nodeId": "sf.render.cockpit-recessed.node.det-canopy-wear-streak",
-      "primitiveIndex": 0,
-      "vertexCount": 167
-    },
-    {
-      "bounds": {
-        "max": [
           2.7049288749694824,
           0.7250101044867282,
           -0.24000062974169906
@@ -152,7 +127,7 @@
       "id": "sf.render.cockpit-recessed.node.det-stencil-quiet.primitive.0",
       "indexCount": 36,
       "indexed": true,
-      "materialHash": "5f507e12383f7f6bd09b9d5163b5fe80fa5c0a55f9642972a54f2d3b90ebda3b",
+      "materialHash": "aaca4e52e8bbba1c562a900c569b8e93ac64319fb6d210ced5211c2354a3f876",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.004",
       "nodeId": "sf.render.cockpit-recessed.node.det-stencil-quiet",
@@ -177,7 +152,7 @@
       "id": "sf.render.cockpit-recessed.node.recessed-sensor-slit.primitive.0",
       "indexCount": 576,
       "indexed": true,
-      "materialHash": "8ffa3bea9f785203f950bda3dcafff9b1de6930dc956891650bcb7154402bc23",
+      "materialHash": "82ba1346d42c749b29c3bde2a01c481d710bd0e36146950179debd2a6b9b0f3c",
       "materialPipelineKey": "opaque",
       "meshName": "Recessed_Sensor_Slit",
       "nodeId": "sf.render.cockpit-recessed.node.recessed-sensor-slit",
@@ -190,30 +165,11 @@
   "lods": [],
   "materials": [
     {
-      "hash": "5f507e12383f7f6bd09b9d5163b5fe80fa5c0a55f9642972a54f2d3b90ebda3b",
-      "id": "material:5f507e12383f7f6bd09b9d51",
-      "name": "Material_Accent",
+      "hash": "82ba1346d42c749b29c3bde2a01c481d710bd0e36146950179debd2a6b9b0f3c",
+      "id": "material:82ba1346d42c749b29c3bde2",
+      "name": "Material_Glass",
       "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "cockpit_recessed_wear_mask_1k",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "cockpit_recessed_wear_mask_1k",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        }
-      ]
+      "textures": []
     },
     {
       "hash": "8661c9ed86f8bf6108374881ec0fab5ceaad99de41d80b6c5ff447ff7464e0fd",
@@ -242,15 +198,27 @@
       ]
     },
     {
-      "hash": "8ffa3bea9f785203f950bda3dcafff9b1de6930dc956891650bcb7154402bc23",
-      "id": "material:8ffa3bea9f785203f950bda3",
-      "name": "Material_Glass",
-      "pipelineKey": "opaque:double",
+      "hash": "aaca4e52e8bbba1c562a900c569b8e93ac64319fb6d210ced5211c2354a3f876",
+      "id": "material:aaca4e52e8bbba1c562a900c",
+      "name": "Material_Accent",
+      "pipelineKey": "opaque:front",
       "textures": [
         {
+          "colorSpace": "srgb",
+          "name": "cockpit_recessed_wear_mask_1k",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
           "colorSpace": "linear",
-          "name": "rough_blank",
+          "name": "cockpit_recessed_wear_mask_1k",
           "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
           "uri": null
         }
       ]
@@ -527,54 +495,6 @@
       ]
     },
     {
-      "id": "sf.render.cockpit-recessed.node.det-canopy-wear-streak",
-      "localTransform": [
-        0.7999999523162842,
-        0,
-        0,
-        0,
-        0,
-        0.7999999523162842,
-        0,
-        0,
-        0,
-        0,
-        0.7999999523162842,
-        0,
-        2.604928970336914,
-        0.26398755609989166,
-        -2.200000047683716,
-        1
-      ],
-      "materialPipelineKey": "blend",
-      "mergeBoundary": "DET_canopy_wear_streak",
-      "nodeName": "DET_canopy_wear_streak",
-      "nodePath": [
-        6
-      ],
-      "parentId": null,
-      "role": "immutable",
-      "spatialClusterId": "sf.render.cockpit-recessed.body",
-      "worldTransform": [
-        0.7999999523162842,
-        0,
-        0,
-        0,
-        0,
-        0.7999999523162842,
-        0,
-        0,
-        0,
-        0,
-        0.7999999523162842,
-        0,
-        2.604928970336914,
-        0.26398755609989166,
-        -2.200000047683716,
-        1
-      ]
-    },
-    {
       "id": "sf.render.cockpit-recessed.node.det-dash-panel",
       "localTransform": [
         1,
@@ -646,7 +566,7 @@
       "mergeBoundary": "cockpit-recessed-static-mechanical-details",
       "nodeName": "DET_mount_bolt",
       "nodePath": [
-        7
+        6
       ],
       "parentId": null,
       "role": "immutable",
@@ -1362,22 +1282,30 @@
   ],
   "provenance": {
     "semantics": {
-      "sha256": "d58f55d732bf5ab2586dd0e705a3f061a5433cff3f5bac1526121885999a7e34"
+      "sha256": "932a511327563a4cf7af838078d127556c8c9d88539cdba61e2725838299a2d6"
     },
     "sourceGlb": {
-      "bytes": 129768,
-      "sha256": "cf0d592afdcb461e9d8c9345d101d1e50c17a92debc78c75de43cd1b4e6cdb80",
+      "bytes": 124444,
+      "sha256": "bcffd949a273c50e8b0374960c6217b7168bb7e05027ddb57d222d2986558cbc",
       "uri": "cockpit_recessed.glb"
     },
     "sourceManifest": {
-      "bytes": 13498,
-      "sha256": "bf469cf38709ab95552ea2c0dafe9bfe93dd4f32c1ed4ce75ec834df5c83d7a5",
+      "bytes": 13244,
+      "sha256": "c509b4341d531a036472622cef5e6110c51192dc6425eecda733a54615b351a4",
       "uri": "assets/ships/render-packages/inputs/cockpit-recessed.json"
     }
   },
   "render": {
-    "bytes": 121212,
-    "sha256": "903f36d7a1424b982138ec088dc2df19ea97d94a2beffd6e0cbc9425f1be7a03",
+    "bytes": 80768,
+    "resources": [
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "ccfc76b349b8c801aa1639fd2f4f67a489a22c277c5630c980af30a4b14d396a",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1385,7 +1313,7 @@
       "center": [
         1.9549289345741272,
         0.5119412244571359,
-        -0.2350597390823449
+        0
       ],
       "max": [
         4.8098578453063965,
@@ -1395,12 +1323,12 @@
       "min": [
         -0.8999999761581421,
         -0.1560320319110402,
-        -2.2200201887066764
+        -1.7499007105419866
       ],
       "size": [
         5.709857821464539,
         1.3359465127363521,
-        3.969920899248663
+        3.499801421083973
       ]
     },
     "hidden": [],
@@ -1442,7 +1370,7 @@
       }
     ],
     "materialProfileRoles": {
-      "accent": 3,
+      "accent": 2,
       "glass": 1,
       "hull": 1,
       "mechanical": 2
@@ -1477,14 +1405,9 @@
         "allowTextures": true,
         "planIndex": 19,
         "role": "accent"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 21,
-        "role": "accent"
       }
     ],
-    "nodeCount": 23,
+    "nodeCount": 22,
     "primitives": [
       {
         "canopy": false,
@@ -1641,39 +1564,13 @@
         "tags": {
           "canopy": false
         }
-      },
-      {
-        "canopy": true,
-        "matrix": [
-          0.7999999523162842,
-          0,
-          0,
-          0,
-          0,
-          0.7999999523162842,
-          0,
-          0,
-          0,
-          0,
-          0.7999999523162842,
-          0,
-          2.604928970336914,
-          0.26398755609989166,
-          -2.200000047683716,
-          1
-        ],
-        "name": "DET_canopy_wear_streak",
-        "planIndex": 21,
-        "tags": {
-          "canopy": true
-        }
       }
     ],
     "schema": "spaceface.renderPackageRuntime.v1",
     "slot": "cockpit",
     "url": "assets/ships/release/parts/cockpits/cockpit_recessed.glb"
   },
-  "runtimeHash": "ef1b370303c5860fc76da2dfe477e29a1327d5d897d4621c648dccc6d0125d1b",
+  "runtimeHash": "d84e768ac094a80b5cf903e4377e678003aa98ebb4f7ea8c2362f83dbd441eed",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
@@ -1686,7 +1583,7 @@
         "min": [
           -0.8999999761581421,
           -0.1560320319110402,
-          -2.2200201887066764
+          -1.7499007105419866
         ]
       },
       "id": "sf.render.cockpit-recessed.body",
@@ -1696,7 +1593,6 @@
         "sf.render.cockpit-recessed.node.cockpit-recessed-material-hull-merged",
         "sf.render.cockpit-recessed.node.cockpit-recessed-material-mechanical-merged",
         "sf.render.cockpit-recessed.node.det-armor-brow",
-        "sf.render.cockpit-recessed.node.det-canopy-wear-streak",
         "sf.render.cockpit-recessed.node.det-dash-panel",
         "sf.render.cockpit-recessed.node.det-mount-bolt",
         "sf.render.cockpit-recessed.node.det-mount-collar",

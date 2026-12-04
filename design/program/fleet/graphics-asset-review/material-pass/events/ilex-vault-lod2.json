@@ -1,12 +1,18 @@
 {
   "packageKey": "ilex-vault-lod2",
-  "packageSha256": "f9d00c9921ccc6d3deedc33a351bc400eedef188802219cdcea5ebc32c72206b",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged LOD2 inspect view: Green segmented pod and lit top frame remain recognizable; inspect dark end facets during transition. Packaged geometry has 1989 vertex references and 1340 indexed triangles; preview observed 6 draws.",
-  "changes": "None.",
+  "packageSha256": "362501efff4291b599bf51ba4018b12bbb5a93e3dd59d7ed9a03e3cb47df9bb1",
+  "status": "passed",
+  "reviewed": "Isolated packaged LOD2 inspect view: Green segmented pod and lit top frame remain recognizable; inspect dark end facets during transition. Packaged geometry has 1989 vertex references and 1340 indexed triangles; preview observed 6 draws. Opened matched current package views with unrelated scene effects hidden. The ochre barrel and green canopy remain recognizable. The near black collar simplifies away in both frames. Matched native previews from both ends show continuous dark collars where the old simplification left a wedge or no band. The canopy and hull remain legible at the 144 WU camera. The final source bake has the same indexed surface layout within 0.5 mm in position and 0.0001 in UV space of the reviewed trial.",
+  "changes": "References the six existing content-addressed panel and machinery textures. Each resource is byte-identical to its original embedded image, with the material, texture, and sampler assignments preserved. The loose vault Forge recipe now gives both collar edges preservation weight during its lower-tier collapse. Each tier uses a slightly smaller triangle budget.",
   "evidence": [
-    ".devshots/lod-material-review-b/ilex_vault_lod2_inspect.png"
+    ".devshots/lod-material-review-b/ilex_vault_lod2_inspect.png",
+    ".devshots/graphics-review-dec03/pod-family/ilex-vault-paired.png",
+    ".devshots/graphics-review-dec03/pod-family/shared-capture.json",
+    ".devshots/graphics-review-dec04/ilex-collars/ilex-vault-lod2-paired.png",
+    ".devshots/graphics-review-dec04/ilex-collars/comparison-report.json",
+    ".devshots/graphics-review-dec04/ilex-collars/rebuild-visual-arrays.json"
   ],
-  "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "This tier passes its isolated authored views at inspection and flight scale. The ordinary loose vault uses its separate base package.",
+  "performance": "The exact native bake reduces the GLB from 337968 to 44812 bytes and keeps 6 preview draws, the same geometry and the same six compressed maps. The browser resolved all six exact shared resources. Cold-load and flight timing remain unmeasured. The repaired package saves another 416 bytes and 98 indexed triangles. All paired preview frames still submitted six draws. The collision primitive and anchors are exact.",
+  "previousVerifiedSha256": "f2c6bc7f2b9fcc74a526e917cdb0def31599b53b534a7a32dabe30ea015bea67"
 }

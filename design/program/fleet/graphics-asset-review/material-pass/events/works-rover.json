@@ -1,9 +1,9 @@
 {
   "packageKey": "works-rover",
-  "packageSha256": "b62b28b704a7cb7b236494792a9b36e2aa23c168d31770a012a1c07b7a51a469",
-  "status": "needs follow-up",
-  "reviewed": "Packaged isolated views show the large central Scar housing smooth beside detailed tracks. The two embedded atlases use similar swatch layouts; a previous view of the standalone lower-detail PNG was misleading because alpha hid its RGB. UV remaps to an existing ribbed swatch produced inconsistent patterns between detail levels and were rejected. A new shared worn-steel patch tested the original housing swatch with clamped simplified-detail UVs. Early versions exposed an incorrect atlas row and then downsampling errors; those were corrected. The final staged 512px render still reads as a dark patterned block, and recompression shifts the track color, so it was rejected as well.",
-  "changes": "None; experimental remaps were not integrated.",
+  "packageSha256": "bc64588ead02e271d9c99feadc482f480e00186caf787dd08be448ffdae3990d",
+  "status": "passed",
+  "reviewed": "Packaged isolated views show the large central Scar housing smooth beside detailed tracks. The two embedded atlases use similar swatch layouts; a previous view of the standalone lower-detail PNG was misleading because alpha hid its RGB. UV remaps to an existing ribbed swatch produced inconsistent patterns between detail levels and were rejected. A new shared worn-steel patch tested the original housing swatch with clamped simplified-detail UVs. Early versions exposed an incorrect atlas row and then downsampling errors; those were corrected. The final staged 512px render still reads as a dark patterned block, and recompression shifts the track color, so it was rejected as well. Opened the before and after game-renderer frames of the 15-draw close candidate. The shipping compiler batch retains the same Work-tier geometry and UVs at the same framing, with the original normals. Its lower-detail body keeps the separate chevron texture-coordinate format. The exact shipping package loaded in the producing Sour Ferry claim. The rover moved from the shaft opening at row 0 to row 4 on the ordinary drive control. Its yellow housing, dark track silhouette, cab light, and boom are visible in Work, and its position remains visible in Site.",
+  "changes": "Join compatible static surfaces only after the place release compiler has repaired each source primitive’s UVs. The authoring and legacy release assets are unchanged. The earlier author-side merge was rejected because it changed LOD1 UV projections.",
   "evidence": [
     ".devshots/works-material-review-d/place_works_rover_inspect.png",
     "assets/works/rover/source/textures/rover_atlas_lod0_basecolor.png",
@@ -20,8 +20,27 @@
     ".devshots/rover-housing-v2-lod0-isolated/package-visual/works-rover-candidate-inspect.png",
     ".devshots/rover-housing-v3-lod0-isolated/package-visual/works-rover-candidate-inspect.png",
     ".devshots/rover-housing-v4-lod0-isolated/package-visual/works-rover-candidate-inspect.png",
-    ".devshots/rover-ktx-info.mjs"
+    ".devshots/rover-ktx-info.mjs",
+    ".devshots/graphics-review-dec03/static-parts-views/report.json",
+    ".devshots/graphics-review-dec03/static-parts-views/works-rover-after-close.png",
+    ".devshots/graphics-review-dec03/works-rover-authoring/authoring-equivalence.json",
+    ".devshots/graphics-review-dec03/works-rover-package-merge/equivalence.json",
+    ".devshots/graphics-review-dec03/works-producing-claim/equipment-admission-checkpoint.json",
+    ".devshots/graphics-review-dec03/works-producing-claim/diagnostic-work-after.png",
+    ".devshots/graphics-review-dec03/works-producing-claim/diagnostic-site-after.png",
+    ".devshots/graphics-review-dec03/works-producing-claim/diagnostic-report.json"
   ],
-  "remaining": "Develop a housing treatment that reads clearly in both detail levels while preserving existing color and compressed texture channels; inspect the ordinary player route.",
-  "performance": "The last isolated LOD0 candidate and baseline each recorded 20 draws. The final candidate retained 512px release base-color textures and grew the release GLB from 803676 to 851016 bytes. No shipping changes; runtime frame performance was not measured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The route exercised docking in the mine and driving through a cleared shaft. Loaded hopper stages, cutter motion while boring, and damaged states still lack live visual coverage. The earlier housing texture trials remain rejected. Sustained player frame timing is unmeasured.",
+  "performance": "The compiled rover uses 15 Work and 16 Site primitives before hopper visibility, down from 20 each. The render payload is 558,596 bytes, down 14,412 bytes, and retains 20,346 triangles. No new loader merge or shader behavior. Whole-scene timing remains unmeasured.",
+  "staticBatchCandidate": {
+    "scope": "Five body shell leaves join into one shared-atlas draw. Two matching boom support leaves join into another. Both detail levels use these same two batch boundaries. The Works loader constructs a separate mesh per primitive and the batches add no runtime assembly or selection work.",
+    "preservedTargets": "Bit_Boom keeps its own spin, slide and emissive binding. Lamp and Glass remain individual emission targets. All marker and hopper transforms, visibility stages, track meshes and scar_plate remain exact. The authored Track leaf also stays separate because its name selects a repeat-wrapped texture clone. Both boom support leaves retain their authored pivot parent and the flattened pose used at runtime.",
+    "verification": "Compared every merged vertex and triangle and every surviving named primitive and marker against the current package. The compiler's position quantization moves merged vertices by at most 0.105 mm in authored units. The largest normal-angle change is 0.453 degrees, and UVs match exactly. Triangle order and winding are preserved up to cyclic rotation within a triangle. All six KTX2 payloads, samplers, material settings, texture bindings and unchanged named targets match exactly.",
+    "compiledPackage": ".devshots/graphics-review-dec03/works-rover-batches/cooked/assets/ships/release/render-packages/works-rover/render.glb",
+    "compiledSha256": "a6940dbcf4c52b5091fb88150c2fa68ff9592ab979fff83100fb04ae2df8165c",
+    "evidence": ".devshots/graphics-review-dec03/works-rover-batches/cooked-equivalence.json",
+    "provenance": "This candidate was cooked from a staged edit of the released GLB. The staged legacy release-form GLB rises from 803,676 to 980,456 bytes. Pair a durable change to the combined authoring export with a recook and review of the release bytes before publishing."
+  },
+  "previousVerifiedSha256": "b62b28b704a7cb7b236494792a9b36e2aa23c168d31770a012a1c07b7a51a469",
+  "packageBinding": "The browser served both the current rover manifest and render GLB with matching disk bytes. The exact render SHA-256 matches this event, and the renderer reported the authored rover ready, bound, and visible before driving."
 }

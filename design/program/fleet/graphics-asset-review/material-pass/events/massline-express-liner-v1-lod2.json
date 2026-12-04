@@ -1,6 +1,6 @@
 {
   "packageKey": "massline-express-liner-v1-lod2",
-  "packageSha256": "9dcacb1e722379aa3d4749139f87dfc37552cb6a39fdb93e29657c89008010fb",
+  "packageSha256": "c1640085005924708dc6b93b7c131f47ddd55f42fb13ec33e2bec4732f5617c7",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged LOD2 inspect view: Pale hull, dark bands and window rows remain legible. Packaged geometry has 7003 vertex references and 5566 indexed triangles; preview observed 13 draws.",
   "changes": "None.",
@@ -8,5 +8,13 @@
     ".devshots/lod-material-review-b/massline_express_liner_v1_lod2_inspect.png"
   ],
   "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "The 439,700-byte LOD2 GLB embeds the same six KTX2 map bytes as LOD0. The current traffic capture mounted LOD0. Live LOD2 frame time remains unmeasured.",
+  "textureDelivery": {
+    "previousPackageSha256": "9dcacb1e722379aa3d4749139f87dfc37552cb6a39fdb93e29657c89008010fb",
+    "renderBytesBefore": 439700,
+    "renderBytesAfter": 146528,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

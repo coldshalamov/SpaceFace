@@ -1,0 +1,15 @@
+{
+  "path": "assets/portraits/locals/miner_08.jpg",
+  "sha256": "50620e178b7c5e84deb81dbdf040f6a97b97f4764d1d0546d3920499f366e94d",
+  "bytes": 137095,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-coverage/local-portraits-2.jpg",
+    "src/data/localPortraits.js#pools"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current role-pool portrait at selection scale. Its framing keeps the subject readable alongside the other members of this roster.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "current contact sheet",
+  "width": 768,
+  "height": 768
+}

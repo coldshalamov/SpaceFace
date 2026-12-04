@@ -1,0 +1,11 @@
+{
+  "path": "assets/portraits/portrait_mael_ost.jpg",
+  "sha256": "4ae425bafb2685950a8a602afdbd77245945adb13e7c8c948d05d11563d1a1df",
+  "status": "reviewed",
+  "reviewed": "Opened the accepted portrait crop for mael_ost at the People screen sizes. The current registry binds it to the named character.",
+  "changes": "Promoted the selected crop from the original ImageGen PNG into a progressive JPEG.",
+  "evidence": [
+    "assets/portraits/manifest.json",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/cast-portrait-review.json"
+  ]
+}

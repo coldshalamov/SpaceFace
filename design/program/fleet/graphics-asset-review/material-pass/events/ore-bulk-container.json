@@ -1,6 +1,6 @@
 {
   "packageKey": "ore-bulk-container",
-  "packageSha256": "a7829ce1cf4f0568b9a24e6a46280b01d745fe5c4b9164b4cfc59a697206f2c7",
+  "packageSha256": "44d2df3ac46277a4c5c5a7ad4648f5878a427a4bfb2bc4952fbbe22d6d407969",
   "status": "needs follow-up",
   "reviewed": "Baseline, staged and final packed isolated views; checker and tint diagnosed the low-contrast material; package UV and materials checked. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the everyday-kit relief-normal pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (10 draws) through the packaged-file look harness, package sha256 a7829ce1cf4f.",
   "changes": "Added UVs to mapped surfaces and corrugated, lighter industrial wall paint; preserved ore and structure.",
@@ -20,9 +20,38 @@
     ".devshots/ore-container-checker-diagnostic/place_ore_bulk_container_inspect.png",
     ".devshots/ore-container-tint-diagnostic/place_ore_bulk_container_inspect.png",
     "test/ore-container-surface.test.mjs",
-    ".devshots/material-pass-capture/frames/ore-bulk-container-inspect.png"
+    ".devshots/material-pass-capture/frames/ore-bulk-container-inspect.png",
+    ".devshots/graphics-review-dec02/assets/place_ore_bulk_container_chase.png",
+    ".devshots/graphics-review-dec02/assets/place_ore_bulk_container_close.png"
   ],
   "remaining": "Inspect ordinary player-route appearance and measure gameplay cost.",
   "previousVerifiedSha256": "a87143179c2b8ce59f9b04c74968248bcb809b20c98ab999c9f4ecb62f8bea5b",
-  "performance": "Five packed primitives before and after. New wall color texture and UV data change package memory; gameplay frame-time and GPU-memory impacts are unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 5 draws, close 5 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "The faceted ore pile and patterned container wall read as separate substances. Check the inner rim in a lit working scene because the close view crushes some faces.",
+  "textureDelivery": {
+    "previousPackageSha256": "a7829ce1cf4f0568b9a24e6a46280b01d745fe5c4b9164b4cfc59a697206f2c7",
+    "renderBytesBefore": 763504,
+    "renderBytesAfter": 684556,
+    "sharedImageCountAdded": 3,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "kitWearTextureDelivery": {
+    "previousPackageSha256": "f492c797ed69ffd4530b294d3f9f7cf99383ff178fd19e0b0670bb845016e348",
+    "currentPackageSha256": "315c059932724b68d9226c925f283285f16dc1d504f5e5c4701c14517b274ca4",
+    "renderBytesBefore": 684556,
+    "renderBytesAfter": 522936,
+    "renderGlbBytesSaved": 161620,
+    "sharedImageCountAdded": 1,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/everyday-kit-texture-delivery.json"
+  },
+  "borrowedVoiceTextureDelivery": {
+    "previousPackageSha256": "315c059932724b68d9226c925f283285f16dc1d504f5e5c4701c14517b274ca4",
+    "currentPackageSha256": "44d2df3ac46277a4c5c5a7ad4648f5878a427a4bfb2bc4952fbbe22d6d407969",
+    "renderBytesBefore": 522936,
+    "renderBytesAfter": 152776,
+    "renderGlbBytesSaved": 370160,
+    "sharedImageCountAdded": 4,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/borrowed-voice-texture-delivery.json"
+  }
 }

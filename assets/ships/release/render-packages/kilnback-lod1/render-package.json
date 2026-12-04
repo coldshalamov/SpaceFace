@@ -391,7 +391,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "9df65a2949ad19b036284aeff92215b384d133a83711e7e7b34599a624c016fa",
+  "contentHash": "60f75f6fa1ab86c6fd0065fc07602c7b4fc03359d8ceac21629bb1a3211455fe",
   "dynamicGroups": [
     {
       "id": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-cask-port-armor.dynamic",
@@ -654,17 +654,17 @@
       "bounds": {
         "max": [
           12.550000190734863,
-          3.2874075664546076,
-          4.850637882175738
+          3.287411914293929,
+          4.8506466320873844
         ],
         "min": [
-          -12.298096656799316,
-          -1.5992508424784724,
-          -4.850637882175738
+          -12.298141479492188,
+          -1.5992553095270834,
+          -4.8506466320873844
         ]
       },
       "drawMode": 4,
-      "geometryHash": "28db32d5e6864daa49ddc57d6dbdab0c2e93df5305c8fc2fa46ce045bf3c9b3e",
+      "geometryHash": "3ca8b882bbb1ba3d734ba2e59061fadbdcea2e140a8ae5fa8af75649c61496aa",
       "id": "sf.render.kilnback-lod1.node.lod1-armor.primitive.0",
       "indexCount": 1356,
       "indexed": true,
@@ -673,32 +673,32 @@
       "meshName": "LOD1_Armor",
       "nodeId": "sf.render.kilnback-lod1.node.lod1-armor",
       "primitiveIndex": 0,
-      "vertexCount": 445
+      "vertexCount": 447
     },
     {
       "bounds": {
         "max": [
-          13.075000613945122,
+          13.074859470146293,
           2.4362497012916147,
           1.7089755535125732
         ],
         "min": [
-          11.991315990669136,
+          11.991174846870308,
           -0.5490203182998239,
           -1.7089755535125732
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ead65a0b472a70853d80e076f6881951e244964182e9e029ab2e0351babeb8e6",
+      "geometryHash": "3f1ff7fc5867f96ce33bfda0ccaaa1ba0df4876afafae583b268053b14112c01",
       "id": "sf.render.kilnback-lod1.node.lod1-beacon-amber.primitive.0",
-      "indexCount": 492,
+      "indexCount": 480,
       "indexed": true,
       "materialHash": "95b3e0491638f7fe0b25aa2b64998353da0d254b0d709254523869499db42b58",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Beacon_Amber",
       "nodeId": "sf.render.kilnback-lod1.node.lod1-beacon-amber",
       "primitiveIndex": 0,
-      "vertexCount": 296
+      "vertexCount": 292
     },
     {
       "bounds": {
@@ -714,16 +714,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "db5fce6584ffbb6ed5cbb7ce15ffdd578dbf420fac38e8f47f73942a9d081017",
+      "geometryHash": "d85dc3a35627b61b5a53441b40db8cec2a5bd402bbcc7b1c566e339158d2c437",
       "id": "sf.render.kilnback-lod1.node.lod1-canopy.primitive.0",
-      "indexCount": 756,
+      "indexCount": 750,
       "indexed": true,
       "materialHash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
       "materialPipelineKey": "blend",
       "meshName": "LOD1_CANOPY",
       "nodeId": "sf.render.kilnback-lod1.node.lod1-canopy",
       "primitiveIndex": 0,
-      "vertexCount": 193
+      "vertexCount": 192
     },
     {
       "bounds": {
@@ -739,41 +739,41 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e1d02b651cb0874a3a212d45e43a96b3a35042da42ebd82b0dd7e0a0ee81fd80",
+      "geometryHash": "ad6f764028b91f611f9424dc1c85265d1f9395e8b6e54bbbf56e17fa415bb9d3",
       "id": "sf.render.kilnback-lod1.node.lod1-ceramic.primitive.0",
-      "indexCount": 1590,
+      "indexCount": 1518,
       "indexed": true,
       "materialHash": "00092562ffc834fd4cbecefad65bf86983e37a2f35810b0a4b88bb89e2e8e678",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Ceramic",
       "nodeId": "sf.render.kilnback-lod1.node.lod1-ceramic",
       "primitiveIndex": 0,
-      "vertexCount": 521
+      "vertexCount": 513
     },
     {
       "bounds": {
         "max": [
-          -13.34900709254612,
-          1.0769501383167004,
-          3.533750057220459
+          -13.348808752619853,
+          1.0768409142649331,
+          3.530637502670288
         ],
         "min": [
-          -13.719993151594505,
-          -1.3769500906329846,
+          -13.720493806279073,
+          -1.3768409857905068,
           -3.533750057220459
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0ac3fe19e1b306357eaa4b848f2cfb56d35b8c8e243a80863f92c4e30c029f90",
+      "geometryHash": "e102cd894fa26347e176684063f282ddde3784f233df9dc84533599569d478c4",
       "id": "sf.render.kilnback-lod1.node.lod1-hook-drive-core.primitive.0",
-      "indexCount": 870,
+      "indexCount": 852,
       "indexed": true,
       "materialHash": "63b85f6c99cbf912dd66a59b87f4e8e39e4308f2a0f01aea9fc590fa870691d1",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_HOOK_DRIVE_CORE",
       "nodeId": "sf.render.kilnback-lod1.node.lod1-hook-drive-core",
       "primitiveIndex": 0,
-      "vertexCount": 310
+      "vertexCount": 304
     },
     {
       "bounds": {
@@ -829,17 +829,17 @@
       "bounds": {
         "max": [
           12.75001049041748,
-          3.399913151991008,
+          3.400328238737224,
           6.799387436956199
         ],
         "min": [
           -13.619444847106934,
-          -2.3267339069958908,
+          -2.326318820249675,
           -6.799387436956199
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6905a571feaf3c79f294d4a8f027839efd6094694d6314a466d6019293022082",
+      "geometryHash": "683b72018b792a00ead0e353e646f060f439a4f68545a9c6d988313165aed7d3",
       "id": "sf.render.kilnback-lod1.node.lod1-hull.primitive.0",
       "indexCount": 1152,
       "indexed": true,
@@ -848,7 +848,7 @@
       "meshName": "LOD1_Hull",
       "nodeId": "sf.render.kilnback-lod1.node.lod1-hull",
       "primitiveIndex": 0,
-      "vertexCount": 272
+      "vertexCount": 299
     },
     {
       "bounds": {
@@ -878,27 +878,27 @@
     {
       "bounds": {
         "max": [
-          0.5131781261348236,
-          1.1980655276786638,
+          8.025433629713916,
+          3.3998343620104707,
           8.723135948181152
         ],
         "min": [
-          -2.513177947320889,
-          0.8019344723213362,
+          -2.513569205962084,
+          -3.3498341712756075,
           -8.723135948181152
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5a5087feb64607e8d9d746ed8cc656996d915a1b130615eb166934c4caf9f5f7",
+      "geometryHash": "2f58b55282dfe6dac899b852ae0b57c9e234999e4e15ad378804515850563a7c",
       "id": "sf.render.kilnback-lod1.node.lod1-livery.primitive.0",
-      "indexCount": 834,
+      "indexCount": 1248,
       "indexed": true,
       "materialHash": "6241932292a392647f613f9c31edce8a9370737788d64800f19d9ed0f5207ec3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Livery",
       "nodeId": "sf.render.kilnback-lod1.node.lod1-livery",
       "primitiveIndex": 0,
-      "vertexCount": 302
+      "vertexCount": 413
     },
     {
       "bounds": {
@@ -939,16 +939,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e715737e122939b85fddd26771deb5f600535f6b5d95ab8c0c844227fe397582",
+      "geometryHash": "723d8f899ce0ac8800a4a6b2271bd3d0838fbb498c0d9bea981d8acb3e59f586",
       "id": "sf.render.kilnback-lod1.node.lod1-mechanicaldark.primitive.0",
-      "indexCount": 6348,
+      "indexCount": 6174,
       "indexed": true,
       "materialHash": "dd561c3542e7148a59592c481f9d7b683bc9c5068bbb3d7ca670e08938bf2677",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MechanicalDark",
       "nodeId": "sf.render.kilnback-lod1.node.lod1-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 2186
+      "vertexCount": 2126
     },
     {
       "bounds": {
@@ -1264,7 +1264,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "19d44d4c874383a19beab785514dcbaa3a64b38203334d0aa9d4e64f917e5eaf",
+      "geometryHash": "a2719351bd04cad90409936268e0b12a8972ff392d3ec6013fae220c4de6991c",
       "id": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-1-mechanicaldark.primitive.0",
       "indexCount": 486,
       "indexed": true,
@@ -1339,7 +1339,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "36e413c39c67d3ab2f255133d207221533c07939bd6b473806665043328cb687",
+      "geometryHash": "3bddd94cbd877b810e7facd3b005a3a4d9c8f316ed6c97f609034359ab94d524",
       "id": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-2-mechanicaldark.primitive.0",
       "indexCount": 477,
       "indexed": true,
@@ -1414,7 +1414,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "436c1e9fb5d194c0fb8b0c7dab06b8bd6983db9ff06d1e7252f57e9230295cbb",
+      "geometryHash": "ea60e8319017ce264dc25a1a24418b6c3763759fa7b6272fd6f3e0646299ebfa",
       "id": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-3-mechanicaldark.primitive.0",
       "indexCount": 477,
       "indexed": true,
@@ -1489,7 +1489,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e55e57e13cacdeb661dad1e88f53654ccf5f042d48d9f2b0740cdcdde32b7a8d",
+      "geometryHash": "27c96102cae2fcf3375e8c81f82755b15029e2e2ee92b525f8e9828b95a3c6b1",
       "id": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-4-mechanicaldark.primitive.0",
       "indexCount": 474,
       "indexed": true,
@@ -1639,7 +1639,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "52b61e1b5302bba60c4233d1e2f964397bec8f8048aedfb566dcb5ac3051f879",
+      "geometryHash": "fb4e6bbb74c587aa26c39dace92e91f623af01eb9aa62862f27aef9c64150aa8",
       "id": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-slat-6-mechanicaldark.primitive.0",
       "indexCount": 486,
       "indexed": true,
@@ -1664,16 +1664,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "cca8e8cbf5e8c699f2ddff86553a5e94a3d94bb20fbfae8d6a9039166056df9c",
+      "geometryHash": "9484e71778b268dcda2df3036090e908a7ba15d5546049498c78dc7c9bd0484a",
       "id": "sf.render.kilnback-lod1.node.lod1-warning.primitive.0",
-      "indexCount": 1602,
+      "indexCount": 1470,
       "indexed": true,
       "materialHash": "ae2db8ea6f6ccefc651040042529a8d9241ddbd8d82f5d608648c3898492ea68",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Warning",
       "nodeId": "sf.render.kilnback-lod1.node.lod1-warning",
       "primitiveIndex": 0,
-      "vertexCount": 518
+      "vertexCount": 487
     }
   ],
   "hlods": [],
@@ -2105,20 +2105,20 @@
     {
       "id": "sf.render.kilnback-lod1.node.lod1-armor",
       "localTransform": [
-        12.42404842376709,
+        12.424070835113525,
         0,
         0,
         0,
         0,
-        12.42404842376709,
+        12.424070835113525,
         0,
         0,
         0,
         0,
-        12.42404842376709,
+        12.424070835113525,
         0,
-        0.12595176696777344,
-        0.8440783619880676,
+        0.1259293556213379,
+        0.8440783023834229,
         0,
         1
       ],
@@ -2133,20 +2133,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.kilnback-lod1.body",
       "worldTransform": [
-        12.42404842376709,
+        12.424070835113525,
         0,
         0,
         0,
         0,
-        12.42404842376709,
+        12.424070835113525,
         0,
         0,
         0,
         0,
-        12.42404842376709,
+        12.424070835113525,
         0,
-        0.12595176696777344,
-        0.8440783619880676,
+        0.1259293556213379,
+        0.8440783023834229,
         0,
         1
       ]
@@ -2166,7 +2166,7 @@
         0,
         1.7089755535125732,
         0,
-        12.533158302307129,
+        12.5330171585083,
         0.9436146914958954,
         0,
         1
@@ -2194,7 +2194,7 @@
         0,
         1.7089755535125732,
         0,
-        12.533158302307129,
+        12.5330171585083,
         0.9436146914958954,
         0,
         1
@@ -2301,21 +2301,21 @@
     {
       "id": "sf.render.kilnback-lod1.node.lod1-hook-drive-core",
       "localTransform": [
-        3.533750057220459,
+        3.5321937799453735,
         0,
         0,
         0,
         0,
-        3.533750057220459,
+        3.5321937799453735,
         0,
         0,
         0,
         0,
-        3.533750057220459,
+        3.5321937799453735,
         0,
-        -13.534500122070312,
-        -0.1499999761581421,
-        0,
+        -13.534651279449463,
+        -0.15000003576278687,
+        -0.0015562772750854492,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2329,21 +2329,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.kilnback-lod1.body",
       "worldTransform": [
-        3.533750057220459,
+        3.5321937799453735,
         0,
         0,
         0,
         0,
-        3.533750057220459,
+        3.5321937799453735,
         0,
         0,
         0,
         0,
-        3.533750057220459,
+        3.5321937799453735,
         0,
-        -13.534500122070312,
-        -0.1499999761581421,
-        0,
+        -13.534651279449463,
+        -0.15000003576278687,
+        -0.0015562772750854492,
         1
       ]
     },
@@ -2461,7 +2461,7 @@
         13.184727668762207,
         0,
         -0.43471717834472656,
-        0.5365896224975586,
+        0.5370047092437744,
         0,
         1
       ],
@@ -2489,7 +2489,7 @@
         13.184727668762207,
         0,
         -0.43471717834472656,
-        0.5365896224975586,
+        0.5370047092437744,
         0,
         1
       ]
@@ -2558,8 +2558,8 @@
         0,
         8.723135948181152,
         0,
-        -0.9999999105930328,
-        1,
+        2.7559322118759155,
+        0.02500009536743164,
         0,
         1
       ],
@@ -2586,8 +2586,8 @@
         0,
         8.723135948181152,
         0,
-        -0.9999999105930328,
-        1,
+        2.7559322118759155,
+        0.02500009536743164,
         0,
         1
       ]
@@ -4977,19 +4977,57 @@
       "sha256": "50dcecdddcb4beee5e77e7b839cdec0f9cdcf964ec51fc28a7fcde4bcb5e634c"
     },
     "sourceGlb": {
-      "bytes": 573740,
-      "sha256": "f80a7ff4344cede7ed25685e89fa132fdcb587a20fc57eacd86e10c1eae3a3d5",
+      "bytes": 574380,
+      "sha256": "31429f91c3c1e1daeec62a2379529566172edb4ad2ff4c2df41ae2254f231bef",
       "uri": "kilnback_lod1.glb"
     },
     "sourceManifest": {
-      "bytes": 353862,
-      "sha256": "90008f25d4dcc0aa053ad23a101903a99496de0f95867fb0719422b1ed7512a2",
-      "uri": "pilots.json"
+      "bytes": 44833,
+      "sha256": "1d7d1f2a43e15758bb772a2e813c0c7084b91323a7d2333d7392393d2fc255b9",
+      "uri": "assets/ships/render-packages/inputs/kilnback-lod1.json"
     }
   },
   "render": {
-    "bytes": 585876,
-    "sha256": "57fb1bacffe0fe0be932445d2561b0992c3897f9ad48ffac6a732a87dced8de5",
+    "bytes": 293280,
+    "resources": [
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 72992,
+        "mimeType": "image/ktx2",
+        "sha256": "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+        "uri": "../_shared/images/884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5.ktx2"
+      },
+      {
+        "bytes": 58536,
+        "mimeType": "image/ktx2",
+        "sha256": "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+        "uri": "../_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2"
+      },
+      {
+        "bytes": 114191,
+        "mimeType": "image/ktx2",
+        "sha256": "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+        "uri": "../_shared/images/adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3.ktx2"
+      },
+      {
+        "bytes": 6409,
+        "mimeType": "image/ktx2",
+        "sha256": "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+        "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "6a7914dcacdad2927281785a655efedd2f80e1aa0070d2fc6b159cbe04c48051",
     "uri": "render.glb"
   },
   "runtime": {
@@ -7270,20 +7308,20 @@
       {
         "canopy": false,
         "matrix": [
-          12.42404842376709,
+          12.424070835113525,
           0,
           0,
           0,
           0,
-          12.42404842376709,
+          12.424070835113525,
           0,
           0,
           0,
           0,
-          12.42404842376709,
+          12.424070835113525,
           0,
-          0.12595176696777344,
-          0.8440783619880676,
+          0.1259293556213379,
+          0.8440783023834229,
           0,
           1
         ],
@@ -7309,7 +7347,7 @@
           0,
           1.7089755535125732,
           0,
-          12.533158302307129,
+          12.5330171585083,
           0.9436146914958954,
           0,
           1
@@ -7378,21 +7416,21 @@
       {
         "canopy": false,
         "matrix": [
-          3.533750057220459,
+          3.5321937799453735,
           0,
           0,
           0,
           0,
-          3.533750057220459,
+          3.5321937799453735,
           0,
           0,
           0,
           0,
-          3.533750057220459,
+          3.5321937799453735,
           0,
-          -13.534500122070312,
-          -0.1499999761581421,
-          0,
+          -13.534651279449463,
+          -0.15000003576278687,
+          -0.0015562772750854492,
           1
         ],
         "name": "LOD1_HOOK_DRIVE_CORE",
@@ -7401,21 +7439,21 @@
           "canopy": false,
           "drive": "core",
           "driveAnchorMatrix": [
-            3.533750057220459,
+            3.5321937799453735,
             0,
             0,
             0,
             0,
-            3.533750057220459,
+            3.5321937799453735,
             0,
             0,
             0,
             0,
-            3.533750057220459,
+            3.5321937799453735,
             0,
-            -13.534500122070312,
-            -0.1499999761581421,
-            0,
+            -13.534651279449463,
+            -0.15000003576278687,
+            -0.0015562772750854492,
             1
           ],
           "lod": "lod1"
@@ -7493,7 +7531,7 @@
           13.184727668762207,
           0,
           -0.43471717834472656,
-          0.5365896224975586,
+          0.5370047092437744,
           0,
           1
         ],
@@ -7546,8 +7584,8 @@
           0,
           8.723135948181152,
           0,
-          -0.9999999105930328,
-          1,
+          2.7559322118759155,
+          0.02500009536743164,
           0,
           1
         ],
@@ -8456,7 +8494,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/kilnback_lod1.glb"
   },
-  "runtimeHash": "804fa08cd67cef803f61e9617894bd6f01a8bfb16dc81832230f074393b57cc1",
+  "runtimeHash": "2c066f795dec63867ccbf8b410eac8cc2e64100214263cfedb49b9a9e5eda8ee",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

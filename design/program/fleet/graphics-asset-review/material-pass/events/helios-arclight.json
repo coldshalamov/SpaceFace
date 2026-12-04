@@ -1,6 +1,6 @@
 {
   "packageKey": "helios-arclight",
-  "packageSha256": "a278fbed7b998bb4e12c13d476368063b3569f8b5733c251958785b42958f8a4",
+  "packageSha256": "64625f5e523cafba0fedf6c69cba95ca584828724324305ca48826780a833a1f",
   "status": "needs follow-up",
   "reviewed": "Packaged isolated inspect view: Open ribs and teal-lit arcs distinguish the ship; narrow hull surfaces need closer inspection to assess material detail.",
   "changes": "None.",
@@ -8,5 +8,13 @@
     ".devshots/wholeships-material-review-a/helios_arclight_inspect.png"
   ],
   "remaining": "Inspect the ordinary player route and closer views before deciding whether to adjust surface materials; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "a278fbed7b998bb4e12c13d476368063b3569f8b5733c251958785b42958f8a4",
+    "renderBytesBefore": 1286736,
+    "renderBytesAfter": 993564,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

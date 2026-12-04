@@ -1,0 +1,288 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "08153a496fa8dcf107c0897df0a552f043e5b6dc3d79d3eac527308f9c55159b",
+      "1040a93f9ef998c15784fb344de58e474350aee5f06c431707d35afb99fcaac4",
+      "fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_asteroid_seamed",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.seamed-asteroid",
+    "dynamicNameIncludes": [
+      "HOOK_DRIVE",
+      "HOOK_NAV",
+      "HOOK_SECONDARY",
+      "HOOK_SENSOR",
+      "HOOK_ARMOR"
+    ],
+    "key": "seamed-asteroid",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/seamed-asteroid/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/seamed-asteroid",
+    "releaseAssetId": "place_asteroid_seamed",
+    "releaseBytes": 765432,
+    "releaseSha256": "faa3f47b4bb4391f05d22a2959d82e822a5adf7e5eb941006aa0cd61ca1925b5",
+    "rootNode": "place_asteroid_seamed",
+    "runtimeAssetId": "SF_PLACE_ASTEROID_SEAMED_GEOLOGY_V3",
+    "sharedKtx2Hashes": [
+      "08153a496fa8dcf107c0897df0a552f043e5b6dc3d79d3eac527308f9c55159b",
+      "1040a93f9ef998c15784fb344de58e474350aee5f06c431707d35afb99fcaac4",
+      "fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35"
+    ],
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_asteroid_seamed.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 14,
+    "id": "place_asteroid_seamed",
+    "kind": "part:places",
+    "ktx2Textures": 3,
+    "meshoptBufferViews": 54,
+    "release": "assets/ships/release/parts/places/place_asteroid_seamed.glb",
+    "releaseBytes": 765432,
+    "releaseSha256": "faa3f47b4bb4391f05d22a2959d82e822a5adf7e5eb941006aa0cd61ca1925b5",
+    "source": "assets/ships/parts/places/place_asteroid_seamed.glb",
+    "sourceBytes": 1933552,
+    "sourceSha256": "51817e5756949ee795b69e9488deb09a662ccbde401b6754bc3072840c2df2d3",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 3
+  },
+  "runtime": {
+    "assetId": "SF_PLACE_ASTEROID_SEAMED_GEOLOGY_V3",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_asteroid_seamed.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.seamed-asteroid.anchor.socket-scan-target",
+        "kind": "socket",
+        "node": "SOCKET_Scan_Target",
+        "parentNodeId": "sf.render.seamed-asteroid.root"
+      }
+    ],
+    "assetId": "sf.render.seamed-asteroid",
+    "collisions": [
+      {
+        "id": "sf.render.seamed-asteroid.collision",
+        "nodeId": "sf.render.seamed-asteroid.mesh.collision-hull",
+        "reference": "COLLISION_HULL"
+      }
+    ],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.seamed-asteroid.mesh.collision-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_HULL",
+        "node": "COLLISION_HULL",
+        "parentId": "sf.render.seamed-asteroid.root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.seamed-asteroid.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.seamed-asteroid.mesh.lod0-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Lights_Warm",
+        "node": "LOD0_Lights_Warm",
+        "parentId": "sf.render.seamed-asteroid.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.seamed-asteroid.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.seamed-asteroid.mesh.lod0-stone",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Stone",
+        "node": "LOD0_Stone",
+        "parentId": "sf.render.seamed-asteroid.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.seamed-asteroid.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.seamed-asteroid.mesh.lod0-stone-deep",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Stone_deep",
+        "node": "LOD0_Stone_deep",
+        "parentId": "sf.render.seamed-asteroid.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.seamed-asteroid.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.seamed-asteroid.mesh.lod0-stone-strata",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Stone_strata",
+        "node": "LOD0_Stone_strata",
+        "parentId": "sf.render.seamed-asteroid.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.seamed-asteroid.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.seamed-asteroid.mesh.lod0-stone-vein",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Stone_vein",
+        "node": "LOD0_Stone_vein",
+        "parentId": "sf.render.seamed-asteroid.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.seamed-asteroid.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.seamed-asteroid.mesh.lod1-stone",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Stone",
+        "node": "LOD1_Stone",
+        "parentId": "sf.render.seamed-asteroid.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.seamed-asteroid.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.seamed-asteroid.mesh.lod1-stone-deep",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Stone_deep",
+        "node": "LOD1_Stone_deep",
+        "parentId": "sf.render.seamed-asteroid.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.seamed-asteroid.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.seamed-asteroid.mesh.lod1-stone-strata",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Stone_strata",
+        "node": "LOD1_Stone_strata",
+        "parentId": "sf.render.seamed-asteroid.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.seamed-asteroid.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.seamed-asteroid.mesh.lod1-stone-vein",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Stone_vein",
+        "node": "LOD1_Stone_vein",
+        "parentId": "sf.render.seamed-asteroid.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.seamed-asteroid.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.seamed-asteroid.mesh.lod2-stone",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Stone",
+        "node": "LOD2_Stone",
+        "parentId": "sf.render.seamed-asteroid.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.seamed-asteroid.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.seamed-asteroid.mesh.lod2-stone-deep",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Stone_deep",
+        "node": "LOD2_Stone_deep",
+        "parentId": "sf.render.seamed-asteroid.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.seamed-asteroid.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.seamed-asteroid.mesh.lod2-stone-strata",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Stone_strata",
+        "node": "LOD2_Stone_strata",
+        "parentId": "sf.render.seamed-asteroid.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.seamed-asteroid.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.seamed-asteroid.mesh.lod2-stone-vein",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Stone_vein",
+        "node": "LOD2_Stone_vein",
+        "parentId": "sf.render.seamed-asteroid.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.seamed-asteroid.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.seamed-asteroid.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "place_asteroid_seamed",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.seamed-asteroid.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 765432,
+    "sha256": "faa3f47b4bb4391f05d22a2959d82e822a5adf7e5eb941006aa0cd61ca1925b5",
+    "uri": "assets/ships/release/parts/places/place_asteroid_seamed.glb"
+  }
+}

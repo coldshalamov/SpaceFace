@@ -120,7 +120,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "8ff7ceb5e61cb503fe251a2dec3044191a5562667a2987fc847819dbeb4c8997",
+  "contentHash": "1b4d1b7be09b632e0a10860de1b2da63ad12c1ddb0d80f53ac07c255ece9801a",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -795,14 +795,52 @@
       "uri": "towline_debris.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 9257,
+      "sha256": "e480dda5525f18552fb86d31f6bc07a679241b6df3e83ba4ba495053a9d0c669",
+      "uri": "assets/ships/render-packages/inputs/towline-debris.json"
     }
   },
   "render": {
-    "bytes": 330736,
-    "sha256": "bff32ea5b5858e02a7510ba0c366c13428b6e576313aed78cff9128206b5dd25",
+    "bytes": 37596,
+    "resources": [
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 72992,
+        "mimeType": "image/ktx2",
+        "sha256": "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+        "uri": "../_shared/images/884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5.ktx2"
+      },
+      {
+        "bytes": 58536,
+        "mimeType": "image/ktx2",
+        "sha256": "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+        "uri": "../_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2"
+      },
+      {
+        "bytes": 114191,
+        "mimeType": "image/ktx2",
+        "sha256": "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+        "uri": "../_shared/images/adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3.ktx2"
+      },
+      {
+        "bytes": 6409,
+        "mimeType": "image/ktx2",
+        "sha256": "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+        "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "e7236a36ec302077a2bf0487be4509119e8083419cdfe7295f15dda84a7dab64",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1038,7 +1076,7 @@
     "slot": "pod",
     "url": "assets/ships/release/parts/wholeships/towline_debris.glb"
   },
-  "runtimeHash": "dbba779fe919fdb0026d426f6765b50564ca84076d6200a4b2810956cbc236c2",
+  "runtimeHash": "035f664882290926fbb0a2c9b1e918477a67069244df8e497c704235ef63eb00",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

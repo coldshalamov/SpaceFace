@@ -1,6 +1,6 @@
 {
   "packageKey": "var-station-kit-reach-v01",
-  "packageSha256": "cccdf24384fe754fb75764692f535cd678aa8269356345d3e913e91c5b7d15a9",
+  "packageSha256": "73d16f13072812c1200d4a104d70f98bfec4e25b542a3445d4412bf1db5b55ef",
   "status": "needs follow-up",
   "reviewed": "Baseline and final packed isolated inspect views of reach; representative light and dark variants staged for comparison.",
   "changes": "Adjusted shell UV repeat and paint values so the existing panel texture reads at normal preview scale; retained faction accents and maps.",
@@ -12,5 +12,13 @@
     "test/station-kit-surface.test.mjs"
   ],
   "remaining": "Inspect additional sides, ordinary player-route appearance and gameplay performance.",
-  "performance": "7 observed preview draws before and after; packed primitive and image counts unchanged. Gameplay frame time is unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "7 observed preview draws before and after; packed primitive and image counts unchanged. Gameplay frame time is unmeasured.",
+  "textureDelivery": {
+    "previousPackageSha256": "cccdf24384fe754fb75764692f535cd678aa8269356345d3e913e91c5b7d15a9",
+    "renderBytesBefore": 1041860,
+    "renderBytesAfter": 923004,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

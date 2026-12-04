@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "79c7121d75b09d7f7ac5c06b4a7262483a4e569ae365b1c52408d3e29e2f6c7a",
+  "contentHash": "e5a6393e7f0e60ca97b2f77dbcf65315f50dc0ab75274d8082398863d1cb9526",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -491,14 +491,46 @@
       "uri": "place_aftermath_aft_armor_slab.glb"
     },
     "sourceManifest": {
-      "bytes": 6148,
-      "sha256": "453e50384db9fff9965ce6e7cfe3e5aba38b6bfa6faa7f178640905236a768ca",
+      "bytes": 6921,
+      "sha256": "d305d247de7eb0140bbadf15871fda1bbca9741a2a9a1c5ced9b9120c2c40362",
       "uri": "assets/ships/render-packages/inputs/aftermath-aft-armor-slab.json"
     }
   },
   "render": {
-    "bytes": 381700,
-    "sha256": "6b1ec28be46453d0dbad3ed4a717de8dffa4f3f7280a2775f871030a58e48097",
+    "bytes": 27436,
+    "resources": [
+      {
+        "bytes": 29332,
+        "mimeType": "image/ktx2",
+        "sha256": "1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d",
+        "uri": "../_shared/images/1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d.ktx2"
+      },
+      {
+        "bytes": 22990,
+        "mimeType": "image/ktx2",
+        "sha256": "56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a",
+        "uri": "../_shared/images/56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a.ktx2"
+      },
+      {
+        "bytes": 21717,
+        "mimeType": "image/ktx2",
+        "sha256": "6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444",
+        "uri": "../_shared/images/6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444.ktx2"
+      },
+      {
+        "bytes": 24433,
+        "mimeType": "image/ktx2",
+        "sha256": "ef9d61e9ea96df0f838afe39b42c085a21df3d0aa1e0df4d1661514c816ba55e",
+        "uri": "../_shared/images/ef9d61e9ea96df0f838afe39b42c085a21df3d0aa1e0df4d1661514c816ba55e.ktx2"
+      },
+      {
+        "bytes": 255910,
+        "mimeType": "image/ktx2",
+        "sha256": "fa43e2263fe3edcb456a9ff3481a22596a449351f247af36f96370f8999104ce",
+        "uri": "../_shared/images/fa43e2263fe3edcb456a9ff3481a22596a449351f247af36f96370f8999104ce.ktx2"
+      }
+    ],
+    "sha256": "df840aea12114819782d30bee79f80c754874aa3eeb8ca6f842c2b5e8c3f4e4d",
     "uri": "render.glb"
   },
   "runtime": {
@@ -637,7 +669,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_aft_armor_slab.glb"
   },
-  "runtimeHash": "39fbe4b429ceeb2d1cc4deea39d6899bf357c978285e101da903a9075b8f62be",
+  "runtimeHash": "05aaca3f6a5f834b0f09b678041629140ef9ec2435b00f6a4c4d20c17b76560b",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -5,8 +5,15 @@
     "schema": "spaceface.renderPackagePilots.v1"
   },
   "compiler": {
-    "externalizeKtx2": false,
-    "externalizeKtx2Hashes": null,
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+      "6de8052659abf15109f5f6de1a260e4a22fd9357b05c8648d48893ad681c3ae0",
+      "b7ebf7b3da6f9e157bee85673016ad0ffcb9735934551bee2c67866935f5f4cc",
+      "e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5"
+    ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
     "sourceAssetId": "place_cold_locker",
@@ -36,6 +43,14 @@
     "releaseSha256": "9c8df51b38602dbb1372d224394bbe16041d4857d444d8ecd5e1b1096e3d1f7e",
     "runtimeAssetId": "SF_PLACE_COLD_LOCKER",
     "sceneRoot": true,
+    "sharedKtx2Hashes": [
+      "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+      "6de8052659abf15109f5f6de1a260e4a22fd9357b05c8648d48893ad681c3ae0",
+      "b7ebf7b3da6f9e157bee85673016ad0ffcb9735934551bee2c67866935f5f4cc",
+      "e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5"
+    ],
     "slot": "place",
     "sourceUrl": "assets/ships/release/parts/places/place_cold_locker.glb"
   },
@@ -49,8 +64,8 @@
     "releaseBytes": 278000,
     "releaseSha256": "9c8df51b38602dbb1372d224394bbe16041d4857d444d8ecd5e1b1096e3d1f7e",
     "source": "assets/ships/parts/places/place_cold_locker.glb",
-    "sourceBytes": 828412,
-    "sourceSha256": "9eb14831390a34659156771e09d54b8b9dadf897bd27151a13c873a209c47d64",
+    "sourceBytes": 814688,
+    "sourceSha256": "ad8743be214ea4f13a113f13c5de9231841d8cc4e23627d52a5d9e2c8924e70d",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",

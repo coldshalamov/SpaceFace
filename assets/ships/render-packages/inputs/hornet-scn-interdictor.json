@@ -1,0 +1,925 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "wholeship_hornet_scn_interdictor",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.hornet-scn-interdictor",
+    "dynamicNameIncludes": [
+      "HOOK_DRIVE",
+      "HOOK_NAV",
+      "HOOK_SECONDARY",
+      "HOOK_SENSOR",
+      "HOOK_ARMOR"
+    ],
+    "key": "hornet-scn-interdictor",
+    "kind": "ship",
+    "metadataUrl": "assets/ships/release/render-packages/hornet-scn-interdictor/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/hornet-scn-interdictor",
+    "releaseAssetId": "wholeship_hornet_scn_interdictor",
+    "releaseBytes": 713116,
+    "releaseSha256": "78cb0551527ec7ee8e105092f24dd34e6b42d1f30b668864df729bc48cc06053",
+    "runtimeAssetId": "SF_HORNET_SCN_INTERDICTOR",
+    "sceneRoot": true,
+    "sharedKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/hornet_scn_interdictor.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 45,
+    "id": "wholeship_hornet_scn_interdictor",
+    "kind": "part:wholeships",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 112,
+    "release": "assets/ships/release/parts/wholeships/hornet_scn_interdictor.glb",
+    "releaseBytes": 713116,
+    "releaseSha256": "78cb0551527ec7ee8e105092f24dd34e6b42d1f30b668864df729bc48cc06053",
+    "source": "assets/ships/parts/wholeships/hornet_scn_interdictor.glb",
+    "sourceBytes": 1832456,
+    "sourceSha256": "153b904e7b818c23f799a533fe3cdc66ae670c1798cec91faafb8504b46656b9",
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_HORNET_SCN_INTERDICTOR",
+    "motionBank": {
+      "bytes": 14421,
+      "rigId": "hornet",
+      "sha256": "bd441a2c1f9e9a1f37c96fc7b9467a1470b1d85b64de87cdd9ed94c4a2e136be",
+      "uri": "assets/ships/motions/hornet-scn-interdictor.motion.json"
+    },
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/hornet_scn_interdictor.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.hornet-scn-interdictor.anchor.socket-camera-focus",
+        "kind": "socket",
+        "node": "SOCKET_Camera_Focus",
+        "parentNodeId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root"
+      },
+      {
+        "id": "sf.render.hornet-scn-interdictor.anchor.socket-cargo-ventral",
+        "kind": "socket",
+        "node": "SOCKET_Cargo_Ventral",
+        "parentNodeId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root"
+      },
+      {
+        "id": "sf.render.hornet-scn-interdictor.anchor.socket-engine-port",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Port",
+        "parentNodeId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root"
+      },
+      {
+        "id": "sf.render.hornet-scn-interdictor.anchor.socket-engine-starboard",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Starboard",
+        "parentNodeId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root"
+      },
+      {
+        "id": "sf.render.hornet-scn-interdictor.anchor.socket-mining-front",
+        "kind": "socket",
+        "node": "SOCKET_Mining_Front",
+        "parentNodeId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root"
+      },
+      {
+        "id": "sf.render.hornet-scn-interdictor.anchor.socket-rcs-port",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Port",
+        "parentNodeId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root"
+      },
+      {
+        "id": "sf.render.hornet-scn-interdictor.anchor.socket-rcs-starboard",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Starboard",
+        "parentNodeId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root"
+      },
+      {
+        "id": "sf.render.hornet-scn-interdictor.anchor.socket-retro-port",
+        "kind": "socket",
+        "node": "SOCKET_Retro_Port",
+        "parentNodeId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root"
+      },
+      {
+        "id": "sf.render.hornet-scn-interdictor.anchor.socket-retro-starboard",
+        "kind": "socket",
+        "node": "SOCKET_Retro_Starboard",
+        "parentNodeId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root"
+      },
+      {
+        "id": "sf.render.hornet-scn-interdictor.anchor.socket-tether-massline",
+        "kind": "socket",
+        "node": "SOCKET_Tether_Massline",
+        "parentNodeId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root"
+      },
+      {
+        "id": "sf.render.hornet-scn-interdictor.anchor.socket-trail-port",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Port",
+        "parentNodeId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root"
+      },
+      {
+        "id": "sf.render.hornet-scn-interdictor.anchor.socket-trail-starboard",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Starboard",
+        "parentNodeId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root"
+      },
+      {
+        "id": "sf.render.hornet-scn-interdictor.anchor.socket-utility-dorsal",
+        "kind": "socket",
+        "node": "SOCKET_Utility_Dorsal",
+        "parentNodeId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root"
+      },
+      {
+        "id": "sf.render.hornet-scn-interdictor.anchor.socket-weapon-port",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Port",
+        "parentNodeId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root"
+      },
+      {
+        "id": "sf.render.hornet-scn-interdictor.anchor.socket-weapon-starboard",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Starboard",
+        "parentNodeId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root"
+      }
+    ],
+    "assetId": "sf.render.hornet-scn-interdictor",
+    "collisions": [
+      {
+        "id": "sf.render.hornet-scn-interdictor.collision",
+        "nodeId": "sf.render.hornet-scn-interdictor.node.collision-hull",
+        "reference": "COLLISION_HULL"
+      }
+    ],
+    "dynamicGroups": [
+      {
+        "id": "sf.render.hornet-scn-interdictor.node.lod0-hook-drive-core.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.hornet-scn-interdictor.node.lod0-hook-drive-core"
+      },
+      {
+        "id": "sf.render.hornet-scn-interdictor.node.lod0-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.hornet-scn-interdictor.node.lod0-hook-nav-port"
+      },
+      {
+        "id": "sf.render.hornet-scn-interdictor.node.lod0-hook-nav-starboard.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.hornet-scn-interdictor.node.lod0-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.hornet-scn-interdictor.node.lod0-hook-secondary-tippod-mechanical.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.hornet-scn-interdictor.node.lod0-hook-secondary-tippod-mechanical"
+      },
+      {
+        "id": "sf.render.hornet-scn-interdictor.node.lod0-hook-sensor-beacon-beacon-amber-beacon.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.hornet-scn-interdictor.node.lod0-hook-sensor-beacon-beacon-amber-beacon"
+      },
+      {
+        "id": "sf.render.hornet-scn-interdictor.node.lod0-motion-hornet-flap-p-hook-armor-flap-armor.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.hornet-scn-interdictor.node.lod0-motion-hornet-flap-p-hook-armor-flap-armor"
+      },
+      {
+        "id": "sf.render.hornet-scn-interdictor.node.lod0-motion-hornet-tippod-p-hook-secondary-tippod-armor.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.hornet-scn-interdictor.node.lod0-motion-hornet-tippod-p-hook-secondary-tippod-armor"
+      },
+      {
+        "id": "sf.render.hornet-scn-interdictor.node.lod1-hook-drive-core.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.hornet-scn-interdictor.node.lod1-hook-drive-core"
+      },
+      {
+        "id": "sf.render.hornet-scn-interdictor.node.lod1-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.hornet-scn-interdictor.node.lod1-hook-nav-port"
+      },
+      {
+        "id": "sf.render.hornet-scn-interdictor.node.lod1-hook-nav-starboard.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.hornet-scn-interdictor.node.lod1-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.hornet-scn-interdictor.node.lod1-hook-secondary-tippod-mechanical.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.hornet-scn-interdictor.node.lod1-hook-secondary-tippod-mechanical"
+      },
+      {
+        "id": "sf.render.hornet-scn-interdictor.node.lod1-hook-sensor-beacon-beacon-amber-beacon.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.hornet-scn-interdictor.node.lod1-hook-sensor-beacon-beacon-amber-beacon"
+      },
+      {
+        "id": "sf.render.hornet-scn-interdictor.node.lod1-motion-hornet-flap-p-hook-armor-flap-armor.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.hornet-scn-interdictor.node.lod1-motion-hornet-flap-p-hook-armor-flap-armor"
+      },
+      {
+        "id": "sf.render.hornet-scn-interdictor.node.lod1-motion-hornet-tippod-p-hook-secondary-tippod-armor.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.hornet-scn-interdictor.node.lod1-motion-hornet-tippod-p-hook-secondary-tippod-armor"
+      },
+      {
+        "id": "sf.render.hornet-scn-interdictor.node.lod2-hook-drive-core.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.hornet-scn-interdictor.node.lod2-hook-drive-core"
+      },
+      {
+        "id": "sf.render.hornet-scn-interdictor.node.lod2-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.hornet-scn-interdictor.node.lod2-hook-nav-port"
+      },
+      {
+        "id": "sf.render.hornet-scn-interdictor.node.lod2-hook-nav-starboard.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.hornet-scn-interdictor.node.lod2-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.hornet-scn-interdictor.node.lod2-hook-sensor-beacon-beacon-amber-beacon.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.hornet-scn-interdictor.node.lod2-hook-sensor-beacon-beacon-amber-beacon"
+      }
+    ],
+    "hlods": [],
+    "kind": "ship",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.collision-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_HULL",
+        "node": "COLLISION_HULL",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "independentlyCulled": false,
+        "mergeBoundary": "HORNET_SCN_INTERDICTOR_ROOT",
+        "node": "HORNET_SCN_INTERDICTOR_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.lod0-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_CANOPY",
+        "node": "LOD0_CANOPY",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.lod0-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_DRIVE_CORE",
+        "node": "LOD0_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.lod0-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_NAV_PORT",
+        "node": "LOD0_HOOK_NAV_PORT",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.lod0-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_NAV_STARBOARD",
+        "node": "LOD0_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.lod0-hook-secondary-tippod-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_SECONDARY_TIPPOD_Mechanical",
+        "node": "LOD0_HOOK_SECONDARY_TIPPOD_Mechanical",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.lod0-hook-sensor-beacon-beacon-amber-beacon",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_HOOK_SENSOR_BEACON_Beacon_Amber_beacon",
+        "node": "LOD0_HOOK_SENSOR_BEACON_Beacon_Amber_beacon",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.lod0-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Hull",
+        "node": "LOD0_Hull",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.lod0-lights-cyan-jacket",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Lights_Cyan_jacket",
+        "node": "LOD0_Lights_Cyan_jacket",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.lod0-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Mechanical",
+        "node": "LOD0_Mechanical",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.lod0-motion-hornet-flap-p-hook-armor-flap-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HORNET_FLAP_P_HOOK_ARMOR_FLAP_Armor",
+        "node": "LOD0_MOTION_HORNET_FLAP_P_HOOK_ARMOR_FLAP_Armor",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.lod0-motion-hornet-tippod-p-hook-secondary-tippod-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HORNET_TIPPOD_P_HOOK_SECONDARY_TIPPOD_Armor",
+        "node": "LOD0_MOTION_HORNET_TIPPOD_P_HOOK_SECONDARY_TIPPOD_Armor",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.lod1-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_CANOPY",
+        "node": "LOD1_CANOPY",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.lod1-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_DRIVE_CORE",
+        "node": "LOD1_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.lod1-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_NAV_PORT",
+        "node": "LOD1_HOOK_NAV_PORT",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.lod1-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_NAV_STARBOARD",
+        "node": "LOD1_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.lod1-hook-secondary-tippod-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_SECONDARY_TIPPOD_Mechanical",
+        "node": "LOD1_HOOK_SECONDARY_TIPPOD_Mechanical",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.lod1-hook-sensor-beacon-beacon-amber-beacon",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_HOOK_SENSOR_BEACON_Beacon_Amber_beacon",
+        "node": "LOD1_HOOK_SENSOR_BEACON_Beacon_Amber_beacon",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.lod1-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Hull",
+        "node": "LOD1_Hull",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.lod1-lights-cyan-jacket",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Lights_Cyan_jacket",
+        "node": "LOD1_Lights_Cyan_jacket",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.lod1-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Mechanical",
+        "node": "LOD1_Mechanical",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.lod1-motion-hornet-flap-p-hook-armor-flap-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HORNET_FLAP_P_HOOK_ARMOR_FLAP_Armor",
+        "node": "LOD1_MOTION_HORNET_FLAP_P_HOOK_ARMOR_FLAP_Armor",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.lod1-motion-hornet-tippod-p-hook-secondary-tippod-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HORNET_TIPPOD_P_HOOK_SECONDARY_TIPPOD_Armor",
+        "node": "LOD1_MOTION_HORNET_TIPPOD_P_HOOK_SECONDARY_TIPPOD_Armor",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.lod2-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_CANOPY",
+        "node": "LOD2_CANOPY",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.lod2-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_DRIVE_CORE",
+        "node": "LOD2_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.lod2-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_NAV_PORT",
+        "node": "LOD2_HOOK_NAV_PORT",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.lod2-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_NAV_STARBOARD",
+        "node": "LOD2_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.lod2-hook-sensor-beacon-beacon-amber-beacon",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_SENSOR_BEACON_Beacon_Amber_beacon",
+        "node": "LOD2_HOOK_SENSOR_BEACON_Beacon_Amber_beacon",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.lod2-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Hull",
+        "node": "LOD2_Hull",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.lod2-lights-cyan-jacket",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Lights_Cyan_jacket",
+        "node": "LOD2_Lights_Cyan_jacket",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.lod2-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Mechanical",
+        "node": "LOD2_Mechanical",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.motion-hornet-canard-p",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_HORNET_CANARD_P",
+        "node": "MOTION_HORNET_CANARD_P",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.motion-hornet-canard-s",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_HORNET_CANARD_S",
+        "node": "MOTION_HORNET_CANARD_S",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.motion-hornet-flap-p",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_HORNET_FLAP_P",
+        "node": "MOTION_HORNET_FLAP_P",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.motion-hornet-flap-s",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_HORNET_FLAP_S",
+        "node": "MOTION_HORNET_FLAP_S",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.motion-hornet-tippod-p",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_HORNET_TIPPOD_P",
+        "node": "MOTION_HORNET_TIPPOD_P",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.motion-hornet-tippod-s",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_HORNET_TIPPOD_S",
+        "node": "MOTION_HORNET_TIPPOD_S",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.socket-camera-focus",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Camera_Focus",
+        "node": "SOCKET_Camera_Focus",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.socket-cargo-ventral",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Cargo_Ventral",
+        "node": "SOCKET_Cargo_Ventral",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.socket-engine-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Engine_Port",
+        "node": "SOCKET_Engine_Port",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.socket-engine-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Engine_Starboard",
+        "node": "SOCKET_Engine_Starboard",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.socket-mining-front",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Mining_Front",
+        "node": "SOCKET_Mining_Front",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.socket-rcs-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_RCS_Port",
+        "node": "SOCKET_RCS_Port",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.socket-rcs-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_RCS_Starboard",
+        "node": "SOCKET_RCS_Starboard",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.socket-retro-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Retro_Port",
+        "node": "SOCKET_Retro_Port",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.socket-retro-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Retro_Starboard",
+        "node": "SOCKET_Retro_Starboard",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.socket-tether-massline",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Tether_Massline",
+        "node": "SOCKET_Tether_Massline",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.socket-trail-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Trail_Port",
+        "node": "SOCKET_Trail_Port",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.socket-trail-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Trail_Starboard",
+        "node": "SOCKET_Trail_Starboard",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.socket-utility-dorsal",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Utility_Dorsal",
+        "node": "SOCKET_Utility_Dorsal",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.socket-weapon-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Weapon_Port",
+        "node": "SOCKET_Weapon_Port",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.hornet-scn-interdictor.node.socket-weapon-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Weapon_Starboard",
+        "node": "SOCKET_Weapon_Starboard",
+        "parentId": "sf.render.hornet-scn-interdictor.node.hornet-scn-interdictor-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.hornet-scn-interdictor.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 713116,
+    "sha256": "78cb0551527ec7ee8e105092f24dd34e6b42d1f30b668864df729bc48cc06053",
+    "uri": "assets/ships/release/parts/wholeships/hornet_scn_interdictor.glb"
+  }
+}

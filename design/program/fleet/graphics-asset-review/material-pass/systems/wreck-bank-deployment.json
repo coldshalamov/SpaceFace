@@ -1,0 +1,805 @@
+{
+  "scope": "Source selector and current package reconciliation for the 45 registered wreck-aftermath bodies. Direct authored references can coexist with eligibility for generated dressing. Runtime selection comes from source. Ordinary flight evidence is identified where an existing capture supports it.",
+  "coverage": {
+    "registered": 45,
+    "generatedEligible": 32,
+    "generatedAuthoredDown": 7,
+    "specialOnly": 10,
+    "retainedWithoutProductionGraphicsSelector": 3,
+    "packageDescriptorAndReviewDigestsMatch": 45
+  },
+  "selectorProbe": {
+    "inputs": 2304,
+    "description": "Use wreckAftermathDressingForSector with a synthetic fringe site and an ore freighter, corvette or liner name. Run 768 seeds for each family with a 32-bit LCG rng. All 32 generated IDs appear. The same selector produces zero generated rows for sector_helios_prime."
+  },
+  "roles": [
+    {
+      "role": "Generated Adventure wreck fields",
+      "source": "src/data/wreckAftermathDressing.js",
+      "caller": "src/systems/world.js",
+      "result": "A separate seeded stream selects one family, then its landmark variant, debris, component and fragments within the sector cap. Helios Prime keeps the opening memorial clear of generated wreck clutter."
+    },
+    {
+      "role": "Fixed Cryo skyline and Adventure landmark",
+      "source": "src/data/cryoLevel.js",
+      "secondSource": "src/data/frontierRegions/west.js",
+      "result": "The authored-down liner bow is a fixed Cryo Round 1 landmark and the shaped hull beside Kepler Scar's market. The same package is eligible for ordinary liner-family fields. The larger Cryo fit has the existing native placement evidence.",
+      "evidence": ".devshots/graphics-review-cryo-liner-layout/candidate-liner.png"
+    },
+    {
+      "role": "Authored Adventure crash scenes",
+      "source": "src/data/worldOneOffs.js",
+      "result": "Ashfall's Ledger names the derelict drum as the landmark and the original bow and boat bay as companion wreckage. The Helios opening memorial reaches the heavy derelict freighter bow even though the generic dressing skips that sector."
+    },
+    {
+      "role": "Movable and scripted assets",
+      "source": "src/data/wreckCourt/places.js",
+      "secondSource": "src/render/visualFactory.js",
+      "result": "Wreck Court uses explicit named physical-role placements, including the otherwise too-heavy mining barge. The unmarked generic combat wreck fallback uses six packages. Hazardous wrecks select the engine section and military wrecks select the corvette turret. Authored victim hulks and named fracture pieces take the existing earlier selections."
+    }
+  ],
+  "excludedInterpretations": [
+    "The three retained bodies have published packages and registry entries. The Pitborn Yardmaster helper is called from tests and stores modelId as piece metadata. It supplies no production graphics selector for those three rows.",
+    "The separate Derelict-Station Yard vocabulary supplies table validation and inventory helpers. A production spawn for its listed wrecks remains unverified."
+  ],
+  "swapDecision": "Keep current deployments. The authored-down grating has the brighter readable rails and three isolated draws versus four, even though its GLB is larger. The original grating has 23,388 bytes and 232 triangles versus 374,184 bytes and 387 triangles. The original liner bow and boat bay in the Ledger also have lower current triangles and smaller payloads than the authored-down packages. A blanket donor swap would change appearance and cost.",
+  "models": [
+    {
+      "placeId": "place_aftermath_aft_armor_slab_authored_down",
+      "package": "aftermath-aft-armor-slab-authored-down",
+      "deployment": "generated-eligible",
+      "authoredDown": true,
+      "sourceDonor": false,
+      "directRoles": [
+        "worksite · layout.js"
+      ],
+      "renderSha256": "9c91e2c850c189d81489a06b8d073c4a1abab8b6e53f4071cfa2172252daf891",
+      "renderBytes": 115936,
+      "descriptorTriangles": 1953,
+      "glbPrimitives": 6,
+      "assetEventStatus": "needs follow-up",
+      "surfaceTextureDelivery": {
+        "witnessedRenderSha256": "a46e9bc51bd6ef7f1324d476f1837924d8fb49c066b8f1036c319156de9cfaee",
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+      }
+    },
+    {
+      "placeId": "place_aftermath_aft_cargo_module",
+      "package": "aftermath-aft-cargo-module",
+      "deployment": "generated-eligible",
+      "authoredDown": false,
+      "sourceDonor": false,
+      "directRoles": [
+        "worksite · layouts.js",
+        "worksite · layout.js",
+        "worksite · models.js",
+        "adventure named · lastShiftVisualIdentity.js",
+        "adventure named · 705-the-nest.js",
+        "combat visual · visualFactory.js",
+        "combat visual · hive-hulk.js",
+        "combat visual · nest-carrier.js"
+      ],
+      "renderSha256": "34f2d2f87b256e71e01f5ab95af4ba472e7bb44badeb4452f16bb9f50448c8eb",
+      "renderBytes": 148868,
+      "descriptorTriangles": 5836,
+      "glbPrimitives": 13,
+      "assetEventStatus": "needs follow-up"
+    },
+    {
+      "placeId": "place_aftermath_aft_cockpit_section",
+      "package": "aftermath-aft-cockpit-section",
+      "deployment": "generated-eligible",
+      "authoredDown": false,
+      "sourceDonor": false,
+      "directRoles": [
+        "worksite · layouts.js",
+        "adventure named · worldOneOffs.js",
+        "wreck court · places.js",
+        "combat visual · visualFactory.js"
+      ],
+      "renderSha256": "c3c45c6a2f2be7c964c6c878ee6c3c2d83ce85a2193b3427bb28934602d994ec",
+      "renderBytes": 93044,
+      "descriptorTriangles": 4956,
+      "glbPrimitives": 9,
+      "assetEventStatus": "needs follow-up"
+    },
+    {
+      "placeId": "place_aftermath_aft_dock_collar",
+      "package": "aftermath-aft-dock-collar",
+      "deployment": "generated-eligible",
+      "authoredDown": false,
+      "sourceDonor": false,
+      "directRoles": [
+        "worksite · layout.js"
+      ],
+      "renderSha256": "22429d11d3c1026be65f8ebeb47dd54bb2e3f068daea3b60e75a88de7e0f3813",
+      "renderBytes": 38924,
+      "descriptorTriangles": 1118,
+      "glbPrimitives": 7,
+      "assetEventStatus": "needs follow-up"
+    },
+    {
+      "placeId": "place_aftermath_aft_engine_section",
+      "package": "aftermath-aft-engine-section",
+      "deployment": "generated-eligible",
+      "authoredDown": false,
+      "sourceDonor": false,
+      "directRoles": [
+        "worksite · layouts.js",
+        "worksite · layout.js",
+        "adventure named · factionBerths.js",
+        "wreck court · places.js",
+        "combat visual · visualFactory.js",
+        "combat visual · hive-hulk.js",
+        "combat visual · yardmaster.js",
+        "combat visual · casket-worm.js"
+      ],
+      "renderSha256": "76c08e444271472d34e1f8afbc4d05b04b068fa68c6d6354a30995d4c629d71c",
+      "renderBytes": 177828,
+      "descriptorTriangles": 9838,
+      "glbPrimitives": 12,
+      "assetEventStatus": "needs follow-up"
+    },
+    {
+      "placeId": "place_aftermath_aft_pressure_tank",
+      "package": "aftermath-aft-pressure-tank",
+      "deployment": "generated-eligible",
+      "authoredDown": false,
+      "sourceDonor": false,
+      "directRoles": [
+        "worksite · layouts.js",
+        "worksite · layout.js",
+        "combat visual · visualFactory.js",
+        "combat visual · yardmaster.js",
+        "combat visual · casket-worm.js"
+      ],
+      "renderSha256": "aa6dc6cd96952546a0564db5fa63aac4bd71a84781733bc33bcaf44a466052cd",
+      "renderBytes": 40596,
+      "descriptorTriangles": 1464,
+      "glbPrimitives": 4,
+      "assetEventStatus": "needs follow-up"
+    },
+    {
+      "placeId": "place_aftermath_aft_radiator_panel",
+      "package": "aftermath-aft-radiator-panel",
+      "deployment": "generated-eligible",
+      "authoredDown": false,
+      "sourceDonor": false,
+      "directRoles": [
+        "wreck court · places.js",
+        "combat visual · visualFactory.js",
+        "combat visual · furnace-maw.js"
+      ],
+      "renderSha256": "6b889944392d078fc26703369d6c8ab75b8f8e16c476513b7004efafcd202f4c",
+      "renderBytes": 44804,
+      "descriptorTriangles": 2376,
+      "glbPrimitives": 2,
+      "assetEventStatus": "needs follow-up"
+    },
+    {
+      "placeId": "place_aftermath_aft_weapon_spar",
+      "package": "aftermath-aft-weapon-spar",
+      "deployment": "generated-eligible",
+      "authoredDown": false,
+      "sourceDonor": false,
+      "directRoles": [
+        "worksite · layouts.js",
+        "worksite · layout.js",
+        "combat visual · visualFactory.js",
+        "combat visual · adjudicator-44c.js"
+      ],
+      "renderSha256": "9b8a3501107c37752123d967b2b21ea2d0323ed4c75cca99158c3c0d12f5cb10",
+      "renderBytes": 87968,
+      "descriptorTriangles": 4848,
+      "glbPrimitives": 8,
+      "assetEventStatus": "needs follow-up"
+    },
+    {
+      "placeId": "place_aftermath_deb_corvette_armor_belt",
+      "package": "aftermath-deb-corvette-armor-belt",
+      "deployment": "generated-eligible",
+      "authoredDown": false,
+      "sourceDonor": false,
+      "directRoles": [
+        "adventure named · worldOneOffs.js"
+      ],
+      "renderSha256": "0f0b38f1eae8c890a0bb84b5a6e0609d03d652237468a712bfd3c400cee0d111",
+      "renderBytes": 100256,
+      "descriptorTriangles": 6804,
+      "glbPrimitives": 4,
+      "assetEventStatus": "needs follow-up",
+      "surfaceTextureDelivery": {
+        "witnessedRenderSha256": "85a8dd2569b8ac24f48c3a8f93025bf72463a7185a94c2e6177eebba234338a7",
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+      }
+    },
+    {
+      "placeId": "place_aftermath_deb_corvette_barbette_ring",
+      "package": "aftermath-deb-corvette-barbette-ring",
+      "deployment": "generated-eligible",
+      "authoredDown": false,
+      "sourceDonor": false,
+      "directRoles": [
+        "adventure named · worldOneOffs.js"
+      ],
+      "renderSha256": "1a110b3e36a7791eecfa62cd801d9c6d68a8dd6c09e56ea1914a729fd75f69c4",
+      "renderBytes": 47752,
+      "descriptorTriangles": 1422,
+      "glbPrimitives": 5,
+      "assetEventStatus": "needs follow-up",
+      "surfaceTextureDelivery": {
+        "witnessedRenderSha256": "23005f1e0006f3eb2dfdfd51bbdcf4c3dadedeb8eda095682c87e46c3d1b2d35",
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+      }
+    },
+    {
+      "placeId": "place_aftermath_deb_liner_drive_pod",
+      "package": "aftermath-deb-liner-drive-pod",
+      "deployment": "generated-eligible",
+      "authoredDown": false,
+      "sourceDonor": false,
+      "directRoles": [],
+      "renderSha256": "444b41fec63b5da77324c3bb59ed969a76660f324f86fb5cfe84e557aac227b2",
+      "renderBytes": 63028,
+      "descriptorTriangles": 2132,
+      "glbPrimitives": 8,
+      "assetEventStatus": "needs follow-up"
+    },
+    {
+      "placeId": "place_aftermath_deb_liner_hull_panel_authored_down",
+      "package": "aftermath-deb-liner-hull-panel-authored-down",
+      "deployment": "generated-eligible",
+      "authoredDown": true,
+      "sourceDonor": false,
+      "directRoles": [
+        "worksite · layout.js"
+      ],
+      "renderSha256": "84c97ecfa5ad2f068e0fe238c2338258640dbc5277815fecaa9bfbfff2c086ad",
+      "renderBytes": 234308,
+      "descriptorTriangles": 4888,
+      "glbPrimitives": 12,
+      "assetEventStatus": "needs follow-up",
+      "surfaceTextureDelivery": {
+        "witnessedRenderSha256": "5ab7d02eaec0dae313607b9767fa0d218600497f94c4c73471d8a65d705379a8",
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+      }
+    },
+    {
+      "placeId": "place_aftermath_deb_ore_freighter_drive_bell",
+      "package": "aftermath-deb-ore-freighter-drive-bell",
+      "deployment": "generated-eligible",
+      "authoredDown": false,
+      "sourceDonor": false,
+      "directRoles": [
+        "adventure named · environmentalMachinery.js"
+      ],
+      "renderSha256": "6fb1f4875a282a12aff1031b9f9f9ed038df75cfe6b031e6491f1a9e2a0be330",
+      "renderBytes": 84448,
+      "descriptorTriangles": 3581,
+      "glbPrimitives": 9,
+      "assetEventStatus": "needs follow-up"
+    },
+    {
+      "placeId": "place_aftermath_deb_ore_freighter_hopper_lid_authored_down",
+      "package": "aftermath-deb-ore-freighter-hopper-lid-authored-down",
+      "deployment": "generated-eligible",
+      "authoredDown": true,
+      "sourceDonor": false,
+      "directRoles": [
+        "worksite · layout.js"
+      ],
+      "renderSha256": "c595e30a67ba0fb5c2c10b1bd83acf048cff093568dc55ad9297a1afd44625cf",
+      "renderBytes": 227972,
+      "descriptorTriangles": 7140,
+      "glbPrimitives": 3,
+      "assetEventStatus": "needs follow-up",
+      "surfaceTextureDelivery": {
+        "witnessedRenderSha256": "faed2284a55aa37976c7dabad6cb99fb1f9d08b3a7ad11224869447372581713",
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+      }
+    },
+    {
+      "placeId": "place_aftermath_deb_ore_freighter_ring_span",
+      "package": "aftermath-deb-ore-freighter-ring-span",
+      "deployment": "generated-eligible",
+      "authoredDown": false,
+      "sourceDonor": false,
+      "directRoles": [
+        "worksite · layout.js"
+      ],
+      "renderSha256": "c9ba907b5b57ae745942031ee2b2f0c0ae6a754259b58954f90af0eba7643cfb",
+      "renderBytes": 17968,
+      "descriptorTriangles": 304,
+      "glbPrimitives": 2,
+      "assetEventStatus": "needs follow-up",
+      "surfaceTextureDelivery": {
+        "witnessedRenderSha256": "86dcc18c2207b06d6347c354f5207628231ce1e9ff04acf37f96528103583799",
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+      }
+    },
+    {
+      "placeId": "place_aftermath_frag_cable_bundle",
+      "package": "aftermath-frag-cable-bundle",
+      "deployment": "generated-eligible",
+      "authoredDown": false,
+      "sourceDonor": false,
+      "directRoles": [
+        "adventure named · worldOneOffs.js",
+        "wreck court · places.js"
+      ],
+      "renderSha256": "6eb292e45899f1bf24aa3c32fe7c294bad82d3a96aaa4c2c50599f1262b3419c",
+      "renderBytes": 57108,
+      "descriptorTriangles": 172,
+      "glbPrimitives": 2,
+      "assetEventStatus": "needs follow-up"
+    },
+    {
+      "placeId": "place_aftermath_frag_grating_sheet_authored_down",
+      "package": "aftermath-frag-grating-sheet-authored-down",
+      "deployment": "generated-eligible",
+      "authoredDown": true,
+      "sourceDonor": false,
+      "directRoles": [],
+      "renderSha256": "e81c37ab12b24f101d8faec473c11448654e62036077b65ea4f63f6d0449ef3a",
+      "renderBytes": 127764,
+      "descriptorTriangles": 387,
+      "glbPrimitives": 9,
+      "assetEventStatus": "needs follow-up",
+      "surfaceTextureDelivery": {
+        "witnessedRenderSha256": "ab875cd2cb9d775e123fef0fc3f6b399afc97311570a97d7ee147598eb43c28a",
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+      }
+    },
+    {
+      "placeId": "place_aftermath_frag_pipe_tangle",
+      "package": "aftermath-frag-pipe-tangle",
+      "deployment": "generated-eligible",
+      "authoredDown": false,
+      "sourceDonor": false,
+      "directRoles": [
+        "adventure named · worldOneOffs.js"
+      ],
+      "renderSha256": "4e04a86a7983c756f6c38c62eeb37ea8e3fba95bd4cff40026c0b1cdf0078db5",
+      "renderBytes": 37544,
+      "descriptorTriangles": 144,
+      "glbPrimitives": 2,
+      "assetEventStatus": "needs follow-up"
+    },
+    {
+      "placeId": "place_aftermath_frag_plate_curl",
+      "package": "aftermath-frag-plate-curl",
+      "deployment": "generated-eligible",
+      "authoredDown": false,
+      "sourceDonor": false,
+      "directRoles": [
+        "worksite · scenarios.js",
+        "worksite · layout.js",
+        "adventure named · worldOneOffs.js"
+      ],
+      "renderSha256": "61b6a6eaafd8e316f3475c8eade34684848c18099c6aefd9502534e4b815692c",
+      "renderBytes": 82364,
+      "descriptorTriangles": 36,
+      "glbPrimitives": 2,
+      "assetEventStatus": "needs follow-up",
+      "surfaceTextureDelivery": {
+        "witnessedRenderSha256": "2ee04a0c7eeffa7aa1b4b5288990f018ff67824a99e74f90e811504d3a6e8091",
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+      }
+    },
+    {
+      "placeId": "place_aftermath_frag_rib_cluster",
+      "package": "aftermath-frag-rib-cluster",
+      "deployment": "generated-eligible",
+      "authoredDown": false,
+      "sourceDonor": false,
+      "directRoles": [
+        "adventure named · worldOneOffs.js"
+      ],
+      "renderSha256": "db710b3dfa1da5179f66753c7a64fbe08ea7c476086ba2264d7e5db31d37251e",
+      "renderBytes": 11984,
+      "descriptorTriangles": 108,
+      "glbPrimitives": 1,
+      "assetEventStatus": "needs follow-up"
+    },
+    {
+      "placeId": "place_aftermath_frag_strut_shard",
+      "package": "aftermath-frag-strut-shard",
+      "deployment": "generated-eligible",
+      "authoredDown": false,
+      "sourceDonor": false,
+      "directRoles": [
+        "worksite · layout.js",
+        "adventure named · worldOneOffs.js",
+        "wreck court · places.js"
+      ],
+      "renderSha256": "821d45e61361c5d9d3091fc8dbd8f91b827b9cf733dda9fb31f38555da86c60f",
+      "renderBytes": 10756,
+      "descriptorTriangles": 84,
+      "glbPrimitives": 1,
+      "assetEventStatus": "needs follow-up"
+    },
+    {
+      "placeId": "place_aftermath_wreck_corvette_engine",
+      "package": "aftermath-wreck-corvette-engine",
+      "deployment": "generated-eligible",
+      "authoredDown": false,
+      "sourceDonor": false,
+      "directRoles": [
+        "adventure named · worldOneOffs.js"
+      ],
+      "renderSha256": "9839b5c6fc33a9a9530b6c4515aa32417d9865873b2e4450da9f3f3dc3158cfe",
+      "renderBytes": 229136,
+      "descriptorTriangles": 14164,
+      "glbPrimitives": 12,
+      "assetEventStatus": "needs follow-up"
+    },
+    {
+      "placeId": "place_aftermath_wreck_corvette_forward",
+      "package": "aftermath-wreck-corvette-forward",
+      "deployment": "generated-eligible",
+      "authoredDown": false,
+      "sourceDonor": false,
+      "directRoles": [
+        "wreck court · places.js"
+      ],
+      "renderSha256": "952054122c92e07e0f2e3da524eb1683f9211dcb143a64c53a7cf9d3888f789b",
+      "renderBytes": 267836,
+      "descriptorTriangles": 17150,
+      "glbPrimitives": 10,
+      "assetEventStatus": "needs follow-up"
+    },
+    {
+      "placeId": "place_aftermath_wreck_corvette_forward__fresh",
+      "package": "aftermath-wreck-corvette-forward--fresh",
+      "deployment": "generated-eligible",
+      "authoredDown": false,
+      "sourceDonor": false,
+      "directRoles": [],
+      "renderSha256": "018ccbbc9286eb7daff7281179abfc784e3e5f615d6003526f3e9d960c230415",
+      "renderBytes": 273220,
+      "descriptorTriangles": 17254,
+      "glbPrimitives": 11,
+      "assetEventStatus": "needs follow-up"
+    },
+    {
+      "placeId": "place_aftermath_wreck_corvette_forward__stripped_heavy",
+      "package": "aftermath-wreck-corvette-forward--stripped-heavy",
+      "deployment": "generated-eligible",
+      "authoredDown": false,
+      "sourceDonor": false,
+      "directRoles": [
+        "adventure named · worldOneOffs.js"
+      ],
+      "renderSha256": "25061c5a6bad618d36785860f2e1b3f49178db6f4796f58ac61f9450beee3bea",
+      "renderBytes": 193996,
+      "descriptorTriangles": 9300,
+      "glbPrimitives": 10,
+      "assetEventStatus": "needs follow-up"
+    },
+    {
+      "placeId": "place_aftermath_wreck_corvette_turret",
+      "package": "aftermath-wreck-corvette-turret",
+      "deployment": "generated-eligible",
+      "authoredDown": false,
+      "sourceDonor": false,
+      "directRoles": [
+        "worksite · layouts.js",
+        "adventure named · worldOneOffs.js",
+        "wreck court · places.js",
+        "combat visual · visualFactory.js",
+        "combat visual · adjudicator-44c.js"
+      ],
+      "renderSha256": "6659d1ff3dda8e7443cb46e4f22f1e929bf2e1aa63ee8dd448c57aae8606ceaa",
+      "renderBytes": 78704,
+      "descriptorTriangles": 4220,
+      "glbPrimitives": 6,
+      "assetEventStatus": "needs follow-up"
+    },
+    {
+      "placeId": "place_aftermath_wreck_liner_boatbay_authored_down",
+      "package": "aftermath-wreck-liner-boatbay-authored-down",
+      "deployment": "generated-eligible",
+      "authoredDown": true,
+      "sourceDonor": false,
+      "directRoles": [],
+      "renderSha256": "a6c5a717e89795baf2725c9f45b0351e4878c514716b15e7784dcfe01b565409",
+      "renderBytes": 558360,
+      "descriptorTriangles": 20499,
+      "glbPrimitives": 14,
+      "assetEventStatus": "needs follow-up",
+      "surfaceTextureDelivery": {
+        "witnessedRenderSha256": "6438edb80265984dff933da747ac4550cf24f5f8e11e7f1b70484e2ba03256ad",
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+      }
+    },
+    {
+      "placeId": "place_aftermath_wreck_liner_bow_authored_down",
+      "package": "aftermath-wreck-liner-bow-authored-down",
+      "deployment": "generated-eligible",
+      "authoredDown": true,
+      "sourceDonor": false,
+      "directRoles": [
+        "adventure named · west.js",
+        "swarm authored · cryoLevel.js"
+      ],
+      "renderSha256": "b8c0d02ae1e300f342196c7474d6e4fa120804ae1a412f11cd29d35dc3983d79",
+      "renderBytes": 484008,
+      "descriptorTriangles": 16878,
+      "glbPrimitives": 14,
+      "assetEventStatus": "passed",
+      "surfaceTextureDelivery": {
+        "witnessedRenderSha256": "8af5284a25675e5792f18f9558f91710e14b6822567b3cdea446118ce1319db3",
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+      }
+    },
+    {
+      "placeId": "place_aftermath_wreck_liner_drum",
+      "package": "aftermath-wreck-liner-drum",
+      "deployment": "generated-eligible",
+      "authoredDown": false,
+      "sourceDonor": false,
+      "directRoles": [
+        "wreck court · places.js"
+      ],
+      "renderSha256": "d582904d2dc9fc5cbb5f2dc62fb5e23d8c00ba052339373ba93ddbd098846942",
+      "renderBytes": 171680,
+      "descriptorTriangles": 8750,
+      "glbPrimitives": 9,
+      "assetEventStatus": "needs follow-up"
+    },
+    {
+      "placeId": "place_aftermath_wreck_liner_drum__derelict",
+      "package": "aftermath-wreck-liner-drum--derelict",
+      "deployment": "generated-eligible",
+      "authoredDown": false,
+      "sourceDonor": false,
+      "directRoles": [
+        "adventure named · worldOneOffs.js"
+      ],
+      "renderSha256": "3feba0da177a35a5f3a44438f2735a5bdf3b385f4e28ccf20d85367c490ac28d",
+      "renderBytes": 172720,
+      "descriptorTriangles": 8750,
+      "glbPrimitives": 9,
+      "assetEventStatus": "needs follow-up"
+    },
+    {
+      "placeId": "place_aftermath_wreck_liner_drum__fresh",
+      "package": "aftermath-wreck-liner-drum--fresh",
+      "deployment": "generated-eligible",
+      "authoredDown": false,
+      "sourceDonor": false,
+      "directRoles": [],
+      "renderSha256": "2a6cf7633a77cedd8c15b29f664c162ece4a2e25ae479d0050486710382deafc",
+      "renderBytes": 176116,
+      "descriptorTriangles": 8790,
+      "glbPrimitives": 10,
+      "assetEventStatus": "needs follow-up"
+    },
+    {
+      "placeId": "place_aftermath_wreck_ore_freighter_bow",
+      "package": "aftermath-wreck-ore-freighter-bow",
+      "deployment": "special-only",
+      "authoredDown": false,
+      "sourceDonor": false,
+      "directRoles": [
+        "wreck court · places.js"
+      ],
+      "renderSha256": "f421b7e6f51978238775796beac31f1da882e5bad11d269f9dbad37331e93915",
+      "renderBytes": 312172,
+      "descriptorTriangles": 15998,
+      "glbPrimitives": 14,
+      "assetEventStatus": "needs follow-up"
+    },
+    {
+      "placeId": "place_aftermath_wreck_ore_freighter_bow__derelict",
+      "package": "aftermath-wreck-ore-freighter-bow--derelict",
+      "deployment": "special-only",
+      "authoredDown": false,
+      "sourceDonor": false,
+      "directRoles": [
+        "adventure named · worldOneOffs.js"
+      ],
+      "renderSha256": "fd8ead49876a0642f6d378840fede0c5755d91663ece6fe06626dfec25a82ed2",
+      "renderBytes": 313680,
+      "descriptorTriangles": 15998,
+      "glbPrimitives": 14,
+      "assetEventStatus": "needs follow-up"
+    },
+    {
+      "placeId": "place_aftermath_wreck_ore_freighter_bow__fresh",
+      "package": "aftermath-wreck-ore-freighter-bow--fresh",
+      "deployment": "retained",
+      "authoredDown": false,
+      "sourceDonor": false,
+      "directRoles": [],
+      "renderSha256": "a2aebcc2748dbace2ff0bb03a9b44a9b880e38bc8e535b27fe7e36f064d7bf29",
+      "renderBytes": 316960,
+      "descriptorTriangles": 16038,
+      "glbPrimitives": 15,
+      "assetEventStatus": "needs follow-up"
+    },
+    {
+      "placeId": "place_aftermath_wreck_ore_freighter_bow__stripped",
+      "package": "aftermath-wreck-ore-freighter-bow--stripped",
+      "deployment": "special-only",
+      "authoredDown": false,
+      "sourceDonor": false,
+      "directRoles": [
+        "adventure named · worldOneOffs.js"
+      ],
+      "renderSha256": "98863446a271a97643d4e0059a11664369bfd8a5081a837eacf4a238cf3e5cb8",
+      "renderBytes": 299764,
+      "descriptorTriangles": 9888,
+      "glbPrimitives": 15,
+      "assetEventStatus": "needs follow-up"
+    },
+    {
+      "placeId": "place_aftermath_wreck_ore_freighter_hopper_authored_down",
+      "package": "aftermath-wreck-ore-freighter-hopper-authored-down",
+      "deployment": "generated-eligible",
+      "authoredDown": true,
+      "sourceDonor": false,
+      "directRoles": [
+        "worksite · layout.js"
+      ],
+      "renderSha256": "3b1f377d67dfb646ccf430cf6a7c503cdb2f8cf1844ea86b5e7b99ce3d722120",
+      "renderBytes": 326132,
+      "descriptorTriangles": 9648,
+      "glbPrimitives": 6,
+      "assetEventStatus": "needs follow-up",
+      "surfaceTextureDelivery": {
+        "witnessedRenderSha256": "a30d8b3ad347a5fbff316b2dce1a6c8a5e3698235b1a67a03d93ddf6c95fba2e",
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+      }
+    },
+    {
+      "placeId": "place_aftermath_wreck_ore_freighter_stern",
+      "package": "aftermath-wreck-ore-freighter-stern",
+      "deployment": "retained",
+      "authoredDown": false,
+      "sourceDonor": false,
+      "directRoles": [],
+      "renderSha256": "c51e98188d06c428ebbbdd31cfe721f0a5cfd3a6d1f8599511d85a9a216c5d1d",
+      "renderBytes": 361012,
+      "descriptorTriangles": 22360,
+      "glbPrimitives": 19,
+      "assetEventStatus": "needs follow-up"
+    },
+    {
+      "placeId": "place_aftermath_wreck_mining_barge_authored_down",
+      "package": "aftermath-wreck-mining-barge-authored-down",
+      "deployment": "special-only",
+      "authoredDown": true,
+      "sourceDonor": false,
+      "directRoles": [
+        "wreck court · places.js"
+      ],
+      "renderSha256": "d25b61020378c997f639bc8a385cbe9e5f29da96ef95daa7deea1d9329c32a05",
+      "renderBytes": 495436,
+      "descriptorTriangles": 31746,
+      "glbPrimitives": 18,
+      "assetEventStatus": "needs follow-up"
+    },
+    {
+      "placeId": "place_aftermath_aft_armor_slab",
+      "package": "aftermath-aft-armor-slab",
+      "deployment": "special-only",
+      "authoredDown": false,
+      "sourceDonor": true,
+      "directRoles": [
+        "adventure named · liveBodies.js",
+        "wreck court · places.js",
+        "combat visual · visualFactory.js",
+        "combat visual · capitalBossEncounters.js",
+        "combat visual · hive-hulk.js",
+        "combat visual · yardmaster.js"
+      ],
+      "renderSha256": "df840aea12114819782d30bee79f80c754874aa3eeb8ca6f842c2b5e8c3f4e4d",
+      "renderBytes": 27436,
+      "descriptorTriangles": 1164,
+      "glbPrimitives": 3,
+      "assetEventStatus": "needs follow-up",
+      "surfaceTextureDelivery": {
+        "witnessedRenderSha256": "b9a245ae9f768d2bc43e5fbe11b8c61a536d5e93102bf52a495f4c93b3b54814",
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+      }
+    },
+    {
+      "placeId": "place_aftermath_deb_liner_hull_panel",
+      "package": "aftermath-deb-liner-hull-panel",
+      "deployment": "retained",
+      "authoredDown": false,
+      "sourceDonor": true,
+      "directRoles": [],
+      "renderSha256": "a9734811d99b066326a2d668b03277c923ca61ecdf28ebe25e3a41d9fff4e995",
+      "renderBytes": 73564,
+      "descriptorTriangles": 2912,
+      "glbPrimitives": 9,
+      "assetEventStatus": "needs follow-up",
+      "surfaceTextureDelivery": {
+        "witnessedRenderSha256": "e6c5635c11c5874f42a83e4f658bb61a677d49f41926f593387ebd0a994ee4be",
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+      }
+    },
+    {
+      "placeId": "place_aftermath_deb_ore_freighter_hopper_lid",
+      "package": "aftermath-deb-ore-freighter-hopper-lid",
+      "deployment": "special-only",
+      "authoredDown": false,
+      "sourceDonor": true,
+      "directRoles": [
+        "wreck court · places.js"
+      ],
+      "renderSha256": "2540a14463762f0fd3719db7c6d49fc71f8872d236f77f896f1414224bd4bb84",
+      "renderBytes": 119304,
+      "descriptorTriangles": 4250,
+      "glbPrimitives": 12,
+      "assetEventStatus": "needs follow-up"
+    },
+    {
+      "placeId": "place_aftermath_frag_grating_sheet",
+      "package": "aftermath-frag-grating-sheet",
+      "deployment": "special-only",
+      "authoredDown": false,
+      "sourceDonor": true,
+      "directRoles": [
+        "adventure named · worldOneOffs.js"
+      ],
+      "renderSha256": "f86ee89c2032ae69d66b1e795185879191103dac7651ae70e707cd977d3e7534",
+      "renderBytes": 23388,
+      "descriptorTriangles": 232,
+      "glbPrimitives": 4,
+      "assetEventStatus": "needs follow-up"
+    },
+    {
+      "placeId": "place_aftermath_wreck_liner_boatbay",
+      "package": "aftermath-wreck-liner-boatbay",
+      "deployment": "special-only",
+      "authoredDown": false,
+      "sourceDonor": true,
+      "directRoles": [
+        "adventure named · worldOneOffs.js"
+      ],
+      "renderSha256": "89ae1cca401df4726fc4a2e9b040b113211c31144532a8e35c10f49fdf86954d",
+      "renderBytes": 229836,
+      "descriptorTriangles": 12208,
+      "glbPrimitives": 15,
+      "assetEventStatus": "needs follow-up",
+      "surfaceTextureDelivery": {
+        "witnessedRenderSha256": "7e36fdf3ddbb4085bdcf24ac5ef5a5aee63228f47f9c16a0f1541f707b116ec1",
+        "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+      }
+    },
+    {
+      "placeId": "place_aftermath_wreck_liner_bow",
+      "package": "aftermath-wreck-liner-bow",
+      "deployment": "special-only",
+      "authoredDown": false,
+      "sourceDonor": true,
+      "directRoles": [
+        "adventure named · worldOneOffs.js",
+        "wreck court · places.js"
+      ],
+      "renderSha256": "7a115cfc904912a8a9bc384a6cbac33ed77b6433fa19a67e14aad4a6618a2b7c",
+      "renderBytes": 179936,
+      "descriptorTriangles": 10052,
+      "glbPrimitives": 16,
+      "assetEventStatus": "needs follow-up"
+    },
+    {
+      "placeId": "place_aftermath_wreck_ore_freighter_hopper",
+      "package": "aftermath-wreck-ore-freighter-hopper",
+      "deployment": "special-only",
+      "authoredDown": false,
+      "sourceDonor": true,
+      "directRoles": [
+        "adventure named · factionBerths.js"
+      ],
+      "renderSha256": "c75489f35c63cafe027d0c2d6b465b351ac483ec40a25f623e37169ce705399c",
+      "renderBytes": 154044,
+      "descriptorTriangles": 5744,
+      "glbPrimitives": 11,
+      "assetEventStatus": "needs follow-up"
+    }
+  ]
+}

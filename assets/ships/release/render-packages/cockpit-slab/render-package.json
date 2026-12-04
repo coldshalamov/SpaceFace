@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "533b1dddb869eb3c49ede8d62343117fd10940f7be40f87018bcd48d825abb29",
+  "contentHash": "ce3086a81dd5ee7a4290b1fd991c0f03865dbc95dde52fa2993c03253f4393d5",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -112,202 +112,27 @@
     {
       "bounds": {
         "max": [
-          3,
-          1.3999526625324672,
-          0.559997876022545
-        ],
-        "min": [
-          1.1999999284744263,
-          0.7000472421001012,
-          0.5400021478193129
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "0b8b66a2080e300a88f2a995f8ad1a45978a623c250589af1b9341c6996c244a",
-      "id": "sf.render.cockpit-slab.node.det-laminate-scratch.primitive.0",
-      "indexCount": 324,
-      "indexed": true,
-      "materialHash": "9a9a7d9651a8c3d4277913e8b0a02faa4340ce765c37a0c222cc8bc8cb1cd1f7",
-      "materialPipelineKey": "opaque",
-      "meshName": "Cube",
-      "nodeId": "sf.render.cockpit-slab.node.det-laminate-scratch",
-      "primitiveIndex": 0,
-      "vertexCount": 96
-    },
-    {
-      "bounds": {
-        "max": [
-          2.7500000596046448,
-          0.08000275456412313,
-          0.9000000357627869
-        ],
-        "min": [
-          2.650000035762787,
-          0.019997246925992987,
-          0.800000011920929
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "67ade8e914a9036d2229dd838cc650a11ea4a244b90572f0774f474c3268a653",
-      "id": "sf.render.cockpit-slab.node.det-mount-bolt-001.primitive.0",
-      "indexCount": 324,
-      "indexed": true,
-      "materialHash": "9a9a7d9651a8c3d4277913e8b0a02faa4340ce765c37a0c222cc8bc8cb1cd1f7",
-      "materialPipelineKey": "opaque",
-      "meshName": "Cube.007",
-      "nodeId": "sf.render.cockpit-slab.node.det-mount-bolt-001",
-      "primitiveIndex": 0,
-      "vertexCount": 96
-    },
-    {
-      "bounds": {
-        "max": [
-          0.6000000238418579,
-          0.08000275456412313,
-          0.9000000357627869
+          3.169985055923462,
+          1.3998996734519775,
+          0.969961653839488
         ],
         "min": [
           0.5,
-          0.019997246925992987,
-          0.800000011920929
+          0.02005022318164751,
+          -0.29996592868461125
         ]
       },
       "drawMode": 4,
-      "geometryHash": "bb69d065ec45b50a8a60b1e502710ab097a0daaf65aec828f7956759cb71a173",
-      "id": "sf.render.cockpit-slab.node.det-mount-bolt.primitive.0",
-      "indexCount": 324,
+      "geometryHash": "82b588006900a79a4876de205e095f2f4478b3b005d6540c1964197e59813369",
+      "id": "sf.render.cockpit-slab.node.det-laminate-scratch.primitive.0",
+      "indexCount": 2592,
       "indexed": true,
       "materialHash": "9a9a7d9651a8c3d4277913e8b0a02faa4340ce765c37a0c222cc8bc8cb1cd1f7",
       "materialPipelineKey": "opaque",
-      "meshName": "Cube.006",
-      "nodeId": "sf.render.cockpit-slab.node.det-mount-bolt",
+      "meshName": "render:sf.render.cockpit-slab.static-mechanical-details",
+      "nodeId": "sf.render.cockpit-slab.node.det-laminate-scratch",
       "primitiveIndex": 0,
-      "vertexCount": 96
-    },
-    {
-      "bounds": {
-        "max": [
-          0.8999893423635413,
-          0.5700201541371831,
-          0.699999988079071
-        ],
-        "min": [
-          0.8000107053201745,
-          0.5299798697046748,
-          -0.30000001192092896
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "760c1fe78624f9acee39a3674966c8fff2ba2c564586e2f3841f40a360f814cf",
-      "id": "sf.render.cockpit-slab.node.det-panel-seam-l.primitive.0",
-      "indexCount": 324,
-      "indexed": true,
-      "materialHash": "9a9a7d9651a8c3d4277913e8b0a02faa4340ce765c37a0c222cc8bc8cb1cd1f7",
-      "materialPipelineKey": "opaque",
-      "meshName": "Cube.003",
-      "nodeId": "sf.render.cockpit-slab.node.det-panel-seam-l",
-      "primitiveIndex": 0,
-      "vertexCount": 96
-    },
-    {
-      "bounds": {
-        "max": [
-          2.449989413889115,
-          0.5700201541371831,
-          0.699999988079071
-        ],
-        "min": [
-          2.3500107768457483,
-          0.5299798697046748,
-          -0.30000001192092896
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "760c1fe78624f9acee39a3674966c8fff2ba2c564586e2f3841f40a360f814cf",
-      "id": "sf.render.cockpit-slab.node.det-panel-seam-r.primitive.0",
-      "indexCount": 324,
-      "indexed": true,
-      "materialHash": "9a9a7d9651a8c3d4277913e8b0a02faa4340ce765c37a0c222cc8bc8cb1cd1f7",
-      "materialPipelineKey": "opaque",
-      "meshName": "Cube.004",
-      "nodeId": "sf.render.cockpit-slab.node.det-panel-seam-r",
-      "primitiveIndex": 0,
-      "vertexCount": 96
-    },
-    {
-      "bounds": {
-        "max": [
-          1.9000000953674316,
-          0.22998291391301887,
-          0.9699957159985322
-        ],
-        "min": [
-          0.5000000596046448,
-          0.07001709055732949,
-          0.9300042601596099
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "79172605beeab21e8a747e76077ecf04a3f5ae34cc1a10a9922d2fcab1c866d4",
-      "id": "sf.render.cockpit-slab.node.det-rust-streak.primitive.0",
-      "indexCount": 324,
-      "indexed": true,
-      "materialHash": "9a9a7d9651a8c3d4277913e8b0a02faa4340ce765c37a0c222cc8bc8cb1cd1f7",
-      "materialPipelineKey": "opaque",
-      "meshName": "Cube.005",
-      "nodeId": "sf.render.cockpit-slab.node.det-rust-streak",
-      "primitiveIndex": 0,
-      "vertexCount": 96
-    },
-    {
-      "bounds": {
-        "max": [
-          3.1699849962033078,
-          0.800010689141589,
-          0.5
-        ],
-        "min": [
-          2.9300149084292606,
-          0.2999893347002689,
-          -0.19999998807907104
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "d9a54bc12f1e61e02b5e63e031891f5e52b23ea07c07f44bb574c7d79a1c3967",
-      "id": "sf.render.cockpit-slab.node.det-vent-grille-detail.primitive.0",
-      "indexCount": 324,
-      "indexed": true,
-      "materialHash": "9a9a7d9651a8c3d4277913e8b0a02faa4340ce765c37a0c222cc8bc8cb1cd1f7",
-      "materialPipelineKey": "opaque",
-      "meshName": "Cube.008",
-      "nodeId": "sf.render.cockpit-slab.node.det-vent-grille-detail",
-      "primitiveIndex": 0,
-      "vertexCount": 96
-    },
-    {
-      "bounds": {
-        "max": [
-          2.6500000953674316,
-          1.1900097420811744,
-          0.3579958435222468
-        ],
-        "min": [
-          2.1500000953674316,
-          1.1099902102351098,
-          0.34200414455682426
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "e533159a835030701b30b638c4cf3f31638926138a8d7c90eb23ca5b335c1766",
-      "id": "sf.render.cockpit-slab.node.det-wiper-scar.primitive.0",
-      "indexCount": 324,
-      "indexed": true,
-      "materialHash": "9a9a7d9651a8c3d4277913e8b0a02faa4340ce765c37a0c222cc8bc8cb1cd1f7",
-      "materialPipelineKey": "opaque",
-      "meshName": "Cube.002",
-      "nodeId": "sf.render.cockpit-slab.node.det-wiper-scar",
-      "primitiveIndex": 0,
-      "vertexCount": 96
+      "vertexCount": 768
     },
     {
       "bounds": {
@@ -1057,25 +882,25 @@
     {
       "id": "sf.render.cockpit-slab.node.det-laminate-scratch",
       "localTransform": [
-        0.9000000357627869,
+        1.334992527961731,
         0,
         0,
         0,
         0,
-        0.9000000357627869,
+        1.334992527961731,
         0,
         0,
         0,
         0,
-        0.9000000357627869,
+        1.334992527961731,
         0,
-        2.099999964237213,
-        1.0499999523162842,
-        0.550000011920929,
+        1.834992527961731,
+        0.7099749483168125,
+        0.33499786257743835,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "DET_laminate_scratch",
+      "mergeBoundary": "cockpit-slab-static-mechanical-details",
       "nodeName": "DET_laminate_scratch",
       "nodePath": [
         1
@@ -1084,46 +909,46 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.cockpit-slab.body",
       "worldTransform": [
-        0.9000000357627869,
+        1.334992527961731,
         0,
         0,
         0,
         0,
-        0.9000000357627869,
+        1.334992527961731,
         0,
         0,
         0,
         0,
-        0.9000000357627869,
+        1.334992527961731,
         0,
-        2.099999964237213,
-        1.0499999523162842,
-        0.550000011920929,
+        1.834992527961731,
+        0.7099749483168125,
+        0.33499786257743835,
         1
       ]
     },
     {
       "id": "sf.render.cockpit-slab.node.det-mount-bolt",
       "localTransform": [
-        0.050000011920928955,
+        1,
         0,
         0,
         0,
         0,
-        0.050000011920928955,
+        1,
         0,
         0,
         0,
         0,
-        0.050000011920928955,
+        1,
         0,
-        0.550000011920929,
-        0.05000000074505806,
-        0.8500000238418579,
+        0,
+        0,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "DET_mount_bolt",
+      "mergeBoundary": "cockpit-slab-static-mechanical-details",
       "nodeName": "DET_mount_bolt",
       "nodePath": [
         7
@@ -1132,46 +957,46 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.cockpit-slab.body",
       "worldTransform": [
-        0.050000011920928955,
+        1,
         0,
         0,
         0,
         0,
-        0.050000011920928955,
+        1,
         0,
         0,
         0,
         0,
-        0.050000011920928955,
+        1,
         0,
-        0.550000011920929,
-        0.05000000074505806,
-        0.8500000238418579,
+        0,
+        0,
+        0,
         1
       ]
     },
     {
       "id": "sf.render.cockpit-slab.node.det-mount-bolt-001",
       "localTransform": [
-        0.050000011920928955,
+        1,
         0,
         0,
         0,
         0,
-        0.050000011920928955,
+        1,
         0,
         0,
         0,
         0,
-        0.050000011920928955,
+        1,
         0,
-        2.700000047683716,
-        0.05000000074505806,
-        0.8500000238418579,
+        0,
+        0,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "DET_mount_bolt.001",
+      "mergeBoundary": "cockpit-slab-static-mechanical-details",
       "nodeName": "DET_mount_bolt.001",
       "nodePath": [
         8
@@ -1180,46 +1005,46 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.cockpit-slab.body",
       "worldTransform": [
-        0.050000011920928955,
+        1,
         0,
         0,
         0,
         0,
-        0.050000011920928955,
+        1,
         0,
         0,
         0,
         0,
-        0.050000011920928955,
+        1,
         0,
-        2.700000047683716,
-        0.05000000074505806,
-        0.8500000238418579,
+        0,
+        0,
+        0,
         1
       ]
     },
     {
       "id": "sf.render.cockpit-slab.node.det-panel-seam-l",
       "localTransform": [
-        0.5,
+        1,
         0,
         0,
         0,
         0,
-        0.5,
+        1,
         0,
         0,
         0,
         0,
-        0.5,
+        1,
         0,
-        0.8500000238418579,
-        0.550000011920929,
-        0.19999998807907104,
+        0,
+        0,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "DET_panel_seam_L",
+      "mergeBoundary": "cockpit-slab-static-mechanical-details",
       "nodeName": "DET_panel_seam_L",
       "nodePath": [
         4
@@ -1228,46 +1053,46 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.cockpit-slab.body",
       "worldTransform": [
-        0.5,
+        1,
         0,
         0,
         0,
         0,
-        0.5,
+        1,
         0,
         0,
         0,
         0,
-        0.5,
+        1,
         0,
-        0.8500000238418579,
-        0.550000011920929,
-        0.19999998807907104,
+        0,
+        0,
+        0,
         1
       ]
     },
     {
       "id": "sf.render.cockpit-slab.node.det-panel-seam-r",
       "localTransform": [
-        0.5,
+        1,
         0,
         0,
         0,
         0,
-        0.5,
+        1,
         0,
         0,
         0,
         0,
-        0.5,
+        1,
         0,
-        2.4000000953674316,
-        0.550000011920929,
-        0.19999998807907104,
+        0,
+        0,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "DET_panel_seam_R",
+      "mergeBoundary": "cockpit-slab-static-mechanical-details",
       "nodeName": "DET_panel_seam_R",
       "nodePath": [
         5
@@ -1276,46 +1101,46 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.cockpit-slab.body",
       "worldTransform": [
-        0.5,
+        1,
         0,
         0,
         0,
         0,
-        0.5,
+        1,
         0,
         0,
         0,
         0,
-        0.5,
+        1,
         0,
-        2.4000000953674316,
-        0.550000011920929,
-        0.19999998807907104,
+        0,
+        0,
+        0,
         1
       ]
     },
     {
       "id": "sf.render.cockpit-slab.node.det-rust-streak",
       "localTransform": [
-        0.7000000178813934,
+        1,
         0,
         0,
         0,
         0,
-        0.7000000178813934,
+        1,
         0,
         0,
         0,
         0,
-        0.7000000178813934,
+        1,
         0,
-        1.2000000774860382,
-        0.15000000223517418,
-        0.949999988079071,
+        0,
+        0,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "DET_rust_streak",
+      "mergeBoundary": "cockpit-slab-static-mechanical-details",
       "nodeName": "DET_rust_streak",
       "nodePath": [
         6
@@ -1324,46 +1149,46 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.cockpit-slab.body",
       "worldTransform": [
-        0.7000000178813934,
+        1,
         0,
         0,
         0,
         0,
-        0.7000000178813934,
+        1,
         0,
         0,
         0,
         0,
-        0.7000000178813934,
+        1,
         0,
-        1.2000000774860382,
-        0.15000000223517418,
-        0.949999988079071,
+        0,
+        0,
+        0,
         1
       ]
     },
     {
       "id": "sf.render.cockpit-slab.node.det-vent-grille-detail",
       "localTransform": [
-        0.3499999940395355,
+        1,
         0,
         0,
         0,
         0,
-        0.3499999940395355,
+        1,
         0,
         0,
         0,
         0,
-        0.3499999940395355,
+        1,
         0,
-        3.049999952316284,
-        0.550000011920929,
-        0.15000000596046448,
+        0,
+        0,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "DET_vent_grille_detail",
+      "mergeBoundary": "cockpit-slab-static-mechanical-details",
       "nodeName": "DET_vent_grille_detail",
       "nodePath": [
         9
@@ -1372,46 +1197,46 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.cockpit-slab.body",
       "worldTransform": [
-        0.3499999940395355,
+        1,
         0,
         0,
         0,
         0,
-        0.3499999940395355,
+        1,
         0,
         0,
         0,
         0,
-        0.3499999940395355,
+        1,
         0,
-        3.049999952316284,
-        0.550000011920929,
-        0.15000000596046448,
+        0,
+        0,
+        0,
         1
       ]
     },
     {
       "id": "sf.render.cockpit-slab.node.det-wiper-scar",
       "localTransform": [
-        0.25,
+        1,
         0,
         0,
         0,
         0,
-        0.25,
+        1,
         0,
         0,
         0,
         0,
-        0.25,
+        1,
         0,
-        2.4000000953674316,
-        1.149999976158142,
-        0.3499999940395355,
+        0,
+        0,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "DET_wiper_scar",
+      "mergeBoundary": "cockpit-slab-static-mechanical-details",
       "nodeName": "DET_wiper_scar",
       "nodePath": [
         3
@@ -1420,21 +1245,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.cockpit-slab.body",
       "worldTransform": [
-        0.25,
+        1,
         0,
         0,
         0,
         0,
-        0.25,
+        1,
         0,
         0,
         0,
         0,
-        0.25,
+        1,
         0,
-        2.4000000953674316,
-        1.149999976158142,
-        0.3499999940395355,
+        0,
+        0,
+        0,
         1
       ]
     },
@@ -1837,7 +1662,7 @@
   ],
   "provenance": {
     "semantics": {
-      "sha256": "6f4ff945746a968a89c828da66be838943056c131d1e12b37c126408fdca374b"
+      "sha256": "340f9f07bcead991e27d669149979be324ad5e261ce8c8867bcc6ada47417abb"
     },
     "sourceGlb": {
       "bytes": 919520,
@@ -1845,14 +1670,14 @@
       "uri": "cockpit_slab.glb"
     },
     "sourceManifest": {
-      "bytes": 15197,
-      "sha256": "cb5f250bcfedd474755e3d8769ba6b56114a5c035f52e375430f2a61a0b4515e",
+      "bytes": 15954,
+      "sha256": "1bf1c9e39380262b0ad23fa744da0d9b9ef673aa03cd6459435d898be643f80c",
       "uri": "assets/ships/render-packages/inputs/cockpit-slab.json"
     }
   },
   "render": {
-    "bytes": 907724,
-    "sha256": "12643de0204565d0c254915305124d6996fc481640e45cb679d2d0cd84dc96b5",
+    "bytes": 902516,
+    "sha256": "8cf888a8f74357aa6b7e7b16ab16ad0bbe9b88fb51dc7ff37b06308dae51a132",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1920,7 +1745,7 @@
       "accent": 1,
       "glass": 1,
       "hull": 2,
-      "mechanical": 9
+      "mechanical": 2
     },
     "materialProfiles": [
       {
@@ -1947,41 +1772,6 @@
         "allowTextures": true,
         "planIndex": 21,
         "role": "accent"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 22,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 23,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 24,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 25,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 26,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 27,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 28,
-        "role": "mechanical"
       },
       {
         "allowTextures": true,
@@ -2072,21 +1862,21 @@
       {
         "canopy": false,
         "matrix": [
-          0.9000000357627869,
+          1.334992527961731,
           0,
           0,
           0,
           0,
-          0.9000000357627869,
+          1.334992527961731,
           0,
           0,
           0,
           0,
-          0.9000000357627869,
+          1.334992527961731,
           0,
-          2.099999964237213,
-          1.0499999523162842,
-          0.550000011920929,
+          1.834992527961731,
+          0.7099749483168125,
+          0.33499786257743835,
           1
         ],
         "name": "DET_laminate_scratch",
@@ -2124,188 +1914,6 @@
       {
         "canopy": false,
         "matrix": [
-          0.25,
-          0,
-          0,
-          0,
-          0,
-          0.25,
-          0,
-          0,
-          0,
-          0,
-          0.25,
-          0,
-          2.4000000953674316,
-          1.149999976158142,
-          0.3499999940395355,
-          1
-        ],
-        "name": "DET_wiper_scar",
-        "planIndex": 22,
-        "tags": {
-          "canopy": false
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.5,
-          0,
-          0,
-          0,
-          0,
-          0.5,
-          0,
-          0,
-          0,
-          0,
-          0.5,
-          0,
-          0.8500000238418579,
-          0.550000011920929,
-          0.19999998807907104,
-          1
-        ],
-        "name": "DET_panel_seam_L",
-        "planIndex": 23,
-        "tags": {
-          "canopy": false
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.5,
-          0,
-          0,
-          0,
-          0,
-          0.5,
-          0,
-          0,
-          0,
-          0,
-          0.5,
-          0,
-          2.4000000953674316,
-          0.550000011920929,
-          0.19999998807907104,
-          1
-        ],
-        "name": "DET_panel_seam_R",
-        "planIndex": 24,
-        "tags": {
-          "canopy": false
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.7000000178813934,
-          0,
-          0,
-          0,
-          0,
-          0.7000000178813934,
-          0,
-          0,
-          0,
-          0,
-          0.7000000178813934,
-          0,
-          1.2000000774860382,
-          0.15000000223517418,
-          0.949999988079071,
-          1
-        ],
-        "name": "DET_rust_streak",
-        "planIndex": 25,
-        "tags": {
-          "canopy": false
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.050000011920928955,
-          0,
-          0,
-          0,
-          0,
-          0.050000011920928955,
-          0,
-          0,
-          0,
-          0,
-          0.050000011920928955,
-          0,
-          0.550000011920929,
-          0.05000000074505806,
-          0.8500000238418579,
-          1
-        ],
-        "name": "DET_mount_bolt",
-        "planIndex": 26,
-        "tags": {
-          "canopy": false
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.050000011920928955,
-          0,
-          0,
-          0,
-          0,
-          0.050000011920928955,
-          0,
-          0,
-          0,
-          0,
-          0.050000011920928955,
-          0,
-          2.700000047683716,
-          0.05000000074505806,
-          0.8500000238418579,
-          1
-        ],
-        "name": "DET_mount_bolt001",
-        "planIndex": 27,
-        "tags": {
-          "canopy": false
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.3499999940395355,
-          0,
-          0,
-          0,
-          0,
-          0.3499999940395355,
-          0,
-          0,
-          0,
-          0,
-          0.3499999940395355,
-          0,
-          3.049999952316284,
-          0.550000011920929,
-          0.15000000596046448,
-          1
-        ],
-        "name": "DET_vent_grille_detail",
-        "planIndex": 28,
-        "tags": {
-          "canopy": false
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
           0.2750000059604645,
           0,
           0,
@@ -2334,7 +1942,7 @@
     "slot": "cockpit",
     "url": "assets/ships/release/parts/cockpits/cockpit_slab.glb"
   },
-  "runtimeHash": "2a77505d66697936a6d59c12194c473e56903b1185c767ffa0fa170a25bb87e5",
+  "runtimeHash": "ae30a72a1ea164eafd54f2468ea98265a64366d03a0f96ac460d363d2919dd39",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

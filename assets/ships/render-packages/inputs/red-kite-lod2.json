@@ -1,0 +1,561 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "wholeship_red_kite_lod2",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.red-kite-lod2",
+    "dynamicNameIncludes": [
+      "MOTION_RED_KITE_FLAP",
+      "MOTION_RED_KITE_CLAMP_PORT",
+      "MOTION_RED_KITE_CLAMP_STARBOARD"
+    ],
+    "key": "red-kite-lod2",
+    "kind": "ship",
+    "metadataUrl": "assets/ships/release/render-packages/red-kite-lod2/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/red-kite-lod2",
+    "releaseAssetId": "wholeship_red_kite_lod2",
+    "releaseBytes": 423276,
+    "releaseSha256": "a1ca80a369db1ae95e8d0ca19f6a23fb05f6b0649c446e8c405f801c801e8af8",
+    "runtimeAssetId": "SF_SHIP_RED_KITE",
+    "sceneRoot": true,
+    "sharedKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/red_kite_lod2.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 16,
+    "id": "wholeship_red_kite_lod2",
+    "kind": "part:wholeships",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 54,
+    "release": "assets/ships/release/parts/wholeships/red_kite_lod2.glb",
+    "releaseBytes": 423276,
+    "releaseSha256": "a1ca80a369db1ae95e8d0ca19f6a23fb05f6b0649c446e8c405f801c801e8af8",
+    "source": "assets/ships/parts/wholeships/red_kite_lod2.glb",
+    "sourceBytes": 580236,
+    "sourceSha256": "21d98c066a7e842e404031b6fa6876e488cdb0ad45e0382668e917df75896fc5",
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_SHIP_RED_KITE",
+    "motionBank": {
+      "bytes": 2850,
+      "rigId": "red_kite_courier_controls",
+      "sha256": "7401fdb3cb10c8d18c92b8f538bac39a27bd84fb5f51fcd0c6feb8e4676954ba",
+      "uri": "assets/ships/motions/red-kite.motion.json"
+    },
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/red_kite_lod2.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.red-kite-lod2.anchor.socket-camera-focus",
+        "kind": "socket",
+        "node": "SOCKET_Camera_Focus",
+        "parentNodeId": "sf.render.red-kite-lod2.node.sf-ship-red-kite-root"
+      },
+      {
+        "id": "sf.render.red-kite-lod2.anchor.socket-courier-canister",
+        "kind": "socket",
+        "node": "SOCKET_Courier_Canister",
+        "parentNodeId": "sf.render.red-kite-lod2.node.sf-ship-red-kite-root"
+      },
+      {
+        "id": "sf.render.red-kite-lod2.anchor.socket-engine-main",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Main",
+        "parentNodeId": "sf.render.red-kite-lod2.node.sf-ship-red-kite-root"
+      },
+      {
+        "id": "sf.render.red-kite-lod2.anchor.socket-engine-port",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Port",
+        "parentNodeId": "sf.render.red-kite-lod2.node.sf-ship-red-kite-root"
+      },
+      {
+        "id": "sf.render.red-kite-lod2.anchor.socket-engine-starboard",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Starboard",
+        "parentNodeId": "sf.render.red-kite-lod2.node.sf-ship-red-kite-root"
+      },
+      {
+        "id": "sf.render.red-kite-lod2.anchor.socket-trail-main",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Main",
+        "parentNodeId": "sf.render.red-kite-lod2.node.sf-ship-red-kite-root"
+      }
+    ],
+    "assetId": "sf.render.red-kite-lod2",
+    "collisions": [
+      {
+        "id": "sf.render.red-kite-lod2.node.collision-red-kite-port-sail-0.collision",
+        "nodeId": "sf.render.red-kite-lod2.node.collision-red-kite-port-sail-0",
+        "reference": "COLLISION_RED_KITE_PORT_SAIL_0"
+      },
+      {
+        "id": "sf.render.red-kite-lod2.node.collision-red-kite-port-sail-1.collision",
+        "nodeId": "sf.render.red-kite-lod2.node.collision-red-kite-port-sail-1",
+        "reference": "COLLISION_RED_KITE_PORT_SAIL_1"
+      },
+      {
+        "id": "sf.render.red-kite-lod2.node.collision-red-kite-port-sail-2.collision",
+        "nodeId": "sf.render.red-kite-lod2.node.collision-red-kite-port-sail-2",
+        "reference": "COLLISION_RED_KITE_PORT_SAIL_2"
+      },
+      {
+        "id": "sf.render.red-kite-lod2.node.collision-red-kite-port-spar.collision",
+        "nodeId": "sf.render.red-kite-lod2.node.collision-red-kite-port-spar",
+        "reference": "COLLISION_RED_KITE_PORT_SPAR"
+      },
+      {
+        "id": "sf.render.red-kite-lod2.node.collision-red-kite-pressure-dart.collision",
+        "nodeId": "sf.render.red-kite-lod2.node.collision-red-kite-pressure-dart",
+        "reference": "COLLISION_RED_KITE_PRESSURE_DART"
+      },
+      {
+        "id": "sf.render.red-kite-lod2.node.collision-red-kite-starboard-drive.collision",
+        "nodeId": "sf.render.red-kite-lod2.node.collision-red-kite-starboard-drive",
+        "reference": "COLLISION_RED_KITE_STARBOARD_DRIVE"
+      },
+      {
+        "id": "sf.render.red-kite-lod2.node.collision-red-kite-starboard-spar.collision",
+        "nodeId": "sf.render.red-kite-lod2.node.collision-red-kite-starboard-spar",
+        "reference": "COLLISION_RED_KITE_STARBOARD_SPAR"
+      },
+      {
+        "id": "sf.render.red-kite-lod2.node.collision-red-kite-stern-port.collision",
+        "nodeId": "sf.render.red-kite-lod2.node.collision-red-kite-stern-port",
+        "reference": "COLLISION_RED_KITE_STERN_PORT"
+      },
+      {
+        "id": "sf.render.red-kite-lod2.node.collision-red-kite-stern-starboard.collision",
+        "nodeId": "sf.render.red-kite-lod2.node.collision-red-kite-stern-starboard",
+        "reference": "COLLISION_RED_KITE_STERN_STARBOARD"
+      }
+    ],
+    "dynamicGroups": [
+      {
+        "id": "sf.render.red-kite-lod2.node.lod2-motion-red-kite-clamp-port-armor.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.red-kite-lod2.node.lod2-motion-red-kite-clamp-port-armor"
+      },
+      {
+        "id": "sf.render.red-kite-lod2.node.lod2-motion-red-kite-clamp-starboard-armor.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.red-kite-lod2.node.lod2-motion-red-kite-clamp-starboard-armor"
+      },
+      {
+        "id": "sf.render.red-kite-lod2.node.lod2-motion-red-kite-flap-armor.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.red-kite-lod2.node.lod2-motion-red-kite-flap-armor"
+      },
+      {
+        "id": "sf.render.red-kite-lod2.node.motion-red-kite-clamp-port.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.red-kite-lod2.node.motion-red-kite-clamp-port"
+      },
+      {
+        "id": "sf.render.red-kite-lod2.node.motion-red-kite-clamp-starboard.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.red-kite-lod2.node.motion-red-kite-clamp-starboard"
+      },
+      {
+        "id": "sf.render.red-kite-lod2.node.motion-red-kite-flap.dynamic",
+        "kind": "moving-part",
+        "nodeId": "sf.render.red-kite-lod2.node.motion-red-kite-flap"
+      }
+    ],
+    "hlods": [],
+    "kind": "ship",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.red-kite-lod2.node.collision-red-kite-port-sail-0",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_RED_KITE_PORT_SAIL_0",
+        "node": "COLLISION_RED_KITE_PORT_SAIL_0",
+        "parentId": "sf.render.red-kite-lod2.node.sf-ship-red-kite-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.red-kite-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.red-kite-lod2.node.collision-red-kite-port-sail-1",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_RED_KITE_PORT_SAIL_1",
+        "node": "COLLISION_RED_KITE_PORT_SAIL_1",
+        "parentId": "sf.render.red-kite-lod2.node.sf-ship-red-kite-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.red-kite-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.red-kite-lod2.node.collision-red-kite-port-sail-2",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_RED_KITE_PORT_SAIL_2",
+        "node": "COLLISION_RED_KITE_PORT_SAIL_2",
+        "parentId": "sf.render.red-kite-lod2.node.sf-ship-red-kite-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.red-kite-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.red-kite-lod2.node.collision-red-kite-port-spar",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_RED_KITE_PORT_SPAR",
+        "node": "COLLISION_RED_KITE_PORT_SPAR",
+        "parentId": "sf.render.red-kite-lod2.node.sf-ship-red-kite-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.red-kite-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.red-kite-lod2.node.collision-red-kite-pressure-dart",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_RED_KITE_PRESSURE_DART",
+        "node": "COLLISION_RED_KITE_PRESSURE_DART",
+        "parentId": "sf.render.red-kite-lod2.node.sf-ship-red-kite-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.red-kite-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.red-kite-lod2.node.collision-red-kite-starboard-drive",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_RED_KITE_STARBOARD_DRIVE",
+        "node": "COLLISION_RED_KITE_STARBOARD_DRIVE",
+        "parentId": "sf.render.red-kite-lod2.node.sf-ship-red-kite-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.red-kite-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.red-kite-lod2.node.collision-red-kite-starboard-spar",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_RED_KITE_STARBOARD_SPAR",
+        "node": "COLLISION_RED_KITE_STARBOARD_SPAR",
+        "parentId": "sf.render.red-kite-lod2.node.sf-ship-red-kite-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.red-kite-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.red-kite-lod2.node.collision-red-kite-stern-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_RED_KITE_STERN_PORT",
+        "node": "COLLISION_RED_KITE_STERN_PORT",
+        "parentId": "sf.render.red-kite-lod2.node.sf-ship-red-kite-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.red-kite-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.red-kite-lod2.node.collision-red-kite-stern-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_RED_KITE_STERN_STARBOARD",
+        "node": "COLLISION_RED_KITE_STERN_STARBOARD",
+        "parentId": "sf.render.red-kite-lod2.node.sf-ship-red-kite-root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.red-kite-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.red-kite-lod2.node.lod2-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Armor",
+        "node": "LOD2_Armor",
+        "parentId": "sf.render.red-kite-lod2.node.sf-ship-red-kite-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.red-kite-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.red-kite-lod2.node.lod2-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_CANOPY",
+        "node": "LOD2_CANOPY",
+        "parentId": "sf.render.red-kite-lod2.node.sf-ship-red-kite-root",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.red-kite-lod2.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.red-kite-lod2.node.lod2-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_DRIVE_CORE",
+        "node": "LOD2_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.red-kite-lod2.node.sf-ship-red-kite-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.red-kite-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.red-kite-lod2.node.lod2-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_NAV_PORT",
+        "node": "LOD2_HOOK_NAV_PORT",
+        "parentId": "sf.render.red-kite-lod2.node.sf-ship-red-kite-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.red-kite-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.red-kite-lod2.node.lod2-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_HOOK_NAV_STARBOARD",
+        "node": "LOD2_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.red-kite-lod2.node.sf-ship-red-kite-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.red-kite-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.red-kite-lod2.node.lod2-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Hull",
+        "node": "LOD2_Hull",
+        "parentId": "sf.render.red-kite-lod2.node.sf-ship-red-kite-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.red-kite-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.red-kite-lod2.node.lod2-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MechanicalDark",
+        "node": "LOD2_MechanicalDark",
+        "parentId": "sf.render.red-kite-lod2.node.sf-ship-red-kite-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.red-kite-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.red-kite-lod2.node.lod2-motion-red-kite-clamp-port-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_RED_KITE_CLAMP_PORT_Armor",
+        "node": "LOD2_MOTION_RED_KITE_CLAMP_PORT_Armor",
+        "parentId": "sf.render.red-kite-lod2.node.motion-red-kite-clamp-port",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.red-kite-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.red-kite-lod2.node.lod2-motion-red-kite-clamp-starboard-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_RED_KITE_CLAMP_STARBOARD_Armor",
+        "node": "LOD2_MOTION_RED_KITE_CLAMP_STARBOARD_Armor",
+        "parentId": "sf.render.red-kite-lod2.node.motion-red-kite-clamp-starboard",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.red-kite-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.red-kite-lod2.node.lod2-motion-red-kite-flap-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_RED_KITE_FLAP_Armor",
+        "node": "LOD2_MOTION_RED_KITE_FLAP_Armor",
+        "parentId": "sf.render.red-kite-lod2.node.motion-red-kite-flap",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.red-kite-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.red-kite-lod2.node.motion-red-kite-clamp-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_RED_KITE_CLAMP_PORT",
+        "node": "MOTION_RED_KITE_CLAMP_PORT",
+        "parentId": "sf.render.red-kite-lod2.node.sf-ship-red-kite-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.red-kite-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.red-kite-lod2.node.motion-red-kite-clamp-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_RED_KITE_CLAMP_STARBOARD",
+        "node": "MOTION_RED_KITE_CLAMP_STARBOARD",
+        "parentId": "sf.render.red-kite-lod2.node.sf-ship-red-kite-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.red-kite-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.red-kite-lod2.node.motion-red-kite-flap",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_RED_KITE_FLAP",
+        "node": "MOTION_RED_KITE_FLAP",
+        "parentId": "sf.render.red-kite-lod2.node.sf-ship-red-kite-root",
+        "pipelineKey": "root",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.red-kite-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.red-kite-lod2.node.sf-ship-red-kite-root",
+        "independentlyCulled": false,
+        "mergeBoundary": "SF_SHIP_RED_KITE_ROOT",
+        "node": "SF_SHIP_RED_KITE_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.red-kite-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.red-kite-lod2.node.socket-camera-focus",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Camera_Focus",
+        "node": "SOCKET_Camera_Focus",
+        "parentId": "sf.render.red-kite-lod2.node.sf-ship-red-kite-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.red-kite-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.red-kite-lod2.node.socket-courier-canister",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Courier_Canister",
+        "node": "SOCKET_Courier_Canister",
+        "parentId": "sf.render.red-kite-lod2.node.sf-ship-red-kite-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.red-kite-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.red-kite-lod2.node.socket-engine-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Engine_Main",
+        "node": "SOCKET_Engine_Main",
+        "parentId": "sf.render.red-kite-lod2.node.sf-ship-red-kite-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.red-kite-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.red-kite-lod2.node.socket-engine-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Engine_Port",
+        "node": "SOCKET_Engine_Port",
+        "parentId": "sf.render.red-kite-lod2.node.sf-ship-red-kite-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.red-kite-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.red-kite-lod2.node.socket-engine-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Engine_Starboard",
+        "node": "SOCKET_Engine_Starboard",
+        "parentId": "sf.render.red-kite-lod2.node.sf-ship-red-kite-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.red-kite-lod2.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.red-kite-lod2.node.socket-trail-main",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Trail_Main",
+        "node": "SOCKET_Trail_Main",
+        "parentId": "sf.render.red-kite-lod2.node.sf-ship-red-kite-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.red-kite-lod2.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 423276,
+    "sha256": "a1ca80a369db1ae95e8d0ca19f6a23fb05f6b0649c446e8c405f801c801e8af8",
+    "uri": "assets/ships/release/parts/wholeships/red_kite_lod2.glb"
+  }
+}

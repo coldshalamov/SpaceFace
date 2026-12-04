@@ -1,12 +1,24 @@
 {
   "packageKey": "ashline-rig-lod1",
-  "packageSha256": "371f7386aa0c23c07c17ae0fb55e38195085bd5d7b9668a4936cf28f50355581",
+  "packageSha256": "e89727a7f876257de02f04e152923c0fc55abef2ee38e9ca4016cb188096ab0c",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged LOD1 inspect view: Forked front, frame and warm illuminated lines remain recognizable. Packaged geometry has 10537 vertex references and 9825 indexed triangles; preview observed 15 draws.",
   "changes": "None.",
   "evidence": [
-    ".devshots/lod-material-review-a/ashline_rig_lod1_inspect.png"
+    ".devshots/lod-material-review-a/ashline_rig_lod1_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls/ashline_rig_lod1_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls/ashline_rig_lod1_close.png"
   ],
   "remaining": "Inspect real distance transitions and ordinary player-route appearance; assess texture and rendering cost at actual screen size.",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 8 draws, close 8 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "The jaw and side coil hold their shape. The preview uses eight draws.",
+  "previousVerifiedSha256": "371f7386aa0c23c07c17ae0fb55e38195085bd5d7b9668a4936cf28f50355581",
+  "textureDelivery": {
+    "previousPackageSha256": "a5565124dde4cb7a06537507b971cfdf42718ee3132ed91caebba04882c4896c",
+    "renderBytesBefore": 479724,
+    "renderBytesAfter": 186584,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

@@ -1,12 +1,31 @@
 {
   "packageKey": "stormshift-collector",
-  "packageSha256": "5f8d4491c48ebbcb0982a9e392e97ce3caacabdcac7e3ae96dee1252e714efc2",
+  "packageSha256": "621e6ebaa981571006f87c6650aa8fce2b0f7100ecba9d523af2c068ac06d099",
   "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Wide forked body and fan-like appendages are distinct; dark body panels need closer finish inspection.",
-  "changes": "None.",
+  "reviewed": "In the mounted Tethys overhead view, the jade pressure hull, orange band and warm jaw lights are separate. The ceramic fins remain distinct on the two folding fans. The broader cook darkened the radiator fins in the isolated comparison. The narrower paint-only cook preserves the ceramic, metal, lighting and canopy material settings and holds the same finish in the captured stock flight view.",
+  "changes": "Baked dark, jade and orange paint into the shared hull material using vertex colors. Merged painted surfaces within each rigid parent and fixed authored tier. Kept the four numbered canister groups independent at every tier.",
   "evidence": [
-    ".devshots/wholeships-material-review-d/ship_stormshift_collector_v01_inspect.png"
+    ".devshots/wholeships-material-review-d/ship_stormshift_collector_v01_inspect.png",
+    ".devshots/graphics-review-dec04/stormshift-collector/live/stock-outbound.png",
+    ".devshots/graphics-review-dec04/stormshift-collector/live/candidate-retry-outbound.png",
+    ".devshots/graphics-review-dec04/stormshift-collector/live/stock-report.json",
+    ".devshots/graphics-review-dec04/stormshift-collector/live/candidate-report.json",
+    ".devshots/graphics-review-dec04/stormshift-collector/live/candidate-retry-report.json",
+    ".devshots/graphics-review-dec04/stormshift-collector/paint-only/comparison-inputs.json",
+    "test/stormshift-collector-asset.test.mjs",
+    "test/stormshift-collector-work-motion.test.mjs"
   ],
-  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "A full in-flight harvest and return sequence remains open. The offline production motion tests exercise durable pose and deploy/stow transitions. Both mounted native frames cover the outbound phase. The stock frame caught the receiver before exact admission, and the retry shows the exact receiver.",
+  "performance": "The compiled package went from 45 to 39 visible primitives at each tier, with the same 20,704, 8,234 and 3,662 authored render triangles. Tethys Continue counted 55 versus 49 visible assembled meshes. The render GLB fell by 33,776 bytes. Collision, anchors, motion bank, 33 dynamic group IDs and six shared textures match. Flight timing remains unmeasured.",
+  "textureDelivery": {
+    "previousPackageSha256": "5f8d4491c48ebbcb0982a9e392e97ce3caacabdcac7e3ae96dee1252e714efc2",
+    "renderBytesBefore": 1113240,
+    "renderBytesAfter": 820048,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The shared-delivery pass preserved the original geometry and material bindings. The subsequent paint-only cook changed painted surface groups and retains the same six texture digests.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "previousVerifiedSha256": "e0590ffe3784b96cb5e178ff40015149d1e7af11f866eeaec46818eb16770e2a",
+  "fieldDeployment": "The stock Tethys fixture reached native flight and showed all six fans stowed. The first candidate pair hit the ordinary first-picture timeout. A fresh candidate-only Continue reached stock flight with the same six stow angles, exact candidate Collector and exact Receiver. Chromium matched the GLB, descriptor and motion-bank responses and reported zero page errors.",
+  "bakeRecipe": "From the Forge authoring GLB, run node scripts/cook-collapse-materials.mjs with --no-steady-emissive and --preserve-materials=Material_Ceramic,Material_MechanicalDark. Build the selected release GLB and compile only stormshift-collector using the existing six image pins."
 }

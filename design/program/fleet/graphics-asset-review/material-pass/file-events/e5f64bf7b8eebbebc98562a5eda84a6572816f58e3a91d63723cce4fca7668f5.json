@@ -1,0 +1,16 @@
+{
+  "path": "assets/ui/generated/chart/sector_pallas_drift.webp",
+  "sha256": "af6ea8acf7d95d9fbf5d4c5ffd79412e926bfe6853addbbb4cc14e1b30e6d3e1",
+  "bytes": 17392,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-coverage/sector-tokens-1.jpg",
+    "src/ui/orrery/chartInstruments.js",
+    "src/ui/galaxyMap.js"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current cutout alongside the chart token family. Its silhouette and palette read at map scale against the dark ground.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "current contact sheet",
+  "width": 256,
+  "height": 256
+}

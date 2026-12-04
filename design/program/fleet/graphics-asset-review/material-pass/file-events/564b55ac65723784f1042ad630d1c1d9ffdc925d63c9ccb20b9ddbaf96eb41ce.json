@@ -1,0 +1,16 @@
+{
+  "path": "assets/ui/kit/marks/logotype/spaceface-logotype-stacked.svg",
+  "sha256": "e88ba5e36735d71ea4ec1b6dc9cbd193e2dd1688d42c4a5895022a16e4e6ea84",
+  "views": [
+    "Stacked SpaceFace wordmark"
+  ],
+  "status": "reviewed",
+  "reviewed": "Opened the exact current vector against the instrument palette. Viewed as Stacked SpaceFace wordmark.",
+  "changes": "Current artwork retained.",
+  "evidence": [
+    ".devshots/graphics-review-dec02/interface-marks/marks.png",
+    "src/ui/deckplate/layout.js",
+    "styles/intro.css"
+  ],
+  "performance": "Unchanged vector payload and display path."
+}

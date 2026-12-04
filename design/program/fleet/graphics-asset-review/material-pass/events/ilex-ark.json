@@ -1,12 +1,39 @@
 {
   "packageKey": "ilex-ark",
-  "packageSha256": "c0db3ba3362b304e7fab22c40519d09f9f1b3df57a4baf836d1201aa0cac5155",
-  "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Long central hull and six green pods read coherently; broad central sides are dark and need closer material inspection.",
-  "changes": "None.",
+  "packageSha256": "73855cc257882cd35113100c8fc1851d9326d5999f65a8bde35733ead1697ed1",
+  "status": "passed",
+  "reviewed": "The exact packaged three-quarter view shows fine segmented panels on the blue-gray pressure spine, distinct pale green vault shells and dark green glazed roofs. Warm guide lights make the six rooftop plant rows legible. The hull binds the three Forge panel maps at 1024 pixels and the machinery binds three 512-pixel maps.",
+  "changes": "The Ark uses the existing on-camera publication rule after Continue. The held restore picture carries the vault mask for that ship life. A cold restore reads the restored compound until the native owner publishes its live mask.",
   "evidence": [
-    ".devshots/wholeships-material-review-b/ilex_ark_inspect.png"
+    ".devshots/wholeships-material-review-b/ilex_ark_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls/ilex_ark_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls/ilex_ark_close.png",
+    ".devshots/graphics-review-dec02/last-argument-fitted/ilex_ark_shallow.png",
+    ".devshots/graphics-review-dec02/last-argument-fitted/fitted-report.json",
+    ".devshots/graphics-review-dec03/pod-family/loose-payload-live-ilex-vault-carrier-phase.json",
+    ".devshots/graphics-review-dec03/pod-family/loose-payload-live-ilex-vault-carrier-publication.json",
+    ".devshots/graphics-review-dec03/pod-family/ilex-vault-carrier-publication-stock.png",
+    ".devshots/graphics-review-dec03/pod-family/loose-payload-live-ilex-vault-carrier-vault-mask.json",
+    ".devshots/graphics-review-dec03/pod-family/ilex-vault-carrier-vault-mask-stock-working-line.png",
+    ".devshots/graphics-review-dec03/pod-family/loose-payload-live-ilex-vault-carrier-opening-mask.json",
+    ".devshots/graphics-review-dec03/pod-family/loose-payload-live-ilex-vault-before-first-authored-fix.json",
+    ".devshots/graphics-review-dec03/pod-family/loose-payload-live-ilex-vault-first-authored-cold-continue.json",
+    ".devshots/graphics-review-dec03/pod-family/ilex-vault-first-authored-cold-continue-stock.png",
+    ".devshots/graphics-review-dec03/pod-family/ilex-vault-first-authored-cold-continue-stock-working-line.png",
+    "test/authored-entity-plan-budget.test.mjs",
+    "test/ilex-ark.test.mjs"
   ],
-  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "liveReview": "Adventure Continue restored the prepared Tethys tow. The prior first authored frame submitted six occupied pivots at tick 363. The fixed cold Continue submitted five on its first authored frame and retained that fit when the loading veil cleared. The exact Ark served its current digest and drew 25 mesh leaves. The detached fourth vault later drew with the original saved Massline att_000013. The opened first stock frame shows both the free vault and the vacant cradle. The later workshop card partly overlaps the Ark once the cable is taut.",
+  "remaining": "Representative frame pacing and cold-load latency remain unmeasured.",
+  "performance": "The 618,228-byte release preserves the isolated package's 29 visible mesh leaves and 44,704 render triangles. Seven collision helpers are hidden. Isolated shallow, chase and close views submitted 36 draws. The restored compound removes four carrier mesh leaves from the first authored frame. The extra occupancy value is a single string in the restore receipt, and unchanged live occupancy sends no repeated worker delta.",
+  "december02Preview": "The six greenhouse vaults have their own clear agricultural silhouette. A shallower matched package view shows relief and fine segmentation along the central hull.",
+  "previousVerifiedSha256": "c0db3ba3362b304e7fab22c40519d09f9f1b3df57a4baf836d1201aa0cac5155",
+  "textureDelivery": {
+    "previousPackageSha256": "46de6b3f4541f18cab0e1e74490d43d724c34c14c0140a0a6a133d5e864072ab",
+    "renderBytesBefore": 911372,
+    "renderBytesAfter": 618228,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

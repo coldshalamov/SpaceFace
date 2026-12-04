@@ -1,6 +1,6 @@
 {
   "packageKey": "conveyor-barge",
-  "packageSha256": "dc8e37a7b424028bfa3d9405624e0ad2a7b673cf57da2037d1a65b2fccb34dff",
+  "packageSha256": "60bde0b28fa8d651be8bfbf61b80612ca7a4a273d8594a77b3c86f8ac8deda51",
   "status": "needs follow-up",
   "reviewed": "Isolated inspect view. Conveyor sides and end pieces show structural detail in this view. Current packaged images are named forge_panel and forge_machinery, not the names in the separately reviewed opening-infrastructure source-map set; matching image content has not been established. Two more isolated inspect headings (90 and 180 degrees) were captured. The opposite angles show the long conveyor, box housings and marker lamps; the long rails read mostly as smooth dark surfaces at this scale. The underside is not shown. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (22 draws) through the packaged-file look harness, package sha256 dc8e37a7b424.",
   "changes": "None yet.",
@@ -27,5 +27,22 @@
   ],
   "remaining": "Inspect the underside and ordinary player-route presentation; assess the smooth surfaces at actual player scale and practical rendering cost before selecting a treatment.",
   "previousVerifiedSha256": "340b8656d6bf01159fbe8841fd6740be5c159dacb9acc349b95dfcc871bde66e",
-  "performance": "No shipping changes in this inspection. The freight-platform capture showed inconsistent draw observations between views, so they are not used as a cost measurement. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection. The freight-platform capture showed inconsistent draw observations between views, so they are not used as a cost measurement.",
+  "textureDelivery": {
+    "previousPackageSha256": "dc8e37a7b424028bfa3d9405624e0ad2a7b673cf57da2037d1a65b2fccb34dff",
+    "renderBytesBefore": 734916,
+    "renderBytesAfter": 616056,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "borrowedVoiceTextureDelivery": {
+    "previousPackageSha256": "30bf63d3146f81524989d456e4ce2d317b4df59f28e1693605f319e003cb409f",
+    "currentPackageSha256": "60bde0b28fa8d651be8bfbf61b80612ca7a4a273d8594a77b3c86f8ac8deda51",
+    "renderBytesBefore": 616056,
+    "renderBytesAfter": 275232,
+    "renderGlbBytesSaved": 340824,
+    "sharedImageCountAdded": 3,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/borrowed-voice-texture-delivery.json"
+  }
 }

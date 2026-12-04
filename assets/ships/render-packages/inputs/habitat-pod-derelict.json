@@ -5,8 +5,12 @@
     "schema": "spaceface.renderPackagePilots.v1"
   },
   "compiler": {
-    "externalizeKtx2": false,
-    "externalizeKtx2Hashes": null,
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4741fc6a1bd5da1857857646f06bf6ffa0f459ac2f137251a73de2880a115c0e",
+      "624b5b1468ea2224e7699a4a650f997589ed02a266a78899b51a90f67ca34dcc",
+      "e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce"
+    ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
     "sourceAssetId": "place_habitat_pod_derelict",
@@ -30,6 +34,11 @@
     "releaseSha256": "353bb3fa110db7c0ed823a6e65195b9854ef72fa89b7bf79b06d44a6e8d56620",
     "rootNode": "habitat_pod_derelict",
     "runtimeAssetId": "place_habitat_pod_derelict",
+    "sharedKtx2Hashes": [
+      "4741fc6a1bd5da1857857646f06bf6ffa0f459ac2f137251a73de2880a115c0e",
+      "624b5b1468ea2224e7699a4a650f997589ed02a266a78899b51a90f67ca34dcc",
+      "e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce"
+    ],
     "slot": "place",
     "sourceUrl": "assets/ships/release/parts/places/place_habitat_pod_derelict.glb"
   },

@@ -1,0 +1,17 @@
+{
+  "path": "styles/fonts/bricolage-grotesque-var.woff2",
+  "family": "Bricolage Grotesque",
+  "weight": 800,
+  "sample": "SpaceFace",
+  "sha256": "a756882d8a7802ebd4663b4544a62ebedafc7227c1c159ab95eea61393af3f8e",
+  "bytes": 131548,
+  "status": "reviewed",
+  "reviewed": "Loaded the exact WOFF2 using its shipped CSS face and opened the rendered sample.",
+  "evidence": [
+    ".devshots/graphics-review-dec02/font-review/type.png",
+    ".devshots/graphics-review-dec02/font-review/report.json",
+    "styles/fonts.css",
+    "index.html"
+  ],
+  "performance": "Existing WOFF2 payload and font-display timing retained."
+}

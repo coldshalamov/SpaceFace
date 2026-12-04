@@ -1,0 +1,11 @@
+{
+  "path": "assets/portraits/portrait_sallow.jpg",
+  "sha256": "09f915ac6cce42b18c610e5c5b4d0afd5d88b12e9bdf0905f97ddbb7a11b2716",
+  "status": "reviewed",
+  "reviewed": "Opened the accepted portrait crop for sallow at the People screen sizes. The current registry binds it to the named character.",
+  "changes": "Promoted the selected crop from the original ImageGen PNG into a progressive JPEG.",
+  "evidence": [
+    "assets/portraits/manifest.json",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/cast-portrait-review.json"
+  ]
+}

@@ -1,6 +1,6 @@
 {
   "packageKey": "aftermath-deb-corvette-barbette-ring",
-  "packageSha256": "ea472b03a489da94ed10e9b6d0d5ae806220774cbb9ea91be6d5d4a8d35987c5",
+  "packageSha256": "1a110b3e36a7791eecfa62cd801d9c6d68a8dd6c09e56ea1914a729fd75f69c4",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Corrugated top contrasts with a largely smooth dark cylindrical side; assess side detail in context. A temporary 4x color-factor draw comparison did not visibly reveal the cylindrical panel pattern, so that candidate was not shipped. Reused the generated damaged-bulkhead image on the separate dead-paint material. In matched isolated previews the cylindrical wall gained visible worn detail while the corrugated top remained recognizable. The export helper reproduced the candidate texture and material. | Material-pass re-capture 2026-11-29: inspect (5 draws) through the packaged-file look harness, package sha256 ea472b03a489.",
   "changes": "Replaced the existing dead-paint base color with the damaged surface, removed its mismatched normal map, and wired the treatment into the Blender exporter.",
@@ -26,5 +26,22 @@
     ".devshots/material-pass-capture/frames/aftermath-deb-corvette-barbette-ring-inspect.png"
   ],
   "remaining": "Inspect additional angles and the ordinary player route; measure gameplay frame time and texture residency.",
-  "performance": "Both isolated previews use five draws. Texture count drops from six to five; release GLB grows from 112908 to 127516 bytes. Positions, normals and node transforms match the originals. Gameplay GPU residency and frame time remain unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Both isolated previews use five draws. Texture count drops from six to five; release GLB grows from 112908 to 127516 bytes. Positions, normals and node transforms match the originals. Gameplay GPU residency and frame time remain unmeasured.",
+  "textureDelivery": {
+    "previousPackageSha256": "ea472b03a489da94ed10e9b6d0d5ae806220774cbb9ea91be6d5d4a8d35987c5",
+    "renderBytesBefore": 357596,
+    "renderBytesAfter": 328060,
+    "sharedImageCountAdded": 3,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "wreckSurfaceTextureDelivery": {
+    "previousPackageSha256": "23005f1e0006f3eb2dfdfd51bbdcf4c3dadedeb8eda095682c87e46c3d1b2d35",
+    "currentPackageSha256": "1a110b3e36a7791eecfa62cd801d9c6d68a8dd6c09e56ea1914a729fd75f69c4",
+    "renderBytesBefore": 328060,
+    "renderBytesAfter": 47752,
+    "renderGlbBytesSaved": 280308,
+    "sharedImageCountAdded": 2,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+  }
 }

@@ -1,0 +1,16 @@
+{
+  "path": "assets/ui/kit/marks/logotype/spaceface-logotype.svg",
+  "sha256": "d3b5c671c0f1ffb68d10ab9bd98bf978a117d1aa3062dd50641d3b23a692f4e8",
+  "views": [
+    "Wide SpaceFace wordmark"
+  ],
+  "status": "reviewed",
+  "reviewed": "Opened the exact current vector against the instrument palette. Viewed as Wide SpaceFace wordmark.",
+  "changes": "Current artwork retained.",
+  "evidence": [
+    ".devshots/graphics-review-dec02/interface-marks/marks.png",
+    "src/ui/deckplate/layout.js",
+    "styles/intro.css"
+  ],
+  "performance": "Unchanged vector payload and display path."
+}

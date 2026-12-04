@@ -1,0 +1,26 @@
+{
+  "key": "storm-transformer-rotors",
+  "updated": "2026-12-03",
+  "status": "pass",
+  "source": "src/render/arenaSets/arenaStageSet.js",
+  "comparedSourceSha256": {
+    "stock": "f712ae80e484c7f5b046361c30675c20152563d4adea22186aca0e0a044e5891",
+    "candidate": "144ebf718d4100fd9dd81f1b3c278352ed2312b8033bb1de30ee13d676dcd92d"
+  },
+  "models": [
+    "Storm Lattice northwest transformer rotor",
+    "Storm Lattice northeast transformer rotor",
+    "Storm Lattice southwest transformer rotor",
+    "Storm Lattice southeast transformer rotor"
+  ],
+  "reviewed": "The Swarm picker launched active Round 1. Matched native frames of tick 49 show the four three-vane silhouettes, violet tips, and darker receiving-shadow metal at their original corners. The open center and bright six-pylon hazard remain distinct from the corner machinery.",
+  "changes": "Each rotor keeps its cylindrical hub and existing spin parent. The three metal vanes use one instance batch and the three violet tips use another. The arena already warms both shader variants. Stage disposal releases all eight instance batches.",
+  "performance": "The full-stage native frame dropped rotor submissions from 28 to 12. Both draw 480 rotor triangles with every rotor visible. Deterministic comparisons match every original transform to within 0.00001 WU, and retain material values and shadow flags across normal animation, floating-origin shifts, motion reduction and flash reduction. Stage performance tests passed. Whole-frame time is unmeasured.",
+  "evidence": [
+    ".devshots/graphics-review-dec04/storm-transformer-batches/ordinary-flight.png",
+    ".devshots/graphics-review-dec04/storm-transformer-batches/stock-stage.png",
+    ".devshots/graphics-review-dec04/storm-transformer-batches/candidate-stage.png",
+    ".devshots/graphics-review-dec04/storm-transformer-batches/live-report.json",
+    ".devshots/graphics-review-dec04/storm-transformer-batches/structure.json"
+  ]
+}

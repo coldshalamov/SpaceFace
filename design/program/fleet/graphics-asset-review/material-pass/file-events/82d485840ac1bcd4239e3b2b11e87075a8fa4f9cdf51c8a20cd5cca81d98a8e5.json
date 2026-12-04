@@ -1,0 +1,15 @@
+{
+  "path": "assets/portraits/locals/smuggler_07.jpg",
+  "sha256": "becc75e225d755f7ba67051e64b14451cc15bfb5f02e07597b3230956b14b11e",
+  "bytes": 145348,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-coverage/local-portraits-2.jpg",
+    "src/data/localPortraits.js#pools"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current role-pool portrait at selection scale. Its framing keeps the subject readable alongside the other members of this roster.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "current contact sheet",
+  "width": 768,
+  "height": 768
+}

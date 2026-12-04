@@ -1,13 +1,19 @@
 {
   "packageKey": "fin-crystalline",
-  "packageSha256": "df85d32a2b01a6d4c644a2cbbedf9dff00d21fe78344580554b125929338762a",
+  "packageSha256": "d848b844620acd977f96c49c35176ee3167bf31896c63181db9f7f57caffcac9",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view of modular component. Fine grid and cyan light bars visible.",
-  "changes": "None.",
+  "reviewed": "Opened matched close and oblique images from the packaged material path. The grid on the metal panel and the three cyan light bars remain visually coherent at both angles.",
+  "changes": "Rebuilt the release and render package from the current authoring source. The panel uses the builder’s UV0 projection. The emitted shape, normals, maps, light geometry and socket metadata match the earlier package.",
   "evidence": [
     ".devshots/part-material-review-a/fin_crystalline_inspect.png",
-    ".devshots/part-material-review-a/_sheet_inspect.png"
+    ".devshots/part-material-review-a/_sheet_inspect.png",
+    ".devshots/graphics-review-dec02/fin-pod-source-reconcile/comparison.json",
+    ".devshots/graphics-review-dec02/fin-pod-source-reconcile/runtime-surface-delta.json",
+    ".devshots/graphics-review-dec02/fin-pod-source-reconcile/views/report.json",
+    ".devshots/graphics-review-dec02/fin-pod-source-reconcile/views/fin-crystalline-after-close.png",
+    ".devshots/graphics-review-dec02/fin-pod-source-reconcile/views/fin-crystalline-after-inspect.png"
   ],
-  "remaining": "Inspect normal mounted appearance, additional sides and practical rendering cost; investigate smooth surfaces where noted.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The appearance has exact packaged evidence. Ordinary use as fitted modular equipment remains separate from the current whole-hull pilots.",
+  "performance": "Three submissions at each matched camera and 540 indexed triangles in each package. The release GLB fell from 373,952 to 373,772 bytes. The render package changed from 374,476 to 374,480 bytes.",
+  "previousVerifiedSha256": "df85d32a2b01a6d4c644a2cbbedf9dff00d21fe78344580554b125929338762a"
 }

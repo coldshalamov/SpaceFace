@@ -1,14 +1,12 @@
 {
   "path": "assets/ui/kit/assets/tiles/tile.arena.lagrange-crucible@2x.webp",
-  "sha256": "a2c8b2a2fcf538cf89fe5471d96589f4e9960b01ea84531c3a5311fd7f84971e",
-  "status": "needs follow-up",
-  "reviewed": "Inspected the loading illustration on a contact sheet: Rocky space setting with two industrial structures. The 1280x720 WebP counterpart has identical decoded RGBA pixels to the PNG.",
-  "changes": "Encoded a lossless WebP copy and changed the loading presenter to use it.",
+  "sha256": "8dd0386169b7878ef1662371e77125e49fed1e39134f9f2dc94f9dc10716e9c4",
+  "status": "reviewed",
+  "reviewed": "The 16:9 illustration depicts the upgraded open-space room. Its crop leaves the ship and comparison text legible in the public arena picker.",
+  "changes": "Replaced the previous concept with an ImageGen illustration based on the authored stage. The high-resolution WebP keeps the resized RGB pixels exactly.",
   "evidence": [
-    ".devshots/arena-loading-lossless/contact.jpg",
-    ".devshots/encode-arena-loading-lossless.mjs",
-    "src/ui/loadingPresenter.js"
-  ],
-  "remaining": "Confirm the loading artwork is rendered correctly on supported player routes; assess transfer and decode behavior.",
-  "performance": "File size 1,064,618 bytes. The WebP variant retains original pixel dimensions and pixels; in-game decoding cost is unmeasured."
+    "assets/concept/swarm-arena-art/manifest.json",
+    ".devshots/play-route/graphics-dec02-lagrange-detail/00-arena-picker.png",
+    ".devshots/play-route/graphics-dec02-lagrange-final/00-arena-picker.png"
+  ]
 }

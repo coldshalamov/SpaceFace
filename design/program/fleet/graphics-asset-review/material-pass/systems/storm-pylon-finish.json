@@ -1,0 +1,127 @@
+{
+  "key": "storm-pylon-finish",
+  "updated": "2026-12-03",
+  "status": "pass",
+  "source": "src/render/lawArenaDressing.js",
+  "comparedSourceSha256": {
+    "stock": "bdc888d624caadd1435d0ad73b6cf581c7d65e6422fa44064f315b747ac87bd4",
+    "candidate": "d86acc52943f0577295f1126df969d2db1c1e4d9fc8d29fb3f0a3d2bd314dee6"
+  },
+  "models": [
+    "The six Storm Lattice conductivity pylons"
+  ],
+  "review": "The rough slate-blue mast softens the hard white stripe in the stock frame, leaving the cyan fins and conductive links distinct. The amber cap trial competed with the amber mobile relays, so the installed finish retains the original caps.",
+  "change": "Only the mast material changes. The six masts reuse the existing tide-vane finish and its opaque PBR program.",
+  "performance": {
+    "observedSubmissionsPerPylon": [
+      4,
+      4,
+      4,
+      4,
+      4,
+      4
+    ],
+    "observedSubmissionsBothArms": 24,
+    "meshCountPerPylon": 4,
+    "reusedMaterials": 1,
+    "newMaterials": 0,
+    "newTextures": 0,
+    "basis": "The native trial changed the mast and cap material independently. Both arms drew four meshes per pylon. The installed change retains the trial mast and original cap."
+  },
+  "materialChanges": {
+    "storm_pylon_mast": {
+      "before": {
+        "color": 7173760,
+        "metalness": 0.86,
+        "roughness": 0.4,
+        "transparent": false,
+        "textures": [
+          "envMap"
+        ],
+        "program": "",
+        "type": "MeshStandardMaterial",
+        "emissive": 0
+      },
+      "after": {
+        "color": 4740966,
+        "metalness": 0.62,
+        "roughness": 0.64,
+        "transparent": false,
+        "textures": [
+          "envMap"
+        ],
+        "program": "",
+        "type": "MeshStandardMaterial",
+        "emissive": 0
+      },
+      "decision": "apply"
+    },
+    "storm_pylon_crown": {
+      "before": {
+        "color": 11121080,
+        "metalness": 0.8,
+        "roughness": 0.34,
+        "transparent": false,
+        "textures": [
+          "envMap"
+        ],
+        "program": "",
+        "type": "MeshStandardMaterial",
+        "emissive": 0
+      },
+      "after": {
+        "color": 14262330,
+        "metalness": 0.24,
+        "roughness": 0.5,
+        "transparent": false,
+        "textures": [
+          "envMap"
+        ],
+        "program": "",
+        "type": "MeshStandardMaterial",
+        "emissive": 0
+      },
+      "decision": "decline"
+    }
+  },
+  "flight": {
+    "tick": 48,
+    "phase": "active",
+    "wave": 1,
+    "arena": "storm_lattice",
+    "zoom": 269.44097871240814,
+    "camera": [
+      -618.9306655802422,
+      233.34273238548758,
+      -1337.590045376197
+    ],
+    "fov": 50,
+    "wireCount": 12,
+    "coilRotations": [
+      8.043069569668896,
+      8.043069569668896,
+      8.043069569668896,
+      8.043069569668896,
+      8.043069569668896,
+      8.043069569668896
+    ],
+    "meshCounts": [
+      4,
+      4,
+      4,
+      4,
+      4,
+      4
+    ],
+    "bridge": "candidate source was mounted through stock boot; stock PBR values restored on the same live materials for a matched draw",
+    "gpu": "ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+  },
+  "evidence": [
+    ".devshots/graphics-review-dec04/storm-pylon-finish/ordinary-flight.png",
+    ".devshots/graphics-review-dec04/storm-pylon-finish/stock-stage.png",
+    ".devshots/graphics-review-dec04/storm-pylon-finish/candidate-stage.png",
+    ".devshots/graphics-review-dec04/storm-pylon-finish/live-report.json"
+  ],
+  "limitation": "The public Swarm picker mounted the two-part finish trial. The stock PBR values were restored on the same live materials for its matched frame. The installed mast and retained cap are visible individually in the pair. Frame time and a separate mast-only frame were unmeasured.",
+  "installedSourceSha256": "f57e381fca4c0ff3a4b5ad3eacd7ee4390fcf1e371e5d0a28a1479e3121aec58"
+}

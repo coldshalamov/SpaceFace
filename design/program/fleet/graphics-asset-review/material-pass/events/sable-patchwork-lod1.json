@@ -1,12 +1,25 @@
 {
   "packageKey": "sable-patchwork-lod1",
-  "packageSha256": "bc8e1844e0affeb6d7d1585ec76893ec54a68eb628d2cef2e39a9b7e3e5e2ca6",
+  "packageSha256": "e2d000942c3f7bdacebb265eacd8d7b8cc36cea95b8da80321ada337744fbf57",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged LOD1 inspect view: Three rounded hull sections and blue cross-bands remain legible. Packaged geometry has 12699 vertex references and 10638 indexed triangles; preview observed 17 draws.",
-  "changes": "None.",
+  "reviewed": "Isolated packaged LOD1 inspect view: Three rounded hull sections and blue cross-bands remain legible. Packaged geometry has 12699 vertex references and 10638 indexed triangles; preview observed 17 draws. | December 2 material pass. The port tool store reads as a blue-gray salvaged hull beside the warm office and starboard service case. The cobalt rail and stripe tie the assembly together. The replacement nose course remains subtle.",
+  "changes": "None. Rebuilt current authored GLB and exact render package for the material correction. The existing motion bank hashes now pin the rebuilt model.",
   "evidence": [
-    ".devshots/lod-material-review-c/sable_patchwork_lod1_inspect.png"
+    ".devshots/lod-material-review-c/sable_patchwork_lod1_inspect.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/sable_patchwork_lod1_chase.png",
+    ".devshots/graphics-review-dec02/changed-hulls-tail/sable_patchwork_lod1_close.png",
+    "design/program/fleet/graphics-asset-review/material-pass/systems/crew-hull-and-cockpit-materials.json"
   ],
   "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Encoded package 507668 to 508528 bytes. Draw observation 13 / 13. Gameplay frame time is unmeasured.",
+  "december02Preview": "Crossbars, dark openings, and the tan outline carry through. The preview stays at 13 draws.",
+  "previousVerifiedSha256": "bc8e1844e0affeb6d7d1585ec76893ec54a68eb628d2cef2e39a9b7e3e5e2ca6",
+  "textureDelivery": {
+    "previousPackageSha256": "7287ab8a4331fb72b8b45e72c944fbd5146dda79be81565480f24383a7404cd9",
+    "renderBytesBefore": 508528,
+    "renderBytesAfter": 215372,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

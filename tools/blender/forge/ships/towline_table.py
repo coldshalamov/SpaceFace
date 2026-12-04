@@ -108,10 +108,11 @@ def build_odo():
     return s,{'core':[core],'drum_bed':[drum_base]},pivots,groups,[]
 
 def build_kit():
-    s=source_ship('towline_kit',{**COLORS,'paint':'#6d8581','paint2':'#a69d8a'})
+    s=source_ship('towline_kit',{**COLORS,'paint':'#6d8581','paint2':'#a69d8a','paint2.cradle':'#bc964d'})
     core=F.plate(s,'SkiffRescueDeck',[(-11,-7),(-8,-9),(0,-9),(8,-5),(12,-2),
             (12,2),(8,5),(0,9),(-8,9),(-11,7)], z0=-.8,thickness=1.7,
             material='paint',chamfer=.28,bevel=.045)
+    core['forge_uv_scale'] = 0.78
     cabin=F.loft(s,'LowRescueCabin',[dict(x=-2,w=2.7,ht=1.7,hb=.1,zc=.7,n=3),
             dict(x=5,w=2.4,ht=1.7,hb=.1,zc=.7,n=3),dict(x=7,w=1.5,ht=1.2,hb=.1,zc=.7,n=3)],
             material='paint2',belly='dark',count=24,bevel=.06)
@@ -121,7 +122,7 @@ def build_kit():
               material='dark',bevel=.10)
         F.beams(s,'PatientCradleRim'+str(side),[((-7.2,side*4.6-1.0,1.3),(-2.8,side*4.6-1.0,1.3)),
             ((-7.2,side*4.6+1.0,1.3),(-2.8,side*4.6+1.0,1.3))],.19,h=.17,
-            material='paint2',bevel=.02)
+            material='paint2.cradle',bevel=.02)
     start=len(s.objects)
     # Lamp post must root into the cabin roof (top ~2.4), not hover above it.
     F.beams(s,'RescueLampArm',[((-1.8,0,2.38),(-1.8,0,3.30)),
@@ -142,7 +143,7 @@ def build_kit():
             ((x,y-1.0,1.25),(x,y-1.0,1.85)) for x in (-7.2,-2.8)
         ] + [((x,y+1.0,1.25),(x,y+1.0,1.85)) for x in (-7.2,-2.8)]
           + [((x,y-1.0,1.85),(x,y+1.0,1.85)) for x in (-7.2,-2.8)],
-          .16,h=.16,material='paint2',bevel=.018)
+          .16,h=.16,material='paint2.cradle',bevel=.018)
         F.boxes(s, 'CradleAnchorFeet'+str(side),
             [((x,y+dy,.97),(.52,.48,.18)) for x in (-7.2,-2.8) for dy in (-1,1)],
             material='paint2',bevel=.025)
@@ -194,18 +195,24 @@ def build_debris():
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--live',action='store_true')
+    parser.add_argument('--family', choices=('towline_mara', 'towline_odo', 'towline_kit', 'towline_debris'))
+    parser.add_argument('--out', type=Path, default=ROOT/'assets/ships/forge/preview')
     args=parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
     for family,asset,builder,idea in [
         ('towline_mara','SF_SHIP_TOWLINE_MARA',build_mara,'Orange clamp with an open throat'),
         ('towline_odo','SF_SHIP_TOWLINE_ODO',build_odo,'Teal winch spine pays real line'),
         ('towline_kit','SF_SHIP_TOWLINE_KIT',build_kit,'Wide skiff keeps two berths empty'),
         ('towline_debris','SF_PROP_TOWLINE_DEBRIS',build_debris,'Bent yard frame is finite work')]:
+        if args.family and family != args.family:
+            continue
         s,components,pivots,groups,gaps=builder()
         preflight={'idea':idea,'authority':[SPEC],'supportedViews':['chase','close','top'],
             'palette':'Mid orange or teal work paint; light shared slash; dark machinery and real warm windows',
             'role':'A source-owned real cleanup or tow job; idle winch motion forbidden',
             'review':'Open the real game renderer image and repair material defects'}
-        out=ROOT/'assets/ships/forge/preview'/family
+        if family == 'towline_kit':
+            preflight['rescueDeck'] = 'Wide sealed deck courses in worn teal. Warm visibility enamel marks the two exposed berth frames.'
+        out=args.out/family
         paths,contract=export_family(s,out,family=family,asset_id=asset,recipe=Path(__file__),
             components=components,pivots=pivots,groups=groups,preflight=preflight,negative_space=gaps)
         if args.live:

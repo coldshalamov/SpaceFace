@@ -1,0 +1,221 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "627cd467749746901a5fd84c83223ab6e4c15cdd90c9f71e88ddb886d942aa01",
+      "727e9ddd5dc9e32f4082606f9fc4b1039e780bd32866378165343c9af1a24ebd",
+      "77b99ad5b1f75e466ea5c04392daa668d62ddd795204b4e16547f90b1c02732a"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_aftermath_aft_armor_slab_authored_down",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.aftermath-aft-armor-slab-authored-down",
+    "dynamicNameIncludes": [],
+    "key": "aftermath-aft-armor-slab-authored-down",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/aftermath-aft-armor-slab-authored-down/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/aftermath-aft-armor-slab-authored-down",
+    "releaseAssetId": "place_aftermath_aft_armor_slab_authored_down",
+    "releaseBytes": 585056,
+    "releaseSha256": "c17cd61cfa7ca7f6be3462fe227b0e073898ccf923e561da0da75935558353d4",
+    "runtimeAssetId": "place_aftermath_aft_armor_slab_authored_down",
+    "sceneRoot": true,
+    "sharedKtx2Hashes": [
+      "627cd467749746901a5fd84c83223ab6e4c15cdd90c9f71e88ddb886d942aa01",
+      "727e9ddd5dc9e32f4082606f9fc4b1039e780bd32866378165343c9af1a24ebd",
+      "77b99ad5b1f75e466ea5c04392daa668d62ddd795204b4e16547f90b1c02732a"
+    ],
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_aftermath_aft_armor_slab_authored_down.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 9,
+    "id": "place_aftermath_aft_armor_slab_authored_down",
+    "kind": "part:places",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 19,
+    "release": "assets/ships/release/parts/places/place_aftermath_aft_armor_slab_authored_down.glb",
+    "releaseBytes": 585056,
+    "releaseSha256": "c17cd61cfa7ca7f6be3462fe227b0e073898ccf923e561da0da75935558353d4",
+    "source": "assets/incubator/wreck_aftermath_pack/authored_down/aft_armor_slab.glb",
+    "sourceBytes": 1488268,
+    "sourceSha256": "e2dc54c93e897c91864b1d99a4c3e44fae19fe42931f5541826f45a649af1676",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "place_aftermath_aft_armor_slab_authored_down",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_aftermath_aft_armor_slab_authored_down.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.aftermath-aft-armor-slab-authored-down",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-armor-slab-authored-down.node.aft-armor-slab",
+        "independentlyCulled": false,
+        "mergeBoundary": "aft_armor_slab",
+        "node": "aft_armor_slab",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-armor-slab-authored-down.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-armor-slab-authored-down.node.aft-armor-slab-001",
+        "independentlyCulled": false,
+        "mergeBoundary": "aft_armor_slab.001",
+        "node": "aft_armor_slab.001",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-armor-slab-authored-down.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod0-aft-armor-slab",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_aft_armor_slab",
+        "node": "LOD0_aft_armor_slab",
+        "parentId": "sf.render.aftermath-aft-armor-slab-authored-down.node.aft-armor-slab-001",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-armor-slab-authored-down.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod0-aft-armor-slab-material-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_aft_armor_slab_Material_Hull",
+        "node": "LOD0_aft_armor_slab_Material_Hull",
+        "parentId": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod0-aft-armor-slab",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-armor-slab-authored-down.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod0-aft-armor-slab-material-insulation",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_aft_armor_slab_Material_Insulation",
+        "node": "LOD0_aft_armor_slab_Material_Insulation",
+        "parentId": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod0-aft-armor-slab",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-armor-slab-authored-down.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod1-aft-armor-slab",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_aft_armor_slab",
+        "node": "LOD1_aft_armor_slab",
+        "parentId": "sf.render.aftermath-aft-armor-slab-authored-down.node.aft-armor-slab-001",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-armor-slab-authored-down.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod1-aft-armor-slab-material-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_aft_armor_slab_Material_Hull",
+        "node": "LOD1_aft_armor_slab_Material_Hull",
+        "parentId": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod1-aft-armor-slab",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-armor-slab-authored-down.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod1-aft-armor-slab-material-insulation",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_aft_armor_slab_Material_Insulation",
+        "node": "LOD1_aft_armor_slab_Material_Insulation",
+        "parentId": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod1-aft-armor-slab",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-armor-slab-authored-down.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod2-aft-armor-slab",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_aft_armor_slab",
+        "node": "LOD2_aft_armor_slab",
+        "parentId": "sf.render.aftermath-aft-armor-slab-authored-down.node.aft-armor-slab-001",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-armor-slab-authored-down.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod2-aft-armor-slab-material-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_aft_armor_slab_Material_Hull",
+        "node": "LOD2_aft_armor_slab_Material_Hull",
+        "parentId": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod2-aft-armor-slab",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-armor-slab-authored-down.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod2-aft-armor-slab-material-insulation",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_aft_armor_slab_Material_Insulation",
+        "node": "LOD2_aft_armor_slab_Material_Insulation",
+        "parentId": "sf.render.aftermath-aft-armor-slab-authored-down.node.lod2-aft-armor-slab",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-armor-slab-authored-down.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 585056,
+    "sha256": "c17cd61cfa7ca7f6be3462fe227b0e073898ccf923e561da0da75935558353d4",
+    "uri": "assets/ships/release/parts/places/place_aftermath_aft_armor_slab_authored_down.glb"
+  }
+}

@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "868facf6ed56ae3687d99fa562c3a09b56279737a05ecbd862fc33f9fc344a92",
+  "contentHash": "f9a26a230521d737adebe81d02b51e90c9e75c5302e73c2746784e5432ecc03c",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -1316,14 +1316,22 @@
       "uri": "place_solar_array.glb"
     },
     "sourceManifest": {
-      "bytes": 11478,
-      "sha256": "ba55594424b3c7cdbbe543f59ed9ac84ec33cda8c4f9cdc3a78b020e48df9d22",
+      "bytes": 11659,
+      "sha256": "28e429a531c9101b9d1935135dc1f6fc59db1e88e3a4884decd699883075c538",
       "uri": "assets/ships/render-packages/inputs/solar-array.json"
     }
   },
   "render": {
-    "bytes": 286352,
-    "sha256": "c62ad29bd346ec35f28ee013942550e2775214d5f5b40485f33fdabf5589bfb9",
+    "bytes": 124720,
+    "resources": [
+      {
+        "bytes": 161643,
+        "mimeType": "image/ktx2",
+        "sha256": "4741fc6a1bd5da1857857646f06bf6ffa0f459ac2f137251a73de2880a115c0e",
+        "uri": "../_shared/images/4741fc6a1bd5da1857857646f06bf6ffa0f459ac2f137251a73de2880a115c0e.ktx2"
+      }
+    ],
+    "sha256": "08255f6a0237b3d01055e2fa597582a0553c209d17ccbbf473a487bb5b2921ce",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1697,7 +1705,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_solar_array.glb"
   },
-  "runtimeHash": "8501660895d10692ce03055d2b8d22e4fe89e5721a61f97a49b4ee6b39545b12",
+  "runtimeHash": "26fa7b373d3f20dc1c34d73737ecebdf3350f09289e48c5aac29dc02861116ef",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

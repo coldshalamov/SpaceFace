@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "77effbe7875e0fbf417c959731c812ad2a9f17ad02a723a0c9ecc1a41c0d7d5e",
+  "contentHash": "5138080a0a02fa1241129ab64ddd8238c85e24397d5d433f3a26471a8ebba9c8",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -410,7 +410,7 @@
     },
     "sourceManifest": {
       "bytes": 5854,
-      "sha256": "960543d0157eec3dde0cb92f7fca91a68a2d3f5b1bb5b72824a3bad67674e746",
+      "sha256": "8b49bdcd53b038f956427603f0fa050002fa83a72fbcc6bb69cf8f165c6bf45a",
       "uri": "assets/ships/render-packages/inputs/works-conduit-lane-corner.json"
     }
   },
@@ -642,7 +642,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/works/place_works_conduit_lane_corner.glb"
   },
-  "runtimeHash": "46ab56cec33d924969ea07e07350a820f874aac0cc773e438aa584fcf3480cab",
+  "runtimeHash": "8cbe70c8f4ddb220f9fc466fd586c979d9fc3b8d089d35056833c408a6cd5dfb",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

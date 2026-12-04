@@ -52,8 +52,8 @@
     "releaseBytes": 498108,
     "releaseSha256": "8208ec0e8796b4d8484cfead2dd52b8c4a56ad7b549b539c295480b0b4cfb9e6",
     "source": "assets/ships/parts/works/place_works_conduit_power_end.glb",
-    "sourceBytes": 430652,
-    "sourceSha256": "23092def1c2edb604fb9490dae4d78cc8f7ec7752bf986a55c700bce7d4dabaf",
+    "sourceBytes": 429132,
+    "sourceSha256": "573d5c3b937d8901b3157185372b9c36d964ffb1a5e0e13a6a6c5c75f8e4b3ef",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",

@@ -1,6 +1,6 @@
 {
   "packageKey": "aftermath-wreck-corvette-forward--stripped-heavy",
-  "packageSha256": "821ed98da4d0c4468b67d94d6dae5f71ba18b59aee233dcf6c64db20321e043b",
+  "packageSha256": "25061c5a6bad618d36785860f2e1b3f49178db6f4796f58ac61f9450beee3bea",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Stripped hull has painted surfaces and fittings; inspect dark broken faces.",
   "changes": "None.",
@@ -9,5 +9,13 @@
     ".devshots/aftermath-material-review-c/_sheet_inspect.png"
   ],
   "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "821ed98da4d0c4468b67d94d6dae5f71ba18b59aee233dcf6c64db20321e043b",
+    "renderBytesBefore": 297516,
+    "renderBytesAfter": 193996,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

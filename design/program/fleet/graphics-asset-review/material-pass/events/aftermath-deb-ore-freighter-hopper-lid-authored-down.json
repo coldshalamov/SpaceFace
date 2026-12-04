@@ -1,6 +1,6 @@
 {
   "packageKey": "aftermath-deb-ore-freighter-hopper-lid-authored-down",
-  "packageSha256": "faed2284a55aa37976c7dabad6cb99fb1f9d08b3a7ad11224869447372581713",
+  "packageSha256": "c595e30a67ba0fb5c2c10b1bd83acf048cff093568dc55ad9297a1afd44625cf",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Broken contents and striped lid are visible, with dark small fragments.",
   "changes": "None.",
@@ -9,5 +9,14 @@
     ".devshots/aftermath-material-review-c/_sheet_inspect.png"
   ],
   "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "wreckSurfaceTextureDelivery": {
+    "previousPackageSha256": "faed2284a55aa37976c7dabad6cb99fb1f9d08b3a7ad11224869447372581713",
+    "currentPackageSha256": "c595e30a67ba0fb5c2c10b1bd83acf048cff093568dc55ad9297a1afd44625cf",
+    "renderBytesBefore": 306704,
+    "renderBytesAfter": 227972,
+    "renderGlbBytesSaved": 78732,
+    "sharedImageCountAdded": 1,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+  }
 }

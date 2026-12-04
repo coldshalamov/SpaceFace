@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "1cc16d33e76de0e525379582053225bbc2b0ad4660e4bab00aab25c271a55fbc",
+  "contentHash": "e621e14e3cc963afbf174b0a80fdc765f1c6f46f77cd99605f1ebf7958884e25",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -979,14 +979,28 @@
       "uri": "place_cargo_pod_hazmat.glb"
     },
     "sourceManifest": {
-      "bytes": 9381,
-      "sha256": "bb05ccc7f32308b8997caf0777475b2f7d90ff49a6c3880b555ef29ed5c11c58",
+      "bytes": 9710,
+      "sha256": "5708ba8c4c4790bfe96ac90bc8194d498fb4ebd7922927450f7ef89f07fe59a2",
       "uri": "assets/ships/render-packages/inputs/cargo-pod-hazmat.json"
     }
   },
   "render": {
-    "bytes": 243468,
-    "sha256": "12ebb657148ade7380dd203681b845e02fff42f8a1f6ad21c9f0e76c03b540fa",
+    "bytes": 27696,
+    "resources": [
+      {
+        "bytes": 161643,
+        "mimeType": "image/ktx2",
+        "sha256": "4741fc6a1bd5da1857857646f06bf6ffa0f459ac2f137251a73de2880a115c0e",
+        "uri": "../_shared/images/4741fc6a1bd5da1857857646f06bf6ffa0f459ac2f137251a73de2880a115c0e.ktx2"
+      },
+      {
+        "bytes": 54142,
+        "mimeType": "image/ktx2",
+        "sha256": "e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce",
+        "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
+      }
+    ],
+    "sha256": "51bee5ca923aad95559f1642fbd4160c8218f8c3a56c82c7c8e966df24b3dd72",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1259,7 +1273,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_cargo_pod_hazmat.glb"
   },
-  "runtimeHash": "51dbba1bc74d13db00420afe94b66d4b6d12b67162590308916c6b60465a47f2",
+  "runtimeHash": "f6c35cb5719a357cca9dc9a625803924f2ab2474c033cb287fe1a37bc62a2ccc",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

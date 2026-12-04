@@ -1,6 +1,6 @@
 {
   "packageKey": "latch-nine",
-  "packageSha256": "aa19441abb9f67312cb1beb6319d816d786085fcf04dd1d9d07bb052cf616f59",
+  "packageSha256": "959107fb84d49d6949cbc6e9b11042c1fe4c9334b34c08e5bd282d1472b8319d",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Framed industrial module has deck details and lights; inspect underside.",
   "changes": "None.",
@@ -9,5 +9,13 @@
     ".devshots/world-material-review-b/_sheet_inspect.png"
   ],
   "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "aa19441abb9f67312cb1beb6319d816d786085fcf04dd1d9d07bb052cf616f59",
+    "renderBytesBefore": 885604,
+    "renderBytesAfter": 766632,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

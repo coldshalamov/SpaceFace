@@ -5,8 +5,10 @@
     "schema": "spaceface.renderPackagePilots.v1"
   },
   "compiler": {
-    "externalizeKtx2": false,
-    "externalizeKtx2Hashes": null,
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
     "sourceAssetId": "hull_multirole",
@@ -30,6 +32,9 @@
     "releaseSha256": "6cc0244350fb9993b058fe5a12b32622121044ce65c6bbe4410e09fef8375c0c",
     "rootNode": "HULL_MULTIROLE_ROOT",
     "runtimeAssetId": "SF_HULL_MULTIROLE",
+    "sharedKtx2Hashes": [
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
     "slot": "hull",
     "sourceUrl": "assets/ships/release/parts/hulls/hull_multirole.glb"
   },

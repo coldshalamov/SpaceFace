@@ -1,0 +1,11 @@
+{
+  "path": "assets/concept/station-establishing-sources-2026-12-03/station_io_merc.png",
+  "sha256": "58aa57afd8810990ac37bd28a9d4ef821ca9a18f46828ca2f2ad1da853b7bd06",
+  "status": "reviewed",
+  "reviewed": "Opened the original 1536 Ã— 1024 Mercenary Outpost concept image. Its compact faceted cluster, forked amber berth and armored collar follow the station's authored in-game forms.",
+  "changes": "Retained the original ImageGen PNG as the authoring source for the two runtime WebP variants.",
+  "evidence": [
+    "assets/ui/generated/stations/manifest.json",
+    ".devshots/graphics-review-dec03/mercenary-outpost-art/current-mission-log.png"
+  ]
+}

@@ -32,5 +32,5 @@
   ],
   "remaining": "Inspect the full integrated landmark on ordinary Adventure travel, assess its rectangular geometry, and verify GPU residency and gameplay performance across representative devices.",
   "previousVerifiedSha256": "5c0fbd5f5b4895fc1d692c3e64ee97a7726634f3de8442e78c0eb8ff107e2ecb",
-  "performance": "Two draws and 36 triangles in both isolated previews. Adds a 512px KTX2 texture; release GLB grows from 3,912 to 94,284 bytes. Short sector-fixture timing showed no median or p95 frame-interval difference; GPU memory and normal gameplay performance remain unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "Two draws and 36 triangles in both isolated previews. Adds a 512px KTX2 texture; release GLB grows from 3,912 to 94,284 bytes. Short sector-fixture timing showed no median or p95 frame-interval difference; GPU memory and normal gameplay performance remain unmeasured."
 }

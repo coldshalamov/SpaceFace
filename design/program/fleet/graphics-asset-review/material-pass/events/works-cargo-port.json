@@ -1,13 +1,42 @@
 {
   "packageKey": "works-cargo-port",
-  "packageSha256": "8f634d6fba1bad031d53a2733b206b0757535fe22fcb0bad24897e9e29f2e9f9",
+  "packageSha256": "c68ea846878894f3527741f15e9be785f3af59cd0759f6e11f3bcd6d3ad3905b",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Cargo facility has panelled structures and machinery; inspect in its assembled works context.",
-  "changes": "None.",
+  "reviewed": "The exact stock render package was opened in matched Work- and Site-detail Fleet Look views. The cradle separates from the darker pod and crate shapes, but its light cap and walls have a prominent stretched grain. The authored atlas contains a three-texel grind stripe in this zone. The native candidate softens the fine parallel streaks, especially on the pale Site-detail crown and uprights, while the larger longitudinal bands remain visible. A producing Sour Ferry save opened through the normal rover approach and loaded the current cargo port. The authored crate pile changed from three crates at Work to four at Site, and the starter courier remained berthed. The screenshots show the installed cradle edge-on and hard to read. After the seat correction, the same saved claim shows the cradle crown and keyed berth facing the Work camera. The Site view retains the loaded port silhouette. The four authored crates and berthed starter courier were visible at both registers. The Work rover stayed in the same cell as the first attempt, with 3.81 pixels of camera-corner displacement.",
+  "changes": "Replaced the repeating three-texel grind stripe with fine, varied wear in the cradle’s RGB atlas tile. The authored source, release and runtime package use the same adjustment. Geometry, UVs, nodes, hooks, emissive alpha, normal and ORM are preserved. The installed and build-preview bindings now seat the authored Y-up cargo port on the overhead board. The detached courier retains its authored flight orientation, and redock restores the same local pose.",
   "evidence": [
     ".devshots/aftermath-material-review-d-retry/place_works_cargo_port_inspect.png",
-    ".devshots/aftermath-material-review-d-retry/_sheet_inspect.png"
+    ".devshots/aftermath-material-review-d-retry/_sheet_inspect.png",
+    ".devshots/graphics-review-dec03/works-machine-materials/cargo-port-pair.json",
+    ".devshots/graphics-review-dec03/works-machine-materials/cargo-port-work-stock.png",
+    ".devshots/graphics-review-dec03/works-machine-materials/cargo-port-work-candidate.png",
+    ".devshots/graphics-review-dec03/works-machine-materials/cargo-port-site-stock.png",
+    ".devshots/graphics-review-dec03/works-machine-materials/cargo-port-site-candidate.png",
+    ".devshots/graphics-review-dec03/works-machine-materials/cargo-port-cradle-grain.json",
+    ".devshots/graphics-review-dec03/works-machine-materials/native-package-equivalence.json",
+    ".devshots/graphics-review-dec03/works-machine-materials/cargo-port-uv.jsonl",
+    ".devshots/graphics-review-dec03/works-machine-materials/cargo-port-crown-uv.json",
+    ".devshots/graphics-review-dec03/works-machine-materials/cargo-port-build.json",
+    ".devshots/graphics-review-dec03/works-cargo-port-live/report.json",
+    ".devshots/graphics-review-dec03/works-cargo-port-live/work.png",
+    ".devshots/graphics-review-dec03/works-cargo-port-live/site-stage4.png",
+    ".devshots/graphics-review-dec03/works-cargo-port-live/cargo-port-seating.json",
+    ".devshots/graphics-review-dec03/works-cargo-port-seated/report.json",
+    ".devshots/graphics-review-dec03/works-cargo-port-seated/work.png",
+    ".devshots/graphics-review-dec03/works-cargo-port-seated/site.png",
+    ".devshots/graphics-review-dec03/works-cargo-port-seated/launch-pose.json",
+    "test/works-cargo-port-wire.test.mjs"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The corrected live Work view shows the cradle and berthed pod, with deep shadow in this one-cell pocket. Cradle trim is small at Site zoom. A live courier launch and alternate wall lighting were outside this capture. Broader crown streaks remain tied to the authored UV island, and sustained frame timing is unmeasured.",
+  "performance": "Both matched isolated pairs used nine target draws. The shipped runtime payload is 620,840 bytes, down 1,304, with 18 matching geometry entries, 19 matching nodes, and the same map dimensions and material count.",
+  "packageBinding": "The corrected producing-mine route received the exact current cargo-port manifest and render GLB. It mounted the matching Work and Site cradle assets, four crate hooks, and the berthed pod.",
+  "sourceReview": {
+    "scratchCandidateSha256": "c68ea846878894f3527741f15e9be785f3af59cd0759f6e11f3bcd6d3ad3905b",
+    "luminanceThreeRowAmplitude": [
+      0.024527009289365465,
+      0.0005648530925223549
+    ]
+  },
+  "previousVerifiedSha256": "8f634d6fba1bad031d53a2733b206b0757535fe22fcb0bad24897e9e29f2e9f9",
+  "launchEvidence": "Focused offline execution of the shipped launch and redock bodies verified the detached courier points along the board shaft and redocks with its original local quaternion. The live screenshots cover the berthed courier."
 }

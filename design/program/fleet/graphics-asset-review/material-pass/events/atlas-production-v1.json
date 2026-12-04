@@ -1,13 +1,17 @@
 {
   "packageKey": "atlas-production-v1",
-  "packageSha256": "bc4380bc8526846880398878a3f1a978ff222c9cd03a75e8a64e01eca0ea1c83",
+  "packageSha256": "19417bf18315cab4195dcde2b03ecf33173d9d42811c678a69b7630e3efb117a",
   "status": "needs follow-up",
   "reviewed": "Isolated inspect view and available comparison in .devshots/ship-material-review-core. Panelled cargo and machinery in top view; LODs substantially alter cargo-box silhouette.",
   "changes": "None.",
   "evidence": [
     ".devshots/ship-material-review-core/atlas_production_v1_inspect.png",
-    ".devshots/ship-material-review-core/_sheet_inspect.png"
+    ".devshots/ship-material-review-core/_sheet_inspect.png",
+    ".devshots/graphics-review-dec02/fleet-next-hardware/atlas_production_v1_chase.png",
+    ".devshots/graphics-review-dec02/fleet-next-hardware/atlas_production_v1_close.png"
   ],
   "remaining": "Inspect other sides and ordinary player-route presentation; assess practical rendering cost. Investigate visible LOD changes where noted.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 14 draws, close 14 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "Red modules and a stepped rack separate this freighter from the ochre Mule. The slots and spine remain readable at chase size.",
+  "previousVerifiedSha256": "bc4380bc8526846880398878a3f1a978ff222c9cd03a75e8a64e01eca0ea1c83"
 }

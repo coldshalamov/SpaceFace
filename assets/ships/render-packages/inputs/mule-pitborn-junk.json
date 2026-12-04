@@ -1,0 +1,1255 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "wholeship_mule_pitborn_junk",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.mule-pitborn-junk",
+    "dynamicNameIncludes": [
+      "HOOK_DRIVE",
+      "HOOK_NAV",
+      "HOOK_SECONDARY",
+      "HOOK_SENSOR",
+      "HOOK_ARMOR"
+    ],
+    "key": "mule-pitborn-junk",
+    "kind": "ship",
+    "metadataUrl": "assets/ships/release/render-packages/mule-pitborn-junk/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/mule-pitborn-junk",
+    "releaseAssetId": "wholeship_mule_pitborn_junk",
+    "releaseBytes": 1097460,
+    "releaseSha256": "5db2242bc86a1d0de0f3d82dc8d5b7d78d5f03303839735a665d62aefb466286",
+    "rootNode": "MULE_PITBORN_JUNK_ROOT",
+    "runtimeAssetId": "SF_MULE_PITBORN_JUNK",
+    "sharedKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/mule_pitborn_junk.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 86,
+    "id": "wholeship_mule_pitborn_junk",
+    "kind": "part:wholeships",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 252,
+    "release": "assets/ships/release/parts/wholeships/mule_pitborn_junk.glb",
+    "releaseBytes": 1097460,
+    "releaseSha256": "5db2242bc86a1d0de0f3d82dc8d5b7d78d5f03303839735a665d62aefb466286",
+    "source": "assets/ships/parts/wholeships/mule_pitborn_junk.glb",
+    "sourceBytes": 2830292,
+    "sourceSha256": "700aaee9ef122b7b573181db204bda856fae659295eff317d1ba7aa63df0e0d0",
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_MULE_PITBORN_JUNK",
+    "motionBank": {
+      "bytes": 7202,
+      "rigId": "hull",
+      "sha256": "528422b1f19ba91d1e1127f63c5f150a0c927a71d37fae726a2f91926335ff00",
+      "uri": "assets/ships/motions/mule-pitborn-junk.motion.json"
+    },
+    "slot": "hull",
+    "sourceUrl": "assets/ships/release/parts/wholeships/mule_pitborn_junk.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.mule-pitborn-junk.anchor.socket-camera-focus",
+        "kind": "socket",
+        "node": "SOCKET_Camera_Focus",
+        "parentNodeId": "sf.render.mule-pitborn-junk.root"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.anchor.socket-cargo-ventral",
+        "kind": "socket",
+        "node": "SOCKET_Cargo_Ventral",
+        "parentNodeId": "sf.render.mule-pitborn-junk.root"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.anchor.socket-engine-main",
+        "kind": "socket",
+        "node": "SOCKET_Engine_Main",
+        "parentNodeId": "sf.render.mule-pitborn-junk.root"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.anchor.socket-mining-front",
+        "kind": "socket",
+        "node": "SOCKET_Mining_Front",
+        "parentNodeId": "sf.render.mule-pitborn-junk.root"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.anchor.socket-rcs-port",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Port",
+        "parentNodeId": "sf.render.mule-pitborn-junk.root"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.anchor.socket-rcs-starboard",
+        "kind": "socket",
+        "node": "SOCKET_RCS_Starboard",
+        "parentNodeId": "sf.render.mule-pitborn-junk.root"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.anchor.socket-tether-massline",
+        "kind": "socket",
+        "node": "SOCKET_Tether_Massline",
+        "parentNodeId": "sf.render.mule-pitborn-junk.root"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.anchor.socket-trail-main",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Main",
+        "parentNodeId": "sf.render.mule-pitborn-junk.root"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.anchor.socket-trail-port",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Port",
+        "parentNodeId": "sf.render.mule-pitborn-junk.root"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.anchor.socket-trail-starboard",
+        "kind": "socket",
+        "node": "SOCKET_Trail_Starboard",
+        "parentNodeId": "sf.render.mule-pitborn-junk.root"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.anchor.socket-utility-dorsal",
+        "kind": "socket",
+        "node": "SOCKET_Utility_Dorsal",
+        "parentNodeId": "sf.render.mule-pitborn-junk.root"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.anchor.socket-weapon-front",
+        "kind": "socket",
+        "node": "SOCKET_Weapon_Front",
+        "parentNodeId": "sf.render.mule-pitborn-junk.root"
+      }
+    ],
+    "assetId": "sf.render.mule-pitborn-junk",
+    "collisions": [
+      {
+        "id": "sf.render.mule-pitborn-junk.collision",
+        "nodeId": "sf.render.mule-pitborn-junk.mesh.collision-hull",
+        "reference": "COLLISION_HULL"
+      }
+    ],
+    "dynamicGroups": [
+      {
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-armor-bumper-mechanical.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-armor-bumper-mechanical"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-armor-bumper-warning.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-armor-bumper-warning"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-drive-core.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-drive-core"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-nav-port"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-nav-starboard.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-secondary-mast-glow-red.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-secondary-mast-glow-red"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-secondary-mast-mechanical.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-secondary-mast-mechanical"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-secondary-turret-hull.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-secondary-turret-hull"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-secondary-turret-mechanical.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-secondary-turret-mechanical"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-secondary-turret-mechanicaldark.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-secondary-turret-mechanicaldark"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-sensor-dome-lights-cyan.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-sensor-dome-lights-cyan"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-sensor-dome-mechanical.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-sensor-dome-mechanical"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-armor-bumper-mechanical.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-armor-bumper-mechanical"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-drive-core.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-drive-core"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-nav-port"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-nav-starboard.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-secondary-mast-glow-red.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-secondary-mast-glow-red"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-secondary-mast-mechanical.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-secondary-mast-mechanical"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-secondary-turret-hull.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-secondary-turret-hull"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-secondary-turret-mechanical.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-secondary-turret-mechanical"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-secondary-turret-mechanicaldark.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-secondary-turret-mechanicaldark"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-sensor-dome-lights-cyan.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-sensor-dome-lights-cyan"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-sensor-dome-mechanical.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-sensor-dome-mechanical"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-hook-armor-bumper-mechanical.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-hook-armor-bumper-mechanical"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-hook-drive-core.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-hook-drive-core"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-hook-nav-port.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-hook-nav-port"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-hook-nav-starboard.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-hook-nav-starboard"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-hook-secondary-turret-hull.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-hook-secondary-turret-hull"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-hook-secondary-turret-mechanical.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-hook-secondary-turret-mechanical"
+      },
+      {
+        "id": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-hook-secondary-turret-mechanicaldark.dynamic",
+        "kind": "dynamic-surface",
+        "nodeId": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-hook-secondary-turret-mechanicaldark"
+      }
+    ],
+    "hlods": [],
+    "kind": "ship",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.collision-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "COLLISION_HULL",
+        "node": "COLLISION_HULL",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "non-render",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Armor",
+        "node": "LOD0_Armor",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Beacon_Amber",
+        "node": "LOD0_Beacon_Amber",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_BrushedMetal",
+        "node": "LOD0_BrushedMetal",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Mechanical",
+        "node": "LOD0_Mechanical",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Armor",
+        "node": "LOD0_MOTION_HULL_CORE_Armor",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-beacon-amber-beacon",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Beacon_Amber_beacon",
+        "node": "LOD0_MOTION_HULL_CORE_Beacon_Amber_beacon",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_CANOPY",
+        "node": "LOD0_MOTION_HULL_CORE_CANOPY",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-armor-bumper-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_ARMOR_BUMPER_Mechanical",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_ARMOR_BUMPER_Mechanical",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-armor-bumper-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_ARMOR_BUMPER_Warning",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_ARMOR_BUMPER_Warning",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_NAV_PORT",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_NAV_PORT",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-secondary-mast-glow-red",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_MAST_glow_red",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_MAST_glow_red",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-secondary-mast-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_MAST_Mechanical",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_MAST_Mechanical",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-secondary-turret-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Hull",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Hull",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-secondary-turret-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Mechanical",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Mechanical",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-secondary-turret-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_MechanicalDark",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_MechanicalDark",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-sensor-dome-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_DOME_Lights_Cyan",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_DOME_Lights_Cyan",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hook-sensor-dome-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_DOME_Mechanical",
+        "node": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_DOME_Mechanical",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Hull",
+        "node": "LOD0_MOTION_HULL_CORE_Hull",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-lights-cyan-cream",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Lights_Cyan_cream",
+        "node": "LOD0_MOTION_HULL_CORE_Lights_Cyan_cream",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Lights_Warm",
+        "node": "LOD0_MOTION_HULL_CORE_Lights_Warm",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Livery",
+        "node": "LOD0_MOTION_HULL_CORE_Livery",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Mechanical",
+        "node": "LOD0_MOTION_HULL_CORE_Mechanical",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_MechanicalDark",
+        "node": "LOD0_MOTION_HULL_CORE_MechanicalDark",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-motion-hull-core-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Warning",
+        "node": "LOD0_MOTION_HULL_CORE_Warning",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod0-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Warning",
+        "node": "LOD0_Warning",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Armor",
+        "node": "LOD1_Armor",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Beacon_Amber",
+        "node": "LOD1_Beacon_Amber",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_BrushedMetal",
+        "node": "LOD1_BrushedMetal",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Mechanical",
+        "node": "LOD1_Mechanical",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_Armor",
+        "node": "LOD1_MOTION_HULL_CORE_Armor",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-beacon-amber-beacon",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_Beacon_Amber_beacon",
+        "node": "LOD1_MOTION_HULL_CORE_Beacon_Amber_beacon",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_CANOPY",
+        "node": "LOD1_MOTION_HULL_CORE_CANOPY",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-armor-bumper-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_HOOK_ARMOR_BUMPER_Mechanical",
+        "node": "LOD1_MOTION_HULL_CORE_HOOK_ARMOR_BUMPER_Mechanical",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+        "node": "LOD1_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_HOOK_NAV_PORT",
+        "node": "LOD1_MOTION_HULL_CORE_HOOK_NAV_PORT",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+        "node": "LOD1_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-secondary-mast-glow-red",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_HOOK_SECONDARY_MAST_glow_red",
+        "node": "LOD1_MOTION_HULL_CORE_HOOK_SECONDARY_MAST_glow_red",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-secondary-mast-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_HOOK_SECONDARY_MAST_Mechanical",
+        "node": "LOD1_MOTION_HULL_CORE_HOOK_SECONDARY_MAST_Mechanical",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-secondary-turret-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Hull",
+        "node": "LOD1_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Hull",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-secondary-turret-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Mechanical",
+        "node": "LOD1_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Mechanical",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-secondary-turret-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_MechanicalDark",
+        "node": "LOD1_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_MechanicalDark",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-sensor-dome-lights-cyan",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_HOOK_SENSOR_DOME_Lights_Cyan",
+        "node": "LOD1_MOTION_HULL_CORE_HOOK_SENSOR_DOME_Lights_Cyan",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hook-sensor-dome-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_HOOK_SENSOR_DOME_Mechanical",
+        "node": "LOD1_MOTION_HULL_CORE_HOOK_SENSOR_DOME_Mechanical",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_Hull",
+        "node": "LOD1_MOTION_HULL_CORE_Hull",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-lights-cyan-cream",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_Lights_Cyan_cream",
+        "node": "LOD1_MOTION_HULL_CORE_Lights_Cyan_cream",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_Lights_Warm",
+        "node": "LOD1_MOTION_HULL_CORE_Lights_Warm",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-livery",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_Livery",
+        "node": "LOD1_MOTION_HULL_CORE_Livery",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_Mechanical",
+        "node": "LOD1_MOTION_HULL_CORE_Mechanical",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_MechanicalDark",
+        "node": "LOD1_MOTION_HULL_CORE_MechanicalDark",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-motion-hull-core-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_MOTION_HULL_CORE_Warning",
+        "node": "LOD1_MOTION_HULL_CORE_Warning",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod1-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD1_Warning",
+        "node": "LOD1_Warning",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod2-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Armor",
+        "node": "LOD2_Armor",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod2-beacon-amber",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Beacon_Amber",
+        "node": "LOD2_Beacon_Amber",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod2-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_BrushedMetal",
+        "node": "LOD2_BrushedMetal",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod2-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Mechanical",
+        "node": "LOD2_Mechanical",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-armor",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_Armor",
+        "node": "LOD2_MOTION_HULL_CORE_Armor",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-beacon-amber-beacon",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_Beacon_Amber_beacon",
+        "node": "LOD2_MOTION_HULL_CORE_Beacon_Amber_beacon",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-canopy",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_CANOPY",
+        "node": "LOD2_MOTION_HULL_CORE_CANOPY",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "blend",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "blend"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-hook-armor-bumper-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_HOOK_ARMOR_BUMPER_Mechanical",
+        "node": "LOD2_MOTION_HULL_CORE_HOOK_ARMOR_BUMPER_Mechanical",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-hook-drive-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+        "node": "LOD2_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-hook-nav-port",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_HOOK_NAV_PORT",
+        "node": "LOD2_MOTION_HULL_CORE_HOOK_NAV_PORT",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-hook-nav-starboard",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+        "node": "LOD2_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-hook-secondary-turret-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Hull",
+        "node": "LOD2_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Hull",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-hook-secondary-turret-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Mechanical",
+        "node": "LOD2_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Mechanical",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-hook-secondary-turret-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_MechanicalDark",
+        "node": "LOD2_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_MechanicalDark",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "dynamic",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_Hull",
+        "node": "LOD2_MOTION_HULL_CORE_Hull",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-lights-cyan-cream",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_Lights_Cyan_cream",
+        "node": "LOD2_MOTION_HULL_CORE_Lights_Cyan_cream",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-lights-warm",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_Lights_Warm",
+        "node": "LOD2_MOTION_HULL_CORE_Lights_Warm",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-mechanical",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_Mechanical",
+        "node": "LOD2_MOTION_HULL_CORE_Mechanical",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-mechanicaldark",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_MechanicalDark",
+        "node": "LOD2_MOTION_HULL_CORE_MechanicalDark",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod2-motion-hull-core-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_MOTION_HULL_CORE_Warning",
+        "node": "LOD2_MOTION_HULL_CORE_Warning",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.lod2-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD2_Warning",
+        "node": "LOD2_Warning",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.mesh.motion-hull-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "MOTION_HULL_CORE",
+        "node": "MOTION_HULL_CORE",
+        "parentId": "sf.render.mule-pitborn-junk.root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.mule-pitborn-junk.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "MULE_PITBORN_JUNK_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.mule-pitborn-junk.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 1097460,
+    "sha256": "5db2242bc86a1d0de0f3d82dc8d5b7d78d5f03303839735a665d62aefb466286",
+    "uri": "assets/ships/release/parts/wholeships/mule_pitborn_junk.glb"
+  }
+}

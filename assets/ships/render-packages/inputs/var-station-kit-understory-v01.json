@@ -5,8 +5,15 @@
     "schema": "spaceface.renderPackagePilots.v1"
   },
   "compiler": {
-    "externalizeKtx2": false,
-    "externalizeKtx2Hashes": null,
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+      "81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161",
+      "b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
     "sourceAssetId": "var_station_kit_understory_v01",
@@ -32,10 +39,18 @@
     "metadataUrl": "assets/ships/release/render-packages/var-station-kit-understory-v01/render-package.json",
     "outputDir": "assets/ships/release/render-packages/var-station-kit-understory-v01",
     "releaseAssetId": "var_station_kit_understory_v01",
-    "releaseBytes": 1326244,
-    "releaseSha256": "7074df682c197ad40072fad2bc8dff7d9f5ac133bb1518e7e50d82b1da3493bb",
+    "releaseBytes": 1149408,
+    "releaseSha256": "bd4e94348279232fb2e12ed8b08163f8475c8b5065508be842f0e73eccee6519",
     "rootNode": "SF_VAR_STATION_KIT_UNDERSTORY_V01_ROOT",
     "runtimeAssetId": "SF_PLACE_STATION_KIT_UNDERSTORY",
+    "sharedKtx2Hashes": [
+      "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+      "81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161",
+      "b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a",
+      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+    ],
     "slot": "place",
     "sourceUrl": "assets/ships/release/parts/places/var_station_kit_understory_v01.glb"
   },
@@ -46,11 +61,11 @@
     "ktx2Textures": 9,
     "meshoptBufferViews": 92,
     "release": "assets/ships/release/parts/places/var_station_kit_understory_v01.glb",
-    "releaseBytes": 1326244,
-    "releaseSha256": "7074df682c197ad40072fad2bc8dff7d9f5ac133bb1518e7e50d82b1da3493bb",
+    "releaseBytes": 1149408,
+    "releaseSha256": "bd4e94348279232fb2e12ed8b08163f8475c8b5065508be842f0e73eccee6519",
     "source": "assets/ships/parts/places/var_station_kit_understory_v01.glb",
-    "sourceBytes": 4179392,
-    "sourceSha256": "7fb557ac5bef55f3b7900ecf49f75eb9343276b2980f819a692b7d19dc684fb1",
+    "sourceBytes": 3670116,
+    "sourceSha256": "b338130a72a948c4dabc4587ce4c02fa1b764aca014dbc474ad80443434b9689",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -464,8 +479,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 1326244,
-    "sha256": "7074df682c197ad40072fad2bc8dff7d9f5ac133bb1518e7e50d82b1da3493bb",
+    "bytes": 1149408,
+    "sha256": "bd4e94348279232fb2e12ed8b08163f8475c8b5065508be842f0e73eccee6519",
     "uri": "assets/ships/release/parts/places/var_station_kit_understory_v01.glb"
   }
 }

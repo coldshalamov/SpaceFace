@@ -8,20 +8,86 @@ from pathlib import Path
 HERE=Path(__file__).resolve().parent;ROOT=HERE.parents[3]
 sys.path.insert(0,str(HERE.parent));sys.path.insert(0,str(HERE))
 import forge as F
-from concept_export import export_family
+import forge_export as E
+from concept_export import digest, export_family
 
-COLORS={'paint':'#32383b','paint2':'#735345','dark':'#20262a','bare':'#718084',
+COLORS={'paint':'#32383b','paint2':'#735345','dark':'#20262a','bare':'#9a755e','bare.rail':'#718084',
         'stripe':'#985c3c','ceramic':'#8b8f8b','glow_amber':'#b47938','glow_drive':'#738993','glow_warm':'#a98c65'}
 SPEC='design/program/world-depth-2026-10-02/references/sf20-2026-10-03/package/concepts/10_mothlight.md'
 PREFLIGHT={'idea':'Copper shutter defeats drifting lamps','authority':[SPEC],
     'supportedViews':['chase','close','top'],'values':'Black triangular lacquer, copper bowls and iris, dry pale lamp fins.',
     'read':'Only the large real tender has a six-petal mechanical iris and engine bells. Little lamps have neither.',
+    'reflectors':'Two spun copper bowls with rolled lips and dark wing cradles. The shared metal finish uses the flat swatch of the Forge panel set for continuous, uninterrupted reflection.',
     'release':'Four measured mouths outside retained native skin, no repositioning at custody transfer.'}
 SOCKETS=[(-8,13,.10),(-8,-13,.10),(-3,10.4,.10),(-3,-10.4,.10)]
 
 
 def source(family):
     F.reset_scene();s=F.Ship(family,COLORS);s.refresh_lod_normals=True;s.collision_scale=1;return s
+
+
+def finish_reflector(obj, center, radius):
+    """Use the shared panel's bare swatch and the bowl's existing turning rings."""
+    mesh = obj.data
+    tint = mesh.color_attributes.new(name='TurnedCopper', type='FLOAT_COLOR', domain='CORNER')
+    u0, v0 = 256 / 1024, 1 - 72 / 1024
+    swatch_radius = 20 / 1024
+    uvs = mesh.uv_layers.active.data
+    for poly in mesh.polygons:
+        flip = 1 if poly.normal.z >= 0 else -1
+        for index in poly.loop_indices:
+            point = obj.matrix_world @ mesh.vertices[mesh.loops[index].vertex_index].co
+            x = (point.x - center[0]) / radius
+            y = (point.y - center[1]) / radius
+            uvs[index].uv = (u0 + swatch_radius * x, v0 + swatch_radius * y * flip)
+            radial = math.hypot(x, y)
+            turn = max(0, 1 - abs(radial - 0.68) / 0.14)
+            reflectance = 0.96 - 0.15 * turn
+            tint.data[index].color = (reflectance, reflectance, reflectance, 1)
+
+
+def use_reflector_tint(material):
+    tree = material.node_tree
+    principled = next(node for node in tree.nodes if node.type == 'BSDF_PRINCIPLED')
+    base = principled.inputs['Base Color']
+    finish = base.links[0].from_socket
+    turned = tree.nodes.new('ShaderNodeVertexColor')
+    turned.layer_name = 'TurnedCopper'
+    tint = tree.nodes.new('ShaderNodeMix')
+    tint.data_type = 'RGBA'
+    tint.blend_type = 'MULTIPLY'
+    tint.inputs['Factor'].default_value = 1.0
+    tree.links.new(finish, tint.inputs['A'])
+    tree.links.new(turned.outputs['Color'], tint.inputs['B'])
+    tree.links.new(tint.outputs['Result'], base)
+
+
+def retain_reflector_vertex_colors(paths, contract):
+    """Keep the copper colors and discard Blender's unbound copies on joined meshes."""
+    def strip_unbound_colors(doc):
+        reflector_primitives = 0
+        for mesh in doc['meshes']:
+            for primitive in mesh['primitives']:
+                attributes = primitive['attributes']
+                material = primitive.get('material')
+                is_reflector = material is not None and doc['materials'][material]['name'] == 'Material_BrushedMetal'
+                if is_reflector:
+                    assert doc['accessors'][attributes['COLOR_0']]['type'] == 'VEC3'
+                    reflector_primitives += 1
+                else:
+                    attributes.pop('COLOR_0', None)
+                attributes.pop('COLOR_1', None)
+        assert reflector_primitives == 1, 'Each tender tier must retain its single reflector color layer'
+
+    for lod, path in enumerate(paths):
+        E.patch_glb_json(str(path), strip_unbound_colors)
+        contract['lods'][str(lod)].update(sha256=digest(path), bytes=path.stat().st_size)
+    output = paths[0].parent
+    (output / 'measured-contract.json').write_text(json.dumps(contract, indent=2) + '\n', encoding='utf-8')
+    bank_path = output / 'mothlight.motion.json'
+    bank = json.loads(bank_path.read_text(encoding='utf-8'))
+    bank['sourceGlbSha256'] = contract['lods']['0']['sha256']
+    bank_path.write_text(json.dumps(bank, indent=2) + '\n', encoding='utf-8')
 
 
 def lamp(s,label,center=(0,0,0)):
@@ -46,6 +112,8 @@ def lamp(s,label,center=(0,0,0)):
 
 def build_tender():
     s=source('mothlight');pivots={};groups={}
+    reflectors = []
+    reflector_radius = 4.5
     hull=F.plate(s,'TriangularTenderSkin',[(-10,-12),(13,0),(-10,12)],z0=-1.1,thickness=2.2,
                  material='paint',side_material='dark',chamfer=.25,bevel=.065)
     F.band(s,hull.name,(-8.8,0,0),(1,0,0),.60,'stripe')
@@ -56,8 +124,10 @@ def build_tender():
         # Each bowl has a visible forked cradle into the real triangular wing.
         F.beams(s,'SupportedDishCradle'+str(side),[((-6,side*5.2,1.12),(-2,side*7,1.20)),
               ((-5,side*8.2,1.12),(-2,side*9.5,1.20))],.35,h=.38,material='dark',bevel=.04)
-        F.dish(s,'ShallowDishWing'+str(side),(-2,side*7,1.18),4.5,.62,axis=(0,0,1),
-               material='paint2',face='paint2',feed=None,segments=40)
+        center = (-2, side * 7, 1.18)
+        dish = F.dish(s,'ShallowDishWing'+str(side),center,reflector_radius,.62,axis=(0,0,1),
+                      material='bare',face='bare',feed=None,segments=40)
+        reflectors.extend((obj, center) for obj in (dish, F.bpy.data.objects[dish.name + '_Rim']))
         # These are shallow dish wings, not antennae. Forge's dish primitive
         # creates a tall feed even without a lens; retire that source object.
         feed=s.objects[-1];s.objects.remove(feed);F.bpy.data.objects.remove(feed,do_unlink=True)
@@ -72,7 +142,7 @@ def build_tender():
     F.cylinder(s,'ActualGunWellChargeLens',(8,0,1.43),(8,0,1.49),.44,material='dark',
                cap_material='glow_amber',cap_back_material='dark',segments=24,bevel=.008)
     F.ring(s,'RealIrisSupportedRim',(8,0,1.48),1.69,.13,axis=(0,0,1),material='paint2',segments=40,sides=8)
-    F.cylinder(s,'ActualForwardGunSleeve',(8.4,0,.30),(12.5,0,.30),.39,material='dark',cap_material='bare',segments=24,bevel=.025)
+    F.cylinder(s,'ActualForwardGunSleeve',(8.4,0,.30),(12.5,0,.30),.39,material='dark',cap_material='bare.rail',segments=24,bevel=.025)
     F.cylinder(s,'ActualGunChargeCore',(11.8,0,.30),(12.52,0,.30),.13,material='dark',cap_material='glow_amber',segments=20,bevel=.005)
     for i in range(6):
         theta=math.pi*2*i/6;half=math.radians(31)
@@ -95,7 +165,7 @@ def build_tender():
         key='mothlight_hatch_'+str(index);groups[key]=s.objects[start:]
         pivots[key]=s.motion_group(key,(-5.5,side*11.7,1.1),groups[key])
         F.beams(s,'HatchSupportedSlide'+str(index),[((-9,side*10.9,.95),(-9,side*16.0,.95)),
-              ((-2,side*8.9,.95),(-2,side*13.9,.95))],.17,h=.20,material='bare',bevel=.02)
+              ((-2,side*8.9,.95),(-2,side*13.9,.95))],.17,h=.20,material='bare.rail',bevel=.02)
     F.box(s,'TenderCanopyCoaming',(-6.5,0,1.80),(2.7,2.0,.22),material='dark',bevel=.08)
     F.canopy(s,'TenderCanopy',x0=-7.6,x1=-5.5,w=.75,h=.38,z=1.89,frame=True)
     for side,label in [(-1,'Starboard'),(1,'Port')]:
@@ -103,6 +173,9 @@ def build_tender():
         s.socket('SOCKET_Engine_'+label,(-10.1,side*4,-.35),(-1,0,0))
     s.socket('SOCKET_Engine_Main',(-10.1,4,-.35),(-1,0,0));s.socket('SOCKET_Weapon_Main',(12.52,0,.30),(1,0,0))
     s.socket('SOCKET_Camera_Focus',(0,0,1.2));s.socket_names=list(s.sockets);s.finish()
+    for reflector, center in reflectors:
+        finish_reflector(reflector, center, reflector_radius)
+    use_reflector_tint(s.mat('bare'))
     return s,{'core':[hull]},pivots,groups,['Four actual release mouths outside retained hull skin']
 
 
@@ -114,10 +187,16 @@ def build_lamp():
 
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--live',action='store_true')
+    parser.add_argument('--family', choices=('mothlight', 'mothlight_lamp'))
+    parser.add_argument('--out', type=Path, default=ROOT/'assets/ships/forge/preview')
     args=parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
     for family,asset,builder in [('mothlight','SF_SHIP_MOTHLIGHT_TENDER',build_tender),('mothlight_lamp','SF_PROP_MOTHLIGHT_LAMP',build_lamp)]:
-        s,parts,pivots,groups,gaps=builder();out=ROOT/'assets/ships/forge/preview'/family
+        if args.family and family != args.family:
+            continue
+        s,parts,pivots,groups,gaps=builder();out=args.out/family
         paths,contract=export_family(s,out,family=family,asset_id=asset,recipe=__file__,components=parts,pivots=pivots,groups=groups,preflight=PREFLIGHT,negative_space=gaps)
+        if family == 'mothlight':
+            retain_reflector_vertex_colors(paths, contract)
         if args.live:
             raw=ROOT/'assets/ships/parts/wholeships';provenance=ROOT/'assets/ships/forge/sources'/family
             raw.mkdir(parents=True,exist_ok=True);provenance.mkdir(parents=True,exist_ok=True)

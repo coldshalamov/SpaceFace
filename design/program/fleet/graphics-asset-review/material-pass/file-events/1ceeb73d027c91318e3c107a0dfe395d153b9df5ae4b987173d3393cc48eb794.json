@@ -1,0 +1,17 @@
+{
+  "path": "assets/ui/kit/assets/plates/plate.backdrop.berth-bay.webp",
+  "sha256": "2ded229e548862ed74678d18b59175c95a0102218c6c7ddf6f0fa6382565cc3f",
+  "bytes": 1335518,
+  "evidence": [
+    ".devshots/graphics-review-dec02/station/station-shipworks.png",
+    ".devshots/graphics-review-dec02/station/station-factions-treaty.png",
+    ".devshots/graphics-review-dec02/station/report.json",
+    "styles/station.css"
+  ],
+  "status": "reviewed",
+  "reviewed": "Earlier review captured these exact bytes in the Shipyard and Factions screen. The opaque lossless WebP preserves the authoring PNG pixels.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "exact bytes in prior station UI review",
+  "width": 1920,
+  "height": 1080
+}

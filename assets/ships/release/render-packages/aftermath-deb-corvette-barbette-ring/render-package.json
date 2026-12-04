@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "982d6e4e9d53dfa22ebc61d50818f65e3d6007925d2c507967e64706e976eea1",
+  "contentHash": "f1472a4162f3677d1e7064f0c7f6fee882c7d637a56b66e39668f17831da6bbe",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -801,14 +801,46 @@
       "uri": "place_aftermath_deb_corvette_barbette_ring.glb"
     },
     "sourceManifest": {
-      "bytes": 8988,
-      "sha256": "fb2d9b5d2ade047162dc0d6167b43ea4d73658d54cc3cf2ab2e255e2ee3feb5b",
+      "bytes": 9761,
+      "sha256": "a9c86e87c3f256d0911db7e98086b4ea9e5cfa08d406ec387a78dc5533fb5172",
       "uri": "assets/ships/render-packages/inputs/aftermath-deb-corvette-barbette-ring.json"
     }
   },
   "render": {
-    "bytes": 357596,
-    "sha256": "ea472b03a489da94ed10e9b6d0d5ae806220774cbb9ea91be6d5d4a8d35987c5",
+    "bytes": 47752,
+    "resources": [
+      {
+        "bytes": 10835,
+        "mimeType": "image/ktx2",
+        "sha256": "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+        "uri": "../_shared/images/26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9.ktx2"
+      },
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 13407,
+        "mimeType": "image/ktx2",
+        "sha256": "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+        "uri": "../_shared/images/622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0.ktx2"
+      },
+      {
+        "bytes": 24433,
+        "mimeType": "image/ktx2",
+        "sha256": "ef9d61e9ea96df0f838afe39b42c085a21df3d0aa1e0df4d1661514c816ba55e",
+        "uri": "../_shared/images/ef9d61e9ea96df0f838afe39b42c085a21df3d0aa1e0df4d1661514c816ba55e.ktx2"
+      },
+      {
+        "bytes": 255910,
+        "mimeType": "image/ktx2",
+        "sha256": "fa43e2263fe3edcb456a9ff3481a22596a449351f247af36f96370f8999104ce",
+        "uri": "../_shared/images/fa43e2263fe3edcb456a9ff3481a22596a449351f247af36f96370f8999104ce.ktx2"
+      }
+    ],
+    "sha256": "1a110b3e36a7791eecfa62cd801d9c6d68a8dd6c09e56ea1914a729fd75f69c4",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1010,7 +1042,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_deb_corvette_barbette_ring.glb"
   },
-  "runtimeHash": "aa600e44291ca6eb32dea2a6267a0b0566a182c69b36ad9551a4135820508661",
+  "runtimeHash": "96952303943cf0bfa91cce075bcd70af79db4ec1075f1942aa5527d144bc932e",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

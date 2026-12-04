@@ -1,0 +1,15 @@
+{
+  "path": "assets/cinematics/menu_hangar_bg.jpg",
+  "sha256": "41b68905d5e8d10670a7dac1bed676bf4c7a4a1354673fd6b6244c9e1b59bfd7",
+  "bytes": 1038410,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-review/ui-1.jpg",
+    "styles/kit.css"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current image at its relevant crop. The listed source owns its player-facing selection or presentation.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "exact bytes in earlier visual review",
+  "width": 3840,
+  "height": 2160
+}

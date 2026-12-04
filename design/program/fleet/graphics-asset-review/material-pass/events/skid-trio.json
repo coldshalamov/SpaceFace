@@ -1,6 +1,6 @@
 {
   "packageKey": "skid-trio",
-  "packageSha256": "58a544f31f9d79c51145150a0d8aed66916bf4bc1d43d0bcdfb783d536b47f6e",
+  "packageSha256": "f9c7e0de6ad1a316e6b3f8d3608118565eab2fa9f8f22d3bebb327561fc3635f",
   "status": "needs follow-up",
   "reviewed": "Isolated inspect view of modular component. Rails and legs read as simple dark mechanical parts. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Re-verified after the placeholder-map sweep, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (6 draws) through the packaged-file look harness, package sha256 58a544f31f9d.",
   "changes": "None.",
@@ -21,5 +21,13 @@
   ],
   "remaining": "Inspect mounted ordinary player-route appearance and additional sides; assess practical rendering cost.",
   "previousVerifiedSha256": "4ab8cffee4ac758e58f70ea27f0354dfa437a899740e206a96c9eada0dc59bb7",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "58a544f31f9d79c51145150a0d8aed66916bf4bc1d43d0bcdfb783d536b47f6e",
+    "renderBytesBefore": 302304,
+    "renderBytesAfter": 232060,
+    "sharedImageCountAdded": 3,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

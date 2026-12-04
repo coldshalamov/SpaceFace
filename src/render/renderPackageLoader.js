@@ -23,7 +23,7 @@ import {
   dropPackageDetachManifest,
   packageDetachDiagnostics,
 } from './packageCpuDetach.js';
-import { dedupeGltfTextureSources } from './imageSourceDedupe.js';
+import { dedupeGltfTextureSources, rememberVerifiedImageSourceKey } from './imageSourceDedupe.js';
 import { dedupWarn } from '../core/warnDedup.js';
 
 const ABSOLUTE_URL_RE = /^[a-z][a-z\d+.-]*:/i;
@@ -33,6 +33,8 @@ let defaultDecoderModules = null;
 
 const VERIFIED_METADATA_CACHE_MAX = 512;
 const VERIFIED_METADATA_CACHE_MAX_BYTES = 16 * 1024 * 1024;
+const VERIFIED_RESOURCE_CACHE_MAX = 128;
+const VERIFIED_RESOURCE_CACHE_MAX_BYTES = 8 * 1024 * 1024;
 
 function createPackageEvictionHandler(entry, loaded, cache, contentHash, assetId) {
   return function onEvict() {
@@ -56,12 +58,12 @@ function createPackageEvictionHandler(entry, loaded, cache, contentHash, assetId
 
 export function createRenderPackageLoader(options = {}) {
   const fetchImpl = options.fetchImpl || globalThis.fetch;
-  const decodeGlb = typeof options.loadGlb === 'function'
-    ? options.loadGlb
-    : createDefaultGlbDecoder({
-      fetchImpl,
-      configureGltfLoader: options.configureGltfLoader,
-    });
+  const defaultResourceCache = typeof options.loadGlb === 'function' ? null : createVerifiedRenderResourceCache();
+  const decodeGlb = defaultResourceCache ? createDefaultGlbDecoder({
+    fetchImpl,
+    configureGltfLoader: options.configureGltfLoader,
+    resourceCache: defaultResourceCache,
+  }) : options.loadGlb;
   const residency = options.residency
     || options.registry
     || (options.renderer ? getAssetResidency(options.renderer) : null)
@@ -409,11 +411,12 @@ export function createRenderPackageLoader(options = {}) {
             error: outcome === 'ok' ? null : String(decodedOrError && decodedOrError.message || decodedOrError).slice(0, 160),
           });
         };
-        return decodeGlb(renderUrl, metadata, () => {
+        const decoding = decodeGlb(renderUrl, metadata, () => {
           decodeAdmission?.touch();
           const reportProgress = reportDecodeProgress;
           if (reportProgress) reportProgress();
-        }).then((decoded) => {
+        });
+        return Promise.resolve(decoding).then((decoded) => {
           finishDecodeNote('ok', decoded);
           return decoded;
         }, (error) => {
@@ -670,6 +673,7 @@ export function createRenderPackageLoader(options = {}) {
     if (disposed) return false;
     disposed = true;
     verifiedMetadataCache.clear(); verifiedMetadataBytes = 0;
+    defaultResourceCache?.dispose();
     for (const entry of cache.values()) {
       // Repeated loads share one package-cache owner but each contributes a lease. Retirement
       // must release that owner's entire claim; independent live instance/boundary owners keep
@@ -1480,26 +1484,86 @@ export async function fetchVerifiedRenderBytes(
   return bytes;
 }
 
-export async function fetchVerifiedRenderResources(fetchImpl, renderUrl, metadata, onProgress = null) {
-  const resources = Array.isArray(metadata?.render?.resources) ? metadata.render.resources : [];
-  const verified = new Map();
-  for (const resource of resources) {
-    const url = resolveRenderUrl(resource.uri, renderUrl);
-    let bytes = await fetchWithStallBound(fetchImpl, url, 'force-cache', onProgress);
-    let digest = bytes.byteLength === resource.bytes ? await sha256Hex(bytes) : null;
-    if (digest !== resource.sha256) {
-      bytes = await fetchWithStallBound(fetchImpl, url, 'reload', onProgress);
-      digest = bytes.byteLength === resource.bytes ? await sha256Hex(bytes) : null;
+export function createVerifiedRenderResourceCache({
+  maxEntries = VERIFIED_RESOURCE_CACHE_MAX, maxBytes = VERIFIED_RESOURCE_CACHE_MAX_BYTES,
+} = {}) {
+  const ready = new Map();
+  const inFlight = new Map();
+  let retainedBytes = 0;
+  let disposed = false;
+
+  function read(key, fetchBytes, onProgress) {
+    const hit = ready.get(key);
+    if (hit) {
+      ready.delete(key);
+      ready.set(key, hit);
+      return hit;
     }
-    if (bytes.byteLength !== resource.bytes) {
-      throw new Error(`Render package resource byte length mismatch for ${metadata.assetId} ${resource.uri}: ${bytes.byteLength} != ${resource.bytes}.`);
+    let request = inFlight.get(key);
+    if (!request) {
+      if (disposed || inFlight.size >= maxEntries) return fetchBytes(onProgress);
+      const listeners = new Set();
+      const promise = fetchBytes(byteLength => {
+        for (const notify of listeners) {
+          try { notify(byteLength); } catch (_) { /* Progress cannot fail a sibling decode. */ }
+        }
+      }).then(bytes => {
+        if (disposed || bytes.byteLength > maxBytes) return bytes;
+        while (ready.size >= maxEntries || retainedBytes + bytes.byteLength > maxBytes) {
+          const oldest = ready.keys().next().value;
+          retainedBytes -= ready.get(oldest).byteLength;
+          ready.delete(oldest);
+        }
+        ready.set(key, bytes);
+        retainedBytes += bytes.byteLength;
+        return bytes;
+      }).finally(() => {
+        inFlight.delete(key);
+        listeners.clear();
+      });
+      request = { promise, listeners };
+      inFlight.set(key, request);
     }
-    if (digest !== resource.sha256) {
-      throw new Error(`Render package resource SHA-256 mismatch for ${metadata.assetId} ${resource.uri}.`);
-    }
-    verified.set(resource.uri, bytes);
+    if (typeof onProgress === 'function') request.listeners.add(onProgress);
+    return request.promise;
   }
-  return verified;
+
+  return { read, dispose() {
+    disposed = true;
+    ready.clear();
+    retainedBytes = 0;
+    for (const request of inFlight.values()) request.listeners.clear();
+    inFlight.clear();
+  } };
+}
+
+async function fetchVerifiedRenderResource(fetchImpl, url, assetId, resource, onProgress) {
+  let bytes = await fetchWithStallBound(fetchImpl, url, 'force-cache', onProgress);
+  let digest = bytes.byteLength === resource.bytes ? await sha256Hex(bytes) : null;
+  if (digest !== resource.sha256) {
+    bytes = await fetchWithStallBound(fetchImpl, url, 'reload', onProgress);
+    digest = bytes.byteLength === resource.bytes ? await sha256Hex(bytes) : null;
+  }
+  if (bytes.byteLength !== resource.bytes) {
+    throw new Error(`Render package resource byte length mismatch for ${assetId} ${resource.uri}: ${bytes.byteLength} != ${resource.bytes}.`);
+  }
+  if (digest !== resource.sha256) {
+    throw new Error(`Render package resource SHA-256 mismatch for ${assetId} ${resource.uri}.`);
+  }
+  rememberVerifiedImageSourceKey(bytes, digest, resource.mimeType);
+  return bytes;
+}
+
+export async function fetchVerifiedRenderResources(fetchImpl, renderUrl, metadata, onProgress = null, cache = null) {
+  const resources = Array.isArray(metadata?.render?.resources) ? metadata.render.resources : [];
+  if (resources.length === 0) return new Map();
+  return new Map(await Promise.all(resources.map(async resource => {
+    const url = resolveRenderUrl(resource.uri, renderUrl);
+    const fetchBytes = progress => fetchVerifiedRenderResource(fetchImpl, url, metadata.assetId, resource, progress);
+    const key = `${url}\n${resource.bytes}:${resource.sha256}`;
+    const bytes = await (cache ? cache.read(key, fetchBytes, onProgress) : fetchBytes(onProgress));
+    return [resource.uri, bytes];
+  })));
 }
 
 export function assertRenderResourceBindings(renderBytes, metadata) {
@@ -1578,7 +1642,7 @@ export function startMeshoptWorkerPool(MeshoptDecoder, options = {}) {
   }
 }
 
-function createDefaultGlbDecoder({ fetchImpl, configureGltfLoader }) {
+function createDefaultGlbDecoder({ fetchImpl, configureGltfLoader, resourceCache }) {
   return async (url, metadata, onProgress = null, trace = null) => {
     if (typeof fetchImpl !== 'function') throw new Error('Render package loader requires fetch to load render.glb.');
     trace?.('fetch-verify-glb:start');
@@ -1624,7 +1688,7 @@ function createDefaultGlbDecoder({ fetchImpl, configureGltfLoader }) {
       });
     }
     trace?.('fetch-verify-images:start');
-    const verifiedResources = await fetchVerifiedRenderResources(fetchImpl, url, metadata, onProgress);
+    const verifiedResources = await fetchVerifiedRenderResources(fetchImpl, url, metadata, onProgress, resourceCache);
     trace?.('fetch-verify-images:complete');
     if (verifiedResources.size) {
       loader.register((parser) => {
@@ -1633,7 +1697,15 @@ function createDefaultGlbDecoder({ fetchImpl, configureGltfLoader }) {
       });
     }
     if (typeof configureGltfLoader === 'function') {
-      await configureGltfLoader(loader, metadata, { resources: verifiedResources, baseUrl: url });
+      let configurationResources;
+      await configureGltfLoader(loader, metadata, {
+        baseUrl: url,
+        // Configuration hooks get their own writable views only if requested.
+        get resources() {
+          configurationResources ??= new Map(Array.from(verifiedResources, ([uri, bytes]) => [uri, bytes.slice()]));
+          return configurationResources;
+        },
+      });
     }
     trace?.('parse:queued');
     const gltf = await scheduleGltfParse(() => {

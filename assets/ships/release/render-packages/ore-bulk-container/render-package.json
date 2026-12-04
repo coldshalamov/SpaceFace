@@ -59,7 +59,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "327c6892a4f695e598a64190d510165b84313a18b72fef3533dd229c69971413",
+  "contentHash": "a1123db0066aa423be819e3fd24537e79e41839e2c954e9c9c7534783bc11eb4",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -732,14 +732,58 @@
       "uri": "place_ore_bulk_container.glb"
     },
     "sourceManifest": {
-      "bytes": 6407,
-      "sha256": "1ef64b62487f5b0c168ac70d1cbf1b8e3622f63d4c8bca557634670de73354a5",
+      "bytes": 7476,
+      "sha256": "c441c9c5ce5cd2a0560e9dfe4ae81eeb1c8f7ca72a05f97e32a5bb7462d0b3ab",
       "uri": "assets/ships/render-packages/inputs/ore-bulk-container.json"
     }
   },
   "render": {
-    "bytes": 763504,
-    "sha256": "a7829ce1cf4f0568b9a24e6a46280b01d745fe5c4b9164b4cfc59a697206f2c7",
+    "bytes": 152776,
+    "resources": [
+      {
+        "bytes": 18369,
+        "mimeType": "image/ktx2",
+        "sha256": "08153a496fa8dcf107c0897df0a552f043e5b6dc3d79d3eac527308f9c55159b",
+        "uri": "../_shared/images/08153a496fa8dcf107c0897df0a552f043e5b6dc3d79d3eac527308f9c55159b.ktx2"
+      },
+      {
+        "bytes": 29381,
+        "mimeType": "image/ktx2",
+        "sha256": "1040a93f9ef998c15784fb344de58e474350aee5f06c431707d35afb99fcaac4",
+        "uri": "../_shared/images/1040a93f9ef998c15784fb344de58e474350aee5f06c431707d35afb99fcaac4.ktx2"
+      },
+      {
+        "bytes": 161643,
+        "mimeType": "image/ktx2",
+        "sha256": "4741fc6a1bd5da1857857646f06bf6ffa0f459ac2f137251a73de2880a115c0e",
+        "uri": "../_shared/images/4741fc6a1bd5da1857857646f06bf6ffa0f459ac2f137251a73de2880a115c0e.ktx2"
+      },
+      {
+        "bytes": 13407,
+        "mimeType": "image/ktx2",
+        "sha256": "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+        "uri": "../_shared/images/622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0.ktx2"
+      },
+      {
+        "bytes": 11482,
+        "mimeType": "image/ktx2",
+        "sha256": "b7ebf7b3da6f9e157bee85673016ad0ffcb9735934551bee2c67866935f5f4cc",
+        "uri": "../_shared/images/b7ebf7b3da6f9e157bee85673016ad0ffcb9735934551bee2c67866935f5f4cc.ktx2"
+      },
+      {
+        "bytes": 54142,
+        "mimeType": "image/ktx2",
+        "sha256": "e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce",
+        "uri": "../_shared/images/e3c7d7770442f35b91c3b5c42ab46790d3421ca92d01436512ef8e8ef0049bce.ktx2"
+      },
+      {
+        "bytes": 293114,
+        "mimeType": "image/ktx2",
+        "sha256": "fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35",
+        "uri": "../_shared/images/fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35.ktx2"
+      }
+    ],
+    "sha256": "44d2df3ac46277a4c5c5a7ad4648f5878a427a4bfb2bc4952fbbe22d6d407969",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1002,7 +1046,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_ore_bulk_container.glb"
   },
-  "runtimeHash": "7e8540bcdb2e0d25242d007ded7c895150c1d4cbd09bc31e034003c5983ea527",
+  "runtimeHash": "e81c11ab0f0045a808f3e8932eb2055b772fcb8b1f2fee0739d47dfa9e7bb849",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -1,0 +1,15 @@
+{
+  "path": "assets/textures/arena/arena_panel_albedo.png",
+  "sha256": "63d68a228a5efa7a239e935d9efa653f613db7c619642a2aaea38d167e37b610",
+  "bytes": 17128,
+  "evidence": [
+    ".devshots/graphics-review-dec02/raster-review/ui-1.jpg",
+    "src/render/arenaSurface.js"
+  ],
+  "status": "reviewed",
+  "reviewed": "Inspected the current image at its relevant crop. The listed source owns its player-facing selection or presentation.",
+  "changes": "Recorded the current digest and visual evidence.",
+  "basis": "exact bytes in earlier visual review",
+  "width": 512,
+  "height": 512
+}

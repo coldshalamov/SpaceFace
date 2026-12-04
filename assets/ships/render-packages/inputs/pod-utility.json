@@ -1,0 +1,144 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "pod_utility",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.pod-utility",
+    "dynamicNameIncludes": [],
+    "key": "pod-utility",
+    "kind": "part",
+    "metadataUrl": "assets/ships/release/render-packages/pod-utility/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/pod-utility",
+    "releaseAssetId": "pod_utility",
+    "releaseBytes": 321000,
+    "releaseSha256": "0ae58425704ba6b4fc49af557215a306a7402620fcb3775a706e193bd73d9fbd",
+    "rootNode": "pod_utility",
+    "runtimeAssetId": "SF_POD_UTILITY",
+    "sharedKtx2Hashes": [
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+    ],
+    "slot": "pod",
+    "sourceUrl": "assets/ships/release/parts/pods/pod_utility.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 2,
+    "id": "pod_utility",
+    "kind": "part:pods",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 16,
+    "release": "assets/ships/release/parts/pods/pod_utility.glb",
+    "releaseBytes": 321000,
+    "releaseSha256": "0ae58425704ba6b4fc49af557215a306a7402620fcb3775a706e193bd73d9fbd",
+    "source": "assets/ships/parts/pods/pod_utility.glb",
+    "sourceBytes": 362368,
+    "sourceSha256": "6b25ef6f555e63d97200b16b27fa4f08442ff44d2a172d592a3b91b00bf45f8a",
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "SF_POD_UTILITY",
+    "motionBank": null,
+    "slot": "pod",
+    "sourceUrl": "assets/ships/release/parts/pods/pod_utility.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.pod-utility",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "part",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pod-utility.mesh.pod-utility-material-accent-merged",
+        "independentlyCulled": false,
+        "mergeBoundary": "pod_utility_Material_Accent_Merged",
+        "node": "pod_utility_Material_Accent_Merged",
+        "parentId": "sf.render.pod-utility.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pod-utility.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pod-utility.mesh.pod-utility-material-mechanical-merged",
+        "independentlyCulled": false,
+        "mergeBoundary": "pod_utility_Material_Mechanical_Merged",
+        "node": "pod_utility_Material_Mechanical_Merged",
+        "parentId": "sf.render.pod-utility.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pod-utility.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pod-utility.mesh.utility-band",
+        "independentlyCulled": false,
+        "mergeBoundary": "Utility_Band",
+        "node": "Utility_Band",
+        "parentId": "sf.render.pod-utility.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pod-utility.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pod-utility.mesh.utility-shell",
+        "independentlyCulled": false,
+        "mergeBoundary": "Utility_Shell",
+        "node": "Utility_Shell",
+        "parentId": "sf.render.pod-utility.root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pod-utility.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.pod-utility.root",
+        "independentlyCulled": false,
+        "mergeBoundary": "asset-root",
+        "node": "pod_utility",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.pod-utility.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 321000,
+    "sha256": "0ae58425704ba6b4fc49af557215a306a7402620fcb3775a706e193bd73d9fbd",
+    "uri": "assets/ships/release/parts/pods/pod_utility.glb"
+  }
+}

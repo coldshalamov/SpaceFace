@@ -59,7 +59,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "bdfa854b95e3bc8086fcba69bce2d15e2feae0903134238ebf644a664a2aae93",
+  "contentHash": "347ecd3af864efdd7c7149869b3d82c08870bcd978c0b4bd67f886166669d6a0",
   "dynamicGroups": [
     {
       "id": "sf.render.mining-drone.node.lod0-hook-drive-core.dynamic",
@@ -4192,9 +4192,9 @@
       "uri": "place_mining_drone.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 31406,
+      "sha256": "4e5448267dc92c32ebdc808e93a397f73bc331c17881622141692d46ec2d081d",
+      "uri": "assets/ships/render-packages/inputs/mining-drone.json"
     }
   },
   "render": {
@@ -6425,7 +6425,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_mining_drone.glb"
   },
-  "runtimeHash": "d6faa97dc909323edd21c475fe03fda8ccee8cee46067832771b11ffb9c78bc4",
+  "runtimeHash": "75a5a0a1e4ffaa8e7136a5f4d09b3401f6b42631179ccc53a7ae54f0a0c09784",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

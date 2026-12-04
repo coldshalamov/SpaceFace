@@ -105,7 +105,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "d5fc1d5609e1511098057b0468212067427ada0007ae366fe3a1068ef16d807b",
+  "contentHash": "0584a56e84b7f319feb2d4d41663c66293269e0eaa9a67aad611053f25a3ba67",
   "dynamicGroups": [
     {
       "id": "sf.render.resonant-cathedral.node.lod0-hook-nav-port.dynamic",
@@ -178,16 +178,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6fae3175623e6a1621a379643007796f37b86692d360757deb72028e7d346955",
+      "geometryHash": "6a10e40a6acbb8ccb8d7074bd8617ecec1245b2451fae83920c22370b6c1a90e",
       "id": "sf.render.resonant-cathedral.node.lod0-armor.primitive.0",
-      "indexCount": 16350,
+      "indexCount": 16170,
       "indexed": true,
       "materialHash": "7ddccd0d1b20831aabf2179778d1405afad53b2344730cacb2755d895b41d207",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Armor",
       "nodeId": "sf.render.resonant-cathedral.node.lod0-armor",
       "primitiveIndex": 0,
-      "vertexCount": 7089
+      "vertexCount": 7087
     },
     {
       "bounds": {
@@ -203,16 +203,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7aad221a3a83b80b50447211ddce834c82f5d000784c098ee3eceff35358a927",
+      "geometryHash": "45f14e68254c9a168683990094a637036323dec24e4491ccda471be0e1ad84dc",
       "id": "sf.render.resonant-cathedral.node.lod0-beacon-amber.primitive.0",
-      "indexCount": 3126,
+      "indexCount": 3024,
       "indexed": true,
       "materialHash": "6f08a4ce950adc05cf7913e335be7b01c8e27047c8a87a00ae8fe8cf9619e7c8",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Beacon_Amber",
       "nodeId": "sf.render.resonant-cathedral.node.lod0-beacon-amber",
       "primitiveIndex": 0,
-      "vertexCount": 1660
+      "vertexCount": 1649
     },
     {
       "bounds": {
@@ -303,16 +303,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "3791b8fe5df713325ce4e5219cb5247d9d03c8c154e2966de01ca9183bba85b0",
+      "geometryHash": "aa7d57ac17b516164b17e19c8dc599c42dcf00c1a96bd17a6020b320b59b20b2",
       "id": "sf.render.resonant-cathedral.node.lod0-hull-graphite.primitive.0",
-      "indexCount": 70035,
+      "indexCount": 69891,
       "indexed": true,
       "materialHash": "3af96b73b6a52266477a7f967755433fe50ac88a983f95fb176f28fb69842009",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull_graphite",
       "nodeId": "sf.render.resonant-cathedral.node.lod0-hull-graphite",
       "primitiveIndex": 0,
-      "vertexCount": 24048
+      "vertexCount": 24012
     },
     {
       "bounds": {
@@ -378,16 +378,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "34421f81ee84707e939bc7adadd60ce2e34257be6205766fd50ac8013c3c1e69",
+      "geometryHash": "8fd93267e86874c553be13ea5ca0c2aed7c8d8d40cc6cd5cbd38a9f522010e26",
       "id": "sf.render.resonant-cathedral.node.lod0-lights-cyan-magenta.primitive.0",
-      "indexCount": 23604,
+      "indexCount": 23484,
       "indexed": true,
       "materialHash": "14707ecf5a0da9a5ebb982e20663c435747b2963a10bf89a909c3ee9a5db2381",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Lights_Cyan_magenta",
       "nodeId": "sf.render.resonant-cathedral.node.lod0-lights-cyan-magenta",
       "primitiveIndex": 0,
-      "vertexCount": 8020
+      "vertexCount": 8008
     },
     {
       "bounds": {
@@ -453,16 +453,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b06e80d5e2ea72acbc77b0b5cc7594f1e6ad1c71c927d889ca75bb18967fd937",
+      "geometryHash": "f0399dc73bb042aa1bb6e95d45fb0b5e20d2f7d35a92af7cb503858704a1213f",
       "id": "sf.render.resonant-cathedral.node.lod0-mechanical.primitive.0",
-      "indexCount": 10368,
+      "indexCount": 7560,
       "indexed": true,
       "materialHash": "f543c846d70e4889bb87a4e1ab0515033b15d13c109c84ad4dee2fda6734e0b7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Mechanical",
       "nodeId": "sf.render.resonant-cathedral.node.lod0-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 3948
+      "vertexCount": 3676
     },
     {
       "bounds": {
@@ -528,9 +528,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d724fb3628a67cedf6a587fe9834218beb5fa518c06d0324060f523f9b21891d",
+      "geometryHash": "8ebe5fd9dc9f75be94eb6b2f6935494c97c4143d3bfd9a542b02d629e5076f55",
       "id": "sf.render.resonant-cathedral.node.lod1-armor.primitive.0",
-      "indexCount": 5658,
+      "indexCount": 5478,
       "indexed": true,
       "materialHash": "7ddccd0d1b20831aabf2179778d1405afad53b2344730cacb2755d895b41d207",
       "materialPipelineKey": "opaque",
@@ -653,16 +653,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9a8678c092bc05f372db01d0a7e58a9bae6dbc4186aa7da69b45c1c5d60784a2",
+      "geometryHash": "4165d2131b3632c439327afe615ac29b1393645b00693f28e8def92d340111d3",
       "id": "sf.render.resonant-cathedral.node.lod1-hull-graphite.primitive.0",
-      "indexCount": 22272,
+      "indexCount": 22185,
       "indexed": true,
       "materialHash": "3af96b73b6a52266477a7f967755433fe50ac88a983f95fb176f28fb69842009",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Hull_graphite",
       "nodeId": "sf.render.resonant-cathedral.node.lod1-hull-graphite",
       "primitiveIndex": 0,
-      "vertexCount": 9798
+      "vertexCount": 9775
     },
     {
       "bounds": {
@@ -878,9 +878,9 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8de9ba16f83940631b840c68d66d67740f0a1dfe1219567501ba07037645d511",
+      "geometryHash": "e4be3af44e7c1d6b3c8b8b73b2758e204e3746bb99bd1910a8baa0ee14e7ca1b",
       "id": "sf.render.resonant-cathedral.node.lod2-armor.primitive.0",
-      "indexCount": 2046,
+      "indexCount": 1866,
       "indexed": true,
       "materialHash": "7ddccd0d1b20831aabf2179778d1405afad53b2344730cacb2755d895b41d207",
       "materialPipelineKey": "opaque",
@@ -1003,16 +1003,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "291ad9daeae59d86c535140eea1f19f8b6a9918e7bb67c2fac8d88d4cb7e572d",
+      "geometryHash": "38154d0276ea48fd67db924c9c8c50cf73a2c0214515838b2ae463f21dd7b713",
       "id": "sf.render.resonant-cathedral.node.lod2-hull-graphite.primitive.0",
-      "indexCount": 9612,
+      "indexCount": 9525,
       "indexed": true,
       "materialHash": "3af96b73b6a52266477a7f967755433fe50ac88a983f95fb176f28fb69842009",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull_graphite",
       "nodeId": "sf.render.resonant-cathedral.node.lod2-hull-graphite",
       "primitiveIndex": 0,
-      "vertexCount": 4925
+      "vertexCount": 4902
     },
     {
       "bounds": {
@@ -3709,14 +3709,52 @@
       "uri": "place_landmark_resonant_cathedral.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 28244,
+      "sha256": "6e828f18f351d094a6eb64722e74143c5bf073df648376268a99cd61f813b57f",
+      "uri": "assets/ships/render-packages/inputs/resonant-cathedral.json"
     }
   },
   "render": {
-    "bytes": 2037836,
-    "sha256": "ba22adf575da482ad5627f7bc8d9eda2e6efbc6cc56e49f39970708da6968717",
+    "bytes": 1913952,
+    "resources": [
+      {
+        "bytes": 10835,
+        "mimeType": "image/ktx2",
+        "sha256": "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+        "uri": "../_shared/images/26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9.ktx2"
+      },
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 13407,
+        "mimeType": "image/ktx2",
+        "sha256": "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+        "uri": "../_shared/images/622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0.ktx2"
+      },
+      {
+        "bytes": 23880,
+        "mimeType": "image/ktx2",
+        "sha256": "81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161",
+        "uri": "../_shared/images/81942b1db56160ed6ba4d271582c658199748a9598a4666c6a20aab8c4ed4161.ktx2"
+      },
+      {
+        "bytes": 29743,
+        "mimeType": "image/ktx2",
+        "sha256": "b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a",
+        "uri": "../_shared/images/b6d2cc065eab33f76847a512a70331fc803650cb76170154a4233a9ad93ae38a.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "8fdf08c36a91674ab47a00f1d5e063a69911366ee112090cb6837be2059f1d22",
     "uri": "render.glb"
   },
   "runtime": {
@@ -5408,7 +5446,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_landmark_resonant_cathedral.glb"
   },
-  "runtimeHash": "486ef89b6390a4b876a9e89486092638ace0a74082f7369f7c7edeb3b14bb5cb",
+  "runtimeHash": "80a7f73455efbb87e76e40275a93736c41d9006c35011a30085670b13a3ebaae",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

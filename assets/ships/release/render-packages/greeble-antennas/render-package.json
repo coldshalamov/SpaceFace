@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "8b3f7245c6d2963e0def164b5f2234b98aa920f8c617cd502c6ec87288db9716",
+  "contentHash": "e658cf357e2ca108f88548f4b4ada729445299258cb4aaa959b161917d7fa44e",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -437,14 +437,20 @@
       "uri": "greeble_antennas.glb"
     },
     "sourceManifest": {
-      "bytes": 5144,
-      "sha256": "94879dd7c7ab029c2b575bd3222e148157a67536d1b7f3827a36df8ff71bf5be",
+      "bytes": 5588,
+      "sha256": "6a60fa21f8848fd90583e202107e3db3fb52a582d4e82e0582520d6300e826ab",
       "uri": "assets/ships/render-packages/inputs/greeble-antennas.json"
     }
   },
   "render": {
-    "bytes": 121176,
+    "bytes": 50928,
     "resources": [
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
       {
         "bytes": 209600,
         "mimeType": "image/ktx2",
@@ -452,13 +458,25 @@
         "uri": "../_shared/images/830f03af281802085a1ccabfb9abdb7cb736c593a0bafb0ac595d153613867dd.ktx2"
       },
       {
+        "bytes": 58536,
+        "mimeType": "image/ktx2",
+        "sha256": "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+        "uri": "../_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2"
+      },
+      {
         "bytes": 4453,
         "mimeType": "image/ktx2",
         "sha256": "c83d93e155a49edddc5c3ffccba87aff7963f04502375c743fa8d5acd464ebba",
         "uri": "../_shared/images/c83d93e155a49edddc5c3ffccba87aff7963f04502375c743fa8d5acd464ebba.ktx2"
+      },
+      {
+        "bytes": 6409,
+        "mimeType": "image/ktx2",
+        "sha256": "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+        "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
       }
     ],
-    "sha256": "a11758485bc55b97751a68e497455f86d38413388e18f88567084a63c6f3a6a7",
+    "sha256": "cce1a3fad69e784717265f7d0e424d7810ad073b7d16437d44dbba4552ecf3c7",
     "uri": "render.glb"
   },
   "runtime": {
@@ -653,7 +671,7 @@
     "slot": "greeble",
     "url": "assets/ships/release/parts/greebles/greeble_antennas.glb"
   },
-  "runtimeHash": "8d7bcf321e9573ae5adaa5a82feb8f95595786dfb7d8480e3f6847ede3c9cff0",
+  "runtimeHash": "aa2362f79a64cd19351191ee89b4483bac84fa75d34595ba1495875bed737584",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

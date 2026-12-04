@@ -1,0 +1,428 @@
+{
+  "schema": "spaceface.borrowedVoiceTextureDeliveryReview.v1",
+  "date": "2026-12-03",
+  "change": "Share exact repeated KTX2 data for Borrowed Voice recorders and ring, and twelve other packages that bind the same Forge stone normal as the existing rock bank.",
+  "verification": "The normal package compiler rebuilt each declared package. All mesh buffer hashes, render graphs, materials, sampling, image bytes, anchors, collision and runtime records were checked against their original installed packages.",
+  "evidence": [
+    ".devshots/graphics-review-dec04/borrowed-shared-images/comparison.json",
+    ".devshots/graphics-review-dec04/borrowed-shared-images/cohort.json",
+    ".devshots/graphics-review-dec04/borrowed-shared-images/tier-inspections.png",
+    ".devshots/graphics-review-dec04/borrowed-shared-images/stone-cohort-inspections.png",
+    ".devshots/graphics-review-dec04/borrowed-shared-images/far-live-comparison.json",
+    ".devshots/graphics-review-dec04/borrowed-shared-images/far-stock-approach.png",
+    ".devshots/graphics-review-dec04/borrowed-shared-images/far-candidate-approach.png",
+    ".devshots/graphics-review-dec04/borrowed-shared-images/far-stock-near.png",
+    ".devshots/graphics-review-dec04/borrowed-shared-images/far-candidate-near.png"
+  ],
+  "tierReview": "All eight isolated lower-tier views retain the broken dish on A, fork on B, missing mast on C and open ring arcs. The older pale Stone sheets remain flatter than the dry tissue in the main package. The stock Charon route uses the four main asset bindings at both observed zooms. No distance-switching code or authored texture maps changed.",
+  "stoneReview": "The industrial silhouettes, ore-versus-painted-metal contrast, stone marker shapes and machinery lights remain separated. The existing inspection beams obscure part of four world props, so their earlier dedicated stage records still carry their placement observations.",
+  "deployment": {
+    "borrowedVoice": "The Charon recorder and ring entity bodies bind the four base IDs in src/data/borrowedVoiceBody.js. Authored pivot validation in src/render/borrowedVoiceVisuals.js expects the same IDs.",
+    "freight": "Mill has two ore barges in src/render/arenaSets/arenaStageSet.js. Industrial disaster scenarios use the same package for damaged carriers. Charon colony has a separate service-barge binding in src/data/sectorAnchors.js.",
+    "equipment": "Counterweight Circuit demonstration rigs and ore load bind the crusher, sorter and bulk container in src/features/counterweightCircuit/definition.js. Crusher and sorter also have active environmental machinery records.",
+    "geology": "The graffiti asteroid appears in the Swarm arena ladder and Adventure frontier sites. The Hyperion shaft, Triton Watcher, Orcus signal and Phoebe sphere each have frontier landmark bindings. Proteus uses the funnel model for its hulk.",
+    "kestrel": "Understory growth is a faction-specific whole-ship appearance in src/data/wholeShipVisualIdentity.js."
+  },
+  "native": {
+    "sector": "sector_charon_expanse",
+    "method": "Stock Continue with a local Charon checkpoint, followed by ordinary thrust, braking and three zoom steps. Two cold contexts used the production static cache policy. Server logs record transmitted payload bodies.",
+    "appearance": "Blue panel seams, antenna and receiver silhouettes, and pale dry layered ring folds remain legible. A roaming creature changes local illumination between runs.",
+    "stock": {
+      "transferBytes": 1536338,
+      "responses": 14,
+      "sharedUris": [
+        "assets/ships/release/render-packages/_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2",
+        "assets/ships/release/render-packages/_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2",
+        "assets/ships/release/render-packages/_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2",
+        "assets/ships/release/render-packages/_shared/images/884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5.ktx2",
+        "assets/ships/release/render-packages/_shared/images/adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3.ktx2",
+        "assets/ships/release/render-packages/_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      ],
+      "exactPackages": {
+        "borrowed-voice-a": "34a88aabacca58119084e3d859b01a6f0332fb82f44163695ad674d7947bed32",
+        "borrowed-voice-b": "d5fb45048ea33eb34b4b1c2976fa3a0eb8dc0521f3f27d2617da87ef9efea0d8",
+        "borrowed-voice-c": "de51f3a20fa124f23806dd9a1b88ad8d44adf99b5faef606e720fd58a375d4ec",
+        "borrowed-voice-ring": "cee673783d2f579af9c546337d8d8783a1fb43594fe33ac1a76fc08ff2cbb20e"
+      },
+      "pictures": [
+        ".devshots/graphics-review-dec04/borrowed-shared-images/far-stock-approach.png",
+        ".devshots/graphics-review-dec04/borrowed-shared-images/far-stock-near.png"
+      ]
+    },
+    "candidate": {
+      "transferBytes": 1275972,
+      "responses": 17,
+      "sharedUris": [
+        "assets/ships/release/render-packages/_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2",
+        "assets/ships/release/render-packages/_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2",
+        "assets/ships/release/render-packages/_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2",
+        "assets/ships/release/render-packages/_shared/images/884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5.ktx2",
+        "assets/ships/release/render-packages/_shared/images/adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3.ktx2",
+        "assets/ships/release/render-packages/_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2",
+        "assets/ships/release/render-packages/_shared/images/76fb2d1472df67562bc8029e1afe97f25e7d904a05d09c7dd423fab79a7a717c.ktx2",
+        "assets/ships/release/render-packages/_shared/images/f2dc82ec6b175be0742d38421a30440ad7fab09e4f0410f1b1ca24d20cc035a1.ktx2",
+        "assets/ships/release/render-packages/_shared/images/f5f03838aac0cc6f8fbd85f80457f7d31f491a0d7a2eacc6c04beafce306cc24.ktx2"
+      ],
+      "exactPackages": {
+        "borrowed-voice-a": "045b96a36fcbdf7d0879227f237beca9af31ba839d285214ae7bba2ed518db94",
+        "borrowed-voice-b": "2a4b805c75dd6d8f48c15f05829ac869b984c4382bb3c0f2910461f473da86e0",
+        "borrowed-voice-c": "0547df38887caa9ac1c312ffbe6fba5b90f8fa16a805ac584fc48fea2fcaf899",
+        "borrowed-voice-ring": "d51743714073812c9f9c0efc616031c69399bb64f3aa05ed82210c2b2a4462c1"
+      },
+      "pictures": [
+        ".devshots/graphics-review-dec04/borrowed-shared-images/far-candidate-approach.png",
+        ".devshots/graphics-review-dec04/borrowed-shared-images/far-candidate-near.png"
+      ]
+    },
+    "newUniqueSidecarRequests": 3,
+    "fourPackageResponseBytesSaved": 260366,
+    "observerLimit": "Chrome evicted an optional response body from its inspector after the frames. The instrumented static server recorded all expected bodies and the mounted content hashes matched at both zoom steps."
+  },
+  "performance": {
+    "priorEmbeddedCopies": 71,
+    "renderGlbBytesSaved": 9619816,
+    "newFiles": 5,
+    "newFileBytes": 408878,
+    "netPayloadBytesSaved": 9210938
+  },
+  "textureGroups": [
+    {
+      "name": "forge_stone_normal",
+      "bytes": 293114,
+      "digest": "fc465881d27d19df97cdbf982ffdc3d2dcd2e62024fb90ab146472999f29bc35",
+      "keys": [
+        "borrowed-voice-a-lod1",
+        "borrowed-voice-a-lod2",
+        "borrowed-voice-b-lod1",
+        "borrowed-voice-b-lod2",
+        "borrowed-voice-c-lod1",
+        "borrowed-voice-c-lod2",
+        "borrowed-voice-ring-lod1",
+        "borrowed-voice-ring-lod2",
+        "conveyor-barge",
+        "crusher-module",
+        "graffiti",
+        "ore-bulk-container",
+        "ore-sorter",
+        "hyperion-caved-shaft",
+        "triton-aperture-monolith",
+        "orcus-signal-plinth",
+        "phoebe-shard-sphere",
+        "proteus-funnel",
+        "kestrel-understory-growth",
+        "charon-colony-service-barge"
+      ],
+      "onDisk": true,
+      "saved": 5862280
+    },
+    {
+      "name": "forge_stone_orm",
+      "bytes": 180748,
+      "digest": "65994efd66366370492d49f227c16cf142f4d0b8d4c2f6841f82ab686a2e3b69",
+      "keys": [
+        "borrowed-voice-a-lod1",
+        "borrowed-voice-a-lod2",
+        "borrowed-voice-b-lod1",
+        "borrowed-voice-b-lod2",
+        "borrowed-voice-c-lod1",
+        "borrowed-voice-c-lod2",
+        "borrowed-voice-ring-lod1",
+        "borrowed-voice-ring-lod2",
+        "kestrel-understory-growth"
+      ],
+      "onDisk": false,
+      "saved": 1445984
+    },
+    {
+      "name": "forge_stone_albedo",
+      "bytes": 140210,
+      "digest": "d316e8a56acaeff032a08e3ac5a9caed413606d6e9a86d9e6cffed939db213f7",
+      "keys": [
+        "borrowed-voice-a-lod1",
+        "borrowed-voice-a-lod2",
+        "borrowed-voice-b-lod1",
+        "borrowed-voice-b-lod2",
+        "borrowed-voice-c-lod1",
+        "borrowed-voice-c-lod2",
+        "borrowed-voice-ring-lod1",
+        "borrowed-voice-ring-lod2",
+        "kestrel-understory-growth"
+      ],
+      "onDisk": false,
+      "saved": 1121680
+    },
+    {
+      "name": "forge_stone_orm",
+      "bytes": 29381,
+      "digest": "1040a93f9ef998c15784fb344de58e474350aee5f06c431707d35afb99fcaac4",
+      "keys": [
+        "conveyor-barge",
+        "crusher-module",
+        "graffiti",
+        "ore-bulk-container",
+        "ore-bulk-container",
+        "ore-sorter",
+        "hyperion-caved-shaft",
+        "triton-aperture-monolith",
+        "orcus-signal-plinth",
+        "phoebe-shard-sphere",
+        "proteus-funnel",
+        "charon-colony-service-barge"
+      ],
+      "onDisk": true,
+      "saved": 352572
+    },
+    {
+      "name": "borrowed_membrane_normal",
+      "bytes": 63984,
+      "digest": "f2dc82ec6b175be0742d38421a30440ad7fab09e4f0410f1b1ca24d20cc035a1",
+      "keys": [
+        "borrowed-voice-a",
+        "borrowed-voice-b",
+        "borrowed-voice-c",
+        "borrowed-voice-ring"
+      ],
+      "onDisk": false,
+      "saved": 191952
+    },
+    {
+      "name": "forge_stone_albedo",
+      "bytes": 18369,
+      "digest": "08153a496fa8dcf107c0897df0a552f043e5b6dc3d79d3eac527308f9c55159b",
+      "keys": [
+        "conveyor-barge",
+        "crusher-module",
+        "graffiti",
+        "ore-bulk-container",
+        "ore-sorter",
+        "hyperion-caved-shaft",
+        "phoebe-shard-sphere",
+        "proteus-funnel",
+        "charon-colony-service-barge"
+      ],
+      "onDisk": true,
+      "saved": 165321
+    },
+    {
+      "name": "borrowed_membrane_albedo",
+      "bytes": 22109,
+      "digest": "f5f03838aac0cc6f8fbd85f80457f7d31f491a0d7a2eacc6c04beafce306cc24",
+      "keys": [
+        "borrowed-voice-a",
+        "borrowed-voice-b",
+        "borrowed-voice-c",
+        "borrowed-voice-ring"
+      ],
+      "onDisk": false,
+      "saved": 66327
+    },
+    {
+      "name": "borrowed_membrane_orm",
+      "bytes": 1827,
+      "digest": "76fb2d1472df67562bc8029e1afe97f25e7d904a05d09c7dd423fab79a7a717c",
+      "keys": [
+        "borrowed-voice-a",
+        "borrowed-voice-b",
+        "borrowed-voice-c",
+        "borrowed-voice-ring"
+      ],
+      "onDisk": false,
+      "saved": 5481
+    }
+  ],
+  "packages": {
+    "borrowed-voice-a": {
+      "previousPackageSha256": "d43ad88a0ddc0ab9c2c55298e99bbed11aa1a130277676e94b2cb3b546d71735",
+      "currentPackageSha256": "23250ccf199acfa43a68fb9d41acc168805e32199d7194ad8ce3743e0a9c999b",
+      "renderBytesBefore": 197032,
+      "renderBytesAfter": 109160,
+      "renderGlbBytesSaved": 87872,
+      "sharedImageCountAdded": 3
+    },
+    "borrowed-voice-a-lod1": {
+      "previousPackageSha256": "d7c067028da39d833800be1e43fbb554114af3399148c586b2660039a326151a",
+      "currentPackageSha256": "1cf29fe7a4497c4f7a002be53a83d369b02357ec0a3891a6c8d1a82ddbc74129",
+      "renderBytesBefore": 680948,
+      "renderBytesAfter": 66916,
+      "renderGlbBytesSaved": 614032,
+      "sharedImageCountAdded": 3
+    },
+    "borrowed-voice-a-lod2": {
+      "previousPackageSha256": "468900003f6872f3150ef448c250a926a6dec9afe077880b183462c8eb7b3657",
+      "currentPackageSha256": "65409871b70dfa6e7004bb7fc22b272099d5b9c322d77a2c385b300a001737fd",
+      "renderBytesBefore": 665104,
+      "renderBytesAfter": 51060,
+      "renderGlbBytesSaved": 614044,
+      "sharedImageCountAdded": 3
+    },
+    "borrowed-voice-b": {
+      "previousPackageSha256": "adfb06e6b4c7690bd42e19816aedbf71df29ae6b8e0b28f7319bc71d926ccc80",
+      "currentPackageSha256": "86b1076326aedff50e4f24ce04d014454e0ccc8d12c3d0dcd5de9a017bc42124",
+      "renderBytesBefore": 179860,
+      "renderBytesAfter": 91996,
+      "renderGlbBytesSaved": 87864,
+      "sharedImageCountAdded": 3
+    },
+    "borrowed-voice-b-lod1": {
+      "previousPackageSha256": "9c9c55ce3623d6f94a8597685db5df0840362ead049af6c4f80c32d72fbc6682",
+      "currentPackageSha256": "9b5ad488a4a75c80be344411c35b001c8f2a95e85378f86597eb7c05daf3aef9",
+      "renderBytesBefore": 672364,
+      "renderBytesAfter": 58332,
+      "renderGlbBytesSaved": 614032,
+      "sharedImageCountAdded": 3
+    },
+    "borrowed-voice-b-lod2": {
+      "previousPackageSha256": "1168c4b9230244e32880ec6378d98eb9317e0ffad4ffd48d3d1d8433ea09fab9",
+      "currentPackageSha256": "b01449ec7ee4810ee6a5785e498790bf347aa7039ae9c4b471951a6f8f5181fc",
+      "renderBytesBefore": 659048,
+      "renderBytesAfter": 45004,
+      "renderGlbBytesSaved": 614044,
+      "sharedImageCountAdded": 3
+    },
+    "borrowed-voice-c": {
+      "previousPackageSha256": "283fc4ffc23f8bc43cdf95a898400423ad19774862385816b90940fd25d11692",
+      "currentPackageSha256": "a9a08751b2559da1937d14af68a243517b95386ef81856fa6c8a749851b0109a",
+      "renderBytesBefore": 178316,
+      "renderBytesAfter": 90448,
+      "renderGlbBytesSaved": 87868,
+      "sharedImageCountAdded": 3
+    },
+    "borrowed-voice-c-lod1": {
+      "previousPackageSha256": "1b5c979409e7bc542a4f8bafab3917a885479dd17b0afb2b14aad6dfd76ec54e",
+      "currentPackageSha256": "9c058e5467e77aea770ffa7f4783fd64cac64f77fa51c4cece04247858c07fac",
+      "renderBytesBefore": 672972,
+      "renderBytesAfter": 58932,
+      "renderGlbBytesSaved": 614040,
+      "sharedImageCountAdded": 3
+    },
+    "borrowed-voice-c-lod2": {
+      "previousPackageSha256": "3dca85ab340c47cbd334e98fe66c03a1658c8ac658fa274e1b152108e3eb7ca0",
+      "currentPackageSha256": "d20a7096e2404cd248bcc8db33303269020aac16a5a111c15534706c46dbbe78",
+      "renderBytesBefore": 659996,
+      "renderBytesAfter": 45944,
+      "renderGlbBytesSaved": 614052,
+      "sharedImageCountAdded": 3
+    },
+    "borrowed-voice-ring": {
+      "previousPackageSha256": "6eb8b5aae0d7f9b84ab0ead029be3b75baca29a6d72711c79bcd3e7a29e2050e",
+      "currentPackageSha256": "8c33a52b943cecf62b260525410755fe0f6f6400fade75a412c04e893de0670b",
+      "renderBytesBefore": 479160,
+      "renderBytesAfter": 391292,
+      "renderGlbBytesSaved": 87868,
+      "sharedImageCountAdded": 3
+    },
+    "borrowed-voice-ring-lod1": {
+      "previousPackageSha256": "7f6ac57710f3784bfb5bf4604595f160cf808ea59b4d6c1db55ec0f4af2f99d6",
+      "currentPackageSha256": "63935c16cd766d637acce8744f349a3d82f6d6107d48282144fd0497241f8a3b",
+      "renderBytesBefore": 830044,
+      "renderBytesAfter": 216000,
+      "renderGlbBytesSaved": 614044,
+      "sharedImageCountAdded": 3
+    },
+    "borrowed-voice-ring-lod2": {
+      "previousPackageSha256": "ae4f72c31d6c173aec11271bd81f9c3f7b157e058a17be6346f4ae565483882f",
+      "currentPackageSha256": "44eaf98502f757ab487972c5bf2801dc25b7ab7e6074255fb7804fe2e481e763",
+      "renderBytesBefore": 765820,
+      "renderBytesAfter": 151752,
+      "renderGlbBytesSaved": 614068,
+      "sharedImageCountAdded": 3
+    },
+    "conveyor-barge": {
+      "previousPackageSha256": "30bf63d3146f81524989d456e4ce2d317b4df59f28e1693605f319e003cb409f",
+      "currentPackageSha256": "60bde0b28fa8d651be8bfbf61b80612ca7a4a273d8594a77b3c86f8ac8deda51",
+      "renderBytesBefore": 616056,
+      "renderBytesAfter": 275232,
+      "renderGlbBytesSaved": 340824,
+      "sharedImageCountAdded": 3
+    },
+    "crusher-module": {
+      "previousPackageSha256": "4dfa67a11517cdc4729739e78b4583f4ca597a0ad0e2d7f68948805ea319a346",
+      "currentPackageSha256": "b87af646052457450a25be0fdecf7af4b68aaac88711aaa949bcdd32d50aaec5",
+      "renderBytesBefore": 383740,
+      "renderBytesAfter": 42908,
+      "renderGlbBytesSaved": 340832,
+      "sharedImageCountAdded": 3
+    },
+    "graffiti": {
+      "previousPackageSha256": "e6f762ccefdda7bb6eaf0bf46419be93f585eb022a765de51b0026383c513065",
+      "currentPackageSha256": "bd4e70eacadf402c664f472efc298dbb910e635ae8df821d33db7fb6450f9acc",
+      "renderBytesBefore": 777428,
+      "renderBytesAfter": 436612,
+      "renderGlbBytesSaved": 340816,
+      "sharedImageCountAdded": 3
+    },
+    "ore-bulk-container": {
+      "previousPackageSha256": "315c059932724b68d9226c925f283285f16dc1d504f5e5c4701c14517b274ca4",
+      "currentPackageSha256": "44d2df3ac46277a4c5c5a7ad4648f5878a427a4bfb2bc4952fbbe22d6d407969",
+      "renderBytesBefore": 522936,
+      "renderBytesAfter": 152776,
+      "renderGlbBytesSaved": 370160,
+      "sharedImageCountAdded": 4
+    },
+    "ore-sorter": {
+      "previousPackageSha256": "4326a96186de7681c677c84e84a41808cc423ad8ceba870ad890730193dd23f0",
+      "currentPackageSha256": "ecbeafb080c29277c6b5db27d9457971b24012783648713a094eabc0b34ccae3",
+      "renderBytesBefore": 394608,
+      "renderBytesAfter": 53796,
+      "renderGlbBytesSaved": 340812,
+      "sharedImageCountAdded": 3
+    },
+    "hyperion-caved-shaft": {
+      "previousPackageSha256": "67857f19f35874268c95755892fd306c4faad42749032d75bff044089d35d6b0",
+      "currentPackageSha256": "8aa0bfd6e7274aaf8de4c79cb289f852d31555f0444e2d90db950620b402509e",
+      "renderBytesBefore": 716888,
+      "renderBytesAfter": 376100,
+      "renderGlbBytesSaved": 340788,
+      "sharedImageCountAdded": 3
+    },
+    "triton-aperture-monolith": {
+      "previousPackageSha256": "4d1b2c67d107cabc2e0eb7ae4c146b0d829ca3cea678cbbd482c350b40a5013d",
+      "currentPackageSha256": "387b56f9ed7318c73bff516870d7765967372e22e4c55412a6d50370ceb37be6",
+      "renderBytesBefore": 329952,
+      "renderBytesAfter": 7492,
+      "renderGlbBytesSaved": 322460,
+      "sharedImageCountAdded": 2
+    },
+    "orcus-signal-plinth": {
+      "previousPackageSha256": "7a806692332b95f57c01bd5c03d0d8bb4da2b05bb3110b0c4735f003ee2626ed",
+      "currentPackageSha256": "b4fe496880dd973f424dadfe14c3442af438a5d052521e7a2102588dc274a3f3",
+      "renderBytesBefore": 329468,
+      "renderBytesAfter": 7008,
+      "renderGlbBytesSaved": 322460,
+      "sharedImageCountAdded": 2
+    },
+    "phoebe-shard-sphere": {
+      "previousPackageSha256": "6070f8e424b525384af0197e442b20f10e63c9b67c337389117732904f34284c",
+      "currentPackageSha256": "551a8d6cde545b72a8087e806003a6fcf4bf2aa3b180b7a28dbac8346bf02674",
+      "renderBytesBefore": 374872,
+      "renderBytesAfter": 34076,
+      "renderGlbBytesSaved": 340796,
+      "sharedImageCountAdded": 3
+    },
+    "proteus-funnel": {
+      "previousPackageSha256": "f1c352105654f22fe2444689030faca3f08d4f15a5cf81d3e0675c0cb7d0585a",
+      "currentPackageSha256": "4b737fdf5bce9573cf9c1d7feadbb088485175fe4c3f50dc5418760bbf167285",
+      "renderBytesBefore": 583488,
+      "renderBytesAfter": 242624,
+      "renderGlbBytesSaved": 340864,
+      "sharedImageCountAdded": 3
+    },
+    "kestrel-understory-growth": {
+      "previousPackageSha256": "98defb734d50a17de68adeb4ca2e76d582edbc41ff13eb34ad6f71b9c51f0c71",
+      "currentPackageSha256": "b10a964476dbc482bf3b00d507e231c79004de1253993a6ac41dfa94bb6745e6",
+      "renderBytesBefore": 1783516,
+      "renderBytesAfter": 1169156,
+      "renderGlbBytesSaved": 614360,
+      "sharedImageCountAdded": 3
+    },
+    "charon-colony-service-barge": {
+      "previousPackageSha256": "afac11c36cf8cf34e1cd62b7e1a74c3efe84cda9422bd10561c7be6bafb72e69",
+      "currentPackageSha256": "39f2781de9a362cf833dcec11bf511d91aeee653ed4180e1525f09b75bf027d3",
+      "renderBytesBefore": 730780,
+      "renderBytesAfter": 389964,
+      "renderGlbBytesSaved": 340816,
+      "sharedImageCountAdded": 3
+    }
+  },
+  "remaining": "The native comparison covers the four Borrowed Voice base packages. The lower tiers were inspected in isolation. Frame time was unmeasured."
+}

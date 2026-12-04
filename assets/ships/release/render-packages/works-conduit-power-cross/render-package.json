@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "1128238bea5081cd62b2ebc803aa37bc29d6a914a65de29c29c98bb1d8c41712",
+  "contentHash": "30fdb8ccfe89bcb1739645ec5bfce46adf69a8c33050196e9982274ecfd8b8e8",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -410,7 +410,7 @@
     },
     "sourceManifest": {
       "bytes": 5842,
-      "sha256": "00a90a028ee80ef1a92345add3c747c9badffd1cf86b332408ee0cd17fc1cb35",
+      "sha256": "9a9a6507c9ec9720e85aea3825083d41de6ee59e7ae3796d7ed68a6e43277516",
       "uri": "assets/ships/render-packages/inputs/works-conduit-power-cross.json"
     }
   },
@@ -642,7 +642,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/works/place_works_conduit_power_cross.glb"
   },
-  "runtimeHash": "92b5a2d45412a8aef0948a1bab946fe96f07015c57885e09a189368b3d7bff53",
+  "runtimeHash": "7272a18c5824a7216e548da2fb077e1897dce587e19a81eb5cb586a6aac0cf47",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

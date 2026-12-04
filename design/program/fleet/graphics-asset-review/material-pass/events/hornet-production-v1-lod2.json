@@ -1,13 +1,25 @@
 {
   "packageKey": "hornet-production-v1-lod2",
-  "packageSha256": "f9597a4095adac24c67f4722cb3c589b46f4f77ab2caaa23dc23922ebaabe5e0",
+  "packageSha256": "634912522853727a5ca46e2e2bf4048c0df06ecbc74d24109eba1395c0aa6552",
   "status": "needs follow-up",
   "reviewed": "Isolated inspect view and comparison with available LOD or faction variants. Orange hull retains major colors and silhouette in LOD views, though small wing panel details drop out.",
   "changes": "None.",
   "evidence": [
     ".devshots/ship-material-review-fighters/hornet_production_v1_lod2_inspect.png",
-    ".devshots/ship-material-review-fighters/_sheet_inspect.png"
+    ".devshots/ship-material-review-fighters/_sheet_inspect.png",
+    ".devshots/graphics-review-dec02/fleet-next-hardware/hornet_production_v1_lod2_chase.png",
+    ".devshots/graphics-review-dec02/fleet-next-hardware/hornet_production_v1_lod2_close.png"
   ],
   "remaining": "Inspect other sides and ordinary player-route presentation and LOD transitions; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 9 draws, close 9 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "The broad arrow and stripe are recognizable at chase size. Close texture detail simplifies with nine preview draws.",
+  "previousVerifiedSha256": "f9597a4095adac24c67f4722cb3c589b46f4f77ab2caaa23dc23922ebaabe5e0",
+  "textureDelivery": {
+    "previousPackageSha256": "7ceb480499d54651b396773113b94fc3592eb71b941b39ba0c0795ef09a6203c",
+    "renderBytesBefore": 364900,
+    "renderBytesAfter": 71736,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

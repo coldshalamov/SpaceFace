@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "de175829f221563b997a313da836815d5a87fcba017ad73230c27b353ba7874e",
+  "contentHash": "81704b18b114e7ede8c3832fbda4e2c909abf3b549006e8834a98d1c705b290d",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -1453,22 +1453,40 @@
       "uri": "weapon_railgun.glb"
     },
     "sourceManifest": {
-      "bytes": 13055,
-      "sha256": "2a19d55df02f47b4e050b35f42c99bb26931f76bd4d78feeb41ab336796242dd",
+      "bytes": 13499,
+      "sha256": "1fbe8b1c2873e22696784a4589a1fbec6e733e4a5d3b78498477878eaa279b82",
       "uri": "assets/ships/render-packages/inputs/weapon-railgun.json"
     }
   },
   "render": {
-    "bytes": 133004,
+    "bytes": 62744,
     "resources": [
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
       {
         "bytes": 293414,
         "mimeType": "image/ktx2",
         "sha256": "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc",
         "uri": "../_shared/images/5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc.ktx2"
+      },
+      {
+        "bytes": 58536,
+        "mimeType": "image/ktx2",
+        "sha256": "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+        "uri": "../_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2"
+      },
+      {
+        "bytes": 6409,
+        "mimeType": "image/ktx2",
+        "sha256": "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+        "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
       }
     ],
-    "sha256": "31c061c215df75bb3b5245a10185aaeb536198f398745743c62df630b77ae28e",
+    "sha256": "1fcaea959ca3c963c6bc36d34ce82fd77a84175483d0155019d3918e4f070dc4",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1819,7 +1837,7 @@
     "slot": "weapon",
     "url": "assets/ships/release/parts/weapons/weapon_railgun.glb"
   },
-  "runtimeHash": "e6788c6e6e221e6d87600513b69440e6748403be4eea6e89ba6dac7d1cb1bb2d",
+  "runtimeHash": "8a4b9cde05d828410156f3fc3bdaec6db24d3bc23d2d939e752138d6369200be",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

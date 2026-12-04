@@ -1,12 +1,15 @@
 {
   "packageKey": "kilnback-cask-lod2",
-  "packageSha256": "f27360dfcff027028b3373cffff3fb2421ba3fa2fbebfdddcb982008ffc31734",
+  "packageSha256": "e5aa85b0348b5446f7cb719ccbae94c20011227fa98b73467f2cfa18204f397e",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged LOD2 inspect view: Ribbed cylinder, red end bands and cyan indicator remain recognizable. Packaged geometry has 1376 vertex references and 808 indexed triangles; preview observed 5 draws.",
-  "changes": "None.",
+  "reviewed": "Isolated packaged LOD2 inspect view: Ribbed cylinder, red end bands and cyan indicator remain recognizable. Packaged geometry has 1376 vertex references and 808 indexed triangles; preview observed 5 draws. Opened matched current package views with unrelated scene effects hidden. The cask retains the red bands and cyan status strip at this tier. Simplified end facets remain coherent.",
+  "changes": "References the six existing content-addressed panel and machinery textures. Each resource is byte-identical to its original embedded image, with the material, texture, and sampler assignments preserved.",
   "evidence": [
-    ".devshots/lod-material-review-b/kilnback_cask_lod2_inspect.png"
+    ".devshots/lod-material-review-b/kilnback_cask_lod2_inspect.png",
+    ".devshots/graphics-review-dec03/pod-family/kilnback-cask-paired.png",
+    ".devshots/graphics-review-dec03/pod-family/shared-capture.json"
   ],
-  "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "Check fit and legibility when the payload appears on its ordinary route. Lower tier appearance was checked in isolation.",
+  "performance": "The exact native bake reduces the GLB from 327832 to 34676 bytes and keeps 5 preview draws, the same geometry and the same six compressed maps. The browser resolved all six exact shared resources. Cold-load and flight timing remain unmeasured.",
+  "previousVerifiedSha256": "f27360dfcff027028b3373cffff3fb2421ba3fa2fbebfdddcb982008ffc31734"
 }

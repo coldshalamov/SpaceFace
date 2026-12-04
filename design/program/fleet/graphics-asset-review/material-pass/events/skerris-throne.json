@@ -1,13 +1,25 @@
 {
   "packageKey": "skerris-throne",
-  "packageSha256": "148b3b86f8d0495a345845c62a447652f6a3f1a8cbce6ab84a6319c1af52b5c1",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Large illuminated structure has layered rings and fittings; inspect darker surfaces closer.",
-  "changes": "None.",
+  "packageSha256": "3ae2203448d6d2274234864ee844b8e6854e68e3ac9512df8d10659cbe430683",
+  "status": "passed",
+  "reviewed": "Isolated inspection shows a skull gate, spiked perimeter and stepped towers. An ordinary Continue approach from the west framed the whole fortress in the stock Overhead camera with the supported 90 degree FOV setting. Its amber ledges and cyan-lit structure stand apart from the violet ore field. The pilot reached the frame at full hull.",
+  "changes": "The package compiler now drops 555 zero-area LOD0 triangles. All decoded nonzero faces, vertex attributes, bounds, materials, sockets and collision geometry matched the package in the flight frame.",
   "evidence": [
     ".devshots/world-material-review-d/place_landmark_skerris_throne_inspect.png",
-    ".devshots/world-material-review-d/_sheet_inspect.png"
+    ".devshots/world-material-review-d/_sheet_inspect.png",
+    ".devshots/graphics-review-dec05/hero-landmark-flight/skerris-throne-overhead.png",
+    ".devshots/graphics-review-dec05/hero-landmark-flight/skerris-throne-report.json",
+    ".devshots/graphics-review-dec05/hero-landmark-zero-area/equivalence.json"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "Gameplay frame time remains unmeasured. The full ordinary frame uses the wider player FOV setting.",
+  "performance": "The 2,170,800-byte GLB is 2,728 bytes smaller. The exact flight model drew 14 leaves at 221 WU. Package LOD0 has 69,923 triangles after compaction, with the same 16 primitives.",
+  "previousVerifiedSha256": "7f59d292271f590834afc12ff4f86aae8b094afeae83eda6c5880a70d2ed0155",
+  "textureDelivery": {
+    "previousPackageSha256": "148b3b86f8d0495a345845c62a447652f6a3f1a8cbce6ab84a6319c1af52b5c1",
+    "renderBytesBefore": 2292392,
+    "renderBytesAfter": 2173528,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

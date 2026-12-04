@@ -1,0 +1,2102 @@
+{
+  "schema": "spaceface.everydayKitDeploymentReview.v1",
+  "key": "everyday-kit-deployment",
+  "date": "2026-12-03",
+  "scope": "The 46 distinct live Everyday Space Kit identities. The eleven separately registered frontier postcards are outside the kit picker.",
+  "producerChain": {
+    "donor": "tools/blender/build_everyday_space_kit.py",
+    "donorBuildReport": "assets/incubator/everyday_space_kit/evidence/build-report.json",
+    "productionSubset": [
+      "tools/blender/build_everyday_space_props_production.py",
+      "tools/art/publish_everyday_space_props.mjs",
+      "scripts/build-place-release-assets.mjs"
+    ],
+    "promotedSubset": "scripts/build-pack-release-assets.mjs",
+    "currentIdentity": [
+      "assets/ships/release/release_manifest.json",
+      "assets/ships/render-packages/pilots.json",
+      "src/render/renderPackageManifest.js"
+    ],
+    "placement": [
+      "src/data/everydaySpaceKitDressing.js",
+      "src/systems/world.js",
+      "src/world/lanternWardDressing.js",
+      "src/render/partsLibrary.js"
+    ],
+    "provenance": "The early incubator manifest recorded sixteen legal parts and thirty unpromoted donors. It is the initial promotion receipt. The current production registry binds all forty-six identities and the current packages incorporate later individual remasters and texture delivery."
+  },
+  "coverage": {
+    "families": {
+      "cargo": 9,
+      "service": 8,
+      "law": 6,
+      "mining": 8,
+      "salvage": 7,
+      "civic": 8
+    },
+    "productionSubset": 16,
+    "subsequentlyPromoted": 30,
+    "currentReleaseAndPackageDigestsChecked": 46,
+    "currentReviewEventDigestsChecked": 46,
+    "earlierReviewStatus": {
+      "passed": 5,
+      "needsFollowUp": 41
+    },
+    "representativeWorldSectors": 25,
+    "representativeMapSeeds": [
+      47,
+      101,
+      202,
+      303
+    ],
+    "selectionRowsObserved": 520,
+    "namedLanternRowsObserved": 60,
+    "distinctModelsChosenByKitSelector": 45,
+    "distinctModelsWithNamedPlacementInSample": 36,
+    "method": "Ran the ordinary world system through enterSector with createSimulation in Node. Read actual local actor and dressing rows and resolved their normal authored files. Seed values describe separate saves. These are placements and package bindings, with native appearance shown only in linked route receipts.",
+    "repro": ".devshots/graphics-review-dec04/everyday-kit-deployment/trace.mjs",
+    "receipt": ".devshots/graphics-review-dec04/everyday-kit-deployment/trace.json"
+  },
+  "concreteIssue": {
+    "path": "test/pq136-everyday-space-kit-placement.test.mjs",
+    "finding": "The old Helios cap assertion counted fifteen authored Lantern objects with four kit-selector rows. Both use the same package-resolver flag. Each authored Lantern prop also has its own scenery ID and district ID.",
+    "correction": "The test separately checks the complete Lantern placement list and lower core kit-selector ceiling. It pins Lantern Ward’s translated positions, names, radii, identifiers and authored file bindings, rejects leakage to other sectors, and keeps the existing coverage assertions for the selector.",
+    "reproduction": "Helios Prime seed 47 reported nineteen flagged rows before splitting the domains. Four focused placement tests now pass."
+  },
+  "routes": [
+    {
+      "location": "Adventure / Nereid Shoal, The Open Hand and Rig Workshop",
+      "models": [
+        "tanker-coupling"
+      ],
+      "selector": "src/data/worldOneOffs.js",
+      "note": "The sole model not chosen by the capped picker in this sample resolved in the named Nereid one-off. The exact Rig Workshop coupling also has an existing visual receipt.",
+      "review": "design/program/fleet/graphics-asset-review/material-pass/events/tanker-coupling.json"
+    },
+    {
+      "location": "Adventure / Lantern Ward Steps, Helios Prime",
+      "models": [
+        "habitat-pod",
+        "solar-array",
+        "shuttle-dock"
+      ],
+      "liveEvidence": [
+        ".devshots/graphics-review-dec04/shared-kit-wear/receipt.json",
+        ".devshots/graphics-review-dec04/shared-kit-wear/zoomed-later.png"
+      ],
+      "note": "The previous Continue and stock zoom route identifies the exact habitat, solar and shuttle packages. The solar wing, housing shells and dock platforms have distinct silhouettes in the observed composition. This ledger retains their current individual appearance dispositions.",
+      "witness": {
+        "habitat-pod": {
+          "id": "steps_home_b",
+          "packageSha256": "7f25214e7bae319b5a0e144a0f7097bfe752d091427ba8b025f06b6301699a80"
+        },
+        "solar-array": {
+          "id": "steps_solar",
+          "packageSha256": "08255f6a0237b3d01055e2fa597582a0553c209d17ccbbf473a487bb5b2921ce"
+        },
+        "shuttle-dock": {
+          "id": "apron_dock",
+          "packageSha256": "e0b1dd0f1b5621cb73489eeb826795a17b4a6941d197c519b68c621771859b59"
+        }
+      }
+    },
+    {
+      "location": "Adventure / Lantern Ward White Side, Helios Prime",
+      "checkpoint": ".devshots/graphics-review-lantern-ward/slot.json",
+      "owners": [
+        "src/data/lanternWardLayout.js",
+        "src/world/lanternWardDressing.js"
+      ],
+      "adjacentModels": [
+        {
+          "sceneryId": "white_dock",
+          "packageKey": "shuttle-dock",
+          "positionSeed47": {
+            "x": 1904,
+            "z": -750
+          },
+          "review": "design/program/fleet/graphics-asset-review/material-pass/events/shuttle-dock.json"
+        },
+        {
+          "sceneryId": "white_platform",
+          "packageKey": "inspection-platform",
+          "positionSeed47": {
+            "x": 1923,
+            "z": -790
+          },
+          "review": "design/program/fleet/graphics-asset-review/material-pass/events/inspection-platform.json"
+        },
+        {
+          "sceneryId": "white_signal",
+          "packageKey": "customs-pylon",
+          "positionSeed47": {
+            "x": 1926,
+            "z": -835
+          },
+          "review": "design/program/fleet/graphics-asset-review/material-pass/events/customs-pylon.json"
+        }
+      ],
+      "whiteSideOverview": {
+        "frame": ".devshots/graphics-review-dec05/white-side-approach/followup-white-side-three.png",
+        "closeGlassFrame": ".devshots/graphics-review-dec05/white-side-approach/followup-white-side-glass.png",
+        "receipt": ".devshots/graphics-review-dec05/white-side-approach/followup-report.json",
+        "firstReceipt": ".devshots/graphics-review-dec05/white-side-approach/report.json",
+        "result": "Normal Adventure Continue, 1550 WU of manual thrust and braking reached the planned White Side approach at full hull. At stock 50 degree Overhead, the exact released Passenger Berth and Registry Walk report 12 and 8 presented leaves. The pale berth and compact blue apparatus read separately. A closer stock zoom of 144 shows the passenger walkway. The mounted dock includes a submitted front-sided canopy-material batch. All three HTTP 200 GLBs matched the current package digests.",
+        "laneMarker": "The original Lane Marker stayed on its stand-in while prior visible dressing kept priority after leaving the frame. With steady-flight Everyday admission ordered by the current camera, the same Continue approach submitted five exact Customs Pylon meshes beside the exact Registry Walk and Passenger Berth. The existing three-job pipeline cap held.",
+        "laneMarkerFrame": ".devshots/graphics-review-dec05/white-side-approach/admission-candidate-white-side-three.png",
+        "laneMarkerReceipt": ".devshots/graphics-review-dec05/white-side-approach/admission-candidate-report.json"
+      },
+      "remaining": "Additional dock glass angles are open. Existing Steps frames cover the solar array."
+    }
+  ],
+  "performance": "The current world picker admits up to four core or six other kit-selector rows per sector. Named compositions share the same asset registry and keep their own layout. Existing Lantern evidence establishes a single shared wear-normal request across its three observed packages. The audit tested deployment and provenance, with no measured change in frame time.",
+  "assets": [
+    {
+      "id": "place_cargo_pod_standard",
+      "family": "cargo",
+      "anchor": "station",
+      "releasedThrough": "production subset",
+      "kitProducerIdentity": "cargo_pod_standard",
+      "productionInput": "assets/ships/parts/places/place_cargo_pod_standard.glb",
+      "releasePath": "assets/ships/release/parts/places/place_cargo_pod_standard.glb",
+      "releaseSha256": "eec9672d4f859554665204e18beb4c9365b78aca4c9757ceadb2ea644bc296e7",
+      "packageKey": "cargo-pod-standard",
+      "packagePath": "assets/ships/release/render-packages/cargo-pod-standard/render.glb",
+      "packageSha256": "9ca8000a53d742a026bf0c8691f3bd437903b950d88bede170d44692f9c54164",
+      "bytes": 429076,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/cargo-pod-standard.json",
+        "status": "needs follow-up",
+        "remaining": "Check the individual asset at other player-route angles and distances; determine whether apparent smoothness warrants a targeted change and measure practical rendering cost."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_ceres_belt",
+        "name": "Yard Cargo Pod",
+        "pos": {
+          "x": -13319.989546907113,
+          "z": 8925.387189846166
+        },
+        "radius": 10,
+        "file": "places/place_cargo_pod_standard.glb"
+      },
+      "firstNamedPlacement": {
+        "id": "place_cargo_pod_standard",
+        "sector": "sector_helios_prime",
+        "seed": 47,
+        "name": "Candle Fleet sample pod",
+        "file": "places/place_cargo_pod_standard.glb",
+        "worldRecordId": null,
+        "lanternWardSceneryId": null,
+        "pos": {
+          "x": 1800,
+          "y": 0,
+          "z": -820
+        }
+      },
+      "numberOfSampledSectors": 5,
+      "selectedSampleCount": 5
+    },
+    {
+      "id": "place_container_rack",
+      "family": "cargo",
+      "anchor": "station",
+      "releasedThrough": "production subset",
+      "kitProducerIdentity": "container_rack",
+      "productionInput": "assets/ships/parts/places/place_container_rack.glb",
+      "releasePath": "assets/ships/release/parts/places/place_container_rack.glb",
+      "releaseSha256": "2ac816b5194ae440342cde0067f3857fcfbe17d5dce7d0cce6c45b28034785df",
+      "packageKey": "container-rack",
+      "packagePath": "assets/ships/release/render-packages/container-rack/render.glb",
+      "packageSha256": "682c30687ecdab8db4648588c70effe817b703bdc4b818f5f01cc9d3452965f4",
+      "bytes": 627320,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/container-rack.json",
+        "status": "needs follow-up",
+        "remaining": "Check the cargo opening while loading and review the mounted silhouette from a clear second angle."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_io_reach",
+        "name": "Apron Container Rack",
+        "pos": {
+          "x": 19717.432206480928,
+          "z": 21282.949815605956
+        },
+        "radius": 16,
+        "file": "places/place_container_rack.glb"
+      },
+      "firstNamedPlacement": {
+        "id": "place_container_rack",
+        "sector": "sector_helios_prime",
+        "seed": 47,
+        "name": "Lost Freight Apron",
+        "file": "places/place_container_rack.glb",
+        "worldRecordId": null,
+        "lanternWardSceneryId": null,
+        "pos": {
+          "x": 576,
+          "y": 0,
+          "z": 1390
+        }
+      },
+      "numberOfSampledSectors": 10,
+      "selectedSampleCount": 10
+    },
+    {
+      "id": "place_freight_platform",
+      "family": "cargo",
+      "anchor": "station",
+      "releasedThrough": "production subset",
+      "kitProducerIdentity": "freight_platform",
+      "productionInput": "assets/ships/parts/places/place_freight_platform.glb",
+      "releasePath": "assets/ships/release/parts/places/place_freight_platform.glb",
+      "releaseSha256": "8857b8adfa02ffd43b8d0b0bff4b8945b60cf8a53e11fec84658cab585c3e3ab",
+      "packageKey": "freight-platform",
+      "packagePath": "assets/ships/release/render-packages/freight-platform/render.glb",
+      "packageSha256": "49fc4f176679f7d2d01563f594ff48f00e29d1057b1efeca793c45175a90d2c4",
+      "bytes": 421324,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/freight-platform.json",
+        "status": "needs follow-up",
+        "remaining": "Inspect the underside and ordinary player-route presentation; assess the smooth surfaces at actual player scale and practical rendering cost before selecting a treatment."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_tethys_junction",
+        "name": "Watch-change Apron",
+        "pos": {
+          "x": 11120,
+          "z": 7232
+        },
+        "radius": 28,
+        "file": "places/place_freight_platform.glb"
+      },
+      "firstNamedPlacement": {
+        "id": "place_freight_platform",
+        "sector": "sector_helios_prime",
+        "seed": 47,
+        "name": "Nessa’s Parts Apron",
+        "file": "places/place_freight_platform.glb",
+        "worldRecordId": null,
+        "lanternWardSceneryId": "apron_goods",
+        "pos": {
+          "x": 1625,
+          "z": -649
+        }
+      },
+      "numberOfSampledSectors": 11,
+      "selectedSampleCount": 18
+    },
+    {
+      "id": "place_transfer_arm",
+      "family": "cargo",
+      "anchor": "station",
+      "releasedThrough": "production subset",
+      "kitProducerIdentity": "transfer_arm",
+      "productionInput": "assets/ships/parts/places/place_transfer_arm.glb",
+      "releasePath": "assets/ships/release/parts/places/place_transfer_arm.glb",
+      "releaseSha256": "c420b58972a63e3544173a346e99b616e8df68dda3f144ec5267539c7b145e61",
+      "packageKey": "transfer-arm",
+      "packagePath": "assets/ships/release/render-packages/transfer-arm/render.glb",
+      "packageSha256": "0bc7943a971c555e860b2c46f1351fc7c0e11ca61963404e5eede673e525c4f2",
+      "bytes": 242292,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/transfer-arm.json",
+        "status": "needs follow-up",
+        "remaining": "Inspect the underside and ordinary player-route presentation; assess the smooth surfaces at actual player scale and practical rendering cost before selecting a treatment."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_io_reach",
+        "name": "Transfer Arm",
+        "pos": {
+          "x": 19777.551423461893,
+          "z": 21531.062203907
+        },
+        "radius": 16,
+        "file": "places/place_transfer_arm.glb"
+      },
+      "firstNamedPlacement": {
+        "id": "place_transfer_arm",
+        "sector": "sector_helios_prime",
+        "seed": 47,
+        "name": "The Half-Shift — a transfer still mid-load, crew gone to dinner",
+        "file": "places/place_transfer_arm.glb",
+        "worldRecordId": null,
+        "lanternWardSceneryId": null,
+        "pos": {
+          "x": 770,
+          "z": 900
+        }
+      },
+      "numberOfSampledSectors": 8,
+      "selectedSampleCount": 11
+    },
+    {
+      "id": "place_maintenance_gantry",
+      "family": "service",
+      "anchor": "station",
+      "releasedThrough": "production subset",
+      "kitProducerIdentity": "maintenance_gantry",
+      "productionInput": "assets/ships/parts/places/place_maintenance_gantry.glb",
+      "releasePath": "assets/ships/release/parts/places/place_maintenance_gantry.glb",
+      "releaseSha256": "dd1aa25b94a4f62ccd7d16c282aa490f45ea7213b557c2f3ff4e97235b09d68e",
+      "packageKey": "maintenance-gantry",
+      "packagePath": "assets/ships/release/render-packages/maintenance-gantry/render.glb",
+      "packageSha256": "4f1a2a536f49eb8118707479138ea2d0e98d138833cf0d5f74ee04186ed9000e",
+      "bytes": 262916,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/maintenance-gantry.json",
+        "status": "needs follow-up",
+        "remaining": "Open a second normal framing that keeps both ends of the gantry inside the picture."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_orcus_shadow",
+        "name": "Service Gantry",
+        "pos": {
+          "x": -40648.696804904816,
+          "z": 44062.052715104306
+        },
+        "radius": 18,
+        "file": "places/place_maintenance_gantry.glb"
+      },
+      "firstNamedPlacement": null,
+      "numberOfSampledSectors": 5,
+      "selectedSampleCount": 7
+    },
+    {
+      "id": "place_worklight_tower",
+      "family": "service",
+      "anchor": "station",
+      "releasedThrough": "production subset",
+      "kitProducerIdentity": "worklight_tower",
+      "productionInput": "assets/ships/parts/places/place_worklight_tower.glb",
+      "releasePath": "assets/ships/release/parts/places/place_worklight_tower.glb",
+      "releaseSha256": "2ebeb833015529120b6c0521ea021c20045093cce178ad14855c88eb20071840",
+      "packageKey": "worklight-tower",
+      "packagePath": "assets/ships/release/render-packages/worklight-tower/render.glb",
+      "packageSha256": "cd256f381a92dcf2bbca0071fd71f455a067370da0af1b94b9ddd214656b146c",
+      "bytes": 497808,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/worklight-tower.json",
+        "status": "needs follow-up",
+        "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_tethys_junction",
+        "name": "Watch-change Worklight",
+        "pos": {
+          "x": 11120,
+          "z": 7174
+        },
+        "radius": 12,
+        "file": "places/place_worklight_tower.glb"
+      },
+      "firstNamedPlacement": {
+        "id": "place_worklight_tower",
+        "sector": "sector_helios_prime",
+        "seed": 47,
+        "name": "The Half-Shift — a transfer still mid-load, crew gone to dinner",
+        "file": "places/place_worklight_tower.glb",
+        "worldRecordId": null,
+        "lanternWardSceneryId": null,
+        "pos": {
+          "x": 784,
+          "z": 950
+        }
+      },
+      "numberOfSampledSectors": 7,
+      "selectedSampleCount": 10
+    },
+    {
+      "id": "place_transponder_gate",
+      "family": "law",
+      "anchor": "lane",
+      "releasedThrough": "production subset",
+      "kitProducerIdentity": "transponder_gate",
+      "productionInput": "assets/ships/parts/places/place_transponder_gate.glb",
+      "releasePath": "assets/ships/release/parts/places/place_transponder_gate.glb",
+      "releaseSha256": "5ae7039087beccb92013b56661be7a8c93c8532ad066f8c690e91e949c91a347",
+      "packageKey": "transponder-gate",
+      "packagePath": "assets/ships/release/render-packages/transponder-gate/render.glb",
+      "packageSha256": "8208eff4d2a20bf9b034ceb5ec4c077fda19f6ed63a45d75d4ea89629bfdcfe1",
+      "bytes": 289788,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/transponder-gate.json",
+        "status": "needs follow-up",
+        "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_io_reach",
+        "name": "Transponder Gate",
+        "pos": {
+          "x": 18549.651676838082,
+          "z": 17337.27898146023
+        },
+        "radius": 18,
+        "file": "places/place_transponder_gate.glb"
+      },
+      "firstNamedPlacement": {
+        "id": "place_transponder_gate",
+        "sector": "sector_helios_prime",
+        "seed": 47,
+        "name": "The Answering Buoy — a transponder replying for a hull that broke up years ago",
+        "file": "places/place_transponder_gate.glb",
+        "worldRecordId": null,
+        "lanternWardSceneryId": null,
+        "pos": {
+          "x": 1890,
+          "z": 690
+        }
+      },
+      "numberOfSampledSectors": 5,
+      "selectedSampleCount": 6
+    },
+    {
+      "id": "place_interdiction_buoy",
+      "family": "law",
+      "anchor": "lane",
+      "releasedThrough": "production subset",
+      "kitProducerIdentity": "interdiction_buoy",
+      "productionInput": "assets/ships/parts/places/place_interdiction_buoy.glb",
+      "releasePath": "assets/ships/release/parts/places/place_interdiction_buoy.glb",
+      "releaseSha256": "5fbca2d9503e0f103f1e9c27a24255de7f673f9446804e48e7ce46d911c71169",
+      "packageKey": "interdiction-buoy",
+      "packagePath": "assets/ships/release/render-packages/interdiction-buoy/render.glb",
+      "packageSha256": "503a76dedb86d56f6a8871aab8cd3dd6dd870a776bf1bf9e30d72ef7769abcc3",
+      "bytes": 247500,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/interdiction-buoy.json",
+        "status": "needs follow-up",
+        "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_pallas_drift",
+        "name": "Interdiction Buoy",
+        "pos": {
+          "x": -18512.215223783332,
+          "z": 17521.78058712032
+        },
+        "radius": 12,
+        "file": "places/place_interdiction_buoy.glb"
+      },
+      "firstNamedPlacement": {
+        "id": "place_interdiction_buoy",
+        "sector": "sector_helios_prime",
+        "seed": 47,
+        "name": "Checkpoint Niner",
+        "file": "places/place_interdiction_buoy.glb",
+        "worldRecordId": null,
+        "lanternWardSceneryId": null,
+        "pos": {
+          "x": -149,
+          "y": 0,
+          "z": 555
+        }
+      },
+      "numberOfSampledSectors": 8,
+      "selectedSampleCount": 14
+    },
+    {
+      "id": "place_sensor_mast",
+      "family": "law",
+      "anchor": "lane",
+      "releasedThrough": "production subset",
+      "kitProducerIdentity": "sensor_mast",
+      "productionInput": "assets/ships/parts/places/place_sensor_mast.glb",
+      "releasePath": "assets/ships/release/parts/places/place_sensor_mast.glb",
+      "releaseSha256": "b42b8fbeb861bf190b7414aab9d1801e7aef3e78f5f46c0bc73053e033480008",
+      "packageKey": "sensor-mast",
+      "packagePath": "assets/ships/release/render-packages/sensor-mast/render.glb",
+      "packageSha256": "4a69aa3c5e49a892cae140e0835bf46de6f85a7040c79a9a252cfdc8a22f8340",
+      "bytes": 417244,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/sensor-mast.json",
+        "status": "needs follow-up",
+        "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_helios_prime",
+        "name": "Watch Mast",
+        "pos": {
+          "x": -2428.721033100385,
+          "z": 1491.9149554033772
+        },
+        "radius": 14,
+        "file": "places/place_sensor_mast.glb"
+      },
+      "firstNamedPlacement": {
+        "id": "place_sensor_mast",
+        "sector": "sector_pallas_drift",
+        "seed": 47,
+        "name": "The Pallas Stacks",
+        "file": "places/place_sensor_mast.glb",
+        "worldRecordId": null,
+        "lanternWardSceneryId": null,
+        "pos": {
+          "x": -19500,
+          "z": 19830
+        }
+      },
+      "numberOfSampledSectors": 7,
+      "selectedSampleCount": 8
+    },
+    {
+      "id": "place_drill_platform",
+      "family": "mining",
+      "anchor": "work",
+      "releasedThrough": "production subset",
+      "kitProducerIdentity": "drill_platform",
+      "productionInput": "assets/ships/parts/places/place_drill_platform.glb",
+      "releasePath": "assets/ships/release/parts/places/place_drill_platform.glb",
+      "releaseSha256": "e80d70d9fff4c437d21a62ff08b9026764540abbe1f41dabcbee41cec46c812b",
+      "packageKey": "drill-platform",
+      "packagePath": "assets/ships/release/render-packages/drill-platform/render.glb",
+      "packageSha256": "dbb4978261971aa426a97bf3c238d54eefea5afc2e18aeecf354dfd32993ffd2",
+      "bytes": 316024,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/drill-platform.json",
+        "status": "needs follow-up",
+        "remaining": "Inspect the underside and ordinary player-route presentation; seek a more legible material treatment for smooth housings without masking the existing panel layout or adding disproportionate asset cost."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_vesta_forge",
+        "name": "Seam Drill",
+        "pos": {
+          "x": -605.1982136332538,
+          "z": 15648.504315652952
+        },
+        "radius": 22,
+        "file": "places/place_drill_platform.glb"
+      },
+      "firstNamedPlacement": null,
+      "numberOfSampledSectors": 11,
+      "selectedSampleCount": 15
+    },
+    {
+      "id": "place_extraction_mast",
+      "family": "mining",
+      "anchor": "work",
+      "releasedThrough": "production subset",
+      "kitProducerIdentity": "extraction_mast",
+      "productionInput": "assets/ships/parts/places/place_extraction_mast.glb",
+      "releasePath": "assets/ships/release/parts/places/place_extraction_mast.glb",
+      "releaseSha256": "a629e25c61f448f0ec31201bc99c684d9c77be6a48ed83e1e1ae6c5f7d06725e",
+      "packageKey": "extraction-mast",
+      "packagePath": "assets/ships/release/render-packages/extraction-mast/render.glb",
+      "packageSha256": "2436d811d899c51a3a388d28c836d75248779cd87bbb54eb1a86a50761cfb852",
+      "bytes": 296636,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/extraction-mast.json",
+        "status": "needs follow-up",
+        "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_charon_expanse",
+        "name": "Extraction Mast",
+        "pos": {
+          "x": 9205.421451539805,
+          "z": 28716.539220420436
+        },
+        "radius": 18,
+        "file": "places/place_extraction_mast.glb"
+      },
+      "firstNamedPlacement": {
+        "id": "place_extraction_mast",
+        "sector": "sector_helios_prime",
+        "seed": 47,
+        "name": "Berth Rib — the needle mast",
+        "file": "places/place_extraction_mast.glb",
+        "worldRecordId": null,
+        "lanternWardSceneryId": null,
+        "pos": {
+          "x": 730,
+          "z": 540
+        }
+      },
+      "numberOfSampledSectors": 7,
+      "selectedSampleCount": 9
+    },
+    {
+      "id": "place_conveyor_truss",
+      "family": "mining",
+      "anchor": "work",
+      "releasedThrough": "production subset",
+      "kitProducerIdentity": "conveyor_truss",
+      "productionInput": "assets/ships/parts/places/place_conveyor_truss.glb",
+      "releasePath": "assets/ships/release/parts/places/place_conveyor_truss.glb",
+      "releaseSha256": "96bf86d98dc95c0effeb3f9b70d95f54647b0126b67b4b36abb4f9e7f7705a8c",
+      "packageKey": "conveyor-truss",
+      "packagePath": "assets/ships/release/render-packages/conveyor-truss/render.glb",
+      "packageSha256": "39848b5c84290741f2b43c431916d3bccca66c38699077f71857ecbed45ef77e",
+      "bytes": 189636,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/conveyor-truss.json",
+        "status": "passed",
+        "remaining": "The installed Cinder tier passed. Alternate authored tiers share the same texture roles and structure."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_charon_expanse",
+        "name": "Ore Conveyor",
+        "pos": {
+          "x": 7757.425491799036,
+          "z": 29715.237325489958
+        },
+        "radius": 20,
+        "file": "places/place_conveyor_truss.glb"
+      },
+      "firstNamedPlacement": {
+        "id": "place_conveyor_truss",
+        "sector": "sector_helios_prime",
+        "seed": 47,
+        "name": "Cracker Run — the Mouth",
+        "file": "places/place_conveyor_truss.glb",
+        "worldRecordId": null,
+        "lanternWardSceneryId": null,
+        "pos": {
+          "x": 1180,
+          "z": -30
+        }
+      },
+      "numberOfSampledSectors": 10,
+      "selectedSampleCount": 14
+    },
+    {
+      "id": "place_slurry_tank",
+      "family": "mining",
+      "anchor": "work",
+      "releasedThrough": "production subset",
+      "kitProducerIdentity": "slurry_tank",
+      "productionInput": "assets/ships/parts/places/place_slurry_tank.glb",
+      "releasePath": "assets/ships/release/parts/places/place_slurry_tank.glb",
+      "releaseSha256": "edf2fe0267b111ddb54c4294a9e3abba49c449b7641d29a907f0c2717a3493d2",
+      "packageKey": "slurry-tank",
+      "packagePath": "assets/ships/release/render-packages/slurry-tank/render.glb",
+      "packageSha256": "b92309dfd835bf88740c3a89218c8d2c3cc547ce97637cd108fab354fbce96aa",
+      "bytes": 326564,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/slurry-tank.json",
+        "status": "passed",
+        "remaining": "The installed Cinder tier passed. Alternate authored tiers share the same texture roles and structure."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_ashfall_reach",
+        "name": "Slurry Bank",
+        "pos": {
+          "x": 17073.265370844954,
+          "z": 45031.437840328006
+        },
+        "radius": 20,
+        "file": "places/place_slurry_tank.glb"
+      },
+      "firstNamedPlacement": {
+        "id": "place_slurry_tank",
+        "sector": "sector_vesta_forge",
+        "seed": 47,
+        "name": "The Runaway Ladle — a foundry slag ladle that slipped its crane",
+        "file": "places/place_slurry_tank.glb",
+        "worldRecordId": "wr_wreck_ab4622ea",
+        "lanternWardSceneryId": null,
+        "pos": {
+          "x": -1248,
+          "y": 0,
+          "z": 17516
+        }
+      },
+      "numberOfSampledSectors": 9,
+      "selectedSampleCount": 11
+    },
+    {
+      "id": "place_radiator_bank",
+      "family": "mining",
+      "anchor": "work",
+      "releasedThrough": "production subset",
+      "kitProducerIdentity": "radiator_bank",
+      "productionInput": "assets/ships/parts/places/place_radiator_bank.glb",
+      "releasePath": "assets/ships/release/parts/places/place_radiator_bank.glb",
+      "releaseSha256": "c6a6b0e9d08335eee0b466a6edf68faa3b12816d67555697791de7c985b3191b",
+      "packageKey": "radiator-bank",
+      "packagePath": "assets/ships/release/render-packages/radiator-bank/render.glb",
+      "packageSha256": "5b4e0f9983b557ccc8728e6dcb881a4abbfdfede63f2189290596bf674a26719",
+      "bytes": 271508,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/radiator-bank.json",
+        "status": "needs follow-up",
+        "remaining": "The Lagrange placement has an ordinary approach witness. Its unlit side and other stage placements remain open."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_sker_haven",
+        "name": "Heat Bank",
+        "pos": {
+          "x": -27998.24363577179,
+          "z": 32129.297089144377
+        },
+        "radius": 16,
+        "file": "places/place_radiator_bank.glb"
+      },
+      "firstNamedPlacement": {
+        "id": "place_radiator_bank",
+        "sector": "sector_pallas_drift",
+        "seed": 47,
+        "name": "The Pallas Stacks",
+        "file": "places/place_radiator_bank.glb",
+        "worldRecordId": null,
+        "lanternWardSceneryId": null,
+        "pos": {
+          "x": -19404,
+          "z": 19944
+        }
+      },
+      "numberOfSampledSectors": 7,
+      "selectedSampleCount": 10
+    },
+    {
+      "id": "place_scrap_cage",
+      "family": "salvage",
+      "anchor": "wreck",
+      "releasedThrough": "production subset",
+      "kitProducerIdentity": "scrap_cage",
+      "productionInput": "assets/ships/parts/places/place_scrap_cage.glb",
+      "releasePath": "assets/ships/release/parts/places/place_scrap_cage.glb",
+      "releaseSha256": "f92b2510cf2bfcf44fbc95108344b758880643f3aec16bf02aff8a34d43e3f85",
+      "packageKey": "scrap-cage",
+      "packagePath": "assets/ships/release/render-packages/scrap-cage/render.glb",
+      "packageSha256": "53d8ca6bb05658d42569ef7b3f9f25b34244e0eb8c3178621c644eb706952000",
+      "bytes": 213100,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/scrap-cage.json",
+        "status": "needs follow-up",
+        "remaining": "Check the catcher with the two real cargo bodies aboard."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_helios_prime",
+        "name": "Scrap Cage",
+        "pos": {
+          "x": -1688.6512129403839,
+          "z": -1336.1022258087344
+        },
+        "radius": 16,
+        "file": "places/place_scrap_cage.glb"
+      },
+      "firstNamedPlacement": {
+        "id": "place_scrap_cage",
+        "sector": "sector_helios_prime",
+        "seed": 47,
+        "name": "Low road south wall — first cage",
+        "file": "places/place_scrap_cage.glb",
+        "worldRecordId": null,
+        "lanternWardSceneryId": null,
+        "pos": {
+          "x": 520,
+          "z": -575
+        }
+      },
+      "numberOfSampledSectors": 14,
+      "selectedSampleCount": 25
+    },
+    {
+      "id": "place_improvised_dock",
+      "family": "salvage",
+      "anchor": "station",
+      "releasedThrough": "production subset",
+      "kitProducerIdentity": "improvised_dock",
+      "productionInput": "assets/ships/parts/places/place_improvised_dock.glb",
+      "releasePath": "assets/ships/release/parts/places/place_improvised_dock.glb",
+      "releaseSha256": "ac3fbee88436389b0c61295328592a9de9d6e74c80e0703d0465e518c9b7cd62",
+      "packageKey": "improvised-dock",
+      "packagePath": "assets/ships/release/render-packages/improvised-dock/render.glb",
+      "packageSha256": "fecc377401262743b3756823dd14734dedf7b2807d573fbb050b330e1869af79",
+      "bytes": 172952,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/improvised-dock.json",
+        "status": "needs follow-up",
+        "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_helios_prime",
+        "name": "Improvised Dock",
+        "pos": {
+          "x": 1147.072605717474,
+          "z": -364.58735117654356
+        },
+        "radius": 20,
+        "file": "places/place_improvised_dock.glb"
+      },
+      "firstNamedPlacement": null,
+      "numberOfSampledSectors": 8,
+      "selectedSampleCount": 9
+    },
+    {
+      "id": "place_cargo_pod_hazmat",
+      "family": "cargo",
+      "anchor": "station",
+      "releasedThrough": "promoted subset",
+      "kitProducerIdentity": "cargo_pod_hazmat",
+      "productionInput": "assets/incubator/everyday_space_kit/source/cargo_pod_hazmat.glb",
+      "releasePath": "assets/ships/release/parts/places/place_cargo_pod_hazmat.glb",
+      "releaseSha256": "cf7e20ff7c3f555aea9a69a448dc63cb10728128dadae6e9029600f42daf8992",
+      "packageKey": "cargo-pod-hazmat",
+      "packagePath": "assets/ships/release/render-packages/cargo-pod-hazmat/render.glb",
+      "packageSha256": "51bee5ca923aad95559f1642fbd4160c8218f8c3a56c82c7c8e966df24b3dd72",
+      "bytes": 27696,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/cargo-pod-hazmat.json",
+        "status": "needs follow-up",
+        "remaining": "Inspect ordinary player-route appearance and gameplay cost."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_ceres_belt",
+        "name": "Hazmat Pod",
+        "pos": {
+          "x": -11664.664303645975,
+          "z": 7271.937012617433
+        },
+        "radius": 8,
+        "file": "places/place_cargo_pod_hazmat.glb"
+      },
+      "firstNamedPlacement": {
+        "id": "place_cargo_pod_hazmat",
+        "sector": "sector_helios_prime",
+        "seed": 47,
+        "name": "The Settling — a spilled load that filed itself by weight",
+        "file": "places/place_cargo_pod_hazmat.glb",
+        "worldRecordId": null,
+        "lanternWardSceneryId": null,
+        "pos": {
+          "x": -772,
+          "z": 832
+        }
+      },
+      "numberOfSampledSectors": 6,
+      "selectedSampleCount": 6
+    },
+    {
+      "id": "place_cargo_pod_standard_breached",
+      "family": "cargo",
+      "anchor": "work",
+      "releasedThrough": "promoted subset",
+      "kitProducerIdentity": "cargo_pod_standard_breached",
+      "productionInput": "assets/incubator/everyday_space_kit/source/cargo_pod_standard_breached.glb",
+      "releasePath": "assets/ships/release/parts/places/place_cargo_pod_standard_breached.glb",
+      "releaseSha256": "f47938eb3b55033aa9d90f48e1ef573c198b2a3ae30a9091d29d89ace72da718",
+      "packageKey": "cargo-pod-standard-breached",
+      "packagePath": "assets/ships/release/render-packages/cargo-pod-standard-breached/render.glb",
+      "packageSha256": "f5d86eab794e8965d1bcb26e6b8587c75a2b125418aeaba887dedc5aba0588fe",
+      "bytes": 24432,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/cargo-pod-standard-breached.json",
+        "status": "needs follow-up",
+        "remaining": "Inspect ordinary player-route appearance and gameplay cost. Inspect the damaged face in context."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_vesta_forge",
+        "name": "Breached Pod",
+        "pos": {
+          "x": 521.5896360363073,
+          "z": 16487.994766171276
+        },
+        "radius": 8,
+        "file": "places/place_cargo_pod_standard_breached.glb"
+      },
+      "firstNamedPlacement": {
+        "id": "place_cargo_pod_standard_breached",
+        "sector": "sector_helios_prime",
+        "seed": 47,
+        "name": "The Settling — a spilled load that filed itself by weight",
+        "file": "places/place_cargo_pod_standard_breached.glb",
+        "worldRecordId": null,
+        "lanternWardSceneryId": null,
+        "pos": {
+          "x": -846,
+          "z": 750
+        }
+      },
+      "numberOfSampledSectors": 8,
+      "selectedSampleCount": 11
+    },
+    {
+      "id": "place_ore_bulk_container",
+      "family": "cargo",
+      "anchor": "work",
+      "releasedThrough": "promoted subset",
+      "kitProducerIdentity": "ore_bulk_container",
+      "productionInput": "assets/incubator/everyday_space_kit/source/ore_bulk_container.glb",
+      "releasePath": "assets/ships/release/parts/places/place_ore_bulk_container.glb",
+      "releaseSha256": "ca6632a0b96dc37a3e1c94708402c561285cc09744dda67dadb374252b7f7ace",
+      "packageKey": "ore-bulk-container",
+      "packagePath": "assets/ships/release/render-packages/ore-bulk-container/render.glb",
+      "packageSha256": "44d2df3ac46277a4c5c5a7ad4648f5878a427a4bfb2bc4952fbbe22d6d407969",
+      "bytes": 152776,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/ore-bulk-container.json",
+        "status": "needs follow-up",
+        "remaining": "Inspect ordinary player-route appearance and measure gameplay cost."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_orcus_shadow",
+        "name": "Ore Bulk Box",
+        "pos": {
+          "x": -40078.32404333418,
+          "z": 44633.598548552894
+        },
+        "radius": 8,
+        "file": "places/place_ore_bulk_container.glb"
+      },
+      "firstNamedPlacement": {
+        "id": "place_ore_bulk_container",
+        "sector": "sector_helios_prime",
+        "seed": 47,
+        "name": "Loose ore tub",
+        "file": "places/place_ore_bulk_container.glb",
+        "worldRecordId": "wr_wreck_63384cc6",
+        "lanternWardSceneryId": null,
+        "pos": {
+          "x": 1020,
+          "y": 0,
+          "z": 80
+        }
+      },
+      "numberOfSampledSectors": 10,
+      "selectedSampleCount": 13
+    },
+    {
+      "id": "place_container_rack_abandoned",
+      "family": "cargo",
+      "anchor": "station",
+      "releasedThrough": "promoted subset",
+      "kitProducerIdentity": "container_rack_abandoned",
+      "productionInput": "assets/incubator/everyday_space_kit/source/container_rack_abandoned.glb",
+      "releasePath": "assets/ships/release/parts/places/place_container_rack_abandoned.glb",
+      "releaseSha256": "c602c75e21a73e5c74deb2136b788e891ffdef7f1b8757bae610932585725ae0",
+      "packageKey": "container-rack-abandoned",
+      "packagePath": "assets/ships/release/render-packages/container-rack-abandoned/render.glb",
+      "packageSha256": "86e76a28cf44c628478cc542a0961c00f4ead79aca8e97f7de9f35a1f225282e",
+      "bytes": 131544,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/container-rack-abandoned.json",
+        "status": "needs follow-up",
+        "remaining": "Inspect other views and player context, improve visible inconsistencies as appropriate, and assess practical cost."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_sker_haven",
+        "name": "Abandoned Rack",
+        "pos": {
+          "x": -29298.876826192536,
+          "z": 33528.397644025856
+        },
+        "radius": 8,
+        "file": "places/place_container_rack_abandoned.glb"
+      },
+      "firstNamedPlacement": {
+        "id": "place_container_rack_abandoned",
+        "sector": "sector_sker_haven",
+        "seed": 47,
+        "name": "The Impound Shelf — everything the Reach ever seized, welded to a rack",
+        "file": "places/place_container_rack_abandoned.glb",
+        "worldRecordId": null,
+        "lanternWardSceneryId": null,
+        "pos": {
+          "x": -28564,
+          "z": 33040
+        }
+      },
+      "numberOfSampledSectors": 3,
+      "selectedSampleCount": 4
+    },
+    {
+      "id": "place_tanker_coupling",
+      "family": "cargo",
+      "anchor": "station",
+      "releasedThrough": "promoted subset",
+      "kitProducerIdentity": "tanker_coupling",
+      "productionInput": "assets/incubator/everyday_space_kit/source/tanker_coupling.glb",
+      "releasePath": "assets/ships/release/parts/places/place_tanker_coupling.glb",
+      "releaseSha256": "01c132ce53cc7e7847874347ed7dca74b128ae91549359f02dc62357ab298da5",
+      "packageKey": "tanker-coupling",
+      "packagePath": "assets/ships/release/render-packages/tanker-coupling/render.glb",
+      "packageSha256": "bb9c12bcdff7d8b17da6db30d7eeb87620e89bea0a3924ece13ecf85715bc400",
+      "bytes": 38448,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/tanker-coupling.json",
+        "status": "passed",
+        "remaining": "Current unloaded mounting and the accepted isolated finish are verified. Routine GPU wall-time remains unmeasured."
+      },
+      "firstAppearance": null,
+      "firstNamedPlacement": {
+        "id": "place_tanker_coupling",
+        "sector": "sector_nereid_shoal",
+        "seed": 47,
+        "name": "The Open Hand — a tanker coupling mid-dock with nobody",
+        "file": "places/place_tanker_coupling.glb",
+        "worldRecordId": null,
+        "lanternWardSceneryId": null,
+        "pos": {
+          "x": 38204,
+          "z": 12348
+        }
+      },
+      "numberOfSampledSectors": 0,
+      "selectedSampleCount": 0
+    },
+    {
+      "id": "place_drill_platform_cold",
+      "family": "mining",
+      "anchor": "work",
+      "releasedThrough": "promoted subset",
+      "kitProducerIdentity": "drill_platform_cold",
+      "productionInput": "assets/incubator/everyday_space_kit/source/drill_platform_cold.glb",
+      "releasePath": "assets/ships/release/parts/places/place_drill_platform_cold.glb",
+      "releaseSha256": "cb59450b8552b5cb8a68d04cdeb1f86d620a574223cfb76a2dde22466f068244",
+      "packageKey": "drill-platform-cold",
+      "packagePath": "assets/ships/release/render-packages/drill-platform-cold/render.glb",
+      "packageSha256": "84a3e33be9aacf9cece5fe3c1b0317412457a1694d844e9f13a2eecfbc8f1bed",
+      "bytes": 58092,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/drill-platform-cold.json",
+        "status": "needs follow-up",
+        "remaining": "Inspect ordinary player-route appearance and assess frame-time and GPU-memory impact."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_ashfall_reach",
+        "name": "Cold Drill",
+        "pos": {
+          "x": 15358.163076867451,
+          "z": 44349.48124268295
+        },
+        "radius": 8,
+        "file": "places/place_drill_platform_cold.glb"
+      },
+      "firstNamedPlacement": {
+        "id": "place_drill_platform_cold",
+        "sector": "sector_vesta_forge",
+        "seed": 47,
+        "name": "Cold Drill Four",
+        "file": "places/place_drill_platform_cold.glb",
+        "worldRecordId": null,
+        "lanternWardSceneryId": null,
+        "pos": {
+          "x": 740,
+          "y": 0,
+          "z": 16644
+        }
+      },
+      "numberOfSampledSectors": 4,
+      "selectedSampleCount": 6
+    },
+    {
+      "id": "place_crusher_module",
+      "family": "mining",
+      "anchor": "work",
+      "releasedThrough": "promoted subset",
+      "kitProducerIdentity": "crusher_module",
+      "productionInput": "assets/incubator/everyday_space_kit/source/crusher_module.glb",
+      "releasePath": "assets/ships/release/parts/places/place_crusher_module.glb",
+      "releaseSha256": "0e90c72d0eea413f4959875d950c4e5facc6ffac624102af0656bdb92fc501ee",
+      "packageKey": "crusher-module",
+      "packagePath": "assets/ships/release/render-packages/crusher-module/render.glb",
+      "packageSha256": "b87af646052457450a25be0fdecf7af4b68aaac88711aaa949bcdd32d50aaec5",
+      "bytes": 42908,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/crusher-module.json",
+        "status": "needs follow-up",
+        "remaining": "Inspect ordinary player-route appearance and assess frame-time and GPU-memory impact."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_ceres_belt",
+        "name": "Jaw Crusher",
+        "pos": {
+          "x": -13154.027795070298,
+          "z": 8378.339687099882
+        },
+        "radius": 8,
+        "file": "places/place_crusher_module.glb"
+      },
+      "firstNamedPlacement": {
+        "id": "place_crusher_module",
+        "sector": "sector_hyperion_cut",
+        "seed": 47,
+        "name": "The Half-Cut — a drill platform that died mid-bite",
+        "file": "places/place_crusher_module.glb",
+        "worldRecordId": null,
+        "lanternWardSceneryId": null,
+        "pos": {
+          "x": -28776,
+          "z": 86
+        }
+      },
+      "numberOfSampledSectors": 6,
+      "selectedSampleCount": 10
+    },
+    {
+      "id": "place_ore_sorter",
+      "family": "mining",
+      "anchor": "work",
+      "releasedThrough": "promoted subset",
+      "kitProducerIdentity": "ore_sorter",
+      "productionInput": "assets/incubator/everyday_space_kit/source/ore_sorter.glb",
+      "releasePath": "assets/ships/release/parts/places/place_ore_sorter.glb",
+      "releaseSha256": "efcceb0bc7df59c7ca5397c22950ca55fa14d6fceb33446c52b07ec2374d58e4",
+      "packageKey": "ore-sorter",
+      "packagePath": "assets/ships/release/render-packages/ore-sorter/render.glb",
+      "packageSha256": "ecbeafb080c29277c6b5db27d9457971b24012783648713a094eabc0b34ccae3",
+      "bytes": 53796,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/ore-sorter.json",
+        "status": "needs follow-up",
+        "remaining": "Inspect final package on the ordinary player route and measure gameplay frame time."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_pallas_drift",
+        "name": "Ore Sorter",
+        "pos": {
+          "x": -20799.421673785702,
+          "z": 20079.643426154027
+        },
+        "radius": 8,
+        "file": "places/place_ore_sorter.glb"
+      },
+      "firstNamedPlacement": null,
+      "numberOfSampledSectors": 8,
+      "selectedSampleCount": 11
+    },
+    {
+      "id": "place_repair_scaffold",
+      "family": "service",
+      "anchor": "station",
+      "releasedThrough": "promoted subset",
+      "kitProducerIdentity": "repair_scaffold",
+      "productionInput": "assets/incubator/everyday_space_kit/source/repair_scaffold.glb",
+      "releasePath": "assets/ships/release/parts/places/place_repair_scaffold.glb",
+      "releaseSha256": "9b16a44411e43480672e35bc354e6369bff29d265de525b083d6a4c17522276e",
+      "packageKey": "repair-scaffold",
+      "packagePath": "assets/ships/release/render-packages/repair-scaffold/render.glb",
+      "packageSha256": "cb6cc55d8a04351d885c4e0e5bcee7e89cf56145dd134229a962f0318044c040",
+      "bytes": 24796,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/repair-scaffold.json",
+        "status": "needs follow-up",
+        "remaining": "Inspect ordinary player-route appearance and measure gameplay cost."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_vesta_forge",
+        "name": "Repair Scaffold",
+        "pos": {
+          "x": -411.3029655431785,
+          "z": 17168.139066968033
+        },
+        "radius": 8,
+        "file": "places/place_repair_scaffold.glb"
+      },
+      "firstNamedPlacement": null,
+      "numberOfSampledSectors": 10,
+      "selectedSampleCount": 13
+    },
+    {
+      "id": "place_repair_scaffold_bent",
+      "family": "service",
+      "anchor": "work",
+      "releasedThrough": "promoted subset",
+      "kitProducerIdentity": "repair_scaffold_bent",
+      "productionInput": "assets/incubator/everyday_space_kit/source/repair_scaffold_bent.glb",
+      "releasePath": "assets/ships/release/parts/places/place_repair_scaffold_bent.glb",
+      "releaseSha256": "53d719b7df849ca47c92ea0a2b4493a5db87ff75eb3e681a6c0eeff119d54552",
+      "packageKey": "repair-scaffold-bent",
+      "packagePath": "assets/ships/release/render-packages/repair-scaffold-bent/render.glb",
+      "packageSha256": "1e18fb77168e42bef0fb6d8533b21417775709315c350acec7108392dc9aa12b",
+      "bytes": 20784,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/repair-scaffold-bent.json",
+        "status": "needs follow-up",
+        "remaining": "Inspect ordinary player-route appearance and gameplay cost."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_pallas_drift",
+        "name": "Bent Scaffold",
+        "pos": {
+          "x": -20979.750265395312,
+          "z": 19980.090594679652
+        },
+        "radius": 8,
+        "file": "places/place_repair_scaffold_bent.glb"
+      },
+      "firstNamedPlacement": null,
+      "numberOfSampledSectors": 7,
+      "selectedSampleCount": 8
+    },
+    {
+      "id": "place_construction_frame",
+      "family": "service",
+      "anchor": "station",
+      "releasedThrough": "promoted subset",
+      "kitProducerIdentity": "construction_frame",
+      "productionInput": "assets/incubator/everyday_space_kit/source/construction_frame.glb",
+      "releasePath": "assets/ships/release/parts/places/place_construction_frame.glb",
+      "releaseSha256": "b2fd6989f995846e38b459ddb71deaa5a6953ceab38f287b2ace1aa77cc20c24",
+      "packageKey": "construction-frame",
+      "packagePath": "assets/ships/release/render-packages/construction-frame/render.glb",
+      "packageSha256": "af71fcf94a9f6eb2c1c599232c9eedd8da94f86c8f066bcda3786f9646ca5d7d",
+      "bytes": 65720,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/construction-frame.json",
+        "status": "needs follow-up",
+        "remaining": "Check the offshore face and strain cues when a loaded rig is turned under thrust."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_phoebe_echo",
+        "name": "Keel Frame",
+        "pos": {
+          "x": 8387.958638497976,
+          "z": 72720.79216851127
+        },
+        "radius": 14,
+        "file": "places/place_construction_frame.glb"
+      },
+      "firstNamedPlacement": null,
+      "numberOfSampledSectors": 7,
+      "selectedSampleCount": 8
+    },
+    {
+      "id": "place_welding_drone",
+      "family": "service",
+      "anchor": "station",
+      "releasedThrough": "promoted subset",
+      "kitProducerIdentity": "welding_drone",
+      "productionInput": "assets/incubator/everyday_space_kit/source/welding_drone.glb",
+      "releasePath": "assets/ships/release/parts/places/place_welding_drone.glb",
+      "releaseSha256": "711dd0d861eb8ca72e66c62ea0272d658eefef68b53d8bd827d799ecc10e1108",
+      "packageKey": "welding-drone",
+      "packagePath": "assets/ships/release/render-packages/welding-drone/render.glb",
+      "packageSha256": "68a06ff6f4781970fa2828940acbf57b0da123b12fa5dc6ed6c77ea05458692f",
+      "bytes": 25776,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/welding-drone.json",
+        "status": "passed",
+        "remaining": "The Rig Workshop fit has direct flight coverage. Service-yard placement and mover thrust under load were outside this capture."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_eunomia_gulf",
+        "name": "Welding Drone",
+        "pos": {
+          "x": 41591.79683775004,
+          "z": 57068.196313360655
+        },
+        "radius": 8,
+        "file": "places/place_welding_drone.glb"
+      },
+      "firstNamedPlacement": {
+        "id": "place_welding_drone",
+        "sector": "sector_helios_prime",
+        "seed": 47,
+        "name": "The Half-Shift — a transfer still mid-load, crew gone to dinner",
+        "file": "places/place_welding_drone.glb",
+        "worldRecordId": null,
+        "lanternWardSceneryId": null,
+        "pos": {
+          "x": 740,
+          "z": 936
+        }
+      },
+      "numberOfSampledSectors": 6,
+      "selectedSampleCount": 6
+    },
+    {
+      "id": "place_parts_rack",
+      "family": "service",
+      "anchor": "station",
+      "releasedThrough": "promoted subset",
+      "kitProducerIdentity": "parts_rack",
+      "productionInput": "assets/incubator/everyday_space_kit/source/parts_rack.glb",
+      "releasePath": "assets/ships/release/parts/places/place_parts_rack.glb",
+      "releaseSha256": "0405bdedc75a1dc05e834ec247cefdf2f462f5d295f0bcf90b7a92390e92c36a",
+      "packageKey": "parts-rack",
+      "packagePath": "assets/ships/release/render-packages/parts-rack/render.glb",
+      "packageSha256": "a8592595b24bbfdf4049bb59dd85026633e80d9bc7a685dda99334eefff53709",
+      "bytes": 30408,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/parts-rack.json",
+        "status": "needs follow-up",
+        "remaining": "Inspect final package on the ordinary player route and measure gameplay frame time."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_nereid_shoal",
+        "name": "Parts Rack",
+        "pos": {
+          "x": 37711.64921074025,
+          "z": 11983.125906508545
+        },
+        "radius": 8,
+        "file": "places/place_parts_rack.glb"
+      },
+      "firstNamedPlacement": null,
+      "numberOfSampledSectors": 6,
+      "selectedSampleCount": 10
+    },
+    {
+      "id": "place_power_skid",
+      "family": "service",
+      "anchor": "work",
+      "releasedThrough": "promoted subset",
+      "kitProducerIdentity": "power_skid",
+      "productionInput": "assets/incubator/everyday_space_kit/source/power_skid.glb",
+      "releasePath": "assets/ships/release/parts/places/place_power_skid.glb",
+      "releaseSha256": "ebeceea11bcda77cfdd8306c5c12e70ad73bb32f3dd1623f0b011e47b636b00d",
+      "packageKey": "power-skid",
+      "packagePath": "assets/ships/release/render-packages/power-skid/render.glb",
+      "packageSha256": "a6b6adc72a6fb5545a57c231c21799faf749b68b5b7844d6fa61a5e06ade5ab8",
+      "bytes": 46252,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/power-skid.json",
+        "status": "needs follow-up",
+        "remaining": "Inspect the fully loaded skid at ordinary player scale and measure representative gameplay and GPU cost."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_ceres_belt",
+        "name": "Power Skid",
+        "pos": {
+          "x": -11683.447065388571,
+          "z": 7375.40445135133
+        },
+        "radius": 8,
+        "file": "places/place_power_skid.glb"
+      },
+      "firstNamedPlacement": null,
+      "numberOfSampledSectors": 9,
+      "selectedSampleCount": 10
+    },
+    {
+      "id": "place_customs_pylon",
+      "family": "law",
+      "anchor": "lane",
+      "releasedThrough": "promoted subset",
+      "kitProducerIdentity": "customs_pylon",
+      "productionInput": "assets/incubator/everyday_space_kit/source/customs_pylon.glb",
+      "releasePath": "assets/ships/release/parts/places/place_customs_pylon.glb",
+      "releaseSha256": "1e60a193996cb1d3da724ab048beecf9b1ef80fa717195bc2c89ada785f74e28",
+      "packageKey": "customs-pylon",
+      "packagePath": "assets/ships/release/render-packages/customs-pylon/render.glb",
+      "packageSha256": "3270bf04870c6008cc93567a0f8c352cc85c450ebf9330f0b8e6354919857e83",
+      "bytes": 20008,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/customs-pylon.json",
+        "status": "needs follow-up",
+        "remaining": "Inspect ordinary player-route appearance and measure gameplay cost."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_haumea_rift",
+        "name": "Customs Pylon",
+        "pos": {
+          "x": -15872.849545793224,
+          "z": 54932.16328176884
+        },
+        "radius": 8,
+        "file": "places/place_customs_pylon.glb"
+      },
+      "firstNamedPlacement": {
+        "id": "place_customs_pylon",
+        "sector": "sector_helios_prime",
+        "seed": 47,
+        "name": "White Side Lane Marker",
+        "file": "places/place_customs_pylon.glb",
+        "worldRecordId": null,
+        "lanternWardSceneryId": "white_signal",
+        "pos": {
+          "x": 1926,
+          "z": -835
+        }
+      },
+      "numberOfSampledSectors": 7,
+      "selectedSampleCount": 9
+    },
+    {
+      "id": "place_inspection_platform",
+      "family": "law",
+      "anchor": "lane",
+      "releasedThrough": "promoted subset",
+      "kitProducerIdentity": "inspection_platform",
+      "productionInput": "assets/incubator/everyday_space_kit/source/inspection_platform.glb",
+      "releasePath": "assets/ships/release/parts/places/place_inspection_platform.glb",
+      "releaseSha256": "18910e76d7ab6059b59c3890bebb87cade1a2f20d5d890feacbc3a83b25faa92",
+      "packageKey": "inspection-platform",
+      "packagePath": "assets/ships/release/render-packages/inspection-platform/render.glb",
+      "packageSha256": "59b6da5ef408ee54c0dc2d61866449810b2ebb30eb05d7c520113672b33cfb5c",
+      "bytes": 32420,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/inspection-platform.json",
+        "status": "needs follow-up",
+        "remaining": "Inspect ordinary player-route appearance and measure gameplay cost."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_dione_lane",
+        "name": "Inspection Dock",
+        "pos": {
+          "x": 29841.083876070275,
+          "z": -2271.2751327951205
+        },
+        "radius": 10,
+        "file": "places/place_inspection_platform.glb"
+      },
+      "firstNamedPlacement": {
+        "id": "place_inspection_platform",
+        "sector": "sector_helios_prime",
+        "seed": 47,
+        "name": "White Side Registry Walk",
+        "file": "places/place_inspection_platform.glb",
+        "worldRecordId": null,
+        "lanternWardSceneryId": "white_platform",
+        "pos": {
+          "x": 1923,
+          "z": -790
+        }
+      },
+      "numberOfSampledSectors": 5,
+      "selectedSampleCount": 8
+    },
+    {
+      "id": "place_traffic_signal",
+      "family": "law",
+      "anchor": "lane",
+      "releasedThrough": "promoted subset",
+      "kitProducerIdentity": "traffic_signal",
+      "productionInput": "assets/incubator/everyday_space_kit/source/traffic_signal.glb",
+      "releasePath": "assets/ships/release/parts/places/place_traffic_signal.glb",
+      "releaseSha256": "b6b41920661c95e578e2055135ec3f7d0def7980a483abd86d6f3b677996ddfc",
+      "packageKey": "traffic-signal",
+      "packagePath": "assets/ships/release/render-packages/traffic-signal/render.glb",
+      "packageSha256": "52d0a7bc6abb37d674882768f4ca0fdf58c5648748c3256bc3ba300455c2320c",
+      "bytes": 25444,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/traffic-signal.json",
+        "status": "needs follow-up",
+        "remaining": "Inspect the fully loaded signal during ordinary player travel, including its small rear solar panel, and measure GPU residency and gameplay performance."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_sker_haven",
+        "name": "Lane Signal",
+        "pos": {
+          "x": -26326.14257408471,
+          "z": 29453.220263090254
+        },
+        "radius": 8,
+        "file": "places/place_traffic_signal.glb"
+      },
+      "firstNamedPlacement": {
+        "id": "place_traffic_signal",
+        "sector": "sector_sedna_dark",
+        "seed": 47,
+        "name": "The Variance Pier",
+        "file": "places/place_traffic_signal.glb",
+        "worldRecordId": null,
+        "lanternWardSceneryId": null,
+        "pos": {
+          "x": 19660,
+          "z": 62390
+        }
+      },
+      "numberOfSampledSectors": 5,
+      "selectedSampleCount": 7
+    },
+    {
+      "id": "place_habitat_pod",
+      "family": "civic",
+      "anchor": "station",
+      "releasedThrough": "promoted subset",
+      "kitProducerIdentity": "habitat_pod",
+      "productionInput": "assets/incubator/everyday_space_kit/source/habitat_pod.glb",
+      "releasePath": "assets/ships/release/parts/places/place_habitat_pod.glb",
+      "releaseSha256": "ae13d0c34dda8a1c5fff8856f86c48c274b07353d58fad4f55ea3fd1a4c7db40",
+      "packageKey": "habitat-pod",
+      "packagePath": "assets/ships/release/render-packages/habitat-pod/render.glb",
+      "packageSha256": "7f25214e7bae319b5a0e144a0f7097bfe752d091427ba8b025f06b6301699a80",
+      "bytes": 116772,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/habitat-pod.json",
+        "status": "needs follow-up",
+        "remaining": "Additional sides and gameplay frame time remain open."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_veil_nebula",
+        "name": "Instrument Crew Habitat",
+        "pos": {
+          "x": 29262,
+          "z": 35584
+        },
+        "radius": 8,
+        "file": "places/place_habitat_pod.glb"
+      },
+      "firstNamedPlacement": {
+        "id": "place_habitat_pod",
+        "sector": "sector_helios_prime",
+        "seed": 47,
+        "name": "Lantern Steps · Engine-Bell Home",
+        "file": "places/place_habitat_pod.glb",
+        "worldRecordId": null,
+        "lanternWardSceneryId": "steps_home_a",
+        "pos": {
+          "x": 1595,
+          "z": -666
+        }
+      },
+      "numberOfSampledSectors": 9,
+      "selectedSampleCount": 15
+    },
+    {
+      "id": "place_habitat_pod_derelict",
+      "family": "civic",
+      "anchor": "work",
+      "releasedThrough": "promoted subset",
+      "kitProducerIdentity": "habitat_pod_derelict",
+      "productionInput": "assets/incubator/everyday_space_kit/source/habitat_pod_derelict.glb",
+      "releasePath": "assets/ships/release/parts/places/place_habitat_pod_derelict.glb",
+      "releaseSha256": "353bb3fa110db7c0ed823a6e65195b9854ef72fa89b7bf79b06d44a6e8d56620",
+      "packageKey": "habitat-pod-derelict",
+      "packagePath": "assets/ships/release/render-packages/habitat-pod-derelict/render.glb",
+      "packageSha256": "4ef7984f78d6157e579c295a588d759e99b8b7dcf56312d15a30dd6271163df3",
+      "bytes": 31632,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/habitat-pod-derelict.json",
+        "status": "needs follow-up",
+        "remaining": "Stripe correction verified at close and chase distances. The previous Ceres field capture predates this layout change. Gameplay frame timing for the updated layout remains unmeasured."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_phoebe_echo",
+        "name": "Derelict Habitat",
+        "pos": {
+          "x": 8703.958808426298,
+          "z": 74250.85399007423
+        },
+        "radius": 8,
+        "file": "places/place_habitat_pod_derelict.glb"
+      },
+      "firstNamedPlacement": {
+        "id": "place_habitat_pod_derelict",
+        "sector": "sector_ceres_belt",
+        "seed": 47,
+        "name": "The Grey Family Pods — a decades-old pod field",
+        "file": "places/place_habitat_pod_derelict.glb",
+        "worldRecordId": null,
+        "lanternWardSceneryId": null,
+        "pos": {
+          "x": -12568,
+          "z": 8112
+        }
+      },
+      "numberOfSampledSectors": 5,
+      "selectedSampleCount": 6
+    },
+    {
+      "id": "place_shuttle_dock",
+      "family": "civic",
+      "anchor": "station",
+      "releasedThrough": "promoted subset",
+      "kitProducerIdentity": "shuttle_dock",
+      "productionInput": "assets/incubator/everyday_space_kit/source/shuttle_dock.glb",
+      "releasePath": "assets/ships/release/parts/places/place_shuttle_dock.glb",
+      "releaseSha256": "d63ba1e675ab7cf0550cc924feafd57991309e86d2ea93090a1e40a8bfd36eb0",
+      "packageKey": "shuttle-dock",
+      "packagePath": "assets/ships/release/render-packages/shuttle-dock/render.glb",
+      "packageSha256": "e0b1dd0f1b5621cb73489eeb826795a17b4a6941d197c519b68c621771859b59",
+      "bytes": 176396,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/shuttle-dock.json",
+        "status": "needs follow-up",
+        "remaining": "Close glass viewing angles, gameplay frame time and GPU-memory impact remain open."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_ashfall_reach",
+        "name": "Shuttle Cradle",
+        "pos": {
+          "x": 15670.24040102939,
+          "z": 45495.00711548748
+        },
+        "radius": 14,
+        "file": "places/place_shuttle_dock.glb"
+      },
+      "firstNamedPlacement": {
+        "id": "place_shuttle_dock",
+        "sector": "sector_helios_prime",
+        "seed": 47,
+        "name": "Apron Commuter Berth",
+        "file": "places/place_shuttle_dock.glb",
+        "worldRecordId": null,
+        "lanternWardSceneryId": "apron_dock",
+        "pos": {
+          "x": 1625,
+          "z": -582
+        }
+      },
+      "numberOfSampledSectors": 9,
+      "selectedSampleCount": 10
+    },
+    {
+      "id": "place_observation_blister",
+      "family": "civic",
+      "anchor": "station",
+      "releasedThrough": "promoted subset",
+      "kitProducerIdentity": "observation_blister",
+      "productionInput": "assets/incubator/everyday_space_kit/source/observation_blister.glb",
+      "releasePath": "assets/ships/release/parts/places/place_observation_blister.glb",
+      "releaseSha256": "94db3d04d5bbb7bf3d20a80d0d103d1f97d2144d9c642253dfa040e6dba2d9b7",
+      "packageKey": "observation-blister",
+      "packagePath": "assets/ships/release/render-packages/observation-blister/render.glb",
+      "packageSha256": "75f29b4389129d157fb029f487cd3e270467d4cb0160ffec85f2b30a85e1e6a1",
+      "bytes": 45484,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/observation-blister.json",
+        "status": "needs follow-up",
+        "remaining": "Inspect ordinary player travel and closer gameplay framing for support readability, and measure gameplay performance and texture residency."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_tethys_junction",
+        "name": "Outer Log Lookout",
+        "pos": {
+          "x": 10978,
+          "z": 8292
+        },
+        "radius": 8,
+        "file": "places/place_observation_blister.glb"
+      },
+      "firstNamedPlacement": {
+        "id": "place_observation_blister",
+        "sector": "sector_helios_prime",
+        "seed": 47,
+        "name": "Steps Garden Blister",
+        "file": "places/place_observation_blister.glb",
+        "worldRecordId": null,
+        "lanternWardSceneryId": "steps_garden",
+        "pos": {
+          "x": 1558,
+          "z": -729
+        }
+      },
+      "numberOfSampledSectors": 10,
+      "selectedSampleCount": 19
+    },
+    {
+      "id": "place_comms_array",
+      "family": "civic",
+      "anchor": "station",
+      "releasedThrough": "promoted subset",
+      "kitProducerIdentity": "comms_array",
+      "productionInput": "assets/incubator/everyday_space_kit/source/comms_array.glb",
+      "releasePath": "assets/ships/release/parts/places/place_comms_array.glb",
+      "releaseSha256": "b065e80002b209c6a3912573e9266c07f334d4b3166b9dee495086f379336359",
+      "packageKey": "comms-array",
+      "packagePath": "assets/ships/release/render-packages/comms-array/render.glb",
+      "packageSha256": "e78cb65aa779836633df625cb1a3bf22f246733c81cdd7e9a24131eee8806939",
+      "bytes": 42436,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/comms-array.json",
+        "status": "needs follow-up",
+        "remaining": "Inspect ordinary player-route appearance and measure gameplay cost."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_vesta_forge",
+        "name": "Comms Array",
+        "pos": {
+          "x": -844.3258507632402,
+          "z": 16496.87139211853
+        },
+        "radius": 8,
+        "file": "places/place_comms_array.glb"
+      },
+      "firstNamedPlacement": {
+        "id": "place_comms_array",
+        "sector": "sector_pallas_drift",
+        "seed": 47,
+        "name": "The Pallas Stacks",
+        "file": "places/place_comms_array.glb",
+        "worldRecordId": null,
+        "lanternWardSceneryId": null,
+        "pos": {
+          "x": -19596,
+          "z": 19940
+        }
+      },
+      "numberOfSampledSectors": 5,
+      "selectedSampleCount": 5
+    },
+    {
+      "id": "place_solar_array",
+      "family": "civic",
+      "anchor": "station",
+      "releasedThrough": "promoted subset",
+      "kitProducerIdentity": "solar_array",
+      "productionInput": "assets/incubator/everyday_space_kit/source/solar_array.glb",
+      "releasePath": "assets/ships/release/parts/places/place_solar_array.glb",
+      "releaseSha256": "241e850f277bc7cf06edaba81fd187abe7321717848f1ab299751140f628df1e",
+      "packageKey": "solar-array",
+      "packagePath": "assets/ships/release/render-packages/solar-array/render.glb",
+      "packageSha256": "08255f6a0237b3d01055e2fa597582a0553c209d17ccbbf473a487bb5b2921ce",
+      "bytes": 124720,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/solar-array.json",
+        "status": "passed",
+        "remaining": "Gameplay frame time remains open."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_ashfall_reach",
+        "name": "Solar Array",
+        "pos": {
+          "x": 15530.59801060907,
+          "z": 45683.83639823864
+        },
+        "radius": 11,
+        "file": "places/place_solar_array.glb"
+      },
+      "firstNamedPlacement": {
+        "id": "place_solar_array",
+        "sector": "sector_helios_prime",
+        "seed": 47,
+        "name": "Steps Shared Shade",
+        "file": "places/place_solar_array.glb",
+        "worldRecordId": null,
+        "lanternWardSceneryId": "steps_solar",
+        "pos": {
+          "x": 1489,
+          "z": -792
+        }
+      },
+      "numberOfSampledSectors": 9,
+      "selectedSampleCount": 12
+    },
+    {
+      "id": "place_utility_module",
+      "family": "civic",
+      "anchor": "station",
+      "releasedThrough": "promoted subset",
+      "kitProducerIdentity": "utility_module",
+      "productionInput": "assets/incubator/everyday_space_kit/source/utility_module.glb",
+      "releasePath": "assets/ships/release/parts/places/place_utility_module.glb",
+      "releaseSha256": "c26a52160cb3e6bbfaab94f692fb1291e725e83e07ccb35f79ae2c3ee6c8ad9b",
+      "packageKey": "utility-module",
+      "packagePath": "assets/ships/release/render-packages/utility-module/render.glb",
+      "packageSha256": "96dfdbaaad783862b83a55ca18035691243272f6f768608430b6e7f3d20f1f36",
+      "bytes": 29688,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/utility-module.json",
+        "status": "needs follow-up",
+        "remaining": "Inspect ordinary player-route appearance and measure gameplay cost."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_pallas_drift",
+        "name": "Utility Module",
+        "pos": {
+          "x": -20015.43587538956,
+          "z": 19607.302570114505
+        },
+        "radius": 8,
+        "file": "places/place_utility_module.glb"
+      },
+      "firstNamedPlacement": {
+        "id": "place_utility_module",
+        "sector": "sector_helios_prime",
+        "seed": 47,
+        "name": "Steps Water and Power",
+        "file": "places/place_utility_module.glb",
+        "worldRecordId": null,
+        "lanternWardSceneryId": "steps_service",
+        "pos": {
+          "x": 1490,
+          "z": -853
+        }
+      },
+      "numberOfSampledSectors": 10,
+      "selectedSampleCount": 18
+    },
+    {
+      "id": "place_passenger_platform",
+      "family": "civic",
+      "anchor": "station",
+      "releasedThrough": "promoted subset",
+      "kitProducerIdentity": "passenger_platform",
+      "productionInput": "assets/incubator/everyday_space_kit/source/passenger_platform.glb",
+      "releasePath": "assets/ships/release/parts/places/place_passenger_platform.glb",
+      "releaseSha256": "021c4f4c344a45060857f9bfc19d99e37d62f35a57baf7c0009ca3b55ce0a695",
+      "packageKey": "passenger-platform",
+      "packagePath": "assets/ships/release/render-packages/passenger-platform/render.glb",
+      "packageSha256": "d3f13731dd4817fe57703282a2e5b10f3a77bc8b24ec8371067131d2c40164e7",
+      "bytes": 34692,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/passenger-platform.json",
+        "status": "needs follow-up",
+        "remaining": "Inspect ordinary player-route appearance and assess frame-time and GPU-memory impact."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_haumea_rift",
+        "name": "Passenger Walk",
+        "pos": {
+          "x": -11849.17538714823,
+          "z": 56473.23294060982
+        },
+        "radius": 8,
+        "file": "places/place_passenger_platform.glb"
+      },
+      "firstNamedPlacement": {
+        "id": "place_passenger_platform",
+        "sector": "sector_helios_prime",
+        "seed": 47,
+        "name": "Apron Waiting Rail",
+        "file": "places/place_passenger_platform.glb",
+        "worldRecordId": null,
+        "lanternWardSceneryId": "apron_wait",
+        "pos": {
+          "x": 1614,
+          "z": -609
+        }
+      },
+      "numberOfSampledSectors": 4,
+      "selectedSampleCount": 7
+    },
+    {
+      "id": "place_salvage_clamp",
+      "family": "salvage",
+      "anchor": "wreck",
+      "releasedThrough": "promoted subset",
+      "kitProducerIdentity": "salvage_clamp",
+      "productionInput": "assets/incubator/everyday_space_kit/source/salvage_clamp.glb",
+      "releasePath": "assets/ships/release/parts/places/place_salvage_clamp.glb",
+      "releaseSha256": "3788c5f44927f0e31ee6e137076b197466a8be3af2383fd6a9466862d82a76db",
+      "packageKey": "salvage-clamp",
+      "packagePath": "assets/ships/release/render-packages/salvage-clamp/render.glb",
+      "packageSha256": "6ae1a9a9adddfc71a02d338e88d6bf78a99bba9f38fb22224437aaf89c3644c7",
+      "bytes": 23424,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/salvage-clamp.json",
+        "status": "needs follow-up",
+        "remaining": "A Pallas Drift developer fixture found one placed clamp, but the captured frame does not identify it clearly. Inspect the loaded model on the ordinary Adventure route and measure GPU and gameplay cost."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_ceres_belt",
+        "name": "Salvage Clamp",
+        "pos": {
+          "x": -13063.005567814676,
+          "z": 7044.459052362779
+        },
+        "radius": 8,
+        "file": "places/place_salvage_clamp.glb"
+      },
+      "firstNamedPlacement": {
+        "id": "place_salvage_clamp",
+        "sector": "sector_pallas_drift",
+        "seed": 47,
+        "name": "The Erased — a hull being dragged into the fog",
+        "file": "places/place_salvage_clamp.glb",
+        "worldRecordId": null,
+        "lanternWardSceneryId": null,
+        "pos": {
+          "x": -20902,
+          "z": 21058
+        }
+      },
+      "numberOfSampledSectors": 16,
+      "selectedSampleCount": 27
+    },
+    {
+      "id": "place_hull_rack",
+      "family": "salvage",
+      "anchor": "wreck",
+      "releasedThrough": "promoted subset",
+      "kitProducerIdentity": "hull_rack",
+      "productionInput": "assets/incubator/everyday_space_kit/source/hull_rack.glb",
+      "releasePath": "assets/ships/release/parts/places/place_hull_rack.glb",
+      "releaseSha256": "edeb2ac1e3e9d175554902a15c0cbd0f685703b28f77551de090fc528f66bb3a",
+      "packageKey": "hull-rack",
+      "packagePath": "assets/ships/release/render-packages/hull-rack/render.glb",
+      "packageSha256": "ff9d4cf1aa98019033a9c2877bcca4bfd68e7b975365bad3dbe8cf983305dcd8",
+      "bytes": 101184,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/hull-rack.json",
+        "status": "needs follow-up",
+        "remaining": "Inspect the loaded rack and adjusted stand-in on ordinary player travel, including close readability; measure representative GPU residency and frame time."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_ceres_belt",
+        "name": "Hull Rack",
+        "pos": {
+          "x": -12042.994249442632,
+          "z": 10752.533376209134
+        },
+        "radius": 9,
+        "file": "places/place_hull_rack.glb"
+      },
+      "firstNamedPlacement": {
+        "id": "place_hull_rack",
+        "sector": "sector_vesta_forge",
+        "seed": 47,
+        "name": "The Consignment Line",
+        "file": "places/place_hull_rack.glb",
+        "worldRecordId": null,
+        "lanternWardSceneryId": null,
+        "pos": {
+          "x": -76,
+          "z": 16718
+        }
+      },
+      "numberOfSampledSectors": 14,
+      "selectedSampleCount": 31
+    },
+    {
+      "id": "place_illicit_transfer_frame",
+      "family": "salvage",
+      "anchor": "station",
+      "releasedThrough": "promoted subset",
+      "kitProducerIdentity": "illicit_transfer_frame",
+      "productionInput": "assets/incubator/everyday_space_kit/source/illicit_transfer_frame.glb",
+      "releasePath": "assets/ships/release/parts/places/place_illicit_transfer_frame.glb",
+      "releaseSha256": "41193eee27d35b1f3422d13902e70e6dc5353eb6ff34c7fc713c673a68ef2b0b",
+      "packageKey": "illicit-transfer-frame",
+      "packagePath": "assets/ships/release/render-packages/illicit-transfer-frame/render.glb",
+      "packageSha256": "96258ab06753683e10763f8b2eb14824c31bebdbeb2884b2842d9106a7a191a3",
+      "bytes": 37196,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/illicit-transfer-frame.json",
+        "status": "needs follow-up",
+        "remaining": "Inspect the final release on the player route and verify gameplay cost."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_helios_prime",
+        "name": "Illicit Transfer",
+        "pos": {
+          "x": 1304.8587937200462,
+          "z": -270.8460546738757
+        },
+        "radius": 8,
+        "file": "places/place_illicit_transfer_frame.glb"
+      },
+      "firstNamedPlacement": null,
+      "numberOfSampledSectors": 6,
+      "selectedSampleCount": 11
+    },
+    {
+      "id": "place_pirate_sensor_mast",
+      "family": "salvage",
+      "anchor": "lane",
+      "releasedThrough": "promoted subset",
+      "kitProducerIdentity": "pirate_sensor_mast",
+      "productionInput": "assets/incubator/everyday_space_kit/source/pirate_sensor_mast.glb",
+      "releasePath": "assets/ships/release/parts/places/place_pirate_sensor_mast.glb",
+      "releaseSha256": "3e4a843501e2a71891eb62639d5d29f65e44cc4b537e826c105c836f8baea7d4",
+      "packageKey": "pirate-sensor-mast",
+      "packagePath": "assets/ships/release/render-packages/pirate-sensor-mast/render.glb",
+      "packageSha256": "79b2acbd3fd3a05a58d58b0c972ff9f0c686bdff24a625a29fe3a2072711863a",
+      "bytes": 45788,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/pirate-sensor-mast.json",
+        "status": "needs follow-up",
+        "remaining": "The Kepler Scar fixture found the placed entity, but the captured frame did not show it clearly; inspect the loaded model on the ordinary Adventure route and measure gameplay cost."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_io_reach",
+        "name": "Pirate Ear",
+        "pos": {
+          "x": 18312.019716970586,
+          "z": 17281.0629414874
+        },
+        "radius": 8,
+        "file": "places/place_pirate_sensor_mast.glb"
+      },
+      "firstNamedPlacement": {
+        "id": "place_pirate_sensor_mast",
+        "sector": "sector_io_reach",
+        "seed": 47,
+        "name": "Quiet Mast",
+        "file": "places/place_pirate_sensor_mast.glb",
+        "worldRecordId": null,
+        "lanternWardSceneryId": null,
+        "pos": {
+          "x": 21080,
+          "y": 0,
+          "z": 20060
+        }
+      },
+      "numberOfSampledSectors": 7,
+      "selectedSampleCount": 13
+    },
+    {
+      "id": "place_power_skid_patched",
+      "family": "salvage",
+      "anchor": "wreck",
+      "releasedThrough": "promoted subset",
+      "kitProducerIdentity": "power_skid_patched",
+      "productionInput": "assets/incubator/everyday_space_kit/source/power_skid_patched.glb",
+      "releasePath": "assets/ships/release/parts/places/place_power_skid_patched.glb",
+      "releaseSha256": "05b7ebd85ea976bf8d4c0b7d0c185c31fd8359040f5fc0197c5a5b0f6966511e",
+      "packageKey": "power-skid-patched",
+      "packagePath": "assets/ships/release/render-packages/power-skid-patched/render.glb",
+      "packageSha256": "e6021c297dac10027a68a9ef1e23a455334f5d67f68131138c96cdbc8aaa2a6f",
+      "bytes": 37248,
+      "review": {
+        "path": "design/program/fleet/graphics-asset-review/material-pass/events/power-skid-patched.json",
+        "status": "needs follow-up",
+        "remaining": "Review the fully loaded skid and its protective role during ordinary movement."
+      },
+      "firstAppearance": {
+        "seed": 47,
+        "sector": "sector_vesta_forge",
+        "name": "Patched Power Skid",
+        "pos": {
+          "x": 625.0438969371206,
+          "z": 16686.15491669897
+        },
+        "radius": 8,
+        "file": "places/place_power_skid_patched.glb"
+      },
+      "firstNamedPlacement": {
+        "id": "place_power_skid_patched",
+        "sector": "sector_haumea_rift",
+        "seed": 47,
+        "name": "The Seam-Light — a worklight still burning on the fissure lip",
+        "file": "places/place_power_skid_patched.glb",
+        "worldRecordId": null,
+        "lanternWardSceneryId": null,
+        "pos": {
+          "x": -12376,
+          "z": 57660
+        }
+      },
+      "numberOfSampledSectors": 13,
+      "selectedSampleCount": 24
+    }
+  ]
+}

@@ -6,209 +6,9 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "0de34d5e22530774b1804cc5578d391b89e14d61170d9626685389d8228b5649",
+  "contentHash": "94c35066d717999257ee9cf4e58d5f3fdc9414536dbd200b687095a12e0ae61c",
   "dynamicGroups": [],
   "geometry": [
-    {
-      "bounds": {
-        "max": [
-          2.1500000953674316,
-          0.7699893484088824,
-          0.015039521853953703
-        ],
-        "min": [
-          0.7500000596046448,
-          0.6700107088115765,
-          -0.015039521853953703
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "556c3521df4170562c172c427f0c47d3f7446f5954702aeb313d1a7177f14b56",
-      "id": "sf.render.engine-industrial.node.det-belt-hazard-stripe.primitive.0",
-      "indexCount": 132,
-      "indexed": true,
-      "materialHash": "0fa187b25d31aeee73684fa495d7fb8687b72719c8cf4ca351b6862248ca264b",
-      "materialPipelineKey": "opaque",
-      "meshName": "Cube.006",
-      "nodeId": "sf.render.engine-industrial.node.det-belt-hazard-stripe",
-      "primitiveIndex": 0,
-      "vertexCount": 96
-    },
-    {
-      "bounds": {
-        "max": [
-          0.3900054925723272,
-          -0.2900000214576721,
-          0.3649992289636505
-        ],
-        "min": [
-          0.20999453126953072,
-          -0.5099999904632568,
-          0.33500075911542054
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "4e6e1abbe408c74c70a74a236546df158a33844b1365d8fc143b6e34526cb792",
-      "id": "sf.render.engine-industrial.node.det-cinder-spatter.primitive.0",
-      "indexCount": 132,
-      "indexed": true,
-      "materialHash": "94142837029d796521f762c6a904b612efd2b28e59f0e53bcd38e6d423bc8c28",
-      "materialPipelineKey": "opaque",
-      "meshName": "Cube.007",
-      "nodeId": "sf.render.engine-industrial.node.det-cinder-spatter",
-      "primitiveIndex": 0,
-      "vertexCount": 96
-    },
-    {
-      "bounds": {
-        "max": [
-          2.9000000953674316,
-          0.02999969481490524,
-          0.25
-        ],
-        "min": [
-          2.4000000953674316,
-          -0.02999969481490524,
-          -0.25
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "463651e4ebf2dfb1a8877e97b8156d70fb997a120f4dec120fd33b82f0b064b4",
-      "id": "sf.render.engine-industrial.node.det-exhaust-scorch-band.primitive.0",
-      "indexCount": 132,
-      "indexed": true,
-      "materialHash": "08ce8b8692a9814401a0e49ada44c22b519351a44d630c4b28c56888b2992f6b",
-      "materialPipelineKey": "opaque",
-      "meshName": "Cube.004",
-      "nodeId": "sf.render.engine-industrial.node.det-exhaust-scorch-band",
-      "primitiveIndex": 0,
-      "vertexCount": 96
-    },
-    {
-      "bounds": {
-        "max": [
-          2.299995390795576,
-          0.375,
-          -0.3299920587934115
-        ],
-        "min": [
-          1.9000045376788506,
-          -0.17500001192092896,
-          -0.37000792928565956
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "e0975f0adab35876f64b1b58042241ac0e7e436a99867fddf7f0131ef9771208",
-      "id": "sf.render.engine-industrial.node.det-ore-dust-cake.primitive.0",
-      "indexCount": 132,
-      "indexed": true,
-      "materialHash": "94142837029d796521f762c6a904b612efd2b28e59f0e53bcd38e6d423bc8c28",
-      "materialPipelineKey": "opaque",
-      "meshName": "Cube.002",
-      "nodeId": "sf.render.engine-industrial.node.det-ore-dust-cake",
-      "primitiveIndex": 0,
-      "vertexCount": 96
-    },
-    {
-      "bounds": {
-        "max": [
-          1.225000023841858,
-          -0.5100085528659352,
-          0.7599914876652233
-        ],
-        "min": [
-          0.7749999761581421,
-          -0.5899914709759227,
-          0.6800085695552357
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "8fdc39689059f829ab7da074b199131217c92dc4dc73251cee6f9fed1cbe12e6",
-      "id": "sf.render.engine-industrial.node.det-pipe-coupling.primitive.0",
-      "indexCount": 132,
-      "indexed": true,
-      "materialHash": "08ce8b8692a9814401a0e49ada44c22b519351a44d630c4b28c56888b2992f6b",
-      "materialPipelineKey": "opaque",
-      "meshName": "Cube.005",
-      "nodeId": "sf.render.engine-industrial.node.det-pipe-coupling",
-      "primitiveIndex": 0,
-      "vertexCount": 96
-    },
-    {
-      "bounds": {
-        "max": [
-          0.7300000190734863,
-          0.3299883912436915,
-          -0.6100021406667555
-        ],
-        "min": [
-          0.3700000047683716,
-          0.1700115789539861,
-          -0.6299978688699877
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "f2266005c6b1bfca21bbc31b3b5e9fcf2f20e1242b264952a21e594021d8421c",
-      "id": "sf.render.engine-industrial.node.det-refinery-stencil.primitive.0",
-      "indexCount": 84,
-      "indexed": true,
-      "materialHash": "0fa187b25d31aeee73684fa495d7fb8687b72719c8cf4ca351b6862248ca264b",
-      "materialPipelineKey": "opaque",
-      "meshName": "Cube.003",
-      "nodeId": "sf.render.engine-industrial.node.det-refinery-stencil",
-      "primitiveIndex": 0,
-      "vertexCount": 64
-    },
-    {
-      "bounds": {
-        "max": [
-          1.3400067690577198,
-          0.04999999701976776,
-          0.5050007684389535
-        ],
-        "min": [
-          1.0599933263097119,
-          -0.3500000238418579,
-          0.45499923990569685
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "0cda560da37051a33c2431d32da236c39e209fde5a652b3c9fcb8c3b825443c3",
-      "id": "sf.render.engine-industrial.node.det-rust-bloom-flank.primitive.0",
-      "indexCount": 132,
-      "indexed": true,
-      "materialHash": "94142837029d796521f762c6a904b612efd2b28e59f0e53bcd38e6d423bc8c28",
-      "materialPipelineKey": "opaque",
-      "meshName": "Cube.001",
-      "nodeId": "sf.render.engine-industrial.node.det-rust-bloom-flank",
-      "primitiveIndex": 0,
-      "vertexCount": 96
-    },
-    {
-      "bounds": {
-        "max": [
-          1.0749999284744263,
-          0.5750053011440985,
-          -0.5100085611898847
-        ],
-        "min": [
-          0.7249999642372131,
-          0.32499464521172117,
-          -0.5899914626519732
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "b5669a0bd430aaefadca3083607a4a853444ce19d9c473634d65b32f398f78be",
-      "id": "sf.render.engine-industrial.node.det-soot-vent-stack.primitive.0",
-      "indexCount": 132,
-      "indexed": true,
-      "materialHash": "08ce8b8692a9814401a0e49ada44c22b519351a44d630c4b28c56888b2992f6b",
-      "materialPipelineKey": "opaque",
-      "meshName": "Cube",
-      "nodeId": "sf.render.engine-industrial.node.det-soot-vent-stack",
-      "primitiveIndex": 0,
-      "vertexCount": 96
-    },
     {
       "bounds": {
         "max": [
@@ -358,6 +158,81 @@
       "nodeId": "sf.render.engine-industrial.node.lod0-engine-industrial-main",
       "primitiveIndex": 0,
       "vertexCount": 288
+    },
+    {
+      "bounds": {
+        "max": [
+          2.1500000953674316,
+          0.7699985030530214,
+          0.014988189448612188
+        ],
+        "min": [
+          0.3700000047683716,
+          0.17000152436511523,
+          -0.6299881915347747
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "19827713c61fc5cfb4a39dbbf959b668aa8bb77ca68c6e189aec3a9e83b26e8a",
+      "id": "sf.render.engine-industrial.node.material-accent-static-detail.primitive.0",
+      "indexCount": 216,
+      "indexed": true,
+      "materialHash": "0fa187b25d31aeee73684fa495d7fb8687b72719c8cf4ca351b6862248ca264b",
+      "materialPipelineKey": "opaque",
+      "meshName": "Material_Accent_Static_Detail",
+      "nodeId": "sf.render.engine-industrial.node.material-accent-static-detail",
+      "primitiveIndex": 0,
+      "vertexCount": 160
+    },
+    {
+      "bounds": {
+        "max": [
+          2.299999952316284,
+          0.374935537457528,
+          0.5049604006393801
+        ],
+        "min": [
+          0.21000000834465027,
+          -0.5099354981184625,
+          -0.36996038037380086
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "d376f199f74e31d573a8344b059af1c466b621ba9d6880725d6e64434e9f4d7a",
+      "id": "sf.render.engine-industrial.node.material-hull-static-detail.primitive.0",
+      "indexCount": 396,
+      "indexed": true,
+      "materialHash": "94142837029d796521f762c6a904b612efd2b28e59f0e53bcd38e6d423bc8c28",
+      "materialPipelineKey": "opaque",
+      "meshName": "Material_Hull_Static_Detail",
+      "nodeId": "sf.render.engine-industrial.node.material-hull-static-detail",
+      "primitiveIndex": 0,
+      "vertexCount": 288
+    },
+    {
+      "bounds": {
+        "max": [
+          2.9000000953674316,
+          0.574964839884726,
+          0.759995471263538
+        ],
+        "min": [
+          0.7249999642372131,
+          -0.589964885184256,
+          -0.5899954545742374
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "c244e750295caf6410fb317e6eaad5051448a8298972617ea1d46f54714c305c",
+      "id": "sf.render.engine-industrial.node.material-mechanical-static-detail.primitive.0",
+      "indexCount": 396,
+      "indexed": true,
+      "materialHash": "08ce8b8692a9814401a0e49ada44c22b519351a44d630c4b28c56888b2992f6b",
+      "materialPipelineKey": "opaque",
+      "meshName": "Material_Mechanical_Static_Detail",
+      "nodeId": "sf.render.engine-industrial.node.material-mechanical-static-detail",
+      "primitiveIndex": 0,
+      "vertexCount": 288
     }
   ],
   "hlods": [],
@@ -444,390 +319,6 @@
     }
   ],
   "nodes": [
-    {
-      "id": "sf.render.engine-industrial.node.det-belt-hazard-stripe",
-      "localTransform": [
-        0.7000000178813934,
-        0,
-        0,
-        0,
-        0,
-        0.7000000178813934,
-        0,
-        0,
-        0,
-        0,
-        0.7000000178813934,
-        0,
-        1.4500000774860382,
-        0.7200000286102295,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "DET_belt_hazard_stripe",
-      "nodeName": "DET_belt_hazard_stripe",
-      "nodePath": [
-        7
-      ],
-      "parentId": null,
-      "role": "immutable",
-      "spatialClusterId": "sf.render.engine-industrial.body",
-      "worldTransform": [
-        0.7000000178813934,
-        0,
-        0,
-        0,
-        0,
-        0.7000000178813934,
-        0,
-        0,
-        0,
-        0,
-        0.7000000178813934,
-        0,
-        1.4500000774860382,
-        0.7200000286102295,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.engine-industrial.node.det-cinder-spatter",
-      "localTransform": [
-        0.10999998450279236,
-        0,
-        0,
-        0,
-        0,
-        0.10999998450279236,
-        0,
-        0,
-        0,
-        0,
-        0.10999998450279236,
-        0,
-        0.30000001192092896,
-        -0.4000000059604645,
-        0.3499999940395355,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "DET_cinder_spatter",
-      "nodeName": "DET_cinder_spatter",
-      "nodePath": [
-        8
-      ],
-      "parentId": null,
-      "role": "immutable",
-      "spatialClusterId": "sf.render.engine-industrial.body",
-      "worldTransform": [
-        0.10999998450279236,
-        0,
-        0,
-        0,
-        0,
-        0.10999998450279236,
-        0,
-        0,
-        0,
-        0,
-        0.10999998450279236,
-        0,
-        0.30000001192092896,
-        -0.4000000059604645,
-        0.3499999940395355,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.engine-industrial.node.det-exhaust-scorch-band",
-      "localTransform": [
-        0.25,
-        0,
-        0,
-        0,
-        0,
-        0.25,
-        0,
-        0,
-        0,
-        0,
-        0.25,
-        0,
-        2.6500000953674316,
-        0,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "DET_exhaust_scorch_band",
-      "nodeName": "DET_exhaust_scorch_band",
-      "nodePath": [
-        5
-      ],
-      "parentId": null,
-      "role": "immutable",
-      "spatialClusterId": "sf.render.engine-industrial.body",
-      "worldTransform": [
-        0.25,
-        0,
-        0,
-        0,
-        0,
-        0.25,
-        0,
-        0,
-        0,
-        0,
-        0.25,
-        0,
-        2.6500000953674316,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.engine-industrial.node.det-ore-dust-cake",
-      "localTransform": [
-        0.2750000059604645,
-        0,
-        0,
-        0,
-        0,
-        0.2750000059604645,
-        0,
-        0,
-        0,
-        0,
-        0.2750000059604645,
-        0,
-        2.099999964237213,
-        0.09999999403953552,
-        -0.3499999940395355,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "DET_ore_dust_cake",
-      "nodeName": "DET_ore_dust_cake",
-      "nodePath": [
-        3
-      ],
-      "parentId": null,
-      "role": "immutable",
-      "spatialClusterId": "sf.render.engine-industrial.body",
-      "worldTransform": [
-        0.2750000059604645,
-        0,
-        0,
-        0,
-        0,
-        0.2750000059604645,
-        0,
-        0,
-        0,
-        0,
-        0.2750000059604645,
-        0,
-        2.099999964237213,
-        0.09999999403953552,
-        -0.3499999940395355,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.engine-industrial.node.det-pipe-coupling",
-      "localTransform": [
-        0.2250000238418579,
-        0,
-        0,
-        0,
-        0,
-        0.2250000238418579,
-        0,
-        0,
-        0,
-        0,
-        0.2250000238418579,
-        0,
-        1,
-        -0.550000011920929,
-        0.7200000286102295,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "DET_pipe_coupling",
-      "nodeName": "DET_pipe_coupling",
-      "nodePath": [
-        6
-      ],
-      "parentId": null,
-      "role": "immutable",
-      "spatialClusterId": "sf.render.engine-industrial.body",
-      "worldTransform": [
-        0.2250000238418579,
-        0,
-        0,
-        0,
-        0,
-        0.2250000238418579,
-        0,
-        0,
-        0,
-        0,
-        0.2250000238418579,
-        0,
-        1,
-        -0.550000011920929,
-        0.7200000286102295,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.engine-industrial.node.det-refinery-stencil",
-      "localTransform": [
-        0.18000000715255737,
-        0,
-        0,
-        0,
-        0,
-        0.18000000715255737,
-        0,
-        0,
-        0,
-        0,
-        0.18000000715255737,
-        0,
-        0.550000011920929,
-        0.2499999850988388,
-        -0.6200000047683716,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "DET_refinery_stencil",
-      "nodeName": "DET_refinery_stencil",
-      "nodePath": [
-        4
-      ],
-      "parentId": null,
-      "role": "immutable",
-      "spatialClusterId": "sf.render.engine-industrial.body",
-      "worldTransform": [
-        0.18000000715255737,
-        0,
-        0,
-        0,
-        0,
-        0.18000000715255737,
-        0,
-        0,
-        0,
-        0,
-        0.18000000715255737,
-        0,
-        0.550000011920929,
-        0.2499999850988388,
-        -0.6200000047683716,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.engine-industrial.node.det-rust-bloom-flank",
-      "localTransform": [
-        0.20000001043081284,
-        0,
-        0,
-        0,
-        0,
-        0.20000001043081284,
-        0,
-        0,
-        0,
-        0,
-        0.20000001043081284,
-        0,
-        1.2000000476837158,
-        -0.15000001341104507,
-        0.48000000417232513,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "DET_rust_bloom_flank",
-      "nodeName": "DET_rust_bloom_flank",
-      "nodePath": [
-        2
-      ],
-      "parentId": null,
-      "role": "immutable",
-      "spatialClusterId": "sf.render.engine-industrial.body",
-      "worldTransform": [
-        0.20000001043081284,
-        0,
-        0,
-        0,
-        0,
-        0.20000001043081284,
-        0,
-        0,
-        0,
-        0,
-        0.20000001043081284,
-        0,
-        1.2000000476837158,
-        -0.15000001341104507,
-        0.48000000417232513,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.engine-industrial.node.det-soot-vent-stack",
-      "localTransform": [
-        0.17499998211860657,
-        0,
-        0,
-        0,
-        0,
-        0.17499998211860657,
-        0,
-        0,
-        0,
-        0,
-        0.17499998211860657,
-        0,
-        0.8999999463558197,
-        0.44999997317790985,
-        -0.550000011920929,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "DET_soot_vent_stack",
-      "nodeName": "DET_soot_vent_stack",
-      "nodePath": [
-        1
-      ],
-      "parentId": null,
-      "role": "immutable",
-      "spatialClusterId": "sf.render.engine-industrial.body",
-      "worldTransform": [
-        0.17499998211860657,
-        0,
-        0,
-        0,
-        0,
-        0.17499998211860657,
-        0,
-        0,
-        0,
-        0,
-        0.17499998211860657,
-        0,
-        0.8999999463558197,
-        0.44999997317790985,
-        -0.550000011920929,
-        1
-      ]
-    },
     {
       "id": "sf.render.engine-industrial.node.engine-heat-rib-0",
       "localTransform": [
@@ -2590,26 +2081,170 @@
         0,
         1
       ]
+    },
+    {
+      "id": "sf.render.engine-industrial.node.material-accent-static-detail",
+      "localTransform": [
+        0.89000004529953,
+        0,
+        0,
+        0,
+        0,
+        0.89000004529953,
+        0,
+        0,
+        0,
+        0,
+        0.89000004529953,
+        0,
+        1.2600000500679016,
+        0.4700000137090683,
+        -0.3075000010430813,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "Material_Accent_Static_Detail",
+      "nodeName": "Material_Accent_Static_Detail",
+      "nodePath": [
+        3
+      ],
+      "parentId": null,
+      "role": "immutable",
+      "spatialClusterId": "sf.render.engine-industrial.body",
+      "worldTransform": [
+        0.89000004529953,
+        0,
+        0,
+        0,
+        0,
+        0.89000004529953,
+        0,
+        0,
+        0,
+        0,
+        0.89000004529953,
+        0,
+        1.2600000500679016,
+        0.4700000137090683,
+        -0.3075000010430813,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.engine-industrial.node.material-hull-static-detail",
+      "localTransform": [
+        1.044999971985817,
+        0,
+        0,
+        0,
+        0,
+        1.044999971985817,
+        0,
+        0,
+        0,
+        0,
+        1.044999971985817,
+        0,
+        1.2549999803304672,
+        -0.06749998033046722,
+        0.06750001013278961,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "Material_Hull_Static_Detail",
+      "nodeName": "Material_Hull_Static_Detail",
+      "nodePath": [
+        2
+      ],
+      "parentId": null,
+      "role": "immutable",
+      "spatialClusterId": "sf.render.engine-industrial.body",
+      "worldTransform": [
+        1.044999971985817,
+        0,
+        0,
+        0,
+        0,
+        1.044999971985817,
+        0,
+        0,
+        0,
+        0,
+        1.044999971985817,
+        0,
+        1.2549999803304672,
+        -0.06749998033046722,
+        0.06750001013278961,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.engine-industrial.node.material-mechanical-static-detail",
+      "localTransform": [
+        1.0875000655651093,
+        0,
+        0,
+        0,
+        0,
+        1.0875000655651093,
+        0,
+        0,
+        0,
+        0,
+        1.0875000655651093,
+        0,
+        1.8125000298023224,
+        -0.007500022649765015,
+        0.08500000834465027,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "Material_Mechanical_Static_Detail",
+      "nodeName": "Material_Mechanical_Static_Detail",
+      "nodePath": [
+        1
+      ],
+      "parentId": null,
+      "role": "immutable",
+      "spatialClusterId": "sf.render.engine-industrial.body",
+      "worldTransform": [
+        1.0875000655651093,
+        0,
+        0,
+        0,
+        0,
+        1.0875000655651093,
+        0,
+        0,
+        0,
+        0,
+        1.0875000655651093,
+        0,
+        1.8125000298023224,
+        -0.007500022649765015,
+        0.08500000834465027,
+        1
+      ]
     }
   ],
   "provenance": {
     "semantics": {
-      "sha256": "fc3c89e83aa713c91f3453916b39c2a8b28fdb5d8ad4aea590e8070d26d1c6ee"
+      "sha256": "da21243ff7a3e3c1ea19218c1dfbcd443212c7832ece823ad67a87c215a263d2"
     },
     "sourceGlb": {
-      "bytes": 469940,
-      "sha256": "7015cf6c435be8ee7d453edf1fe21427e71709b5cca553cff5a5d717f9d3334e",
+      "bytes": 460688,
+      "sha256": "7606192e82cf75c2129c4c09d292c3660238a6b6109fd072437f2aff60673e82",
       "uri": "engine_industrial.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 21407,
+      "sha256": "6a0024be5e64195a593dae38226c96c5d85dc41e47e98d89700d8e66f23bb0c4",
+      "uri": "assets/ships/render-packages/inputs/engine-industrial.json"
     }
   },
   "render": {
-    "bytes": 475632,
-    "sha256": "508e2cf80d9ae423781b24921d0ad922409108a9ad95d1a61638bee6fe24b1ad",
+    "bytes": 467636,
+    "sha256": "f792c562b20f7af6fa29b22246e611c4be3ff0dcc479b107759b11942c5169b9",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2639,9 +2274,9 @@
     "legacyPart": false,
     "markers": [],
     "materialProfileRoles": {
-      "accent": 2,
-      "hull": 5,
-      "mechanical": 7
+      "accent": 1,
+      "hull": 3,
+      "mechanical": 5
     },
     "materialProfiles": [
       {
@@ -2687,35 +2322,10 @@
       {
         "allowTextures": true,
         "planIndex": 39,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 40,
         "role": "accent"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 41,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 42,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 43,
-        "role": "accent"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 44,
-        "role": "hull"
       }
     ],
-    "nodeCount": 45,
+    "nodeCount": 40,
     "primitives": [
       {
         "canopy": false,
@@ -2936,24 +2546,24 @@
       {
         "canopy": false,
         "matrix": [
-          0.17499998211860657,
+          1.0875000655651093,
           0,
           0,
           0,
           0,
-          0.17499998211860657,
+          1.0875000655651093,
           0,
           0,
           0,
           0,
-          0.17499998211860657,
+          1.0875000655651093,
           0,
-          0.8999999463558197,
-          0.44999997317790985,
-          -0.550000011920929,
+          1.8125000298023224,
+          -0.007500022649765015,
+          0.08500000834465027,
           1
         ],
-        "name": "DET_soot_vent_stack",
+        "name": "Material_Mechanical_Static_Detail",
         "planIndex": 37,
         "tags": {
           "canopy": false
@@ -2962,24 +2572,24 @@
       {
         "canopy": false,
         "matrix": [
-          0.20000001043081284,
+          1.044999971985817,
           0,
           0,
           0,
           0,
-          0.20000001043081284,
+          1.044999971985817,
           0,
           0,
           0,
           0,
-          0.20000001043081284,
+          1.044999971985817,
           0,
-          1.2000000476837158,
-          -0.15000001341104507,
-          0.48000000417232513,
+          1.2549999803304672,
+          -0.06749998033046722,
+          0.06750001013278961,
           1
         ],
-        "name": "DET_rust_bloom_flank",
+        "name": "Material_Hull_Static_Detail",
         "planIndex": 38,
         "tags": {
           "canopy": false
@@ -2988,155 +2598,25 @@
       {
         "canopy": false,
         "matrix": [
-          0.2750000059604645,
+          0.89000004529953,
           0,
           0,
           0,
           0,
-          0.2750000059604645,
+          0.89000004529953,
           0,
           0,
           0,
           0,
-          0.2750000059604645,
+          0.89000004529953,
           0,
-          2.099999964237213,
-          0.09999999403953552,
-          -0.3499999940395355,
+          1.2600000500679016,
+          0.4700000137090683,
+          -0.3075000010430813,
           1
         ],
-        "name": "DET_ore_dust_cake",
+        "name": "Material_Accent_Static_Detail",
         "planIndex": 39,
-        "tags": {
-          "canopy": false
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.18000000715255737,
-          0,
-          0,
-          0,
-          0,
-          0.18000000715255737,
-          0,
-          0,
-          0,
-          0,
-          0.18000000715255737,
-          0,
-          0.550000011920929,
-          0.2499999850988388,
-          -0.6200000047683716,
-          1
-        ],
-        "name": "DET_refinery_stencil",
-        "planIndex": 40,
-        "tags": {
-          "canopy": false
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.25,
-          0,
-          0,
-          0,
-          0,
-          0.25,
-          0,
-          0,
-          0,
-          0,
-          0.25,
-          0,
-          2.6500000953674316,
-          0,
-          0,
-          1
-        ],
-        "name": "DET_exhaust_scorch_band",
-        "planIndex": 41,
-        "tags": {
-          "canopy": false
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.2250000238418579,
-          0,
-          0,
-          0,
-          0,
-          0.2250000238418579,
-          0,
-          0,
-          0,
-          0,
-          0.2250000238418579,
-          0,
-          1,
-          -0.550000011920929,
-          0.7200000286102295,
-          1
-        ],
-        "name": "DET_pipe_coupling",
-        "planIndex": 42,
-        "tags": {
-          "canopy": false
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.7000000178813934,
-          0,
-          0,
-          0,
-          0,
-          0.7000000178813934,
-          0,
-          0,
-          0,
-          0,
-          0.7000000178813934,
-          0,
-          1.4500000774860382,
-          0.7200000286102295,
-          0,
-          1
-        ],
-        "name": "DET_belt_hazard_stripe",
-        "planIndex": 43,
-        "tags": {
-          "canopy": false
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.10999998450279236,
-          0,
-          0,
-          0,
-          0,
-          0.10999998450279236,
-          0,
-          0,
-          0,
-          0,
-          0.10999998450279236,
-          0,
-          0.30000001192092896,
-          -0.4000000059604645,
-          0.3499999940395355,
-          1
-        ],
-        "name": "DET_cinder_spatter",
-        "planIndex": 44,
         "tags": {
           "canopy": false
         }
@@ -3146,7 +2626,7 @@
     "slot": "engine",
     "url": "assets/ships/release/parts/engines/engine_industrial.glb"
   },
-  "runtimeHash": "c630f8c0347874a983a243406aeff17dc085c1c25b4294b5bd3bf88205b79f70",
+  "runtimeHash": "d27471a3517cd6191b13a64380daff04e3260c0c27356907e8cdf9b70c2c8085",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
@@ -3164,14 +2644,6 @@
       },
       "id": "sf.render.engine-industrial.body",
       "nodeIds": [
-        "sf.render.engine-industrial.node.det-belt-hazard-stripe",
-        "sf.render.engine-industrial.node.det-cinder-spatter",
-        "sf.render.engine-industrial.node.det-exhaust-scorch-band",
-        "sf.render.engine-industrial.node.det-ore-dust-cake",
-        "sf.render.engine-industrial.node.det-pipe-coupling",
-        "sf.render.engine-industrial.node.det-refinery-stencil",
-        "sf.render.engine-industrial.node.det-rust-bloom-flank",
-        "sf.render.engine-industrial.node.det-soot-vent-stack",
         "sf.render.engine-industrial.node.engine-heat-rib-0",
         "sf.render.engine-industrial.node.engine-heat-rib-1",
         "sf.render.engine-industrial.node.engine-heat-rib-2",
@@ -3207,7 +2679,10 @@
         "sf.render.engine-industrial.node.industrial-scorch-fin-3",
         "sf.render.engine-industrial.node.industrial-scorch-fin-4",
         "sf.render.engine-industrial.node.industrial-service-box",
-        "sf.render.engine-industrial.node.lod0-engine-industrial-main"
+        "sf.render.engine-industrial.node.lod0-engine-industrial-main",
+        "sf.render.engine-industrial.node.material-accent-static-detail",
+        "sf.render.engine-industrial.node.material-hull-static-detail",
+        "sf.render.engine-industrial.node.material-mechanical-static-detail"
       ]
     }
   ]

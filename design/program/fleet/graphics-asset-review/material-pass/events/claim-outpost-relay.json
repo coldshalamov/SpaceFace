@@ -1,13 +1,27 @@
 {
   "packageKey": "claim-outpost-relay",
-  "packageSha256": "14d048cc5c33fb492f355cfaf4ebc9d87a8c4620f60bb0f3200da8e837508002",
+  "packageSha256": "364bf80c1cac2e32be4d0ed105c38da69e73b818d1cfb6e355534b0b039fc6ed",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Outpost trusses and lit central relay read distinctly; inspect dark faces at closer framing.",
-  "changes": "None.",
+  "reviewed": "Isolated packaged inspect view. Outpost trusses and lit central relay read distinctly; inspect dark faces at closer framing. | Current claim-family comparison from the opened isolated frame. The teal bowl, tall truss mast and cyan feed identify the relay even when the dark module grates recede. | Opened the matched native shared-image candidate and stock view. The active pose, visible finish and finer pad ridges carry through. The isolated lighting reveals the pad ridges that sit in shadow in the original reference.",
+  "changes": "The current native bake references six existing shared KTX2 sidecars and omits 866 zero-area triangles. The same image bytes, material and sampler bindings, Forge sources, and nonzero surfaces carry the finish.",
   "evidence": [
     ".devshots/rock-outpost-material-review/place_claim_outpost_relay_inspect.png",
-    ".devshots/rock-outpost-material-review/_sheet_inspect.png"
+    ".devshots/rock-outpost-material-review/_sheet_inspect.png",
+    ".devshots/graphics-review-dec04/claim-outpost-family/shared-build.json",
+    ".devshots/graphics-review-dec04/claim-outpost-family/shared-capture.json",
+    ".devshots/graphics-review-dec04/claim-outpost-family/claim-outpost-relay-stock.png",
+    ".devshots/graphics-review-dec04/claim-outpost-family/claim-outpost-relay-candidate.png",
+    ".devshots/graphics-review-dec05/heist-nav-zero-area/equivalence.json"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The relay specialization, Orcus power-restoration dish and anchored sorting site use this asset. The native viewer resolved the exact shared textures and kept the same draws. The normal mounted route was outside this gallery check. The package transport passed the isolated comparison.",
+  "performance": "The current native GLB is 875920 bytes. Sharing removed 118872 embedded bytes and the geometry cleanup removed 13324 additional bytes. The shared-texture comparison used 13 draws in both gallery views and resolved all six exact sidecars. Flight frame time was unmeasured.",
+  "previousVerifiedSha256": "14d048cc5c33fb492f355cfaf4ebc9d87a8c4620f60bb0f3200da8e837508002",
+  "geometryCleanup": {
+    "previousPackageSha256": "ca796df249c6da2e8a62f7135de804ca3770992afe014c1ea148b9193e9835e3",
+    "removedZeroAreaTriangles": 866,
+    "glbBytesBefore": 889244,
+    "glbBytesAfter": 875920,
+    "deployedRole": "Tethys Junction Surface Launcher. The heistFacilities system mounts the fixed relay as the launch-side structure and keeps its approach socket. The relay model also serves claims and named world sites.",
+    "equivalence": "Visible oriented triangles and attributes, bounds, transforms, materials, maps, sockets and collision geometry match the prior build."
+  }
 }

@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "36cfbac6b6b07f7d19250bcc5969cc1fd3555ae9918a8d3562fa6542678fb307",
+  "contentHash": "f673b59f829c92f8582e15568fc901b48e4e046c37b8822fccf3d9e69bdbba94",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -1078,14 +1078,22 @@
       "uri": "hull_corvette.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 8488,
+      "sha256": "3a6fdef619e88b0ecb1dd19118fdb6405e550cc703bfbbfa08a46a254ecb2d75",
+      "uri": "assets/ships/render-packages/inputs/hull-corvette.json"
     }
   },
   "render": {
-    "bytes": 3393140,
-    "sha256": "0eab82ce3f4479a05dea7cbb8cedf77ba74baa014363532ca9f38b39bf6bd0c3",
+    "bytes": 3357396,
+    "resources": [
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "87cb45d4061decad04eb8df2ba5a86ad4ead78d6c243c2e351ef9343fbbf0c86",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1734,7 +1742,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/hulls/hull_corvette.glb"
   },
-  "runtimeHash": "f194d7c0b50a62d3b9f9388a56f23410d340f6b366d1f7e8a8b4e74ee9cc6b47",
+  "runtimeHash": "e3a23e2dc51ea58c82e2f6cfe054d34afa3774a10b1a7fdc7f6a61ea09ae88e7",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

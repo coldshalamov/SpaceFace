@@ -6,8 +6,11 @@
   "changes": "None.",
   "evidence": [
     ".devshots/aftermath-material-review-a/place_aftermath_aft_cargo_module_inspect.png",
-    ".devshots/aftermath-material-review-a/_sheet_inspect.png"
+    ".devshots/aftermath-material-review-a/_sheet_inspect.png",
+    ".devshots/graphics-review-dec04/last-shift-clues/wide.png",
+    ".devshots/graphics-review-dec04/last-shift-clues/report.json"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "placement": "The Ceres Last Shift released rack uses this exact package and 13 visible meshes in Adventure Continue. Its open dark bin and gold frame are distinct from the bright deck and smaller recorder in the wider stock overhead view.",
+  "remaining": "The flight HUD covers part of the rack at the sampled bearing. Check the exposed interior and material legibility from a close approach, and check its additional site and combat uses.",
+  "performance": "No shipping changes in this inspection."
 }

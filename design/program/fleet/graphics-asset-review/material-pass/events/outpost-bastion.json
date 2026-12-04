@@ -1,13 +1,18 @@
 {
   "packageKey": "outpost-bastion",
-  "packageSha256": "49aa1a38d76352b6eabc3e564e25cd625e3379e6840f3aa7b97a672a97a5be2e",
+  "packageSha256": "d4a5fa5056eec615456920c43006c3651958b078f85658360a2cd762053b6df7",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Ringed truss has layered structure and lighting; examine dark faces.",
-  "changes": "None.",
+  "reviewed": "Isolated packaged inspect view. Ringed truss has layered structure and lighting; examine dark faces. | Current claim-family comparison from the opened isolated frame. The ribbed perimeter armor and red shield cap are proportionally heavier than the base. The retained amber berth and grates preserve its claim identity. | Opened the matched native shared-image candidate and stock view. The active pose, visible finish and finer pad ridges carry through. The isolated lighting reveals the pad ridges that sit in shadow in the original reference.",
+  "changes": "The current native bake references six existing shared KTX2 sidecars. The same image bytes, material and sampler bindings, Forge sources, and release model carry the finish.",
   "evidence": [
     ".devshots/world-material-review-b/place_claim_outpost_bastion_inspect.png",
-    ".devshots/world-material-review-b/_sheet_inspect.png"
+    ".devshots/world-material-review-b/_sheet_inspect.png",
+    ".devshots/graphics-review-dec04/claim-outpost-family/shared-build.json",
+    ".devshots/graphics-review-dec04/claim-outpost-family/shared-capture.json",
+    ".devshots/graphics-review-dec04/claim-outpost-family/outpost-bastion-stock.png",
+    ".devshots/graphics-review-dec04/claim-outpost-family/outpost-bastion-candidate.png"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The Bastion claim specialization selects this asset. The native viewer resolved the exact shared textures and kept the same draws. The normal mounted route was outside this gallery check. The package transport passed the isolated comparison.",
+  "performance": "The current native GLB is 937632 bytes after sharing 118872 bytes of embedded delivery. Both current gallery views used 12 draws. The renderer resolved all six exact sidecars. Flight frame time was unmeasured.",
+  "previousVerifiedSha256": "49aa1a38d76352b6eabc3e564e25cd625e3379e6840f3aa7b97a672a97a5be2e"
 }

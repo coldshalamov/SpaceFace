@@ -25,8 +25,11 @@
     ".devshots/make-kestrel-cyan-lods.mjs",
     "src/render/wholeShipLodPolicy.js",
     "test/inference-pic-01-npc-kestrel-body.test.mjs",
-    ".devshots/material-pass-capture/frames/kestrel-lod2-inspect.png"
+    ".devshots/material-pass-capture/frames/kestrel-lod2-inspect.png",
+    ".devshots/graphics-review-dec02/assets/kestrel_lod2_chase.png",
+    ".devshots/graphics-review-dec02/assets/kestrel_lod2_close.png"
   ],
   "remaining": "Inspect actual LOD transitions in ordinary gameplay, including other viewing angles and light separation; measure frame time on representative hardware. Kestrel material-truth V6 tests cannot complete because their expected build report is absent.",
-  "performance": "Matched isolated previews report 34 draws before and after; existing texture and material counts are unchanged. Cyan geometry increases from 3 to 18 triangles. Release GLB grows from 472,460 to 483,080 bytes. Gameplay frame time is unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "chase 34 draws, close 34 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "The yellow and teal blocks still identify the hull. The cyan strip weakens at chase size. Check the lighting transition on anonymous traffic using this LOD."
 }

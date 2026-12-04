@@ -1,6 +1,6 @@
 {
   "packageKey": "anvil-condensate-pod",
-  "packageSha256": "a495f1e4b99ed91b73b0df674044993ab71bc2bc86cb3e1995a37239ad0301b9",
+  "packageSha256": "de6413a77aa0e39e8477e3f1e12fd25300c89cf3ddb7be71626b4074a139ee6b",
   "status": "needs follow-up",
   "reviewed": "2026-11-28 (continuation pass): resolved the memory-blocked comparison. The corrected patchy-wear candidate was finally rendered in the live renderer through the matched capture harness (.devshots/zcode-anvil-pod/capture-zcode.mjs) under the game lock, at both place and inspect framings, three modes: current, candidate a, candidate b. Host peak was 3348 of 8069 MiB, so the capture that had failed repeatedly on host commit pressure completed cleanly. Judgement from the frames: candidate a is a real, controlled improvement — wear blotches and fine scratches read at player distance on the yellow body while the colour, the two emissive strips, the dark rings, the seams and the docking nozzle are all preserved; the earlier ~50% darkening defect is gone. Candidate b is too busy and was rejected. Measured hull luminance over the pod body (cropped, matched camera and lighting): current mean 94.18 / sd 46.76, candidate a mean 92.61 / sd 47.90, candidate b mean 92.14 / sd 49.06 at place framing; inspect framing current 91.95 / 42.42, a 91.18 / 43.65, b 90.81 / 44.12. Candidate a therefore darkens the hull by 1.7% while raising local contrast, which is the intended wear read rather than a colour shift. Integrated and shipped. | Material-pass re-capture 2026-11-29: inspect (8 draws) through the packaged-file look harness, package sha256 a495f1e4b99e.",
   "changes": "Landed candidate a on the live asset. Added scripts/texture-anvil-condensate-pod.mjs (reviewed-wear atlas builder and applier, pinned parameters scratchFloor 0.55, blotch window [0.35,0.65], field fade 0.06, seam grime 0.05 at blur 2) and the derived sources assets/incubator/anvil_condensate_pod/wear_scratches_source.png plus forge_panel_albedo_wear.png. Replaced only the pod's unique 1024px forge_panel_albedo inside assets/ships/parts/places/place_anvil_condensate_pod.glb; geometry, UVs, material factors, lamps and all other maps untouched. Rebuilt the release GLB through the ordinary lane (build-place-release-assets.mjs --ids place_anvil_condensate_pod; 848.0 KiB author -> 118.1 KiB release, ktx2=6/6, meshopt=51), refreshed the pilot row and rebuilt the render package. The shipped render package is byte-identical to the candidate that was visually approved: both are sha256 a495f1e4b99ed91b73b0df674044993ab71bc2bc86cb3e1995a37239ad0301b9, so the pixels judged are the pixels shipped. The generated atlas is also byte-identical to the reviewed scratch atlas (a794cf7e9ef7f9a483573671f942a34ed0594e94e313e31a7390ba1f7e8def36), so a rebuild reproduces the reviewed surface exactly.",
@@ -26,8 +26,41 @@
     ".devshots/zcode-anvil-pod/package-visual/report.json",
     "scripts/texture-anvil-condensate-pod.mjs",
     "assets/incubator/anvil_condensate_pod/forge_panel_albedo_wear.png",
-    ".devshots/material-pass-capture/frames/anvil-condensate-pod-inspect.png"
+    ".devshots/material-pass-capture/frames/anvil-condensate-pod-inspect.png",
+    ".devshots/graphics-review-dec02/assets/place_anvil_condensate_pod_chase.png",
+    ".devshots/graphics-review-dec02/assets/place_anvil_condensate_pod_close.png",
+    ".devshots/graphics-review-dec04/anvil-condensate-flight/first-flight.png",
+    ".devshots/graphics-review-dec04/anvil-condensate-flight/capture.json",
+    ".devshots/graphics-review-dec04/anvil-condensate-flight/baseline-custody.json",
+    ".devshots/graphics-review-dec04/anvil-condensate-flight/candidate-egress-custody.json",
+    ".devshots/graphics-review-dec04/anvil-condensate-flight/stowed-proof.json",
+    ".devshots/graphics-review-dec04/anvil-condensate-flight/replay-0-0.json",
+    ".devshots/graphics-review-dec04/anvil-condensate-flight/replay-0-0-38-colliders.json",
+    ".devshots/graphics-review-dec04/anvil-condensate-flight/receiver-path.json",
+    ".devshots/graphics-review-dec04/anvil-condensate-flight/replay-0-0-38.json",
+    ".devshots/graphics-review-dec04/anvil-condensate-flight/replay-0-0-95.json",
+    ".devshots/graphics-review-dec04/anvil-condensate-flight/egress-first-flight.png",
+    ".devshots/graphics-review-dec04/anvil-condensate-flight/egress-capture.json"
   ],
-  "remaining": "Ordinary player-route appearance is still unverified: the approved frames come from the canonical package preview harness under pinned lighting, not from flying to a pod in Swarm or Adventure. A live-path capture was attempted (.devshots/zcode-anvil-pod/verify-live.mjs, which serves the real live package with no override) but host commit headroom collapsed to 491-1647 MiB on three attempts as concurrent agents spiked memory; it must be run when the machine is quiet. Live wiring was verified statically instead: src/render/renderPackageManifest.js carries sourceSha256 436a1eff..., expectedContentHash 88a8796d530d612bdaaf6386965b7f2d7fdd240f64c12638ba6b12dce68eb63a, and render-package.json provenance and contentHash agree with the rebuilt bytes. Note for whoever rebuilds: node scripts/build-render-package-pilots.mjs --check currently fails at an unrelated package, 47a-rescue-capsule, whose render-package.json does not match its committed copy; that is pre-existing and not caused by this change, but it blocks a global freshness check.",
-  "performance": "Cost is essentially unchanged and was not measured in gameplay: the pod still ships 6 textures and the same 256px ETC1S albedo in the same slot at the same dimensions and format, so draw count, material count and texture dimensions are identical. The only growth is the albedo's compressed payload: render-package.json records the rebuilt release at 120,916 bytes versus 107,036 before (+13,880), which is the wear detail being encoded. No frame-rate or frame-time claim is made; a matched gameplay measurement is still owed. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "adventureDeployment": {
+    "route": "Ordinary Adventure Continue from a prepared Tethys Orchard checkpoint. The regular collector naturally produced a retained lot at tick 2202. The existing native release and body handoff created the drifting capsule, and the save placed the player 38 m outside the working collar.",
+    "stockAppearance": "The exact package appeared in the first uncovered flight sample at tick 2234 and stayed mounted through capture at tick 2246. The capsule measures about 24 by 19 pixels on first paint. Its amber edge stands out from the Orchard's dark frame and blue fin, with a clear gap at the socket. The section of the large frame next to the pod is visible. The later wait to fit the entire frame in a single view timed out.",
+    "podPackageSha256": "de6413a77aa0e39e8477e3f1e12fd25300c89cf3ddb7be71626b4074a139ee6b",
+    "framePackageSha256": "2aba127ccddf6fa5f3b5da482a3adf97d0eaf774e6f3e9d7ada4bf1a1d7f36a4",
+    "podVisibleMeshes": 4,
+    "releasePlacement": "The stowed save replay recorded first frame contact four ticks after handoff and fatal damage after 230 ticks, during calm weather. The native impact callback identifies collider index 6, s0-receiver-stem, for both. Its authored objects are S0_FeedStem and S0_ReceiverHead. The first point is at Orchard-local x 5.181 m, z -39.639 m. The fatal point is at x 5.259 m, z -40.406 m. The other selected contacts use socket 0's collar jaws and shoulders.",
+    "candidateDisposition": "Both geometry-checked egresses at 50 m/s forward and 24 m/s outboard, and 38 m/s forward and 27 m/s outboard, cleared the frame through the 341-tick idle replay. The 38/27 version delivered the complete undamaged lot after 17 ticks from the 38 m exterior checkpoint. Both left the pod uncollected after the existing 3,600-tick raw-input pursuit, so both production changes were withdrawn. The egress screenshot shows the rejected 50/24 version. After rollback, the stock raw-input route released at tick 9703, collected all four units at 9889, and closed the restored socket at 10231.",
+    "receiverClearance": "The source-support sweep uses the slot at opening step 30 and the stock inward ray with the capsule at its release orientation. It reaches the receiver stem after 0.225 m. Down the same path, the fixed fin reaches the capsule at 18.25 m, the mast at 18.35 m, the starboard shoulder at 19.20 m, and the spine at 21.275 m. The existing opening motion moves the two jaws. The production well projection reproduces first contact at tick 4 using the stock 5.18 m receiver nose. Shortening it to x 4.5, 3, 0 and -8 m produces contact at ticks 8, 13, 20 and 32. With the whole receiver absent, first contact shifts to the fixed fin and mast at tick 37. These are geometric contact times. Even the full removal gives much less clearance than the stock player pickup at tick 186."
+  },
+  "remaining": "The working asset's flight appearance is reviewed and the stock player harvest route passes. Socket 0 still loses an unattended pod against the fixed receiver in calm weather. A release adjustment needs to account for the deeper support geometry and preserve the existing pursuit window. Active player tow from this socket remains unverified.",
+  "performance": "chase 4 draws, close 4 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "A light wear pass reads on the yellow casing. The black bands and orange lamps stay distinct. Its generated image is used as a wear mask in the casing atlas.",
+  "textureDelivery": {
+    "previousPackageSha256": "a495f1e4b99ed91b73b0df674044993ab71bc2bc86cb3e1995a37239ad0301b9",
+    "renderBytesBefore": 124448,
+    "renderBytesAfter": 95932,
+    "sharedImageCountAdded": 5,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

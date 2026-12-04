@@ -1,0 +1,514 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d",
+      "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a",
+      "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+      "6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444"
+    ],
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "place_aftermath_aft_cockpit_section",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": true
+  },
+  "pilot": {
+    "assetId": "sf.render.aftermath-aft-cockpit-section",
+    "dynamicNameIncludes": [],
+    "key": "aftermath-aft-cockpit-section",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/aftermath-aft-cockpit-section/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/aftermath-aft-cockpit-section",
+    "releaseAssetId": "place_aftermath_aft_cockpit_section",
+    "releaseBytes": 211860,
+    "releaseSha256": "32f36c764537d0e52833e3d3328875086ab76d771d0b774ce38810cb0fc7478f",
+    "runtimeAssetId": "place_aftermath_aft_cockpit_section",
+    "sceneRoot": true,
+    "sharedKtx2Hashes": [
+      "1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d",
+      "26f5c34bdf227c3412908eed6d3eab9b2ed3aa3b908f95aa68e1fc38623ceee9",
+      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+      "56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a",
+      "622555580f4775692a54878084d292dc830a78bcfc1dc01645279ceaa584d1c0",
+      "6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444"
+    ],
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_aftermath_aft_cockpit_section.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 2,
+    "id": "place_aftermath_aft_cockpit_section",
+    "kind": "part:places",
+    "ktx2Textures": 6,
+    "meshoptBufferViews": 68,
+    "release": "assets/ships/release/parts/places/place_aftermath_aft_cockpit_section.glb",
+    "releaseBytes": 211860,
+    "releaseSha256": "32f36c764537d0e52833e3d3328875086ab76d771d0b774ce38810cb0fc7478f",
+    "source": "assets/incubator/wreck_aftermath_pack/source/aft_cockpit_section.glb",
+    "sourceBytes": 402884,
+    "sourceSha256": "36e6110750df7c93940595c2a22139cecdc243014620db34e8abe739fec2d0cc",
+    "textureProfiles": {
+      "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
+      "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
+      "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear"
+    },
+    "textures": 6
+  },
+  "runtime": {
+    "assetId": "place_aftermath_aft_cockpit_section",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/places/place_aftermath_aft_cockpit_section.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.aftermath-aft-cockpit-section.anchor.socket-blackbox",
+        "kind": "socket",
+        "node": "SOCKET_BlackBox",
+        "parentNodeId": "sf.render.aftermath-aft-cockpit-section.node.aft-cockpit-section"
+      },
+      {
+        "id": "sf.render.aftermath-aft-cockpit-section.anchor.socket-evidence-registry",
+        "kind": "socket",
+        "node": "SOCKET_Evidence_Registry",
+        "parentNodeId": "sf.render.aftermath-aft-cockpit-section.node.aft-cockpit-section"
+      }
+    ],
+    "assetId": "sf.render.aftermath-aft-cockpit-section",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [
+      {
+        "id": "sf.render.aftermath-aft-cockpit-section.flight-static-lane.1",
+        "nodeIds": [
+          "sf.render.aftermath-aft-cockpit-section.node.beacon",
+          "sf.render.aftermath-aft-cockpit-section.node.bridge",
+          "sf.render.aftermath-aft-cockpit-section.node.bridgewin-0",
+          "sf.render.aftermath-aft-cockpit-section.node.bridgewin-0-m",
+          "sf.render.aftermath-aft-cockpit-section.node.bridgewin-1",
+          "sf.render.aftermath-aft-cockpit-section.node.bridgewin-1-m",
+          "sf.render.aftermath-aft-cockpit-section.node.bridgewin-2",
+          "sf.render.aftermath-aft-cockpit-section.node.bridgewin-2-m",
+          "sf.render.aftermath-aft-cockpit-section.node.bridgewin-3",
+          "sf.render.aftermath-aft-cockpit-section.node.bridgewin-3-m",
+          "sf.render.aftermath-aft-cockpit-section.node.flood",
+          "sf.render.aftermath-aft-cockpit-section.node.flood-m",
+          "sf.render.aftermath-aft-cockpit-section.node.lampbar",
+          "sf.render.aftermath-aft-cockpit-section.node.mast-foot",
+          "sf.render.aftermath-aft-cockpit-section.node.mast-mast",
+          "sf.render.aftermath-aft-cockpit-section.node.towerbase",
+          "sf.render.aftermath-aft-cockpit-section.node.towerbase-rib0",
+          "sf.render.aftermath-aft-cockpit-section.node.towerbase-rib1",
+          "sf.render.aftermath-aft-cockpit-section.node.towerbase-rib2",
+          "sf.render.aftermath-aft-cockpit-section.node.towerbase-rib3",
+          "sf.render.aftermath-aft-cockpit-section.node.towerbase-rib4",
+          "sf.render.aftermath-aft-cockpit-section.node.towerbase-rib5",
+          "sf.render.aftermath-aft-cockpit-section.node.towerbase-rib6",
+          "sf.render.aftermath-aft-cockpit-section.node.towerskirt",
+          "sf.render.aftermath-aft-cockpit-section.node.towerwin-0",
+          "sf.render.aftermath-aft-cockpit-section.node.towerwin-0-m",
+          "sf.render.aftermath-aft-cockpit-section.node.towerwin-1",
+          "sf.render.aftermath-aft-cockpit-section.node.towerwin-1-m"
+        ]
+      }
+    ],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-cockpit-section.node.aft-cockpit-section",
+        "independentlyCulled": false,
+        "mergeBoundary": "aft_cockpit_section",
+        "node": "aft_cockpit_section",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-cockpit-section.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-cockpit-section.node.beacon",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "Beacon",
+        "parentId": "sf.render.aftermath-aft-cockpit-section.node.aft-cockpit-section",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-cockpit-section.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-cockpit-section.node.bridge",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "Bridge",
+        "parentId": "sf.render.aftermath-aft-cockpit-section.node.aft-cockpit-section",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-cockpit-section.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-cockpit-section.node.bridgewin-0",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "BridgeWin_0",
+        "parentId": "sf.render.aftermath-aft-cockpit-section.node.aft-cockpit-section",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-cockpit-section.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-cockpit-section.node.bridgewin-0-m",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "BridgeWin_0_M",
+        "parentId": "sf.render.aftermath-aft-cockpit-section.node.aft-cockpit-section",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-cockpit-section.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-cockpit-section.node.bridgewin-1",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "BridgeWin_1",
+        "parentId": "sf.render.aftermath-aft-cockpit-section.node.aft-cockpit-section",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-cockpit-section.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-cockpit-section.node.bridgewin-1-m",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "BridgeWin_1_M",
+        "parentId": "sf.render.aftermath-aft-cockpit-section.node.aft-cockpit-section",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-cockpit-section.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-cockpit-section.node.bridgewin-2",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "BridgeWin_2",
+        "parentId": "sf.render.aftermath-aft-cockpit-section.node.aft-cockpit-section",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-cockpit-section.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-cockpit-section.node.bridgewin-2-m",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "BridgeWin_2_M",
+        "parentId": "sf.render.aftermath-aft-cockpit-section.node.aft-cockpit-section",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-cockpit-section.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-cockpit-section.node.bridgewin-3",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "BridgeWin_3",
+        "parentId": "sf.render.aftermath-aft-cockpit-section.node.aft-cockpit-section",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-cockpit-section.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-cockpit-section.node.bridgewin-3-m",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "BridgeWin_3_M",
+        "parentId": "sf.render.aftermath-aft-cockpit-section.node.aft-cockpit-section",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-cockpit-section.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-cockpit-section.node.flood",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "Flood",
+        "parentId": "sf.render.aftermath-aft-cockpit-section.node.aft-cockpit-section",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-cockpit-section.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-cockpit-section.node.flood-m",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "Flood_M",
+        "parentId": "sf.render.aftermath-aft-cockpit-section.node.aft-cockpit-section",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-cockpit-section.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-cockpit-section.node.lampbar",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "LampBar",
+        "parentId": "sf.render.aftermath-aft-cockpit-section.node.aft-cockpit-section",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-cockpit-section.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-cockpit-section.node.mast-foot",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "Mast_Foot",
+        "parentId": "sf.render.aftermath-aft-cockpit-section.node.aft-cockpit-section",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-cockpit-section.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-cockpit-section.node.mast-mast",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "Mast_Mast",
+        "parentId": "sf.render.aftermath-aft-cockpit-section.node.aft-cockpit-section",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-cockpit-section.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-cockpit-section.node.socket-blackbox",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_BlackBox",
+        "node": "SOCKET_BlackBox",
+        "parentId": "sf.render.aftermath-aft-cockpit-section.node.aft-cockpit-section",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-cockpit-section.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-cockpit-section.node.socket-evidence-registry",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Evidence_Registry",
+        "node": "SOCKET_Evidence_Registry",
+        "parentId": "sf.render.aftermath-aft-cockpit-section.node.aft-cockpit-section",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-cockpit-section.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-cockpit-section.node.towerbase",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "TowerBase",
+        "parentId": "sf.render.aftermath-aft-cockpit-section.node.aft-cockpit-section",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-cockpit-section.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-cockpit-section.node.towerbase-rib0",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "towerBase_rib0",
+        "parentId": "sf.render.aftermath-aft-cockpit-section.node.aft-cockpit-section",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-cockpit-section.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-cockpit-section.node.towerbase-rib1",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "towerBase_rib1",
+        "parentId": "sf.render.aftermath-aft-cockpit-section.node.aft-cockpit-section",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-cockpit-section.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-cockpit-section.node.towerbase-rib2",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "towerBase_rib2",
+        "parentId": "sf.render.aftermath-aft-cockpit-section.node.aft-cockpit-section",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-cockpit-section.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-cockpit-section.node.towerbase-rib3",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "towerBase_rib3",
+        "parentId": "sf.render.aftermath-aft-cockpit-section.node.aft-cockpit-section",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-cockpit-section.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-cockpit-section.node.towerbase-rib4",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "towerBase_rib4",
+        "parentId": "sf.render.aftermath-aft-cockpit-section.node.aft-cockpit-section",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-cockpit-section.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-cockpit-section.node.towerbase-rib5",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "towerBase_rib5",
+        "parentId": "sf.render.aftermath-aft-cockpit-section.node.aft-cockpit-section",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-cockpit-section.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-cockpit-section.node.towerbase-rib6",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "towerBase_rib6",
+        "parentId": "sf.render.aftermath-aft-cockpit-section.node.aft-cockpit-section",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-cockpit-section.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-cockpit-section.node.towerskirt",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "TowerSkirt",
+        "parentId": "sf.render.aftermath-aft-cockpit-section.node.aft-cockpit-section",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-cockpit-section.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-cockpit-section.node.towerwin-0",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "TowerWin_0",
+        "parentId": "sf.render.aftermath-aft-cockpit-section.node.aft-cockpit-section",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-cockpit-section.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-cockpit-section.node.towerwin-0-m",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "TowerWin_0_M",
+        "parentId": "sf.render.aftermath-aft-cockpit-section.node.aft-cockpit-section",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-cockpit-section.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-cockpit-section.node.towerwin-1",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "TowerWin_1",
+        "parentId": "sf.render.aftermath-aft-cockpit-section.node.aft-cockpit-section",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-cockpit-section.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-cockpit-section.node.towerwin-1-m",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "TowerWin_1_M",
+        "parentId": "sf.render.aftermath-aft-cockpit-section.node.aft-cockpit-section",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-cockpit-section.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 211860,
+    "sha256": "32f36c764537d0e52833e3d3328875086ab76d771d0b774ce38810cb0fc7478f",
+    "uri": "assets/ships/release/parts/places/place_aftermath_aft_cockpit_section.glb"
+  }
+}

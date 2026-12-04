@@ -1,6 +1,6 @@
 {
   "packageKey": "var-station-kit-quiet-v01",
-  "packageSha256": "9827a899f903c27ccc4fc7dd42127e797452f67f988f8e09bcc2dee55cde3ce9",
+  "packageSha256": "c2761b3f90600032ef1e37270775df41e845acfdfd27b475254f87870714bf24",
   "status": "needs follow-up",
   "reviewed": "Baseline and final packed isolated inspect views of quiet; representative light and dark variants staged for comparison.",
   "changes": "Adjusted shell UV repeat and paint values so the existing panel texture reads at normal preview scale; retained faction accents and maps.",
@@ -12,5 +12,13 @@
     "test/station-kit-surface.test.mjs"
   ],
   "remaining": "Inspect additional sides, ordinary player-route appearance and gameplay performance.",
-  "performance": "6 observed preview draws before and after; packed primitive and image counts unchanged. Gameplay frame time is unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "6 observed preview draws before and after; packed primitive and image counts unchanged. Gameplay frame time is unmeasured.",
+  "textureDelivery": {
+    "previousPackageSha256": "9827a899f903c27ccc4fc7dd42127e797452f67f988f8e09bcc2dee55cde3ce9",
+    "renderBytesBefore": 896668,
+    "renderBytesAfter": 777812,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

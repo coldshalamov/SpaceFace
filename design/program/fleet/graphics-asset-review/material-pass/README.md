@@ -16,10 +16,17 @@ the current material mix has been reviewed.
   references. `source-or-runtime-unresolved` means their relationship to the shipped game is not yet
   established; it is not a claim that they are unused. The separate model ledger groups source,
   release, LOD and package identities where known.
+- A `package-input` row names the release GLB used to build a runtime render package. Its
+  `renderPackage` points to the actual payload. Appearance evidence belongs to that payload or
+  to an explicit review event on the input itself.
 - `events/<package-key>.json` records an actual package inspection, its exact package hash, views,
   changes, performance observations and remaining gaps. `pending` means no current material-pass
   event; `stale` means the package bytes changed since its event. `needs follow-up` records work
   still required. An isolated preview is not ordinary player-route acceptance.
+
+`scripts/fleet/capture-material-pass.mjs` hashes the render payload served to each preview and
+records it alongside the frame path. The recorder imports frames when their source hash matches
+the current package. Refreshing the file indexes leaves existing review decisions in place.
 
 Refresh both inventories with `node scripts/fleet/refresh-material-inventory.mjs` after asset
 changes. The event files are not rewritten by a refresh. Review procedural presentation, lighting,

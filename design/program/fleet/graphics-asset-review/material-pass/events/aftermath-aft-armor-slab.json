@@ -1,6 +1,6 @@
 {
   "packageKey": "aftermath-aft-armor-slab",
-  "packageSha256": "6b1ec28be46453d0dbad3ed4a717de8dffa4f3f7280a2775f871030a58e48097",
+  "packageSha256": "df840aea12114819782d30bee79f80c754874aa3eeb8ca6f842c2b5e8c3f4e4d",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Dark armor slab and detached plate are visible; check the broad dark face from another angle. A generated damaged-metal image was assigned only to the dead-paint material; the other materials share their original panel image. Matched isolated views show visible damage on the broad face while retaining the stripe and detached piece. The exporter helper reproduced the candidate texture and material. | Material-pass re-capture 2026-11-29: inspect (3 draws) through the packaged-file look harness, package sha256 6b1ec28be464.",
   "changes": "Added a 256px compressed damaged surface for the dead-paint material, removed that material’s mismatched normal map, and wired the treatment into the Blender export.",
@@ -21,8 +21,28 @@
     ".devshots/aft-slab-damage-isolated/package-visual/aftermath-aft-armor-slab-candidate-inspect.png",
     ".devshots/verify-aft-slab-geometry.mjs",
     "scripts/texture-aft-slab-damage.mjs",
-    ".devshots/material-pass-capture/frames/aftermath-aft-armor-slab-inspect.png"
+    ".devshots/material-pass-capture/frames/aftermath-aft-armor-slab-inspect.png",
+    ".devshots/graphics-review-dec02/assets/place_aftermath_aft_armor_slab_chase.png",
+    ".devshots/graphics-review-dec02/assets/place_aftermath_aft_armor_slab_close.png"
   ],
-  "remaining": "Inspect additional angles and the ordinary player route; measure GPU residency and gameplay frame time.",
-  "performance": "Both isolated views used three draws. One 256px KTX2 texture was added; release GLB grows from 104432 to 129832 bytes. Positions, normals and transforms match the originals. Actual GPU residency and frame time remain unmeasured. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "remaining": "The exact-package inspect angle shows scorched metal across the damaged side. The top-down close frame shows the blue-gray outer plate from the other side. See how both sides read on rotating debris in the ordinary encounter.",
+  "performance": "chase 1 draws, close 1 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "december02Preview": "The dark close view shows the clean plate layout from above. The alternate angle shows visible scorching on the broad side with the red stripe intact. The current release and render bind the 256px damaged bulkhead albedo and its derived relief only to Forge_bastion_paint__dead. The stripe and torn trim still use the original panel set.",
+  "textureDelivery": {
+    "previousPackageSha256": "6b1ec28be46453d0dbad3ed4a717de8dffa4f3f7280a2775f871030a58e48097",
+    "renderBytesBefore": 381700,
+    "renderBytesAfter": 307744,
+    "sharedImageCountAdded": 3,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "wreckSurfaceTextureDelivery": {
+    "previousPackageSha256": "b9a245ae9f768d2bc43e5fbe11b8c61a536d5e93102bf52a495f4c93b3b54814",
+    "currentPackageSha256": "df840aea12114819782d30bee79f80c754874aa3eeb8ca6f842c2b5e8c3f4e4d",
+    "renderBytesBefore": 307744,
+    "renderBytesAfter": 27436,
+    "renderGlbBytesSaved": 280308,
+    "sharedImageCountAdded": 2,
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+  }
 }

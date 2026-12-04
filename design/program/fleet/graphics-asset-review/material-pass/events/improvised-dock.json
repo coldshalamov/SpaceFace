@@ -1,6 +1,6 @@
 {
   "packageKey": "improvised-dock",
-  "packageSha256": "2d039d0cf965051070efdb197c430bb77337aa29a8e3bf146d9a8622b8dc3591",
+  "packageSha256": "fecc377401262743b3756823dd14734dedf7b2807d573fbb050b330e1869af79",
   "status": "needs follow-up",
   "reviewed": "Isolated packaged inspect view. Dock shows lights, framing and deck grating; inspect large side housings and dark areas.",
   "changes": "None.",
@@ -9,5 +9,13 @@
     ".devshots/world-material-review-a/_sheet_inspect.png"
   ],
   "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "2d039d0cf965051070efdb197c430bb77337aa29a8e3bf146d9a8622b8dc3591",
+    "renderBytesBefore": 245480,
+    "renderBytesAfter": 172952,
+    "sharedImageCountAdded": 6,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

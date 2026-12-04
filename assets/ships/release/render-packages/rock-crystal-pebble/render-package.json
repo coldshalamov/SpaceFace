@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "a6abd5becc966e42364cf6b64f9122b06f084e3a10f81f33ef865cc2045368f8",
+  "contentHash": "5a7329f3dc7d6321163642153752bfd7fa8f9b7e2cf4fbf0052b0a93bbbff091",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -608,13 +608,13 @@
       },
       "drawMode": 4,
       "geometryHash": "254e3f62b40bac1c8cadffddd0018d72a6aae6fe9308d8e06369b48b94893f86",
-      "id": "sf.render.rock-crystal-pebble.mesh.lod0-canopy.primitive.0",
+      "id": "sf.render.rock-crystal-pebble.mesh.lod0-amethyst.primitive.0",
       "indexCount": 1908,
       "indexed": true,
-      "materialHash": "bf4ca2f3831f9a5c8616e883fd7dba572dfc1a07731ece562668b6744bd7f457",
-      "materialPipelineKey": "blend",
+      "materialHash": "d87900f49e6edf10d517e5888a95bf18918e3e2430f0a7f4cf628f6bebd10245",
+      "materialPipelineKey": "opaque",
       "meshName": "LOD0_CANOPY",
-      "nodeId": "sf.render.rock-crystal-pebble.mesh.lod0-canopy",
+      "nodeId": "sf.render.rock-crystal-pebble.mesh.lod0-amethyst",
       "primitiveIndex": 0,
       "vertexCount": 648
     },
@@ -661,7 +661,7 @@
       "id": "sf.render.rock-crystal-pebble.mesh.lod0-stone.primitive.0",
       "indexCount": 3840,
       "indexed": true,
-      "materialHash": "b558af572b5014494370c85439d4cca62af6cfcdb2d807422b7b9095df3bbaeb",
+      "materialHash": "cfe2373c2e593eca77e7424839e28417981a07f6db9b37716481fbbe41eeb5f7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Stone",
       "nodeId": "sf.render.rock-crystal-pebble.mesh.lod0-stone",
@@ -683,13 +683,13 @@
       },
       "drawMode": 4,
       "geometryHash": "2fe6bd4943d3d798088f3174e3d739e24c387c7a31379a8e0bdebeabf16c22be",
-      "id": "sf.render.rock-crystal-pebble.mesh.lod1-canopy.primitive.0",
+      "id": "sf.render.rock-crystal-pebble.mesh.lod1-amethyst.primitive.0",
       "indexCount": 162,
       "indexed": true,
-      "materialHash": "bf4ca2f3831f9a5c8616e883fd7dba572dfc1a07731ece562668b6744bd7f457",
-      "materialPipelineKey": "blend",
+      "materialHash": "d87900f49e6edf10d517e5888a95bf18918e3e2430f0a7f4cf628f6bebd10245",
+      "materialPipelineKey": "opaque",
       "meshName": "LOD1_CANOPY",
-      "nodeId": "sf.render.rock-crystal-pebble.mesh.lod1-canopy",
+      "nodeId": "sf.render.rock-crystal-pebble.mesh.lod1-amethyst",
       "primitiveIndex": 0,
       "vertexCount": 116
     },
@@ -736,7 +736,7 @@
       "id": "sf.render.rock-crystal-pebble.mesh.lod1-stone.primitive.0",
       "indexCount": 2154,
       "indexed": true,
-      "materialHash": "b558af572b5014494370c85439d4cca62af6cfcdb2d807422b7b9095df3bbaeb",
+      "materialHash": "cfe2373c2e593eca77e7424839e28417981a07f6db9b37716481fbbe41eeb5f7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Stone",
       "nodeId": "sf.render.rock-crystal-pebble.mesh.lod1-stone",
@@ -758,13 +758,13 @@
       },
       "drawMode": 4,
       "geometryHash": "43b72eb1eba2d0ed0bc067db7dc3d9bc7ee29824750d4c976a3a29ff10738fb0",
-      "id": "sf.render.rock-crystal-pebble.mesh.lod2-canopy.primitive.0",
+      "id": "sf.render.rock-crystal-pebble.mesh.lod2-amethyst.primitive.0",
       "indexCount": 51,
       "indexed": true,
-      "materialHash": "bf4ca2f3831f9a5c8616e883fd7dba572dfc1a07731ece562668b6744bd7f457",
-      "materialPipelineKey": "blend",
+      "materialHash": "d87900f49e6edf10d517e5888a95bf18918e3e2430f0a7f4cf628f6bebd10245",
+      "materialPipelineKey": "opaque",
       "meshName": "LOD2_CANOPY",
-      "nodeId": "sf.render.rock-crystal-pebble.mesh.lod2-canopy",
+      "nodeId": "sf.render.rock-crystal-pebble.mesh.lod2-amethyst",
       "primitiveIndex": 0,
       "vertexCount": 39
     },
@@ -811,7 +811,7 @@
       "id": "sf.render.rock-crystal-pebble.mesh.lod2-stone.primitive.0",
       "indexCount": 972,
       "indexed": true,
-      "materialHash": "b558af572b5014494370c85439d4cca62af6cfcdb2d807422b7b9095df3bbaeb",
+      "materialHash": "cfe2373c2e593eca77e7424839e28417981a07f6db9b37716481fbbe41eeb5f7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Stone",
       "nodeId": "sf.render.rock-crystal-pebble.mesh.lod2-stone",
@@ -831,31 +831,44 @@
       "textures": []
     },
     {
-      "hash": "b558af572b5014494370c85439d4cca62af6cfcdb2d807422b7b9095df3bbaeb",
-      "id": "material:b558af572b5014494370c854",
+      "hash": "cfe2373c2e593eca77e7424839e28417981a07f6db9b37716481fbbe41eeb5f7",
+      "id": "material:cfe2373c2e593eca77e74248",
       "name": "Material_Stone",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "forge_stone_albedo",
+          "name": "throwable_crystal_host_albedo",
           "slot": "baseColor",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "forge_stone_normal",
+          "name": "throwable_crystal_normal",
           "slot": "normal",
           "uri": null
         }
       ]
     },
     {
-      "hash": "bf4ca2f3831f9a5c8616e883fd7dba572dfc1a07731ece562668b6744bd7f457",
-      "id": "material:bf4ca2f3831f9a5c8616e883",
-      "name": "Material_Canopy",
-      "pipelineKey": "opaque:double",
-      "textures": []
+      "hash": "d87900f49e6edf10d517e5888a95bf18918e3e2430f0a7f4cf628f6bebd10245",
+      "id": "material:d87900f49e6edf10d517e588",
+      "name": "Material_Amethyst",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "throwable_crystal_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "throwable_crystal_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
     }
   ],
   "nodes": [
@@ -909,7 +922,7 @@
       ]
     },
     {
-      "id": "sf.render.rock-crystal-pebble.mesh.lod0-canopy",
+      "id": "sf.render.rock-crystal-pebble.mesh.lod0-amethyst",
       "localTransform": [
         2.5158769488334656,
         0,
@@ -928,9 +941,9 @@
         0.3738057613372803,
         1
       ],
-      "materialPipelineKey": "blend",
-      "mergeBoundary": "LOD0_CANOPY",
-      "nodeName": "LOD0_CANOPY",
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_Amethyst",
+      "nodeName": "LOD0_Amethyst",
       "nodePath": [
         0,
         1
@@ -1056,7 +1069,7 @@
       ]
     },
     {
-      "id": "sf.render.rock-crystal-pebble.mesh.lod1-canopy",
+      "id": "sf.render.rock-crystal-pebble.mesh.lod1-amethyst",
       "localTransform": [
         2.519629180431366,
         0,
@@ -1075,9 +1088,9 @@
         0.38460487127304077,
         1
       ],
-      "materialPipelineKey": "blend",
-      "mergeBoundary": "LOD1_CANOPY",
-      "nodeName": "LOD1_CANOPY",
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD1_Amethyst",
+      "nodeName": "LOD1_Amethyst",
       "nodePath": [
         0,
         4
@@ -1203,7 +1216,7 @@
       ]
     },
     {
-      "id": "sf.render.rock-crystal-pebble.mesh.lod2-canopy",
+      "id": "sf.render.rock-crystal-pebble.mesh.lod2-amethyst",
       "localTransform": [
         2.529224991798401,
         0,
@@ -1222,9 +1235,9 @@
         0.36477363109588623,
         1
       ],
-      "materialPipelineKey": "blend",
-      "mergeBoundary": "LOD2_CANOPY",
-      "nodeName": "LOD2_CANOPY",
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_Amethyst",
+      "nodeName": "LOD2_Amethyst",
       "nodePath": [
         0,
         7
@@ -1400,22 +1413,42 @@
   ],
   "provenance": {
     "semantics": {
-      "sha256": "e6440a3ccd7a75814bd5f18bd9b32d8d6bac1fa4094a1e6c843773e059d97503"
+      "sha256": "054df812003d9e6c7806e4e5580160b9d6842316f60cecc23d04f12b415c6e16"
     },
     "sourceGlb": {
-      "bytes": 437772,
-      "sha256": "92bee302205dc492095d0d496f88ca6861279dd0ade84db8a39966da20fcd6a0",
+      "bytes": 262588,
+      "sha256": "ca4b33ce730a650c8c50b47bf1d728808e60e7777de57fabf82d867e7a298f0c",
       "uri": "place_rock_crystal_pebble.glb"
     },
     "sourceManifest": {
-      "bytes": 353863,
-      "sha256": "7e6a53578e823996104a721f58018511e15f3cea2cd5be6f65f5abc538533382",
-      "uri": "pilots.json"
+      "bytes": 11211,
+      "sha256": "f5c4bae6183bb07146d8ef303585fd5c4be061265f7267f4bd1eff693b8ecf48",
+      "uri": "assets/ships/render-packages/inputs/rock-crystal-pebble.json"
     }
   },
   "render": {
-    "bytes": 441796,
-    "sha256": "1c10055b095c38b97724985f73baa332c74222880222aad1560802cd497d11de",
+    "bytes": 130396,
+    "resources": [
+      {
+        "bytes": 84310,
+        "mimeType": "image/ktx2",
+        "sha256": "17ef1cc6887e6110aa08f6942d450d59a5cf8848b5f48c961b3e03cc415ffb25",
+        "uri": "../_shared/images/17ef1cc6887e6110aa08f6942d450d59a5cf8848b5f48c961b3e03cc415ffb25.ktx2"
+      },
+      {
+        "bytes": 27288,
+        "mimeType": "image/ktx2",
+        "sha256": "e0c0d663f25ac6d407b43d4be4b1f64c382914b9eb693deb13e21559a11c1720",
+        "uri": "../_shared/images/e0c0d663f25ac6d407b43d4be4b1f64c382914b9eb693deb13e21559a11c1720.ktx2"
+      },
+      {
+        "bytes": 24670,
+        "mimeType": "image/ktx2",
+        "sha256": "f14b452b4c52f40193d8eb6b36fc204aed295c0c275e18c6d7151b77d46ad43f",
+        "uri": "../_shared/images/f14b452b4c52f40193d8eb6b36fc204aed295c0c275e18c6d7151b77d46ad43f.ktx2"
+      }
+    ],
+    "sha256": "17df519cd7eec5750adf889aa27afbe6b949d7c0da5206d93ff62f7c9713b4f8",
     "uri": "render.glb"
   },
   "runtime": {
@@ -2060,8 +2093,7 @@
       }
     ],
     "materialProfileRoles": {
-      "geology": 4,
-      "glass": 3,
+      "geology": 7,
       "signal": 3
     },
     "materialProfiles": [
@@ -2073,7 +2105,7 @@
       {
         "allowTextures": true,
         "planIndex": 3,
-        "role": "glass"
+        "role": "geology"
       },
       {
         "allowTextures": true,
@@ -2088,7 +2120,7 @@
       {
         "allowTextures": true,
         "planIndex": 6,
-        "role": "glass"
+        "role": "geology"
       },
       {
         "allowTextures": true,
@@ -2103,7 +2135,7 @@
       {
         "allowTextures": true,
         "planIndex": 9,
-        "role": "glass"
+        "role": "geology"
       },
       {
         "allowTextures": true,
@@ -2119,7 +2151,7 @@
     "nodeCount": 24,
     "primitives": [
       {
-        "canopy": true,
+        "canopy": false,
         "matrix": [
           2.5158769488334656,
           0,
@@ -2138,10 +2170,10 @@
           0.3738057613372803,
           1
         ],
-        "name": "LOD0_CANOPY",
+        "name": "LOD0_Amethyst",
         "planIndex": 3,
         "tags": {
-          "canopy": true,
+          "canopy": false,
           "lod": "lod0"
         }
       },
@@ -2200,7 +2232,7 @@
         }
       },
       {
-        "canopy": true,
+        "canopy": false,
         "matrix": [
           2.519629180431366,
           0,
@@ -2219,10 +2251,10 @@
           0.38460487127304077,
           1
         ],
-        "name": "LOD1_CANOPY",
+        "name": "LOD1_Amethyst",
         "planIndex": 6,
         "tags": {
-          "canopy": true,
+          "canopy": false,
           "lod": "lod1"
         }
       },
@@ -2281,7 +2313,7 @@
         }
       },
       {
-        "canopy": true,
+        "canopy": false,
         "matrix": [
           2.529224991798401,
           0,
@@ -2300,10 +2332,10 @@
           0.36477363109588623,
           1
         ],
-        "name": "LOD2_CANOPY",
+        "name": "LOD2_Amethyst",
         "planIndex": 9,
         "tags": {
-          "canopy": true,
+          "canopy": false,
           "lod": "lod2"
         }
       },
@@ -2366,7 +2398,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_rock_crystal_pebble.glb"
   },
-  "runtimeHash": "68cba1a2f0fbf294579d810cb8a0ede62d14a42e65ec8ddaf9f035f8b61e39c4",
+  "runtimeHash": "41333d3531cd54bcd1b0f5a6cffa4447c95cee1a531b31f0232a327e3d4cf7bd",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
@@ -2385,13 +2417,13 @@
       "id": "sf.render.rock-crystal-pebble.body",
       "nodeIds": [
         "sf.render.rock-crystal-pebble.mesh.collision-hull",
-        "sf.render.rock-crystal-pebble.mesh.lod0-canopy",
+        "sf.render.rock-crystal-pebble.mesh.lod0-amethyst",
         "sf.render.rock-crystal-pebble.mesh.lod0-lights-cyan",
         "sf.render.rock-crystal-pebble.mesh.lod0-stone",
-        "sf.render.rock-crystal-pebble.mesh.lod1-canopy",
+        "sf.render.rock-crystal-pebble.mesh.lod1-amethyst",
         "sf.render.rock-crystal-pebble.mesh.lod1-lights-cyan",
         "sf.render.rock-crystal-pebble.mesh.lod1-stone",
-        "sf.render.rock-crystal-pebble.mesh.lod2-canopy",
+        "sf.render.rock-crystal-pebble.mesh.lod2-amethyst",
         "sf.render.rock-crystal-pebble.mesh.lod2-lights-cyan",
         "sf.render.rock-crystal-pebble.mesh.lod2-stone",
         "sf.render.rock-crystal-pebble.root"

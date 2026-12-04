@@ -1,6 +1,6 @@
 {
   "packageKey": "fin-wedge",
-  "packageSha256": "4805ee554cefc810bab3ce0901a9234c7bc94b6d66807c0c3d52f5f96e921964",
+  "packageSha256": "e360b6668f99d9c809ee84074e4e246ce76ad45d1eba557231011431a06ecf6b",
   "status": "needs follow-up",
   "reviewed": "Isolated inspect view. Dark panel and small structural details visible. | Material-pass re-capture 2026-11-29: inspect (12 draws) through the packaged-file look harness, package sha256 4805ee554cef.",
   "changes": "None.",
@@ -20,5 +20,25 @@
     ".devshots/material-pass-capture/frames/fin-wedge-inspect.png"
   ],
   "remaining": "Inspect other sides and ordinary player-route or mounted appearance; assess practical rendering cost and surface concerns noted.",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "4805ee554cefc810bab3ce0901a9234c7bc94b6d66807c0c3d52f5f96e921964",
+    "renderBytesBefore": 2531456,
+    "renderBytesAfter": 2526100,
+    "sharedImageCountAdded": 1,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "deploymentReview": {
+    "date": "2026-12-03",
+    "method": "Source and package check with the live selectors. No game boot or texture rebuild.",
+    "roster": "All 15 playable ship definitions resolved complete ship bodies. The stock authored preload plans requested this modular fin zero times.",
+    "npcSample": "All 427 inputs resolved complete ship bodies with zero requests for this modular fin. The sample used 35 enemy definitions at entity IDs 1 through 12 and seven opening flyby NPCs.",
+    "turntables": "Shipworks and New Game use the whole-ship-only preview configuration. The developer fleet inspector can open the modular package directly.",
+    "legacyKit": "The synthetic unregistered-kit ship with entity ID 3 seeded the standalone Wedge fin. The modular branch mirrors its pair on the hull. At a centered 12-WU entity radius, the fitted +X length projects to about 40 px at the default 144 WU camera distance and 128 px at 45 WU, using a 720 px viewport and 50 degree vertical FOV. Standalone inspection can show several hundred pixels.",
+    "renderGlbBytes": 2526100,
+    "textureCost": "The three embedded 1024-square images total 2498837 bytes and have no byte-identical copies in 422 current render GLBs or 45 shared KTX2 files. The Forge machinery normal already uses shared delivery. Identically named wear maps carry distinct base-color and metal/roughness roles.",
+    "decision": "Retain the current texture encodes for inspection and legacy assembly. The sampled ordinary routes give no performance case for changing this package. Gameplay frame time remains unmeasured.",
+    "reproduction": "Import SHIPS from src/data/ships.js, ENEMY_TYPES from src/data/enemies.js, and authoredPreloadPlanForEntity, wholeShipVisualForEntity, OPENING_FLYBY_NPC_SLOTS and openingFlybyNpcEntity from src/render/partsLibrary.js. Use live ship inputs with each roster id as data.defId and a fitted front M Heavy Autocannon. For each enemy use its shipId, id and silhouette as data.defId, data.lootTableId and data.silhouette, its collisionRadius and factionId, and its authored weapons. Map opening slots with openingFlybyNpcEntity. Compare selected files and search each plan for fins/fin_wedge.glb. The synthetic input uses id '3', type 'ship', alive true and data.defId 'unregistered-kit'."
+  }
 }

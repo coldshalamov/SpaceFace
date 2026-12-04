@@ -1,0 +1,13 @@
+{
+  "path": "assets/ui/command-deck-refit/select-chevron.svg",
+  "sha256": "d59019f879299d1aa76317d377dae05411a0e61ef2f05d352d266b89b6e4d9cf",
+  "status": "source-only",
+  "reviewed": "Retained art for the Command Deck Refit fixture. It is referenced by the optional fixture stylesheet or its test/lab module. The live station imports only the independent semantic hooks.",
+  "evidence": [
+    "src/ui/commandDeckRefit.js",
+    "styles/command-deck-refit.css",
+    "src/ui/station/stationApp.js",
+    "test/command-deck-refit.test.mjs"
+  ],
+  "performance": "No ordinary route fetch established. The current retail copy still retains the fixture art."
+}

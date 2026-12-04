@@ -1,6 +1,6 @@
 {
   "packageKey": "pod-repair-patch",
-  "packageSha256": "1f02755ea2c879068d85ccb58696ff6cc56c82081727e340b7d6a34b9a5a39bc",
+  "packageSha256": "9c3490066962fb64aab5ab60eb6404fb47de3f91949d4fe3b19a80d6be3c34ce",
   "status": "needs follow-up",
   "reviewed": "Isolated inspect view of modular component. Dark central patch is simple against a grid surround. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (6 draws) through the packaged-file look harness, package sha256 1f02755ea2c8.",
   "changes": "None.",
@@ -21,5 +21,13 @@
   ],
   "remaining": "Inspect mounted ordinary player-route appearance and additional sides; assess practical rendering cost.",
   "previousVerifiedSha256": "c8b11681e77c9adb6d925de74e3bfe584917dca6558e4a48895fe557f8f5b02b",
-  "performance": "No shipping changes in this inspection. Matched gameplay frame: 43.9 fps / 22.79 ms mean frame (p50 16.67 ms, p95 49.99 ms) on ANGLE (Intel, Intel(R) Graphics (0x00007D45) Direct3D11 vs_5_0 ps_5_0, D3D11) at 1830x973, flight mode, 3 draws / 3107 triangles, measured 11/29/2026 12:14:44."
+  "performance": "No shipping changes in this inspection.",
+  "textureDelivery": {
+    "previousPackageSha256": "1f02755ea2c879068d85ccb58696ff6cc56c82081727e340b7d6a34b9a5a39bc",
+    "renderBytesBefore": 366496,
+    "renderBytesAfter": 296252,
+    "sharedImageCountAdded": 3,
+    "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
+    "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  }
 }

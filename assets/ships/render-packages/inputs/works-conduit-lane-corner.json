@@ -52,8 +52,8 @@
     "releaseBytes": 470372,
     "releaseSha256": "b032032555259d66543c4651776edbe358cd0058c86874154dab1cedd3c38b31",
     "source": "assets/ships/parts/works/place_works_conduit_lane_corner.glb",
-    "sourceBytes": 365420,
-    "sourceSha256": "1998cd0adc87e46fcc495cf83000dba01f19ef2260396a4de9f97afb8d32cb35",
+    "sourceBytes": 363500,
+    "sourceSha256": "4a9a696ce2956272936947af674084ba5dddbf40b33173258e812eb313f642ee",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",

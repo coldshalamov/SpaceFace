@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "3fecd4dc8e8e1fbdeb7b329e67bd1f7a27c6053608da9632284d14dcbbf00df2",
+  "contentHash": "2db6e3d3121a3ab8df99c4d46664dbe3d8f18895e7cfb0c7d9e9987d7001f136",
   "dynamicGroups": [
     {
       "id": "sf.render.ranger-archive-censor.mesh.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -3276,14 +3276,52 @@
       "uri": "ranger_archive_censor.glb"
     },
     "sourceManifest": {
-      "bytes": 353862,
-      "sha256": "d9e048a7c8bdf562ce5d6bfc7ea83141b3f3e0d9a079b64b4bfc631bca3843ff",
-      "uri": "pilots.json"
+      "bytes": 28493,
+      "sha256": "e5250aaa7ac9e8e436ab7b2fbf2e9d13ebfdc8ee65efb7bf6cccaec76c9a3db0",
+      "uri": "assets/ships/render-packages/inputs/ranger-archive-censor.json"
     }
   },
   "render": {
-    "bytes": 1051132,
-    "sha256": "c68df7b59a5d49534a260552cd2c851a921c0b9f72b142181d77f13ea8173211",
+    "bytes": 757964,
+    "resources": [
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 72992,
+        "mimeType": "image/ktx2",
+        "sha256": "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+        "uri": "../_shared/images/884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5.ktx2"
+      },
+      {
+        "bytes": 58536,
+        "mimeType": "image/ktx2",
+        "sha256": "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+        "uri": "../_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2"
+      },
+      {
+        "bytes": 114191,
+        "mimeType": "image/ktx2",
+        "sha256": "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+        "uri": "../_shared/images/adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3.ktx2"
+      },
+      {
+        "bytes": 6409,
+        "mimeType": "image/ktx2",
+        "sha256": "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+        "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "f32127c044595e64c9a3e48c97e776749f665235a9e710cfd37f3cf2fe252d0d",
     "uri": "render.glb"
   },
   "runtime": {
@@ -5699,7 +5737,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/ranger_archive_censor.glb"
   },
-  "runtimeHash": "226bc1f3ca49458f4deb0a4c78718e49c21c7211c5bd1900c6a77e2ebc6af8e3",
+  "runtimeHash": "313d57fbc12e1f18fc666c821b0d05e47e219ab0986267b8b2957b8e3843fcfe",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

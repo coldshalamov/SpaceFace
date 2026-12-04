@@ -1,0 +1,40 @@
+{
+  "scope": "Visible material slots in the 422 current package GLBs. This is the file-level check for authored blend and screen-space transmission. Procedural effects and runtime material overrides have their own owners.",
+  "results": {
+    "packagesScanned": 422,
+    "packagesUsingAuthoredBlend": 0,
+    "packagesUsingPhysicalTransmission": 2,
+    "structuralOrIceSlotsUsingPhysicalTransmission": 0
+  },
+  "models": [
+    {
+      "key": "cockpit-dome",
+      "sha256": "03a469b16ff52a86cde56856f28c7aa93358e5702c5515eff3c151225ff95289",
+      "material": "Material_Glass",
+      "authoredTransmission": 0.88,
+      "authoredRoughness": 0.13,
+      "appearance": "The rounded blue dome and separate bronze rib mark a cockpit. A clean isolated image shows the frame through the smooth glass; the closer package capture has an unrelated exhaust streak across the part.",
+      "isolatedView": ".devshots/part-material-review-a/cockpit_dome_inspect.png",
+      "corsairWarmPlanMatches": 24
+    },
+    {
+      "key": "cockpit-slab",
+      "sha256": "8cf888a8f74357aa6b7e7b16ab16ad0bbe9b88fb51dc7ff37b06308dae51a132",
+      "material": "Material_Glass",
+      "authoredTransmission": 0.55,
+      "authoredRoughness": 1,
+      "appearance": "The dark, broad stepped laminate has its own wear map. It separates from the weathered metal rim and gold retention fasteners in the oblique packaged view.",
+      "isolatedView": ".devshots/graphics-review-dec03/modular-trim/views/cockpit-slab-after-close.png",
+      "corsairWarmPlanMatches": 23
+    }
+  ],
+  "runtimeTreatment": "Both actual glass primitives carry the canopy tag. Authored pipeline preparation calls the existing canopy policy, which changes transmission to zero for the live material while preserving its tint, roughness, coat and texture bindings. The replacement uses environment reflection and alpha. The two focused policy tests passed.",
+  "routeSelection": "The real wreck-scavenger spawn specification for a seeded Corsair was passed through the current renderer preload selector with allocator fixture IDs 900 through 963. It chose Dome 24 times, Slab 23 times and Recessed 17 times. The ordinary roster uses whole ships. A live Corsair frame for each modular cockpit remains open.",
+  "evidence": [
+    ".devshots/graphics-review-dec05/transparent-package-surfaces/report.json",
+    "src/render/canopyMaterialPolicy.js",
+    "src/render/partsLibrary.js",
+    "test/canopy-material-policy.test.mjs",
+    "test/authored-canopy-pbr-preservation.test.mjs"
+  ]
+}
