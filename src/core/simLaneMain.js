@@ -1946,9 +1946,12 @@ export function createSimLaneRuntime({
       const packetAt = actor?.isPlayer === true && combatActorView.owns(actor.id, actor.occupantGeneration)
         && picture && combatActorView.epoch === picture.epoch && Number.isFinite(timeOrigin)
         ? picture.timeOrigin + picture.monotonicMs - timeOrigin : null;
-      // Use the table accepted for this frame. Rejected transfers and unsampled shared
-      // writes do not refresh the picture that the window can submit.
-      const legacyAt = !picture && poseFeed.active ? snapshot.advancedAtMs : null;
+      // Use the table accepted for this frame whenever the committed picture has not yet
+      // established a live player actor. A picture can be valid before its player recipe/row
+      // arrives during authored-visual staging; treating that incomplete picture as a freshness
+      // source leaves the hold plate up forever while the worker is publishing fresh poses.
+      // Rejected transfers and unsampled shared writes still do not refresh the picture.
+      const legacyAt = poseFeed.active && !Number.isFinite(packetAt) ? snapshot.advancedAtMs : null;
       hasLivePacket = Number.isFinite(packetAt);
       hasFreshPacket = hasLivePacket && now - packetAt <= WORLD_HOLD_PLATE_MS;
       prepareWorldHoldPicture(flightPictureStale(now, true, packetAt, legacyAt));

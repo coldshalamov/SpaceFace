@@ -371,6 +371,7 @@ function acceptedActorFixture(t, shared) {
     function publish(tick, x, {
       delivery = true, admission = admissionGeneration,
       lifecycleGeneration = lane.runner.getLifecycleGeneration(), commit = tick,
+      includeActor = true,
     } = {}) {
       source.tick = tick;
       source.simTime = tick / 60;
@@ -382,7 +383,7 @@ function acceptedActorFixture(t, shared) {
         gameplayCommit: commit, physicsCommit: commit, simTime: source.simTime,
         timeOrigin: performance.timeOrigin, monotonicMs: performance.now(),
         resolvedInputSequence: 0, outcomeSequence: 0, playerId: 1,
-      }, columns => ({ rowCount: append(source, columns) }));
+      }, columns => ({ rowCount: includeActor ? append(source, columns) : 0 }));
       assert.ok(sequence);
       append.confirmPublication();
       if (!shared && delivery) deliver(admission);
@@ -403,6 +404,39 @@ function acceptedActorFixture(t, shared) {
   }
   return { ...harness, actor, combatPublisher, publishLegacy, reply };
 }
+
+test('a fresh compatibility pose clears a hold when the accepted picture has no player row yet', (t) => {
+  let now = 100;
+  t.mock.method(performance, 'now', () => now);
+  const h = acceptedActorFixture(t, false);
+  const restoreDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: { createElement: () => ({ style: {}, remove() {} }), body: { appendChild() {} } },
+  });
+  t.after(() => {
+    clearWorldHoldPlate();
+    if (restoreDocument) Object.defineProperty(globalThis, 'document', restoreDocument);
+    else delete globalThis.document;
+  });
+
+  h.reply(1, { spawnInfos: [spawn(1, {
+    occupantGeneration: h.actor.occupantGeneration, isPlayer: true, flags: h.actor.flags,
+  })] });
+  h.lane.runner.setClockActive(true);
+  h.publishLegacy(1, 10);
+  h.pump();
+  h.combatPublisher(1, 0)(2, 20, { includeActor: false });
+  h.pump();
+
+  now = 250;
+  h.publishLegacy(3, 30);
+  h.pump();
+  now = 301;
+  h.pump();
+  assert.equal(worldHoldPlateVisible(), false,
+    'a fresh accepted compatibility pose is still live when the combat picture lacks its player row');
+});
 
 test('covered compatibility playback waits for the task and never takes a later birth', (t) => {
   const h = acceptedActorFixture(t, false);
