@@ -385,7 +385,11 @@ import {
   structuralActorIsSuperseded,
   syncRepresentativeCombatActors,
 } from './representativeCombatActors.js';
-import { adventureTrafficVisualReserveRows, FIRST_ADVENTURE_TRAFFIC_KEY } from '../runtime/adventureTrafficRecipes.js';
+import {
+  adventureTrafficVisualReserveRows,
+  FIRST_ADVENTURE_TRAFFIC_KEY,
+  splitAdventureTrafficVisualReserveRows,
+} from '../runtime/adventureTrafficRecipes.js';
 import { representativeCombatActorRecipe, representativeCombatRecipeForEntity } from '../runtime/representativeCombatActors.js';
 import { planFoundryGeologyReserve, planFoundryVisualReserve } from '../runtime/foundryVisualReservePlan.js';
 import { FOUNDRY_ARENA_ID, survivalArenaById } from '../data/survivalArenas.js';
@@ -663,6 +667,11 @@ import {
   renderWorkProgressMark,
 } from './pipelineReadiness.js';
 import { flightStockReserveBudgetMs, openingGateBudgetMs } from './startupPacing.js';
+import {
+  adventureJumpDeferredStockReady,
+  adventureOpeningDeferredStockReady,
+  waitForAdventureDeferredStockOpen,
+} from './deferredAdventureStock.js';
 import {
   FIRST_FLIGHT_PIPELINE_HOLD_S,
   CRUCIBLE_POLE_SPECIMEN_CAP,
@@ -20462,6 +20471,10 @@ export const render = {
       const touchCensusGeneration = this._liveSectorCookGeneration;
       if (cookOwner) cookOwner.generation = this._liveSectorCookGeneration;
       const cookStale = captureLiveSectorCookStale();
+      const cookEntry = Object.freeze({
+        enterSerial: state.world?.enterSerial,
+        sectorId: state.world?.currentSectorId,
+      });
       const cookSuperseded = { skipped: true, reason: 'sector-superseded', sectorId: cookSectorId || null };
       let jumpLedger = null;
       try {
@@ -20994,7 +21007,8 @@ export const render = {
         });
         if (cookStale()) return cookSuperseded;
         await this._admitAdventureFlightStock(() => !cookStale() && state.render.sectorShellAdmission === true,
-          performance.now() + 8000, yieldLiveSectorGpu, 'jump');
+          performance.now() + 8000, yieldLiveSectorGpu, 'jump', () => !cookStale(),
+          () => adventureJumpDeferredStockReady(state, cookEntry));
         if (cookStale()) return cookSuperseded;
         // cook.buffers stays skipped for the run70 TDR, but scene-level instance pools have no
         // per-subject admission owner: chunks published during this window would otherwise first
@@ -27301,25 +27315,54 @@ export const render = {
     return root;
   },
 
-  async _admitAdventureFlightStock(ownerIsActive, deadline, yieldToMain, picture) {
+  async _admitAdventureFlightStock(ownerIsActive, deadline, yieldToMain, picture,
+    postPictureIsActive = null, postPictureReady = null) {
     const state = this.state;
     if (state.run?.kind !== 'adventure' || !ownerIsActive()) return;
-    const rows = adventureTrafficVisualReserveRows(state.world?.currentSectorId, representativeCombatActorRecipe);
-    if (!rows.length) return;
+    const allRows = adventureTrafficVisualReserveRows(state.world?.currentSectorId, representativeCombatActorRecipe);
+    if (!allRows.length) return;
+    // The exact gate buys only the traffic stock the spawned world can claim. Possible later
+    // starter-shift hulls are still prepared, but after the picture instead of inside it.
+    const { rows, deferredRows } = splitAdventureTrafficVisualReserveRows(
+      allRows, state.entityList, representativeCombatRecipeForEntity);
     const start = performance.now();
-    let done = false;
+    let done = rows.length === 0;
     const active = () => ownerIsActive() && performance.now() < deadline;
-    const reserve = observePipelineAdmission(this._prepareFlightStockReserve(rows, active).finally(() => { done = true; }));
+    const reserve = rows.length
+      ? observePipelineAdmission(this._prepareFlightStockReserve(rows, active).finally(() => { done = true; }))
+      : null;
     while (!done && active()) await Promise.race([reserve, yieldToMain()]);
-    const result = done ? await reserve : null;
-    if (result && ownerIsActive()) {
+    const result = done && reserve ? await reserve : null;
+    const ensureTrafficActors = () => {
       for (const actor of state.render.combatActors?.entities.values() || []) {
         if (isAdventureEntryTraffic(actor, state)) this._ensureRepresentativeActor(actor);
       }
-    }
+    };
+    if (result && ownerIsActive()) ensureTrafficActors();
     recordOpeningCookStep(state.render, `${picture}.adventureFlightReserve`, start,
-      done ? (result?.missing ? 'incomplete' : 'resolved') : 'timeout',
-      result ? { target: result.target, staged: result.staged, missing: result.missing } : null);
+      rows.length === 0 ? 'skipped' : done ? (result?.missing ? 'incomplete' : 'resolved') : 'timeout',
+      result ? { target: result.target, staged: result.staged, missing: result.missing } : { target: 0, deferred: deferredRows.length });
+    if (deferredRows.length && typeof postPictureIsActive === 'function' && typeof postPictureReady === 'function') {
+      const warm = (async () => {
+        const pictureExists = picture !== 'exact'
+          || await waitForAdventureDeferredStockOpen(
+            () => Number.isFinite(state.render.firstPlayableFrameAt), yieldToBrowser,
+            { isActive: postPictureIsActive });
+        if (!pictureExists) return null;
+        const open = await waitForAdventureDeferredStockOpen(postPictureReady, yieldToBrowser, {
+          isActive: postPictureIsActive,
+        });
+        if (!open) return null;
+        const warmDeadline = performance.now() + flightStockReserveBudgetMs();
+        const warmActive = () => postPictureIsActive() && performance.now() < warmDeadline;
+        const warmResult = await this._prepareFlightStockReserve(deferredRows, warmActive, null, null, null, null, {
+          reportKey: 'adventureDeferredFlightReserve',
+        }).catch(() => null);
+        if (warmResult && postPictureIsActive() && postPictureReady()) ensureTrafficActors();
+        return warmResult;
+      })();
+      observePipelineAdmission(warm);
+    }
   },
 
   _foundryShipStockBuilding() {
@@ -35418,7 +35461,7 @@ export const render = {
     const ownerRendererGeneration = this._rendererGeneration;
     const ownerNativeRenderer = this.renderer || (ownerRenderState && ownerRenderState.renderer) || null;
     const ownerContextRecoveryGeneration = this._contextRecovery && this._contextRecovery.generation;
-    const ownerIsCurrent = () => (
+    const ownerEntryIsCurrent = () => (
       this.state === ownerState
       && this.state && this.state.render === ownerRenderState
       && this.state.world === ownerWorld
@@ -35430,8 +35473,9 @@ export const render = {
       && (this._contextRecovery && this._contextRecovery.generation) === ownerContextRecoveryGeneration
       && this._rendererResourcesDisposed !== true
       && this._contextLost !== true
-      && (typeof options.isActive !== 'function' || options.isActive() === true)
     );
+    const ownerIsCurrent = () => ownerEntryIsCurrent()
+      && (typeof options.isActive !== 'function' || options.isActive() === true);
     const assertOwnerCurrent = () => {
       if (!ownerIsCurrent()) throw new Error('opening first-picture owner became inactive');
     };
@@ -35464,6 +35508,10 @@ export const render = {
       assertOwnerCurrent();
       preparationStage = 'adventure-flight-stock';
       const flightStockDeadline = Math.min(deadline, performance.now() + 8000);
+      const openingEntry = Object.freeze({
+        enterSerial: ownerState.world?.enterSerial,
+        sectorId: ownerState.world?.currentSectorId,
+      });
       let flightStockLink = null;
       await this._admitAdventureFlightStock(
         () => ownerIsCurrent() && (ownerState.mode === 'loading' || renderState.flightVeilHoldsSim === true),
@@ -35477,6 +35525,8 @@ export const render = {
           await yieldToBrowser();
         },
         'exact',
+        () => ownerEntryIsCurrent(),
+        () => adventureOpeningDeferredStockReady(ownerState, performance.now(), 2000, openingEntry),
       );
       assertOwnerCurrent();
       // Seat maps before capturing program/resource identities. Required work has an outer
