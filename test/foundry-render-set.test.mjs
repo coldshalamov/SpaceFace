@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { FOUNDRY_DECK_Y, createFoundrySet, isFoundrySetEntry } from '../src/render/arenaSets/foundrySet.js';
+import { FOUNDRY_DECK_Y, FOUNDRY_PAINT_LIGHT_RESPONSE, createFoundrySet, isFoundrySetEntry } from '../src/render/arenaSets/foundrySet.js';
 import { buildFoundryLevelRows } from '../src/render/arenaSets/foundryLevelArchitecture.js';
 import { arenaStageRunForEntry } from '../src/render/arenaSets/arenaStageSet.js';
 import { disposeObjectNode, render, withFoundryStowawayReserve } from '../src/render/renderer.js';
@@ -200,7 +200,7 @@ test('the stored-light ramp carries the plan colours: sodium house, white-orange
     return texture;
   });
   const material = makeFoundryStoredLightMaterial(source, lighting, { floor: true });
-  const deck = makeFoundryStoredLightMaterial(source, lighting, { floor: true, floorLightResponse: 0.18 });
+  const deck = makeFoundryStoredLightMaterial(source, lighting, { floor: true, floorLightResponse: 0.1 });
   t.after(() => { material.dispose(); deck.dispose(); source.dispose(); });
   const shader = { ...THREE.ShaderLib.basic, uniforms: {} };
   const deckShader = { ...THREE.ShaderLib.basic, uniforms: {} };
@@ -213,10 +213,14 @@ test('the stored-light ramp carries the plan colours: sodium house, white-orange
   assert.equal(deckShader.fragmentShader, shader.fragmentShader);
   assert.equal(deckShader.uniforms.foundryDials, shader.uniforms.foundryDials);
   assert.equal(shader.uniforms.foundryFloorLightResponse.value, 1);
-  assert.equal(deckShader.uniforms.foundryFloorLightResponse.value, 0.18);
+  assert.equal(deckShader.uniforms.foundryFloorLightResponse.value, 0.1);
   assert.equal(shader.uniforms.foundryEvent.value, lighting.eventLight.texture);
   assert.equal(shader.uniforms.foundryEventRect.value, lighting.eventLight.rect);
   assert.match(shader.fragmentShader, /foundryEventAt\(foundryDeckXZ\)/);
+});
+
+test('the Foundry paint value order keeps hulls ahead of hazard stripes', () => {
+  assert.equal(FOUNDRY_PAINT_LIGHT_RESPONSE, 0.35);
 });
 
 test('the Foundry intro uses its remaining preparation slot for the first scheduled ship', async () => {

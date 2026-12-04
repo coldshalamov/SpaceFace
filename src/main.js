@@ -214,8 +214,6 @@ async function boot() {
     // Whole-sim worker lane: null on the main lane (zero behavior change);
     // otherwise a createSimulationRunner-compatible lane runner plus the
     // transport journal presentation consumes.
-    const mainLaneEntities = state.entities;
-    const mainLaneProjectiles = state.weaponVfxProjectiles;
     let simLaneRuntime = createSimLaneRuntime({
       state,
       registry,
@@ -223,45 +221,28 @@ async function boot() {
       flags: simLaneFlags,
       helpers,
     });
-    if (simLaneRuntime) {
-      // The worker lane is the production default — a worker that dies before
-      // its init reply (module-eval failure, CSP block, silent spawn) must not
-      // dead-end boot. Gate on the lane's readiness with a bounded window; on
-      // failure restore the in-process bindings and continue on the main lane.
-      // The registry is rebuilt so the sim-owned systems it skipped under the
-      // worker lane init normally here.
-      //
-      // A worker that DIES rejects readyPromise at once (onerror -> failLane), so this window
-      // only ever fires on a live worker that is still loading. 45 s was too short on a busy
-      // laptop: boot fell back to the in-process sim, which runs the whole world on the render
-      // thread (measured 9 fps, world at half speed) with nothing on screen saying why. Waiting
-      // longer for the worker is always the better trade; the window only bounds a silent spawn.
-      try {
-        await Promise.race([
-          simLaneRuntime.readyPromise,
-          new Promise((_, reject) => setTimeout(
-            () => reject(new Error('sim worker init timed out')), SIM_WORKER_INIT_WINDOW_MS)),
-        ]);
-      } catch (error) {
-        try { simLaneRuntime.close?.(); } catch (_) { /* dead lane */ }
-        state.entities = mainLaneEntities;
-        state.weaponVfxProjectiles = mainLaneProjectiles;
-        // The lane refills entityList from its mirror on every reply — clear
-        // any rows it landed so the in-process sim repopulates cleanly.
-        state.entityList.length = 0;
-        ctx.simLane = 'main';
-        simLaneRuntime = null;
-        registry = await createFullRegistry();
-        ctx.registry = registry;
-        console.warn(`[simLane] worker boot failed — in-process sim serves: ${(error && error.message) || error}`);
-      }
-    }
+    // The title does not draw the simulation. Start the worker and let its large module
+    // graph evaluate in parallel with presentation boot; New Game joins the same readiness
+    // promise before it sends the first directive. A construction-time failure
+    // still returns null above and keeps the explicit in-process escape lane.
+    const simLaneReadyPromise = simLaneRuntime ? Promise.race([
+      simLaneRuntime.readyPromise,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error('sim worker init timed out')), SIM_WORKER_INIT_WINDOW_MS)),
+    ]).then(
+      () => { bootMark('sim-worker-ready', ctx.simLane); return { ok: true }; },
+      (error) => {
+        bootMark('sim-worker-ready', 'failed');
+        showBootError(error);
+        return { ok: false, error };
+      },
+    ) : Promise.resolve({ ok: true });
     if (!simLaneRuntime && ctx.simLane === 'worker') {
       ctx.simLane = 'main';
       registry = await createFullRegistry();
       ctx.registry = registry;
+      bootMark('sim-worker-ready', ctx.simLane);
     }
-    bootMark('sim-worker-ready', ctx.simLane);
     // The render publisher binds ctx.presentationJournal at renderer init —
     // under the lane it must read the transport journal, not the in-process
     // one (which the worker's journal replaces wholesale).
@@ -499,10 +480,21 @@ async function boot() {
           );
         });
       };
+      let simLaneStartWaiting = false;
+      const startWhenSimLaneReady = (preparedOpeningRoom = null) => {
+        if (!simLaneRuntime) { startNewGameTransition(preparedOpeningRoom); return; }
+        if (simLaneStartWaiting) return;
+        simLaneStartWaiting = true;
+        bus.emit('game:loadingProgress', { id: 'sim-worker-ready', progress: .08, ceiling: .12,
+          label: 'Waking the flight simulation', detail: 'The opening room follows the worker' });
+        simLaneReadyPromise.then((ready) => {
+          if (ready?.ok === true) startNewGameTransition(preparedOpeningRoom);
+        });
+      };
       const saveSystem = registry.get('save');
       if (saveSystem && typeof saveSystem.deferRunTransition === 'function'
-        && saveSystem.deferRunTransition(startNewGameTransition)) return;
-      startNewGameTransition();
+        && saveSystem.deferRunTransition(startWhenSimLaneReady)) return;
+      startWhenSimLaneReady();
     });
 
     bus.on('game:exitToMenu', () => {
@@ -528,6 +520,28 @@ async function boot() {
     // High performance preset as a receipt button, once per session. Never applied on its own.
     const slowFrameOffer = installSlowFrameOffer({ state, bus });
     registerToastAction(SLOW_OFFER_ACTION_ID, () => slowFrameOffer.accept());
+    // Route through the presenter, not a direct DOM toggle: it owns the overlay's lifecycle —
+    // on hide it also stops and destroys the boot artwork's worker/WebGL2 context, which
+    // otherwise kept rendering into the hidden canvas for the rest of the session.
+    bus.emit('game:loadingProgress', { id: 'boot-menu', progress: .96, ceiling: .997,
+      label: 'Opening the command deck', detail: 'All systems online' });
+    // Keep the boot loading overlay up until the title screen is actually on the stack when
+    // booting into menu mode — lifting earlier exposes empty space / a blank HUD before mainMenu mounts.
+    const uiSys = registry.get('ui');
+    if (state.mode === 'menu' && uiSys?.screenManager && !uiSys.screenManager.isOpen?.()) {
+      const waitDeadline = nowMs() + 5000;
+      while (state.mode === 'menu' && !uiSys.screenManager.isOpen?.() && nowMs() < waitDeadline) {
+        await new Promise((resolve) => setTimeout(resolve, 40));
+      }
+    }
+    await nextPaint();
+    bootMark('title-paint');
+    loadingPresenter.hide();
+    bootMark('title-visible');
+    // The first screen root actually on the page is the player's real "title usable"
+    // point — the shell can lift a beat before uiRoot pushes it, so poll the DOM.
+    markTitleInteractiveWhenScreenMounts();
+
     loopController = startLoop(state, registry, {
       bus,
       // Under the flip the presentation lane reads the transport journal and
@@ -562,28 +576,6 @@ async function boot() {
     // renderer.js once a run exists; running the all-archetype precompile here competes with the
     // New Game authored-visual queue and can strand Launch in loading on software WebGL.
     state.render.pipelinePrecompileReady = Promise.resolve({ skipped: true, reason: 'deferred until first sector' });
-    // Route through the presenter, not a direct DOM toggle: it owns the overlay's lifecycle —
-    // on hide it also stops and destroys the boot artwork's worker/WebGL2 context, which
-    // otherwise kept rendering into the hidden canvas for the rest of the session.
-    bus.emit('game:loadingProgress', { id: 'boot-menu', progress: .96, ceiling: .997,
-      label: 'Opening the command deck', detail: 'All systems online' });
-    // Keep the boot loading overlay up until the title screen is actually on the stack when
-    // booting into menu mode — lifting earlier exposes empty space / a blank HUD before mainMenu mounts.
-    const uiSys = registry.get('ui');
-    if (state.mode === 'menu' && uiSys?.screenManager && !uiSys.screenManager.isOpen?.()) {
-      const waitDeadline = nowMs() + 5000;
-      while (state.mode === 'menu' && !uiSys.screenManager.isOpen?.() && nowMs() < waitDeadline) {
-        await new Promise((resolve) => setTimeout(resolve, 40));
-      }
-    }
-    await nextPaint();
-    bootMark('title-paint');
-    loadingPresenter.hide();
-    bootMark('title-visible');
-    // The first screen root actually on the page is the player's real "title usable"
-    // point — the shell can lift a beat before uiRoot pushes it, so poll the DOM.
-    markTitleInteractiveWhenScreenMounts();
-
     // Title-dwell warm (LOAD-TIME-1): the opening sector cook pays a first-use
     // program compile for every pipeline the first scene draws (~460 ms each on
     // hardware GL; a full CPU shader build under SwiftShader, which is what the
