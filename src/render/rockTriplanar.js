@@ -364,9 +364,9 @@ export function installSwarmPebbleHotSlag(material) {
     previousHook?.call(this, shader, renderer);
     shader.uniforms.sfTpEmber = { value: 0.6 };
     shader.uniforms.sfTpEmberColor = { value: new THREE.Vector3(1.0, 0.69, 0.38) }; // Foundry sodium #ffb061
-    shader.uniforms.sfTpTint = { value: new THREE.Vector3(1.65, 1.05, 0.62) };
-    shader.uniforms.sfTpFloor = { value: 0.085 };
-    shader.uniforms.sfTpRim = { value: new THREE.Vector3(0.16, 0.065, 0.018) };
+    shader.uniforms.sfTpTint = { value: new THREE.Vector3(2.0, 1.05, 0.45) };
+    shader.uniforms.sfTpFloor = { value: 0.14 };
+    shader.uniforms.sfTpRim = { value: new THREE.Vector3(0.45, 0.16, 0.035) };
   }
   Object.assign(swarmPebbleHotSlagShader, previousHook);
   material.onBeforeCompile = swarmPebbleHotSlagShader;

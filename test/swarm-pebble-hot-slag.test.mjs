@@ -33,7 +33,7 @@ test('the Swarm pebble hot-slag variant uses sodium cracks and a lifted albedo i
   assert.ok(Math.abs(uniforms.sfTpEmberColor.value.y - 0.69) < 1e-6);
   assert.ok(Math.abs(uniforms.sfTpEmberColor.value.z - 0.38) < 1e-6);
   assert.ok(uniforms.sfTpTint.value.x > 1.35, 'albedo lift separates the rock from the deck');
-  assert.equal(uniforms.sfTpFloor.value, 0.085);
+  assert.equal(uniforms.sfTpFloor.value, 0.14);
   assert.equal(installSwarmPebbleHotSlag(new THREE.MeshStandardMaterial()), false);
 });
 
