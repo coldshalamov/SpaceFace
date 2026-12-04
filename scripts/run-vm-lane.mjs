@@ -23,6 +23,11 @@ const jobs = {
     candidate: '372b72acf163f892db64c78b4ceed86fba8d010b',
     paths: ['src/render/arenaSets/foundrySet.js', 'src/systems/aiPorts.js'],
   },
+  'cx-001-nocturne-local-light-pair': {
+    lane: '2', baseline: '331c45688f507b165985441a91afb69c317f713b',
+    candidate: '0d64b3450ee3a972da48a39a6a2cf8f0d52367a7',
+    paths: ['src/render/illustratedSurface.js'],
+  },
 };
 
 const { values } = parseArgs({ options: {
@@ -36,6 +41,7 @@ if (values.help) {
 Resume an interrupted job with the same options, an explicit --label, and --resume.
 Lane 1 measures cold Foundry launches. Lane 2 measures the recorded Round 12 fight.
 Use --job=cx-024-again-soak for repeated restarts in one session on the current checkout.
+Use --job=cx-001-nocturne-local-light-pair for the isolated point and spot shader comparison.
 Software is a one-pair functional smoke by default. Hardware runs default to three matched pairs.`);
   process.exit(0);
 }
