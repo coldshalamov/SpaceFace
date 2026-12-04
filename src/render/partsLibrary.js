@@ -1,4 +1,5 @@
 export { isPackagedLiveWholeShipFile } from '../data/wholeShipVisualIdentity.js';
+import { assertCompleteAppearanceAdmission } from './appearanceAdmissionReceipt.js';
 import {
   WHOLE_SHIP_FILE_BY_DEF_ID,
   WHOLE_SHIP_LOD_FAMILY_BY_DEF_ID,
@@ -11261,7 +11262,7 @@ export function installWholeShipLodFamilyController(boundary, entity, setActive,
         // programs link and its buffers upload inside the first frame it is drawn â€” a measured
         // bloomScene brick. Compile and upload it while still hidden, then swap. Compile uses the
         // shared flight admission path, which slices across presents in flight.
-        await prepareAuthoredShipVisualPipelines(composed, {
+        const receipt = await prepareAuthoredShipVisualPipelines(composed, {
           ...options, deferPackagePoolActivation: true,
           admissionDeadline: requestedLevel === 'lod0',
           admissionVisible: requestedLevel === 'lod0',
@@ -11274,6 +11275,7 @@ export function installWholeShipLodFamilyController(boundary, entity, setActive,
           composed = null;
           return;
         }
+        assertCompleteAppearanceAdmission(receipt, () => exactTargetSkipBackedByInstancePool(composed.root));
         freezeStaticChildMatrices(composed.root);
         roots[requestedLevel] = composed.root;
         retainedComposed.set(requestedLevel, composed);

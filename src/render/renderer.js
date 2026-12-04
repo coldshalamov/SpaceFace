@@ -1,5 +1,6 @@
 import { beginWorldFrame, getWorldFrame, noteWorldLayer, setWorldClockPublishTarget, worldPhase, worldTime } from './worldFrame.js';
 import { createHiddenSubtreeLifecycleMethods } from './runtime/hiddenSubtreeLifecycle.js';
+import { assertCompleteAppearanceAdmission } from './appearanceAdmissionReceipt.js';
 import { rigidBatchDepthProvenOff, subscribeRigidBatchShadowWarm } from './rigidBatchShadowGate.js';
 import { renderPackagePilotForSourceUrl } from './renderPackageManifest.js';
 import { createSectorArchetypeBank } from './sectorArchetypeBank.js';
@@ -8806,33 +8807,7 @@ function stampCanonicalSurfaceProgramKeys(root) {
   return root;
 }
 
-export function assertCompleteAppearanceAdmission(receipt) {
-  const visit = (value) => {
-    if (Array.isArray(value)) { for (const entry of value) visit(entry); return; }
-    if (!value || typeof value !== 'object'
-        || value.contextLost === true || value.partial === true || value.cancelled === true
-        || value.incomplete === true || value.readinessTimedOut === true
-        || (value.skipped === true && value.reason !== 'no drawable geometry')) {
-      const reason = value?.reason || 'missing/partial receipt';
-      const error = new Error(`Incomplete appearance admission: ${reason}`);
-      if (value?.readinessTimedOut === true && value.contextLost !== true
-          && value.cancelled !== true) error.code = 'SF_PIPELINE_READINESS_TIMEOUT';
-      // A strict caller still receives the rejection, but an owner retired while
-      // queued is expected cancellation. Keep it out of the background failure
-      // channel just like the underlying async-admission AbortError.
-      if (value?.skipped === true && value.reason === 'owner-inactive') {
-        error.name = 'AbortError';
-        error.code = 'SF_APPEARANCE_OWNER_INACTIVE';
-      }
-      throw error;
-    }
-    for (const key of ['pipelines', 'gpuResidency', 'geometryResidency', 'results']) {
-      if (key in value) visit(value[key]);
-    }
-  };
-  visit(receipt);
-  return receipt;
-}
+export { assertCompleteAppearanceAdmission };
 
 function appearanceAdmissionHasUnreadyPipeline(value) {
   if (Array.isArray(value)) return value.some(appearanceAdmissionHasUnreadyPipeline);
