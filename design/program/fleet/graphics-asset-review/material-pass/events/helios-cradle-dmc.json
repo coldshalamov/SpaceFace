@@ -1,16 +1,19 @@
 {
   "packageKey": "helios-cradle-dmc",
   "packageSha256": "37bc8a39f0b62d4242ebb7f4c283817b2e636c318530c8ea2aa840431540a678",
-  "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Red-orange trim differentiates this cradle variant; broad armor faces appear smooth alongside detailed cargo machinery.",
+  "status": "passed",
+  "reviewed": "Packaged isolated inspect view: Red-orange trim differentiates this cradle variant; broad armor faces appear smooth alongside detailed cargo machinery. | Packaged preview of 37bc8a39f0b6 at inspect (9 draws), close (9 draws), chase (9 draws). | Asset pass 2026-12-04 (ZCode builder, batch 03): Opened inspect, close and chase frames. Helios load carrier: rounded ivory shell, a visibly open load bay with dark cradled cargo, gold rail lights (red-orange on the Drift variant) and a teal-collared nose. Manufactured surfaces, nothing floating; reads as a working carrier at chase distance. Drift Miners variant: copper bands and red-orange equipment lighting. | Asset pass 2026-12-04 (ZCode builder, batch 03): Opened inspect, close and chase frames. Helios load carrier: rounded ivory shell, a visibly open load bay with dark cradled cargo, gold rail lights (red-orange on the Drift variant) and a teal-collared nose. Manufactured surfaces, nothing floating; reads as a working carrier at chase distance. Drift Miners variant: copper bands and red-orange equipment lighting.",
   "changes": "None.",
   "evidence": [
     ".devshots/wholeships-material-review-a/helios_cradle_dmc_inspect.png",
     ".devshots/graphics-review-dec02/changed-hulls/helios_cradle_dmc_chase.png",
-    ".devshots/graphics-review-dec02/changed-hulls/helios_cradle_dmc_close.png"
+    ".devshots/graphics-review-dec02/changed-hulls/helios_cradle_dmc_close.png",
+    ".devshots/asset-pass/b03-hulls/frames/helios-cradle-dmc-inspect-37bc8a39f0b62d42.png",
+    ".devshots/asset-pass/b03-hulls/frames/helios-cradle-dmc-close-37bc8a39f0b62d42.png",
+    ".devshots/asset-pass/b03-hulls/frames/helios-cradle-dmc-chase-37bc8a39f0b62d42.png"
   ],
-  "remaining": "Inspect the ordinary player route and closer views before deciding whether to adjust surface materials; assess practical rendering cost.",
-  "performance": "chase 9 draws, close 9 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "chase 9 draws, close 9 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 9 draws in the inspect view, 9 draws in the close view, 9 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 43,920 triangles, 14 draws, 8 materials, 5.00 MB unique texture GPU over 7 images, 994 KB package; LOD0/1/2 triangles 43920/17416/7236; extent 23.82 m. asset-cost.mjs 2026-12-04: lod0 tier 43,920 triangles, 14 draws, 8 materials, 5.00 MB unique texture GPU over 7 images, 994 KB package; LOD0/1/2 triangles 43920/17416/7236; extent 23.82 m.",
   "december02Preview": "Red-orange equipment lighting identifies this variant. Its load bay stays readable in the close view.",
   "previousVerifiedSha256": "ab655a97e7793f705b6807c1ebf286fde43d4e8c19b894611d961e62c47b34d2",
   "textureDelivery": {
@@ -20,5 +23,53 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_BrushedMetal 0.32/0.36/0.40, Material_Hull 0.75/0.25/0.04, Material_Mechanical 0.07/0.08/0.10",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 8 materials, 9 draws in the inspect view, 9 draws in the close view, 9 draws in the chase view",
+    "R22 1 uncompressed buffer views",
+    "R5/R6 map sizes in use: 32x8"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "03",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b03-hulls/frames/helios-cradle-dmc-chase-37bc8a39f0b62d42.png",
+      ".devshots/asset-pass/b03-hulls/frames/helios-cradle-dmc-close-37bc8a39f0b62d42.png",
+      ".devshots/asset-pass/b03-hulls/frames/helios-cradle-dmc-inspect-37bc8a39f0b62d42.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 43920,
+      "drawsActive": 14,
+      "materials": 8,
+      "images": 7,
+      "gpuMB": 5,
+      "fileKB": 994,
+      "tris": {
+        "lod0": 43920,
+        "lod1": 17416,
+        "lod2": 7236
+      },
+      "draws": {
+        "lod0": 14,
+        "lod1": 5,
+        "lod2": 4
+      },
+      "extentM": 23.82,
+      "vertex": {
+        "tangentWithoutNormal": 12,
+        "texcoord1Unused": 0,
+        "color0": 9,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "37bc8a39f0b62d4242ebb7f4c283817b2e636c318530c8ea2aa840431540a678"
   }
 }

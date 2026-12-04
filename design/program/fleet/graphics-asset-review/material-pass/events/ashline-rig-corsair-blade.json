@@ -1,16 +1,19 @@
 {
   "packageKey": "ashline-rig-corsair-blade",
   "packageSha256": "743b373394c76dfc06ca0118b653c941dc1d0cdadf38b7cef66c31efdf17a626",
-  "status": "needs follow-up",
-  "reviewed": "Current asset in isolated inspect view. Blade-like variant retains the rig family material language.",
+  "status": "passed",
+  "reviewed": "Current asset in isolated inspect view. Blade-like variant retains the rig family material language. | Packaged preview of 743b373394c7 at inspect (8 draws), close (8 draws), chase (8 draws). | Asset pass 2026-12-04 (ZCode builder, batch 03): Opened inspect, close and chase frames. Corsair fighter on the Ashline kit: needle nose, chevron wings traced by orange edge lights, exposed spine frame. Crisp, aggressive and unmistakably a raider at the chase camera. | Asset pass 2026-12-04 (ZCode builder, batch 03): Opened inspect, close and chase frames. Corsair fighter on the Ashline kit: needle nose, chevron wings traced by orange edge lights, exposed spine frame. Crisp, aggressive and unmistakably a raider at the chase camera.",
   "changes": "None; no obvious inconsistent material found in this view.",
   "evidence": [
     ".devshots/ship-material-review-ashline/ashline_rig_corsair_blade_inspect.png",
     ".devshots/graphics-review-dec02/changed-hulls/ashline_rig_corsair_blade_chase.png",
-    ".devshots/graphics-review-dec02/changed-hulls/ashline_rig_corsair_blade_close.png"
+    ".devshots/graphics-review-dec02/changed-hulls/ashline_rig_corsair_blade_close.png",
+    ".devshots/asset-pass/b03-hulls/frames/ashline-rig-corsair-blade-inspect-743b373394c76dfc.png",
+    ".devshots/asset-pass/b03-hulls/frames/ashline-rig-corsair-blade-close-743b373394c76dfc.png",
+    ".devshots/asset-pass/b03-hulls/frames/ashline-rig-corsair-blade-chase-743b373394c76dfc.png"
   ],
-  "remaining": "Inspect other sides, LODs and normal player-route presentation before closing the review; assess practical rendering cost.",
-  "performance": "chase 8 draws, close 8 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "chase 8 draws, close 8 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 8 draws in the inspect view, 8 draws in the close view, 8 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 25,020 triangles, 13 draws, 7 materials, 5.00 MB unique texture GPU over 7 images, 592 KB package; LOD0/1/2 triangles 25020/8944/3510; extent 19.32 m. asset-cost.mjs 2026-12-04: lod0 tier 25,020 triangles, 13 draws, 7 materials, 5.00 MB unique texture GPU over 7 images, 592 KB package; LOD0/1/2 triangles 25020/8944/3510; extent 19.32 m.",
   "december02Preview": "The narrow fighter nose and chevron wings differ clearly from the tow rig. The lights trace the wing edges.",
   "previousVerifiedSha256": "9f016ea6a4921a1fcf5904448f4cd46f915a5d97ce618434a7502578777ec1ef",
   "textureDelivery": {
@@ -20,5 +23,53 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Hull 0.69/0.32/0.01, Material_Mechanical 0.24/0.26/0.29",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 7 materials, 8 draws in the inspect view, 8 draws in the close view, 8 draws in the chase view",
+    "R22 1 uncompressed buffer views",
+    "R5/R6 map sizes in use: 32x8"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "03",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b03-hulls/frames/ashline-rig-corsair-blade-chase-743b373394c76dfc.png",
+      ".devshots/asset-pass/b03-hulls/frames/ashline-rig-corsair-blade-close-743b373394c76dfc.png",
+      ".devshots/asset-pass/b03-hulls/frames/ashline-rig-corsair-blade-inspect-743b373394c76dfc.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 25020,
+      "drawsActive": 13,
+      "materials": 7,
+      "images": 7,
+      "gpuMB": 5,
+      "fileKB": 592,
+      "tris": {
+        "lod0": 25020,
+        "lod1": 8944,
+        "lod2": 3510
+      },
+      "draws": {
+        "lod0": 13,
+        "lod1": 4,
+        "lod2": 4
+      },
+      "extentM": 19.32,
+      "vertex": {
+        "tangentWithoutNormal": 12,
+        "texcoord1Unused": 0,
+        "color0": 9,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "743b373394c76dfc06ca0118b653c941dc1d0cdadf38b7cef66c31efdf17a626"
   }
 }

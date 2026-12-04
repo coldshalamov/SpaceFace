@@ -2,11 +2,80 @@
   "packageKey": "helios-span",
   "packageSha256": "daeae816c45221ec82b67d7e164d1b163e3ced7583dd750610828cda37525381",
   "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Cargo blocks, windows and blue spine are readable; cargo side panels are broad and minimally detailed.",
+  "reviewed": "Packaged isolated inspect view: Cargo blocks, windows and blue spine are readable; cargo side panels are broad and minimally detailed. | Packaged preview of daeae816c452 at inspect (20 draws), close (20 draws), chase (20 draws). | Asset pass 2026-12-04 (ZCode builder, batch 03): Opened inspect, close and chase frames. Long Helios freight span: three ribbed containers in ivory clamp frames either side of a lit runway line, a three-bell drive with a lit ring and a vented cab. The spine line stays thin, cab and drive read at chase distance. Container roofs are dark navy, slate and teal. | Asset pass 2026-12-04 (ZCode builder, batch 03): Opened inspect, close and chase frames. Long Helios freight span: three ribbed containers in ivory clamp frames either side of a lit runway line, a three-bell drive with a lit ring and a vented cab. The spine line stays thin, cab and drive read at chase distance. Container roofs are dark navy, slate and teal.",
   "changes": "None.",
   "evidence": [
-    ".devshots/wholeships-material-review-a/helios_span_inspect.png"
+    ".devshots/wholeships-material-review-a/helios_span_inspect.png",
+    ".devshots/asset-pass/b03-hulls/frames/helios-span-inspect-daeae816c45221ec.png",
+    ".devshots/asset-pass/b03-hulls/frames/helios-span-close-daeae816c45221ec.png",
+    ".devshots/asset-pass/b03-hulls/frames/helios-span-chase-daeae816c45221ec.png",
+    ".devshots/asset-pass/b03-hulls/frames/helios-span-dmc-chase-a0854cc50c285a39.png",
+    ".devshots/asset-pass/b03-hulls/frames/helios-span-dmc-close-a0854cc50c285a39.png",
+    ".devshots/asset-pass/b03-hulls/frames/helios-span-dmc-inspect-a0854cc50c285a39.png",
+    ".devshots/asset-pass/b03-hulls/frames/helios-span-mts-chase-23a6d25f7966b786.png",
+    ".devshots/asset-pass/b03-hulls/frames/helios-span-mts-close-23a6d25f7966b786.png",
+    ".devshots/asset-pass/b03-hulls/frames/helios-span-mts-inspect-23a6d25f7966b786.png",
+    ".devshots/asset-pass/b03-hulls/frames/helios-span-reach-chase-0bda6a2ac7e61061.png",
+    ".devshots/asset-pass/b03-hulls/frames/helios-span-reach-close-0bda6a2ac7e61061.png",
+    ".devshots/asset-pass/b03-hulls/frames/helios-span-reach-inspect-0bda6a2ac7e61061.png"
   ],
-  "remaining": "Inspect the ordinary player route and closer views before deciding whether to adjust surface materials; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection."
+  "remaining": "17 materials / 29 draws on one shared panel texture set (the Forge standard is about 10 draws). Folding the paint materials into one vertex-tinted material (the collapse cook shipped for Drifter, Bastion, Atlas and Ranger) would take this hull to about 10 draws, but it merges the player paint job's separate hull, armour and accent slots into shades of one colour. Lead call needed on paint slots before the fold can be applied. Looks finished; this is a cost blocker only.",
+  "performance": "No shipping changes in this inspection. Packaged preview submitted 20 draws in the inspect view, 20 draws in the close view, 20 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 35,305 triangles, 29 draws, 17 materials, 5.00 MB unique texture GPU over 6 images, 881 KB package; LOD0/1/2 triangles 35305/12944/5382; extent 29.22 m. asset-cost.mjs 2026-12-04: lod0 tier 35,305 triangles, 29 draws, 17 materials, 5.00 MB unique texture GPU over 6 images, 881 KB package; LOD0/1/2 triangles 35305/12944/5382; extent 29.22 m.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Armor 0.08/0.16/0.24, Material_Armor_b 0.03/0.05/0.06, Material_Armor_box 0.02/0.05/0.08, Material_Armor_teal 0.01/0.08/0.08, Material_Mechanical 0.07/0.08/0.10, Material_Hull 0.52/0.47/0.37, Material_Accent 0.08/0.16/0.24, Material_MechanicalDark 0.01/0.02/0.02, Material_Warning 0.69/0.32/0.02",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 17 materials, 20 draws in the inspect view, 20 draws in the close view, 20 draws in the chase view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "03",
+    "decision": "needs follow-up",
+    "blocker": "17 materials / 29 draws on one shared panel texture set (the Forge standard is about 10 draws). Folding the paint materials into one vertex-tinted material (the collapse cook shipped for Drifter, Bastion, Atlas and Ranger) would take this hull to about 10 draws, but it merges the player paint job's separate hull, armour and accent slots into shades of one colour. Lead call needed on paint slots before the fold can be applied. Looks finished; this is a cost blocker only.",
+    "views": [
+      ".devshots/asset-pass/b03-hulls/frames/helios-span-chase-daeae816c45221ec.png",
+      ".devshots/asset-pass/b03-hulls/frames/helios-span-close-daeae816c45221ec.png",
+      ".devshots/asset-pass/b03-hulls/frames/helios-span-dmc-chase-a0854cc50c285a39.png",
+      ".devshots/asset-pass/b03-hulls/frames/helios-span-dmc-close-a0854cc50c285a39.png",
+      ".devshots/asset-pass/b03-hulls/frames/helios-span-dmc-inspect-a0854cc50c285a39.png",
+      ".devshots/asset-pass/b03-hulls/frames/helios-span-inspect-daeae816c45221ec.png",
+      ".devshots/asset-pass/b03-hulls/frames/helios-span-mts-chase-23a6d25f7966b786.png",
+      ".devshots/asset-pass/b03-hulls/frames/helios-span-mts-close-23a6d25f7966b786.png",
+      ".devshots/asset-pass/b03-hulls/frames/helios-span-mts-inspect-23a6d25f7966b786.png",
+      ".devshots/asset-pass/b03-hulls/frames/helios-span-reach-chase-0bda6a2ac7e61061.png",
+      ".devshots/asset-pass/b03-hulls/frames/helios-span-reach-close-0bda6a2ac7e61061.png",
+      ".devshots/asset-pass/b03-hulls/frames/helios-span-reach-inspect-0bda6a2ac7e61061.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 35305,
+      "drawsActive": 29,
+      "materials": 17,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 881,
+      "tris": {
+        "lod0": 35305,
+        "lod1": 12944,
+        "lod2": 5382
+      },
+      "draws": {
+        "lod0": 29,
+        "lod1": 13,
+        "lod2": 12
+      },
+      "extentM": 29.22,
+      "vertex": {
+        "tangentWithoutNormal": 23,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "daeae816c45221ec82b67d7e164d1b163e3ced7583dd750610828cda37525381"
+  }
 }

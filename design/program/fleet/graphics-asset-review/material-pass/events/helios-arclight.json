@@ -2,13 +2,16 @@
   "packageKey": "helios-arclight",
   "packageSha256": "64625f5e523cafba0fedf6c69cba95ca584828724324305ca48826780a833a1f",
   "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Open ribs and teal-lit arcs distinguish the ship; narrow hull surfaces need closer inspection to assess material detail.",
+  "reviewed": "Packaged isolated inspect view: Open ribs and teal-lit arcs distinguish the ship; narrow hull surfaces need closer inspection to assess material detail. | Packaged preview of 64625f5e523c at inspect (15 draws), close (15 draws), chase (15 draws). | Asset pass 2026-12-04 (ZCode builder, batch 03): Opened inspect, close and chase frames. Ivory catamaran with a teal arch over the deck, amber window rows and cyan-lit tips. Manufactured surfaces, lights restrained, reads at chase distance. | Asset pass 2026-12-04 (ZCode builder, batch 03): Opened inspect, close and chase frames. Ivory catamaran with a teal arch over the deck, amber window rows and cyan-lit tips. Manufactured surfaces, lights restrained, reads at chase distance.",
   "changes": "None.",
   "evidence": [
-    ".devshots/wholeships-material-review-a/helios_arclight_inspect.png"
+    ".devshots/wholeships-material-review-a/helios_arclight_inspect.png",
+    ".devshots/asset-pass/b03-hulls/frames/helios-arclight-inspect-64625f5e523cafba.png",
+    ".devshots/asset-pass/b03-hulls/frames/helios-arclight-close-64625f5e523cafba.png",
+    ".devshots/asset-pass/b03-hulls/frames/helios-arclight-chase-64625f5e523cafba.png"
   ],
-  "remaining": "Inspect the ordinary player route and closer views before deciding whether to adjust surface materials; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection.",
+  "remaining": "14 materials / 20 draws on one shared panel texture set (the Forge standard is about 10 draws). Folding the paint materials into one vertex-tinted material (the collapse cook shipped for Drifter, Bastion, Atlas and Ranger) would take this hull to about 10 draws, but it merges the player paint job's separate hull, armour and accent slots into shades of one colour. Lead call needed on paint slots before the fold can be applied. Looks finished; this is a cost blocker only.",
+  "performance": "No shipping changes in this inspection. Packaged preview submitted 15 draws in the inspect view, 15 draws in the close view, 15 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 40,976 triangles, 20 draws, 14 materials, 5.00 MB unique texture GPU over 6 images, 970 KB package; LOD0/1/2 triangles 40976/16136/6812; extent 32.12 m. asset-cost.mjs 2026-12-04: lod0 tier 40,976 triangles, 20 draws, 14 materials, 5.00 MB unique texture GPU over 6 images, 970 KB package; LOD0/1/2 triangles 40976/16136/6812; extent 32.12 m.",
   "textureDelivery": {
     "previousPackageSha256": "a278fbed7b998bb4e12c13d476368063b3569f8b5733c251958785b42958f8a4",
     "renderBytesBefore": 1286736,
@@ -16,5 +19,53 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Armor 0.00/0.08/0.07, Material_Hull 0.52/0.47/0.37, Material_Hull_graphite 0.02/0.02/0.03, Material_Accent 0.00/0.08/0.07, Material_Mechanical 0.07/0.08/0.10, Material_MechanicalDark 0.01/0.02/0.02",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 14 materials, 15 draws in the inspect view, 15 draws in the close view, 15 draws in the chase view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "03",
+    "decision": "needs follow-up",
+    "blocker": "14 materials / 20 draws on one shared panel texture set (the Forge standard is about 10 draws). Folding the paint materials into one vertex-tinted material (the collapse cook shipped for Drifter, Bastion, Atlas and Ranger) would take this hull to about 10 draws, but it merges the player paint job's separate hull, armour and accent slots into shades of one colour. Lead call needed on paint slots before the fold can be applied. Looks finished; this is a cost blocker only.",
+    "views": [
+      ".devshots/asset-pass/b03-hulls/frames/helios-arclight-chase-64625f5e523cafba.png",
+      ".devshots/asset-pass/b03-hulls/frames/helios-arclight-close-64625f5e523cafba.png",
+      ".devshots/asset-pass/b03-hulls/frames/helios-arclight-inspect-64625f5e523cafba.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 40976,
+      "drawsActive": 20,
+      "materials": 14,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 970,
+      "tris": {
+        "lod0": 40976,
+        "lod1": 16136,
+        "lod2": 6812
+      },
+      "draws": {
+        "lod0": 20,
+        "lod1": 11,
+        "lod2": 10
+      },
+      "extentM": 32.12,
+      "vertex": {
+        "tangentWithoutNormal": 23,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "64625f5e523cafba0fedf6c69cba95ca584828724324305ca48826780a833a1f"
   }
 }

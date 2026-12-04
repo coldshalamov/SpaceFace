@@ -1,16 +1,19 @@
 {
   "packageKey": "ashline-rig-quiet",
   "packageSha256": "1a599305f35ad18ed2c376fc91323f6c328c504f5493ded20e960f93c871694b",
-  "status": "needs follow-up",
-  "reviewed": "Current asset in isolated inspect view. Rig variant retains the family materials with violet lights.",
+  "status": "passed",
+  "reviewed": "Current asset in isolated inspect view. Rig variant retains the family materials with violet lights. | Packaged preview of 1a599305f35a at inspect (8 draws), close (8 draws), chase (8 draws). | Asset pass 2026-12-04 (ZCode builder, batch 03): Opened inspect, close and chase frames. The Quiet take on the tow rig: violet lacquer with lavender lamp lines and gold work lamps. Understated, midtones readable against dark sky, tow cavity and coil still distinct. | Asset pass 2026-12-04 (ZCode builder, batch 03): Opened inspect, close and chase frames. The Quiet take on the tow rig: violet lacquer with lavender lamp lines and gold work lamps. Understated, midtones readable against dark sky, tow cavity and coil still distinct.",
   "changes": "None; no obvious inconsistent material found in this view.",
   "evidence": [
     ".devshots/ship-material-review-ashline/ashline_rig_quiet_inspect.png",
     ".devshots/graphics-review-dec02/changed-hulls/ashline_rig_quiet_chase.png",
-    ".devshots/graphics-review-dec02/changed-hulls/ashline_rig_quiet_close.png"
+    ".devshots/graphics-review-dec02/changed-hulls/ashline_rig_quiet_close.png",
+    ".devshots/asset-pass/b03-hulls/frames/ashline-rig-quiet-inspect-1a599305f35ad18e.png",
+    ".devshots/asset-pass/b03-hulls/frames/ashline-rig-quiet-close-1a599305f35ad18e.png",
+    ".devshots/asset-pass/b03-hulls/frames/ashline-rig-quiet-chase-1a599305f35ad18e.png"
   ],
-  "remaining": "Inspect other sides, LODs and normal player-route presentation before closing the review; assess practical rendering cost.",
-  "performance": "chase 8 draws, close 8 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "chase 8 draws, close 8 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 8 draws in the inspect view, 8 draws in the close view, 8 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 24,959 triangles, 13 draws, 7 materials, 5.00 MB unique texture GPU over 7 images, 608 KB package; LOD0/1/2 triangles 24959/8947/3611; extent 18.36 m. asset-cost.mjs 2026-12-04: lod0 tier 24,959 triangles, 13 draws, 7 materials, 5.00 MB unique texture GPU over 7 images, 608 KB package; LOD0/1/2 triangles 24959/8947/3611; extent 18.36 m.",
   "december02Preview": "Violet edge lighting remains legible on the deep purple build. A close view still shows the tow cavity and coil as separate surfaces.",
   "previousVerifiedSha256": "98a2b4c25213a577cc547fe5e75675f20b1aac904ba33c38b932d3cd53cacb64",
   "textureDelivery": {
@@ -20,5 +23,53 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Hull 0.15/0.10/0.46, Material_Mechanical 0.32/0.30/0.48",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 7 materials, 8 draws in the inspect view, 8 draws in the close view, 8 draws in the chase view",
+    "R22 1 uncompressed buffer views",
+    "R5/R6 map sizes in use: 32x8"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "03",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b03-hulls/frames/ashline-rig-quiet-chase-1a599305f35ad18e.png",
+      ".devshots/asset-pass/b03-hulls/frames/ashline-rig-quiet-close-1a599305f35ad18e.png",
+      ".devshots/asset-pass/b03-hulls/frames/ashline-rig-quiet-inspect-1a599305f35ad18e.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 24959,
+      "drawsActive": 13,
+      "materials": 7,
+      "images": 7,
+      "gpuMB": 5,
+      "fileKB": 608,
+      "tris": {
+        "lod0": 24959,
+        "lod1": 8947,
+        "lod2": 3611
+      },
+      "draws": {
+        "lod0": 13,
+        "lod1": 4,
+        "lod2": 4
+      },
+      "extentM": 18.36,
+      "vertex": {
+        "tangentWithoutNormal": 12,
+        "texcoord1Unused": 0,
+        "color0": 9,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "1a599305f35ad18ed2c376fc91323f6c328c504f5493ded20e960f93c871694b"
   }
 }

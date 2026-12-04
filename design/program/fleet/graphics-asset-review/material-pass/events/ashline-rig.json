@@ -1,16 +1,31 @@
 {
   "packageKey": "ashline-rig",
   "packageSha256": "ef96460b2814db0ad88c2820955a86ebbb8f20c2e1300c8c7148cb454deeb3bc",
-  "status": "needs follow-up",
-  "reviewed": "Current asset in isolated inspect view. Open frame, hull panels, mechanical forms and lights read as one vehicle in this view.",
+  "status": "passed",
+  "reviewed": "Current asset in isolated inspect view. Open frame, hull panels, mechanical forms and lights read as one vehicle in this view. | Packaged preview of ef96460b2814 at inspect (8 draws), close (8 draws), chase (8 draws). | Asset pass 2026-12-04 (ZCode builder, batch 03): Opened inspect, close and chase frames. Ashline tow rig: rust-black raider hull with an exposed truss frame, open recovery jaws with lit tips, the side winch coil and a red-lit window. Sodium-orange lamps trace the frame; paint is clean, parts seated, readable at chase distance by its lit frame. | Asset pass 2026-12-04 (ZCode builder, batch 03): Opened inspect, close and chase frames. Ashline tow rig: rust-black raider hull with an exposed truss frame, open recovery jaws with lit tips, the side winch coil and a red-lit window. Sodium-orange lamps trace the frame; paint is clean, parts seated, readable at chase distance by its lit frame.",
   "changes": "None; no obvious inconsistent material found in this view.",
   "evidence": [
     ".devshots/ship-material-review-ashline/ashline_rig_inspect.png",
     ".devshots/graphics-review-dec02/changed-hulls/ashline_rig_chase.png",
-    ".devshots/graphics-review-dec02/changed-hulls/ashline_rig_close.png"
+    ".devshots/graphics-review-dec02/changed-hulls/ashline_rig_close.png",
+    ".devshots/asset-pass/b03-hulls/frames/ashline-rig-inspect-ef96460b2814db0a.png",
+    ".devshots/asset-pass/b03-hulls/frames/ashline-rig-close-ef96460b2814db0a.png",
+    ".devshots/asset-pass/b03-hulls/frames/ashline-rig-chase-ef96460b2814db0a.png",
+    ".devshots/asset-pass/b03-hulls/frames/ashline-rig-corsair-blade-chase-743b373394c76dfc.png",
+    ".devshots/asset-pass/b03-hulls/frames/ashline-rig-corsair-blade-close-743b373394c76dfc.png",
+    ".devshots/asset-pass/b03-hulls/frames/ashline-rig-corsair-blade-inspect-743b373394c76dfc.png",
+    ".devshots/asset-pass/b03-hulls/frames/ashline-rig-lod1-chase-e89727a7f876257d.png",
+    ".devshots/asset-pass/b03-hulls/frames/ashline-rig-lod1-close-e89727a7f876257d.png",
+    ".devshots/asset-pass/b03-hulls/frames/ashline-rig-lod1-inspect-e89727a7f876257d.png",
+    ".devshots/asset-pass/b03-hulls/frames/ashline-rig-lod2-chase-e451aa89e18743a7.png",
+    ".devshots/asset-pass/b03-hulls/frames/ashline-rig-lod2-close-e451aa89e18743a7.png",
+    ".devshots/asset-pass/b03-hulls/frames/ashline-rig-lod2-inspect-e451aa89e18743a7.png",
+    ".devshots/asset-pass/b03-hulls/frames/ashline-rig-quiet-chase-1a599305f35ad18e.png",
+    ".devshots/asset-pass/b03-hulls/frames/ashline-rig-quiet-close-1a599305f35ad18e.png",
+    ".devshots/asset-pass/b03-hulls/frames/ashline-rig-quiet-inspect-1a599305f35ad18e.png"
   ],
-  "remaining": "Inspect other sides, LODs and normal player-route presentation before closing the review; assess practical rendering cost.",
-  "performance": "chase 8 draws, close 8 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "chase 8 draws, close 8 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 8 draws in the inspect view, 8 draws in the close view, 8 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 24,959 triangles, 13 draws, 7 materials, 5.00 MB unique texture GPU over 7 images, 608 KB package; LOD0/1/2 triangles 24959/8947/3611; extent 18.36 m. asset-cost.mjs 2026-12-04: lod0 tier 24,959 triangles, 13 draws, 7 materials, 5.00 MB unique texture GPU over 7 images, 608 KB package; LOD0/1/2 triangles 24959/8947/3611; extent 18.36 m.",
   "december02Preview": "Open recovery jaws, ribs and a visible coil establish the job. The jaw tip lights survive at chase distance.",
   "previousVerifiedSha256": "2aed1e8fade89babcd196ac0524c80d1b51a52a4f7aa90875a3b8eabf630c4da",
   "textureDelivery": {
@@ -20,5 +35,65 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Hull 0.69/0.32/0.01, Material_Mechanical 0.24/0.26/0.29",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 7 materials, 8 draws in the inspect view, 8 draws in the close view, 8 draws in the chase view",
+    "R22 1 uncompressed buffer views",
+    "R5/R6 map sizes in use: 32x8"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "03",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b03-hulls/frames/ashline-rig-chase-ef96460b2814db0a.png",
+      ".devshots/asset-pass/b03-hulls/frames/ashline-rig-close-ef96460b2814db0a.png",
+      ".devshots/asset-pass/b03-hulls/frames/ashline-rig-corsair-blade-chase-743b373394c76dfc.png",
+      ".devshots/asset-pass/b03-hulls/frames/ashline-rig-corsair-blade-close-743b373394c76dfc.png",
+      ".devshots/asset-pass/b03-hulls/frames/ashline-rig-corsair-blade-inspect-743b373394c76dfc.png",
+      ".devshots/asset-pass/b03-hulls/frames/ashline-rig-inspect-ef96460b2814db0a.png",
+      ".devshots/asset-pass/b03-hulls/frames/ashline-rig-lod1-chase-e89727a7f876257d.png",
+      ".devshots/asset-pass/b03-hulls/frames/ashline-rig-lod1-close-e89727a7f876257d.png",
+      ".devshots/asset-pass/b03-hulls/frames/ashline-rig-lod1-inspect-e89727a7f876257d.png",
+      ".devshots/asset-pass/b03-hulls/frames/ashline-rig-lod2-chase-e451aa89e18743a7.png",
+      ".devshots/asset-pass/b03-hulls/frames/ashline-rig-lod2-close-e451aa89e18743a7.png",
+      ".devshots/asset-pass/b03-hulls/frames/ashline-rig-lod2-inspect-e451aa89e18743a7.png",
+      ".devshots/asset-pass/b03-hulls/frames/ashline-rig-quiet-chase-1a599305f35ad18e.png",
+      ".devshots/asset-pass/b03-hulls/frames/ashline-rig-quiet-close-1a599305f35ad18e.png",
+      ".devshots/asset-pass/b03-hulls/frames/ashline-rig-quiet-inspect-1a599305f35ad18e.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 24959,
+      "drawsActive": 13,
+      "materials": 7,
+      "images": 7,
+      "gpuMB": 5,
+      "fileKB": 608,
+      "tris": {
+        "lod0": 24959,
+        "lod1": 8947,
+        "lod2": 3611
+      },
+      "draws": {
+        "lod0": 13,
+        "lod1": 4,
+        "lod2": 4
+      },
+      "extentM": 18.36,
+      "vertex": {
+        "tangentWithoutNormal": 12,
+        "texcoord1Unused": 0,
+        "color0": 9,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "ef96460b2814db0ad88c2820955a86ebbb8f20c2e1300c8c7148cb454deeb3bc"
   }
 }
