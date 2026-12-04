@@ -37,6 +37,20 @@ test('the Swarm pebble hot-slag variant uses sodium cracks and a lifted albedo i
   assert.equal(installSwarmPebbleHotSlag(new THREE.MeshStandardMaterial()), false);
 });
 
+test('the hot-slag variant reaches Forge textured rock materials and warms their signal beads', () => {
+  const stone = new THREE.MeshStandardMaterial({ name: 'Material_Stone', color: 0x51463c });
+  stone.userData = { spacefaceMaterialRole: 'geology', spacefaceFinish: 'forge-v1', forgeShip: 'place_rock_slag_pebble' };
+  assert.equal(installSwarmPebbleHotSlag(stone), true);
+  assert.equal(stone.userData.spacefaceTriplanarRock, 'slag');
+  assert.equal(compileUniforms(stone).sfTpEmber.value, 0.6);
+
+  resetSharedMaterialsForProbe();
+  const signal = new THREE.MeshStandardMaterial({ name: 'Material_Emissive_Cyan', color: 0x66ccff, emissive: 0x2288ff });
+  signal.userData = { spacefaceMaterialRole: 'signal', spacefaceFinish: 'forge-v1', forgeShip: 'place_rock_metallic_ore_pebble' };
+  const hotSignal = sharedMaterialForProbe(signal, { tint: 'none' }, { hull: '#ffffff', accent: '#ffffff', thruster: '#ffffff', dark: '#222222', swarmPebbleHotSlag: true });
+  assert.ok(hotSignal.emissive.r > 0.9 && hotSignal.emissive.g < 0.5 && hotSignal.emissive.b < 0.2, 'cyan metal-ore beads stop fighting the hot-slag read');
+});
+
 test('the shared instancing material reuses one hot-slag variant without adopting ordinary rocks', () => {
   resetSharedMaterialsForProbe();
   const palette = { hull: '#C8D8F0', accent: '#A0C4FF', thruster: '#88AAFF', dark: '#1A3A8F' };

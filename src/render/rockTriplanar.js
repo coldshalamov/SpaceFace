@@ -355,7 +355,10 @@ if (sfTpOn > 0.5) {
  * The shared material cache decides reuse; this only rewrites the material's compile-time uniform feed.
  */
 export function installSwarmPebbleHotSlag(material) {
-  if (!material?.userData?.spacefaceTriplanarRock) return false;
+  const assetId = material?.userData?.forgeShip || material?.userData?.spacefaceAssetId || material?.userData?.spacefacePartUrl || '';
+  const family = material?.userData?.spacefaceTriplanarRock || rockTriplanarFamilyForAsset(assetId);
+  if (!family) return false;
+  if (!material.userData?.spacefaceTriplanarRock && !installTriplanarRock(material, family)) return false;
   const previousHook = material.onBeforeCompile;
   function swarmPebbleHotSlagShader(shader, renderer) {
     previousHook?.call(this, shader, renderer);

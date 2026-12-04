@@ -20031,7 +20031,7 @@ function installShipStencils(material, base, palette) {
 }
 
 function sharedMaterialFor(base, tags, palette) {
-  const swarmPebbleHotSlag = palette?.swarmPebbleHotSlag === true && !!base?.userData?.spacefaceTriplanarRock;
+  const swarmPebbleHotSlag = palette?.swarmPebbleHotSlag === true;
   const role = authoredSurfaceTintRole(tags, base);
   const tint = tintHex(palette, role);
   const explicitTint = appearanceOverrideForRole(palette, role);
@@ -20053,6 +20053,11 @@ function sharedMaterialFor(base, tags, palette) {
         applyAuthoredSurfaceTint(clonedBase, tint, role, explicitTint), base, role,
       ), palette, role,
     );
+    if (swarmPebbleHotSlag && material.userData?.spacefaceMaterialRole === 'signal' && material.emissive) {
+      material.emissive.setRGB(1.0, 0.34, 0.07);
+      material.emissiveIntensity = Math.max(Number.isFinite(material.emissiveIntensity) ? material.emissiveIntensity : 0, 1.15);
+      material.color?.lerp?.(new THREE.Color(1.0, 0.52, 0.16), 0.35);
+    }
     installShipStencils(material, base, palette);
     material.name = authoredMaterialName(base, tags, role, tint, false);
     const programFamily = authoredMaterialProgramFamily(base, tags, role, false);
