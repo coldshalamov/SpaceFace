@@ -3,9 +3,9 @@
 > **VOID GATES · lead, 2026-12-04.** Every "Stage 0 ledger", "three runs", "subtraction runs", "matched pairs",
 > "accepted only with frames/measured targets" and "FAIL until measured" requirement in this library is withdrawn.
 > Those gates were the lead's mistake: they turned two days of Codex and both T4 VMs into capture loops while the
-> game barely changed. AGENTS.md "Spend effort on changes, not proof" governs: a job changes the game, names the
-> number it moves and its budget, and measures once before and once after. Only the speed plan is active until the
-> perf-crowd number moves; the rest of this library is parked as reference.
+> game barely changed. AGENTS.md "Iterate fast; never spin" governs: a job changes the game, names the
+> number it moves and its budget, and measures once before and once after. The order of work is `PRIORITIES.md`; the rest of this
+> library is reference.
 
 
 > **2026-12-04 restart point:** both Codex threads ended on the usage limit at 01:11 ET.
