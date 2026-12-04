@@ -436,8 +436,10 @@ async function installAsteroidAppearProbe() {
     return {
       geometryPending: ud.geometryPending === true,
       pipelinesPending: ud.pipelinesPending === true,
+      residencyHeld: ud.sfResidencyHeld === true,
       sfAdmittedOnce: ud.sfAdmittedOnce === true,
       authoredAssetState: ud.authoredAssetState || null,
+      authoredGeologySkin: ud.authoredGeologySkin === true,
       inGlass: !!(af && af.renderGlassIds && typeof af.renderGlassIds.has === 'function'
         && af.renderGlassIds.has(id)),
       inRunway: !!(af && af.renderRunwayIds && typeof af.renderRunwayIds.has === 'function'
@@ -445,6 +447,24 @@ async function installAsteroidAppearProbe() {
       presentationTier: (activity && activity.presentationTier) || null,
       simTier: (activity && activity.simTier) || null,
     };
+  };
+
+  const authoredDirectBlocker = (root, flags) => {
+    const ud = root && root.userData || {};
+    if (flags.residencyHeld) return 'residencyHeld';
+    if (flags.pipelinesPending && flags.sfAdmittedOnce !== true) return 'pipelinesPending';
+    if (flags.authoredAssetState === 'loading'
+        || flags.authoredAssetState === 'awaiting-authored-admission'
+        || flags.authoredAssetState === 'compiling-pipelines') {
+      return `authoredAssetState:${flags.authoredAssetState}`;
+    }
+    if (flags.geometryPending) return 'geometryPending';
+    if (flags.pipelinesPending) return 'pipelinesPending';
+    if (ud.authoredFallbackActive === true && ud.authoredFallbackAdmittedOnce !== true) {
+      return 'authoredFallbackNotAdmitted';
+    }
+    if (flags.sfAdmittedOnce !== true) return 'admissionPending';
+    return null;
   };
 
 
@@ -613,11 +633,27 @@ async function installAsteroidAppearProbe() {
     while (top.parent) top = top.parent;
     if (top !== render.scene) { out.reason = 'detached'; return out; }
     out.flags = rootFlags(root, id, item, af);
+    const authoredDirect = out.flags.authoredGeologySkin === true && !poolLeaf;
+    const directBlocker = authoredDirect ? authoredDirectBlocker(root, out.flags) : null;
+    if (authoredDirect) {
+      out.detail.authoredPath = {
+        contract: 'direct-authored',
+        firstBlocker: directBlocker,
+      };
+    }
     let hidden = false;
     for (let node = root; node; node = node.parent) {
       if (node.visible === false) { hidden = true; break; }
     }
-    if (hidden) { out.reason = 'rootHidden'; return out; }
+    if (hidden) {
+      if (authoredDirect) out.detail.authoredPath.firstBlocker = 'rootHidden';
+      out.reason = 'rootHidden';
+      return out;
+    }
+    if (authoredDirect) {
+      out.reason = directBlocker ? 'authoredDirectAwaitingAdmission' : 'authoredDirectNotDrawn';
+      return out;
+    }
     if (!mem.registered) { out.reason = 'poolNotRegistered'; return out; }
     out.detail = {
       ...(out.detail || {}),
