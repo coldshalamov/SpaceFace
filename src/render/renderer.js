@@ -324,6 +324,7 @@ import { WHOLE_SHIP_LOD_RUNTIME_DEMOTION, isOrdinaryLodShip } from './wholeShipL
 import { ACE_MEMORY_META_KEYS, capitalBossWingRosterRows, liveSectorFullExtrasStubs, promotedAceShapeForRecord, queuedSpawnRequestRoster, saveEnvelopeFullExtrasStubs, saveEnvelopeSectorStubs, scriptedOnboardingRosterRows } from './saveEnvelopeSectorWarm.js';
 import { aceById, escalatedStyleFromMemory, returnCrewForAce, stanceForRecord, styleLoadoutForAce } from '../data/namedAces.js';
 import { ROCK_BODIES } from '../data/rockSubstances.js';
+import { wreckEcologyScavengerShipDefId } from '../systems/aftermathWrecks.js';
 import { clearCanonicalProgramSpecimens } from './programCanon.js';
 import {
   bindAuthoredAssetPerfCounters,
@@ -710,7 +711,7 @@ import {
   GOVERNOR_RESIDENCY_BYTE_CEILING,
 } from './resourceGovernor.js';
 import { isMobileRenderContext, shouldAwaitOpeningGpuCook } from './renderCapabilityProfile.js';
-import { openingLoadPolicy } from './openingLoadPolicy.js';
+import { isKeepGpuOpeningFoundryTap, openingLoadPolicy } from './openingLoadPolicy.js';
 import {
   collectStartupAdmissionResourcesSteps,
   collectStartupGeometries,
@@ -6992,28 +6993,45 @@ function warmLaneAmbushDecode(owner, payload) {
   }, 'lane-ambush-decode-runway', payload.sectorId);
 }
 
-/**
- * Aftermath wreck fields seed a scavenger slot on contest dispatch — its ship is a seeded
- * pick (ship_corsair takes the modular path; ship_wasp is a required whole ship) that
- * materializes as the player reaches the field, so the slot going live on sector entry is
- * its only decode lead. Poll the ecology table once per residency pass and warm the closed
- * modular pool; a scavenger that already despawned only leaves a lease to expire.
- */
-function warmEcologyScavengerDecode(owner) {
+const ECOLOGY_WASP_WARM_ENTITY = Object.freeze({
+  id: 'wreck-ecology:wasp',
+  type: 'ship',
+  factionId: 'faction_reach',
+  data: Object.freeze({ defId: 'ship_wasp', role: 'scavenger' }),
+});
+
+// The field and save seed choose the scavenger before a live entity id is assigned.
+// Corsairs still need the modular pool because their fitting depends on that id.
+export function warmEcologyScavengerDecode(owner, warmModularPool = warmSeededModularPool,
+    preloadShip = preloadAuthoredAssetsForEntity) {
   const state = owner && owner.state;
   const ecology = state && state.aftermathWrecks && state.aftermathWrecks.ecology;
-  if (!ecology || typeof ecology !== 'object') return;
+  const renderer = owner && owner.renderer;
+  if (!ecology || typeof ecology !== 'object' || !renderer || !renderer.domElement) return;
   const currentSectorId = state.world && state.world.currentSectorId;
+  const hasSeed = Number.isFinite(state.meta?.seed);
+  const residencyRole = 'ecology-scavenger-warm-pool';
+  let warmWasp = false;
   for (const fieldId in ecology) {
     const field = ecology[fieldId];
     if (!field || field.sectorId !== currentSectorId) continue;
     const roster = field.roster || [];
     for (const slot of roster) {
-      if (slot && slot.role === 'scavenger' && slot.status === 'live') {
-        warmSeededModularPool(owner, currentSectorId, 'ecology-scavenger-warm-pool');
+      if (!slot || slot.role !== 'scavenger' || slot.status !== 'live') continue;
+      if (!hasSeed || typeof field.fieldId !== 'string' || !field.fieldId
+          || wreckEcologyScavengerShipDefId(state, field.fieldId) !== 'ship_wasp') {
+        warmModularPool(owner, currentSectorId, residencyRole);
         return;
       }
+      warmWasp = true;
+      break;
     }
+  }
+  if (warmWasp) {
+    Promise.resolve(preloadShip(renderer, ECOLOGY_WASP_WARM_ENTITY, {
+      residencyRole,
+      sectorId: currentSectorId,
+    })).catch(() => {});
   }
 }
 
@@ -13570,10 +13588,14 @@ export const render = {
       return menuSliced ? admissionPaceYield().then(prepare) : prepare();
     });
     this._gpuResidencyAdmissions = gpuResidencyAdmissions;
-    state.render.isRequiredOpeningEntity = (entity) => state.mode === 'loading'
-      && this._openingLoadingAdmission?.owns(entity) === true;
+    state.render.isRequiredOpeningEntity = (entity) => {
+      if (state.mode !== 'loading') return false;
+      const cohort = this._openingLoadingAdmission;
+      return cohort?.owns(entity) === true || (isKeepGpuOpeningFoundryTap(entity, state)
+        && cohort?.owns(state.entities?.get(state.playerId)) === true);
+    };
     state.render.trackOpeningLoadingWork = (entity, promise) => (
-      state.render.isRequiredOpeningEntity(entity)
+      state.mode === 'loading' && this._openingLoadingAdmission?.owns(entity) === true
         ? this._openingLoadingAdmission.track(promise, {
           isStillRequired: () => {
             if (!entity || entity.alive === false) return false;
