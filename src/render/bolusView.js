@@ -17,11 +17,12 @@ import { bolusCoughOffset, bolusIrisShutter } from '../data/bolusPlay.js';
 import { bolusSilhouette } from './bolusSilhouettes.js';
 import { noteShadowCensusLightMutation } from './shadowDepthAdmission.js';
 import { nocturneForScene } from './nocturne/bridge.js';
+import { worldTime } from './worldFrame.js';
 
 const scratch = { x: 0, y: 0, z: 0 };
 const FREEZE = new Set(['louse', 'fingerling', 'mite']);
 
-export function syncBolusView(renderer) {
+export function syncBolusView(renderer, sim = worldTime()) {
   if (!renderer || !renderer.scene || !renderer.state) return;
   const sectorId = renderer.state.world && renderer.state.world.currentSectorId;
   const inside = sectorId === BOLUS_SECTOR_ID;
@@ -46,7 +47,6 @@ export function syncBolusView(renderer) {
   }
   view.lightGroup.position.copy(view.group.position);
 
-  const sim = Number(renderer.state.simTime) || 0;
   const ecology = renderer.state.world && renderer.state.world.alienEcology;
   const flags = ecology && ecology.sectorFlags ? ecology.sectorFlags : {};
   const stalled = Number(flags['bolus:peristalsisUntil']) > sim;

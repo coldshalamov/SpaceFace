@@ -99,7 +99,8 @@ export function installSoakFrameRecorder(host = globalThis, { compareFlight = fa
   const summarize = (dts) => {
     dts.sort((a, b) => a - b);
     const q = (p) => (dts.length ? dts[Math.min(dts.length - 1, Math.max(0, Math.ceil(dts.length * p) - 1))] : null);
-    return { count: dts.length, p50Ms: q(0.5), p95Ms: q(0.95), maxMs: dts.length ? dts[dts.length - 1] : null,
+    return { count: dts.length, p50Ms: q(0.5), p95Ms: q(0.95), p99Ms: q(0.99),
+      maxMs: dts.length ? dts[dts.length - 1] : null,
       longFrames: dts.filter((v) => v >= 50).length, veryLongFrames: dts.filter((v) => v >= 100).length };
   };
   host.__soakFrames = {

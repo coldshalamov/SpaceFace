@@ -2566,7 +2566,7 @@ export async function sourceDetachRefFor(url, loader, fetchImpl, bytes = null) {
       contentHash,
       // Lean rehydrate donor path: re-fetch (cache-warm), verify the digest byte-exactly, then
       // parseAsync — no compileBlueprint re-run; we only need the textures' payloads.
-      redecode: async () => {
+      redecode: async (trace) => {
         const fresh = await fetchImpl(url, { cache: 'force-cache' });
         if (!fresh || !fresh.ok) {
           throw new Error(`source GLB rehydrate fetch failed: HTTP ${fresh ? fresh.status : 'no response'}`);
@@ -2576,7 +2576,10 @@ export async function sourceDetachRefFor(url, loader, fetchImpl, bytes = null) {
         if (freshHash !== contentHash) {
           throw new Error('source GLB bytes changed under its recorded digest');
         }
-        return loader.parseAsync(freshBytes.buffer, assetBasePath(url));
+        trace?.('parse:start');
+        const decoded = await loader.parseAsync(freshBytes.buffer, assetBasePath(url));
+        trace?.('parse:complete');
+        return decoded;
       },
     };
   } catch (_) {

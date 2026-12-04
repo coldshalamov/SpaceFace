@@ -17,17 +17,20 @@ import { arenaStageRunForEntry } from '../src/render/arenaSets/arenaStageSet.js'
 import { adventureTrafficVisualReserveRows, FIRST_ADVENTURE_TRAFFIC_KEY } from '../src/runtime/adventureTrafficRecipes.js';
 import { representativeCombatActorRecipe, representativeCombatRecipeForEntity } from '../src/runtime/representativeCombatActors.js';
 import * as lifecycleHelpers from '../src/core/sectorEnterDefer.js';
-import { openingLoadPolicy } from '../src/render/openingLoadPolicy.js';
+import { isKeepGpuOpeningFoundryTap, openingLoadPolicy } from '../src/render/openingLoadPolicy.js';
 import { collectStartupAdmissionResourcesSteps, collectStartupGeometries, collectUnresidentInstancedDrawablesSteps } from '../src/render/startupGpuResidency.js';
 import { stampGeometryGpuResident } from '../src/render/residencyManager.js';
 import { retainPackageGeometryCpu } from '../src/render/packageCpuDetach.js';
 import { createOpeningLoadingAdmission, createProgressDeadline, createSlicedYield, observePipelineAdmission, prepareMobileOpeningFirstPicture, renderWorkProgressMark, waitForOpeningFirstPicture } from '../src/render/pipelineReadiness.js';
 import { createCatalogStationRestore } from '../src/save/catalogStationRestore.js';
 import { createBus } from '../src/core/eventBus.js';
+import { createRunState } from '../src/core/runState.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createDomainDiffer } from '../scripts/lib/simReadModel.mjs';
 import { beginBootWork } from '../src/core/bootWork.js';
 import { FOUNDRY_ARENA_ID } from '../src/systems/swarmArena.js';
+import { createSwarmFloorDirector } from '../src/systems/swarmFloor.js';
+import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import {
   combineOpeningProducerCensuses,
   createOpeningProducerCensus,
@@ -45,6 +48,7 @@ const cookStretchNodes = new Map();
 const ownerActiveAdmissionMatches = [];
 let geometryLeaseNode;
 let adventureEntryTrafficNode;
+let requiredOpeningNode;
 function containsOwnedExactTouch(node) {
   if (!node || typeof node !== 'object') return false;
   if (node.type === 'CallExpression' && node.callee?.name === 'submitExactSubjectTouch'
@@ -81,6 +85,7 @@ function walk(node) {
   if (node.type === 'AssignmentExpression' && node.left?.property?.name === 'cookLiveSceneGpu') gpuNode = node.right;
   if (node.type === 'AssignmentExpression' && node.left?.property?.name === 'captureOpeningSubmissionPlanSteps') openingCaptureNode = node.right;
   if (node.type === 'AssignmentExpression' && node.left?.property?.name === 'beginOpeningLoadingAdmission') loadingNode = node.right;
+  if (node.type === 'AssignmentExpression' && node.left?.property?.name === 'isRequiredOpeningEntity') requiredOpeningNode = node.right;
   if (node.type === 'AssignmentExpression' && node.left?.property?.name === 'prepareOpeningFirstPicture') pictureNode = node.right;
   if (node.type === 'AssignmentExpression' && node.left?.property?.name === 'compileObjectPipelines') subjectCompileFacadeNode = node.right;
   if (node.type === 'VariableDeclarator' && node.id?.name === 'submitExactSubjectTouch') touchSubmitNode = node.init;
@@ -531,6 +536,51 @@ test('replacing the captured player retires the old loading cohort before starti
   assert.equal(f.owner._openingLoadingAdmission.owns(player), true);
   assert.equal(f.begin(), replacement, 'the replacement also deduplicates nested callers');
 });
+
+test('ordinary Foundry Taps born after the loading snapshot are required by a same-sector Again', async () => {
+  const f = loadingFixture();
+  const { state, owner } = f;
+  state.world.currentSectorId = 'sector_helios_prime';
+  state.render.sessionLiveSectorCookedId = state.world.currentSectorId;
+  state.run = createRunState({ kind: 'survival', ruleset: SWARM_RULESET, seed: 73311 });
+  Object.assign(state.run, { arenaId: FOUNDRY_ARENA_ID, wave: 1, phase: 'wave_intro' });
+  await f.begin();
+  const cohort = owner._openingLoadingAdmission;
+  const captured = cohort.entities();
+  let nextId = 300;
+  const floor = createSwarmFloorDirector({ state, bus: createBus(), helpers: {
+    spawnEntity(spec) {
+      const id = nextId++;
+      const entity = { ...spec, id, occupantGeneration: id, alive: true };
+      state.entities.set(id, entity);
+      state.entityList.push(entity);
+      return entity;
+    },
+  } });
+  const required = evaluate(source.slice(requiredOpeningNode.start, requiredOpeningNode.end), owner,
+    { state, isKeepGpuOpeningFoundryTap });
+  try {
+    floor.arm({ arenaId: state.run.arenaId, at: { x: -1900, z: -2400 }, wave: state.run.wave, seed: state.run.seed });
+    const pads = state.entityList.filter(entity => entity.data?.swarmFloorPad);
+    const taps = pads.filter(entity => entity.data.swarmFloorPad.kind === 'tap');
+    assert.deepEqual(taps.map(entity => entity.data.swarmFloorPad.padId), ['foundry-tap-west', 'foundry-tap-east']);
+    assert.deepEqual(taps.filter(required).map(entity => entity.id), taps.map(entity => entity.id));
+    assert.ok(pads.filter(entity => !taps.includes(entity)).every(entity => !required(entity)));
+    assert.deepEqual(cohort.entities(), captured, 'late fixed seats do not reopen the early cohort');
+    assert.equal(required({ ...taps[0] }), false, 'retired references cannot reuse preparation');
+    const otherTap = { ...taps[0], id: nextId++, data: { ...taps[0].data,
+      swarmFloorPad: { ...taps[0].data.swarmFloorPad, padId: 'unplanned-tap' } } };
+    state.entities.set(otherTap.id, otherTap);
+    assert.equal(required(otherTap), false, 'sharing the tank asset does not make a pickup required');
+
+    state.render.sessionLiveSectorCookedId = 'other-sector';
+    assert.ok(taps.every(entity => !required(entity)), 'another sector has no covered opening obligation');
+    state.render.sessionLiveSectorCookedId = state.world.currentSectorId;
+    state.render.admissionRunGeneration++;
+    assert.ok(taps.every(entity => !required(entity)), 'a stale cohort cannot cover the new admission');
+  } finally { floor.destroy(); }
+});
+
 test('opening plan capture uses the renderer owner when invoked through the render facade', () => {
   const owner = { _meshes: new Map([[1, { name: 'player' }]]) };
   const state = { render: {} };

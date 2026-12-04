@@ -160,32 +160,35 @@ export function createKilnbackVisualDriver(root, entity) {
         }
       }
       const lanes = frame.activeHeatLanes || [];
-      const heatGain = frame.phase === 'preheat' ? .08 + .45 * opening
-        : frame.phase === 'burn' ? (lanes.length ? 1 : .25)
-        : frame.phase === 'vent' ? .40 * (1 - Math.min(1, age / C.ventTicks)) : 0;
-      for (const entry of hotMaterials) entry.material.emissiveIntensity = entry.intensity * heatGain * (lowFlash ? .45 : 1);
-      if (lanes.length) {
-        root.updateWorldMatrix(true, false);
-        root.getWorldQuaternion(worldRotation).invert(); root.getWorldPosition(worldPoint);
-        readFrameOrigin(state, origin);
-      }
+      let visibleHeat = false;
       for (let i = 0; i < heat.length; i++) {
         const mesh = heat[i], lane = lanes[i];
         const accepted = lane && lane.ownerLife === life && typeof lane.id === 'string'
           && Number.isFinite(lane.center?.x) && Number.isFinite(lane.center?.z)
           && Number.isFinite(lane.dir?.x) && Number.isFinite(lane.dir?.z)
           && Math.hypot(lane.dir.x, lane.dir.z) > .1 && Number.isFinite(lane.radius) && lane.radius > 0
-          && Number.isFinite(lane.expireAt) && lane.expireAt > state.simTime && lane.createdAt <= state.simTime;
+          && Number.isFinite(lane.createdAt) && Number.isFinite(lane.expireAt)
+          && lane.createdAt <= now && now < lane.expireAt;
         mesh.visible = !!accepted;
         if (!accepted) continue;
+        if (!visibleHeat) {
+          root.updateWorldMatrix(true, false);
+          root.getWorldQuaternion(worldRotation).invert(); root.getWorldPosition(worldPoint);
+          readFrameOrigin(state, origin);
+          visibleHeat = true;
+        }
         point.set(lane.center.x - origin.x, worldPoint.y + .15, lane.center.z - origin.z);
         root.worldToLocal(point); mesh.position.copy(point);
         direction.set(lane.dir.x, 0, lane.dir.z).applyQuaternion(worldRotation).normalize();
         mesh.quaternion.setFromUnitVectors(axis, direction);
-        const remain = Math.min(1, (lane.expireAt - state.simTime) / C.pulseSeconds);
+        const remain = Math.min(1, (lane.expireAt - now) / C.pulseSeconds);
         mesh.material.opacity = (.22 + .35 * remain) * (lowFlash ? .6 : 1);
         mesh.scale.set(Math.min(1, lane.radius / 42), 1, 1);
       }
+      const heatGain = frame.phase === 'preheat' ? .08 + .45 * opening
+        : frame.phase === 'burn' ? (visibleHeat ? 1 : .25)
+        : frame.phase === 'vent' ? .40 * (1 - Math.min(1, age / C.ventTicks)) : 0;
+      for (const entry of hotMaterials) entry.material.emissiveIntensity = entry.intensity * heatGain * (lowFlash ? .45 : 1);
       for (let i = 0; i < vapor.length; i++) {
         const mesh = vapor[i], cask = frame.casks?.[KILNBACK_CASK_IDS[i]];
         mesh.visible = frame.phase === 'vent' && age < C.ventTicks && cask?.status === 'attached' && cask.coolant > 0;

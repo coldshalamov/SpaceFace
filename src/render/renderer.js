@@ -710,7 +710,7 @@ import {
   GOVERNOR_RESIDENCY_BYTE_CEILING,
 } from './resourceGovernor.js';
 import { isMobileRenderContext, shouldAwaitOpeningGpuCook } from './renderCapabilityProfile.js';
-import { openingLoadPolicy } from './openingLoadPolicy.js';
+import { isKeepGpuOpeningFoundryTap, openingLoadPolicy } from './openingLoadPolicy.js';
 import {
   collectStartupAdmissionResourcesSteps,
   collectStartupGeometries,
@@ -13570,10 +13570,14 @@ export const render = {
       return menuSliced ? admissionPaceYield().then(prepare) : prepare();
     });
     this._gpuResidencyAdmissions = gpuResidencyAdmissions;
-    state.render.isRequiredOpeningEntity = (entity) => state.mode === 'loading'
-      && this._openingLoadingAdmission?.owns(entity) === true;
+    state.render.isRequiredOpeningEntity = (entity) => {
+      if (state.mode !== 'loading') return false;
+      const cohort = this._openingLoadingAdmission;
+      return cohort?.owns(entity) === true || (isKeepGpuOpeningFoundryTap(entity, state)
+        && cohort?.owns(state.entities?.get(state.playerId)) === true);
+    };
     state.render.trackOpeningLoadingWork = (entity, promise) => (
-      state.render.isRequiredOpeningEntity(entity)
+      state.mode === 'loading' && this._openingLoadingAdmission?.owns(entity) === true
         ? this._openingLoadingAdmission.track(promise, {
           isStillRequired: () => {
             if (!entity || entity.alive === false) return false;

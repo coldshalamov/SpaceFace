@@ -23,17 +23,23 @@ export function resolveDecodeTaskBudgetLimit(hardwareConcurrency) {
 
 /**
  * FIFO semaphore with deadline classes. `acquire(decodeClass)` resolves a `release` function;
- * release returns the token to the next waiter — 'visible' waiters before 'deadline' waiters
- * before 'ambient' ones, FIFO within each class — or to `available`. Releasing is
+ * release returns the token to the next waiter — 'visible' before 'deadline'/'recovery' before
+ * 'ambient', FIFO within each class — or to `available`. Releasing is
  * idempotent per lease, so a stale completion cannot return another task's token.
  * `acquire({ decodeClass, signal })` also lets a retired queued owner leave the gate.
  *
- * Three classes: a 'visible' decode (spawn already at the glass — tGlass below the urgent
+ * Four classes: a 'visible' decode (spawn already at the glass — tGlass below the urgent
  * threshold) never waits behind runway work that still has seconds of slack; a 'deadline'
  * decode (decode-runway / wave-hull / admission-deadline work) never waits behind a queued
- * ambient warm; ambient fairness is preserved because the higher classes are rare and capped.
+ * ambient warm. Recovery refills use a separate four-token ceiling so a context/orientation
+ * re-decode cannot fan all the way out to the eight-seat Basis pool; ambient fairness is
+ * preserved because the higher classes are rare and capped.
  */
-export const DECODE_CLASS_RANK = Object.freeze({ ambient: 0, deadline: 1, visible: 2 });
+export const DECODE_CLASS_RANK = Object.freeze({ ambient: 0, recovery: 1, deadline: 1, visible: 2 });
+
+// Context/orientation refills run through the same decoder pool as ordinary streaming. Bound
+// recovery-class posts at four while leaving the shared budget and pool width unchanged.
+export const RECOVERY_DECODE_LIMIT = 4;
 
 // Cross-lane pace ledger: the frame-paced slicers (compose driver, compile drain) each guard
 // only their own budget — a busy frame would otherwise carry the SUM of every slicer's budget
@@ -149,24 +155,43 @@ export function createDecodeTaskBudget(limit) {
   if (!Number.isFinite(limit) || limit <= 0) throw new RangeError('Decode budget limit must be finite and positive');
   const size = Math.max(1, Math.floor(limit));
   let available = size;
+  let recoveryInFlight = 0;
+  const recoveryLimit = Math.min(RECOVERY_DECODE_LIMIT, size);
   const waiters = [];
-  const returnToken = () => {
-    let idx = waiters.findIndex((w) => w.decodeClass === 'visible');
-    if (idx < 0) idx = waiters.findIndex((w) => w.decodeClass === 'deadline');
-    if (idx < 0) idx = waiters.length ? 0 : -1;
+  const canGrant = (decodeClass) => (
+    decodeClass !== 'recovery' || recoveryInFlight < recoveryLimit
+  );
+  const grant = (decodeClass, consumeAvailable = true) => {
+    if (consumeAvailable) available -= 1;
+    if (decodeClass === 'recovery') recoveryInFlight += 1;
+    return newLease(decodeClass);
+  };
+  const nextWaiterIndex = () => {
+    const lanes = ['visible', 'deadline', 'recovery'];
+    for (const lane of lanes) {
+      const index = waiters.findIndex((waiter) => (
+        waiter.decodeClass === lane && canGrant(waiter.decodeClass)
+      ));
+      if (index >= 0) return index;
+    }
+    return waiters.findIndex((waiter) => canGrant(waiter.decodeClass));
+  };
+  const returnToken = (decodeClass) => {
+    if (decodeClass === 'recovery') recoveryInFlight = Math.max(0, recoveryInFlight - 1);
+    const idx = nextWaiterIndex();
     const next = idx >= 0 ? waiters.splice(idx, 1)[0] : null;
     if (next) {
       next.detach();
-      next.resolve(newLease());
+      next.resolve(grant(next.decodeClass, false));
     }
     else available += 1;
   };
-  const newLease = () => {
+  const newLease = (decodeClass) => {
     let released = false;
     return () => {
       if (released) return;
       released = true;
-      returnToken();
+      returnToken(decodeClass);
     };
   };
   const abortError = (signal) => {
@@ -180,9 +205,8 @@ export function createDecodeTaskBudget(limit) {
     const signal = options && typeof options === 'object' ? options.signal : null;
     const decodeClass = typeof options === 'string' ? options : options && options.decodeClass;
     if (signal && signal.aborted) return Promise.reject(abortError(signal));
-    if (available > 0) {
-      available -= 1;
-      return Promise.resolve(newLease());
+    if (available > 0 && canGrant(decodeClass)) {
+      return Promise.resolve(grant(decodeClass));
     }
     return new Promise((resolve, reject) => {
       const onAbort = () => {
@@ -208,6 +232,9 @@ export function createDecodeTaskBudget(limit) {
   const promote = (decodeClass) => {
     const rank = CLASS_RANK[decodeClass] || 0;
     for (const w of waiters) {
+      // A recovery refill's four-seat ceiling is a resource bound, not merely a queue
+      // priority. A visible joiner may outrank it, but must not relabel it and bypass that cap.
+      if (w.decodeClass === 'recovery') continue;
       if ((CLASS_RANK[w.decodeClass] || 0) < rank) w.decodeClass = decodeClass;
     }
   };
@@ -220,14 +247,12 @@ export function createDecodeTaskBudget(limit) {
   });
 }
 
-// Depth of currently in-flight deadline-class decode operations. Task intakes that cannot
-// thread a per-task class (the KTX2 worker pool's postMessage is created inside the shared
-// loader's internals) read this at post time: any task posted while a deadline decode owns
-// the lane is treated as deadline work. The serial decode lane keeps the over-inclusion
-// bounded to at most the co-scheduled sibling of a deadline part — strictly narrower than
-// classifying nothing.
+// Shared decoder intakes without request identity read the active class when they post. A
+// recovery worker phase can overlap ordinary work, so ambiguous posts take the bounded class
+// while that phase is open, even if another caller asked for visible priority.
 let deadlineDecodeDepth = 0;
 let visibleDecodeDepth = 0;
+let recoveryDecodeDepth = 0;
 
 export function deadlineDecodeActive() {
   // A visible decode is on the tightest clock the system models — everything deadline-scoped
@@ -241,6 +266,7 @@ export function visibleDecodeActive() {
 
 /** The class any worker-decode post made right now should carry. */
 export function activeDecodeClass() {
+  if (recoveryDecodeDepth > 0) return 'recovery';
   return visibleDecodeDepth > 0 ? 'visible' : (deadlineDecodeDepth > 0 ? 'deadline' : 'ambient');
 }
 
@@ -279,6 +305,23 @@ export function withVisibleDecodeClass(fn) {
   } catch (error) {
     settle();
     throw error;
+  }
+}
+
+/** Run a refill that brackets its worker-producing phases. A failed phase closes on settlement. */
+export async function withRecoveryDecodeClass(fn) {
+  let active = false;
+  let finished = false;
+  const setWorkerPhase = (next) => {
+    if (finished || active === next) return;
+    active = next;
+    recoveryDecodeDepth += active ? 1 : -1;
+  };
+  try {
+    return await fn(setWorkerPhase);
+  } finally {
+    setWorkerPhase(false);
+    finished = true;
   }
 }
 
@@ -330,7 +373,7 @@ function armFrameDrain(callback) {
 
 function gltfParseLaneFor(decodeClass) {
   return decodeClass === 'visible' ? gltfParsePending.visible
-    : decodeClass === 'deadline' ? gltfParsePending.deadline
+    : (decodeClass === 'deadline' || decodeClass === 'recovery') ? gltfParsePending.deadline
       : gltfParsePending.ambient;
 }
 
@@ -505,7 +548,7 @@ const GLTF_COMPILE_MAX_SKIPPED_FRAMES = 1;
 
 function gltfCompileLaneFor(decodeClass) {
   return decodeClass === 'visible' ? gltfCompilePending.visible
-    : decodeClass === 'deadline' ? gltfCompilePending.deadline
+    : (decodeClass === 'deadline' || decodeClass === 'recovery') ? gltfCompilePending.deadline
       : gltfCompilePending.ambient;
 }
 

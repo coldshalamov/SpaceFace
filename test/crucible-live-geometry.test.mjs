@@ -77,6 +77,30 @@ test('priority is re-evaluated per pick so a moved entity keeps its new deadline
   assert.deepEqual(ready, ['first', 'approaching', 'dweller']);
 });
 
+test('a dormant rock reaching the glass during the initial yield starts one urgent compile', async () => {
+  const calls = [];
+  let resume;
+  const yieldUntilPresent = new Promise(resolve => { resume = resolve; });
+  const approaching = { id: 'field-rock', onGlass: false };
+  const queue = createLiveGeometryAdmissionQueue({
+    yieldToMain: () => yieldUntilPresent,
+    isActive: () => true,
+    isUrgent: entity => entity.onGlass,
+    compile: async (root, options) => { calls.push([root.id, options?.urgent === true]); },
+    prepare: async () => ({ skipped: false }),
+    onReady: () => {},
+    onError: error => assert.fail(error),
+  });
+
+  const ready = queue.enqueue(approaching, { id: approaching.id });
+  assert.equal(queue.stats().drainingAmbient, true, 'the rock was picked off-screen');
+  approaching.onGlass = true;
+  resume();
+  assert.equal(await ready, true);
+  assert.equal(await queue.enqueue({ id: 'distant' }, { id: 'distant' }), true);
+  assert.deepEqual(calls, [['field-rock', true], ['distant', false]]);
+});
+
 test('priorityContext is derived once per pick and shared by every graded entry', async () => {
   let contextCalls = 0;
   const graded = [];

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
+import { BARK_LINE_REPEAT_S, BARK_TELEGRAPH_LULL_S } from '../src/data/barkPolicy.js';
 import { barkDirector } from '../src/systems/barkDirector.js';
 import { economy } from '../src/systems/economy.js';
 
@@ -32,8 +33,13 @@ function body(id, type, label, manifest = null) {
       ...(manifest ? { cargoManifest: manifest } : {}) } };
 }
 
-function kill(h, entity) {
-  h.bus.emit('entity:killed', { id: entity.id, type: entity.type, killerId: 1, pos: entity.pos });
+function kill(h, entity, killerId = h.state.playerId) {
+  h.bus.emit('entity:killed', { id: entity.id, type: entity.type, killerId, pos: entity.pos });
+}
+
+function advance(h, seconds) {
+  h.state.simTime += seconds;
+  h.state.tick += Math.round(seconds * 60);
 }
 
 test('a live named cargo owner retains its bounty voice and identity', () => {
@@ -60,7 +66,7 @@ for (const label of ['Hull Debris', 'Salvage Wreck', 'Starboard Stabilizer Break
     const h = setup(wreck);
     try {
       kill(h, wreck);
-      assert.equal(h.spoken[0].text, 'Bounty after the spill.');
+      assert.equal(h.spoken[0].text, 'Cargo spilled out there — bounty for fetching it.');
       assert.equal(h.logs[0].from, 'Cargo recovery notice');
       assert.equal(h.logs[0].text, h.spoken[0].text);
       assert.equal(h.receipts[0].reaction, 'bounty');
@@ -92,7 +98,7 @@ test('a wreck fallback on a freight spill keeps the real restitution debit and r
       carrierId: 42, attackerId: 1, playerCaused: true, levyCr: 180,
       commodityId: 'cmdty_ore_iron', qty: 4, cause: 'combat_fire',
     });
-    assert.equal(h.spoken[0].text, 'Restitution after the spill.');
+    assert.equal(h.spoken[0].text, 'Owner pays to get the spill back.');
     assert.equal(h.receipts[0].reaction, 'restitution');
     assert.equal(h.logs[0].reaction, 'restitution');
     assert.equal(h.state.player.credits, 820);
@@ -101,9 +107,7 @@ test('a wreck fallback on a freight spill keeps the real restitution debit and r
   } finally { h.director.destroy(); }
 });
 
-// NOTICE-01: once per event — a custody incident that re-announces (per-line dump, a respill
-// on the same custody, the same manifest dropping again) folds, it does not re-speak.
-test('a re-announced spill incident speaks once — a new incident is a new event', () => {
+test('custody dedupe outlasts the radio repeat window and a new custody can speak', () => {
   const wreck = body(42, 'wreck', 'Hull Debris');
   const h = setup(wreck);
   try {
@@ -113,16 +117,51 @@ test('a re-announced spill incident speaks once — a new incident is a new even
     };
     h.bus.emit('freight:cargoSpilled', spill);
     assert.equal(h.spoken.length, 1, 'the incident speaks once');
-    h.state.tick += 1;
+    const nextCustody = { ...spill, custodyId: 'custody_77' };
+    advance(h, BARK_LINE_REPEAT_S - 1);
+    h.bus.emit('freight:cargoSpilled', nextCustody);
+    assert.equal(h.spoken.length, 1, 'the same spoken text still waits for the radio repeat window');
+    advance(h, 1);
     h.bus.emit('freight:cargoSpilled', { ...spill, qty: 2 });
-    assert.equal(h.spoken.length, 1, 'the same carrier+manifest incident never speaks twice');
-    h.state.tick += 1;
-    // A different custody incident is a different event — it earns its own notice.
-    h.bus.emit('freight:cargoSpilled', { ...spill, custodyId: 'custody_77' });
-    assert.equal(h.spoken.length, 2, 'a new custody incident is a new event');
-    h.state.tick += 1;
-    h.bus.emit('freight:cargoSpilled', { ...spill, custodyId: 'custody_77', qty: 1 });
-    assert.equal(h.spoken.length, 2, 'and that custody never re-speaks either');
+    assert.equal(h.spoken.length, 1, 'the same carrier and manifest stay consumed after the radio window');
+    h.bus.emit('freight:cargoSpilled', nextCustody);
+    assert.equal(h.spoken.length, 2, 'a new custody speaks once the radio window opens');
+    advance(h, BARK_LINE_REPEAT_S);
+    h.bus.emit('freight:cargoSpilled', { ...nextCustody, qty: 1 });
+    assert.equal(h.spoken.length, 2, 'the new custody also stays consumed');
+    assert.equal(h.logs.length, 2, 'each admitted event writes one matching log line');
+  } finally { h.director.destroy(); }
+});
+
+test('NPC and uncredited kills do not post a player cargo bounty', () => {
+  const wreck = body(42, 'wreck', 'Hull Debris');
+  const h = setup(wreck);
+  try {
+    kill(h, wreck, 99);
+    kill(h, wreck, null);
+    assert.equal(h.spoken.length, 0);
+    assert.equal(h.logs.length, 0);
+    kill(h, wreck);
+    assert.equal(h.spoken.length, 1, 'a player-attributed kill can still post the cargo bounty');
+    assert.equal(h.logs[0].reaction, 'bounty');
+  } finally { h.director.destroy(); }
+});
+
+test('a cargo bounty yields to an attack tell before admission and at voice playback', () => {
+  const wreck = body(42, 'wreck', 'Hull Debris');
+  const h = setup(wreck);
+  try {
+    h.state.entities.set(33, { id: 33, type: 'ship', team: 2, alive: true, pos: { x: 110, z: 0 }, data: {} });
+    const telegraph = { entityId: 33, kind: 'weapon_charge' };
+    h.bus.emit('ai:telegraph', telegraph);
+    kill(h, wreck);
+    assert.equal(h.spoken.length, 0);
+    advance(h, BARK_TELEGRAPH_LULL_S);
+    kill(h, wreck);
+    assert.equal(h.spoken.length, 1, 'a refused request did not consume this incident');
+    assert.equal(h.spoken[0].valid(), true);
+    h.bus.emit('ai:telegraph', telegraph);
+    assert.equal(h.spoken[0].valid(), false, 'a fresh tell also takes priority over a queued line');
   } finally { h.director.destroy(); }
 });
 
