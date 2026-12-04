@@ -18,8 +18,13 @@ export const PL36_TUNING = Object.freeze({
   thingRewardCr: 650,
 });
 
+// The one sector this scene plays in: update()'s opening guard and the runtime's sector
+// activation list both read it.
+const PL36_SECTOR = 'sector_vesta_forge';
+
 export const pl36EscapePod = {
   modes: ['flight'],
+  sectors: Object.freeze([PL36_SECTOR]),
   name: 'plants36',
 
   init(ctx) {
@@ -36,7 +41,7 @@ export const pl36EscapePod = {
   update(dt, state) {
     if (!state || state.mode !== 'flight') return;
     if (state.run && state.run.kind === 'survival') return;
-    if ((state.world && state.world.currentSectorId) !== 'sector_vesta_forge') return;
+    if ((state.world && state.world.currentSectorId) !== PL36_SECTOR) return;
     const player = state.entities && state.entities.get(state.playerId);
     if (!player || !player.pos) return;
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;

@@ -14,8 +14,13 @@ export const PL31_TUNING = Object.freeze({
   holdRequiredS: 10,
 });
 
+// The one sector this scene plays in: update()'s opening guard and the runtime's sector
+// activation list both read it.
+const PL31_SECTOR = 'sector_dione_lane';
+
 export const pl31DrillFormation = {
   modes: ['flight'],
+  sectors: Object.freeze([PL31_SECTOR]),
   name: 'plants31',
 
   init(ctx) {
@@ -32,7 +37,7 @@ export const pl31DrillFormation = {
   update(dt, state) {
     if (!state || state.mode !== 'flight') return;
     if (state.run && state.run.kind === 'survival') return;
-    if ((state.world && state.world.currentSectorId) !== 'sector_dione_lane') return;
+    if ((state.world && state.world.currentSectorId) !== PL31_SECTOR) return;
     const player = state.entities && state.entities.get(state.playerId);
     if (!player || !player.pos || !player.vel) return;
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;

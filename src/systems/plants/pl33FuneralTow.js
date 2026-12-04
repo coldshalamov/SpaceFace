@@ -17,8 +17,13 @@ export const PL33_TUNING = Object.freeze({
   respectHoldS: 3,
 });
 
+// The one sector this scene plays in: update()'s opening guard and the runtime's sector
+// activation list both read it.
+const PL33_SECTOR = 'sector_pallas_drift';
+
 export const pl33FuneralTow = {
   modes: ['flight'],
+  sectors: Object.freeze([PL33_SECTOR]),
   name: 'plants33',
 
   init(ctx) {
@@ -36,7 +41,7 @@ export const pl33FuneralTow = {
   update(dt, state) {
     if (!state || state.mode !== 'flight') return;
     if (state.run && state.run.kind === 'survival') return;
-    if ((state.world && state.world.currentSectorId) !== 'sector_pallas_drift') return;
+    if ((state.world && state.world.currentSectorId) !== PL33_SECTOR) return;
     const player = state.entities && state.entities.get(state.playerId);
     if (!player || !player.pos || !player.vel) return;
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;

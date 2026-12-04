@@ -15,8 +15,13 @@ export const PL42_TUNING = Object.freeze({
   complainIntervalS: 9,
 });
 
+// The one sector this scene plays in: update()'s opening guard and the runtime's sector
+// activation list both read it.
+const PL42_SECTOR = 'sector_charon_expanse';
+
 export const pl42TolliverTow = {
   modes: ['flight'],
+  sectors: Object.freeze([PL42_SECTOR]),
   name: 'plants42',
 
   init(ctx) {
@@ -43,7 +48,7 @@ export const pl42TolliverTow = {
   update(dt, state) {
     if (!state || state.mode !== 'flight') return;
     if (state.run && state.run.kind === 'survival') return;
-    if ((state.world && state.world.currentSectorId) !== 'sector_charon_expanse') return;
+    if ((state.world && state.world.currentSectorId) !== PL42_SECTOR) return;
     const player = state.entities && state.entities.get(state.playerId);
     if (!player || !player.pos) return;
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;

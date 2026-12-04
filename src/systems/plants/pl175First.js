@@ -51,6 +51,8 @@ export function circuitFor(sectorId, t = FIRST_RACE_TUNING) {
 export function createPl175First() {
   return {
     name: 'plantsPl175',
+    // update() opens with a pure guard on this same sector.
+    sectors: Object.freeze([FIRST_RACE_TUNING.sectorId]),
     init(ctx) {
       this.destroy();
       this.state = ctx.state;

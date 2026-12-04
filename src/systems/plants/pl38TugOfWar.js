@@ -14,8 +14,13 @@ export const PL38_TUNING = Object.freeze({
   rewardCr: 800,
 });
 
+// The one sector this scene plays in: update()'s opening guard and the runtime's sector
+// activation list both read it.
+const PL38_SECTOR = 'sector_io_reach';
+
 export const pl38TugOfWar = {
   modes: ['flight'],
+  sectors: Object.freeze([PL38_SECTOR]),
   name: 'plants38',
 
   init(ctx) {
@@ -43,7 +48,7 @@ export const pl38TugOfWar = {
   update(dt, state) {
     if (!state || state.mode !== 'flight') return;
     if (state.run && state.run.kind === 'survival') return;
-    if ((state.world && state.world.currentSectorId) !== 'sector_io_reach') return;
+    if ((state.world && state.world.currentSectorId) !== PL38_SECTOR) return;
     const player = state.entities && state.entities.get(state.playerId);
     if (!player || !player.pos) return;
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;

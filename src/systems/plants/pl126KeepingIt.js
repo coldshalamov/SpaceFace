@@ -48,6 +48,8 @@ export function busAnchorFor(sectorId, t = KEEPING_IT_TUNING) {
 export function createPl126KeepingIt() {
   return {
     name: 'plantsPl126',
+    // update() opens with a pure guard on this same sector.
+    sectors: Object.freeze([KEEPING_IT_TUNING.sectorId]),
     init(ctx) {
       this.destroy();
       this.state = ctx.state;

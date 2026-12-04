@@ -27,8 +27,13 @@ function hasVaneMark(state) {
   return false;
 }
 
+// The one sector this scene plays in: update()'s opening guard and the runtime's sector
+// activation list both read it.
+const PL30_SECTOR = 'sector_sker_haven';
+
 export const pl30TheDoorToll = {
   modes: ['flight'],
+  sectors: Object.freeze([PL30_SECTOR]),
   name: 'plants30',
 
   init(ctx) {
@@ -53,7 +58,7 @@ export const pl30TheDoorToll = {
   update(dt, state) {
     if (!state || state.mode !== 'flight') return;
     if (state.run && state.run.kind === 'survival') return;
-    if ((state.world && state.world.currentSectorId) !== 'sector_sker_haven') return;
+    if ((state.world && state.world.currentSectorId) !== PL30_SECTOR) return;
     const player = state.entities && state.entities.get(state.playerId);
     if (!player || !player.pos) return;
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;

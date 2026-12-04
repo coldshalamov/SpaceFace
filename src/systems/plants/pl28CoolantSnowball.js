@@ -15,8 +15,13 @@ export const PL28_TUNING = Object.freeze({
   hitRangeWu: 40,
 });
 
+// The one sector this scene plays in: update()'s opening guard and the runtime's sector
+// activation list both read it.
+const PL28_SECTOR = 'sector_vesta_forge';
+
 export const pl28CoolantSnowball = {
   modes: ['flight'],
+  sectors: Object.freeze([PL28_SECTOR]),
   name: 'plants28',
 
   init(ctx) {
@@ -35,7 +40,7 @@ export const pl28CoolantSnowball = {
   update(dt, state) {
     if (!state || state.mode !== 'flight') return;
     if (state.run && state.run.kind === 'survival') return;
-    if ((state.world && state.world.currentSectorId) !== 'sector_vesta_forge') return;
+    if ((state.world && state.world.currentSectorId) !== PL28_SECTOR) return;
     const player = state.entities && state.entities.get(state.playerId);
     if (!player || !player.pos) return;
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;

@@ -12,8 +12,13 @@ export const PL26_TUNING = Object.freeze({
   wakeSpeedWuS: 30,
 });
 
+// The one sector this scene plays in: update()'s opening guard and the runtime's sector
+// activation list both read it.
+const PL26_SECTOR = 'sector_ceres_belt';
+
 export const pl26SleepingTug = {
   modes: ['flight'],
+  sectors: Object.freeze([PL26_SECTOR]),
   name: 'plants26',
 
   init(ctx) {
@@ -36,7 +41,7 @@ export const pl26SleepingTug = {
   update(dt, state) {
     if (!state || state.mode !== 'flight') return;
     if (state.run && state.run.kind === 'survival') return;
-    if ((state.world && state.world.currentSectorId) !== 'sector_ceres_belt') return;
+    if ((state.world && state.world.currentSectorId) !== PL26_SECTOR) return;
     const player = state.entities && state.entities.get(state.playerId);
     if (!player || !player.pos || !player.vel) return;
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;

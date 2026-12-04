@@ -11,8 +11,13 @@ export const PL74_TUNING = Object.freeze({
   driftVel: { x: -8, z: 11 },
 });
 
+// The one sector this scene plays in: update()'s opening guard and the runtime's sector
+// activation list both read it.
+const PL74_SECTOR = 'sector_io_reach';
+
 export const pl74PaintPod = {
   modes: ['flight'],
+  sectors: Object.freeze([PL74_SECTOR]),
   name: 'plants74',
 
   init(ctx) {
@@ -35,7 +40,7 @@ export const pl74PaintPod = {
   update(dt, state) {
     if (!state || state.mode !== 'flight') return;
     if (state.run && state.run.kind === 'survival') return;
-    if ((state.world && state.world.currentSectorId) !== 'sector_io_reach') return;
+    if ((state.world && state.world.currentSectorId) !== PL74_SECTOR) return;
     const player = state.entities && state.entities.get(state.playerId);
     if (!player || !player.pos) return;
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;

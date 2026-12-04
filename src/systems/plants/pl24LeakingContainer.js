@@ -18,8 +18,13 @@ export const PL24_TUNING = Object.freeze({
   shutMinClosingWuS: 14,
 });
 
+// The one sector this scene plays in: update()'s opening guard and the runtime's sector
+// activation list both read it.
+const PL24_SECTOR = 'sector_tethys_junction';
+
 export const pl24LeakingContainer = {
   modes: ['flight'],
+  sectors: Object.freeze([PL24_SECTOR]),
   name: 'plants24',
 
   init(ctx) {
@@ -44,7 +49,7 @@ export const pl24LeakingContainer = {
   update(dt, state) {
     if (!state || state.mode !== 'flight') return;
     if (state.run && state.run.kind === 'survival') return;
-    if ((state.world && state.world.currentSectorId) !== 'sector_tethys_junction') return;
+    if ((state.world && state.world.currentSectorId) !== PL24_SECTOR) return;
     const player = state.entities && state.entities.get(state.playerId);
     if (!player || !player.pos) return;
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;

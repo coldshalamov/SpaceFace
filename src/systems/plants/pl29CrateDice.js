@@ -12,8 +12,13 @@ export const PL29_TUNING = Object.freeze({
   disturbMinSpeedWuS: 16,
 });
 
+// The one sector this scene plays in: update()'s opening guard and the runtime's sector
+// activation list both read it.
+const PL29_SECTOR = 'sector_sker_haven';
+
 export const pl29CrateDice = {
   modes: ['flight'],
+  sectors: Object.freeze([PL29_SECTOR]),
   name: 'plants29',
 
   init(ctx) {
@@ -41,7 +46,7 @@ export const pl29CrateDice = {
   update(dt, state) {
     if (!state || state.mode !== 'flight') return;
     if (state.run && state.run.kind === 'survival') return;
-    if ((state.world && state.world.currentSectorId) !== 'sector_sker_haven') return;
+    if ((state.world && state.world.currentSectorId) !== PL29_SECTOR) return;
     const player = state.entities && state.entities.get(state.playerId);
     if (!player || !player.pos) return;
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
