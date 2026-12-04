@@ -377,6 +377,16 @@ export function invalidateAsteroidInstancePool(pool) {
   if (pool && !pool.disposed) pool.dirty = true;
 }
 
+// Admission can change between presents with no camera or record mutation.
+export function invalidateAsteroidInstanceAdmission(pool, mesh) {
+  const data = mesh?.userData;
+  if (!pool || pool.disposed || !data?.asteroidInstancePool || mesh.parent !== pool.scene) return false;
+  const bucket = data.asteroidInstanceBucket || pool.variants[data.asteroidInstanceVariant | 0];
+  if (bucket?.mesh !== mesh || bucket.records.length === 0) return false;
+  pool.dirty = true;
+  return true;
+}
+
 // Origin rebase companion: every stored instanceMatrix is frame-local, so a
 // quantum crossing shifts each stored translation by (dx,dz) — elements 12/14
 // of each column-major 4x4. Translating the stored bytes plus one upload per

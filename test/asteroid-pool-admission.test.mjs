@@ -5,6 +5,7 @@ import * as THREE from 'three';
 
 import {
   createAsteroidInstancePool,
+  invalidateAsteroidInstanceAdmission,
   registerAsteroidBaseLeaf,
   releaseAsteroidInstancesForEntity,
   resolveAsteroidInstanceEntityId,
@@ -219,6 +220,31 @@ test('records in a latch-pending bucket draw through their leaves until it clear
   assert.equal(leaf.visible, false, 'the submitting sync hides the leaf — same-pass handoff');
   assert.equal(bucket.mesh.visible, true);
   assert.equal(bucket.mesh.count, 1);
+});
+
+test('a still rock hands off its draw in both directions when only admission changes', () => {
+  const scene = new THREE.Scene();
+  const pool = createAsteroidInstancePool(scene);
+  const rock = makeCommonRock(42, 3, new THREE.IcosahedronGeometry(), new THREE.MeshStandardMaterial());
+  scene.add(rock.root);
+  registerAsteroidBaseLeaf(pool, rock.entity, rock.root);
+  const bucket = pool.variants[3];
+  const leaf = rock.root.userData.asteroidInstanceBody;
+  const options = { recordsDirty: false };
+  assert.equal(syncAsteroidInstancePool(pool, options).submitted, 1);
+  assert.equal(leaf.visible, false);
+
+  bucket.mesh.userData.pipelinesPending = true;
+  assert.equal(invalidateAsteroidInstanceAdmission(pool, bucket.mesh), true);
+  assert.equal(syncAsteroidInstancePool(pool, options).submitted, 0);
+  assert.equal(bucket.mesh.visible, false);
+  assert.equal(leaf.visible, true, 'the admitted direct leaf draws while the instance is withheld');
+
+  bucket.mesh.userData.pipelinesPending = false;
+  assert.equal(invalidateAsteroidInstanceAdmission(pool, bucket.mesh), true);
+  assert.equal(syncAsteroidInstancePool(pool, options).submitted, 1);
+  assert.equal(bucket.mesh.visible, true);
+  assert.equal(leaf.visible, false);
 });
 
 // Same window, LOD-owned detail leaf: poolLeafVisible is the would-draw proxy — a hidden

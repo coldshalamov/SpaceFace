@@ -336,6 +336,7 @@ import {
   createAsteroidInstancePool,
   disposeAsteroidInstancePool,
   invalidateAsteroidInstancePool,
+  invalidateAsteroidInstanceAdmission,
   isBorrowedAsteroidInstanceResource,
   asteroidInstanceMembership,
   registerAsteroidBaseLeaf,
@@ -13614,12 +13615,16 @@ export const render = {
     const markSubjectPipelinesPending = (subject, pending, debugBy = null) => {
       if (!subject) return;
       const data = subject.userData || (subject.userData = {});
+      const wasPending = data.pipelinesPending === true;
       if (pending === true) {
         pendingSubjectHolds.set(subject, (pendingSubjectHolds.get(subject) || 0) + 1);
         data.pipelinesPending = true;
         if (debugBy) data.pipelinesPendingBy = debugBy;
         data.pipelinesPendingHolds = pendingSubjectHolds.get(subject);
         pendingPipelineSubjects.add(subject);
+        if (!wasPending && data.asteroidInstancePool) {
+          invalidateAsteroidInstanceAdmission(this._asteroidInstancePool, subject);
+        }
         return;
       }
       const holds = (pendingSubjectHolds.get(subject) || 0) - 1;
@@ -13635,6 +13640,9 @@ export const render = {
       data.pipelinesPendingBy = null;
       data.pipelinesPendingHolds = 0;
       pendingPipelineSubjects.delete(subject);
+      if (wasPending && data.asteroidInstancePool) {
+        invalidateAsteroidInstanceAdmission(this._asteroidInstancePool, subject);
+      }
     };
     const admissionSubjectLabel = (root) => {
       // userData.hull is a live THREE.Object3D on authored boundaries — never a label. Any
