@@ -30,6 +30,8 @@ import { createFoundryTallyBoard } from './foundryTallyBoard.js';
 import { foundryMachinePhase } from '../../data/foundryMachineCycle.js';
 import { FOUNDRY_SIGHTLINE_ROW_TEST, foundryRowBlocksSightline } from '../foundrySightlineCutaway.js';
 
+export const FOUNDRY_PAINT_LIGHT_RESPONSE = 0.35;
+
 const bodyTintOwners = new WeakMap();
 
 export function releaseFoundryBodyTint(mesh) {
@@ -1263,9 +1265,9 @@ function* createFoundrySetSteps(scene, {
     lightDirectionField = createFoundryStoredLightDirection(bake);
     // Keep the steel's ambient value and shaped pools. Soften the broad reflection
     // under the pilot while the hazard paint and practicals keep their own response.
-    const deck = own(makeFoundryStoredLightMaterial(floor, storedLight, { floor: true, floorLightResponse: 0.18 }));
+    const deck = own(makeFoundryStoredLightMaterial(floor, storedLight, { floor: true, floorLightResponse: 0.1 }));
     const structure = own(makeFoundryStoredLightMaterial(steel, storedLight, { wornSteel: floor.map }));
-    const painted = own(makeFoundryStoredLightMaterial(paint, storedLight, { floor: true }));
+    const painted = own(makeFoundryStoredLightMaterial(paint, storedLight, { floor: true, floorLightResponse: FOUNDRY_PAINT_LIGHT_RESPONSE }));
     const joint = own(makeFoundryStoredLightMaterial(grout, storedLight, { floor: true }));
     const materials = new Map([[steel, structure], [paint, painted], [grout, joint]]);
     // The stored machinery shader previously ignored the color lane. Keep that neutral response
