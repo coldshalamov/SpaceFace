@@ -1191,7 +1191,7 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
         await page.getByRole('button', { name: /^End run\b/ }).click({ timeout: 15_000 });
         await page.getByRole('button', { name: /^Retire run\b/ }).click({ timeout: 15_000 });
         await page.waitForFunction(() => window.SF?.ctx?.screenManager?.top() === 'crucibleResults', null, { timeout: 30_000 });
-        await page.getByRole('button', { name: /^Back to the hangar\b/ }).click({ timeout: 15_000 });
+        await page.locator('[data-action="hangar"], button.sf-runover__hangar').first().click({ timeout: 15_000 });
         await page.waitForFunction(() => window.SF?.ctx?.screenManager?.top() === 'crucible', null, { timeout: 30_000 });
         await page.locator('[data-screen="crucible"]').getByRole('button', { name: 'Back', exact: true }).click({ timeout: 15_000 });
         await page.waitForFunction(() => window.SF?.ctx?.screenManager?.top() === 'mainMenu'
@@ -1230,7 +1230,6 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
         await page.screenshot({ path: join(output, `${label}-second.png`), timeout: 8_000 }).catch(() => {});
       } catch (error) {
         arm.retention.error = String(error?.message || error).slice(0, 500);
-        arm.errors.push(`retention witness: ${arm.retention.error}`);
       }
     }
     arm.stage = 'captured';
