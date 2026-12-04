@@ -123,11 +123,6 @@ export class TacticalAIStack {
     this.seenMemberScratch = new Set();
     this.activeMemberScratch = new Set();
     this.resultSquadsScratch = [];
-    // Live-mode (freezeResults false) reusable buffers: per-squad result records, the per-think
-    // prepared-squad / directive maps. Owned by the stack, mutated in place, never retained.
-    this.squadRecordScratch = new Map();
-    this.preparedSquadsScratch = new Map();
-    this.mindDirectivesScratch = new Map();
     this.resultDecisionsScratch = [];
     this.actionContextScratch = { tick: 0, perception: null, directive: null };
     this.liveSquadScratch = new Set();
@@ -242,19 +237,8 @@ export class TacticalAIStack {
     let preparedSquads = null;
     let mindPlans = this.lastMindPlans;
     if (this.enemyMind && tick - this.lastMindTick >= this.thinkPeriodTicks) {
-      if (this.freezeResults) {
-        preparedSquads = new Map();
-      } else {
-        preparedSquads = this.preparedSquadsScratch;
-        preparedSquads.clear();
-      }
-      let directivesByEntity;
-      if (this.freezeResults) {
-        directivesByEntity = new Map();
-      } else {
-        directivesByEntity = this.mindDirectivesScratch;
-        directivesByEntity.clear();
-      }
+      preparedSquads = new Map();
+      const directivesByEntity = new Map();
       for (const squadDef of roster) {
         const result = this._squadResult(squadDef, tick, perceptionsByEntity, director, commanderDue);
         preparedSquads.set(squadDef.id, result);
@@ -276,29 +260,13 @@ export class TacticalAIStack {
     for (const squadDef of roster) {
       const squadResult = preparedSquads ? preparedSquads.get(squadDef.id)
         : this._squadResult(squadDef, tick, perceptionsByEntity, director, commanderDue);
-      if (this.freezeResults) {
-        squads.push(freeze({
-          squadId: squadResult.squadId,
-          tick: squadResult.tick,
-          tactic: squadResult.tactic,
-          focusTargetId: squadResult.focusTargetId,
-          directives: freeze([...squadResult.directives.values()]),
-        }));
-      } else {
-        let record = this.squadRecordScratch.get(squadDef.id);
-        if (!record) {
-          record = { squadId: null, tick: 0, tactic: null, focusTargetId: null, directives: [] };
-          this.squadRecordScratch.set(squadDef.id, record);
-        }
-        record.squadId = squadResult.squadId;
-        record.tick = squadResult.tick;
-        record.tactic = squadResult.tactic;
-        record.focusTargetId = squadResult.focusTargetId;
-        const list = record.directives;
-        list.length = 0;
-        for (const directive of squadResult.directives.values()) list.push(directive);
-        squads.push(record);
-      }
+      squads.push(freeze({
+        squadId: squadResult.squadId,
+        tick: squadResult.tick,
+        tactic: squadResult.tactic,
+        focusTargetId: squadResult.focusTargetId,
+        directives: freeze([...squadResult.directives.values()]),
+      }));
       for (const member of squadDef.members) {
         let priorDecision = this.lastDecisionByEntity.get(member.id);
         let due = this.memberBatchEnabled
@@ -316,16 +284,6 @@ export class TacticalAIStack {
           const mind = cachedPerception && cachedPerception.self && cachedPerception.self.swarmHunt === true
             ? null
             : (mindPlans && mindPlans.get(member.id) || null);
-          // Cached motor: the member's perception, directive and mind plan are the ones its last
-          // plan already consumed, and live authored shaping leaves the cached action as is, so
-          // re-deriving would reproduce the same request. Replay it; re-derive only when the mind
-          // plan was replaced (its think slot) or a live shaper changed the action.
-          if (!this.freezeResults && mind && cached.enemyMind === mind
-            && this.shapeBehavior(cached.action, member.id) === cached.action) {
-            this.ports.maneuver.request(cached.maneuver);
-            decisions.push(cached);
-            continue;
-          }
           const mindAction = applyEnemyMindBehavior(cached.action, mind, freeze);
           const authoredAction = this.shapeBehavior(mindAction, member.id);
           const authoredManeuver = authoredAction !== mindAction;
