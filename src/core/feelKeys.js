@@ -26,6 +26,18 @@ const DEFAULTS = Object.freeze({
   mawAim: false,
   /** R45-MAW-END: when a Swarm boss dies its pack routs and the round closes. */
   bossRout: false,
+  /** R45-RUNOVER-BOSS: Run Over says how much the boss had left (only if it moves a replay digest). */
+  runOverBossLine: false,
+  /** LOOK-6: the start press is heard (only if it moves a replay digest). */
+  pressAudio: false,
+  /** ADVENTURE-1: the Wasp hull is warm before the first haul (only if it moves a replay digest). */
+  waspWarm: false,
+  /** ADVENTURE-3: the guide never tells a new pilot to shoot the lawful or onboarding cast. */
+  guideQuiet: false,
+  /** ADVENTURE-5: one short first-haul hint and a receipt that tells the truth. */
+  firstHaulCopy: false,
+  /** UI-JOB-1: the first Helios job has a one-line title (only if it moves a replay digest). */
+  warmCargoTitle: false,
 });
 
 let envOverrides = null;
