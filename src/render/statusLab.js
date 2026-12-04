@@ -125,14 +125,16 @@ export async function bootStatusLab() {
   scene.background = new THREE.Color(0x080b10);
   scene.environmentIntensity = look.LOOK_BASE.surface.sceneEnv;
   const bus = events.createBus();
-  let state = {
+  // These synthetic statuses belong only to the stand-alone status fixtures.
+  const fixtureCombat = { entities: Object.create(null) };
+  const statusState = {
     tick: 0, simTime: 0, playerId: 1, entities: new Map(), entityList: [],
-    combat: { entities: Object.create(null) },
+    combat: fixtureCombat,
     camera: { zoom: cameraPolicy.CHASE_ZOOM_DEFAULT, tilt: 60 },
     settings: { video: { fov: 50 }, accessibility: {} },
     render: { meshes: new Map(), interpolationAlpha: 1 },
   };
-  const statusState = state;
+  let state = statusState;
   const camera = cameraOwner.createChaseCamera(state, window).obj;
   const baseCameraOffset = camera.position.clone();
   const bloom = bloomModule.createBloom(renderer, window.innerWidth, window.innerHeight);
@@ -349,9 +351,9 @@ export async function bootStatusLab() {
   const catalogueText = 'Hitch · Wasp · Mule · Swarm Wasp';
 
   function activate(entity) {
-    state.entities.set(entity.id, entity);
-    state.entityList.push(entity);
-    state.combat.entities[entity.id] = { statuses: Object.create(null) };
+    statusState.entities.set(entity.id, entity);
+    statusState.entityList.push(entity);
+    fixtureCombat.entities[entity.id] = { statuses: Object.create(null) };
     bodies.get(entity.id).root.visible = true;
   }
   function poseBodies() {
@@ -461,11 +463,11 @@ export async function bootStatusLab() {
     powerGroup.visible = false;
     bus.emit('game:started', {});
     matter.clear();
-    state.entities.clear();
-    state.entityList.length = 0;
-    state.combat.entities = Object.create(null);
+    statusState.entities.clear();
+    statusState.entityList.length = 0;
+    fixtureCombat.entities = Object.create(null);
     for (const { root } of bodies.values()) root.visible = false;
-    state.tick = 0; state.simTime = 0; wake.length = 0; focusId = null;
+    statusState.tick = 0; statusState.simTime = 0; wake.length = 0; focusId = null;
     current = preset;
     if (preset.kind === 'power') {
       powerScenarioHost = await powerScenario.createPowerScenario({ preset: preset.name, density: powerDensity,
@@ -484,7 +486,7 @@ export async function bootStatusLab() {
     }
     if (preset.statusId) {
       const def = statusById.get(preset.statusId);
-      for (const entity of state.entityList) state.combat.entities[entity.id].statuses[preset.statusId] = {
+      for (const entity of statusState.entityList) fixtureCombat.entities[entity.id].statuses[preset.statusId] = {
         statusId: preset.statusId, stacks: preset.stacks, expiresTick: def.durationTicks,
       };
     }
