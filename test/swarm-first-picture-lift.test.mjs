@@ -24,3 +24,22 @@ test('Swarm first-picture lift defaults on, with explicit force-off preserved', 
     assert.equal(swarmFirstPictureLiftEnabled({ render: {} }), true);
   });
 });
+
+
+test('Swarm first-picture lift keeps the mobile broad cook behind the shell unless forced on', () => {
+  const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: { userAgent: 'iPhone', maxTouchPoints: 1 },
+  });
+  try {
+    withSearch('', () => {
+      assert.equal(swarmFirstPictureLiftEnabled({ render: {} }), false);
+    });
+    withSearch('?swarmFirstPicture=1', () => {
+      assert.equal(swarmFirstPictureLiftEnabled({ render: {} }), true);
+    });
+  } finally {
+    Object.defineProperty(globalThis, 'navigator', originalNavigator);
+  }
+});

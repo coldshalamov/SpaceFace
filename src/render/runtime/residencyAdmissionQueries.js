@@ -29,6 +29,7 @@ import { authoredPrewarmRequestsForEntities } from '../partsLibrary.js';
 import { entityVisualCullRadius } from '../visualCullRadius.js';
 import { isAuthoredPendingStatus } from '../entityMeshVisibility.js';
 import { isOnLiveCameraView } from '../cameraClearanceGuard.js';
+import { isMobileRenderContext } from '../renderCapabilityProfile.js';
 import { entityMatchesWaveHullRunway, isPresentationLedgerRow, ledgerAwarePos } from '../../world/presentationSources.js';
 import { itineraryPositionInto, itineraryVelocityInto } from '../../world/worldCatchup.js';
 import { PRESENTATION_TIER } from '../../world/activityClassification.js';
@@ -430,6 +431,10 @@ export function swarmFirstPictureLiftEnabled(state) {
   } catch (_) { flag = null; }
   if (flag === '0') return false;
   if (flag === '1' || (render && render.swarmFirstPictureLift === true)) return true;
+  // Phones already use the exact-first-picture policy for the same reason as
+  // Adventure: moving the broad survival cook into exposed flight competes with
+  // the first touch controls. Keep their whole-arena cook behind the shell.
+  if (isMobileRenderContext()) return false;
   return SWARM_FIRST_PICTURE_DEFAULT;
 }
 
