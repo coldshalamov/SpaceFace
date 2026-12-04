@@ -261,10 +261,49 @@ def _mount_motion_pivots(ship, root):
     return pivots
 
 
+def _is_glow_finish(finish):
+    return str(finish).split('.')[0].startswith('glow')
+
+
+def _keep_lit_band_boundaries(objs):
+    """Keep lit trim lines thin through the LOD collapse.
+
+    ``band()`` cuts a glow finish into an ordinary part. Collapse removes the short edges across
+    such a line first and the surviving glow faces grow to several times their width, so a hull's
+    lit lines become fat clipped bars one tier down (Atlas and Warden, 2026-12-04). The vertices
+    on both edges of the line join the ForgeLodKeep group (the recipe's own group when it made
+    one), so the collapse eats the surrounding faces first. A part whose main finish is a glow
+    (window rows, lamps, drive cores) has no such boundary and keeps its whole LOD budget.
+    """
+    for obj in objs:
+        mesh = obj.data
+        if not mesh.polygons:
+            continue
+        glow = []
+        for mat in mesh.materials:
+            finish = mat.get('forgeKey', mat.get('forgeFinish', 'part')) if mat else 'part'
+            glow.append(_is_glow_finish(finish))
+        counts = {}
+        for poly in mesh.polygons:
+            counts[poly.material_index] = counts.get(poly.material_index, 0) + 1
+        if glow[max(counts, key=counts.get)]:
+            continue
+        lit_vertices, other_vertices = set(), set()
+        for poly in mesh.polygons:
+            (lit_vertices if glow[poly.material_index] else other_vertices).update(poly.vertices)
+        boundary = sorted(lit_vertices & other_vertices)
+        if not boundary:
+            continue
+        group = obj.vertex_groups.get('ForgeLodKeep') or obj.vertex_groups.new(name='ForgeLodKeep')
+        group.add(boundary, 1.0, 'REPLACE')
+
+
 def _join_named(objs, level, prefix, lod_ratio=None):
     if not objs:
         return []
     dups = _duplicate(objs)
+    if level > 0:
+        _keep_lit_band_boundaries(dups)
     _select_only(dups)
     bpy.ops.object.join()
     body = bpy.context.view_layer.objects.active

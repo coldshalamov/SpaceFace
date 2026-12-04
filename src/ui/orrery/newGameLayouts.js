@@ -177,6 +177,10 @@ ${NG} .orr-yard > .orr-turntable__row > li:not(.is-front) .k-word { color:rgb(${
 ${NG} .orr-yard > .orr-turntable__row > li:not(.is-front) .k-word:is(:hover, :focus-visible) {
   color:rgb(${WARM}) !important; border-bottom-color:var(--dp-hand, #f2b950) !important; }
 ${NG} .orr-yard > .orr-turntable__row > li:not(.is-front) .k-word-sub { color:rgb(${BONE} / .68) !important; }
+/* the two hulls behind the hero are dimmed for depth (yardCarousel writes ~.5 opacity on the whole row
+   item), and that dimmed their NAMES with them: "Wasp" and "Mule" read as disabled keys at ~3:1. The
+   pictures keep their depth; the names are choices and stay legible. */
+${NG} .orr-yard--models > .orr-turntable__row > li:not(.is-front) { opacity:.96 !important; }
 
 /* Form column: drop the empty spacer row so Pilot / Difficulty / First flight / Universe seed all sit
    cleanly above Back / Launch without scroll-clipping Universe seed into a dead faded label. */

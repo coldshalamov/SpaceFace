@@ -2,13 +2,22 @@
   "packageKey": "colossus-production-v1",
   "packageSha256": "679b08c97f476ab441930f6921b4727b9ccd19f3334268e280fd03e0150b1f7b",
   "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Long capital silhouette, red lighting and windows are legible; dark hull surface detail is difficult to judge at this view scale.",
+  "reviewed": "Packaged isolated inspect view: Long capital silhouette, red lighting and windows are legible; dark hull surface detail is difficult to judge at this view scale. | Packaged preview of 679b08c97f47 at inspect (19 draws), chase (19 draws), close (19 draws). | Asset pass 2026-12-04 (ZCode builder, batch 01): Opened inspect, close and chase frames. Long capital hull with rows of amber windows, red strip lights, bronze drive bells and dark plating that shows seams at close zoom. Emissive restrained, nothing floating. At the chase camera it reads as a lit capital by its window rows.",
   "changes": "None.",
   "evidence": [
-    ".devshots/wholeships-material-review-a/colossus_production_v1_inspect.png"
+    ".devshots/wholeships-material-review-a/colossus_production_v1_inspect.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/colossus-production-v1-inspect-679b08c97f476ab4.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/colossus-production-v1-chase-679b08c97f476ab4.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/colossus-production-v1-close-679b08c97f476ab4.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/colossus-production-v1-lod1-chase-9f54332469df14bc.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/colossus-production-v1-lod1-close-9f54332469df14bc.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/colossus-production-v1-lod1-inspect-9f54332469df14bc.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/colossus-production-v1-lod2-chase-a49b528ec462906d.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/colossus-production-v1-lod2-close-a49b528ec462906d.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/colossus-production-v1-lod2-inspect-a49b528ec462906d.png"
   ],
-  "remaining": "Inspect the ordinary player route and closer views before deciding whether to adjust surface materials; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection.",
+  "remaining": "11 materials / 19 draws on one shared panel texture set (Forge standard is about 10 draws). Folding the paint materials into one vertex-tinted material (the material-collapse cook shipped for Drifter, Bastion, Atlas and Ranger) would remove the extra draws, but it also merges the player paint job's separate hull, armour and accent slots into shades of one colour. Needs a role-preserving fold or a lead call on paint slots.",
+  "performance": "No shipping changes in this inspection. Packaged preview submitted 19 draws in the inspect view, 19 draws in the chase view, 19 draws in the close view. asset-cost.mjs 2026-12-04: lod0 tier 58,626 triangles, 19 draws, 11 materials, 5.00 MB unique texture GPU over 6 images, 850 KB package; LOD0/1/2 triangles 58626/0/0; extent 53.5 m.",
   "textureDelivery": {
     "previousPackageSha256": "6e39bf44db0738197817160513086d53a2f180c6e7b163c44721587b881cdeb2",
     "renderBytesBefore": 1163176,
@@ -16,5 +25,59 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Armor 0.01/0.01/0.01, Material_Accent 0.07/0.00/0.01, Material_Mechanical 0.07/0.08/0.10, Material_MechanicalDark 0.01/0.01/0.01, Material_Hull 0.01/0.02/0.02",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 11 materials, 19 draws in the inspect view, 19 draws in the chase view, 19 draws in the close view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "01",
+    "decision": "needs follow-up",
+    "blocker": "11 materials / 19 draws on one shared panel texture set (Forge standard is about 10 draws). Folding the paint materials into one vertex-tinted material (the material-collapse cook shipped for Drifter, Bastion, Atlas and Ranger) would remove the extra draws, but it also merges the player paint job's separate hull, armour and accent slots into shades of one colour. Needs a role-preserving fold or a lead call on paint slots.",
+    "views": [
+      ".devshots/asset-pass/b01-swarm-hulls/frames/colossus-production-v1-chase-679b08c97f476ab4.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/colossus-production-v1-close-679b08c97f476ab4.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/colossus-production-v1-inspect-679b08c97f476ab4.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/colossus-production-v1-lod1-chase-9f54332469df14bc.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/colossus-production-v1-lod1-close-9f54332469df14bc.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/colossus-production-v1-lod1-inspect-9f54332469df14bc.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/colossus-production-v1-lod2-chase-a49b528ec462906d.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/colossus-production-v1-lod2-close-a49b528ec462906d.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/colossus-production-v1-lod2-inspect-a49b528ec462906d.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 58626,
+      "drawsActive": 19,
+      "materials": 11,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 850,
+      "tris": {
+        "lod0": 58626,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 19,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "extentM": 53.5,
+      "vertex": {
+        "tangentWithoutNormal": 7,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "679b08c97f476ab441930f6921b4727b9ccd19f3334268e280fd03e0150b1f7b"
   }
 }

@@ -32,7 +32,7 @@ ${ST}::before { background:radial-gradient(120% 90% at 28% 42%, rgb(5 7 10 / .72
 ${ST} > .k-title { grid-area:title; position:relative; z-index:2; max-width:none; padding:0 !important; margin:0; display:block; ${PLAIN} }
 ${ST} > .k-title .k-t-title, ${ST} > .k-title .fh-title {
   ${DISPLAY} margin:0; width:fit-content;
-  font-size:clamp(34px, min(3.2vw, 5.8vh), 88px) !important; line-height:.92 !important; letter-spacing:.02em !important;
+  font-size:clamp(34px, min(2.8vw, 5vh), 52px) !important; line-height:.92 !important; letter-spacing:.02em !important;
   color:rgb(${WARM}) !important; -webkit-text-fill-color:currentColor; background:none !important; ${HALO} }
 ${ST} > .k-title .k-sentence, ${ST} > .k-title > p {
   ${BODY} margin:clamp(6px, 1vh, 12px) 0 0 !important; max-width:52ch;

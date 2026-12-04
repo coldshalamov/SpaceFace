@@ -25,7 +25,7 @@ export function injectManifestLayouts(doc = globalThis.document) {
     ${MF} :is(h1,h2,h3,p) { margin:0; }
     ${MF} .manifest-header { grid-area:title; display:flex; align-items:end; justify-content:space-between; gap:18px;
       padding-bottom:clamp(12px,2.3vh,24px); border-bottom:1px solid var(--rule); }
-    ${MF} .manifest-title { color:var(--paper); font:780 clamp(40px,5.5vw,84px)/.94 var(--dp-face-label);
+    ${MF} .manifest-title { color:var(--paper); font:780 clamp(36px,min(2.8vw,5vh),52px)/.94 var(--dp-face-label);
       font-stretch:107%; letter-spacing:-.065em; text-transform:none; }
     ${MF} .manifest-subtitle { color:#d7dfd6; margin-top:9px; font-size:clamp(14px,1.2vw,18px); }
     ${MF} .manifest-balance { flex:none; display:grid; grid-template-columns:auto auto; align-items:baseline; gap:2px 5px; text-align:right; }

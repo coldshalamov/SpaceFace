@@ -20,14 +20,14 @@ export const FLIGHT_CSS = `
 #sf-touch-overlay .mf-r-glyph { stroke:currentColor; stroke-width:2.6; stroke-linecap:round; }
 /* ---- top: status scales + pause ---- */
 #sf-touch-overlay .mf-top { z-index:5; position:absolute; top:calc(10px + var(--sf-safe-top,0px)); left:calc(14px + var(--sf-safe-left,0px)); right:calc(12px + var(--sf-safe-right,0px)); display:flex; align-items:flex-start; gap:10px; }
-#sf-touch-overlay .mf-status { position:relative; display:flex; align-items:flex-end; gap:6px; width:auto; box-sizing:border-box; padding:5px 9px 6px; text-shadow:0 1px 5px rgb(0 0 0 / .9); background:color-mix(in srgb, var(--mf-void) 72%, transparent); border:1px solid rgb(var(--mf-bone) / .14); clip-path:polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%); }
+#sf-touch-overlay .mf-status { position:relative; display:flex; align-items:flex-end; gap:8px; width:auto; box-sizing:border-box; padding:5px 9px 6px; text-shadow:0 1px 5px rgb(0 0 0 / .9); background:color-mix(in srgb, var(--mf-void) 72%, transparent); border:1px solid rgb(var(--mf-bone) / .14); clip-path:polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%); }
 #sf-touch-overlay .mf-speed { display:flex; align-items:baseline; gap:8px; flex:none; }
 #sf-touch-overlay .mf-speed b { font:250 22px/.9 var(--mf-numeral); font-stretch:100%; letter-spacing:-.02em; font-variant-numeric:tabular-nums lining-nums; color:var(--mf-phos); }
 #sf-touch-overlay .mf-speed i { display:none; }
 /* MOB-02: one compact row — a small speed numeral and four thin labelled bars, under 36px tall.
    rest light is warm bone (ORRERY §3.3); the label carries the name, so the fills need no per-row hue.
    Low hull/shield alone warm to threat red. */
-#sf-touch-overlay .mf-row { display:grid; grid-template-rows:auto 4px; align-items:center; gap:2px; width:42px; --k:236 230 216; }
+#sf-touch-overlay .mf-row { display:grid; grid-template-rows:auto 4px; align-items:center; gap:2px; width:48px; min-width:max-content; --k:236 230 216; }
 #sf-touch-overlay .mf-row[data-low="1"][data-k="hull"], #sf-touch-overlay .mf-row[data-low="1"][data-k="shield"] { --k:255 80 56; }
 #sf-touch-overlay .mf-lab { font:600 14px/1 var(--mf-face); font-stretch:112%; letter-spacing:.05em; text-transform:uppercase; color:rgb(var(--mf-bone) / .78); }
 #sf-touch-overlay .mf-row[data-low="1"] .mf-lab { color:rgb(var(--k)); }
@@ -36,19 +36,21 @@ export const FLIGHT_CSS = `
 #sf-touch-overlay .mf-scale::after { content:''; position:absolute; inset:0; background:repeating-linear-gradient(90deg, transparent 0 9px, color-mix(in srgb, var(--mf-void) 85%, transparent) 9px 10px); }
 #sf-touch-overlay .mf-pause { pointer-events:auto; touch-action:manipulation; position:relative; margin-left:auto; flex:none; width:calc(52px * var(--mf-scale)); height:calc(52px * var(--mf-scale)); min-width:44px; min-height:44px; padding:0; border:0; background:none; color:rgb(var(--mf-bone)); display:flex; flex-direction:column; align-items:center; justify-content:flex-end; }
 #sf-touch-overlay .mf-pause:hover .mf-r-edge { stroke:rgb(var(--mf-bone) / .82); }
-#sf-touch-overlay .mf-pause svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
+#sf-touch-overlay .mf-pause svg { position:absolute; inset:-3px; width:calc(100% + 6px); height:calc(100% + 6px); overflow:visible; }
 #sf-touch-overlay .mf-pause:active .mf-r-edge { stroke:var(--mf-phos); }
-#sf-touch-overlay .mf-pause-word { position:relative; z-index:2; font:600 14px/1 var(--mf-face); font-stretch:100%; text-transform:uppercase; color:rgb(var(--mf-bone) / .92); margin-bottom:10px; pointer-events:none; }
+/* the word sits in the ring's wide band, not its narrow foot: at 14px and 10px up it crossed the ring line */
+#sf-touch-overlay .mf-pause-word { position:relative; z-index:2; font:700 12px/1 var(--mf-face); font-stretch:100%; letter-spacing:.04em; text-transform:uppercase; color:rgb(var(--mf-bone) / .92); margin-bottom:13px; pointer-events:none; }
 /* ---- the powers arc: five verbs above the Line, More at its shoulder ---- */
 #sf-touch-overlay .mf-arc { position:absolute; z-index:6; right:calc(60px + var(--sf-safe-right,0px)); bottom:calc(222px + var(--sf-safe-bottom,0px)); display:flex; align-items:flex-start; gap:calc(4px * var(--mf-scale)); pointer-events:none; }
-#sf-touch-overlay .mf-power { pointer-events:auto; touch-action:manipulation; position:relative; flex:none; box-sizing:border-box; width:calc(50px * var(--mf-scale)); height:calc(46px * var(--mf-scale)); min-width:44px; min-height:44px; display:grid; place-content:center; justify-items:center; gap:2px; padding:2px 2px; border:1px solid rgb(var(--mf-bone) / .34); border-radius:calc(23px * var(--mf-scale)); background:color-mix(in srgb, var(--mf-void) 64%, transparent); color:rgb(var(--mf-bone)); }
+#sf-touch-overlay .mf-power { pointer-events:auto; touch-action:manipulation; position:relative; flex:none; box-sizing:border-box; width:calc(56px * var(--mf-scale)); height:calc(56px * var(--mf-scale)); min-width:44px; min-height:44px; display:grid; place-content:center; justify-items:center; gap:2px; padding:2px 2px; border:1px solid rgb(var(--mf-bone) / .34); border-radius:50%; background:color-mix(in srgb, var(--mf-void) 64%, transparent); color:rgb(var(--mf-bone)); }
 #sf-touch-overlay .mf-power:nth-child(1) { transform:translateY(calc(22px * var(--mf-scale))); }
 #sf-touch-overlay .mf-power:nth-child(2) { transform:translateY(calc(8px * var(--mf-scale))); }
 #sf-touch-overlay .mf-power:nth-child(3) { transform:none; }
 #sf-touch-overlay .mf-power:nth-child(4) { transform:translateY(calc(8px * var(--mf-scale))); }
 #sf-touch-overlay .mf-power:nth-child(5) { transform:translateY(calc(22px * var(--mf-scale))); }
 #sf-touch-overlay .mf-power svg { width:calc(18px * var(--mf-scale)); height:calc(18px * var(--mf-scale)); fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
-#sf-touch-overlay .mf-power span { font:600 14px/1 var(--mf-face); font-stretch:100%; letter-spacing:0; text-transform:uppercase; white-space:nowrap; text-shadow:0 1px 4px #000; }
+/* a power's word must sit inside its round key: on a 46px ring a 14px SHOVE (49px) crossed the ring line */
+#sf-touch-overlay .mf-power span { font:700 12px/1 var(--mf-face); font-stretch:100%; letter-spacing:0; text-transform:uppercase; white-space:nowrap; text-shadow:0 1px 4px #000; }
 #sf-touch-overlay .mf-power:active { background:var(--mf-hand); color:#1c1406; border-color:var(--mf-hand-hot); }
 /* "More" is the full control panel: gear, flight and navigation banks the fighting arc omits. */
 #sf-touch-overlay .mf-edge { position:absolute; z-index:7; right:0; left:auto; top:calc(-52px * var(--mf-scale)); box-sizing:border-box; width:calc(78px * var(--mf-scale)); height:44px; min-width:44px; min-height:44px; padding:0; border:1px solid rgb(var(--mf-bone) / .34); border-radius:4px; background:color-mix(in srgb, var(--mf-void) 70%, transparent); pointer-events:auto; touch-action:manipulation; color:rgb(var(--mf-bone) / .9); }
@@ -366,15 +368,15 @@ html.sf-reduce-motion #sf-touch-overlay *, html.sf-reduce-motion #sf-touch-overl
  #sf-touch-overlay .mf-wheel[data-orbit="1"] .mf-pick-text { font-size:14px; line-height:1.3; }
 }
 @media (max-height:400px) and (orientation:landscape) {
- #sf-touch-overlay .mf-arc { bottom:calc(200px + var(--sf-safe-bottom,0px)); gap:calc(6px * var(--mf-scale)); }
- #sf-touch-overlay .mf-power { width:calc(46px * var(--mf-scale)); height:44px; }
+ #sf-touch-overlay .mf-arc { bottom:calc(200px + var(--sf-safe-bottom,0px)); gap:calc(4px * var(--mf-scale)); }
+ #sf-touch-overlay .mf-power { width:calc(54px * var(--mf-scale)); height:calc(54px * var(--mf-scale)); }
  #sf-touch-overlay .mf-edge { top:calc(-46px * var(--mf-scale)); }
  #sf-touch-overlay .mf-buttons { bottom:calc(12px + var(--sf-safe-bottom,0px)); }
  #sf-touch-overlay .mf-tether { bottom:calc(96px * var(--mf-scale)); width:calc(84px * var(--mf-scale)); height:calc(84px * var(--mf-scale)); }
  #sf-touch-overlay .mf-gun { width:calc(74px * var(--mf-scale)); height:calc(74px * var(--mf-scale)); }
  #sf-touch-overlay .mf-reel { bottom:calc(12px + 72px * var(--mf-scale) + var(--sf-safe-bottom,0px)); }
  #sf-touch-overlay .mf-speed b { font-size:20px; }
- #sf-touch-overlay .mf-status { gap:6px; }
+ #sf-touch-overlay .mf-status { gap:8px; }
  #sf-touch-overlay .mf-ghost { bottom:calc(96px + var(--sf-safe-bottom,0px)); }
  #sf-touch-overlay .mf-ghost svg { width:88px; height:88px; left:-44px; top:-44px; }
  #sf-touch-overlay .mf-ghost-label { top:46px; }

@@ -2,15 +2,26 @@
   "packageKey": "warden-production-v1",
   "packageSha256": "a3c34f64f2d99247f3b916b0c1dbca6fcb76e77b1930b4ad45cc398596f47ddb",
   "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Long capital hull, yellow spine and window rows are legible; fine dark plating is hard to assess at this distance.",
+  "reviewed": "Packaged isolated inspect view: Long capital hull, yellow spine and window rows are legible; fine dark plating is hard to assess at this distance. | Packaged preview of a3c34f64f2d9 at inspect (20 draws), chase (20 draws), close (20 draws). | Asset pass 2026-12-04 (ZCode builder, batch 01): Opened inspect, close and chase frames. Long armoured hull with a gold lit deck line, amber window rows, a raked bow mast and a blocky stern. Plating and ribs read at close zoom; emissive restrained. At the chase camera the gold deck line identifies it.",
   "changes": "None.",
   "evidence": [
     ".devshots/wholeships-material-review-d/warden_production_v1_inspect.png",
     ".devshots/graphics-review-dec02/fleet-next-hardware/warden_production_v1_chase.png",
-    ".devshots/graphics-review-dec02/fleet-next-hardware/warden_production_v1_close.png"
+    ".devshots/graphics-review-dec02/fleet-next-hardware/warden_production_v1_close.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/warden-production-v1-inspect-a3c34f64f2d99247.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/warden-production-v1-chase-a3c34f64f2d99247.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/warden-production-v1-close-a3c34f64f2d99247.png",
+    ".devshots/asset-pass/b01-swarm-hulls/after1/frames/warden-production-v1-lod2-close-c9bfde0316f7057e.png",
+    ".devshots/asset-pass/b01-swarm-hulls/after1/frames/warden-production-v1-lod2-inspect-c9bfde0316f7057e.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/warden-production-v1-lod1-chase-2e65dcd16b9df963.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/warden-production-v1-lod1-close-2e65dcd16b9df963.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/warden-production-v1-lod1-inspect-2e65dcd16b9df963.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/warden-production-v1-lod2-chase-c9bfde0316f7057e.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/warden-production-v1-lod2-close-c9bfde0316f7057e.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/warden-production-v1-lod2-inspect-c9bfde0316f7057e.png"
   ],
-  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "chase 20 draws, close 20 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "remaining": "12 materials / 20 draws on one shared panel texture set (Forge standard is about 10 draws). Folding the paint materials into one vertex-tinted material (the material-collapse cook shipped for Drifter, Bastion, Atlas and Ranger) would remove the extra draws, but it also merges the player paint job's separate hull, armour and accent slots into shades of one colour. Needs a role-preserving fold or a lead call on paint slots.",
+  "performance": "chase 20 draws, close 20 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 20 draws in the inspect view, 20 draws in the chase view, 20 draws in the close view. asset-cost.mjs 2026-12-04: lod0 tier 46,182 triangles, 20 draws, 12 materials, 5.00 MB unique texture GPU over 6 images, 690 KB package; LOD0/1/2 triangles 46182/0/0; extent 42.13 m.",
   "december02Preview": "Embossed blue-black panels and yellow illumination define a long armored hull. The fine surface pattern remains secondary to the outline.",
   "textureDelivery": {
     "previousPackageSha256": "9a19cdc009fc7e38953055572346338dea66f3082b59f575fc2fc9288ef51c43",
@@ -19,5 +30,61 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Armor 0.01/0.01/0.02, Material_Accent 0.21/0.12/0.02, Material_Mechanical 0.07/0.08/0.10, Material_MechanicalDark 0.01/0.01/0.01, Material_Hull 0.01/0.02/0.05",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 12 materials, 20 draws in the inspect view, 20 draws in the chase view, 20 draws in the close view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "01",
+    "decision": "needs follow-up",
+    "blocker": "12 materials / 20 draws on one shared panel texture set (Forge standard is about 10 draws). Folding the paint materials into one vertex-tinted material (the material-collapse cook shipped for Drifter, Bastion, Atlas and Ranger) would remove the extra draws, but it also merges the player paint job's separate hull, armour and accent slots into shades of one colour. Needs a role-preserving fold or a lead call on paint slots.",
+    "views": [
+      ".devshots/asset-pass/b01-swarm-hulls/after1/frames/warden-production-v1-lod2-close-c9bfde0316f7057e.png",
+      ".devshots/asset-pass/b01-swarm-hulls/after1/frames/warden-production-v1-lod2-inspect-c9bfde0316f7057e.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/warden-production-v1-chase-a3c34f64f2d99247.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/warden-production-v1-close-a3c34f64f2d99247.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/warden-production-v1-inspect-a3c34f64f2d99247.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/warden-production-v1-lod1-chase-2e65dcd16b9df963.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/warden-production-v1-lod1-close-2e65dcd16b9df963.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/warden-production-v1-lod1-inspect-2e65dcd16b9df963.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/warden-production-v1-lod2-chase-c9bfde0316f7057e.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/warden-production-v1-lod2-close-c9bfde0316f7057e.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/warden-production-v1-lod2-inspect-c9bfde0316f7057e.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 46182,
+      "drawsActive": 20,
+      "materials": 12,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 690,
+      "tris": {
+        "lod0": 46182,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 20,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "extentM": 42.13,
+      "vertex": {
+        "tangentWithoutNormal": 7,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "a3c34f64f2d99247f3b916b0c1dbca6fcb76e77b1930b4ad45cc398596f47ddb"
   }
 }

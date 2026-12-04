@@ -2,13 +2,16 @@
   "packageKey": "leviathan-production-v1-lod1",
   "packageSha256": "dd5b82ef4585dca8f4d49ccf82593e6dbd56d79b780575e4e66a307330a72c5e",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged LOD1 inspect view: Long hull, blue bow lights and window rows remain legible. Packaged geometry has 32245 vertex references and 21512 indexed triangles; preview observed 23 draws.",
+  "reviewed": "Isolated packaged LOD1 inspect view: Long hull, blue bow lights and window rows remain legible. Packaged geometry has 32245 vertex references and 21512 indexed triangles; preview observed 23 draws. | Packaged preview of dd5b82ef4585 at inspect (23 draws), chase (23 draws), close (23 draws). | Asset pass 2026-12-04 (ZCode builder, batch 01): Opened inspect, close and chase frames. Cyan strips, window rows and the flared stern carry through; small vents simplify without a silhouette pop.",
   "changes": "None.",
   "evidence": [
-    ".devshots/lod-material-review-b/leviathan_production_v1_lod1_inspect.png"
+    ".devshots/lod-material-review-b/leviathan_production_v1_lod1_inspect.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/leviathan-production-v1-lod1-inspect-dd5b82ef4585dca8.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/leviathan-production-v1-lod1-chase-dd5b82ef4585dca8.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/leviathan-production-v1-lod1-close-dd5b82ef4585dca8.png"
   ],
-  "remaining": "Inspect actual player-route distance transitions and practical rendering cost.",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance.",
+  "remaining": "13 materials / 22 draws on one shared panel texture set (Forge standard is about 10 draws). Folding the paint materials into one vertex-tinted material (the material-collapse cook shipped for Drifter, Bastion, Atlas and Ranger) would remove the extra draws, but it also merges the player paint job's separate hull, armour and accent slots into shades of one colour. Needs a role-preserving fold or a lead call on paint slots.",
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Packaged preview submitted 23 draws in the inspect view, 23 draws in the chase view, 23 draws in the close view. asset-cost.mjs 2026-12-04: lod1 tier 21,212 triangles, 22 draws, 13 materials, 5.00 MB unique texture GPU over 6 images, 479 KB package; LOD0/1/2 triangles 0/21212/0; extent 61.1 m.",
   "textureDelivery": {
     "previousPackageSha256": "61af3037e5bdda5c0db545bd9f87d3db35e9675519122e2de0f52aa51f0322ce",
     "renderBytesBefore": 784040,
@@ -16,5 +19,53 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Armor 0.14/0.13/0.10, Material_Hull 0.01/0.01/0.01, Material_Accent 0.21/0.12/0.02, Material_Mechanical 0.07/0.08/0.10, Material_MechanicalDark 0.01/0.01/0.01",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 13 materials, 23 draws in the inspect view, 23 draws in the chase view, 23 draws in the close view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "01",
+    "decision": "needs follow-up",
+    "blocker": "13 materials / 22 draws on one shared panel texture set (Forge standard is about 10 draws). Folding the paint materials into one vertex-tinted material (the material-collapse cook shipped for Drifter, Bastion, Atlas and Ranger) would remove the extra draws, but it also merges the player paint job's separate hull, armour and accent slots into shades of one colour. Needs a role-preserving fold or a lead call on paint slots.",
+    "views": [
+      ".devshots/asset-pass/b01-swarm-hulls/frames/leviathan-production-v1-lod1-chase-dd5b82ef4585dca8.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/leviathan-production-v1-lod1-close-dd5b82ef4585dca8.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/leviathan-production-v1-lod1-inspect-dd5b82ef4585dca8.png"
+    ],
+    "cost": {
+      "tier": "lod1",
+      "trisActive": 21212,
+      "drawsActive": 22,
+      "materials": 13,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 479,
+      "tris": {
+        "lod0": 0,
+        "lod1": 21212,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 0,
+        "lod1": 22,
+        "lod2": 0
+      },
+      "extentM": 61.1,
+      "vertex": {
+        "tangentWithoutNormal": 10,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "dd5b82ef4585dca8f4d49ccf82593e6dbd56d79b780575e4e66a307330a72c5e"
   }
 }

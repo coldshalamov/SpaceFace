@@ -3,18 +3,23 @@
 //   node tools/blender/forge/publish.mjs hornet [--skip-blender]
 //   node tools/blender/forge/publish.mjs hornet,kestrel,place_cargo_pod_standard [--skip-blender]
 //   node tools/blender/forge/publish.mjs hornet kestrel [--skip-blender]
+//   node tools/blender/forge/publish.mjs atlas --skip-census      # LOD/texture/material-only work
 //
 // Per body: 1. Blender builds the ship and exports the contract GLB(s) into assets/ships/parts/*
+//           1b. when the checkout's body was the material-collapse cook, cook the fresh export again
 //           2. parts_manifest row: forge material names, drive hook, note; then --sync
 //           3. release build (KTX2 + meshopt) for exactly that body's files
 // Once per run: 4. render-package pilots: refresh release hashes, mark forge hooks dynamic,
 //                  rebuild all packages (every package embeds the pilots.json hash)
 //               5. model-truth census regenerated (test/model-truth-census.test.mjs requires the
 //                  committed census to equal a fresh run, so the whole file is kept)
+//                  --skip-census leaves it alone: the census holds the measured sizes the
+//                  simulation collides with, so a pass that changes only lower tiers, textures or
+//                  materials must not move it. The lead re-measures it in its own commit.
 // Batch mode exists because steps 4-5 dominate: publish everything first, pay them once.
 // Every step is the repo's own tooling; this script only sequences it.
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 
@@ -47,17 +52,43 @@ const manifestPath = join(ROOT, 'assets/ships/parts/parts_manifest.json');
 const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
 let manifestTouched = false;
 
+// Some shipped hulls are the material-collapse cook of the Forge export (`scripts/cook-collapse-
+// materials.mjs`: same-texture paints folded into one vertex-tinted material, steady emissives into
+// one palette). Blender knows nothing about it, so a plain re-export used to revert such a hull to
+// its raw export (Atlas: 9 materials -> 16, 2026-12-04). Publish reads the cook off the body the
+// checkout already has and re-applies it after every export.
+function cookedState(dir, files) {
+  let collapse = false;
+  let retro = false;
+  for (const f of files) {
+    const path = join(ROOT, 'assets/ships/parts', dir, `${f}.glb`);
+    if (!existsSync(path)) return null;
+    const glb = readFileSync(path);
+    const json = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString('utf8'));
+    const imageOf = (texture) => json.images?.[texture?.extensions?.KHR_texture_basisu?.source ?? texture?.source];
+    collapse = collapse || (json.textures || []).some((texture) => /signal_palette_emissive/i.test(imageOf(texture)?.name || ''));
+    retro = retro || (json.nodes || []).some((node) => /^SOCKET_Retro_/.test(node.name || ''));
+  }
+  return { collapse, retro };
+}
+
+const runBlender = !process.argv.includes('--skip-blender');
 for (const shipId of shipIds) {
   const entry = FLEET.ships[shipId];
-  if (!process.argv.includes('--skip-blender')) {
-    run(BLENDER, ['-b', '--python', `tools/blender/forge/ships/${shipId}.py`, '--', '--live'], { quiet: true });
-  }
-
   const place = entry.layout === 'place';
   const dir = place ? (entry.parts_dir || 'places') : 'wholeships';
   const files = entry.layout === 'player'
     ? [entry.file, `${entry.file}_lod1`, `${entry.file}_lod2`]
     : [entry.file];
+  const cook = runBlender && !place ? cookedState(dir, files) : null;
+  if (runBlender) {
+    run(BLENDER, ['-b', '--python', `tools/blender/forge/ships/${shipId}.py`, '--', '--live'], { quiet: true });
+  }
+  if (cook?.collapse) {
+    run('node', ['scripts/cook-collapse-materials.mjs', `--files=${files.map((f) => `assets/ships/parts/${dir}/${f}.glb`).join(',')}`,
+      '--in-place', ...(cook.retro ? ['--bake-retro'] : [])]);
+  }
+
   // manifest row. Some families (Drifter) are released from build-sg04's WHOLE_SHIP_FILES list,
   // not a manifest row.
   const row = manifest.parts.find((r) => r.id === (place ? entry.file : `wholeship_${entry.file}`)) || null;
@@ -124,5 +155,6 @@ run('node', ['scripts/refresh-render-package-pilots.mjs', `--only=${[...pilotKey
 run('node', ['scripts/build-render-package-pilots.mjs'], { quiet: true });
 
 // 5. census
-run('node', ['scripts/model-truth-census.mjs'], { quiet: true });
+if (process.argv.includes('--skip-census')) console.log('[publish] census left as committed (--skip-census)');
+else run('node', ['scripts/model-truth-census.mjs'], { quiet: true });
 console.log(`[publish] ${shipIds.join(', ')}: ${[...releaseIds].join(', ')} live`);

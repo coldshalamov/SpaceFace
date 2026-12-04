@@ -2078,8 +2078,11 @@ html body #screens .k-screen .sf-back.k-word { margin:0; gap:0; min-width:0; }
 html body #screens .k-screen .sf-back.k-word::after {
   content:"ESC" / ""; display:inline-grid; place-items:center; min-width:var(--dp-hint-h); height:var(--dp-hint-h); padding:0 6px; box-sizing:border-box; border:1px solid var(--dp-rule-hi); border-radius:var(--dp-r-plate); border-image:none; background:none; box-shadow:none; font-family:var(--dp-face-etch); font-variation-settings:"wght" 700, "wdth" 86; font-size:12px; line-height:1; letter-spacing:.08em; text-transform:uppercase; color:var(--dp-ink-dim); text-shadow:none; position:static; transform:none; left:auto; bottom:auto; width:auto; opacity:1; margin-left:12px;
 }
+/* one title scale for every menu screen that does not set its own: at the old 76px cap Settings, Missions,
+   Credits, Achievements and Records read half again as loud as Pause (48), Load and Codex (30-40) beside
+   them. 52px keeps the display face's weight and stays inside STATION_STANDARD's title band. */
 html body #screens > .k-screen:not(.sx-observatory):not(.of-title):not([data-screen="mainMenu"]) > .k-title .k-t-title {
-  font-size:clamp(40px, min(3.9vw, 7vh), 76px); line-height:.95; letter-spacing:.04em; text-transform:uppercase;
+  font-size:clamp(34px, min(2.8vw, 5vh), 52px); line-height:.95; letter-spacing:.04em; text-transform:uppercase;
   font-family:var(--dp-face-display); font-variation-settings:"wght" 900, "wdth" 125; color:var(--dp-ink); text-shadow:var(--dp-text-legible);
 }
 html body #screens .k-screen .sf-codex-entry .k-t-title,
@@ -3300,7 +3303,7 @@ html body #screens > :not(.sx-observatory):not(.of-title):not([data-screen="dril
 .sfs__name { font-size: 12px; letter-spacing: .06em; color: var(--dp-ink-dim, #B7B4A6); text-transform: uppercase; }
 .sfs__val { display: inline-flex; align-items: baseline; gap: 6px; }
 .sfs__num { font-family: var(--dp-face-num, monospace); font-size: 17px; line-height: 1; color: var(--dp-ink, #E8E2D4); }
-.sfs__num.is-word { font-family: var(--dp-face-read, inherit); font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--dp-ink-mute, #B0AEA6); }
+.sfs__num.is-even { color: var(--dp-ink-mute, #B0AEA6); }
 .sfs__delta { font-family: var(--dp-face-num, monospace); font-size: 12px; font-style: normal; letter-spacing: 0; }
 .sfs__delta.is-gain { color: var(--dp-good, #7FE7A6); }
 .sfs__delta.is-loss { color: var(--dp-danger, #FF5038); }

@@ -47,7 +47,7 @@ import {
   proxyScaleFor,
   resolveCollisionProxyManifest,
 } from '../data/collisionProxyManifests.js';
-import { queuePhysicsImpulse, resolvePhysicsBodySpec, physicsBodyNativeReady, PHYSICS_NATIVE_BODY_FAILED_REASON } from './physicsAuthority.js';
+import { queuePhysicsImpulse, consumePhysicsCommand, consumeProjectileContinuation, resolvePhysicsBodySpec, physicsBodyNativeReady, PHYSICS_NATIVE_BODY_FAILED_REASON } from './physicsAuthority.js';
 import { isAnchoredPhysicalBody, anchoredRecoilKey } from './physicalResponse.js';
 import { restoredCatalogStationAnchor } from '../save/catalogStationRestore.js';
 import { rapierRuntimeBlocked, rapierRuntimeBlockedRemainingMs } from './rapierCompatRuntime.js';
@@ -69,6 +69,13 @@ import { PROJECTILE_FIELD_PROMOTION_LIMIT, promoteAsteroidFieldRock, queryAstero
 import { promoteFarActor, queryFarActors } from '../world/farActorTable.js';
 import { dressingStaticLayerFor } from '../world/solidDressing.js';
 import { getDressingRow } from '../world/dressingTable.js';
+import { flyProjectiles, initProjectileFlightCore } from './projectileFlight.js';
+const _projectileFlightCtx = {
+  steps: 1, substeps: 6, h: 0, ox: 0, oz: 0, fly: null,
+  consumeCommand: consumePhysicsCommand,
+  consumeContinuation: consumeProjectileContinuation,
+  massOf(e) { const spec = resolvePhysicsBodySpec(e); return spec && spec.mass > 0 ? spec.mass : 1; },
+};
 
 const DEFAULT_MATERIAL = Object.freeze({
   push: 1,
@@ -833,6 +840,7 @@ export const physics = {
   },
 
   async prepareBackend(state, options = {}) {
+    await initProjectileFlightCore();
     const reset = options.reset === true;
     if (!usesSg02DynamicAuthority(state)) {
       if (reset) this._disableSg02DynamicAuthority();
@@ -1163,7 +1171,9 @@ export const physics = {
     if (this._sg02 !== owner || owner.world !== world || this._sg02Token !== epoch || this.state !== state
       || state.tick !== tick || this._nativeRestorePending || this._nativeRestoreDeferred) return;
     const previousTail = owner.completedOrchardTail();
+    const nativeTickBefore = owner.tick;
     const sdiag = owner.step(dt, tick, SG02_STEP_SUMMARY_OPTIONS);
+    if (owner.tick !== nativeTickBefore) this._integrateProjectiles(state, owner, owner.tick - nativeTickBefore);
     if (phPreOn) { phPre.record('physics.worldStep', nowNs() - phPreT); phPreT = nowNs(); }
     const tail = owner.completedOrchardTail();
     if (this._sg02 !== owner || owner.world !== world || this._sg02Token !== epoch || this.state !== state
@@ -1559,6 +1569,24 @@ export const physics = {
         provenance: 'sector-fence', tick: state.tick, kind: 'fence',
       });
     }
+  },
+
+  /**
+   * Projectiles are not Rapier bodies: they do their damage through the swept segment in
+   * sweepProjectiles, so they fly here, once per native fixed step, with exactly the f32 arithmetic
+   * Rapier used for a free ghost body (numSolverIterations substeps, each rounded to f32; the
+   * velocity read back as f32). Queued impulses land first, as applyImpulse did.
+   */
+  _integrateProjectiles(state, owner, steps) {
+    const params = owner.world.integrationParameters;
+    const substeps = params && Number.isInteger(params.numSolverIterations) && params.numSolverIterations >= 1
+      ? params.numSolverIterations : 1;
+    const origin = owner._frameOrigin;
+    const ctx = _projectileFlightCtx;
+    ctx.steps = steps; ctx.substeps = substeps;
+    ctx.h = Math.fround(Math.fround(owner.fixedDt) / substeps);
+    ctx.ox = origin ? origin.x : 0; ctx.oz = origin ? origin.z : 0;
+    flyProjectiles((state.entityIndex && state.entityIndex.projectiles) || state.entityList, ctx);
   },
 
   integrate(dt, state) {

@@ -479,6 +479,9 @@ ${PF} .orr-arcrail-host .dp-lit__item:is(:hover, :focus-visible) { color:#f2f0ea
 ${PF} .orr-arcrail-host .dp-lit__item--danger:is(:hover, :focus-visible) { color:#ffb3a8 !important; }
 ${PF} .orr-arcrail-host .dp-lit__item:focus-visible { outline:2px solid #f2b950 !important; outline-offset:4px !important;
   background:none !important; background-image:none !important; box-shadow:none !important; border-radius:4px !important; }
+/* the big Resume word's ring needs room to breathe: at a 4px offset the ring sat on its first and last
+   letters (bench 1920x1080, the arrival state after Esc) */
+${PF} .orr-arcrail-host .dp-lit__item--primary:focus-visible { outline-offset:8px !important; border-radius:6px !important; }
 ${PF} .orr-arcrail-host .dp-lit__item[data-awake] { color:#f2f0ea !important; }
 ${PF} .orr-arcrail-host .dp-lit__item--primary[data-awake] { color:#ffd98c !important; }
 /* foot keycaps: shared outdented HUD keycap finish */

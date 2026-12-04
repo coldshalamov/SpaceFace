@@ -1,17 +1,72 @@
 {
   "packageKey": "atlas-production-v1-lod2",
-  "packageSha256": "152e6c48180e0883724547071af77c176d2ee524a6df54364f849e01188c277c",
-  "status": "needs follow-up",
-  "reviewed": "Isolated inspect view and available comparison in .devshots/ship-material-review-core. Cargo-box geometry changes significantly compared with the full model.",
+  "packageSha256": "01e925c0ac74f31aab13ade6233841e1daf6445c88f934518231bdcde6f151d5",
+  "status": "passed",
+  "reviewed": "Isolated inspect view and available comparison in .devshots/ship-material-review-core. Cargo-box geometry changes significantly compared with the full model. | Packaged preview of 01e925c0ac74 at close (11 draws), inspect (11 draws). | Asset pass 2026-12-04 (ZCode builder, batch 01): Opened inspect, close and chase frames before and after the lit-band fix. Before: the thin spine light of LOD0 became a bar four to five times as wide with a white-hot core (decimation grew the band-cut glow faces). After: the same thin neon line as LOD0, same triangle count and draws. Cargo boxes, crane, cab and drive match LOD0 at this size; the chase frame is indistinguishable from LOD0.",
   "changes": "None.",
   "evidence": [
     ".devshots/ship-material-review-core/atlas_production_v1_lod2_inspect.png",
     ".devshots/ship-material-review-core/_sheet_inspect.png",
     ".devshots/graphics-review-dec02/changed-hulls/atlas_production_v1_lod2_chase.png",
-    ".devshots/graphics-review-dec02/changed-hulls/atlas_production_v1_lod2_close.png"
+    ".devshots/graphics-review-dec02/changed-hulls/atlas_production_v1_lod2_close.png",
+    ".devshots/asset-pass/b01-swarm-hulls/after1/frames/atlas-production-v1-lod2-close-01e925c0ac74f31a.png",
+    ".devshots/asset-pass/b01-swarm-hulls/after1/frames/atlas-production-v1-lod2-inspect-01e925c0ac74f31a.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/atlas-production-v1-lod2-chase-152e6c48180e0883.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/atlas-production-v1-lod2-close-152e6c48180e0883.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/atlas-production-v1-lod2-inspect-152e6c48180e0883.png"
   ],
-  "remaining": "Inspect other sides and ordinary player-route presentation; assess practical rendering cost. Investigate visible LOD changes where noted.",
-  "performance": "chase 11 draws, close 11 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "chase 11 draws, close 11 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 11 draws in the close view, 11 draws in the inspect view. asset-cost.mjs 2026-12-04: lod2 tier 6,421 triangles, 10 draws, 9 materials, 5.00 MB unique texture GPU over 7 images, 172 KB package; LOD0/1/2 triangles 0/0/6421; extent 23.72 m.",
   "december02Preview": "The lateral blocks remain distinct. Panel seams simplify and the preview drops to 11 draws.",
-  "previousVerifiedSha256": "7e5fcebe35716613affd156d85bf9360217119aad49b4c23580fff4dafe16bec"
+  "previousVerifiedSha256": "152e6c48180e0883724547071af77c176d2ee524a6df54364f849e01188c277c",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_BrushedMetal 0.32/0.36/0.40, Material_Hull 0.43/0.11/0.13, Material_Mechanical 0.07/0.08/0.10",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 9 materials, 11 draws in the close view, 11 draws in the inspect view",
+    "R22 1 uncompressed buffer views",
+    "R5/R6 map sizes in use: 16x8"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "01",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b01-swarm-hulls/after1/frames/atlas-production-v1-lod2-close-01e925c0ac74f31a.png",
+      ".devshots/asset-pass/b01-swarm-hulls/after1/frames/atlas-production-v1-lod2-inspect-01e925c0ac74f31a.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/atlas-production-v1-lod2-chase-152e6c48180e0883.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/atlas-production-v1-lod2-close-152e6c48180e0883.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/atlas-production-v1-lod2-inspect-152e6c48180e0883.png"
+    ],
+    "cost": {
+      "tier": "lod2",
+      "trisActive": 6421,
+      "drawsActive": 10,
+      "materials": 9,
+      "images": 7,
+      "gpuMB": 5,
+      "fileKB": 172,
+      "tris": {
+        "lod0": 0,
+        "lod1": 0,
+        "lod2": 6421
+      },
+      "draws": {
+        "lod0": 0,
+        "lod1": 0,
+        "lod2": 10
+      },
+      "extentM": 23.72,
+      "vertex": {
+        "tangentWithoutNormal": 6,
+        "texcoord1Unused": 0,
+        "color0": 3,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "01e925c0ac74f31aab13ade6233841e1daf6445c88f934518231bdcde6f151d5"
+  }
 }

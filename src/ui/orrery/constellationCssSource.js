@@ -27,7 +27,7 @@ ${T}.k-screen { box-sizing:border-box; display:grid !important;
   grid-template-areas:"title corner" "stage side" "foot foot" !important; column-gap:clamp(18px, 2.2vw, 60px) !important; row-gap:clamp(4px, 1.1vh, 18px) !important; }
 ${T} > .k-title { grid-area:title; padding-right:0 !important; align-self:start; position:relative; z-index:2; pointer-events:none; }
 ${T} > .k-title::before { ${POOL('-18% -12% -28% -8%')} }
-${T} > .k-title .con-title { width:fit-content; margin:0; ${DISPLAY} font-size:clamp(32px, min(3.1vw, 5.6vh), 84px) !important; line-height:.92 !important; letter-spacing:.02em !important;
+${T} > .k-title .con-title { width:fit-content; margin:0; ${DISPLAY} font-size:clamp(32px, min(2.8vw, 5vh), 52px) !important; line-height:.92 !important; letter-spacing:.02em !important;
   color:rgb(${WARM}) !important; background:none !important; -webkit-text-fill-color:currentColor; ${HALO} }
 ${T} > .k-title .con-sub { width:fit-content; margin:clamp(6px, 1vh, 12px) 0 0 !important; ${READ} font-size:clamp(14px, min(.9vw, 1.7vh), 19px) !important; line-height:1.35; color:rgb(${BONE} / .88) !important; ${HALO} max-width:48ch; }
 /* hour-verb curve: one clipped line under the sub so it never prints over rim sector names */
@@ -396,7 +396,7 @@ ${A} { box-sizing:border-box; display:grid !important;
   grid-template-areas:"title read" "stage read" "foot foot" !important; column-gap:clamp(18px, 3vw, 72px) !important; row-gap:clamp(6px, 1.4vh, 20px) !important; }
 ${A}::before { background:radial-gradient(120% 90% at 32% 50%, rgb(7 7 8 / .76), rgb(7 7 8 / .88) 70%) !important; }
 ${A} > .k-title { grid-area:title; max-width:none; padding-right:0 !important; display:block; }
-${A} > .k-title .con-title { width:fit-content; margin:0; ${DISPLAY} font-size:clamp(32px, min(3.1vw, 5.6vh), 84px) !important; line-height:.92 !important;
+${A} > .k-title .con-title { width:fit-content; margin:0; ${DISPLAY} font-size:clamp(32px, min(2.8vw, 5vh), 52px) !important; line-height:.92 !important;
   letter-spacing:.02em !important; color:rgb(${WARM}) !important; white-space:nowrap; ${HALO} }
 ${A} > .k-title .con-sub { margin:clamp(6px, 1vh, 12px) 0 0 !important; ${READ} font-size:clamp(14px, min(.9vw, 1.7vh), 19px) !important; line-height:1.35; color:rgb(${BONE} / .88) !important; ${HALO} }
 /* the categories: words standing on a ruler, a bone bead under the one in view */

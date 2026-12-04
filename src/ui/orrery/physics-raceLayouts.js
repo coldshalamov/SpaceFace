@@ -331,7 +331,12 @@ ${RV} .pv-lane .k-row:not([aria-selected="true"]):not([aria-disabled="true"]):is
 ${RV} .pv-lane .k-row[aria-selected="true"] { background:rgb(242 185 80 / .14) !important; border-color:#f2b950 !important; }
 ${RV} .pv-lane .k-row[aria-selected="true"]::before { background:#f2b950 !important; box-shadow:none !important; }
 ${RV} .pv-lane .k-row .k-row__num { color:#f2f0ea !important; }
-${RV} .pv-lane .k-row[data-locked="true"] .k-row__name::after { content:" · Locked" !important; color:rgb(242 240 234 / .5) !important; font-weight:600 !important; font-size:12.5px !important; }
+${RV} .pv-lane .k-row[data-locked="true"] .k-row__name::after { content:" · Locked" !important; color:rgb(242 240 234 / .5) !important; font-weight:600 !important; font-size:12.5px !important;
+  ${BODY} font-stretch:100% !important; }
+/* each lane's MORE cue sits in its own lane's bottom-right corner. Viewport-seated, the right lane's
+   cue took the shared "left seat" (kept for station screens whose controls fill the bottom-right) and
+   landed on the last row's sentence; the Launch key sits in the foot band below, clear of both lanes. */
+${RV} .pv-lane > .orr-extent--foot { position:absolute !important; top:auto !important; left:auto !important; right:22px !important; bottom:8px !important; }
 ${RV} .pv-lane .k-row:focus-visible:not([aria-selected="true"]) { outline:2px solid #f2b950 !important; outline-offset:1px !important; text-shadow:none !important; }
 ${RV} .orr-arc-hand::before { background:#f2b950 !important; box-shadow:none !important; }
 ${RV} .orr-arc-hand::after { background:#f2b950 !important; box-shadow:none !important; }

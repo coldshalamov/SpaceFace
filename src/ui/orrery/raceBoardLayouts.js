@@ -29,7 +29,11 @@ ${R} {
   grid-template-areas:none !important; grid-template-rows:none !important; grid-auto-rows:auto !important;
   align-content:start !important; column-gap:16px !important; row-gap:0 !important;
   overflow-x:hidden !important; overflow-y:auto !important; overscroll-behavior:contain;
-  padding:clamp(26px, 6vh, 72px) clamp(20px, 5vw, 96px) clamp(36px, 7vh, 80px) !important; }
+  --rb-pad-x:clamp(20px, 5vw, 96px);
+  padding:clamp(26px, 6vh, 72px) var(--rb-pad-x) clamp(36px, 7vh, 80px) !important; }
+/* the board's scroll cursor rides the empty left gutter, not the content edge: at left:7px of the
+   content box it ran straight down through the title, the blurb and the fit rail (bench 1920x1080) */
+${R} > .orr-extent::before { left:calc(var(--rb-pad-x, 20px) * -.5 - 1px) !important; }
 ${R}::before { position:fixed !important;
   background:linear-gradient(90deg, rgb(6 8 11 / .95), rgb(6 8 11 / .88) 55%, rgb(6 8 11 / .8)) !important; }
 ${R} > * { grid-column:1 / -1 !important; grid-area:auto / 1 / auto / -1 !important; min-width:0; max-width:1400px; }
@@ -178,7 +182,7 @@ ${R}:has(> .race-board-start) { scroll-padding-top:128px; }
    Practice/START band 12–32px past the viewport bottom so the lamp clipped. Tighten
    the stack above START; sticky top tracks the reduced board padding. */
 @media (max-height: 500px) {
-  ${R} { padding:16px clamp(16px, 4vw, 56px) 20px !important; }
+  ${R} { --rb-pad-x:clamp(16px, 4vw, 56px); padding:16px var(--rb-pad-x) 20px !important; }
   ${R} > .k-title { margin:0 0 8px !important; }
   ${R} > .k-title > .k-display { font-size:clamp(22px, 3.2vw, 42px) !important; margin:0 0 4px !important; }
   ${R} > .k-title > .k-sentence:last-child { font-size:12.5px !important; line-height:1.35 !important; }
@@ -195,7 +199,7 @@ ${R}:has(> .race-board-start) { scroll-padding-top:128px; }
   ${R} > .race-board-grid ~ .race-board-result { grid-column:1 / -1 !important; }
 }
 @media (max-width: 560px) {
-  ${R} { padding:22px 16px 40px !important; }
+  ${R} { --rb-pad-x:16px; padding:22px 16px 40px !important; }
   ${R} .race-board-tools > label.k-sentence { flex:1 1 calc(50% - 7px) !important; max-width:none !important; min-width:0 !important; }
   ${R} .race-board-tools > button.k-word { flex:1 1 auto; justify-content:center; }
   ${R} .race-board-tools > button.k-word:last-child { flex:0 0 auto; }

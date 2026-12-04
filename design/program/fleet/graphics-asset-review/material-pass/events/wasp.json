@@ -1,17 +1,26 @@
 {
   "packageKey": "wasp",
   "packageSha256": "c90b1f2c2a93b7cfd84118322b51db9f44bde6ce7de41418bef797f7ef8f9780",
-  "status": "needs follow-up",
-  "reviewed": "Isolated inspect view and comparison with available LOD or faction variants. Cyan or faction-colored illuminated strips and hull treatment read consistently in this view.",
+  "status": "passed",
+  "reviewed": "Isolated inspect view and comparison with available LOD or faction variants. Cyan or faction-colored illuminated strips and hull treatment read consistently in this view. | Packaged preview of c90b1f2c2a93 at inspect (12 draws), chase (12 draws), close (12 draws). | Asset pass 2026-12-04 (ZCode builder, batch 01): Opened inspect, close and chase frames. Grey-blue body with cyan inset seams, twin nacelles, swept nose and a green canopy. Seams read as inset lit strips; panel relief resolves at close zoom. At the chase camera the cyan seam pattern identifies the hull.",
   "changes": "None.",
   "evidence": [
     ".devshots/ship-material-review-fighters/wasp_production_v1_inspect.png",
     ".devshots/ship-material-review-fighters/_sheet_inspect.png",
     ".devshots/graphics-review-dec02/fleet-next-hardware/wasp_production_v1_chase.png",
-    ".devshots/graphics-review-dec02/fleet-next-hardware/wasp_production_v1_close.png"
+    ".devshots/graphics-review-dec02/fleet-next-hardware/wasp_production_v1_close.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/wasp-inspect-c90b1f2c2a93b7cf.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/wasp-chase-c90b1f2c2a93b7cf.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/wasp-close-c90b1f2c2a93b7cf.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/wasp-production-v1-lod1-chase-393eac64d3a093c3.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/wasp-production-v1-lod1-close-393eac64d3a093c3.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/wasp-production-v1-lod1-inspect-393eac64d3a093c3.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/wasp-production-v1-lod2-chase-643ed0939eba525f.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/wasp-production-v1-lod2-close-643ed0939eba525f.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/wasp-production-v1-lod2-inspect-643ed0939eba525f.png"
   ],
-  "remaining": "Inspect other sides and ordinary player-route presentation and LOD transitions; assess practical rendering cost.",
-  "performance": "chase 12 draws, close 12 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "chase 12 draws, close 12 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 12 draws in the inspect view, 12 draws in the chase view, 12 draws in the close view. asset-cost.mjs 2026-12-04: lod0 tier 28,008 triangles, 11 draws, 8 materials, 5.00 MB unique texture GPU over 6 images, 380 KB package; LOD0/1/2 triangles 28008/0/0; extent 21.62 m.",
   "december02Preview": "A swept nose and twin nacelles carry the silhouette. The cyan seams read as inset strips on a gray body.",
   "previousVerifiedSha256": "3afaa10877253ef4530d1548ab46e562106d160927a328b9b4593d81276da087",
   "textureDelivery": {
@@ -21,5 +30,59 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Mechanical 0.07/0.08/0.10, Material_Hull 0.25/0.30/0.36",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 8 materials, 12 draws in the inspect view, 12 draws in the chase view, 12 draws in the close view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "01",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b01-swarm-hulls/frames/wasp-chase-c90b1f2c2a93b7cf.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/wasp-close-c90b1f2c2a93b7cf.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/wasp-inspect-c90b1f2c2a93b7cf.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/wasp-production-v1-lod1-chase-393eac64d3a093c3.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/wasp-production-v1-lod1-close-393eac64d3a093c3.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/wasp-production-v1-lod1-inspect-393eac64d3a093c3.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/wasp-production-v1-lod2-chase-643ed0939eba525f.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/wasp-production-v1-lod2-close-643ed0939eba525f.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/wasp-production-v1-lod2-inspect-643ed0939eba525f.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 28008,
+      "drawsActive": 11,
+      "materials": 8,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 380,
+      "tris": {
+        "lod0": 28008,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 11,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "extentM": 21.62,
+      "vertex": {
+        "tangentWithoutNormal": 7,
+        "texcoord1Unused": 0,
+        "color0": 4,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "c90b1f2c2a93b7cfd84118322b51db9f44bde6ce7de41418bef797f7ef8f9780"
   }
 }

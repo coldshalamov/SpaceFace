@@ -59,7 +59,7 @@ test('same-frame syncs share one post-layout paint per scroller and keep immedia
   for (let sync = 0; sync < 24; sync++) syncScrollExtent(element);
   assert.deepEqual(reads, { scroll: 24, client: 24, bounds: 24 }, 'sync still measures and paints immediately');
   assert.deepEqual(cue(element), {
-    overflow: '1', end: '0', thumbTop: '0px', thumbHeight: '80px', left: '328px', top: '318px',
+    overflow: '1', end: '0', thumbTop: '0px', thumbHeight: '80px', left: '328px', top: '314px',
   });
 
   layout.height = 300;
@@ -67,7 +67,7 @@ test('same-frame syncs share one post-layout paint per scroller and keep immedia
   flush();
   assert.deepEqual(reads, { scroll: 25, client: 25, bounds: 25 }, 'only one deferred paint reads the updated layout');
   assert.deepEqual(cue(element), {
-    overflow: '1', end: '0', thumbTop: '0px', thumbHeight: '125px', left: '338px', top: '378px',
+    overflow: '1', end: '0', thumbTop: '0px', thumbHeight: '125px', left: '338px', top: '374px',
   });
 
   const second = mountScroller(doc);
@@ -108,9 +108,35 @@ test('mobile cue stays right unless it would occupy the primary footer control',
   layout.rect = { top: 100, bottom: 340, left: 12, right: 378 };
   syncScrollExtent(element);
   assert.equal(cue(element).left, '286px');
-  assert.equal(cue(element).top, '318px');
+  // the cue seats flush on the fade rim, 26px above the scroller's bottom (scrollExtent.js, 2026-11-27)
+  assert.equal(cue(element).top, '314px');
   layout.rect = { top: 510, bottom: 820, left: 12, right: 378 };
   syncScrollExtent(element);
   assert.equal(cue(element).left, '26px');
   assert.equal(cue(element).top, '746px');
+});
+
+test('a zoomed screen seats the cue in its own zoomed pixels, not in viewport pixels', (t) => {
+  const globals = {
+    getComputedStyle: (element) => ({ position: element.style.position || 'static' }),
+    requestAnimationFrame: undefined,
+    ResizeObserver: undefined,
+    innerWidth: 1920,
+    innerHeight: 1080,
+  };
+  for (const [key, value] of Object.entries(globals)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+    t.after(() => previous ? Object.defineProperty(globalThis, key, previous) : delete globalThis[key]);
+  }
+  const { element, layout } = mountScroller(fakeDom());
+  layout.rect = { top: 335, bottom: 870, left: 307, right: 645 };
+  syncScrollExtent(element);
+  const flat = cue(element);
+  // the Codex index at 1920x1080 sits inside a zoom:1.12 screen: the cue's own top/left are scaled by it
+  element.nextElementSibling.currentCSSZoom = 1.12;
+  syncScrollExtent(element);
+  const zoomed = cue(element);
+  assert.ok(Math.abs(parseFloat(zoomed.top) * 1.12 - parseFloat(flat.top)) <= 1.2, `top ${zoomed.top} x 1.12 lands on ${flat.top}`);
+  assert.ok(Math.abs(parseFloat(zoomed.left) * 1.12 - parseFloat(flat.left)) <= 1.2, `left ${zoomed.left} x 1.12 lands on ${flat.left}`);
 });

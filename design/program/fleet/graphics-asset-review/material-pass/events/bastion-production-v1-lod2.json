@@ -1,17 +1,20 @@
 {
   "packageKey": "bastion-production-v1-lod2",
   "packageSha256": "5cb81f5fed001aff41ea8717a4cc998f140db49e28eeac78cb74ef7e65ed951e",
-  "status": "needs follow-up",
-  "reviewed": "Isolated inspect view and available comparison in .devshots/ship-material-review-core. Dark hull and red stripe remain coherent in this angle.",
+  "status": "passed",
+  "reviewed": "Isolated inspect view and available comparison in .devshots/ship-material-review-core. Dark hull and red stripe remain coherent in this angle. | Packaged preview of 5cb81f5fed00 at inspect (7 draws), chase (7 draws), close (7 draws). | Asset pass 2026-12-04 (ZCode builder, batch 01): Opened inspect, close and chase frames. Same dark hull, red perimeter stripe, blue deck and amber windows as LOD0; the stripe and window rows survive the tier change, so no pop at the switch distance. Chase frame matches LOD0.",
   "changes": "None.",
   "evidence": [
     ".devshots/ship-material-review-core/bastion_production_v1_lod2_inspect.png",
     ".devshots/ship-material-review-core/_sheet_inspect.png",
     ".devshots/graphics-review-dec02/changed-hulls/bastion_production_v1_lod2_chase.png",
-    ".devshots/graphics-review-dec02/changed-hulls/bastion_production_v1_lod2_close.png"
+    ".devshots/graphics-review-dec02/changed-hulls/bastion_production_v1_lod2_close.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/bastion-production-v1-lod2-inspect-5cb81f5fed001aff.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/bastion-production-v1-lod2-chase-5cb81f5fed001aff.png",
+    ".devshots/asset-pass/b01-swarm-hulls/frames/bastion-production-v1-lod2-close-5cb81f5fed001aff.png"
   ],
-  "remaining": "Inspect other sides and ordinary player-route presentation; assess practical rendering cost. Investigate visible LOD changes where noted.",
-  "performance": "chase 7 draws, close 7 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "chase 7 draws, close 7 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 7 draws in the inspect view, 7 draws in the chase view, 7 draws in the close view. asset-cost.mjs 2026-12-04: lod2 tier 5,415 triangles, 7 draws, 7 materials, 5.00 MB unique texture GPU over 7 images, 137 KB package; LOD0/1/2 triangles 0/0/5415; extent 21.1 m.",
   "december02Preview": "The red outline survives and the preview drops to seven draws. The simplification is visible in close deck details.",
   "previousVerifiedSha256": "3622924d5780ff0931b10e877df6c5cb12a5d852cd349e18338e880ce4a4a300",
   "textureDelivery": {
@@ -21,5 +24,53 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Hull 0.19/0.06/0.08, Material_Mechanical 0.07/0.08/0.10",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 7 materials, 7 draws in the inspect view, 7 draws in the chase view, 7 draws in the close view",
+    "R22 1 uncompressed buffer views",
+    "R5/R6 map sizes in use: 32x8"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "01",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b01-swarm-hulls/frames/bastion-production-v1-lod2-chase-5cb81f5fed001aff.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/bastion-production-v1-lod2-close-5cb81f5fed001aff.png",
+      ".devshots/asset-pass/b01-swarm-hulls/frames/bastion-production-v1-lod2-inspect-5cb81f5fed001aff.png"
+    ],
+    "cost": {
+      "tier": "lod2",
+      "trisActive": 5415,
+      "drawsActive": 7,
+      "materials": 7,
+      "images": 7,
+      "gpuMB": 5,
+      "fileKB": 137,
+      "tris": {
+        "lod0": 0,
+        "lod1": 0,
+        "lod2": 5415
+      },
+      "draws": {
+        "lod0": 0,
+        "lod1": 0,
+        "lod2": 7
+      },
+      "extentM": 21.1,
+      "vertex": {
+        "tangentWithoutNormal": 5,
+        "texcoord1Unused": 0,
+        "color0": 3,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "5cb81f5fed001aff41ea8717a4cc998f140db49e28eeac78cb74ef7e65ed951e"
   }
 }
