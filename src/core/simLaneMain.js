@@ -2409,7 +2409,7 @@ export function createSimLaneRuntime({
       if (p && (p.playerInvolved === true || p.playerId != null)) continue;
       const id = p && (p.shipId ?? p.id ?? p.entityId);
       if (id == null || (playerId != null && id === playerId)) continue;
-      const key = ev.t + '|' + id;
+      const key = ev.t + '|' + id + '|' + (ev.shipAppearanceGeneration ?? '');
       if (seen.has(key)) (superseded || (superseded = new Set())).add(i);
       else seen.add(key);
     }
@@ -3123,6 +3123,13 @@ export function createSimLaneRuntime({
       for (let evIndex = sliceFirstIndex; evIndex < msg.events.length; evIndex++) {
         const ev = msg.events[evIndex];
         if (skip && skip.has(evIndex)) continue;
+        if (ev?.shipAppearanceGeneration !== undefined) {
+          // The mirror has applied the reply's births already, so this slot may
+          // now belong to a different ship than the one that emitted the refresh.
+          const generation = state.entities?.get(ev.p?.id)?.occupantGeneration;
+          if (Number.isSafeInteger(generation) && generation > 0
+              && generation !== ev.shipAppearanceGeneration) continue;
+        }
         // Event-granular budget: at least one event has replayed in this slice, the time is spent
         // and more remain. Park the rest for the next frame instead of blocking this one.
         if (sliceBudgetMs > 0 && evIndex > sliceFirstIndex

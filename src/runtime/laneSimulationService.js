@@ -1943,6 +1943,11 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
       // cosmetic cues look freshly arrived there.
       s: host.state && Number.isFinite(host.state.simTime) ? host.state.simTime : undefined,
     };
+    if (type === 'ship:appearanceChanged' || type === 'ship:livingHullChanged') {
+      const generation = receipt?.occupantGeneration
+        ?? host.state.entities?.get(receipt?.id)?.occupantGeneration;
+      if (Number.isSafeInteger(generation) && generation > 0) event.shipAppearanceGeneration = generation;
+    }
     // Native impact snapshots contain scalar fields and two numeric vectors.
     // Authored/synthetic impacts still use normal entity-reference projection.
     if (nativeImpact !== undefined) event.nativeImpact = true;

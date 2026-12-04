@@ -12,6 +12,7 @@
 // prepareWithoutAdvance(), which is the real per-frame drain boundary.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
@@ -30,6 +31,7 @@ import {
 import { updateShipPitchPresentation } from '../src/render/shipPitchPresentation.js';
 import { fittingsFromDefaultModules, makeShipEntitySpec } from '../src/systems/ships.js';
 import { bindSabEnvelopeChannel, SAB_ENV_KIND, SAB_ENV_STATUS, sabEnvelopePostReply } from '../scripts/lib/simSabEnvelope.mjs';
+import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -295,6 +297,53 @@ const spawn = (id, extra = {}) => ({
   ...extra,
 });
 const spawnBatch = (base, count) => Array.from({ length: count }, (_, i) => spawn(base + i));
+
+test('the authority captures the ship life when it emits an appearance update', async () => {
+  const worker = createSimHost();
+  try {
+    const scenarioContract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
+    await worker.init({ profile: 'production', seed: 47, bridgeAll: true, scenarioContract });
+    const { bus, runtime } = worker.host;
+    const ship = runtime.spawn(makeShipEntitySpec('ship_kestrel', { pos: { x: 40, z: 0 } }));
+    const originalLife = ship.occupantGeneration;
+    bus.emit('ship:appearanceChanged', { id: ship.id });
+    ship.occupantGeneration += 1;
+    bus.emit('ship:livingHullChanged', { id: ship.id });
+
+    const reply = await worker.tick({ tick: 1, steps: 0, commands: [] });
+    const events = reply.events.filter(event => event.p?.id === ship.id && event.shipAppearanceGeneration != null);
+    assert.deepEqual(events.map(event => [event.t, event.shipAppearanceGeneration]), [
+      ['ship:appearanceChanged', originalLife],
+      ['ship:livingHullChanged', originalLife + 1],
+    ]);
+  } finally {
+    worker.shutdown();
+  }
+});
+
+test('worker appearance updates cannot target a replacement ship in the same slot', (t) => {
+  const h = makeLane(t);
+  const seen = [];
+  h.bus.on('ship:appearanceChanged', p => seen.push(p.change));
+  h.bus.on('ship:livingHullChanged', p => seen.push(p.change));
+  h.bus.on('probe:stateFact', p => seen.push(p.change));
+  h.receive(clockReply(1, { spawnInfos: [spawn(42, { occupantGeneration: 8 })] }));
+  h.finish();
+  h.receive(clockReply(2, {
+    spawnInfos: [spawn(42, { occupantGeneration: 9 })],
+    events: [
+      { t: 'ship:appearanceChanged', shipAppearanceGeneration: 8, p: { id: 42, change: 'old paint' } },
+      { t: 'probe:stateFact', p: { change: 'ordered gameplay fact' } },
+      { t: 'ship:livingHullChanged', shipAppearanceGeneration: 8, p: { id: 42, change: 'old damage' } },
+      { t: 'ship:appearanceChanged', shipAppearanceGeneration: 9, p: { id: 42, change: 'new paint' } },
+      { t: 'ship:livingHullChanged', shipAppearanceGeneration: 9, p: { id: 42, change: 'new damage' } },
+      { t: 'ship:appearanceChanged', p: { id: 42, change: 'unstamped compatibility update' } },
+    ],
+  }));
+  h.finish();
+  assert.equal(h.state.entities.get(42).occupantGeneration, 9);
+  assert.deepEqual(seen, ['ordered gameplay fact', 'new paint', 'new damage', 'unstamped compatibility update']);
+});
 
 const vfx = (id, extra = {}) => ({
   entityId: id, type: 'projectile', alive: true, team: 1,
