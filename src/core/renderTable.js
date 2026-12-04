@@ -1,0 +1,739 @@
+// The render table: one shared, latest-wins ring of the last 8 sim ticks' body poses.
+//
+// TARGET.md sections 3-4 (Track A, step A1). The simulation writes every body's render row into the
+// next of eight tick slots after each fixed step and publishes it under a seqlock. The main thread
+// reads whatever is newest, or the two slots that bracket the moment it draws. Nobody acknowledges
+// anything: the writer never waits on a reader, a slow reader just sees later ticks. That is the
+// property the owner's freeze bug lacked (replies piling up behind an ACK window).
+//
+// This module never touches the DOM or Three.js and imports nothing; both realms load it.
+//
+// Layout (one SharedArrayBuffer, or a plain ArrayBuffer when not cross-origin isolated / in-page):
+//   Int32 header [magic, version, capacity, slotCount=8, seq, newestSlot, epoch, rowsOverflowed]
+//   then slotCount slots, each Float64:
+//     slot header [tick, simTime, wallStampMs, rowCount, publish, epoch, membership, reserved]
+//     rowCount rows of RENDER_ROW_STRIDE (24) f64 - see RENDER_ROW.
+//   `publish`, `epoch` and `membership` extend the brief's four slot fields: publish is the slot's
+//   identity (the reader caches copies by it and proves them untorn against seq), epoch keeps a
+//   bracket from spanning a run reset, and membership lets readers share one id->row index between
+//   ticks whose roster did not change.
+//
+// Seqlock: seq is even when idle and odd while a slot is being written. Publish k (1-based, mod
+// 2^31) writes slot k % slotCount and leaves seq = 2k. A reader that saw seq1 (newest completed
+// publish p = seq1 >>> 1) and copied slot q is untorn iff, at the recheck, the writer has not yet
+// begun publish q + slotCount: ((seq2 + 1) >>> 1) - q < slotCount (mod 2^31). The writer's
+// in-progress slot is therefore never bracketed, and a reader lapped by a stalled main thread
+// retries a bounded number of times and then keeps its previous result (counted, never silent).
+//
+// Rows are dense in state.entities Map-insertion order. A body that does not fit (capacity) sets
+// rowsOverflowed and keeps its body on the legacy feed: rowOf() misses it.
+//
+// Non-isolated worker realms cannot share this buffer; the transport step (leanTransport.js) owns the
+// newest-slot copy for that case. In-page sims share the plain ArrayBuffer directly.
+
+export const RENDER_TABLE_MAGIC = 0x52544231; // 'RTB1'
+export const RENDER_TABLE_VERSION = 1;
+export const RENDER_TABLE_SLOTS = 8;
+export const RENDER_TABLE_DEFAULT_CAPACITY = 4096;
+export const RENDER_ROW_STRIDE = 24;
+/** Lean transport is off until the track's cutover step flips SF_RENDER_PATH. */
+export const TRANSPORT_LEAN_DEFAULT = false;
+
+/** Row field offsets (f64 index within a row). */
+export const RENDER_ROW = Object.freeze({
+  ID: 0, GENERATION: 1, FLAGS: 2,
+  X: 3, Y: 4, Z: 5,
+  QX: 6, QY: 7, QZ: 8, QW: 9,
+  ROT: 10, BANK: 11, PITCH: 12, SCALE: 13,
+  VX: 14, VZ: 15, ANG: 16,
+  HULL: 17, SHIELD: 18,
+  THROTTLE: 19, BOOST: 20, REVERSE: 21,
+  TEAM: 22, RESERVED: 23,
+});
+
+/**
+ * Row flag bits. CLOAKED and FREE_ATTITUDE sit on the same bits as the fence snapshot flags
+ * (SNAPSHOT_FLAG.CLOAKED = 1<<3, instanceLayer FREE_ATTITUDE_FLAG = 1<<5) so a later feed can pass
+ * them through unchanged.
+ */
+export const RENDER_FLAG = Object.freeze({
+  ALIVE: 1 << 0,
+  DOCKED: 1 << 1,
+  DYING: 1 << 2,
+  CLOAKED: 1 << 3,
+  SLEEPING: 1 << 4,
+  FREE_ATTITUDE: 1 << 5,
+});
+
+// Int32 header cells.
+const H_MAGIC = 0;
+const H_VERSION = 1;
+const H_CAPACITY = 2;
+const H_SLOTS = 3;
+const H_SEQ = 4;
+const H_NEWEST = 5;
+const H_EPOCH = 6;
+const H_OVERFLOWED = 7;
+const HEADER_INTS = 8;
+const HEADER_BYTES = HEADER_INTS * 4; // 32: Float64 slots stay 8-byte aligned.
+// Float64 slot header cells.
+const S_TICK = 0;
+const S_SIM_TIME = 1;
+const S_WALL_MS = 2;
+const S_ROW_COUNT = 3;
+const S_PUBLISH = 4;
+const S_EPOCH = 5;
+const S_MEMBERSHIP = 6;
+const SLOT_HEADER_F64 = 8;
+
+const PUBLISH_MASK = 0x7fffffff;
+const COPY_MISSING = 0;
+const COPY_CACHED = 1;
+const COPY_FRESH = 2;
+const READ_ATTEMPTS = 4;
+const INT32_MAX = 0x7fffffff;
+
+function slotStrideF64(capacity) {
+  return SLOT_HEADER_F64 + capacity * RENDER_ROW_STRIDE;
+}
+
+export function renderTableByteLength(capacity = RENDER_TABLE_DEFAULT_CAPACITY, slotCount = RENDER_TABLE_SLOTS) {
+  return HEADER_BYTES + slotCount * slotStrideF64(capacity) * 8;
+}
+
+const sabAvailable = () => typeof SharedArrayBuffer === 'function'
+  && (typeof globalThis === 'undefined' || globalThis.crossOriginIsolated !== false);
+
+/**
+ * Mint a render table. `shared: true` asks for a SharedArrayBuffer (falls back to a plain buffer when
+ * the realm is not cross-origin isolated); `shared: false` always uses a plain buffer (in-page sim).
+ * Returns the descriptor both ends bind: { buffer, capacity, slotCount, shared }.
+ */
+export function createRenderTable({ capacity = RENDER_TABLE_DEFAULT_CAPACITY, shared = true } = {}) {
+  if (!Number.isSafeInteger(capacity) || capacity < 1) throw new RangeError('render table capacity must be a positive integer');
+  const useShared = shared && sabAvailable();
+  const bytes = renderTableByteLength(capacity, RENDER_TABLE_SLOTS);
+  const buffer = useShared ? new SharedArrayBuffer(bytes) : new ArrayBuffer(bytes);
+  const header = new Int32Array(buffer, 0, HEADER_INTS);
+  header[H_MAGIC] = RENDER_TABLE_MAGIC;
+  header[H_VERSION] = RENDER_TABLE_VERSION;
+  header[H_CAPACITY] = capacity;
+  header[H_SLOTS] = RENDER_TABLE_SLOTS;
+  header[H_SEQ] = 0;
+  header[H_NEWEST] = 0;
+  header[H_EPOCH] = 1;
+  header[H_OVERFLOWED] = 0;
+  const slots = new Float64Array(buffer, HEADER_BYTES);
+  const stride = slotStrideF64(capacity);
+  for (let s = 0; s < RENDER_TABLE_SLOTS; s++) slots[s * stride + S_PUBLISH] = -1; // never written
+  return { buffer, capacity, slotCount: RENDER_TABLE_SLOTS, shared: useShared };
+}
+
+/** Bind views over a descriptor or raw buffer; null when the format does not match. */
+function bindTable(descriptorOrBuffer) {
+  const buffer = descriptorOrBuffer && (descriptorOrBuffer.buffer || descriptorOrBuffer);
+  const isBuffer = buffer instanceof ArrayBuffer
+    || (typeof SharedArrayBuffer === 'function' && buffer instanceof SharedArrayBuffer);
+  if (!isBuffer || buffer.byteLength < HEADER_BYTES) return null;
+  const header = new Int32Array(buffer, 0, HEADER_INTS);
+  if (header[H_MAGIC] !== RENDER_TABLE_MAGIC || header[H_VERSION] !== RENDER_TABLE_VERSION) return null;
+  const capacity = header[H_CAPACITY];
+  const slotCount = header[H_SLOTS];
+  if (!(capacity > 0) || !(slotCount > 1)) return null;
+  if (buffer.byteLength !== renderTableByteLength(capacity, slotCount)) return null;
+  return {
+    buffer,
+    header,
+    slots: new Float64Array(buffer, HEADER_BYTES),
+    capacity,
+    slotCount,
+    stride: slotStrideF64(capacity),
+  };
+}
+
+const finiteOr = (value, fallback = 0) => (Number.isFinite(value) ? value : fallback);
+
+/** Cloak state exactly as systems/cloak.js cloakRuntimeFor + `active` reads it (no import: both realms). */
+function defaultIsCloaked(state, e) {
+  const runtime = e.id === state.playerId
+    ? (state.massline2 && state.massline2.cloak)
+    : (e.data && e.data.cloak && typeof e.data.cloak === 'object' ? e.data.cloak : null);
+  return !!(runtime && runtime.active === true);
+}
+
+/** Dying exactly as combat/lifecycle.js readDying decides it (pure read of state.dyingHullRuntime). */
+function defaultIsDying(state, e) {
+  if (e.alive === false || e.type !== 'wreck') return false;
+  const runtime = state.dyingHullRuntime;
+  const byId = runtime && runtime.byWreckId;
+  const rec = byId ? byId[e.id] : null;
+  if (!rec || rec.ruptured === true) return false;
+  const killedAt = e.data && e.data.killedAt;
+  if (killedAt !== rec.killedAt) return false;
+  const markerId = e.data && e.data.markerId;
+  if (rec.markerId != null && markerId != null && markerId !== rec.markerId) return false;
+  const now = Number.isFinite(state.simTime) ? state.simTime : (Number.isFinite(state.tick) ? state.tick / 60 : 0);
+  return now < rec.ruptureAt;
+}
+
+/**
+ * Worker (or in-page sim) writer. `writeTick(state, tick, simTime, wallMs)` is read-only of sim
+ * state and never waits on a reader.
+ * options:
+ *   include(e) -> boolean        rows only for bodies this returns true for (default: every id > 0)
+ *   generationOf(e) -> int       life token (default e.occupantGeneration; 0 = unstamped)
+ *   isCloaked(state, e), isDying(state, e)   flag predicates (defaults mirror cloak.js / lifecycle.js)
+ * The defaults suit fixtures. The live wiring (A2) must pass the journal's identity: generationOf =
+ * the pose table's journal generation (simPoseTable rows[o + 1]) and include = the journal's pose
+ * roster minus omitPose, or rowOf(slot, id, journalGeneration) misses and retired bodies get rows.
+ *
+ * A writer that binds a table someone already wrote (worker restart or recovery, a new run that mints
+ * a fresh writer without reset()) starts a new epoch on its first tick: its roster membership counter
+ * restarts at 0, and reusing the old epoch would hand readers the old roster's id->row index.
+ */
+export function createRenderTableWriter(descriptor, options = {}) {
+  const table = bindTable(descriptor);
+  if (!table) throw new TypeError('createRenderTableWriter: not a render table');
+  const { header, slots, capacity, slotCount, stride } = table;
+  const include = typeof options.include === 'function' ? options.include : null;
+  const generationOf = typeof options.generationOf === 'function' ? options.generationOf : null;
+  const isCloaked = typeof options.isCloaked === 'function' ? options.isCloaked : defaultIsCloaked;
+  const isDying = typeof options.isDying === 'function' ? options.isDying : defaultIsDying;
+  // Membership of the last published roster (ids + generations), private to the writer.
+  let prevIds = new Float64Array(0);
+  let prevGens = new Float64Array(0);
+  let prevCount = -1;
+  let membership = 0;
+  let epochPending = tableWasWritten(header, slots, slotCount, stride);
+  let lastTick = null;
+  const stats = {
+    writes: 0, rows: 0, overflowTicks: 0, overflowRows: 0, writeErrors: 0,
+    epoch: header[H_EPOCH], membership: 0,
+  };
+
+  function bumpEpoch() {
+    const next = (Atomics.load(header, H_EPOCH) + 1) & INT32_MAX || 1;
+    Atomics.store(header, H_EPOCH, next);
+    stats.epoch = next;
+    prevCount = -1;
+  }
+
+  function fillRow(rows, o, state, e, generation) {
+    const pos = e.pos;
+    const vel = e.vel;
+    const quat = e.quat;
+    const free = !!quat;
+    let flags = 0;
+    if (e.alive !== false) flags |= RENDER_FLAG.ALIVE;
+    if (e.flags && e.flags.docked) flags |= RENDER_FLAG.DOCKED;
+    if (isDying(state, e)) flags |= RENDER_FLAG.DYING;
+    if (isCloaked(state, e)) flags |= RENDER_FLAG.CLOAKED;
+    if (e.physicsSleeping === true) flags |= RENDER_FLAG.SLEEPING;
+    if (free) flags |= RENDER_FLAG.FREE_ATTITUDE;
+    rows[o] = e.id;
+    rows[o + 1] = generation;
+    rows[o + 2] = flags;
+    rows[o + 3] = pos ? finiteOr(pos.x) : 0;
+    rows[o + 4] = pos ? finiteOr(pos.y) : 0;
+    rows[o + 5] = pos ? finiteOr(pos.z) : 0;
+    // Same convention as the pose table (v6): the full attitude only for a free body, zeros for a
+    // body that only yaws in the plane (its yaw is ROT, its lean BANK/PITCH).
+    if (free) {
+      rows[o + 6] = finiteOr(quat.x);
+      rows[o + 7] = finiteOr(quat.y);
+      rows[o + 8] = finiteOr(quat.z);
+      rows[o + 9] = finiteOr(quat.w);
+    } else {
+      rows[o + 6] = 0; rows[o + 7] = 0; rows[o + 8] = 0; rows[o + 9] = 0;
+    }
+    rows[o + 10] = finiteOr(e.rot);
+    rows[o + 11] = finiteOr(e.bank);
+    rows[o + 12] = finiteOr(e.pitch);
+    rows[o + 13] = Number.isFinite(e.scale) && e.scale > 0 ? e.scale : 1;
+    rows[o + 14] = vel ? finiteOr(vel.x) : 0;
+    rows[o + 15] = vel ? finiteOr(vel.z) : 0;
+    rows[o + 16] = finiteOr(e.angVel);
+    const hullMax = e.hullMax;
+    rows[o + 17] = hullMax > 0 ? clamp01(finiteOr(e.hull) / hullMax) : 1;
+    const shieldMax = e.shieldMax;
+    rows[o + 18] = shieldMax > 0 ? clamp01(finiteOr(e.shield) / shieldMax) : 0;
+    // Drive state from the reads the renderer already makes (vfx _engineDriveFor / _actuatorsFor):
+    // kernel throttle telemetry, the boosting flag, and the applied reverse actuator.
+    const frame = e._flightFrame;
+    let throttle = 0;
+    if (frame) {
+      if (Number.isFinite(frame.throttle)) throttle = frame.throttle;
+      else if (Number.isFinite(frame.commandedThrottle)) throttle = frame.commandedThrottle;
+    }
+    rows[o + 19] = throttle < 0 ? 0 : (throttle > 1.15 ? 1.15 : throttle);
+    rows[o + 20] = e.flags && e.flags.boosting ? 1 : 0;
+    rows[o + 21] = reverseActuator(state, e, frame);
+    rows[o + 22] = finiteOr(e.team);
+    rows[o + 23] = 0;
+  }
+
+  function writeTick(state, tick, simTime, wallMs) {
+    if (!state) return 0;
+    const tickN = finiteOr(tick, finiteOr(state.tick));
+    if (epochPending || (lastTick !== null && tickN < lastTick)) { bumpEpoch(); epochPending = false; }
+    const seq = Atomics.load(header, H_SEQ);
+    const publish = (((seq >>> 0) >>> 1) + 1) & PUBLISH_MASK;
+    const slot = publish % slotCount;
+    const base = slot * stride;
+    const rowBase = base + SLOT_HEADER_F64;
+    const epoch = Atomics.load(header, H_EPOCH);
+    Atomics.store(header, H_SEQ, (seq + 1) | 0); // odd: slot `slot` is being written
+    let count = 0;
+    let dropped = 0;
+    let changed = false;
+    try {
+      const list = state.entities instanceof Map ? state.entities.values() : (state.entityList || []);
+      if (prevIds.length < capacity && prevCount < 0) {
+        prevIds = new Float64Array(capacity);
+        prevGens = new Float64Array(capacity);
+      }
+      for (const e of list) {
+        if (!e || !Number.isSafeInteger(e.id) || e.id <= 0) continue;
+        if (include && !include(e)) continue;
+        if (count >= capacity) { dropped++; continue; }
+        const g = generationOf ? generationOf(e) : e.occupantGeneration;
+        const generation = Number.isSafeInteger(g) && g > 0 ? g : 0;
+        fillRow(slots, rowBase + count * RENDER_ROW_STRIDE, state, e, generation);
+        if (!changed && (count >= prevCount || prevIds[count] !== e.id || prevGens[count] !== generation)) changed = true;
+        prevIds[count] = e.id;
+        prevGens[count] = generation;
+        count++;
+      }
+      if (count !== prevCount) changed = true;
+      if (changed) membership = (membership + 1) & INT32_MAX;
+      prevCount = count;
+      slots[base + S_TICK] = tickN;
+      slots[base + S_SIM_TIME] = finiteOr(simTime, finiteOr(state.simTime));
+      slots[base + S_WALL_MS] = finiteOr(wallMs); // the caller's stamp: this module reads no clock
+      slots[base + S_ROW_COUNT] = count;
+      slots[base + S_EPOCH] = epoch;
+      slots[base + S_MEMBERSHIP] = membership;
+      slots[base + S_PUBLISH] = publish;
+      if (dropped > 0) {
+        stats.overflowTicks++;
+        stats.overflowRows += dropped;
+        const total = Atomics.load(header, H_OVERFLOWED) + dropped;
+        Atomics.store(header, H_OVERFLOWED, total > INT32_MAX || total < 0 ? INT32_MAX : total);
+      }
+      Atomics.store(header, H_NEWEST, slot);
+      lastTick = tickN;
+      stats.rows = count;
+      stats.membership = membership;
+    } catch (err) {
+      // A half-written slot is never published as valid: its stamp marks it unusable, and the
+      // roster memory is dropped so the next tick starts a fresh membership.
+      slots[base + S_PUBLISH] = -1;
+      prevCount = -1;
+      count = 0;
+      stats.writeErrors++;
+    }
+    // seq only ever moves forward; moving it back would let a reader validate a torn copy.
+    Atomics.store(header, H_SEQ, (seq + 2) | 0);
+    stats.writes++;
+    return count;
+  }
+
+  return {
+    writeTick,
+    /** A new run (load, restart, sector rebuild): the next tick starts a new epoch. */
+    reset() { epochPending = true; lastTick = null; },
+    getStats: () => ({ ...stats }),
+  };
+}
+
+function clamp01(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
+
+/** True when any writer has started or published a tick on this table. */
+function tableWasWritten(header, slots, slotCount, stride) {
+  if (Atomics.load(header, H_SEQ) !== 0) return true;
+  for (let s = 0; s < slotCount; s++) if (slots[s * stride + S_PUBLISH] !== -1) return true;
+  return false;
+}
+
+function reverseActuator(state, e, frame) {
+  // Mirror of vfx _actuatorsFor: the player's runtime telemetry, then the body's own frame, then the
+  // applied acceleration's backward component.
+  if (state.playerId == null || e.id === state.playerId) {
+    const runtime = state.flightRuntime;
+    const telemetry = runtime && runtime.telemetry;
+    const act = telemetry && telemetry.actuators;
+    if (act) return Number.isFinite(act.reverse) && act.reverse > 0 ? act.reverse : 0;
+  }
+  if (!frame) return 0;
+  const act = frame.actuators;
+  if (act && Number.isFinite(act.reverse)) return act.reverse > 0 ? act.reverse : 0;
+  const acc = frame.acceleration;
+  if (!acc) return 0;
+  const rot = finiteOr(e.rot);
+  const forward = finiteOr(acc.x) * Math.cos(rot) + finiteOr(acc.z) * Math.sin(rot);
+  return forward < 0 ? -forward : 0;
+}
+
+// ---- reader -----------------------------------------------------------------------------------
+
+function createSlotCopy() {
+  return {
+    valid: false,
+    publish: -1,
+    epoch: 0,
+    membership: -1,
+    slot: -1,
+    tick: 0,
+    simTime: 0,
+    wallStampMs: 0,
+    rowCount: 0,
+    rows: new Float64Array(64 * RENDER_ROW_STRIDE),
+    index: null,
+    indexOwn: false, // index was built from this copy's own rows (authoritative for it)
+  };
+}
+
+/**
+ * Main-thread reader. Every slot it hands out is a private, validated copy (cached by publish, so a
+ * frame copies only the ticks that landed since the last frame). Copies never tear after they are
+ * returned and stay valid until the same ring slot is copied again (8 ticks later at the earliest).
+ * The copies behind the last good latest()/bracket() result are held: a retry that needs their cache
+ * entry for a newer publish copies into a spare entry instead, so the "keep the previous result"
+ * fallback always has its data, even when the writer laps the ring by exactly 8k ticks.
+ * options.afterCopy(slotIndex) is a test seam called between a copy and its seqlock recheck.
+ */
+export function createRenderTableReader(descriptor, options = {}) {
+  const table = bindTable(descriptor);
+  if (!table) throw new TypeError('createRenderTableReader: not a render table');
+  const { header, slots, slotCount, stride } = table;
+  const afterCopy = typeof options.afterCopy === 'function' ? options.afterCopy : null;
+  const cache = Array.from({ length: slotCount }, createSlotCopy);
+  // One shared id->row index per roster membership (rows are dense and ordered, so equal membership
+  // means equal rows for every id).
+  let sharedIndex = null;
+  let sharedIndexKey = '';
+  let lastLatest = null;
+  let lastLatestPublish = -1;
+  let lastBracket = null;
+  // Held copies swapped out of the cache (at most three: latest, bracket A and B) and a spare pool.
+  const detached = [];
+  const spare = [];
+  let sharedIndexRows = 0;
+  const stats = { reads: 0, copies: 0, retries: 0, tornSkips: 0, indexBuilds: 0, indexRepairs: 0 };
+
+  function isHeld(entry) {
+    return entry === lastLatest
+      || (lastBracket !== null && (entry === lastBracket.slotA || entry === lastBracket.slotB));
+  }
+
+  /** Return detached copies no longer behind a held result to the spare pool. */
+  function releaseDetached() {
+    let w = 0;
+    for (let i = 0; i < detached.length; i++) {
+      const e = detached[i];
+      if (isHeld(e)) detached[w++] = e;
+      else spare.push(e);
+    }
+    detached.length = w;
+  }
+  const candidates = new Int32Array(slotCount); // publish numbers, newest first
+  const candidateTimes = new Float64Array(slotCount);
+
+  function untorn(seqAfter, publish) {
+    const touched = ((((seqAfter >>> 0) + 1) >>> 0) >>> 1) & PUBLISH_MASK;
+    return ((touched - publish) & PUBLISH_MASK) < slotCount;
+  }
+
+  /**
+   * Copy ring slot for `publish` into its cache entry (no validation yet).
+   * Returns COPY_CACHED for an already validated private copy, COPY_FRESH for a new copy, or
+   * COPY_MISSING when the ring slot does not hold that publish.
+   */
+  function copySlot(publish) {
+    const s = publish % slotCount;
+    let entry = cache[s];
+    if (entry.valid && entry.publish === publish) return COPY_CACHED;
+    if (isHeld(entry)) {
+      // The last good result still points here: keep it intact and copy into a spare entry.
+      detached.push(entry);
+      entry = spare.pop() || createSlotCopy();
+      cache[s] = entry;
+    }
+    const base = s * stride;
+    entry.valid = false;
+    if (slots[base + S_PUBLISH] !== publish) { entry.publish = -1; return COPY_MISSING; }
+    const rowCount = Math.max(0, Math.min(slots[base + S_ROW_COUNT] | 0, table.capacity));
+    const n = rowCount * RENDER_ROW_STRIDE;
+    if (entry.rows.length < n) entry.rows = new Float64Array(Math.max(n, entry.rows.length * 2));
+    entry.rows.set(slots.subarray(base + SLOT_HEADER_F64, base + SLOT_HEADER_F64 + n));
+    entry.tick = slots[base + S_TICK];
+    entry.simTime = slots[base + S_SIM_TIME];
+    entry.wallStampMs = slots[base + S_WALL_MS];
+    entry.epoch = slots[base + S_EPOCH];
+    entry.membership = slots[base + S_MEMBERSHIP];
+    entry.rowCount = rowCount;
+    entry.slot = s;
+    entry.publish = publish;
+    entry.index = null;
+    entry.indexOwn = false;
+    stats.copies++;
+    if (afterCopy) afterCopy(s);
+    return COPY_FRESH;
+  }
+
+  /**
+   * Collect the readable publishes newest-first (same epoch, strictly falling simTime, never the
+   * writer's in-progress slot), reading only slot headers. Returns the count, or -1 when torn.
+   */
+  function collect(seq1) {
+    const p = ((seq1 >>> 0) >>> 1) & PUBLISH_MASK;
+    let n = 0;
+    let epoch = null;
+    let lastTime = Infinity;
+    for (let k = 0; k < slotCount - 1; k++) {
+      const q = (p - k) & PUBLISH_MASK;
+      const base = (q % slotCount) * stride;
+      if (slots[base + S_PUBLISH] !== q) continue; // never written, or a write that threw
+      const e = slots[base + S_EPOCH];
+      const t = slots[base + S_SIM_TIME];
+      if (epoch === null) epoch = e;
+      else if (e !== epoch || !(t < lastTime)) break;
+      candidates[n] = q;
+      candidateTimes[n] = t;
+      lastTime = t;
+      n++;
+    }
+    return n;
+  }
+
+  /** Copy + validate the given publishes. True when every copy is proven untorn. */
+  function acquire(a, b, timeA, timeB) {
+    const rA = copySlot(a);
+    const rB = b === a ? rA : copySlot(b);
+    const seq2 = Atomics.load(header, H_SEQ);
+    const ea = cache[a % slotCount];
+    const eb = cache[b % slotCount];
+    // A fresh copy must be proven untorn; a cached copy is private and was proven when made. The
+    // header pass that chose this pair must agree with the copies (a lapped header read retries).
+    const okA = rA !== COPY_MISSING && (rA === COPY_CACHED || untorn(seq2, a)) && ea.simTime === timeA;
+    const okB = rB !== COPY_MISSING && (rB === COPY_CACHED || untorn(seq2, b)) && eb.simTime === timeB;
+    if (okA && okB) {
+      ea.valid = true;
+      eb.valid = true;
+      return true;
+    }
+    // Only a fresh copy can be torn; a validated private copy stays good.
+    if (rA === COPY_FRESH) { ea.valid = false; ea.publish = -1; }
+    if (rB === COPY_FRESH && b !== a) { eb.valid = false; eb.publish = -1; }
+    return false;
+  }
+
+  /** latest(out) -> out { slot, epoch, rowsOverflowed, advanced } ; out.slot null until a tick lands. */
+  function latest(out = {}) {
+    stats.reads++;
+    let tore = false;
+    for (let attempt = 0; attempt < READ_ATTEMPTS; attempt++) {
+      const n = collect(Atomics.load(header, H_SEQ));
+      if (n === 0) break;
+      tore = true;
+      const q = candidates[0];
+      if (acquire(q, q, candidateTimes[0], candidateTimes[0])) {
+        const slot = cache[q % slotCount];
+        out.advanced = q !== lastLatestPublish;
+        out.slot = slot;
+        out.epoch = slot.epoch;
+        out.rowsOverflowed = Atomics.load(header, H_OVERFLOWED);
+        out.torn = false;
+        lastLatest = slot;
+        lastLatestPublish = q;
+        releaseDetached();
+        return out;
+      }
+      stats.retries++;
+    }
+    if (lastLatest && !(lastLatest.valid && lastLatest.publish === lastLatestPublish)) lastLatest = null;
+    if (tore) stats.tornSkips++;
+    out.advanced = false;
+    out.torn = tore;
+    out.slot = lastLatest;
+    out.epoch = lastLatest ? lastLatest.epoch : 0;
+    out.rowsOverflowed = Atomics.load(header, H_OVERFLOWED);
+    return out;
+  }
+
+  /**
+   * bracket(renderTimeS, out) -> out { slotA, slotB, alpha, spanS, extraS, epoch }.
+   * slotA is the older pose, slotB the newer; alpha = 1 + (renderTime - simB) / span, the fence's
+   * poseSpanAlpha form. alpha is NOT clamped past the newest tick (alpha > 1, extraS > 0) so the
+   * consumer applies resolveExtrapolationAlpha per row; before the oldest readable tick it is
+   * clamped to 0. One readable tick gives slotA === slotB, alpha 1, spanS 0.
+   */
+  function bracket(renderTimeS, out = {}) {
+    stats.reads++;
+    let tore = false;
+    for (let attempt = 0; attempt < READ_ATTEMPTS; attempt++) {
+      const n = collect(Atomics.load(header, H_SEQ));
+      if (n === 0) break;
+      tore = true;
+      // A non-finite render time draws the newest tick.
+      const rt = Number.isFinite(renderTimeS) ? renderTimeS : candidateTimes[0];
+      let ia = 0; // index of the newer slot (B) in candidates
+      if (n > 1) {
+        if (rt >= candidateTimes[0]) ia = 0;
+        else {
+          ia = n - 2;
+          for (let k = 0; k < n - 1; k++) {
+            if (rt >= candidateTimes[k + 1]) { ia = k; break; }
+          }
+        }
+      }
+      const qB = candidates[ia];
+      const ib = n > 1 ? ia + 1 : ia;
+      const qA = candidates[ib];
+      if (!acquire(qA, qB, candidateTimes[ib], candidateTimes[ia])) { stats.retries++; continue; }
+      const slotA = cache[qA % slotCount];
+      const slotB = cache[qB % slotCount];
+      const span = slotB.simTime - slotA.simTime;
+      let alpha = 1;
+      if (span > 0) {
+        alpha = 1 + (rt - slotB.simTime) / span;
+        if (!(alpha >= 0)) alpha = 0;
+      }
+      out.slotA = slotA;
+      out.slotB = slotB;
+      out.alpha = alpha;
+      out.spanS = span > 0 ? span : 0;
+      out.extraS = rt > slotB.simTime && ia === 0 ? rt - slotB.simTime : 0;
+      out.epoch = slotB.epoch;
+      out.torn = false;
+      lastBracket = {
+        slotA, slotB, alpha, spanS: out.spanS, extraS: out.extraS, epoch: out.epoch, publishA: qA, publishB: qB,
+      };
+      releaseDetached();
+      return out;
+    }
+    if (lastBracket && !(lastBracket.slotA.valid && lastBracket.slotA.publish === lastBracket.publishA
+      && lastBracket.slotB.valid && lastBracket.slotB.publish === lastBracket.publishB)) lastBracket = null;
+    if (tore) stats.tornSkips++;
+    if (lastBracket) {
+      out.slotA = lastBracket.slotA; out.slotB = lastBracket.slotB; out.alpha = lastBracket.alpha;
+      out.spanS = lastBracket.spanS; out.extraS = lastBracket.extraS; out.epoch = lastBracket.epoch;
+      out.torn = tore;
+      return out;
+    }
+    out.slotA = null; out.slotB = null; out.alpha = 1; out.spanS = 0; out.extraS = 0; out.epoch = 0; out.torn = tore;
+    return out;
+  }
+
+  /** Build the id->row index from a copy's own rows and share it under its roster key. */
+  function buildIndex(slot) {
+    const index = new Map();
+    const rows = slot.rows;
+    for (let r = 0; r < slot.rowCount; r++) index.set(rows[r * RENDER_ROW_STRIDE], r);
+    sharedIndex = index;
+    sharedIndexKey = `${slot.epoch}:${slot.membership}`;
+    sharedIndexRows = slot.rowCount;
+    slot.index = index;
+    slot.indexOwn = true;
+    stats.indexBuilds++;
+    return index;
+  }
+
+  /** O(1) sanity check that a shared index was built for a roster shaped like this copy's. */
+  function sharedIndexFits(slot) {
+    if (sharedIndexRows !== slot.rowCount) return false;
+    if (slot.rowCount === 0) return true;
+    const last = slot.rowCount - 1;
+    return sharedIndex.get(slot.rows[0]) === 0
+      && sharedIndex.get(slot.rows[last * RENDER_ROW_STRIDE]) === last;
+  }
+
+  /**
+   * Row index of body `id` in a slot copy, or -1. With a generation (> 0) the row's life must match
+   * exactly; a row whose generation is 0 (unstamped fixture body) matches only a 0/absent request.
+   * A shared index that points at a row not holding `id` is stale (a roster key reused): it is
+   * rebuilt once from this copy's own rows, never reported as a miss.
+   */
+  function rowOf(slot, id, generation) {
+    if (!slot || !slot.valid) return -1;
+    let index = slot.index;
+    if (!index) {
+      if (sharedIndex && sharedIndexKey === `${slot.epoch}:${slot.membership}` && sharedIndexFits(slot)) {
+        index = sharedIndex;
+        slot.index = index;
+        slot.indexOwn = false;
+      } else {
+        index = buildIndex(slot);
+      }
+    }
+    let row = index.get(id);
+    if (row !== undefined && !slot.indexOwn
+      && (row >= slot.rowCount || slot.rows[row * RENDER_ROW_STRIDE] !== id)) {
+      stats.indexRepairs++;
+      index = buildIndex(slot);
+      row = index.get(id);
+    }
+    if (row === undefined || row >= slot.rowCount) return -1;
+    const o = row * RENDER_ROW_STRIDE;
+    if (slot.rows[o] !== id) return -1;
+    if (generation != null && generation !== 0) {
+      if (slot.rows[o + 1] !== generation) return -1;
+    }
+    return row;
+  }
+
+  return {
+    latest,
+    bracket,
+    rowOf,
+    /** Newest completed publish (cheap liveness probe; no copy). */
+    peekPublish: () => (((Atomics.load(header, H_SEQ) >>> 0) >>> 1) & PUBLISH_MASK),
+    rowsOverflowed: () => Atomics.load(header, H_OVERFLOWED),
+    getStats: () => ({ ...stats }),
+  };
+}
+
+// ---- the active table (one per realm) ---------------------------------------------------------
+let activeRenderTable = null;
+export function setActiveRenderTable(table) { activeRenderTable = table || null; }
+export function getActiveRenderTable() { return activeRenderTable; }
+
+// ---- pose alpha (same math as render/snapshotFence.js; B6 moves the fence onto these) -----------
+
+const EXTRAPOLATION_MAX_HOPS = 24;
+const EXTRAPOLATION_MAX_HOP_WU = 40;
+
+/**
+ * Span-normalized interpolation alpha for a previous->latest pair: the rendered moment is
+ * latest.simTime + accumulator - fixedDt, so t = 1 + (accumulator - fixedDt) / span, clamped [0, 1].
+ * Degenerate spans return the fallback alpha unchanged.
+ */
+export function poseSpanAlpha(latest, previous, accumulatorS, fixedDt, fallbackAlpha = 1) {
+  if (!latest || !previous) return fallbackAlpha;
+  const dt = Number.isFinite(fixedDt) && fixedDt > 0 ? fixedDt : 0;
+  if (!(dt > 0)) return fallbackAlpha;
+  const span = latest.simTime - previous.simTime;
+  if (!Number.isFinite(span) || span <= 0) return fallbackAlpha;
+  const acc = Number.isFinite(accumulatorS) ? accumulatorS : 0;
+  const t = 1 + (acc - dt) / span;
+  return t < 0 ? 0 : (t > 1 ? 1 : t);
+}
+
+/**
+ * Drawn alpha for a previous->latest pose pair. Extrapolation is bounded relative to the pair's own
+ * hop (clamped to 1 + 24 hops); a teleport-sized hop (> 40 wu per tick of span) draws the arriving
+ * pose.
+ */
+export function resolveExtrapolationAlpha(alpha, prevX, prevZ, x, z, spanS = 0) {
+  let t = Number.isFinite(alpha) ? alpha : 1;
+  if (t < 0) t = 0;
+  const dx = Number(x) - Number(prevX);
+  const dz = Number(z) - Number(prevZ);
+  if (!Number.isFinite(dx) || !Number.isFinite(dz)) return 1;
+  const hop = Math.hypot(dx, dz);
+  const span = Number.isFinite(spanS) && spanS > 0 ? spanS : 0;
+  const teleportLimit = EXTRAPOLATION_MAX_HOP_WU * Math.max(1, span * 60);
+  if (hop > teleportLimit) return 1;
+  const maxT = 1 + EXTRAPOLATION_MAX_HOPS;
+  return t > maxT ? maxT : t;
+}
