@@ -28,6 +28,15 @@ export {
   getOccupationalSilhouetteRule,
 };
 
+/**
+ * The Swarm teaching lane's box on screen (the round brief card in the left margin), in viewport
+ * px. swarmTeaching.js writes it ONCE each time a card mounts, changes or retires — never per
+ * frame — and re-exports it under the same name; width 0 means no card is on the glass. The halo
+ * only reads it, so the layout pass stays DOM-free (RC-08). It lives here rather than in
+ * swarmTeaching.js so the sim-side importers of this module (telemetry) never load the lane's UI.
+ */
+export const teachLaneRect = { x: 0, y: 0, width: 0, height: 0 };
+
 /** Mark the screened hull (the warded id), and clear the mark when the ward drops. */
 export function applyWardScreenMark(host, state) {
   const id = publishedWardTarget(state);
@@ -831,9 +840,11 @@ export function createThreatHalo(root, busOrOpts) {
   let viewportH = 0;
   const clearRect = { x: 0, y: 0, width: 0, height: 0 };
   // Order: ORRERY cluster (rail + dial), right dock, one-voice floor, left context column,
-  // top-right band HUD, a deliberately empty sixth slot, and the live objective marker —
-  // re-projected every update, since it moves with the player.
+  // top-right band HUD, a deliberately empty sixth slot, the live objective marker —
+  // re-projected every update, since it moves with the player — and [7] the Swarm teaching
+  // card in the left margin (copied from teachLaneRect every update).
   const reservedRects = [
+    { x: 0, y: 0, width: 0, height: 0 },
     { x: 0, y: 0, width: 0, height: 0 },
     { x: 0, y: 0, width: 0, height: 0 },
     { x: 0, y: 0, width: 0, height: 0 },
@@ -883,6 +894,43 @@ export function createThreatHalo(root, busOrOpts) {
     rect.height = OBJECTIVE_RECT_H;
     rect.x = x - rect.width * 0.5;
     rect.y = y - rect.height * 0.5;
+  }
+
+  // [7] The Swarm teaching card (round brief, first-sighting and power cards) in the left margin.
+  // When round 3 opens, the brief sits exactly where a left-edge attacker chevron rides, and the
+  // chevron vanished under it as the first Dart entered. The lane box is padded right and bottom
+  // so the chevron slides down the edge to just under the card. A gap to the static furniture
+  // above or below that a marker cannot fit through is bridged: the solver pushes a marker to the
+  // nearer side of each rect in turn, so two rects closer than one marker bounce it between them
+  // until placement gives up and the chevron disappears — the very bug this rect exists to fix.
+  const TEACH_PAD_PX = 8;
+  const TEACH_BRIDGE_PX = ARC_SPAN_PX + 2 * EDGE_GAP_PX;
+  const TEACH_NEIGHBOURS = [3, 0]; // the left context column above, the visor Cluster below
+  function updateTeachReservation() {
+    const rect = reservedRects[7];
+    const src = teachLaneRect;
+    if (!(src.width > 0) || !(src.height > 0)
+      || !Number.isFinite(src.x) || !Number.isFinite(src.y)) {
+      // Zero all four: a stale x/height with width 0 would still cross the left edge band.
+      rect.x = 0; rect.y = 0; rect.width = 0; rect.height = 0;
+      return;
+    }
+    rect.x = src.x;
+    rect.y = src.y;
+    rect.width = src.width + TEACH_PAD_PX;
+    rect.height = src.height + TEACH_PAD_PX;
+    for (let n = 0; n < TEACH_NEIGHBOURS.length; n++) {
+      const other = reservedRects[TEACH_NEIGHBOURS[n]];
+      if (!(other.width > 0) || !(other.height > 0)) continue;
+      if (!(other.x < rect.x + rect.width && other.x + other.width > rect.x)) continue;
+      const top = rect.y;
+      const bottom = rect.y + rect.height;
+      if (other.y < bottom + TEACH_BRIDGE_PX && other.y + other.height > top - TEACH_BRIDGE_PX) {
+        const y0 = Math.min(top, other.y);
+        rect.height = Math.max(bottom, other.y + other.height) - y0;
+        rect.y = y0;
+      }
+    }
   }
 
   const occupiedCount = new Int16Array(4);
@@ -1931,6 +1979,11 @@ export function createThreatHalo(root, busOrOpts) {
 
   return {
     noteTelegraph,
+    /** Test/introspection seam: a copy of reservation `index` as of the last update. */
+    reservation(index) {
+      const rect = reservedRects[index];
+      return rect ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null;
+    },
     update(player, state, worldToScreen) {
       if (state) refreshWardScreenPublication(state);
       applyWardScreenMark(layer, state);
@@ -1967,6 +2020,7 @@ export function createThreatHalo(root, busOrOpts) {
         : 720;
       refreshLayout(width, height);
       updateObjectiveReservation(state, worldToScreen, width, height);
+      updateTeachReservation();
       resetOccupancy();
       collectHostiles(player, state, worldToScreen);
       collectMissiles(player, state, worldToScreen);
