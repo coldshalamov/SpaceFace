@@ -7,8 +7,9 @@ import {
 
 test('an accepted mission keeps the contract-board selection after it leaves the posted offers', () => {
   const posted = [{ id: 'offer_next' }];
-  const active = [{ id: 'offer_taken', status: 'active' }];
+  const active = [{ id: 'm_2', sourceOfferId: 'offer_taken', status: 'active' }];
   assert.equal(contractSelectionIsLive('offer_taken', posted, active), true);
+  assert.equal(contractSelectionIsLive('m_2', posted, active), true);
   assert.equal(contractSelectionIsLive('offer_next', posted, active), true);
   assert.equal(contractSelectionIsLive('offer_missing', posted, active), false);
   assert.equal(contractSelectionIsLive(null, posted, active), false);

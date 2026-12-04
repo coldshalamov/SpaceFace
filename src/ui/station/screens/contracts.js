@@ -648,7 +648,8 @@ export function contractSelectionIsLive(selectedId, postedOffers, activeMissions
   if (selectedId == null) return false;
   const id = String(selectedId);
   return (postedOffers || []).some((offer) => String(mid(offer)) === id)
-    || (activeMissions || []).some((mission) => String(mid(mission)) === id);
+    || (activeMissions || []).some((mission) => String(mid(mission)) === id
+      || String(mission && mission.sourceOfferId || '') === id);
 }
 
 /** The receipt a player sees after Accept: the same dossier seat, but no fresh Accept key. */
@@ -794,7 +795,12 @@ export function createContractsScreen(ctx) {
 
   let selectedId = null;
   const acceptedThisVisit = new Set();
-  const acceptedHere = (state) => activeJobs(state).filter((job) => acceptedThisVisit.has(String(mid(job))));
+  const acceptedOfferById = new Map();
+  const acceptedContractMatches = (job, id) => String(mid(job)) === String(id)
+    || String(job && job.sourceOfferId || '') === String(id);
+  const acceptedHere = (state) => [...acceptedThisVisit].map((id) => (
+    activeJobs(state).find((job) => acceptedContractMatches(job, id)) || acceptedOfferById.get(id)
+  )).filter(Boolean);
   /** @type {null|{ focusMissionId?: string, kind?: string, reason?: string, title?: string, surface?: string }} */
   let attention = null;
   boardEl.setAttribute('role', 'tablist');
@@ -940,7 +946,7 @@ export function createContractsScreen(ctx) {
   function renderBoard(state) {
     const list = sortBoardOffers(offers(state), state, focusId());
     const stationId = state && state.ui && state.ui.dockedStationId;
-    if (list.length && !contractSelectionIsLive(selectedId, list, [...acceptedThisVisit].map((id) => ({ id })))) {
+    if (list.length && !contractSelectionIsLive(selectedId, list, acceptedHere(state))) {
       // The board opens on its one recommendation when it has one (sorted to the top), so the
       // dossier beside it is the job to take and Accept is the one obvious press.
       const pick = boardRecommendedOfferId(list, state);
@@ -1727,7 +1733,7 @@ export function createContractsScreen(ctx) {
     const list = sortBoardOffers(offers(state), state, focusId());
     let m = list.find((x) => String(mid(x)) === selectedId);
     if (!m && selectedId != null) {
-      const taken = acceptedHere(state).find((job) => String(mid(job)) === String(selectedId));
+      const taken = acceptedHere(state).find((job) => acceptedContractMatches(job, selectedId));
       if (taken) {
         endHold();
         dossierEl.innerHTML = acceptedMissionDossierHtml(taken, state, {
@@ -1941,7 +1947,10 @@ export function createContractsScreen(ctx) {
       accepted = !!(res && res.ok);
       ctx.bus.emit('audio:cue', { id: accepted ? 'ui_accept' : 'ui_deny' });
     }
-    if (accepted) acceptedThisVisit.add(String(missionId));
+    if (accepted) {
+      acceptedThisVisit.add(String(missionId));
+      if (offer) acceptedOfferById.set(String(missionId), offer);
+    }
     setTimeout(() => renderAll(state), 60);
   }
 
