@@ -270,7 +270,9 @@ export function createScrapClearFlight() {
 
       // The cleanup sweep is paid by the cleanup->draft transition itself, so the draft's hold
       // is its first moment. Land it on the hull now: one drawn arrival, the ordinary cue, then
-      // no world effect runs while the fight is held.
+      // no world effect runs while the fight is held. The renderer only steps this owner in
+      // mode 'flight'; pause and Photo are mode 'paused', so a held frame here is the screen
+      // hold that owns the transition, not a player pause.
       if (settleAtHold && stepDt === 0) {
         settleGhostsAtHull(px, py, pz, bus);
         holdSettled = true;
