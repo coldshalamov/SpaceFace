@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createVisualFactory, setFactoryPresentationNow} from '../src/render/visualFactory.js';
-import {createPickupMotionTracker} from '../src/render/pickupMotionPresentation.js';
+import {createPickupMotionTracker, SWARM_DROP_WOBBLE_RAD} from '../src/render/pickupMotionPresentation.js';
 
 test('Swarm drop draw callback respects reduced motion, pause and per-drop state', () => {
   const makeEntity = (id) => ({id,type:'pickup',radius:3,pos:{x:600,z:600},data:{kind:'swarm_drop',dropId:'magnet'}});
@@ -31,4 +31,20 @@ test('Swarm drop draw callback respects reduced motion, pause and per-drop state
     assert.notEqual(siblingBody.rotation.y,siblingAngle,'one reduced drop does not freeze another');
     assert.notEqual(draw(4,false),quiet,'normal motion resumes');
   } finally { setFactoryPresentationNow(null); }
+});
+
+test('a Swarm drop wobbles lens-up instead of tumbling its lit core away from the camera', () => {
+  const factory=createVisualFactory(), tracker=createPickupMotionTracker();
+  for (const reducedMotion of [false,true]) {
+    for (let id=100; id<130; id++) {
+      const entity={id,type:'pickup',radius:3,pos:{x:600,z:600},data:{kind:'swarm_drop',dropId:'magnet'}};
+      const root=factory.build(entity);
+      const body=root.getObjectByName('SwarmDropCartridge');
+      for (let frame=0; frame<240; frame++) {
+        tracker.updatePickupMotion(entity,root,frame/60,1/60,null,{reducedMotion});
+        assert.ok(Math.abs(body.rotation.x)<=SWARM_DROP_WOBBLE_RAD+1e-9&&Math.abs(body.rotation.z)<=SWARM_DROP_WOBBLE_RAD+1e-9,
+          `drop ${id} tipped its lens away (x ${body.rotation.x.toFixed(2)}, z ${body.rotation.z.toFixed(2)}, reduced ${reducedMotion})`);
+      }
+    }
+  }
 });
