@@ -62,6 +62,7 @@ const baselineSource = args.find(arg => arg.startsWith('--baseline-source='))?.s
 const candidateSource = args.find(arg => arg.startsWith('--candidate-source='))?.slice(19);
 if (candidateSource && !baselineSource) throw new Error('--candidate-source requires a matched --baseline-source');
 const rigidNormalWitness = args.includes('--rigid-normal-witness');
+const retentionWitness = args.includes('--retention-witness');
 const renderReplay = args.includes('--compiled-world-replay') ? 'compiledWorld'
   : args.includes('--ao-format') ? 'aoFormat'
   : args.includes('--deep-field-order') ? 'deepFieldOrder'
@@ -680,6 +681,75 @@ function readReferencePictureStamp() {
   };
 }
 
+async function readRetentionSnapshot(page) {
+  return page.evaluate(async () => {
+    const sf = window.SF;
+    const state = sf?.state;
+    const owner = sf?.registry?.get?.('render');
+    const renderer = owner?.renderer;
+    const info = renderer?.info;
+    const population = {};
+    let entities = 0;
+    if (state?.entities?.values) {
+      for (const entity of state.entities.values()) {
+        if (!entity || entity.alive === false) continue;
+        entities++;
+        const kind = entity.kind || entity.type || 'unknown';
+        population[kind] = (population[kind] || 0) + 1;
+      }
+    }
+    const objectCounts = { objects: 0, meshes: 0, visibleMeshes: 0, instancedMeshes: 0, hull: 0, brood: 0, asteroid: 0, specimen: 0 };
+    const samples = { hull: [], brood: [], asteroid: [], specimen: [] };
+    owner?.scene?.traverse?.((object) => {
+      objectCounts.objects++;
+      if (object.isMesh || object.isInstancedMesh) {
+        objectCounts.meshes++;
+        if (object.visible !== false) objectCounts.visibleMeshes++;
+        if (object.isInstancedMesh) objectCounts.instancedMeshes++;
+      }
+      const text = `${object.name || ''} ${object.userData?.geologyTypeId || ''} ${object.userData?.visualRecipe || ''} ${object.userData?.partId || ''}`.toLowerCase();
+      for (const key of ['hull', 'brood', 'asteroid', 'specimen']) {
+        if (!text.includes(key)) continue;
+        objectCounts[key]++;
+        if (samples[key].length < 8) samples[key].push({ name: object.name || null, visible: object.visible !== false,
+          geometry: object.geometry?.uuid || null, userData: Object.keys(object.userData || {}).slice(0, 12) });
+      }
+    });
+    let cache = null;
+    try {
+      const module = await import('/src/render/staticBatchGeometryCache.js');
+      cache = module.staticBatchGeometryCacheStats();
+    } catch (_) { /* exact older sources may not export this census */ }
+    let rigidMergeCache = null;
+    try {
+      const module = await import('/src/render/visualFactory.js');
+      rigidMergeCache = module.staticMergeGeometryCacheStats?.() ?? null;
+    } catch (_) { /* exact older sources may not export this census */ }
+    return {
+      mode: state?.mode ?? null,
+      phase: state?.run?.phase ?? null,
+      wave: state?.run?.wave ?? null,
+      tick: state?.tick ?? null,
+      timeScale: state?.timeScale ?? null,
+      entities,
+      population,
+      jsHeapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576 * 100) / 100 : null,
+      jsHeapTotalMB: performance.memory ? Math.round(performance.memory.totalJSHeapSize / 1048576 * 100) / 100 : null,
+      renderer: info ? {
+        geometries: info.memory?.geometries ?? null,
+        textures: info.memory?.textures ?? null,
+        programs: Array.isArray(info.programs) ? info.programs.length : null,
+        calls: info.render?.calls ?? null,
+        triangles: info.render?.triangles ?? null,
+      } : null,
+      staticBatchCache: cache,
+      rigidMergeCache,
+      objectCounts,
+      samples,
+    };
+  });
+}
+
 function compareObservedArt(baseline, candidate) {
   const first = baseline?.artResponses?.revisions || {};
   const second = candidate?.artResponses?.revisions || {};
@@ -1008,6 +1078,10 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
       await new Promise(resolve => setTimeout(resolve, 500));
     }
     if (!active) throw new Error('Reference round did not reach active flight before the launch deadline');
+    if (retentionWitness) {
+      if (!arm.retention) arm.retention = {};
+      arm.retention.firstActive = await withinProbeTime('Read first active retention snapshot', 8_000, () => readRetentionSnapshot(page));
+    }
     arm.stage = 'reference-fight';
     if (hardware) {
       arm.backend = await withinProbeTime('Read hardware D3D11 renderer', 5_000, () => page.evaluate(() => {
@@ -1100,6 +1174,10 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
         page.evaluate(([start, end]) => window.__SF_LANE_FLIGHT_TIMING__?.(start, end),
           [end.proof.start.wallMs - end.origin, end.proof.comparison.wallMs - end.origin]));
     }
+    if (retentionWitness) {
+      if (!arm.retention) arm.retention = {};
+      arm.retention.afterFight = await withinProbeTime('Read post-fight retention snapshot', 8_000, () => readRetentionSnapshot(page));
+    }
     if (arrivalWitness) {
       try { laterCompositorPicture = await captureArrivalTapeBoundary(page, arm); }
       catch (error) { laterCompositorPicture = { status: 'unknown', reason: error.message }; }
@@ -1111,6 +1189,59 @@ async function runArm(adaptive, label = adaptive ? 'adaptive' : 'steady') {
     if (rigidNormalWitness && label === 'candidate') {
       try { await captureRenderReplay(page, arm, 'rigidNormal', true); }
       catch (error) { arm.rigidNormal = { ok: false, reason: error.message }; }
+    }
+    if (retentionWitness) {
+      if (!arm.retention) arm.retention = {};
+      try {
+        await page.keyboard.press('Escape');
+        await page.getByRole('button', { name: /^End run\b/ }).click({ timeout: 15_000 });
+        await page.getByRole('button', { name: /^Retire run\b/ }).click({ timeout: 15_000 });
+        await page.waitForFunction(() => window.SF?.ctx?.screenManager?.top() === 'crucibleResults', null, { timeout: 30_000 });
+        await page.locator('[data-action="hangar"], button.sf-runover__hangar').first().click({ timeout: 15_000 });
+        await page.waitForFunction(() => window.SF?.ctx?.screenManager?.top() === 'crucible', null, { timeout: 30_000 });
+        const crucibleBack = page.locator('[data-screen="crucible"] .sf-back').first();
+        await crucibleBack.evaluate((button) => button.click());
+        await page.waitForTimeout(300);
+        if (await page.evaluate(() => window.SF?.ctx?.screenManager?.top() === 'crucible').catch(() => false)) {
+          await crucibleBack.evaluate((button) => button.click()).catch(() => {});
+        }
+        await page.waitForFunction(() => window.SF?.ctx?.screenManager?.top() === 'mainMenu'
+          && window.SF?.state?.mode === 'menu' && window.SF?.state?.run?.phase === 'inactive', null, { timeout: 30_000 });
+        await page.waitForTimeout(1500);
+        arm.retention.afterTitleReturn = await withinProbeTime('Read title retention snapshot', 8_000, () => readRetentionSnapshot(page));
+        await page.screenshot({ path: join(output, `${label}-title.png`), timeout: 8_000 }).catch(() => {});
+        await page.evaluate(({ seed, wave }) => (async () => {
+          const sf = window.SF;
+          const L = await import('/src/ui/crucibleLaunch.js');
+          const { SWARM_RULESET, SWARM_WAVE_MAX } = await import('/src/data/swarmMode.js');
+          const launchArgs = { seed, arenaId: L.CRUCIBLE_ARENA_ID, ruleset: SWARM_RULESET, startWave: wave };
+          const setup = L.crucibleSetupFor({ ...launchArgs, starterId: L.CRUCIBLE_DEFAULT_STARTER_ID });
+          if (setup.ok && wave > SWARM_WAVE_MAX) {
+            const { normalizeSwarmResume } = await import('/src/systems/survivalRecords.js');
+            setup.value.resume = normalizeSwarmResume({ wave, seed, arenaId: launchArgs.arenaId, ruleset: SWARM_RULESET,
+              ship: { defId: setup.value.hullId, loadout: setup.value.loadout },
+              run: { wave: wave - 1, telemetry: { startWave: wave, deepContinued: true, swarmStake: 'contender' } } });
+          }
+          if (!setup.ok || !L.requestCrucibleRun(sf.bus, setup, SWARM_RULESET)) throw new Error('second launch rejected');
+        })(), { seed: tape.seed, wave: tape.wave });
+        const secondDeadline = Date.now() + 180_000;
+        let secondActive = false;
+        while (Date.now() < secondDeadline) {
+          secondActive = await page.evaluate(({ wave }) => {
+            const state = window.SF.state;
+            return state.mode === 'flight' && state.run?.phase === 'active' && state.run.wave === wave
+              && !state.render.flightVeilHoldsSim;
+          }, { wave: tape.wave }).catch(() => false);
+          if (secondActive) break;
+          await page.evaluate(PRESS_THROUGH_SCREENS).catch(() => {});
+          await page.waitForTimeout(500);
+        }
+        if (!secondActive) throw new Error('second launch did not reach active flight');
+        arm.retention.secondLaunchActive = await withinProbeTime('Read second launch retention snapshot', 8_000, () => readRetentionSnapshot(page));
+        await page.screenshot({ path: join(output, `${label}-second.png`), timeout: 8_000 }).catch(() => {});
+      } catch (error) {
+        arm.retention.error = String(error?.message || error).slice(0, 500);
+      }
     }
     arm.stage = 'captured';
     console.log(label, end.proof?.status, arm.motion?.submissionsPerSecond, arm.motion?.minObservedScale);
@@ -1219,6 +1350,7 @@ if (renderReplay) {
     || (compiledWorldComparison && !report.compiledWorldCompared)
     || (coveredReplyComparison && !report.coveredReplyCompared)
     || (rigidNormalWitness && !candidate.rigidNormal?.ok)
+    || (retentionWitness && !report.arms.every(arm => arm.retention?.afterTitleReturn && arm.retention?.secondLaunchActive))
     || (baselineSource && !Object.keys(baseline.overlayFiles || {}).length)
     || (candidateSource && !Object.keys(candidate.overlayFiles || {}).length)
     || !report.arms.every(armCompleted)) process.exitCode = 1;
