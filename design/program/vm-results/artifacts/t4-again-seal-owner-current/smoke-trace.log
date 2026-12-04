@@ -1,0 +1,14 @@
+2026-12-04T05:59:30.695Z 
+=== probe-player-build 2026-12-04T05:59:30.693Z ===
+2026-12-04T05:59:31.145Z player server -> http://127.0.0.1:8377/ (root .)
+2026-12-04T05:59:31.299Z Chromium native D3D11 WebGL requested
+2026-12-04T05:59:49.618Z ok   TITLE — main menu visible
+2026-12-04T05:59:51.882Z ok   CHROMIUM_HARDWARE — ANGLE (NVIDIA, NVIDIA Tesla T4 (0x00001EB8) Direct3D11 vs_5_0 ps_5_0, D3D11)
+2026-12-04T05:59:52.070Z ok   SOURCE_OBSERVER — window.SF=object
+2026-12-04T05:59:57.516Z Swarm setup submitted
+2026-12-04T06:00:44.947Z SWARM flight veil lifted after 47428 ms
+2026-12-04T06:00:46.638Z ok   SWARM_RUN_OVER — retiring the run reaches the Run over plate with Again
+2026-12-04T06:00:50.657Z FAIL SWARM_AGAIN_TO_CONTROL — 3859 ms to submitted thrust (target 3000 ms)
+2026-12-04T06:00:52.406Z ok   NO_CONSOLE_ERRORS — console=0 page=0 requests=0
+2026-12-04T06:00:52.497Z 1 failure(s). Server log tail:
+
