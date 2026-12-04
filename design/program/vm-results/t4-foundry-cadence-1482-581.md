@@ -4,12 +4,12 @@ Date: 2026-12-04
 Lane: VM Lane 2, native Windows/T4 Chrome WebGL through ANGLE D3D11
 Tape: `design/program/vm-fixtures/reference-round12-seed73311-600.json` (`9ea600db108fc3c3a24612d9d8f2d6751a98fe594a0cebeae1cf27a73c6d455b`)
 Viewport: fixed 1280x720, device scale 1, high preset, transfer transport + delivery trace
-Arms: frozen all-runtime source overlays, exact commits `1482aaa9f931d10d2294b3712b45cb352390332c` (baseline) and `581a6da5b74782e09e1a3939f35f12a68edfeefa` (candidate)
+Arms: frozen all-runtime source overlays, exact commits `1482aaa9f931d10d2294b3712b45cb352390332c` (baseline) and `581a6da5b74782e09e1a3939f35f12a68edfeefa` (candidate). The candidate already landed and combines reuse of unchanged batch instance lookup uploads with skipping the native torque command for zero yaw.
 Raw evidence kept on VM disk: `.devshots/vm-lanes/t4-foundry-cadence-1482-581/report.json`, `baseline.png`, `candidate.png`, and `.devshots/vm-lanes/t4-foundry-cadence-1482-581.log`
 
 ## Verdict
 
-The exact matched pair **favors the candidate** on displayed cadence, world pace, and action/picture age. It is not a miss or a mixed result, so no render-vs-physics stage split was needed for this decision. This is one 600-tick pair, not a statistically broad FPS claim.
+This one 600-tick pair favored the candidate on displayed cadence, world pace, and sampled picture delay. Both runs missed the 60 submissions/s and 0.99 world-pace targets. The timing includes covered submissions, which occurred at different rates. The pair does not isolate the contribution of either change or measure first visible input response.
 
 | measure | baseline `1482aaa9` | candidate `581a6da5` | direction |
 |---|---:|---:|---|
@@ -34,7 +34,7 @@ Both arms used the same real backend: `ANGLE (NVIDIA, NVIDIA Tesla T4 (0x00001EB
 
 ## Determinism, input, and art
 
-The pair is matched:
+Matching input and world outcome:
 
 - All 161 recorded input commands were applied in both arms.
 - Deterministic comparison hash is identical: `7bce5a54d500727385754299490a432b468fadc589cf9133aad677f52bc723e7`.
