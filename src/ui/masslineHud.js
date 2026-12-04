@@ -2053,8 +2053,9 @@ export const masslineHud = {
   // latch had no target at all). Reuses the preview caption DOM — the denial replaces, never
   // stacks on, the acquisition preview.
   _renderDenialPill(dom, state, player, w2s, denial) {
-    const denied = denial.targetId != null && state.entities && state.entities.get
-      ? state.entities.get(denial.targetId) : null;
+    // The authority emits target-lost when the marked life is gone. Its id may now name another body.
+    const denied = denial.reason !== 'target-lost' && denial.targetId != null
+      ? state.entities?.get?.(denial.targetId) : null;
     const anchor = denied && denied.pos ? denied.pos : player.pos;
     const screen = projectWorld(w2s, anchor.x, anchor.z);
     if (!finiteProjection(screen)) return this._hideAcquisitionPreview(dom);
@@ -2077,6 +2078,7 @@ export const masslineHud = {
     const labelY = placed.y;
     const markClear = denied && !pointUnderHud(cueX, cueY, liveObstacles, 14);
     setStyle(dom.previewMark, 'display', markClear ? 'block' : 'none');
+    setAttr(dom.previewMark, 'aria-hidden', markClear ? 'false' : 'true');
     if (markClear) {
       setStyle(dom.previewMark, 'transform', `translate3d(${Math.round(cueX)}px, ${Math.round(cueY)}px, 0)`);
       setClass(dom.previewMark, 'ml2-bridle-target', false);
@@ -2084,7 +2086,6 @@ export const masslineHud = {
       setClass(dom.previewMark, 'ml2-mark-protected', false);
       setClass(dom.previewMark, 'ml2-mark-unavailable', true);
       setBracketShape(dom.previewMark, bracketShapeId(read));
-      setAttr(dom.previewMark, 'aria-hidden', 'false');
       setAttr(dom.previewMark, 'role', 'img');
       setAttr(dom.previewMark, 'aria-label', text);
     }
@@ -2098,7 +2099,7 @@ export const masslineHud = {
     setAttr(dom.previewEl, 'data-bracket-state', read.state);
     setAttr(dom.previewEl, 'aria-label', text);
     setAttr(dom.previewEl, 'data-receipt-id', '');
-    setAttr(dom.previewEl, 'data-target-id', String(denial.targetId ?? ''));
+    setAttr(dom.previewEl, 'data-target-id', String(denied?.id ?? ''));
     setClass(dom.previewEl, 'ml2-preview-offscreen', offscreen);
     for (const name of ['ready', 'blocked', 'protected', 'out-of-range', 'cooldown', 'invalid']) {
       setClass(dom.previewEl, `ml2-preview-${name}`, name === 'invalid');

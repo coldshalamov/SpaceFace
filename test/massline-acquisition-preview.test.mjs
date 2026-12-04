@@ -778,6 +778,77 @@ test('a marked F edge explicitly refuses an expired, recycled, out-of-range or o
   }
 });
 
+test('an F press explains a lost target beside the pilot without marking its replacement', t => {
+  allowConsecutiveSubmittedHudDraws(t);
+  const previousDocument = globalThis.document;
+  const previousWindow = globalThis.window;
+  const previousEnabled = MASSLINE2_FLAGS.enabled;
+  globalThis.window = { innerWidth: 1440, innerHeight: 900 };
+  MASSLINE2_FLAGS.enabled = true;
+  t.after(() => {
+    MASSLINE2_FLAGS.enabled = previousEnabled;
+    if (previousDocument === undefined) delete globalThis.document; else globalThis.document = previousDocument;
+    if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow;
+  });
+
+  for (const reason of ['blocked', 'target-lost']) {
+    const doc = fakeDocument();
+    globalThis.document = doc;
+    const h = createSteppedHarness();
+    h.right.occupantGeneration = 13;
+    stepRuntime(h, state => {
+      state.input.aimIntentActive = true;
+      state.input.aimWorld = h.right.pos;
+    });
+    const hud = { ...masslineHud };
+    hud.init({ state: h.state, bus: h.bus,
+      helpers: { worldToScreen: ({ x, z }) => ({ x: x + 300, y: z + 200, onScreen: true }) } });
+    try {
+      hud.update(1 / 60, h.state);
+      const mark = hud.paintSubmittedLineMark(h.state);
+      h.state.render = { getSubmittedLineMark: () => mark };
+      const { tetherPreview } = flightKeyDownDescriptor(h.state, { code: 'KeyF' });
+      assert.equal(tetherPreview, mark);
+      assert.equal(mark.selected.occupantGeneration, 13);
+      if (reason === 'target-lost') {
+        const replacement = { ...h.right, occupantGeneration: 27, pos: { x: 450, z: 250 } };
+        h.state.entities.set(replacement.id, replacement);
+        h.state.entityList[h.state.entityList.indexOf(h.right)] = replacement;
+      } else {
+        const obstacle = target(4, 'asteroid', 60, 75, { radius: 25 });
+        h.state.entities.set(obstacle.id, obstacle);
+        h.state.entityList.push(obstacle);
+      }
+      stepRuntime(h, state => {
+        state.input.actions.tetherFire = true;
+        state.input.actions.tetherPreview = tetherPreview;
+      });
+      assert.deepEqual(h.denied, [{ reason, targetId: h.right.id }]);
+      assert.equal(h.created.length, 0);
+      hud.update(1 / 60, h.state);
+      assert.equal(hud.paintSubmittedLineMark(h.state, mark), null, 'a denial submits no ready glyph');
+      const root = doc.getElementById('sf-ml2');
+      const glyph = findByClass(root, 'ml2-preview-mark');
+      const words = findByClass(root, 'ml2-preview');
+      assert.equal(words.style.display, 'block');
+      assert.equal(findByClass(root, 'ml2-preview-line').parentNode.style.display, 'none');
+      if (reason === 'target-lost') {
+        assert.equal(glyph.style.display, 'none', 'the successor receives no denial glyph');
+        assert.equal(glyph.attributes['aria-hidden'], 'true');
+        assert.equal(words.textContent, 'ENDPOINT WAS LOST');
+        assert.equal(words.attributes['data-target-id'], '');
+        assert.match(words.attributes['aria-label'], /ENDPOINT WAS LOST/);
+        const [, wordAnchorX] = /translate3d\((\d+)px/.exec(words.style.transform);
+        assert.ok(Number(wordAnchorX) < 410, 'the words stay beside the pilot at x=300');
+      } else {
+        assert.equal(glyph.style.display, 'block', 'the same-life denial stays on the marked rock');
+        assert.equal(glyph.style.transform, 'translate3d(420px, 350px, 0)');
+        assert.equal(words.textContent, 'LINE IS BLOCKED');
+      }
+    } finally { hud.destroy(); }
+  }
+});
+
 test('a runtime with the Line HUD disabled ranks with the captured ray', t => {
   const previousEnabled = MASSLINE2_FLAGS.enabled;
   MASSLINE2_FLAGS.enabled = false;
