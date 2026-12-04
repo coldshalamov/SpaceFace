@@ -220,8 +220,8 @@ test('unknown arena history is preserved but cannot inflate current ladder unloc
     },
   };
   assert.equal(swarmLadderStarTotal(raw), 1);
-  assert.equal(swarmArenaIsUnlocked(raw, 'lagrange_crucible'), false,
-    'unrecognized room history cannot pay a current arena gate');
+  assert.equal(swarmArenaIsUnlocked(raw, 'cinder_sluice'), false,
+    'unrecognized room history cannot pay a current arena gate (Cinder needs 4 real stars; 1 + 9 unrecognized stars must not open it)');
   assert.deepEqual(Object.keys(migrateSwarmLadder(raw).arenas), ['helios_core', 'future_room']);
   assert.equal(migrateSwarmLadder(raw).arenas.helios_core.zones['99'].stars, 3,
     'future zone history survives an older wave cap');
@@ -291,13 +291,20 @@ test('applySwarmLadderResult: stars never decay and a death inside the zone cost
 
 test('arena gates: cumulative stars open the rooms in the authored order', () => {
   assert.equal(swarmArenaIsUnlocked(null, 'helios_core'), true, 'the Foundry is always open');
-  assert.equal(swarmArenaIsUnlocked(null, 'lagrange_crucible'), false);
+  // Dec 2 (8ff2a88a0b6): the two zero-g rooms open with the Foundry; the star gates start at Cinder.
+  assert.equal(swarmArenaIsUnlocked(null, 'lagrange_crucible'), true, 'Lagrange Rift is open at 0 stars');
+  assert.equal(swarmArenaIsUnlocked(null, 'cryo_drift'), true, 'Cryo Graveyard is open at 0 stars');
+  assert.equal(swarmArenaIsUnlocked(null, 'cinder_sluice'), false, 'Cinder is the first gated room');
   const ladder = migrateSwarmLadder({
     arenas: { helios_core: { checkpoint: 2, zones: { 0: { stars: 3 } } } },
   });
   assert.equal(swarmLadderStarTotal(ladder), 3);
-  assert.equal(swarmArenaIsUnlocked(ladder, 'lagrange_crucible'), true, 'three stars open Lagrange');
   assert.equal(swarmArenaIsUnlocked(ladder, 'cinder_sluice'), false, 'four needed for Cinder');
+  const four = migrateSwarmLadder({
+    arenas: { helios_core: { zones: { 0: { stars: 3 }, 1: { stars: 1 } } } },
+  });
+  assert.equal(swarmArenaIsUnlocked(four, 'cinder_sluice'), true, 'four stars open Cinder');
+  assert.equal(swarmArenaIsUnlocked(four, 'storm_lattice'), false, 'six needed for Storm Lattice');
   assert.equal(swarmArenaIsUnlocked(ladder, 'no_such_room'), false);
 });
 
