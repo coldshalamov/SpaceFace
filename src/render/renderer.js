@@ -13408,7 +13408,7 @@ export const render = {
           const issueReceipts = [];
           // LEAN PASSES C2: the pass variant a linked-program skip is checked against, or null
           // (legacy, loading, menus, opening-required and menu-sliced admissions compile as today).
-          const leanLinkedKind = !menuSliced && !requiredDuringLoad && this._leanPresentedFlight()
+          const leanLinkedKind = !menuSliced && !requiredDuringLoad && this._leanPresentedFlight?.() === true
             ? (this._leanProofPass(route) === MANIFEST_PASS_SCREEN ? LEAN_PASS_SCREEN : LEAN_PASS_OFFSCREEN)
             : null;
           try {
@@ -13671,7 +13671,7 @@ export const render = {
         onBlockingSlice: recordAuthoredAdmissionBlockingSlice,
         // LEAN PASSES C2: a re-admission in lean presented flight skips the texture scan of
         // objects whose C1 draw proof is still current. Loading-phase admissions scan everything.
-        ...(this._leanPresentedFlight() ? { skipLeanProven: true } : {}),
+        ...(this._leanPresentedFlight?.() === true ? { skipLeanProven: true } : {}),
       });
       return menuSliced ? admissionPaceYield().then(prepare) : prepare();
     });
@@ -27884,7 +27884,7 @@ export const render = {
     // LEAN PASSES C2: the same claimed production admission is the content manifest's load proof
     // for this exemplar's hull, for the variant the live post route draws, on this GPU context.
     // Recorded in both paths (load-time, a few Set writes); only lean reads it in flight.
-    const proofIds = manifestProofIdsForWarmedBody(spec);
+    const proofIds = typeof this._leanProofPass === 'function' ? manifestProofIdsForWarmedBody(spec) : [];
     if (proofIds.length > 0 && this.renderer) {
       const context = manifestProofContextFor(this.renderer);
       const manifestLedger = manifestProofLedger();
@@ -28478,7 +28478,7 @@ export const render = {
     const refusals = refusalCounts.size
       ? [...refusalCounts].map(([reason, count]) => `${reason}:${count}`).join(',')
       : undefined;
-    await this._settleLeanManifestProof(isStale);
+    await this._settleLeanManifestProof?.(isStale);
     recordOpeningCookStep(state.render, 'live.foundryFlightReserve', reserveStarted,
       done ? (result?.missing ? 'incomplete' : 'resolved') : 'timeout',
       result ? {
@@ -32778,7 +32778,7 @@ export const render = {
               // LEAN PASSES C2: under lean the load-proof ledger decides and latches the miss
               // that wakes the residency service; a body with no manifest family keeps the
               // dev gap line (which latches its own miss under lean).
-              const leanDecision = this._leanPassesOn()
+              const leanDecision = this._leanPassesOn?.() === true
                 ? leanFlightAdmission(e, {
                   lean: true, pass: this._leanProofPass(), context: manifestProofContextFor(this.renderer),
                 })
@@ -36530,7 +36530,7 @@ export const render = {
       // miss and a 1 s heartbeat (residencyManager.leanResidencyServiceDue). Legacy: unchanged.
       const lastRunMs = this._residencyServiceRunAtMs;
       const sinceLastRunMs = Number.isFinite(lastRunMs) ? nowMs - lastRunMs : Infinity;
-      if (!this._leanResidencyServiceDue(sinceLastRunMs)) {
+      if (this._leanResidencyServiceDue?.(sinceLastRunMs) === false) {
         this._residencyServiceLeanSkips = (this._residencyServiceLeanSkips | 0) + 1;
         this._residencyManager?.noteLeanServiceSkip?.();
         return;
@@ -36544,7 +36544,7 @@ export const render = {
       this._residencyServiceAtMs = nowMs;
       this._residencyServiceRunAtMs = nowMs;
       // Consume before the body: a miss raised inside its own mesh-build drain wakes the next run.
-      if (this._leanPassesOn()) manifestProofLedger().consumeMisses();
+      if (this._leanPassesOn?.() === true) manifestProofLedger().consumeMisses();
       tryPresentedCall(this, 'residency-service', () => {
         serviceRenderMeshResidency(this, serviceDt);
       });
