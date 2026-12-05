@@ -119,7 +119,7 @@
 /* ---- the portrait card: landscape is the only playable frame ---- */
 #sf-touch-overlay .mf-portrait { display:none; position:fixed; inset:0; z-index:1200; place-items:center; padding:calc(24px + var(--sf-safe-top,0px)) calc(24px + var(--sf-safe-right,0px)) calc(24px + var(--sf-safe-bottom,0px)) calc(24px + var(--sf-safe-left,0px)); background:var(--mf-void); color:rgb(var(--mf-bone)); pointer-events:auto; touch-action:none; }
 @media (orientation:portrait) {
-  :root[data-sf-mobile="1"][data-sf-phone="1"] #sf-touch-overlay .mf-portrait { display:grid; }
+  :root[data-sf-mobile="1"][data-sf-phone="1"][data-sf-mobile-portrait-gate="1"] #sf-touch-overlay .mf-portrait { display:grid; }
 }
 #sf-touch-overlay .mf-portrait-card { display:grid; justify-items:center; gap:24px; max-width:340px; text-align:center; }
 #sf-touch-overlay .mf-portrait-ship { width:min(64vw,260px); height:auto; overflow:visible; }
