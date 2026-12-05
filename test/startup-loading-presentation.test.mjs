@@ -537,7 +537,7 @@ test('flight reveal requires the first world draw even after its pre-roll cap', 
   }
 });
 
-test('the exact first-playable paint receipt does not require a later renderer frame', () => {
+test('the exact Adventure opening paint receipt does not require a later renderer frame', () => {
   const rafQueue = new Map();
   let nextRaf = 0;
   const prevRaf = globalThis.requestAnimationFrame;
@@ -551,6 +551,7 @@ test('the exact first-playable paint receipt does not require a later renderer f
     const info = { render: { frame: 10 } };
     const state = { mode: 'loading', render: { renderer: { info }, firstPlayableFrameAt: null, worldSubmittedFrames: 0 } };
     const presenter = createLoadingPresenter({ document, bus, state });
+    bus.emit('game:new', { name: 'Pilot', shipId: 'kestrel' });
     bus.emit('game:loadingProgress', { id: 'entering-flight', progress: 0.96 });
     state.mode = 'flight';
     bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
@@ -569,7 +570,7 @@ test('the exact first-playable paint receipt does not require a later renderer f
   }
 });
 
-test('an Adventure exact opening does not wait on broad tail admissions', () => {
+test('an Adventure exact opening drains and pre-rolls like every launch, then skips only the finish beat', () => {
   const rafQueue = new Map();
   let nextRaf = 0;
   const prevRaf = globalThis.requestAnimationFrame;
@@ -612,19 +613,17 @@ test('an Adventure exact opening does not wait on broad tail admissions', () => 
     return hidden;
   };
   try {
-    assert.equal(runCase('adventure'), true,
-      'the exact Adventure opening lifts when its picture is up');
-    assert.equal(runCase(null), true,
-      'the Adventure launch latch does not depend on the simulation run mirror');
+    // Smooth play over a fast lift (owner R27): pending pipeline work keeps the first steerable
+    // seconds behind the veil on every launch, the exact Adventure opening included.
+    assert.equal(runCase('adventure'), false,
+      'an exact Adventure opening still drains pending admissions behind the veil');
     assert.equal(runCase('survival'), false,
       'a broad tail admission still holds a non-Adventure opening inside its drain window');
     const source = readFileSync(new URL('../src/ui/loadingPresenter.js', import.meta.url), 'utf8');
-    assert.ok(source.includes('const finishMs = exactAdventureOpening ? 0'),
-      'an exact Adventure opening also skips the fixed finish-instrument delay');
-    assert.ok(source.includes('exactAdventureOpening || preroll.settled(now)'),
-      'an exact Adventure opening does not wait for broad-tail frames to become smooth');
-    assert.ok(source.includes('exactAdventureOpening || admission.settled()'),
-      'an exact Adventure opening does not wait for broad-tail admissions');
+    assert.ok(source.includes('exactAdventureOpening ? 0 : admission.finishMs()'),
+      'an exact Adventure opening skips only the decorative finish beat');
+    assert.equal(source.includes('exactAdventureOpening || preroll.settled(now)'), false,
+      'an exact Adventure opening never skips the smooth-frame pre-roll');
   } finally {
     globalThis.requestAnimationFrame = prevRaf;
     globalThis.cancelAnimationFrame = prevCancel;

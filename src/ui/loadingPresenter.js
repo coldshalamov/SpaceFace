@@ -1025,9 +1025,8 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     const clockNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
       ? performance.now() : Date.now());
     clearResidentLift(render);
-    // Adventure's exact first-picture gate has already admitted every leaf the opening camera
-    // can see. Optional tail admissions must not hold the veil for another fixed beat; they
-    // finish behind live flight through the ordinary paced lane.
+    // An exact Adventure opening still drains and pre-rolls like every launch (smooth play over a
+    // fast lift); it only skips the decorative finish beat below.
     const exactAdventureOpening = ordinaryAdventureLaunch || state?.run?.kind === 'adventure';
     const admission = createRevealAdmission({
       // A Swarm round arrives with its pack at once: its veil lifts after a short drain, not the full cap,
@@ -1044,7 +1043,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       settleTerm: () => render?.veilSettleTerm,
       onResident: (resident) => { if (render) render.veilResidentLift = resident; },
     });
-    const admissionsSettled = () => exactAdventureOpening || admission.settled();
+    const admissionsSettled = () => admission.settled();
     // A long first-draw wait (≈15–17 s on software GPUs) with the needle parked near 96% reads as
     // a hang: past a short grace, name the stage the shell is actually waiting on.
     revealStageTimer = setTimeout(() => {
@@ -1097,17 +1096,17 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       if (disposed) return;
       const armoryPresented = (state?.mode === 'flight' || state?.mode === 'paused') && openingArmoryPresented();
       const paintAdvanced = windowFrameNow() > windowBaseline;
-      // `firstPlayableFrameAt` is itself the renderer's receipt that a complete world canvas
-      // was submitted. The mode change can arrive after that frame, making the frame counter
-      // baseline equal to the opening paint; requiring a later counter here then holds the veil
-      // for frames that the held sim may never produce.
+      // On the exact Adventure opening, `firstPlayableFrameAt` is itself the renderer's receipt that
+      // a complete world canvas was submitted. Its mode change can arrive after that frame, making the
+      // frame counter baseline equal to the opening paint; requiring a later counter there holds the
+      // veil for frames the held sim may never produce. Every other launch still wants a new frame.
       const firstDrawReady = firstDrawSubmitted()
-        && (paintAdvanced || Number.isFinite(render?.firstPlayableFrameAt));
+        && (paintAdvanced || (exactAdventureOpening && Number.isFinite(render?.firstPlayableFrameAt)));
       const sceneReady = firstDrawReady && admissionsSettled();
       const tScene = clockNow();
       const now = clockNow();
       if (source === 'raf') preroll.frame(now, sceneReady);
-      if (armoryPresented || (firstDrawReady && (capped || (sceneReady && (exactAdventureOpening || preroll.settled(now)))))) {
+      if (armoryPresented || (firstDrawReady && (capped || (sceneReady && preroll.settled(now))))) {
         if (render) render.veilLiftReason = armoryPresented ? 'opening-armory' : 'first-draw';
         if (render) render.veilPreroll = { ...preroll.snapshot(now), capped: preroll.capped(now), resident: admission.resident() };
         // HITCH-HUNT-3: the exact instant the picture is uncovered. The soak reads its frames from
@@ -1126,9 +1125,10 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
           }
           hide({ releaseAfterReveal: !armoryPresented });
         };
-        // A resident or exact-Adventure lift has no needle left to finish: uncover at once.
-        const finishMs = exactAdventureOpening ? 0
-          : (armoryPresented || capped ? REVEAL_FINISH_MS : admission.finishMs());
+        // A resident lift has no needle left to finish, and neither does an exact Adventure opening:
+        // the picture is uncovered at once.
+        const finishMs = armoryPresented || capped ? REVEAL_FINISH_MS
+          : (exactAdventureOpening ? 0 : admission.finishMs());
         if (ring?.mounted && finishMs > 0) revealDeadlineTimer = setTimeout(reveal, finishMs);
         else reveal(); // no decorative instrument to finish on minimal shells
         if (render) render.veilPollCost = { source, calls: 1, worstMs: ms(clockNow() - tPoll),
