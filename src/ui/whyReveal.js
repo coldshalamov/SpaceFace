@@ -197,13 +197,23 @@ export function mountWhyReveal(quiet = null) {
   // OPENING-1b: an optional gate (the opening rail is speaking) keeps hover/focus tips off the glass.
   const hushed = () => { try { return typeof quiet === 'function' && quiet() === true; } catch { return false; } };
 
-  const onPointerOver = (ev) => {
+  let pointerCarrier = null;
+  // Hover means the pointer moved onto the carrier. A screen or HUD element appearing beneath a
+  // stationary cursor must not read as a deliberate hover and cover the first thing the player is
+  // trying to read.
+  const onPointerMove = (ev) => {
     const carrier = carrierFrom(ev);
     const powerTile = !!(carrier && carrier.closest('[data-why-above]'));
-    if (!carrier || (hushed() && !powerTile)) { hideWhyTip('data-why'); return; }
+    if (!carrier || (hushed() && !powerTile)) {
+      pointerCarrier = null;
+      hideWhyTip('data-why');
+      return;
+    }
+    if (carrier === pointerCarrier && tipOwner === 'data-why') return;
     if (powerTile) showWhyTipForElement(whyTextFor(carrier), carrier, 'data-why');
     else showWhyTip(whyTextFor(carrier), ev.clientX, ev.clientY, 'data-why');
     describe(carrier);
+    pointerCarrier = carrier;
   };
   const onPointerOut = (ev) => {
     const target = ev && ev.target;
@@ -232,7 +242,7 @@ export function mountWhyReveal(quiet = null) {
   };
 
   // CAPTURE on document: the seat that fires before any inner stopPropagation (see header).
-  document.addEventListener('pointerover', onPointerOver, true);
+  document.addEventListener('pointermove', onPointerMove, true);
   document.addEventListener('pointerout', onPointerOut, true);
   document.addEventListener('focusin', onFocusIn, true);
   document.addEventListener('focusout', onFocusOut, true);
@@ -242,7 +252,7 @@ export function mountWhyReveal(quiet = null) {
     destroy() {
       if (destroyed) return;
       destroyed = true;
-      document.removeEventListener('pointerover', onPointerOver, true);
+      document.removeEventListener('pointermove', onPointerMove, true);
       document.removeEventListener('pointerout', onPointerOut, true);
       document.removeEventListener('focusin', onFocusIn, true);
       document.removeEventListener('focusout', onFocusOut, true);

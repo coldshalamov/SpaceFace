@@ -399,6 +399,10 @@ test('the bounded warm decodes the rescue intro packaged bodies explicitly', () 
   assert.ok(releaseDef > finishDef);
   const finishBlock = RENDERER_SOURCE.slice(finishDef, releaseDef);
   assert.match(finishBlock, /rockSurfaceLibraryReady/);
+  const mountIndex = finishBlock.indexOf('root.add(holder);');
+  const compileIndex = finishBlock.indexOf("debugBy: 'opening-menu-census'");
+  assert.ok(mountIndex > 0 && compileIndex > mountIndex,
+    'ordinary opening menu dwell compiles each holder as soon as it mounts instead of waiting for the whole census');
 });
 
 test('Swarm arena warm leaves the campaign transit ring to its live admission owner', async (t) => {
@@ -813,4 +817,22 @@ test('explicit contextLost teardown abandons candidate handles even before owner
   assert.equal(geometryDisposals, 0);
   assert.equal(textureDisposals, 0);
   assert.equal(hold.candidate.retired, true, 'dead-context references are dropped immediately');
+});
+
+test('a present Continue save suppresses the fixed harbour opening warm', () => {
+  assert.match(RENDERER_SOURCE, /menuContinueSavePresent === true\) return;/,
+    'the title does not decode or compile the wrong fixed opening cast when Continue exists');
+  assert.match(RENDERER_SOURCE, /save's speculative envelope already enumerates and decodes its own sector/,
+    'the saved-sector envelope warm remains the owner of Continue visual preparation');
+  assert.match(RENDERER_SOURCE, /ui:titleContinueSave/,
+    'late save-index validation retires a warm that started before the title knew Continue existed');
+});
+
+test('the first title render never starts the harbour warm ahead of the Swarm stock lead', () => {
+  const MENU_SOURCE = readFileSync(new URL('../src/ui/screens/mainMenu.js', import.meta.url), 'utf8');
+  assert.ok(MENU_SOURCE.includes("prev !== hasSave && (typeof prev === 'boolean' || hasSave)"),
+    'a first-mount "no save" stays silent so ui:screenTop owns the first begin, after the stock offer');
+  const handler = RENDERER_SOURCE.slice(RENDERER_SOURCE.indexOf("onBus('ui:titleContinueSave'"));
+  assert.ok(handler.slice(0, 900).includes('if (this._menuAdventureWarmDeferredForStock === true) return;'),
+    'a late "no save" flip never re-begins a warm that is waiting on the stock lead');
 });
