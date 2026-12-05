@@ -31,6 +31,9 @@
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 import { PHYSICAL_BREAKUP_LAW } from './hullFracture.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
+import {
+  entityIndexFresh, queryLane, queryTagged, queryTypes, registerEntityTag, syncEntityTags,
+} from '../core/entityQuery.js';
 
 const BREAKER_HEAD_ID = 'head_breaker';
 const COUPLER_HEAD_ID = 'head_coupler';
@@ -74,6 +77,68 @@ const SYMPATHY_K = 0.10;
 const CHUNK_TTL_S = PHYSICAL_BREAKUP_LAW.tearOffLifetimeS;
 const CHUNK_FLING_MIN = 10;
 const CHUNK_FLING_MAX = 46;
+
+// ── Query tags ──────────────────────────────────────────────────────────────
+// Every step used to walk the whole entity list to learn whether any head or line marker
+// existed, then walked it again per holder. Each marker is now a tag lane: the predicate is
+// "marker present" only, and every live read (alive, _noMesh stations, the exact head id)
+// stays at the read site, so a stale tag member can never change an answer.
+// Writers: this file sets and deletes the four line markers and syncs after each write;
+// ships.recomputeEntity stamps/clears data.lineHeadId and syncs; authored carriers stamp
+// lineHeadId in their spawn literal (the index append tags it).
+export const LINE_HEAD_TAG = registerEntityTag('lineHead',
+  (e) => !!(e.data && e.data.lineHeadId !== undefined));
+export const TRAIN_OF_TAG = registerEntityTag('trainOf', (e) => !!(e.data && e.data.trainOf != null));
+export const BARBED_TAG = registerEntityTag('barbed', (e) => !!(e.data && e.data.barbed != null));
+export const HUSH_HELD_BY_TAG = registerEntityTag('hushHeldBy',
+  (e) => !!(e.data && e.data.hushHeldBy != null));
+export const STAPLED_TO_TAG = registerEntityTag('stapledTo',
+  (e) => !!(e.data && e.data.stapledTo != null));
+
+const TRAINABLE_TYPE_LIST = Object.freeze([...TRAINABLE_TYPES]);
+
+// The raw tag Set (dead-but-unswept members included) when the index describes the list, else
+// null. Only the gate and the order-free release sweeps read it: those walks never skipped
+// corpses, and a tagged member always still sits in entityList (index removal is list removal).
+function rawTagMembers(state, tag) {
+  if (!entityIndexFresh(state)) return null;
+  const set = state.entityIndex.byTag.get(tag);
+  return set instanceof Set ? set : null;
+}
+
+// Every list entity (corpses included) carrying `field`, for order-free sweeps. The copy keeps
+// the visit set fixed while the sweep deletes markers (and so tag members).
+function markedBodies(state, tag, field, out) {
+  out.length = 0;
+  const raw = rawTagMembers(state, tag);
+  if (raw) {
+    for (const e of raw) if (e && e.data && e.data[field] != null) out.push(e);
+    return out;
+  }
+  const list = state.entityList;
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i];
+    if (e && e.data && e.data[field] != null) out.push(e);
+  }
+  return out;
+}
+
+// Gate read for one line marker: any body in `rows` (corpses included, _noMesh stations
+// excluded) still carrying it.
+function anyMarked(rows, field) {
+  for (const e of rows) {
+    if (!e || (e._noMesh === true && e.type === 'station')) continue;
+    if (e.data && e.data[field] != null) return true;
+  }
+  return false;
+}
+
+const holderScratch = [];
+const carScratch = [];
+const candidateScratch = [];
+const wingScratch = [];
+const sweepScratch = [];
+const riderScratch = [];
 
 function finite(value, fallback = 0) {
   return Number.isFinite(value) ? value : fallback;
@@ -300,20 +365,33 @@ export const lineHeads = {
   _tickCouplerTrains(state) {
     const liveHolders = this._liveHoldersSet || (this._liveHoldersSet = new Set());
     liveHolders.clear();
-    for (const holder of state.entityList) {
+    // Holders and cars come off their tag lanes in entityList order (live members only — the
+    // walks skipped corpses through _heldFor and the car alive check).
+    const holders = queryTagged(state, LINE_HEAD_TAG, holderScratch);
+    for (let h = 0; h < holders.length; h++) {
+      const holder = holders[h];
       const held = this._heldFor(state, holder, COUPLER_HEAD_ID);
       if (!held) continue;
       liveHolders.add(holder.id);
       const cars = [];
-      for (const e of state.entityList) {
+      const trainBodies = queryTagged(state, TRAIN_OF_TAG, carScratch);
+      for (let c = 0; c < trainBodies.length; c++) {
+        const e = trainBodies[c];
         if (!e || e.alive === false || !e.data || e.data.trainOf !== holder.id) continue;
-        if (dist(e, held) > TRAIN_DROP_WU) { delete e.data.trainOf; delete e.data.trainSlot; continue; }
+        if (dist(e, held) > TRAIN_DROP_WU) {
+          delete e.data.trainOf; delete e.data.trainSlot;
+          syncEntityTags(state, e);
+          continue;
+        }
         cars.push(e);
       }
-      // Admit newcomers nearest-first until the consist is full.
+      // Admit newcomers nearest-first until the consist is full. The (distance, id) sort is a
+      // total order, so the trainable-type query's visit order cannot change the consist.
       if (cars.length < TRAIN_MAX_CARS) {
         const candidates = [];
-        for (const e of state.entityList) {
+        const trainable = queryTypes(state, TRAINABLE_TYPE_LIST, candidateScratch);
+        for (let c = 0; c < trainable.length; c++) {
+          const e = trainable[c];
           if (!e || e.alive === false || !TRAINABLE_TYPES.has(e.type)
             || e === held || e.data && e.data.trainOf != null) continue;
           const d = dist(e, held);
@@ -325,6 +403,7 @@ export const lineHeads = {
           const ed = e.data || (e.data = {});
           ed.trainOf = holder.id;
           ed.trainSlot = cars.length + 1;
+          syncEntityTags(state, e);
           cars.push(e);
         }
       }
@@ -340,26 +419,36 @@ export const lineHeads = {
         car.vel.z += ((held.vel.z + (gz - car.pos.z) * 1.6) - car.vel.z) * TRAIN_FOLLOW_K;
       }
     }
-    // A holder that dropped the line (or the head) releases every car it owned.
-    for (const e of state.entityList) {
+    // A holder that dropped the line (or the head) releases every car it owned. Corpses
+    // included, as before; each body's verdict reads only its own marker, so order is free.
+    const marked = markedBodies(state, TRAIN_OF_TAG, 'trainOf', sweepScratch);
+    for (let i = 0; i < marked.length; i++) {
+      const e = marked[i];
       if (!e || !e.data || e.data.trainOf == null) continue;
       const owner = state.entities.get(e.data.trainOf);
       if (!owner || owner.alive === false || !liveHolders.has(e.data.trainOf)) {
         delete e.data.trainOf; delete e.data.trainSlot;
+        syncEntityTags(state, e);
       }
     }
+    sweepScratch.length = 0;
   },
 
   // ── BARB: a latched light hull is dragged behind the holder ────────────────
   _tickBarbDrags(state) {
     const hooked = this._hookedSet || (this._hookedSet = new Set());
     hooked.clear();
-    for (const holder of state.entityList) {
+    const holders = queryTagged(state, LINE_HEAD_TAG, holderScratch);
+    for (let h = 0; h < holders.length; h++) {
+      const holder = holders[h];
       const held = this._heldFor(state, holder, BARB_HEAD_ID);
       if (!held || (held.type !== 'ship' && held.type !== 'drone')
         || finite(held.mass, 0) > BARB_MAX_SHIP_MASS) continue;
       const hd = held.data || (held.data = {});
-      hd.barbed = holder.id;
+      if (hd.barbed !== holder.id) {
+        hd.barbed = holder.id;
+        syncEntityTags(state, held);
+      }
       hooked.add(held.id);
       // The hull tows at the fixed line length behind its captor.
       const dx = held.pos.x - holder.pos.x, dz = held.pos.z - holder.pos.z;
@@ -371,7 +460,10 @@ export const lineHeads = {
       held.vel.z += ((holder.vel.z + (gz - held.pos.z) * 1.4) - held.vel.z) * BARB_DRAG_K;
       // Storied+: the hooked ship's wing scatters — a real repel shove, not a mood.
       if (this._lineHeadPayload(holder) && this._lineHeadPayload(holder).panicWingmen === true) {
-        for (const wing of state.entityList) {
+        // Each wing's shove reads only the held hull and writes only itself: order-free.
+        const wings = queryLane(state, 'shipLike', wingScratch);
+        for (let w = 0; w < wings.length; w++) {
+          const wing = wings[w];
           if (!wing || wing.alive === false || wing === held || wing === holder) continue;
           if (wing.type !== 'ship' && wing.type !== 'drone') continue;
           const sameWing = wing.factionId && wing.factionId === held.factionId
@@ -387,43 +479,58 @@ export const lineHeads = {
         }
       }
     }
-    // Released hulls lose the stamp the same tick the line lets go.
-    for (const e of state.entityList) {
+    // Released hulls lose the stamp the same tick the line lets go (corpses included).
+    const marked = markedBodies(state, BARBED_TAG, 'barbed', sweepScratch);
+    for (let i = 0; i < marked.length; i++) {
+      const e = marked[i];
       if (!e || !e.data || e.data.barbed == null || hooked.has(e.id)) continue;
       delete e.data.barbed;
+      syncEntityTags(state, e);
     }
+    sweepScratch.length = 0;
   },
 
   // ── HUSH: the held mass is hidden from scales ─────────────────────────────
   _tickHushVeils(state) {
     const veiled = this._veiledSet || (this._veiledSet = new Set());
     veiled.clear();
-    for (const holder of state.entityList) {
+    const holders = queryTagged(state, LINE_HEAD_TAG, holderScratch);
+    for (let h = 0; h < holders.length; h++) {
+      const holder = holders[h];
       const held = this._heldFor(state, holder, HUSH_HEAD_ID);
       if (!held) continue;
       const hd = held.data || (held.data = {});
       if (hd.signatureHidden !== true) {
         hd.signatureHidden = true;
         hd.hushHeldBy = holder.id;
+        syncEntityTags(state, held);
       }
       veiled.add(held.id);
     }
     // Lift the veil the tick the line lets go — only the one we set, and only
     // for the stamp this head wrote (another system's hidden body keeps its own).
-    for (const e of state.entityList) {
+    const marked = markedBodies(state, HUSH_HELD_BY_TAG, 'hushHeldBy', sweepScratch);
+    for (let i = 0; i < marked.length; i++) {
+      const e = marked[i];
       if (!e || !e.data || e.data.hushHeldBy == null || veiled.has(e.id)) continue;
       delete e.data.signatureHidden;
       delete e.data.hushHeldBy;
+      syncEntityTags(state, e);
     }
+    sweepScratch.length = 0;
   },
 
   // ── EVIDENCE CLAMP: the held body staples to whatever it touches ───────────
   _tickStaples(state, dt) {
-    for (const holder of state.entityList) {
+    const holders = queryTagged(state, LINE_HEAD_TAG, holderScratch);
+    for (let h = 0; h < holders.length; h++) {
+      const holder = holders[h];
       const held = this._heldFor(state, holder, EVIDENCE_CLAMP_HEAD_ID);
       if (!held) continue;
       const hd = held.data || (held.data = {});
       if (hd.stapledTo != null) continue;
+      // The joint is the FIRST touching body in entityList order: kept as the list walk (it
+      // only runs while a clamp holds a body with no staple yet).
       let joint = null;
       for (const b of state.entityList) {
         if (!b || b.alive === false || b.id === held.id || b.id === holder.id) continue;
@@ -448,6 +555,7 @@ export const lineHeads = {
         rd.stapledTo = anchor.id;
         rd.stapledGen = anchor.occupantGeneration ?? null;
         rd.stapleOffset = { dx: rider.pos.x - anchor.pos.x, dz: rider.pos.z - anchor.pos.z };
+        syncEntityTags(state, rider);
         const ad = anchor.data || (anchor.data = {});
         ad.stapledAnchor = rider.id;
         ad.stapledAnchorGen = rider.occupantGeneration ?? null;
@@ -459,24 +567,36 @@ export const lineHeads = {
         }
       }
     }
-    // Stapled riders keep their recorded offset — the bond outlives the Line.
-    for (const e of state.entityList) {
+    // Stapled riders keep their recorded offset — the bond outlives the Line. entityList order
+    // (live riders only, as before): a rider can anchor another rider, so a chain settles in
+    // the order the list walk moved it.
+    const riders = queryTagged(state, STAPLED_TO_TAG, riderScratch);
+    for (let r = 0; r < riders.length; r++) {
+      const e = riders[r];
       if (!e || e.alive === false || !e.data || e.data.stapledTo == null) continue;
       const anchor = state.entities.get(e.data.stapledTo);
       const sameBond = anchor && anchor.alive !== false
         && (e.data.stapledGen == null || anchor.occupantGeneration === e.data.stapledGen)
         && anchor.data && anchor.data.stapledAnchor === e.id;
-      if (!sameBond) { delete e.data.stapledTo; delete e.data.stapledGen; delete e.data.stapleOffset; continue; }
+      if (!sameBond) {
+        delete e.data.stapledTo; delete e.data.stapledGen; delete e.data.stapleOffset;
+        syncEntityTags(state, e);
+        continue;
+      }
       const off = e.data.stapleOffset || { dx: 0, dz: 0 };
       e.pos.x = anchor.pos.x + num(off.dx);
       e.pos.z = anchor.pos.z + num(off.dz);
       e.vel.x = anchor.vel.x; e.vel.z = anchor.vel.z;
     }
+    riderScratch.length = 0;
+    holderScratch.length = 0;
   },
 
   // ── SYMPATHY: linked bodies share momentum ─────────────────────────────────
   _tickSympathy(state) {
-    for (const holder of state.entityList) {
+    const holders = queryTagged(state, LINE_HEAD_TAG, holderScratch);
+    for (let h = 0; h < holders.length; h++) {
+      const holder = holders[h];
       const held = this._heldFor(state, holder, SYMPATHY_HEAD_ID);
       if (!held) continue;
       const mH = Math.max(0.1, finite(holder.mass, 1));
@@ -500,31 +620,38 @@ export const lineHeads = {
     let runHush = false;
     let runStaple = false;
     let runSympathy = false;
-    for (let i = 0; i < n; i++) {
-      const e = list[i];
-      if (!e) continue;
-      // Fixed level pieces (the Foundry hall's walls and machinery) are not line-head
-      // attachment hosts; skipping them keeps the scan on the bodies that can be.
-      if (e._noMesh === true && e.type === 'station') continue;
+    // The gate is five booleans, so it reads the raw tag Sets in any order (the list itself
+    // when the index does not describe it). Each read repeats the list walk's own test: fixed
+    // level pieces (the Foundry hall's walls and machinery, _noMesh stations) are not attachment
+    // hosts, a head counts only on a live body, and the four line markers count on corpses too
+    // (their release sweeps must still run).
+    const heads = rawTagMembers(state, LINE_HEAD_TAG) || list;
+    for (const e of heads) {
+      if (!e || (e._noMesh === true && e.type === 'station')) continue;
       const d = e.data;
-      if (!d) continue;
+      if (!d || e.alive === false) continue;
       const headId = d.lineHeadId;
-      if (headId !== undefined && e.alive !== false) {
-        if (headId === COUPLER_HEAD_ID) runCoupler = true;
-        else if (headId === BARB_HEAD_ID) runBarb = true;
-        else if (headId === HUSH_HEAD_ID) runHush = true;
-        else if (headId === EVIDENCE_CLAMP_HEAD_ID) runStaple = true;
-        else if (headId === SYMPATHY_HEAD_ID) runSympathy = true;
-      }
-      if (d.trainOf != null) runCoupler = true;
-      if (d.barbed != null) runBarb = true;
-      if (d.hushHeldBy != null) runHush = true;
-      if (d.stapledTo != null) runStaple = true;
+      if (headId === undefined) continue;
+      if (headId === COUPLER_HEAD_ID) runCoupler = true;
+      else if (headId === BARB_HEAD_ID) runBarb = true;
+      else if (headId === HUSH_HEAD_ID) runHush = true;
+      else if (headId === EVIDENCE_CLAMP_HEAD_ID) runStaple = true;
+      else if (headId === SYMPATHY_HEAD_ID) runSympathy = true;
     }
+    runCoupler = runCoupler || anyMarked(rawTagMembers(state, TRAIN_OF_TAG) || list, 'trainOf');
+    runBarb = runBarb || anyMarked(rawTagMembers(state, BARBED_TAG) || list, 'barbed');
+    runHush = runHush || anyMarked(rawTagMembers(state, HUSH_HELD_BY_TAG) || list, 'hushHeldBy');
+    runStaple = runStaple || anyMarked(rawTagMembers(state, STAPLED_TO_TAG) || list, 'stapledTo');
     if (runCoupler) this._tickCouplerTrains(state);
     if (runBarb) this._tickBarbDrags(state);
     if (runHush) this._tickHushVeils(state);
     if (runStaple) this._tickStaples(state, dt);
     if (runSympathy) this._tickSympathy(state);
+    // Module scratch must not pin bodies past the step.
+    holderScratch.length = 0;
+    carScratch.length = 0;
+    candidateScratch.length = 0;
+    wingScratch.length = 0;
+    riderScratch.length = 0;
   },
 };

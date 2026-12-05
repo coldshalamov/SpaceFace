@@ -7,9 +7,39 @@ import { dockIntentStatus } from '../core/dockIntent.js';
 // SF20-01 normal-route observer. Presentation is admitted only for the accepted authored
 // tender; this owner neither spawns one nor changes docking, inputs, law, money or physics.
 import { createLatchNineService, LATCH_NINE_STATION_ID, LATCH_NINE_ACK_S } from './latchNineService.js';
-import { resolveLatchNinePresence } from '../data/latchNine.js';
+import { LATCH_NINE_PLACE_ID, LATCH_NINE_ROLE, latchNinePresenceForAsset } from '../data/latchNine.js';
+import { readLatchNative } from '../core/latchNineNative.js';
+import { machineryHasEffectivePresentation } from '../core/machineryPresentation.js';
+import { modelTruthRow } from '../data/modelTruth.js';
+import { queryTagged, registerEntityTag } from '../core/entityQuery.js';
 
-export function createLatchNineRuntime({ presenceResolver = resolveLatchNinePresence, promoted = () => LATCH_NINE_RELEASE_PROMOTED } = {}) {
+// The tender's identity stamp (role + place) is written only in its spawn literal, so a tag lane
+// holds every candidate. The presence census used to walk the whole entity list every step to
+// find it; it now reads the tag lane (entityList order, live members) and hands exactly those
+// rows to the same admission. latchNinePresenceForAsset reads only entityList and entities.
+export const LATCH_NINE_TENDER_TAG = registerEntityTag('latchNineTender',
+  (e) => !!(e.data && e.data.role === LATCH_NINE_ROLE && e.data.placeId === LATCH_NINE_PLACE_ID));
+const tenderScratch = [];
+const tenderView = { entityList: tenderScratch, entities: null };
+
+/** resolveLatchNinePresence (src/data/latchNine.js) over the tender tag lane instead of the list. */
+export function resolveLatchNinePresenceByQuery(state) {
+  if (!LATCH_NINE_RELEASE_PROMOTED || !state) return null;
+  const row = modelTruthRow(LATCH_NINE_PLACE_ID);
+  queryTagged(state, LATCH_NINE_TENDER_TAG, tenderScratch);
+  tenderView.entities = state.entities;
+  let presence = null;
+  try {
+    presence = latchNinePresenceForAsset(tenderView, row);
+  } finally {
+    tenderScratch.length = 0;
+    tenderView.entities = null;
+  }
+  return presence && readLatchNative(presence.tender) && machineryHasEffectivePresentation(presence.tender, state)
+    ? presence : null;
+}
+
+export function createLatchNineRuntime({ presenceResolver = resolveLatchNinePresenceByQuery, promoted = () => LATCH_NINE_RELEASE_PROMOTED } = {}) {
   return {
     name: 'latchNine',
     init(ctx) {
