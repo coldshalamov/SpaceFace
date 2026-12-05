@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "739d88f8bcf9bf870440b005d2e20e589736459d17e77a63caa56a59ea26440d",
+  "contentHash": "64eaa6ed785d1763640716550113d2c48df90f3064257ca6bd18bacdb2541c3f",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,41 +23,41 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b4d3fac62fb83ab0040b0e975ad9de1c7d6598f59cfec5f7e26c2de11467afe2",
+      "geometryHash": "59dc8ba164009f35a2b278c53cc90995d07da2967b32e7f715da3a3c48b24f8b",
       "id": "sf.render.skid-quad.mesh.skid-quad-material-accent-merged.primitive.0",
-      "indexCount": 6912,
+      "indexCount": 2760,
       "indexed": true,
       "materialHash": "26ac8e79234691141b934c6ced6b37752f56635f18eac9b324d16107985edd6e",
       "materialPipelineKey": "opaque",
       "meshName": "skid_quad_Material_Accent_Merged",
       "nodeId": "sf.render.skid-quad.mesh.skid-quad-material-accent-merged",
       "primitiveIndex": 0,
-      "vertexCount": 1920
+      "vertexCount": 920
     },
     {
       "bounds": {
         "max": [
           3.7750000953674316,
-          1.6249434846023705,
+          1.6074197298404345,
           1.8000984567245355
         ],
         "min": [
           -0.574999988079071,
-          -0.03994347625772021,
+          -0.0202956857648261,
           -1.8000984567245355
         ]
       },
       "drawMode": 4,
-      "geometryHash": "001f56b3c31d6a347182d623a62967cceaec65d90c7355c828adf31da8cfcee5",
+      "geometryHash": "5acd5c4beeef833a35bc39e8533a60c5f476e38a93e24eeab4ea0ea6e54d158a",
       "id": "sf.render.skid-quad.mesh.skid-quad-material-hull-merged.primitive.0",
-      "indexCount": 1620,
+      "indexCount": 1140,
       "indexed": true,
       "materialHash": "566b6856c99e1f75dd2ee607d3db841377110c7d0dfeb656a4143efade7a493f",
       "materialPipelineKey": "opaque",
       "meshName": "skid_quad_Material_Hull_Merged",
       "nodeId": "sf.render.skid-quad.mesh.skid-quad-material-hull-merged",
       "primitiveIndex": 0,
-      "vertexCount": 660
+      "vertexCount": 540
     },
     {
       "bounds": {
@@ -73,16 +73,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d97ec15206ddb70f7f44c1ccfc7069a2529410152c1b98f4cec1075629a77223",
+      "geometryHash": "012db9a93f45fd85e7ab71b2271fd8f30d7988e67f88defbb34e160b621f4b30",
       "id": "sf.render.skid-quad.mesh.skid-quad-material-mechanical-merged.primitive.0",
-      "indexCount": 2016,
+      "indexCount": 900,
       "indexed": true,
       "materialHash": "97e383efcfc6e6393dd071404376f1c681ef19f41d8a915cb46577a4830fdf18",
       "materialPipelineKey": "opaque",
       "meshName": "skid_quad_Material_Mechanical_Merged",
       "nodeId": "sf.render.skid-quad.mesh.skid-quad-material-mechanical-merged",
       "primitiveIndex": 0,
-      "vertexCount": 536
+      "vertexCount": 300
     }
   ],
   "hlods": [],
@@ -181,7 +181,7 @@
       "nodeName": "skid_quad_Material_Accent_Merged",
       "nodePath": [
         0,
-        13
+        0
       ],
       "parentId": "sf.render.skid-quad.root",
       "role": "immutable",
@@ -221,7 +221,7 @@
         2.1750000417232513,
         0,
         1.6000000536441803,
-        0.7925000041723251,
+        0.7935620220378041,
         0,
         1
       ],
@@ -230,7 +230,7 @@
       "nodeName": "skid_quad_Material_Hull_Merged",
       "nodePath": [
         0,
-        14
+        1
       ],
       "parentId": "sf.render.skid-quad.root",
       "role": "immutable",
@@ -249,7 +249,7 @@
         2.1750000417232513,
         0,
         1.6000000536441803,
-        0.7925000041723251,
+        0.7935620220378041,
         0,
         1
       ]
@@ -279,7 +279,7 @@
       "nodeName": "skid_quad_Material_Mechanical_Merged",
       "nodePath": [
         0,
-        15
+        2
       ],
       "parentId": "sf.render.skid-quad.root",
       "role": "immutable",
@@ -357,18 +357,18 @@
       "sha256": "43bb44df74ebdbb8f038aef27cb8dca3ba79648397aa2c8a78449ba28e6d9e2e"
     },
     "sourceGlb": {
-      "bytes": 132180,
-      "sha256": "559443ea392dd39af6071cb223a21cfb32e1fc3f0aa6ec3b6f11bbf7f0cc04a2",
+      "bytes": 105284,
+      "sha256": "36b58aa0115d1bb00382c78f0c0eea375e390ce1354d8af272d489dcf6b96a7b",
       "uri": "skid_quad.glb"
     },
     "sourceManifest": {
       "bytes": 4790,
-      "sha256": "66d852106cbbb87916064eb4e37496b189b96a0973ce3d090934d3892302f6ed",
+      "sha256": "08d52292c3e2dabe82a23d299f05d138e766e4c18b49f87adafa18b39692ad31",
       "uri": "assets/ships/render-packages/inputs/skid-quad.json"
     }
   },
   "render": {
-    "bytes": 56804,
+    "bytes": 34488,
     "resources": [
       {
         "bytes": 38001,
@@ -395,14 +395,14 @@
         "uri": "../_shared/images/f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151.ktx2"
       }
     ],
-    "sha256": "e20d775e3ec33a6b387312a12937a3af2ff6e5651b1a383a4b899f587e5a5cb9",
+    "sha256": "376224de8c230d206b5bed4906a17e412d98d13105e83631fb5ddedffda4b606",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         1.6000000536441803,
-        0.8897706813564338,
+        0.8995945766028808,
         0
       ],
       "max": [
@@ -412,12 +412,12 @@
       ],
       "min": [
         -0.574999988079071,
-        -0.03994347625772021,
+        -0.0202956857648261,
         -1.8000984567245355
       ],
       "size": [
         4.350000083446503,
-        1.859428315228308,
+        1.839780524735414,
         3.600196913449071
       ]
     },
@@ -432,21 +432,21 @@
     "materialProfiles": [
       {
         "allowTextures": true,
-        "planIndex": 15,
+        "planIndex": 2,
         "role": "accent"
       },
       {
         "allowTextures": true,
-        "planIndex": 16,
+        "planIndex": 3,
         "role": "hull"
       },
       {
         "allowTextures": true,
-        "planIndex": 17,
+        "planIndex": 4,
         "role": "mechanical"
       }
     ],
-    "nodeCount": 18,
+    "nodeCount": 5,
     "primitives": [
       {
         "canopy": false,
@@ -469,7 +469,7 @@
           1
         ],
         "name": "skid_quad_Material_Accent_Merged",
-        "planIndex": 15,
+        "planIndex": 2,
         "tags": {
           "canopy": false
         }
@@ -490,12 +490,12 @@
           2.1750000417232513,
           0,
           1.6000000536441803,
-          0.7925000041723251,
+          0.7935620220378041,
           0,
           1
         ],
         "name": "skid_quad_Material_Hull_Merged",
-        "planIndex": 16,
+        "planIndex": 3,
         "tags": {
           "canopy": false
         }
@@ -521,7 +521,7 @@
           1
         ],
         "name": "skid_quad_Material_Mechanical_Merged",
-        "planIndex": 17,
+        "planIndex": 4,
         "tags": {
           "canopy": false
         }
@@ -531,7 +531,7 @@
     "slot": "gear",
     "url": "assets/ships/release/parts/gear/skid_quad.glb"
   },
-  "runtimeHash": "56a3d8c777abbd5f192ce5a111670c4235d7a9b2842d4b540f64a89f0173ee87",
+  "runtimeHash": "7d25744b0aa16ed3d9b9ad3762c23e5613ceb8e99aa61c6282f563497748aa1b",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
@@ -543,7 +543,7 @@
         ],
         "min": [
           -0.574999988079071,
-          -0.03994347625772021,
+          -0.0202956857648261,
           -1.8000984567245355
         ]
       },

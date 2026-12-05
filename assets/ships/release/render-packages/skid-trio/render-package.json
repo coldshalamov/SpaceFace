@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "9db31383798a2ae54e19ee5048d63e18d68bfd1d6e7141497d1c42abc61375d8",
+  "contentHash": "9a38115d11b98377efe8624b08b86ada968e67f6d2e63e443c65cfd89aee51b6",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -23,16 +23,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6a8d7b078cda273510e615d47a8b3e5fa8af5ce6d47d5ac44cba2d7523eb83aa",
+      "geometryHash": "3c9c8ca4b349f7c4511e42303dd48d51b35e6019db2ab984f67ae1b643086f23",
       "id": "sf.render.skid-trio.mesh.skid-replacement-foot.primitive.0",
-      "indexCount": 324,
+      "indexCount": 282,
       "indexed": true,
       "materialHash": "26ac8e79234691141b934c6ced6b37752f56635f18eac9b324d16107985edd6e",
       "materialPipelineKey": "opaque",
       "meshName": "Skid_Replacement_Foot",
       "nodeId": "sf.render.skid-trio.mesh.skid-replacement-foot",
       "primitiveIndex": 0,
-      "vertexCount": 104
+      "vertexCount": 90
     },
     {
       "bounds": {
@@ -48,16 +48,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d15bcf5444a5f8b7805b598abbbc6c581236030a7bc98e503b22539cb131dfe0",
+      "geometryHash": "049e50007293425e142231fdeb5662a072388c3ce3f867d25fb35595c8490e7c",
       "id": "sf.render.skid-trio.mesh.skid-trio-material-hull-merged.primitive.0",
-      "indexCount": 3744,
+      "indexCount": 1494,
       "indexed": true,
       "materialHash": "566b6856c99e1f75dd2ee607d3db841377110c7d0dfeb656a4143efade7a493f",
       "materialPipelineKey": "opaque",
       "meshName": "skid_trio_Material_Hull_Merged",
       "nodeId": "sf.render.skid-trio.mesh.skid-trio-material-hull-merged",
       "primitiveIndex": 0,
-      "vertexCount": 989
+      "vertexCount": 503
     },
     {
       "bounds": {
@@ -73,16 +73,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "da39d0498e1c559456f03cb22864f6bf22282c0eb32eae91a5f958db5f0f97ae",
+      "geometryHash": "60995bc9dd3aba5a238ccf8f4f673639bfc393dd48f1c7bea05b6ffdf4822542",
       "id": "sf.render.skid-trio.mesh.skid-trio-material-mechanical-merged.primitive.0",
-      "indexCount": 5772,
+      "indexCount": 2304,
       "indexed": true,
       "materialHash": "97e383efcfc6e6393dd071404376f1c681ef19f41d8a915cb46577a4830fdf18",
       "materialPipelineKey": "opaque",
       "meshName": "skid_trio_Material_Mechanical_Merged",
       "nodeId": "sf.render.skid-trio.mesh.skid-trio-material-mechanical-merged",
       "primitiveIndex": 0,
-      "vertexCount": 1416
+      "vertexCount": 778
     }
   ],
   "hlods": [],
@@ -181,7 +181,7 @@
       "nodeName": "Skid_Replacement_Foot",
       "nodePath": [
         0,
-        3
+        0
       ],
       "parentId": "sf.render.skid-trio.root",
       "role": "immutable",
@@ -230,7 +230,7 @@
       "nodeName": "skid_trio_Material_Hull_Merged",
       "nodePath": [
         0,
-        14
+        1
       ],
       "parentId": "sf.render.skid-trio.root",
       "role": "immutable",
@@ -279,7 +279,7 @@
       "nodeName": "skid_trio_Material_Mechanical_Merged",
       "nodePath": [
         0,
-        15
+        2
       ],
       "parentId": "sf.render.skid-trio.root",
       "role": "immutable",
@@ -357,18 +357,18 @@
       "sha256": "3a4fe4d7dbf00d3c8a7be66d0f614824c2267250ac9ad5228c2d551c083f7369"
     },
     "sourceGlb": {
-      "bytes": 118920,
-      "sha256": "d1173e78c174f20b3f8a09ed46f2328216eb448ccd1b7a47be0cc267ee863667",
+      "bytes": 95964,
+      "sha256": "a537ea500bc320d22397fa819587cba6019e7a1ff5ac62a36e3a1b0518f21593",
       "uri": "skid_trio.glb"
     },
     "sourceManifest": {
-      "bytes": 4757,
-      "sha256": "6096fc17e587dd00d8b1dae75407b385d7f9d2ff04a94d31d411cf160902baf4",
+      "bytes": 4754,
+      "sha256": "d9a4171199e1b48ed5d6c3fc0cebe9d1becdd3a50b0b724e1b27cf291263f9f3",
       "uri": "assets/ships/render-packages/inputs/skid-trio.json"
     }
   },
   "render": {
-    "bytes": 46880,
+    "bytes": 29128,
     "resources": [
       {
         "bytes": 38001,
@@ -395,7 +395,7 @@
         "uri": "../_shared/images/f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151.ktx2"
       }
     ],
-    "sha256": "4192a2ac8a92b03e91deb6a7563daa01fb4c60ec32f2c2980f54e6a0c3fd1f06",
+    "sha256": "f096ba7309158246b7864ee2852b5428d89067da68a7c16f6b9a45d787b4b1d2",
     "uri": "render.glb"
   },
   "runtime": {
@@ -432,21 +432,21 @@
     "materialProfiles": [
       {
         "allowTextures": true,
-        "planIndex": 5,
+        "planIndex": 2,
         "role": "accent"
       },
       {
         "allowTextures": true,
-        "planIndex": 16,
+        "planIndex": 3,
         "role": "hull"
       },
       {
         "allowTextures": true,
-        "planIndex": 17,
+        "planIndex": 4,
         "role": "mechanical"
       }
     ],
-    "nodeCount": 18,
+    "nodeCount": 5,
     "primitives": [
       {
         "canopy": false,
@@ -469,7 +469,7 @@
           1
         ],
         "name": "Skid_Replacement_Foot",
-        "planIndex": 5,
+        "planIndex": 2,
         "tags": {
           "canopy": false
         }
@@ -495,7 +495,7 @@
           1
         ],
         "name": "skid_trio_Material_Hull_Merged",
-        "planIndex": 16,
+        "planIndex": 3,
         "tags": {
           "canopy": false
         }
@@ -521,7 +521,7 @@
           1
         ],
         "name": "skid_trio_Material_Mechanical_Merged",
-        "planIndex": 17,
+        "planIndex": 4,
         "tags": {
           "canopy": false
         }
@@ -531,7 +531,7 @@
     "slot": "gear",
     "url": "assets/ships/release/parts/gear/skid_trio.glb"
   },
-  "runtimeHash": "f8512deb15e997a06d344f13cfc37c79e2665e9e6fa5dc6abad2fbda43d6afc4",
+  "runtimeHash": "052fded33bf92e8db406ea749ee36d29b32bd3c198082cfae15a05600016ff8f",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

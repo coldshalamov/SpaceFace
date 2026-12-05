@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { copyFile, mkdir, rename, rm, writeFile } from 'node:fs/promises';
@@ -174,7 +175,10 @@ const SG04_TEXTURE_EDGE_BUDGET = Object.freeze({
   greeble_pipes: 256,
   greeble_rcs: 256,
   greeble_vents: 256,
-  // Landing skids stay at their authored resolution: they are the player's own gear, seen large.
+  // Landing skids (4.4 m, about 35 px at the chase camera). At 256 the deck's micro-grain is a little
+  // softer in a close-up several times gameplay size; nothing shows at the chase camera.
+  skid_quad: 256,
+  skid_trio: 256,
   weapon_gatling: 512,
   weapon_heavy_cannon: 256,
   weapon_lance: 256,
@@ -187,6 +191,15 @@ const SG04_TEXTURE_EDGE_BUDGET = Object.freeze({
 function sg04TextureEdgeBudget(assetId) {
   return Number(SG04_TEXTURE_EDGE_BUDGET[assetId]) || 0;
 }
+// Small bolt-on parts whose release is slimmed after the encode by scripts/fleet/simplify-part.mjs
+// (weld, simplify within a tight error bound, drop the unused second UV set). The step used to be run
+// by hand on the release file, so the next rebuild from the untouched source silently restored full
+// detail (landing skids: 1,486 and 1,202 triangles shipped, then 3,516 and 3,280 after a rebuild on
+// 2026-12-05). Folded into the build so source -> release reproduces the slim file.
+const SG04_POST_BUILD_SLIM = Object.freeze({
+  skid_quad: { ratio: 0.4, error: 0.01 },
+  skid_trio: { ratio: 0.4, error: 0.01 },
+});
 const manifestPartFiles = new Set((partManifest.parts || []).map((part) => part.file));
 // A part's lodFamily siblings (lod1/lod2/…) are independent release files the distance selector
 // loads on demand. They are not top-level part rows, so without this expansion a manifest part can
@@ -369,6 +382,13 @@ for (let index = 0; index < assets.length; index++) {
     const pair = inspectReleaseAssetPair(asset.source, outputReleasePath, { root: ROOT });
     if (!pair.ok) {
       throw new Error(`release asset failed SG-04 validation: ${outputReleasePath}\n${JSON.stringify(pair.issues, null, 2)}`);
+    }
+
+    const slim = SG04_POST_BUILD_SLIM[asset.id];
+    if (slim && !SCRATCH) {
+      const report = execFileSync(process.execPath, [resolve(ROOT, 'scripts/fleet/simplify-part.mjs'), releaseAbs,
+        `--ratio=${slim.ratio}`, `--error=${slim.error}`], { cwd: ROOT, encoding: 'utf8' });
+      console.log(`[sg04] ${index + 1}/${assets.length} ${asset.id}: slimmed, triangles ${report.trim().split(' ').slice(-3).join(' ')}`);
     }
 
     const sourceBytes = readFileSync(sourceAbs);

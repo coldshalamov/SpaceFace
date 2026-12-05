@@ -6561,34 +6561,6 @@
       "contractNodeCount": 15
     },
     {
-      "id": "skid_quad",
-      "kind": "part:gear",
-      "source": "assets/ships/parts/gear/skid_quad.glb",
-      "release": "assets/ships/release/parts/gear/skid_quad.glb",
-      "sourceSha256": "254cc26511df109e51cfac65b99025eb7f01eb317d126010c0b9c60babc41f2d",
-      "releaseSha256": "559443ea392dd39af6071cb223a21cfb32e1fc3f0aa6ec3b6f11bbf7f0cc04a2",
-      "sourceBytes": 364460,
-      "releaseBytes": 132180,
-      "textures": 6,
-      "ktx2Textures": 6,
-      "meshoptBufferViews": 12,
-      "contractNodeCount": 0
-    },
-    {
-      "id": "skid_trio",
-      "kind": "part:gear",
-      "source": "assets/ships/parts/gear/skid_trio.glb",
-      "release": "assets/ships/release/parts/gear/skid_trio.glb",
-      "sourceSha256": "3724d7942cd77a7450db82f0059ae9a556354d76ee7eec7d811b6f34c4e74ece",
-      "releaseSha256": "d1173e78c174f20b3f8a09ed46f2328216eb448ccd1b7a47be0cc267ee863667",
-      "sourceBytes": 343944,
-      "releaseBytes": 118920,
-      "textures": 6,
-      "ktx2Textures": 6,
-      "meshoptBufferViews": 12,
-      "contractNodeCount": 0
-    },
-    {
       "id": "cockpit_slab",
       "kind": "part:cockpits",
       "source": "assets/ships/parts/cockpits/cockpit_slab.glb",
@@ -7077,6 +7049,34 @@
       "ktx2Textures": 15,
       "meshoptBufferViews": 27,
       "contractNodeCount": 3
+    },
+    {
+      "id": "skid_quad",
+      "kind": "part:gear",
+      "source": "assets/ships/parts/gear/skid_quad.glb",
+      "release": "assets/ships/release/parts/gear/skid_quad.glb",
+      "sourceSha256": "254cc26511df109e51cfac65b99025eb7f01eb317d126010c0b9c60babc41f2d",
+      "releaseSha256": "36b58aa0115d1bb00382c78f0c0eea375e390ce1354d8af272d489dcf6b96a7b",
+      "sourceBytes": 364460,
+      "releaseBytes": 105284,
+      "textures": 6,
+      "ktx2Textures": 6,
+      "meshoptBufferViews": 12,
+      "contractNodeCount": 0
+    },
+    {
+      "id": "skid_trio",
+      "kind": "part:gear",
+      "source": "assets/ships/parts/gear/skid_trio.glb",
+      "release": "assets/ships/release/parts/gear/skid_trio.glb",
+      "sourceSha256": "3724d7942cd77a7450db82f0059ae9a556354d76ee7eec7d811b6f34c4e74ece",
+      "releaseSha256": "a537ea500bc320d22397fa819587cba6019e7a1ff5ac62a36e3a1b0518f21593",
+      "sourceBytes": 343944,
+      "releaseBytes": 95964,
+      "textures": 6,
+      "ktx2Textures": 6,
+      "meshoptBufferViews": 12,
+      "contractNodeCount": 0
     }
   ]
 }
