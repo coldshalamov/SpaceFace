@@ -4117,7 +4117,7 @@ function leaveCrucibleResults(ctx, openHangar = false) {
 }
 
 /**
- * DEMO-RUNOVER-1 — one Again press, guaranteed. The plate's confirm key is owned at the document
+ * DEMO-RUNOVER-1 — one Again press, guaranteed. Enter, Space or R is owned at the document
  * in capture so no focus state (an autofocus race, focus dropped to the body) and no root-path
  * dependency can silently drop the first Enter or Space. A focused quiet word (Hangar, Menu,
  * Same seed, Take the win) keeps its own native activation; anything else the key lands on is
@@ -4140,7 +4140,9 @@ function mountRunOverKeys(screenDef, doc, isTop, confirm) {
   removeRunOverKeys(screenDef, doc);
   screenDef._runOverKeySpec = { isTop, confirm };
   screenDef._runOverKey = (event) => {
-    if (event.key !== 'Enter' && event.key !== ' ' && event.code !== 'Space') return;
+    const confirmKey = event.key === 'Enter' || event.key === ' ' || event.code === 'Space'
+      || event.key === 'r' || event.key === 'R' || event.code === 'KeyR';
+    if (!confirmKey) return;
     if (event.repeat) return;
     if (!isTop()) return; // a screen above the plate owns the keys
     const target = event.target;
@@ -4175,7 +4177,7 @@ function removeRunOverKeys(screenDef, doc) {
   screenDef._runOverKey = null;
 }
 
-/** Enter / Space / pad A all click the plate's declared primary. */
+/** Enter / Space / R / pad A all click the plate's declared primary. */
 function bindRunOverConfirm(screenDef, rootEl, ctx, button) {
   if (button && button.dataset) button.dataset.padPrimary = 'true';
   const doc = (rootEl && rootEl.ownerDocument) || (typeof document !== 'undefined' ? document : null);
@@ -4187,11 +4189,15 @@ function bindRunOverConfirm(screenDef, rootEl, ctx, button) {
 
 /** The visible word is "Again". The Enter chip is a hint, not part of the name. */
 function appendAgainFace(button) {
-  button.appendChild(el('span', 'sf-runover__again-word', 'Again'));
-  const key = el('span', 'sf-runover__key', 'Enter');
+  // One public control name everywhere: the settling plate and the settled results grid agree,
+  // so keyboard, pad, touch and test lookup all land on the same same-seed action. The key cap
+  // is painted by CSS from data-keycap rather than textContent, keeping the control name exact.
+  button.appendChild(el('span', 'sf-runover__again-word', 'Run it again — same seed'));
+  const key = el('span', 'sf-runover__key', '');
+  key.dataset.keycap = 'Enter';
   if (typeof key.setAttribute === 'function') key.setAttribute('aria-hidden', 'true');
   button.appendChild(key);
-  if (typeof button.setAttribute === 'function') button.setAttribute('aria-label', 'Again');
+  if (typeof button.setAttribute === 'function') button.setAttribute('aria-label', 'Run it again — same seed');
 }
 
 /**
@@ -4854,11 +4860,8 @@ export const crucibleResultsScreen = {
       foot.appendChild(b);
       return b;
     };
-    if (request?.sameSeed) {
-      const same = quiet('Same seed', 'sf-runover__same');
-      same.setAttribute('aria-label', `Same seed: replay seed ${result.seed} exactly`);
-      same.addEventListener('click', () => startRunOverAgain(this, rootEl, ctx, doc, request.sameSeed, same));
-    }
+    // There is deliberately no second Same seed / fresh seed fork. The primary above is the
+    // debrief's one retry control, and buildSwarmAgainRequest always carries the exact launch seed.
     if (result?.stopReason !== 'player_retired' && ctx && ctx.state && killcamStageRequestFor(ctx.state)) {
       const skip = quiet('Skip replay', 'sf-runover__skip');
       skip.addEventListener('click', () => {
@@ -5319,7 +5322,7 @@ export function kilnRunOverLine(result) {
   if (isSwarmBossWave(round)) {
     // R45-RUNOVER-BOSS: how close the pilot came is the reason to press Again — say it.
     const frac = runOverBossFrac(result);
-    if (frac != null && frac <= 0.2) return 'One more bite, darling. One more.';
+    if (frac != null && frac <= 0.25) return 'One more bite, darling. One more.';
     if (frac != null && frac <= 0.5) return 'Half fed. It wanted seconds.';
     return 'The boss sends its regards.';
   }

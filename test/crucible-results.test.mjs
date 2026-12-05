@@ -26,6 +26,7 @@ import {
   lastCrucibleSetup,
   normalizeSeed,
   requestCrucibleRun,
+  buildSwarmAgainRequest,
 } from '../src/ui/crucibleLaunch.js';
 import {
   BEARING_WORDS,
@@ -1071,7 +1072,7 @@ test('Back from the Swarm hangar after a fatal hit returns to the title', () => 
   }
 });
 
-test('Retry after a fatal hit requests one fresh run on the chosen Swarm hull', () => {
+test('Retry after a fatal hit requests the same seed on the chosen Swarm hull', () => {
   const h = boot();
   const setup = crucibleHullSetupFor({ hullId: 'ship_hornet', seed: SEED, swarmStake: 'exhibition' });
   assert.equal(setup.ok, true);
@@ -1090,11 +1091,12 @@ test('Retry after a fatal hit requests one fresh run on the chosen Swarm hull', 
     const plate = mountResults(result);
     assert.equal(findByClass(plate.root, 'sf-runover__summary').length, 0);
     assert.ok(plate.lines.includes('Fatal blow'), 'defeat retains its existing diagnosis');
-    // Run Over (04_SWARM.md §8): seed 7 is no Course seed, so Again deals a fresh layout and
-    // Same seed is the exact replay this test pins.
-    const retry = plate.buttons.find(button => button.dataset.action === 'same');
+    // One debrief retry control only: the primary Again is the exact same-seed replay.
+    const retry = plate.buttons.find(button => button.dataset.action === 'again');
     assert.ok(retry);
-    assert.ok(plate.buttons.some(button => button.dataset.action === 'again'));
+    assert.equal(plate.buttons.some(button => button.dataset.action === 'same'), false,
+      'there is no second same-seed/fresh-seed fork');
+    assert.equal(retry.attributes['aria-label'], 'Run it again — same seed');
     for (const fn of retry.listeners.click) {
       fn();
       fn();
@@ -1111,6 +1113,23 @@ test('Retry after a fatal hit requests one fresh run on the chosen Swarm hull', 
     assert.deepEqual(launch.survivalSetup.loadout, []);
   } finally {
     clearCrucibleSetup();
+  }
+});
+
+
+test('Run it again keeps the exact seed for ordinary, daily, weekly and ghost runs', () => {
+  const base = crucibleHullSetupFor({ hullId: 'ship_hornet', seed: 4242, swarmStake: 'exhibition' }).value;
+  const cases = [
+    ['ordinary', { ...base }],
+    ['daily', { ...base, dailyDateKey: '2026-12-05' }],
+    ['weekly', { ...base, weeklyMutatorId: 'weekly_test' }],
+    ['ghost', { ...base, ghostHash: 'ghost-4242' }],
+  ];
+  for (const [kind, setup] of cases) {
+    const retry = buildSwarmAgainRequest({ ruleset: 'swarm', seed: setup.seed, arenaId: setup.arenaId }, setup, 'swarm');
+    assert.ok(retry, `${kind} has one retry request`);
+    assert.equal(retry.setup.seed, 4242, `${kind} replays the exact seed`);
+    assert.equal(retry.sameSeed, null, `${kind} has no second retry fork`);
   }
 });
 
@@ -1421,14 +1440,14 @@ function recordKillcamFight() {
 function firePlateConfirm(doc, key = 'Enter', target = null) {
   const event = {
     key,
-    code: key === ' ' ? 'Space' : 'Enter',
+    code: key === ' ' ? 'Space' : (key === 'r' || key === 'R' ? 'KeyR' : 'Enter'),
     repeat: false,
     target: target || {},
     preventDefault() { this.defaultPrevented = true; },
     stopPropagation() { this.propagationStopped = true; },
   };
   const fns = (doc.listeners && doc.listeners.keydown) || [];
-  assert.ok(fns.length, 'the plate owns document Enter/Space while it is top');
+  assert.ok(fns.length, 'the plate owns document Enter/Space/R while it is top');
   for (const fn of fns) fn(event);
   return event;
 }
@@ -1466,16 +1485,16 @@ test('one Again press on a Run Over plate with a running replay starts the next 
       const buttons = findButtons(root);
       const again = buttons.find((button) => button.dataset.action === 'again');
       assert.ok(again, 'Again is on the plate');
-      assert.equal(again.attributes['aria-label'], 'Again', 'Again\'s accessible name is the word, not the key chip');
+      assert.equal(again.attributes['aria-label'], 'Run it again — same seed', 'Again\'s accessible name is the word, not the key chip');
       const keyChip = again.children.find((child) => String(child.className || '').includes('sf-runover__key'));
       assert.equal(keyChip && keyChip.attributes['aria-hidden'], 'true', 'the Enter chip is not part of the name');
       assert.equal(again.dataset.padPrimary, 'true', 'pad A has a declared primary when focus missed the plate');
       assert.ok(buttons.some((button) => String(button.className || '').includes('sf-runover__skip')),
         'Skip replay is offered because the film is running');
 
-      firePlateConfirm(doc, 'Enter', root);
+      firePlateConfirm(doc, 'r', root);
       const launches = named(emitted, 'game:new');
-      assert.equal(launches.length, 1, 'one Enter both ends the film and starts the next run');
+      assert.equal(launches.length, 1, 'one R both ends the film and starts the next run');
       assert.equal(named(emitted, 'ui:closeAll').length, 1, 'Again closes the Run Over plate right away instead of sitting over the loading screen');
       assert.equal(launches[0].payload.crucibleLaunch, true);
       assert.equal(killcamStageRequestFor(state), null, 'the first press ended the running replay');
@@ -1570,7 +1589,7 @@ test('a press while Run Over is still reading the run back starts the next run',
     crucibleResultsScreen.mount(root, { bus, registry, state });
     const again = findButtons(root).find((button) => button.dataset.action === 'again');
     assert.ok(again, 'Again is live while the record is still settling');
-    assert.equal(again.attributes['aria-label'], 'Again');
+    assert.equal(again.attributes['aria-label'], 'Run it again — same seed');
     const keyChip = again.children.find((child) => String(child.className || '').includes('sf-runover__key'));
     assert.equal(keyChip && keyChip.attributes['aria-hidden'], 'true');
     assert.ok(root.classList.contains('sf-runover'));
@@ -1650,9 +1669,9 @@ test('a round-5 death to a nearly dead Iron Maw says how much it had left, and K
 test('Kiln splits the boss line on how much hull the champion had left', async () => {
   const { kilnRunOverLine, runOverKiller } = await import('../src/ui/screens/crucible.js');
   const at = (frac) => kilnRunOverLine({ ...ROUND_5_MAW_DEATH, boss: frac == null ? undefined : { name: 'Iron Maw', frac } });
-  assert.equal(at(0.2), 'One more bite, darling. One more.');
+  assert.equal(at(0.25), 'One more bite, darling. One more.');
   assert.equal(at(0.001), 'One more bite, darling. One more.');
-  assert.equal(at(0.21), 'Half fed. It wanted seconds.');
+  assert.equal(at(0.26), 'Half fed. It wanted seconds.');
   assert.equal(at(0.5), 'Half fed. It wanted seconds.');
   assert.equal(at(0.51), 'The boss sends its regards.');
   assert.equal(at(null), 'The boss sends its regards.', 'no champion on record keeps the old line');
