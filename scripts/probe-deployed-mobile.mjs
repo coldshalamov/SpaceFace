@@ -602,6 +602,8 @@ try {
     // It is a real player question with real answers — a public actor answers it like a player.
     const firstLightPlay = [...document.querySelectorAll('#sf-confirm-root button, .sf-confirm button')]
       .find(element => /^Play$/i.test((element.textContent || '').trim())) || null;
+    const touchGuide = document.querySelector('.sf-mobile-guide[open]');
+    const touchGuideReady = touchGuide ? touchGuide.querySelector('.mg-ready') : null;
     let frame = null, witnessReadError = null;
     try { frame = window.__SF_WITNESS__?.snapshot?.() || null; }
     catch (error) { witnessReadError = String(error?.stack || error); }
@@ -615,6 +617,7 @@ try {
       motionAskVisible: visible(motionAsk),
       motionFullVisible: visible(motionFull),
       firstLightPlayVisible: visible(firstLightPlay),
+      touchGuideVisible: visible(touchGuide),
       cinematicVisible: visible(cinematic),
       cinematicBeginVisible: visible(cinematicBegin),
       witnessReadError,
@@ -644,7 +647,7 @@ try {
       // The title under a First-light offer is not playable — the dialog owns the screen until
       // it is answered, so keep looping (the handler above taps Play) before calling the menu ready.
       if (state.available !== false && state.mainMenuVisible && state.newGameButtonVisible
-        && !state.firstLightPlayVisible) return;
+        && !state.firstLightPlayVisible && !state.touchGuideVisible) return;
       if (Date.now() >= nextObservationAt) {
         const observation = { route: activeRoute, actorStage, elapsedMs: Date.now() - beforeMenu,
           at: new Date().toISOString(), ...state };
@@ -657,6 +660,10 @@ try {
       if (state.available !== false && state.cinematicBeginVisible && Date.now() < deadline) {
         try { await tapControl('#cinematic-splash .cine-begin', { timeout: Math.max(1, Math.min(20000, deadline - Date.now())) }); }
         catch (error) { state.cinematicTapError = String(error?.message || error); }
+      }
+      if (state.available !== false && state.touchGuideVisible) {
+        try { await tapControl('.sf-mobile-guide[open] .mg-ready'); report.touchGuideAnswered = true; }
+        catch (error) { state.touchGuideTapError = String(error?.message || error); }
       }
       if (state.available !== false && state.firstLightPlayVisible) {
         const play = page.locator('#sf-confirm-root button, .sf-confirm button')
