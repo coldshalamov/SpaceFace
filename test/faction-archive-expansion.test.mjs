@@ -27,6 +27,7 @@ import { createSimulation } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { occupantGenerationOf } from '../src/core/entity.js';
+import { syncEntityTags } from '../src/core/entityQuery.js';
 import {
   archiveRedaction,
   ensureArchiveState,
@@ -236,6 +237,7 @@ test('index reads file deeds once per body; the tier speaks on the climb', () =>
     const filed = on('archive:indexFiled');
     const tiers = on('archive:tier');
     player.data = { ...(player.data || {}), lineHeadId: ARCHIVE_INDEX_HEAD.id };
+    syncEntityTags(state, player); // a post-spawn head stamp re-tags the holder (ships.js does the same)
     const mk = (markerId, x) => sim.spawn({
       type: 'payload', team: 0, pos: { x, z: 0 }, radius: 6, mass: 12,
       hull: 10, hullMax: 10, collides: true, data: { name: 'Slate', markerId },
@@ -539,6 +541,7 @@ test('a read errand resolves on the next Index read; an ignored page expires', (
     const expired = on('archive:errandExpired');
     const sys = sim.registry.get('archiveRedaction');
     player.data = { ...(player.data || {}), lineHeadId: ARCHIVE_INDEX_HEAD.id };
+    syncEntityTags(state, player); // a post-spawn head stamp re-tags the holder (ships.js does the same)
     station(sim, 0, 0);
     sys._postErrand(state, 'read', sys._scanDesks(state));
     const a = ensureArchiveState(state);
@@ -1118,6 +1121,7 @@ test('a stale redaction crumb heals — the body cannot stay dark without the fi
     a.redaction = null; // the book is clean…
     player.data.redacted = true;
     player.data.enginesDark = true; // …but a hand-cut save pinned the dark on the body
+    syncEntityTags(state, player); // a save restores it in the spawn literal, which tags it
     sim.step();
     assert.equal(isRedacted(state), false);
     assert.equal(player.data.redacted, false, 'the crumb clears with no field behind it');

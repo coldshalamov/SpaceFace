@@ -14,6 +14,7 @@ import test from 'node:test';
 
 import { createSimulation } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
+import { syncEntityTags } from '../src/core/entityQuery.js';
 import {
   archiveRedaction,
   ensureArchiveState,
@@ -144,6 +145,7 @@ test('Index Head: hold the Line and the object reads its whole provenance', () =
   const { sim, state, bus, player } = boot();
   try {
     player.data = { ...(player.data || {}), lineHeadId: ARCHIVE_INDEX_HEAD.id };
+    syncEntityTags(state, player); // a post-spawn head stamp re-tags the holder (ships.js does the same)
     const relic = sim.spawn({
       type: 'payload', team: 0, pos: { x: 40, z: 0 }, radius: 6, mass: 12,
       hull: 10, hullMax: 10, collides: true,

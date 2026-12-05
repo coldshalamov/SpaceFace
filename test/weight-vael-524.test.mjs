@@ -15,6 +15,7 @@ import test from 'node:test';
 
 import { createSimulation } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
+import { syncEntityTags } from '../src/core/entityQuery.js';
 import {
   vaelLiens,
   ensureVaelState,
@@ -188,6 +189,7 @@ test('Override Head: a held ship answers your helm with its own thrusters', () =
   const { sim, state, player } = boot();
   try {
     player.data = { ...(player.data || {}), lineHeadId: VAEL_OVERRIDE_HEAD.id };
+    syncEntityTags(state, player); // a post-spawn head stamp re-tags the holder (ships.js does the same)
     const held = sim.spawn({
       type: 'ship', team: 2, pos: { x: 60, z: 0 }, radius: 14, mass: 30,
       hull: 100, hullMax: 100, collides: true, data: {},

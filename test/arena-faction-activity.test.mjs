@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
+import { syncEntityTags } from '../src/core/entityQuery.js';
 import { runSession } from '../src/systems/runSession.js';
 import { archiveRedaction, ARCHIVE_FIELD } from '../src/systems/faction_archive.js';
 import { vaelLiens } from '../src/systems/faction_vael.js';
@@ -110,6 +111,7 @@ for (const [owner, head, event] of [
   try {
     const target = body(f.sim);
     f.player.data.lineHeadId = head.id;
+    syncEntityTags(f.state, f.player); // post-spawn stamps re-tag the hull, as ships.js does
     f.player.tether = { active: true, targetId: target.id };
     const events = hear(f.bus, event);
     if (owner === archiveRedaction) f.player.data.indexScanT = head.scanTimeS;
@@ -157,6 +159,7 @@ test('Survival retains censor pulses, page-drone motion, and orphaned redaction 
     assert.equal(f.player.data.redacted, false);
     f.state.archive.redaction = null;
     f.player.data.enginesDark = true;
+    syncEntityTags(f.state, f.player);
     f.sim.step();
     assert.equal(f.player.data.enginesDark, false);
   } finally { f.sim.dispose(); }
@@ -166,6 +169,7 @@ test('Survival heals a disappeared lien even on an otherwise untagged host', () 
   const f = boot([vaelLiens]);
   try {
     f.player.data.lienMass = 5;
+    syncEntityTags(f.state, f.player);
     f.player.mass += 5;
     f.sim.step();
     assert.equal(f.player.mass, 24);

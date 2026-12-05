@@ -23,6 +23,7 @@ import test from 'node:test';
 
 import { createSimulation } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
+import { syncEntityTags } from '../src/core/entityQuery.js';
 import { save } from '../src/save/saveSystem.js';
 import { runSession } from '../src/systems/runSession.js';
 import {
@@ -729,6 +730,7 @@ test('a recycled body never binds a stale desk record — gen + tag guard', () =
     // A body carrying a foreign key is not this desk either.
     stray.data.helixAudit = true;
     stray.data.helixDeskId = 'desk:other';
+    syncEntityTags(state, stray); // post-spawn stamps re-tag the body, as the system's own writes do
     assert.equal(sys._deskEnt(state, ghost), null, 'a foreign key never answers the ledger');
     // And a wrecked desk stands down — the wire cannot ride a corpse.
     desk.alive = false;
@@ -1042,6 +1044,7 @@ test('a stale lien stamp frees when the named drone rides a different hull', () 
     // stamp is dead paper either way and the hull must not stay marked forever.
     ship.data.lienStuck = drone.id;
     ship.data.lienMassT = 6;
+    syncEntityTags(state, ship);
     sim.runTicks(1);
     assert.equal(ship.data.lienStuck == null, true, 'a two-way-mismatched stamp is dead paper');
     assert.equal(ship.data.lienMassT == null, true);
