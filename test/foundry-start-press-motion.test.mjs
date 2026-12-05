@@ -78,9 +78,11 @@ test('the renderer machine-clock receipt routes a trap stroke without moving the
   };
   assert.equal(render._onFoundryMachineClock.call(owner, { startedAt: 10 }), true);
   assert.equal(owner._foundryArenaToyInstall.foundryMachineStartedAt, 10);
-  assert.equal(render._onFoundryMachineClock.call(owner, {
-    startedAt: 30, trapTellS: 0.35, trapSurgeS: 0.6, machineStartedAt: 10,
-  }), true);
+  const trapReceipt = { startedAt: 30, trapTellS: 0.35, trapSurgeS: 0.6, machineStartedAt: 10 };
+  const projected = projectBridgeEvent('foundry:machineClock', trapReceipt);
+  assert.equal(projected.dropped, false, projected.hits?.path);
+  assert.deepEqual(projected.flat, trapReceipt, 'the worker bridge carries the whole trap clock receipt');
+  assert.equal(render._onFoundryMachineClock.call(owner, projected.flat), true);
   assert.deepEqual(calls, [
     ['start', 10],
     ['trap', 30, 0.35, 0.6, 10],
