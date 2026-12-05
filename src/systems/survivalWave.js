@@ -1986,6 +1986,7 @@ export const survivalWave = {
       const ai = data && data.ai;
       if (!ai || ai.swarmHunt !== true) continue;
       ai.swarmHunt = false;
+      ai.swarmLastStand = false;
       // The hunt's scheduled wake belonged to the old round; the new wave's stream owns
       // arrivals and wakes from here.
       delete ai.nextEventAtT;
