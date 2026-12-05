@@ -66,8 +66,34 @@ import { occupantGenerationOf } from '../core/entity.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { hash32 } from '../core/rng.js';
 import { strideDt } from '../core/catchupPolicy.js';
+import { entityIndexFresh, queryTagged, registerEntityTag, syncEntityTags } from '../core/entityQuery.js';
+import { LINE_HEAD_TAG } from './lineHeads.js';
 
 const FACTION_ID = 'faction_archive';
+
+// ── Query tag (lean sim C3) ───────────────────────────────────────────────────
+// Every Archive pass used to walk the whole entity list to find its own bodies. They now read
+// one tag lane (entityList order, live members) and keep every exact test at the read site, so
+// the tag is only the loosest presence test: any station (a desk candidate by type), the desk,
+// courier, censor, page-drone and field-cast markers, and the redaction crumbs on a hull.
+// Writers: the markers are stamped only in spawn literals (this file's courier and field-cast
+// specs, authored desks); the crumbs are written only by this file, which syncs after each write.
+// Index Heads read lineHeads' holder lane.
+export const ARCHIVE_TAG = registerEntityTag('archiveBody', (e) => {
+  if (e.type === 'station') return true;
+  const d = e.data;
+  return !!(d && (d.archiveCourier === true || d.censorFrigate === true || d.archiveDesk === true
+    || d.archiveReadingRoom === true || d.pageDrone || d.archiveFieldCast === true
+    || d.redacted === true || d.enginesDark === true));
+});
+const deskRows = [];
+const censorRows = [];
+const droneRows = [];
+const headRows = [];
+const courierRows = [];
+const fieldRows = [];
+const gateRows = [];
+const PULSE_CLEAR_AT = 512;
 const dist2 = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z; return dx * dx + dz * dz; };
 
 // ── Normalization helpers (the choir convention) ──────────────────────────────
@@ -576,6 +602,7 @@ export const archiveRedaction = {
   init(ctx) {
     this.ctx = ctx; this.state = ctx.state; this.bus = ctx.bus; this.helpers = ctx.helpers;
     this._pulseAt = new Map(); // censorId -> next pulse simTime
+    this._pulseBody = new Map(); // same keys -> the censor body that pulsed (corpse cleanup)
     this._deskHinted = false;  // runtime: one desk-open bark per sector visit
     this._expungedWas = false; // runtime: amnesty speaks once per expunge lapse
     // The kill/restore/enter ears subscribe once per bus: a repeated init must
@@ -652,13 +679,18 @@ export const archiveRedaction = {
   _scanDesks(state) {
     const out = [];
     const player = this._player(state);
-    for (const e of state.entityList) {
+    // Every body _deskKind can name is in the tag lane (a station by type, or a desk marker);
+    // the lane answers in list order, so the stable sort breaks distance ties as before.
+    const rows = queryTagged(state, ARCHIVE_TAG, deskRows);
+    for (let i = 0; i < rows.length; i++) {
+      const e = rows[i];
       const kind = this._deskKind(e);
       if (!kind) continue;
       const reach = (kind === 'courier' ? ARCHIVE_COURIERS.deskRadius : ARCHIVE_DESK.radius)
         + (Number(e.radius) || 0);
       out.push({ e, kind, reach, d2: player ? dist2(player.pos, e.pos) : Infinity });
     }
+    rows.length = 0;
     out.sort((x, y) => x.d2 - y.d2);
     return out;
   },
@@ -786,21 +818,7 @@ export const archiveRedaction = {
     const period = annotated
       ? ARCHIVE_REDACTION.pulsePeriodS * ARCHIVE_BLACK_FILE.annotatedPulseMult
       : ARCHIVE_REDACTION.pulsePeriodS;
-    for (const e of state.entityList) {
-      // The cadence latch keys id + occupant generation — a dead censor's
-      // recycled id must not inherit the old hull's pulse beat.
-      const key = e ? `${e.id}:${occupantGenerationOf(e) ?? 'x'}` : null;
-      if (!e || e.alive === false) { if (key) this._pulseAt.delete(key); continue; }
-      if (e.data?.censorFrigate !== true) continue;
-      if (this._pulseAt.size > 512) this._pulseAt.clear();
-      const at = this._pulseAt.get(key) ?? -1;
-      const d2 = dist2(e.pos, player.pos);
-      const r = ARCHIVE_REDACTION.pulseRadius;
-      if (state.simTime >= at && d2 <= r * r) {
-        this._pulseAt.set(key, state.simTime + period);
-        this._redact(state, player, e);
-      }
-    }
+    if (!this._pulseCensorsByQuery(state, player, period)) this._pulseCensorsByWalk(state, player, period);
     // Escape: out past the field radius + bonus and the dark lifts early — you swung out.
     const red = a.redaction;
     if (red && red.active) {
@@ -825,7 +843,79 @@ export const archiveRedaction = {
       // never stood this session.
       player.data.redacted = false;
       player.data.enginesDark = false;
+      syncEntityTags(state, player);
     }
+  },
+
+  /** One censor's pulse beat. The cadence latch keys id + occupant generation — a dead
+   *  censor's recycled id must not inherit the old hull's pulse beat. */
+  _pulseCensor(state, player, e, key, period) {
+    if (this._pulseAt.size > PULSE_CLEAR_AT) { this._pulseAt.clear(); this._pulseBody.clear(); }
+    const at = this._pulseAt.get(key) ?? -1;
+    const d2 = dist2(e.pos, player.pos);
+    const r = ARCHIVE_REDACTION.pulseRadius;
+    if (state.simTime >= at && d2 <= r * r) {
+      this._pulseAt.set(key, state.simTime + period);
+      this._pulseBody.set(key, e);
+      this._redact(state, player, e);
+    }
+  },
+
+  /** The original pass: every list row, corpses drop their latch. Stale index, unstamped
+   *  hulls and a pass that could trip the latch cap all take it. */
+  _pulseCensorsByWalk(state, player, period) {
+    for (const e of state.entityList) {
+      const key = e ? `${e.id}:${occupantGenerationOf(e) ?? 'x'}` : null;
+      if (!e || e.alive === false) {
+        if (key) { this._pulseAt.delete(key); this._pulseBody.delete(key); }
+        continue;
+      }
+      if (e.data?.censorFrigate !== true) continue;
+      this._pulseCensor(state, player, e, key, period);
+    }
+  },
+
+  /**
+   * The same pass over the tag lane. Exact against the walk because:
+   * - latch keys exist only for censors that pulsed, and each is recorded with its body in
+   *   _pulseBody, so the walk's corpse cleanup is "a pulsed body is dead and still in the
+   *   list" — checked here per recorded body (rare, and dropped once it leaves the list);
+   * - a stamped key names one occupant, so a corpse's cleanup and a live censor's beat never
+   *   touch the same key and may run in either order;
+   * - the latch cap is the only cross-row coupling: the map grows by at most one key per
+   *   censor, so when size + censors cannot pass the cap no clear can fire this pass and the
+   *   interleaving cannot matter. Otherwise (and for unstamped bodies) take the walk.
+   */
+  _pulseCensorsByQuery(state, player, period) {
+    if (!entityIndexFresh(state)) return false;
+    for (const body of this._pulseBody.values()) if (occupantGenerationOf(body) == null) return false;
+    const rows = queryTagged(state, ARCHIVE_TAG, censorRows);
+    let n = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const e = rows[i];
+      if (e.data?.censorFrigate !== true) continue;
+      if (occupantGenerationOf(e) == null) { rows.length = 0; return false; }
+      rows[n++] = e;
+    }
+    rows.length = n;
+    if (this._pulseAt.size + n > PULSE_CLEAR_AT) { rows.length = 0; return false; }
+    if (this._pulseBody.size > 0) {
+      const list = state.entityList;
+      for (const [key, body] of this._pulseBody) {
+        if (body.alive !== false) continue;
+        if (list.indexOf(body) >= 0) this._pulseAt.delete(key);
+        this._pulseBody.delete(key);
+      }
+    }
+    for (let i = 0; i < n; i++) {
+      const e = rows[i];
+      const key = `${e.id}:${occupantGenerationOf(e)}`;
+      // Killed earlier in this pass (a redaction listener): the walk would meet the corpse.
+      if (e.alive === false) { this._pulseAt.delete(key); this._pulseBody.delete(key); continue; }
+      this._pulseCensor(state, player, e, key, period);
+    }
+    rows.length = 0;
+    return true;
   },
 
   _redact(state, player, censor) {
@@ -844,6 +934,7 @@ export const archiveRedaction = {
     player.data = player.data || {};
     player.data.redacted = true;
     player.data.enginesDark = ARCHIVE_REDACTION.enginesDark;
+    syncEntityTags(state, player);
     if (fresh) this._accession(state, 'redacted', `censor_${censor.id}`);
     this.bus.emit('archive:redacted', {
       censorId: censor.id, untilSimTime: a.redaction.untilSimTime,
@@ -856,7 +947,10 @@ export const archiveRedaction = {
   _lift(state, escaped) {
     const a = ensureArchiveState(state);
     const player = state.entities.get(state.playerId);
-    if (player && player.data) { player.data.redacted = false; player.data.enginesDark = false; }
+    if (player && player.data) {
+      player.data.redacted = false; player.data.enginesDark = false;
+      syncEntityTags(state, player);
+    }
     const was = a.redaction;
     a.redaction = null;
     this.bus.emit('archive:redactionLifted', { escaped, censorId: was?.censorId ?? null, tick: state.tick });
@@ -883,7 +977,9 @@ export const archiveRedaction = {
     const copyTime = file.annotated
       ? ARCHIVE_PAGE_DRONES.copyTimeS * ARCHIVE_BLACK_FILE.annotatedCopyMult
       : ARCHIVE_PAGE_DRONES.copyTimeS;
-    for (const e of state.entityList) {
+    const rows = queryTagged(state, ARCHIVE_TAG, droneRows);
+    for (let i = 0; i < rows.length; i++) {
+      const e = rows[i];
       if (!e || e.alive === false || !e.data?.pageDrone) continue;
       const d = Math.sqrt(dist2(e.pos, player.pos)) || 1;
       // Expunged: the Archive has no use for your story — the drones leave.
@@ -936,6 +1032,7 @@ export const archiveRedaction = {
         else if (a.droneCopies >= 5) this._cite(state, 'copies_5');
       }
     }
+    rows.length = 0;
   },
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -949,7 +1046,9 @@ export const archiveRedaction = {
    * Index remembers who read for it.
    */
   _indexHead(state, dt) {
-    for (const holder of state.entityList) {
+    const rows = queryTagged(state, LINE_HEAD_TAG, headRows);
+    for (let i = 0; i < rows.length; i++) {
+      const holder = rows[i];
       if (!holder || holder.alive === false || holder.data?.lineHeadId !== ARCHIVE_INDEX_HEAD.id) continue;
       const tether = holder.tether || (holder.id === state.playerId ? state.player?.tether : null);
       const target = tether && tether.active ? state.entities.get(tether.targetId) : null;
@@ -969,6 +1068,7 @@ export const archiveRedaction = {
         if (holder.id === state.playerId) this._fileIndexRead(state, target, record);
       }
     }
+    rows.length = 0;
   },
 
   /** The provenance record an Index Head reads off a held object. */
@@ -1603,12 +1703,15 @@ export const archiveRedaction = {
     // Presence sweep: live records name bodies that must still be couriers.
     const seen = new Set();
     const couriers = [];
-    for (const e of state.entityList) {
+    const rows = queryTagged(state, ARCHIVE_TAG, courierRows);
+    for (let i = 0; i < rows.length; i++) {
+      const e = rows[i];
       if (!e || e.alive === false || e.data?.archiveCourier !== true) continue;
       const key = `${e.id}:${occupantGenerationOf(e) ?? 'x'}`;
       seen.add(key);
       couriers.push({ e, key });
     }
+    rows.length = 0;
     for (const key of Object.keys(tr.live)) {
       if (!seen.has(key)) delete tr.live[key];
     }
@@ -1757,7 +1860,10 @@ export const archiveRedaction = {
     // Presence sweep: live caps count every flagged body in the sector, cast or
     // foreign — a hull someone else fielded still fills the Archive's book.
     let liveCensors = 0; let liveDrones = 0;
-    for (const e of state.entityList) {
+    // Only tagged bodies can carry the cast, censor or drone marker (list order, live).
+    const rows = queryTagged(state, ARCHIVE_TAG, fieldRows);
+    for (let i = 0; i < rows.length; i++) {
+      const e = rows[i];
       if (!e || e.alive === false) continue;
       const d = e.data || {};
       // Cast hulls age out anywhere they happen to stand — a body carried out
@@ -1770,6 +1876,7 @@ export const archiveRedaction = {
       if (d.censorFrigate === true) liveCensors += 1;
       else if (d.pageDrone === true) liveDrones += 1;
     }
+    rows.length = 0;
     if (ARCHIVE_FIELD.sectors.indexOf(sectorId) < 0 || !player) return;
     const file = this._blackFile(state);
     const wantCensor = liveCensors < ARCHIVE_FIELD.censorLiveMax
@@ -1887,6 +1994,27 @@ export const archiveRedaction = {
     this._expungedWas = state.simTime < a.expungedUntil;
   },
 
+  /** Dormant-arena gate: any live Index Head holder, cast body, crumb-carrying hull or desk.
+   *  An existence test, so order-free; the two lanes hold every body the old list walk could
+   *  accept (the head lane by lineHeadId presence, the Archive lane by marker or station type). */
+  _anyArchiveBody(state) {
+    let found = false;
+    const heads = queryTagged(state, LINE_HEAD_TAG, gateRows);
+    for (let i = 0; i < heads.length && !found; i++) {
+      if (heads[i].data?.lineHeadId === ARCHIVE_INDEX_HEAD.id) found = true;
+    }
+    if (!found) {
+      const rows = queryTagged(state, ARCHIVE_TAG, gateRows);
+      for (let i = 0; i < rows.length && !found; i++) {
+        const e = rows[i];
+        if (e.data?.pageDrone || e.data?.archiveFieldCast === true
+          || e.data?.redacted === true || e.data?.enginesDark === true || this._deskKind(e)) found = true;
+      }
+    }
+    gateRows.length = 0;
+    return found;
+  },
+
   update(dt, state) {
     const a = ensureArchiveState(state);
     // Survival keeps the owner/listeners, but an empty book must not start an
@@ -1896,9 +2024,7 @@ export const archiveRedaction = {
         && !a.desk.offer && !a.annotatedUntil && !a.expungedUntil && !this._expungedWas
         && a.traffic.nextSpawnAt < 0 && a.traffic.nextFieldAt < 0
         && !Object.keys(a.traffic.live).length
-        && !state.entityList.some((e) => e && e.alive !== false
-          && (e.data?.lineHeadId === ARCHIVE_INDEX_HEAD.id || e.data?.pageDrone || e.data?.archiveFieldCast === true
-            || e.data?.redacted === true || e.data?.enginesDark === true || this._deskKind(e)))) return;
+        && !this._anyArchiveBody(state)) return;
     if (strideDt(this, 'censors', dt, 3, state) > 0) this._tickCensors(state);
     this._tickPageDrones(state, dt);
     this._indexHead(state, dt);

@@ -55,6 +55,10 @@ import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { strideDt } from '../core/catchupPolicy.js';
 import { counted } from '../core/numberFormat.js';
 import { isOpeningSettling } from '../onboarding/opportunityAdmission.js';
+import {
+  entityIndexFresh, queryTagged, queryTypes, registerEntityTag, syncEntityTags,
+} from '../core/entityQuery.js';
+import { LINE_HEAD_TAG } from './lineHeads.js';
 
 
 const FACTION_ID = 'faction_vael';
@@ -377,12 +381,37 @@ export function vaelContractJobActive(state, v = ensureVaelState(state)) {
   return active.some((m) => m && (m.contractJob === true || m.kind === 'contract' || m.type === 'contract' || m.kind === 'contract_haul'));
 }
 
+// ── Query tag (lean sim C3) ───────────────────────────────────────────────────
+// The lien passes used to walk the whole entity list every step. They now read one tag lane
+// (entityList order, live members) holding the loosest presence test — an anchor, a tender, or
+// a hull carrying clamped tonnes — and keep every exact comparison at the read site.
+// Writers: lienAnchor and overrideTender are stamped only in this file's spawn literals;
+// data.lienMass is written only by this file, which re-tags the hull after every write.
+// Override Heads read lineHeads' holder lane. The census (_scan), the debtor witness and the
+// dormant-arena gate stay list walks: they select on factionId, which dozens of systems rewrite
+// after spawn, so no tag over it could stay true.
+export const VAEL_TAG = registerEntityTag('vaelLien', (e) => {
+  const d = e.data;
+  return !!(d && (d.lienAnchor === true || d.overrideTender === true || Number(d.lienMass) > 0));
+});
+const anchorForRows = [];
+const tenderRows = [];
+const anchorRows = [];
+const transferRows = [];
+const headRows = [];
+const sweepRows = [];
+const TRANSFER_TYPES = Object.freeze(['ship', 'machine']);
+
 /** Live lien-anchor entities clamped to a host. */
 export function lienAnchorFor(state, hostId) {
-  for (const e of state.entityList) {
-    if (e && e.alive !== false && e.data?.lienAnchor === true && e.data.hostId === hostId) return e;
+  const rows = queryTagged(state, VAEL_TAG, anchorForRows);
+  let found = null;
+  for (let i = 0; i < rows.length; i++) {
+    const e = rows[i];
+    if (e && e.alive !== false && e.data?.lienAnchor === true && e.data.hostId === hostId) { found = e; break; }
   }
-  return null;
+  rows.length = 0;
+  return found;
 }
 
 /** The player's paper: tier row plus the counts behind it. */
@@ -627,7 +656,11 @@ export const vaelLiens = {
     }
     const range2 = VAEL_LIEN.clampRange * VAEL_LIEN.clampRange;
     const seen = new Set();
-    for (const e of state.entityList) {
+    // The clamp spawns an anchor mid-pass; the walk met it at the list tail and skipped it
+    // (an anchor is never a tender), so the pass over the lane's snapshot sees the same rows.
+    const rows = queryTagged(state, VAEL_TAG, tenderRows);
+    for (let i = 0; i < rows.length; i++) {
+      const e = rows[i];
       if (!e || e.alive === false || e.data?.overrideTender !== true) continue;
       seen.add(String(e.id));
       const near = dist2(e.pos, player.pos) <= range2;
@@ -659,6 +692,7 @@ export const vaelLiens = {
         this._clampLien(state, player, e);
       }
     }
+    rows.length = 0;
     // A dead or decommissioned tender's wind-up dies with it — the loop only
     // visits live tagged hulls, so prune what it could not see. Keeps the map
     // bounded too.
@@ -689,6 +723,7 @@ export const vaelLiens = {
     host.mass = (Number(host.mass) || 0) + mass;
     host.data = host.data || {};
     host.data.lienMass = (Number(host.data.lienMass) || 0) + mass;
+    this._noteLienMass(state, host);
     v.liens[anchor.id] = {
       anchorId: anchor.id, hostId: host.id, mass,
       attachedAt: state.simTime, attachedTick: state.tick,
@@ -714,7 +749,9 @@ export const vaelLiens = {
    */
   _tickAnchors(state, dt, v = ensureVaelState(state)) {
     const riding = new Set(); // host ids whose clamped mass still has live metal attached
-    for (const e of state.entityList) {
+    const anchors = queryTagged(state, VAEL_TAG, anchorRows);
+    for (let ai = 0; ai < anchors.length; ai++) {
+      const e = anchors[ai];
       if (!e || e.alive === false || e.data?.lienAnchor !== true) continue;
       if (e.data.hostId != null) riding.add(e.data.hostId);
       const lien = v.liens[e.id] || (v.liens[e.id] = {
@@ -746,7 +783,10 @@ export const vaelLiens = {
       // a hostile hull in the way inherits the debt.
       const speed = Math.hypot(e.vel.x, e.vel.z);
       if (speed < VAEL_LIEN.flingSpeedMin) continue;
-      for (const body of state.entityList) {
+      // First hit in list order: the type lanes answer the walk's type filter in that order.
+      const bodies = queryTypes(state, TRANSFER_TYPES, transferRows);
+      for (let bi = 0; bi < bodies.length; bi++) {
+        const body = bodies[bi];
         if (body === e || !body || body.alive === false) continue;
         if (body.id === e.data.hostId || body.id === state.playerId) continue;
         if (body.type !== 'ship' && body.type !== 'machine') continue;
@@ -759,19 +799,26 @@ export const vaelLiens = {
         riding.add(body.id);
         break;
       }
+      transferRows.length = 0;
     }
+    anchors.length = 0;
     // An anchor that vanished without _releaseLien — a sector sweep culling
     // transient bodies, a restore (anchors are never serialized), a foreign
     // removeEntity — left its mass on the host and its row on the desk. The
     // metal is gone; the mass and the paper must not be. The hull sheds the
     // phantom tonnes, and when the hull is the pilot's the desk refiles the
     // released lien as an invoice: you cannot fly away from paper either.
-    for (const e of state.entityList) {
+    // Order-free: each row writes only its own mass and stamp, and only the one live pilot
+    // files paper, so the sweep visits the clamped hulls (corpses included) in any order.
+    const clamped = this._lienMassBodies(state, sweepRows);
+    for (let ci = 0; ci < clamped.length; ci++) {
+      const e = clamped[ci];
       const d = e && e.data;
       const lm = d ? num(d.lienMass) : 0;
       if (!e || lm <= 0 || riding.has(e.id)) continue;
       e.mass = Math.max(0, (Number(e.mass) || 0) - lm);
       d.lienMass = 0;
+      syncEntityTags(state, e);
       if (e.id === state.playerId && e.alive !== false) {
         this._fileInvoice(state, {
           amount: Math.round(lm * VAEL_LIEN.payoffPerTonne),
@@ -780,6 +827,7 @@ export const vaelLiens = {
         this._fileLog(state, 'anchor_lost', `${lm}t refiled`);
       }
     }
+    clamped.length = 0;
     // Rows whose metal is gone — swept, restored-away, or released hull-side —
     // are dropped so the ledger never holds paper no anchor carries.
     for (const k of Object.keys(v.liens)) {
@@ -794,6 +842,50 @@ export const vaelLiens = {
     }
   },
 
+  /** A hull's lienMass changed: re-tag it, and remember a clamped hull so the sweep still
+   *  meets it as a corpse after an index rebuild drops dead bodies from the lanes. */
+  _noteLienMass(state, e) {
+    if (!e) return;
+    syncEntityTags(state, e);
+    if (num(e.data && e.data.lienMass) > 0) this._lienHolderSet(state).add(e);
+  },
+
+  _lienHolderSet(state) {
+    if (!this._lienHolders || this._lienHoldersState !== state) {
+      this._lienHolders = new Set();
+      this._lienHoldersState = state;
+    }
+    return this._lienHolders;
+  },
+
+  /**
+   * Every entityList body (corpses included) with lienMass > 0 — the phantom sweep's rows,
+   * which the old list walk read without an alive test. Fresh index: the raw tag lane (live
+   * members plus corpses core has not removed — index removal is list removal) and the
+   * remembered clamped hulls a rebuild may have dropped, each proven still in the list.
+   * Stale index or a missing lane: the walk.
+   */
+  _lienMassBodies(state, out) {
+    out.length = 0;
+    const raw = entityIndexFresh(state) ? state.entityIndex.byTag.get(VAEL_TAG) : null;
+    if (!(raw instanceof Set)) {
+      for (const e of state.entityList) if (e && e.data && num(e.data.lienMass) > 0) out.push(e);
+      return out;
+    }
+    const held = this._lienHolderSet(state);
+    for (const e of raw) {
+      if (e && e.data && num(e.data.lienMass) > 0) { out.push(e); held.add(e); }
+    }
+    if (held.size > 0) {
+      for (const e of held) {
+        if (raw.has(e)) continue;
+        if (!e.data || num(e.data.lienMass) <= 0 || state.entityList.indexOf(e) < 0) { held.delete(e); continue; }
+        out.push(e);
+      }
+    }
+    return out;
+  },
+
   /** The debt finds a new name. */
   _transferLien(state, anchor, lien, newHost) {
     const v = ensureVaelState(state);
@@ -801,10 +893,12 @@ export const vaelLiens = {
     if (oldHost) {
       oldHost.mass = Math.max(0, (Number(oldHost.mass) || 0) - lien.mass);
       if (oldHost.data) oldHost.data.lienMass = Math.max(0, (Number(oldHost.data.lienMass) || 0) - lien.mass);
+      this._noteLienMass(state, oldHost);
     }
     newHost.mass = (Number(newHost.mass) || 0) + lien.mass;
     newHost.data = newHost.data || {};
     newHost.data.lienMass = (Number(newHost.data.lienMass) || 0) + lien.mass;
+    this._noteLienMass(state, newHost);
     anchor.data.hostId = newHost.id;
     anchor.data.detached = false;
     lien.hostId = newHost.id;
@@ -833,7 +927,9 @@ export const vaelLiens = {
     // would release EVERY lien in the sector and bill the void for it.
     if (!player || player.alive === false) return 0;
     let paid = 0;
-    for (const e of state.entityList.slice()) {
+    // The lane's snapshot is the old slice() filtered to live tagged rows; the alive test
+    // below still runs per row, so a release mid-pass reads the same as before.
+    for (const e of queryTagged(state, VAEL_TAG, [])) {
       if (!e || e.alive === false || e.data?.lienAnchor !== true) continue;
       if (anchorId != null && e.id !== anchorId) continue;
       if (e.data.hostId !== player.id) continue;
@@ -864,7 +960,7 @@ export const vaelLiens = {
     // Same guard as payoffLien — no pilot, no cut.
     if (!player || player.alive === false) return 0;
     let cut = 0;
-    for (const e of state.entityList.slice()) {
+    for (const e of queryTagged(state, VAEL_TAG, [])) {
       if (!e || e.alive === false || e.data?.lienAnchor !== true) continue;
       if (anchorId != null && e.id !== anchorId) continue;
       if (e.data.hostId !== player.id) continue;
@@ -894,6 +990,7 @@ export const vaelLiens = {
     if (host) {
       host.mass = Math.max(0, (Number(host.mass) || 0) - mass);
       if (host.data) host.data.lienMass = Math.max(0, (Number(host.data.lienMass) || 0) - mass);
+      this._noteLienMass(state, host);
     }
     delete ensureVaelState(state).liens[anchor.id];
     if (anchor.data) {
@@ -906,7 +1003,9 @@ export const vaelLiens = {
 
   /** Override Head: while the Line holds a ship you fire ITS thrusters. */
   _overrideHead(state, dt) {
-    for (const holder of state.entityList) {
+    const rows = queryTagged(state, LINE_HEAD_TAG, headRows);
+    for (let i = 0; i < rows.length; i++) {
+      const holder = rows[i];
       if (!holder || holder.alive === false || holder.data?.lineHeadId !== VAEL_OVERRIDE_HEAD.id) continue;
       const tether = holder.tether || (holder.id === state.playerId ? state.player?.tether : null);
       const target = tether && tether.active ? state.entities.get(tether.targetId) : null;
@@ -918,6 +1017,7 @@ export const vaelLiens = {
       target.vel.z += Math.sin(aim) * VAEL_OVERRIDE_HEAD.thrustAccel * dt;
       this.bus.emit('vael:overrideThrust', { holderId: holder.id, targetId: target.id, aim, tick: state.tick });
     }
+    rows.length = 0;
   },
 
   // ═══════════════════════════════════════════════════════════════════════════
