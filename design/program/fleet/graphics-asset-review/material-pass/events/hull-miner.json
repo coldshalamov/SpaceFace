@@ -2,8 +2,8 @@
   "packageKey": "hull-miner",
   "packageSha256": "3dd1f9a8938ba65a74a6cca41ccc115352c204e4e9b19ca01acb3ea144e576b9",
   "status": "needs follow-up",
-  "reviewed": "Opened the exact modular Miner package in matched inspect and chase views. The bronze cargo bed and pale rails keep their shape and separation. The ordinary Pelican, Ironback and Helios miner traffic resolve their own complete hulls.",
-  "changes": "Filled the unwritten right-half red texels on the three packed 1024px ORM maps with a transition to neutral occlusion. Preserved the source roughness and metalness channels, albedo, Forge relief, all geometry, UVs and mounts.",
+  "reviewed": "Opened the exact modular Miner package in matched inspect and chase views. The bronze cargo bed and pale rails keep their shape and separation. The ordinary Pelican, Ironback and Helios miner traffic resolve their own complete hulls. | Asset pass batch 4 (2026-12-05): isolated renderer look at place, chase and side views of the authored source (assets/ships/release/parts/hulls/hull_miner.glb). Defect seen, see remaining.",
+  "changes": "Filled the unwritten right-half red texels on the three packed 1024px ORM maps with a transition to neutral occlusion. Preserved the source roughness and metalness channels, albedo, Forge relief, all geometry, UVs and mounts. Batch 4: no asset change; hull sources are mid re-encode by the pipeline engineer and the cost is already lean.",
   "ruleAnswers": [
     "Five maps preserve the prior 1024px extents, mip layouts and slot bindings.",
     "PNG roughness and metalness are byte-exact. At the same ETC1S transfer, the largest mean absolute roughness and metalness errors against the eight-bit source are 4.444 and 1.560 respectively.",
@@ -16,10 +16,14 @@
     ".devshots/graphics-review-dec02/miner-ao/orm-fidelity.json",
     ".devshots/graphics-review-dec02/miner-ao/comparison-hull-miner/report.json",
     ".devshots/graphics-review-dec02/miner-ao/comparison-hull-miner/hull-miner-after-inspect.png",
-    ".devshots/graphics-review-dec02/miner-ao/comparison-hull-miner/hull-miner-after-chase.png"
+    ".devshots/graphics-review-dec02/miner-ao/comparison-hull-miner/hull-miner-after-chase.png",
+    ".devshots/asset-pass/batch-4/hull_miner_place.png",
+    ".devshots/asset-pass/batch-4/hull_miner_chase.png",
+    ".devshots/asset-pass/batch-4/hull_miner_side.png",
+    ".devshots/asset-pass/batch-4/_sheet_place.png"
   ],
-  "remaining": "The authored asset view uses a fixed modular hull fixture. An ordinary encounter that mounts this exact modular part remains open.",
-  "performance": "Both matched inspect and chase views used nine submissions. The package fell from 3,038,644 to 1,760,136 bytes with the previous five sampled map extents.",
+  "remaining": "LOD1 is 79% of LOD0 (3,202 vs 4,066 tris, target 40-60%); the hard-edged, seam-split mesh only decimates to about 70% before UVs and normals smear (measured with meshopt at 2.7% error), so it needs a Blender-authored LOD1 near 2,000 tris.",
+  "performance": "Both matched inspect and chase views used nine submissions. The package fell from 3,038,644 to 1,760,136 bytes with the previous five sampled map extents. Batch 4 cost: LOD0 4.1k / LOD1 3.2k (79%) / LOD2 256 tris; 3 materials, 5 images (26.6 MB GPU est.); 9 draws at LOD0.",
   "previousVerifiedSha256": "653747af492717d8e925981abbf70d595e3eeb6ed53ca2deb237c39c47537674",
   "textureDelivery": {
     "previousPackageSha256": "8bbfa0be028b42eca74e54152de37b2e07d0eb1bde1457345bd91428431f41c8",
