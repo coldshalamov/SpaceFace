@@ -101,6 +101,77 @@ export const SWARM_ADMISSION_DRAIN_CAP_MS = 500;
 // Needle settle before the shell starts its fade.
 export const REVEAL_FINISH_MS = 200;
 
+// LAUNCH-4: a resident lift. A later Again often presents a picture that compiled no shader
+// program and admitted nothing: the finished picture then sat under the veil 0.6-0.7 s on fixed
+// timers (the 1200 ms settle floor, the 400 ms quiet window or the Swarm 500 ms drain, the 200 ms
+// needle). The census is renderer.info.programs (three.js's live program list; ids only grow), taken
+// when the launch's veil rises. Same census and no pending admissions at first draw = resident: the
+// veil lifts once the settle's idle periods have run (garbage still collects behind it) and the
+// pre-roll's smooth frames are in. Any program created, or any admission pending, on any poll
+// before the lift latches back to today's timing; first launches always create programs.
+export function programCensus(renderer) {
+  const programs = renderer && renderer.info && renderer.info.programs;
+  if (!Array.isArray(programs)) return null;
+  let maxId = -1;
+  for (const program of programs) {
+    const id = program && Number(program.id);
+    if (Number.isFinite(id) && id > maxId) maxId = id;
+  }
+  return { count: programs.length, maxId };
+}
+
+export function sameProgramCensus(before, after) {
+  return !!before && !!after && before.count === after.count && before.maxId === after.maxId;
+}
+
+/** The first-draw admission gate the reveal waits on, with the resident-lift decision.
+ *  Off the resident path it is today's gate exactly: drain cap since the first poll, then pending
+ *  admissions quiet for ADMISSION_QUIET_MS. `readPending` returns pendingPipelineAdmissions() (or
+ *  null when there is no gauge); `settleTerm` the veil-settle share of it. */
+export function createRevealAdmission({
+  drainCapMs = ADMISSION_DRAIN_CAP_MS,
+  now = () => Date.now(),
+  baseline = null,
+  census = () => null,
+  readPending = () => null,
+  settleTerm = () => null,
+  onResident = () => {},
+} = {}) {
+  let firstSeenAt = null;
+  let quietSince = null;
+  let residency = baseline ? 'unknown' : 'no';
+  const evaluate = (total) => {
+    if (residency === 'no') return;
+    const term = Number(settleTerm());
+    const admissions = Number.isFinite(term) ? total - term : NaN;
+    let sameCensus = false;
+    try { sameCensus = sameProgramCensus(baseline, census()); } catch (_) { sameCensus = false; }
+    const next = admissions === 0 && sameCensus ? 'resident' : 'no';
+    if (next === residency) return;
+    residency = next;
+    onResident(next === 'resident');
+  };
+  return {
+    settled() {
+      const t = now();
+      // The drain has its own short cap past the first draw: smooth-from-the-first-second must
+      // not cost a long load. Whatever is still pending then links after the lift.
+      if (firstSeenAt === null) firstSeenAt = t;
+      if (t - firstSeenAt >= drainCapMs) return true;
+      const total = readPending();
+      if (total === null) return true;
+      evaluate(total);
+      if (total > 0) { quietSince = null; return false; }
+      if (residency === 'resident') return true;
+      if (quietSince === null) quietSince = t;
+      return t - quietSince >= ADMISSION_QUIET_MS;
+    },
+    resident: () => residency === 'resident',
+    /** The needle's finish before the shell fades; a resident lift has nothing left to finish. */
+    finishMs: () => (residency === 'resident' ? 0 : REVEAL_FINISH_MS),
+  };
+}
+
 /** One presenter for browser/Electron, boot/New Game/Continue; rendering never authorizes flight. */
 // Sets the flight-veil sim hold and tells the presentation runner at once, so a worker-owned sim
 // clock stops when the veil arms instead of at the next (possibly seconds-late) rAF.
@@ -245,6 +316,11 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   let startupFailure = null, failurePane = null;
   let newGamePending = false;
   let openingArmoryReview = null;
+  // LAUNCH-4: renderer program census when this launch's veil rose (see createRevealAdmission).
+  let veilProgramBaseline = null;
+  const clearResidentLift = (render) => {
+    if (render && typeof render === 'object' && render.veilResidentLift === true) render.veilResidentLift = false;
+  };
   const lockup = overlay.querySelector?.('.boot-lockup') || null;
   const priorLockupDisplay = lockup?.style?.display || '';
   let session = 0;
@@ -698,6 +774,11 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       delete overlay.dataset.veilScene;
       delete overlay.dataset.firstPlayableFrameAt;
     }
+    if (wasHidden && !openingArmoryReview?.mounted) {
+      // The re-cover after the opening armory is the same launch: it keeps the press's census.
+      veilProgramBaseline = programCensus(state?.render?.renderer);
+      clearResidentLift(state?.render);
+    }
     overlay.style.display = 'flex'; overlay.classList.remove('hidden');
     if (wasHidden) stampVeilShown(source);
     overlay.setAttribute('aria-busy', 'true'); overlay.dataset.loadingStage = String(stage.id || 'loading');
@@ -803,6 +884,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   }
   function hide({ completed = true, releaseAfterReveal = false } = {}) {
     const tStart = now();
+    clearResidentLift(renderOwner());
     if (!releaseAfterReveal || disposed) releaseHoldNow();
     if (disposed) return;
     if (startupFailure) return;
@@ -930,26 +1012,27 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     // per-object pipeline admissions drain: streamed meshes for what the camera sees compile and
     // take their exact-target admission draw here instead of in the first playable seconds.
     // Ready after a short quiet window with nothing pending; the cap still bounds the wait.
-    let admissionsQuietSince = null;
+    // LAUNCH-4: a resident lift (no program created since the veil rose, nothing pending) is ready
+    // as soon as nothing is pending; the drain cap stays only as a ceiling.
     const clockNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
       ? performance.now() : Date.now());
-    let firstDrawSeenAt = null;
-    const admissionsSettled = () => {
-      // The drain has its own short cap past the first draw: smooth-from-the-first-second must
-      // not cost a long load. Whatever is still pending then links after the lift.
-      if (firstDrawSeenAt === null) firstDrawSeenAt = clockNow();
+    clearResidentLift(render);
+    const admission = createRevealAdmission({
       // A Swarm round arrives with its pack at once: its veil lifts after a short drain, not the full cap,
       // so the player never fights behind it (the sim stays held until the lift either way).
-      const drainCap = destinationRoute === 'Crucible' ? SWARM_ADMISSION_DRAIN_CAP_MS : ADMISSION_DRAIN_CAP_MS;
-      if (clockNow() - firstDrawSeenAt >= drainCap) return true;
-      const pendingFn = render && render.pendingPipelineAdmissions;
-      if (typeof pendingFn !== 'function') return true;
-      let pending = 0;
-      try { pending = Number(pendingFn()) || 0; } catch (_) { return true; }
-      if (pending > 0) { admissionsQuietSince = null; return false; }
-      if (admissionsQuietSince === null) admissionsQuietSince = clockNow();
-      return clockNow() - admissionsQuietSince >= ADMISSION_QUIET_MS;
-    };
+      drainCapMs: destinationRoute === 'Crucible' ? SWARM_ADMISSION_DRAIN_CAP_MS : ADMISSION_DRAIN_CAP_MS,
+      now: clockNow,
+      baseline: veilProgramBaseline,
+      census: () => programCensus(state?.render?.renderer),
+      readPending: () => {
+        const pendingFn = render && render.pendingPipelineAdmissions;
+        if (typeof pendingFn !== 'function') return null;
+        try { return Number(pendingFn()) || 0; } catch (_) { return null; }
+      },
+      settleTerm: () => render?.veilSettleTerm,
+      onResident: (resident) => { if (render) render.veilResidentLift = resident; },
+    });
+    const admissionsSettled = () => admission.settled();
     // A long first-draw wait (≈15–17 s on software GPUs) with the needle parked near 96% reads as
     // a hang: past a short grace, name the stage the shell is actually waiting on.
     revealStageTimer = setTimeout(() => {
@@ -1009,7 +1092,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       if (source === 'raf') preroll.frame(now, sceneReady);
       if (armoryPresented || (firstDrawReady && (capped || (sceneReady && preroll.settled(now))))) {
         if (render) render.veilLiftReason = armoryPresented ? 'opening-armory' : 'first-draw';
-        if (render) render.veilPreroll = { ...preroll.snapshot(now), capped: preroll.capped(now) };
+        if (render) render.veilPreroll = { ...preroll.snapshot(now), capped: preroll.capped(now), resident: admission.resident() };
         // HITCH-HUNT-3: the exact instant the picture is uncovered. The soak reads its frames from
         // here — the first-playable-paint window it used before is the veiled pre-roll.
         if (render) render.veilLiftAt = Math.round(clockNow());
@@ -1026,7 +1109,9 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
           }
           hide({ releaseAfterReveal: !armoryPresented });
         };
-        if (ring?.mounted) revealDeadlineTimer = setTimeout(reveal, REVEAL_FINISH_MS);
+        // A resident lift has no needle left to finish: the picture is uncovered at once.
+        const finishMs = armoryPresented || capped ? REVEAL_FINISH_MS : admission.finishMs();
+        if (ring?.mounted && finishMs > 0) revealDeadlineTimer = setTimeout(reveal, finishMs);
         else reveal(); // no decorative instrument to finish on minimal shells
         if (render) render.veilPollCost = { source, calls: 1, worstMs: ms(clockNow() - tPoll),
           lastMs: ms(clockNow() - tPoll), sceneMs: ms(tScene - tPoll) };

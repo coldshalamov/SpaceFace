@@ -77,3 +77,45 @@ test('veil drain is bounded by its cap', () => {
   const p = createVeilSettle(render, { host: h.host, now: h.now, unusedPrograms: () => pool, drainCapMs: 100 });
   assert.equal(p(), 1); h.advance(3000); assert.equal(p(), 0);
 });
+
+// LAUNCH-4: a resident lift (the presenter set render.veilResidentLift at first draw) skips the
+// 1200 ms floor but still waits its idle periods, and the cap still bounds it.
+test('a resident lift skips the minimum veiled time but still waits three idle periods', () => {
+  const h = harness(); const render = { flightVeilHoldsSim: true, firstPlayableFrameAt: 1, veilResidentLift: true };
+  const p = createVeilSettle(render, { host: h.host, now: h.now });
+  assert.equal(p(), 1); assert.equal(render.veilSettleTerm, 1, 'the term is published for the presenter');
+  h.advance(17); h.idle(40); h.advance(17); h.idle(40);
+  assert.equal(p(), 1, 'two idle periods are not enough');
+  h.advance(17); h.idle(40);
+  assert.equal(p(), 0, 'third idle period releases with no 1200 ms floor');
+  assert.equal(render.veilSettleTerm, 0);
+  assert.equal(render.veilSettle.resident, true);
+  assert.ok(render.veilSettle.ms <= 60, `resident settle took ${render.veilSettle.ms} ms`);
+});
+
+test('a resident lift reads the flag on every call, so the first call can decide it', () => {
+  const h = harness(); const render = { flightVeilHoldsSim: true, firstPlayableFrameAt: 1 };
+  const p = createVeilSettle(render, { host: h.host, now: h.now });
+  assert.equal(p(), 1);
+  render.veilResidentLift = true;
+  h.idle(40); h.idle(40); h.idle(40); h.advance(50);
+  assert.equal(p(), 0);
+});
+
+test('a resident lift with no idle callback releases at once; a resident host that never idles is still capped', () => {
+  const t = { v: 0 }; const render = { flightVeilHoldsSim: true, firstPlayableFrameAt: 1, veilResidentLift: true };
+  const p = createVeilSettle(render, { host: {}, now: () => t.v });
+  assert.equal(p(), 0);
+  const h = harness(); const busy = { flightVeilHoldsSim: true, firstPlayableFrameAt: 1, veilResidentLift: true };
+  const q = createVeilSettle(busy, { host: h.host, now: h.now });
+  assert.equal(q(), 1); h.idle(2); h.advance(2000); assert.equal(q(), 1);
+  h.advance(700); assert.equal(q(), 0); assert.equal(busy.veilSettle.capped, true);
+});
+
+test('without the resident flag the 1200 ms floor holds exactly as before', () => {
+  const h = harness(); const render = { flightVeilHoldsSim: true, firstPlayableFrameAt: 1, veilResidentLift: false };
+  const p = createVeilSettle(render, { host: h.host, now: h.now });
+  assert.equal(p(), 1); h.idle(40); h.idle(40); h.idle(40);
+  h.advance(1199); assert.equal(p(), 1);
+  h.advance(1); assert.equal(p(), 0); assert.equal(render.veilSettle.resident, false);
+});
