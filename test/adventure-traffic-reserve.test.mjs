@@ -52,8 +52,9 @@ test('Adventure traffic reserve keeps exact rows for starter-shift traffic when 
 function deferredState() {
   return {
     mode: 'flight',
+    input: { keys: {} },
     world: { enterSerial: 7, currentSectorId: 'sector_helios_prime' },
-    render: { sectorShellAdmission: false, openingGraphPublicationFrozen: false, firstPlayableFrameAt: 1000 },
+    render: { sectorShellAdmission: false, openingGraphPublicationFrozen: false, flightVeilHoldsSim: false, firstPlayableFrameAt: 1000 },
   };
 }
 
@@ -61,12 +62,27 @@ test('deferred Adventure stock waits for the real opening post-reveal state', ()
   const state = deferredState();
   const entry = { enterSerial: 7, sectorId: 'sector_helios_prime' };
   assert.equal(adventureOpeningDeferredStockReady(state, 2999, 2000, entry), false);
-  assert.equal(adventureOpeningDeferredStockReady(state, 3000, 2000, entry), true);
+  assert.equal(adventureOpeningDeferredStockReady(state, 3000, 2000, entry), false,
+    'the optional stock waits for proof the pilot has control');
+  state.input.keys.KeyW = true;
+  assert.equal(adventureOpeningDeferredStockReady(state, 3000, 2000, entry), false,
+    'the key frame itself still leaves the first input room to submit');
+  assert.equal(adventureOpeningDeferredStockReady(state, 3599, 2000, entry), false);
+  assert.equal(adventureOpeningDeferredStockReady(state, 3600, 2000, entry), true,
+    'once helm input has had a beat to reach flight, the stock opens');
+  assert.equal(adventureOpeningDeferredStockReady(deferredState(), 8999, 2000, entry), false);
+  assert.equal(adventureOpeningDeferredStockReady(deferredState(), 9000, 2000, entry), true,
+    'an untouched helm only delays the stock for a bounded control window');
   state.render.sectorShellAdmission = true;
   assert.equal(adventureOpeningDeferredStockReady(state, 3000, 2000, entry), false);
   state.render.sectorShellAdmission = false;
   state.render.openingGraphPublicationFrozen = true;
   assert.equal(adventureOpeningDeferredStockReady(state, 3000, 2000, entry), false);
+  state.render.openingGraphPublicationFrozen = false;
+  state.render.flightVeilHoldsSim = true;
+  assert.equal(adventureOpeningDeferredStockReady(state, 3000, 2000, entry), false,
+    'the veil-held opening cannot accept helm input, so the stock must not race it');
+  state.render.flightVeilHoldsSim = false;
 });
 
 test('deferred Adventure stock does not start when its wait expires still closed', async () => {

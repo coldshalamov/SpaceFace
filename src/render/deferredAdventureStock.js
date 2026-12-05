@@ -1,7 +1,7 @@
 export function adventureDeferredStockShellClear(state, entry = null) {
   const render = state?.render;
   if (state?.mode !== 'flight' || render?.sectorShellAdmission === true
-      || render?.openingGraphPublicationFrozen === true) return false;
+      || render?.openingGraphPublicationFrozen === true || render?.flightVeilHoldsSim === true) return false;
   if (entry?.enterSerial != null && state.world?.enterSerial !== entry.enterSerial) return false;
   if (entry?.sectorId && state.world?.currentSectorId !== entry.sectorId) return false;
   return true;
@@ -9,9 +9,19 @@ export function adventureDeferredStockShellClear(state, entry = null) {
 
 export function adventureOpeningDeferredStockReady(state, now, settleMs = 2000, entry = null) {
   const firstPaint = state?.render?.firstPlayableFrameAt;
-  return adventureDeferredStockShellClear(state, entry)
-    && Number.isFinite(firstPaint)
-    && now >= firstPaint + settleMs;
+  if (!adventureDeferredStockShellClear(state, entry) || !Number.isFinite(firstPaint)
+      || now < firstPaint + settleMs) return false;
+  const keys = state?.input?.keys;
+  const helmDown = keys && typeof keys === 'object' && Object.values(keys).some((down) => down === true);
+  const render = state.render;
+  if (helmDown && !Number.isFinite(render.adventureOpeningFirstHelmInputAt)) {
+    render.adventureOpeningFirstHelmInputAt = now;
+  }
+  if (Number.isFinite(render.adventureOpeningFirstHelmInputAt)
+      && now >= render.adventureOpeningFirstHelmInputAt + 600) return true;
+  // A pilot who does not touch the helm still gets the stock after a bounded control window;
+  // before that, optional hull preparation must not starve the first accepted thrust.
+  return now >= firstPaint + Math.max(settleMs, 8000);
 }
 
 export function adventureJumpDeferredStockReady(state, entry) {

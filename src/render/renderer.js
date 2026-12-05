@@ -28626,7 +28626,7 @@ export const render = {
       }
       const parallelLanes = Math.max(1, Math.min(
         foundry ? ((state.mode === 'loading' || state.mode === 'menu') ? 6 : 1)
-          : ((state.mode === 'loading' || state.mode === 'menu') ? 6 : 2),
+          : ((state.mode === 'loading' || state.mode === 'menu') ? 6 : 1),
         planned.length,
       ));
       let nextPlanned = 0;
