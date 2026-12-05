@@ -11,7 +11,9 @@ import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import {
   createGamepad,
+  applyRadialDeadzone,
   GAMEPAD_AXIS_CURVES,
+  GAMEPAD_OUTER_DEADZONE,
   shapePadAxis,
   shapePadVector,
 } from '../src/systems/gamepad.js';
@@ -56,6 +58,24 @@ test('linear + sensitivity 1 is the shipped numbers, bit for bit', () => {
   assert.equal(shapePadAxis(0.4, 'linear', 2), 0.8);
   assert.equal(shapePadAxis(0.7, 'linear', 2), 1);
   assert.equal(shapePadAxis(-0.7, 'linear', 2), -1);
+});
+
+
+test('both sticks use a scaled radial deadzone that preserves direction and reaches full before the rim', () => {
+  assert.equal(GAMEPAD_OUTER_DEADZONE, 0.05);
+  assert.deepEqual(applyRadialDeadzone(0.08, 0.08, 0.12), { x: 0, y: 0, magnitude: 0 },
+    'a diagonal inside the inner zone reads zero even when each axis is below it');
+  const insideAxesButOutsideCircle = applyRadialDeadzone(0.11, 0.11, 0.12);
+  assert.ok(insideAxesButOutsideCircle.magnitude > 0,
+    'the radial magnitude, not either axis alone, decides contact');
+  const angleIn = Math.atan2(0.11, 0.11);
+  const angleOut = Math.atan2(insideAxesButOutsideCircle.y, insideAxesButOutsideCircle.x);
+  assert.ok(Math.abs(angleOut - angleIn) < 1e-9, 'direction is preserved');
+  const half = applyRadialDeadzone(0.3, 0.4, 0.1);
+  assert.ok(Math.abs(Math.hypot(half.x, half.y) - half.magnitude) < 1e-9);
+  assert.ok(half.magnitude > 0 && half.magnitude < 1, 'mid-stick scales progressively');
+  assert.equal(applyRadialDeadzone(0.95, 0, 0.12).magnitude, 1, 'the outer 5% is already full');
+  assert.equal(applyRadialDeadzone(1, 0, 0.12).x, 1);
 });
 
 // --- Independent right-stick deadzone -----------------------------------------------

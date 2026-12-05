@@ -131,3 +131,18 @@ test('RC-45: the off axis still silences every channel', () => {
   step(gp, state);
   assert.equal(installedPad.vibrationActuator.calls.length, 0, 'off holds — nothing reaches the actuator');
 });
+
+
+test('RC-45: Screen Shake never mutes or scales pad rumble', () => {
+  installedPad = makePad();
+  const bus = createBus();
+  const state = padState();
+  state.settings.video = { screenShake: 0 };
+  const gp = createGamepad({ bus, state });
+  gp.tick(1 / 60, state);
+  bus.emit('ship:dash', { shipId: 1 });
+  step(gp, state);
+  assert.equal(gp.haptics.enabled, true, 'the haptics setting, not Screen Shake, owns rumble');
+  assert.equal(gp.haptics.pulse.strong, HAPTIC_VERB_PULSES['ship:dash'].strong);
+  assert.ok(installedPad.vibrationActuator.calls.length > 0, 'the actuator still fires at shake zero');
+});
