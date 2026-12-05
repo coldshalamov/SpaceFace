@@ -26,7 +26,7 @@ import {
   resetCrucibleMetaForTests,
   saveCrucibleMeta,
 } from '../src/systems/survivalRecords.js';
-import { survivalHud } from '../src/ui/survivalHud.js';
+import { survivalBossFigureText, survivalHud } from '../src/ui/survivalHud.js';
 import { resultCelebration, seatDialAboveFoot, swarmStarAsks, DIAL_FOOT_GAP_PX, DIAL_FOOT_MIN_INSET_PX } from '../src/ui/screens/crucible.js';
 
 const SWARM = 'swarm';
@@ -505,6 +505,36 @@ test('SWARM-05: the boss census reads champion bodies and nothing else', () => {
   assert.equal(vitals.pct, 0.5);
   assert.equal(survivalHud._bossVitals({ entities: new Map() }), null);
   assert.equal(survivalHud._bossVitals({}), null);
+});
+
+test('SWARM-05: a living boss never reads as a dead zero-percent bar', () => {
+  const state = {
+    entities: new Map([
+      [1, { id: 1, alive: true, hull: 0, hullMax: 680, data: { swarmChampion: true } }],
+    ]),
+  };
+  const vitals = survivalHud._bossVitals(state);
+  assert.equal(vitals.pct, 0.005, 'zero hull while still alive keeps a visible ember');
+  assert.equal(survivalBossFigureText(vitals), '1%');
+
+  const stripped = {
+    entities: new Map([
+      [7, { id: 7, alive: true, hull: 400, hullMax: 680, data: { swarmChampion: true } }],
+    ]),
+    capitalBossEncounters: {
+      fights: {
+        fight: {
+          bossId: 7,
+          terminal: null,
+          plates: [{ attached: false }, { attached: false }],
+        },
+      },
+    },
+  };
+  const parts = survivalHud._bossVitals(stripped);
+  assert.equal(parts.parts.attached, 0);
+  assert.equal(parts.pct, 0.005, 'a fully stripped but living colossus still reads as alive');
+  assert.equal(survivalBossFigureText(parts), '1%');
 });
 
 test('the death dial seats above the results foot so its legend never prints under a way out', () => {
