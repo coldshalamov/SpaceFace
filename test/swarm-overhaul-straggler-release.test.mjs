@@ -42,6 +42,17 @@ test('a distant straggler commits after the grace window and stays alive in the 
 });
 
 
+test('a live straggler commits during the arrival phase instead of waiting out the round clock', () => {
+  const { sys, enemy } = wave({ x: 2000, z: 0 });
+  sys._admittedTotal = 14;
+  sys._plannedBodies = 15;
+  sys._pending = [{ id: 'inbound' }];
+  for (let i = 0; i < 8 * 60; i++) sys._commitStragglers();
+  assert.equal(enemy.data.ai.swarmHunt, true);
+  assert.equal(enemy.data.ai.activity?.kind, 'attack_run');
+  assert.equal(enemy.data.ai.activity?.reason, 'swarm_hunt:6');
+});
+
 test('a last-stand straggler still receives the missing hunt order', () => {
   const { sys, enemy } = wave({ x: 700, z: 0 });
   enemy.data.ai.swarmLastStand = true;

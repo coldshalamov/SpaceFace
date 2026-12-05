@@ -2138,14 +2138,11 @@ export const survivalWave = {
 
   _commitStragglers() {
     if (!this._swarm || !this._swarm.killTarget || !this._cohort || this._cohort.size === 0) return;
-    // The ledger gate guards the arrival phase only: while the wave is still inside its
-    // authored duration, outstanding quota may still be inbound. Past that budget the quota
-    // is debt, not arrival — a stalled ledger (a pending batch retrying a refused arrival,
-    // clamp-dropped chaff the stream cannot refill while far stragglers hold the room) must
-    // not prevent a distant survivor from committing to the fight.
-    const pastBudget = !(this._elapsedSeconds() < this._durationSeconds());
-    if ((this._admittedTotal < this._plannedBodies || (this._pending && this._pending.length))
-      && !pastBudget) return;
+    // A live body never waits for the rest of the quota: outstanding inbound bodies are not
+    // cohort members yet, and this hull's own stray clock is already the arrival grace. A
+    // stalled ledger (a pending batch retrying a refused arrival, clamp-dropped chaff the
+    // stream cannot refill while far stragglers hold the room) must not park a distant survivor
+    // either.
     const state = this.state;
     if (!state || !state.entities) return;
     const player = state.entities.get(state.playerId);
