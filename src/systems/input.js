@@ -116,6 +116,10 @@ import { TRAVEL_DRIVE_STATES } from '../core/flight/propulsionKernel.js';
 import { isThrowArmPayload, releaseAssistMode } from './masslineThrow.js';
 import { isBeamTargetEligible } from '../core/miningBeamTargetingRead.js';
 import { interactionProfileForEntity } from '../data/entityInteractionProfiles.js';
+
+function canAimAttachedThrow(state) {
+  return massline2Flag('throw') && isThrowArmPayload(state);
+}
 import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
 import { resolveSteeringView } from './racingSteer.js';
 import { noteSwarmPilotAction, swarmPilotHasActed, swarmPilotIsActing } from './swarmSafety.js';
