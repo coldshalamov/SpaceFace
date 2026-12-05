@@ -73,6 +73,9 @@ import {
   sectorSecurityOf,
 } from '../data/encounters/planning.js';
 export { PURSUIT_RESOLVE_S, sectorSecurityOf };
+// L2-14 — the first-haul window is the encounter owner's rule; the fire authority reads the
+// pure module directly (a reverse import here would cycle), so it is re-exported for every other owner.
+export { firstHaulInProgress, isFirstHaulAmbushCast } from './firstHaulWindow.js';
 import { makeEnemySpawnSpec } from './combat.js';
 import { findClearSpawnPoint } from './spawnClearance.js';
 import { patrolJurisdictionFor } from '../data/factionContactGrammar.js';

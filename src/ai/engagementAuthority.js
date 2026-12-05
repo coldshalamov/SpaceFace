@@ -14,6 +14,7 @@ import {
   sectorGlobalOrigin,
 } from '../data/sectorCoordinates.js';
 import { isPlayerWanted } from '../systems/heat.js';
+import { firstHaulInProgress, isFirstHaulAmbushCast } from '../systems/firstHaulWindow.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { ObjectiveKind, distance2, stableId } from './contracts.js';
 import { resolveCapitalOpening } from '../combat/subsystems.js';
@@ -193,6 +194,16 @@ export function authorizeAIEngagement({
     const scenarioCounterplay = is47aScavengerCounterplayAuthorized(state, self, target)
       || isOnboardingRaidWingAuthorized(state, self, target);
     if (!lawfulEnforcement && !scenarioCounterplay) return denied('station_protection');
+  }
+
+  // L2-14 (lead design call): the first haul gets exactly one fight — the scripted lane ambush.
+  // While the haul is accepted and undelivered no other hostile is authorized on the player:
+  // not an assigned interdiction, not an ambient hunter wing. Lawful enforcement is exempt (a
+  // wanted pilot does not get a free crime lane), and the ambush cast itself is the one fight.
+  if (target.id === state.playerId && !ai.lawful && firstHaulInProgress(state) && !isFirstHaulAmbushCast(ai)
+    && !is47aScavengerCounterplayAuthorized(state, self, target)
+    && !isOnboardingRaidWingAuthorized(state, self, target)) {
+    return denied('first_haul_window');
   }
 
   // A CONTROL-dispatched lawful response is an adjudicated escalation, not an opportunistic
