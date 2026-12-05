@@ -1458,7 +1458,11 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     if (active && typeof KeyboardEvent === 'function' && active.closest('[role="listbox"], [role="radiogroup"], [role="tablist"]')) {
       const arrow = dir === 'left' ? 'ArrowLeft' : dir === 'right' ? 'ArrowRight' : dir === 'up' ? 'ArrowUp' : 'ArrowDown';
       const before = active;
-      active.dispatchEvent(new KeyboardEvent('keydown', { key: arrow, code: arrow, bubbles: true, cancelable: true }));
+      const keyEvent = new KeyboardEvent('keydown', { key: arrow, code: arrow, bubbles: true, cancelable: true });
+      active.dispatchEvent(keyEvent);
+      // Only a widget that opts in keeps the arrow: the kit's roving lists prevent it at their ends too,
+      // and the pad must still leave those lists by spatial targeting.
+      if (keyEvent.defaultPrevented && active.closest('[data-pad-owns-arrows="true"]')) return;
       const landed = document.activeElement;
       if (landed && landed !== before && (!root || root.contains(landed))) return;
     }
@@ -1740,6 +1744,11 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
         bus.emit('ui:confirm', {});
       }
       if (gp.actions.cancel && gp.actions.cancel.pressed) {
+        const cabinetEntry = document.activeElement?.closest?.('.sf-cabinet-entry.is-pad-entry');
+        if (cabinetEntry) {
+          const skip = cabinetEntry.querySelector('.sf-cabinet-entry__skip');
+          if (skip) { skip.click(); return; }
+        }
         // Same refusal as keyboard Escape: a screen mid-gesture (a station door, a chart line)
         // backs out of that first. Station B on a door returns to the hub; B on the hub undocks.
         const lockedNow = !!(

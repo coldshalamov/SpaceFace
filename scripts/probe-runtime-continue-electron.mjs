@@ -386,7 +386,7 @@ async function verify() {
       };
       const titleSeed = {
         origin: new URL(rootUrl).origin, key: slot, bytes: fixtureBytes,
-        meta: { slot, savedAt: fixture.savedAt, playtimeS: fixture.playtimeS, credits: expected.economy.credits,
+        meta: { slot, savedAt: fixture.savedAt, playtimeS: Math.max(300, Number(fixture.playtimeS) || 0), credits: expected.economy.credits,
           shipName: expected.defId, version: fixture.version },
       };
       // Worker presentation already requires the original unmodified fixture.
@@ -436,12 +436,13 @@ async function verify() {
       await page.evaluate(() => {
         const events = [];
         window.__sfRuntimeContinueEvents = events;
-        for (const name of ['game:load', 'save:restoring', 'save:restoreCommitted', 'save:loaded', 'save:error']) {
+        for (const name of ['game:load', 'save:restoring', 'save:restoreCommitted', 'save:loaded', 'save:error', 'game:loadingProgress']) {
           window.SF.bus.on(name, payload => {
-            if (events.length < 24) events.push({ name, payload: {
+            if (events.length < 48) events.push({ name, atMs: performance.now(), payload: {
               slot: payload?.slot ?? null, reason: payload?.reason ?? null,
               visualGatePending: payload?.visualGatePending ?? null,
               restoredMotion: payload?.restoredMotion ?? null, restoredEconomy: payload?.restoredEconomy ?? null,
+              progress: payload?.progress ?? null, detail: payload?.detail ?? null,
             } });
           });
         }
@@ -450,6 +451,8 @@ async function verify() {
       evidence.titleStatus = await menu.locator('[data-role="title-status"]').textContent();
       if (impactPlan) await installPreparedImpactObserver(page);
       await checkpoint('continue-click');
+      await page.evaluate(() => { window.__sfContinueClickPerfAt = performance.now(); });
+      evidence.continueClick = { wallAt: Date.now() };
       await continueButton.click({ timeout: 30_000 });
 
       await checkpoint('authored-flight-and-native-advance');
@@ -488,12 +491,16 @@ async function verify() {
           if (!firstCommit) {
             firstCommit = current;
             evidence.samples.push(current);
+            evidence.timing = { ...(evidence.timing || {}), firstPresentedMs: await page.evaluate(() => Math.round(performance.now() - (window.__sfContinueClickPerfAt || performance.now()))) };
           } else if (current.combat.epoch === firstCommit.combat.epoch
               && current.combat.tick > firstCommit.combat.tick
               && presented > firstPresented
               && JSON.stringify(current.player?.pos) !== JSON.stringify(firstCommit.player?.pos)
               && await page.evaluate(flightReadyInPage)) {
             evidence.samples.push(current);
+            evidence.timing = { ...(evidence.timing || {}), controlMs: await page.evaluate(() => Math.round(performance.now() - (window.__sfContinueClickPerfAt || performance.now()))),
+              firstPlayablePaintMs: await page.evaluate(() => Number.isFinite(window.SF?.state?.render?.firstPlayableFrameAt)
+                ? Math.round(window.SF.state.render.firstPlayableFrameAt - (window.__sfContinueClickPerfAt || 0)) : null) };
             break;
           }
         }
@@ -1176,6 +1183,16 @@ async function readStatus(page) {
       } : null,
       readiness: readiness ? { ready: readiness.ready, pipelineReady: readiness.pipelineReady,
         blockers: blockers(readiness.flightReadyBlockers), pending: blockers(readiness.openingGatePending), windowRoots } : null,
+      openingTrace: {
+        ledger: render?.openingCookLedger?.slice(-40) ?? null,
+        firstPicturePhase: render?.openingFirstPicturePhase ?? null,
+        firstPlayableFrameAt: render?.firstPlayableFrameAt ?? null,
+        veilLiftAt: render?.veilLiftAt ?? null,
+        veilLiftReason: render?.veilLiftReason ?? null,
+        flightVeilHoldsSim: render?.flightVeilHoldsSim ?? null,
+        pendingPipelineAdmissions: typeof render?.pendingPipelineAdmissions === 'function' ? render.pendingPipelineAdmissions() : null,
+        meshBuilds: render?.meshBuildQueueLength ?? null,
+      },
       openingGpu: terminal || visualFail ? {
         recovery: render?.contextRecovery,
         ledger: render?.openingCookLedger?.slice(-32),

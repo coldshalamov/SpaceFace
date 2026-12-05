@@ -515,9 +515,10 @@ export const survivalWave = {
       });
       joined++;
     }
-    if (joined > 0 && this._capitalFightId === GAUNTLET_REGENT_FIGHT_ID) {
-      // The authored screen is part of the scored finale once it lands.
-      this._blockingRoles.add('wing');
+    if (joined > 0) {
+      // A late wing is real round work the moment it lands. Count it in the visible bodies left;
+      // otherwise a champion screen can hold the round open while the HUD already reads zero.
+      if (this._capitalFightId === GAUNTLET_REGENT_FIGHT_ID) this._blockingRoles.add('wing');
       this._plannedBodies += joined;
       this._requestedTotal += joined;
       this._admittedTotal += joined;

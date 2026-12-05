@@ -37,6 +37,7 @@ import { createToasts } from '../src/ui/toasts.js';
 import { createSectorLawPresenter } from '../src/ui/sectorLawPresenter.js';
 import { DANGER_PRIORITY, VoiceQueue } from '../src/ui/voiceArbiter.js';
 import { createBus } from '../src/core/eventBus.js';
+import { SWARM_RULESET } from '../src/data/swarmMode.js';
 
 const HUD_SRC = readFileSync(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
 const TOASTS_SRC = readFileSync(new URL('../src/ui/toasts.js', import.meta.url), 'utf8');
@@ -324,6 +325,35 @@ test('createToasts uses admitReceipt and keeps at most two receipts', () => {
     assert.ok(cards.every((el) => !/Target:/.test(el.textContent)));
     assert.match(TOASTS_SRC, /admitReceipt/);
     assert.match(TOASTS_SRC, /RECEIPT_MAX/);
+  } finally {
+    dom.restore();
+  }
+});
+
+test('fight attention quiets calm receipts even while the massline owns the HUD job', () => {
+  const dom = installToastDom();
+  try {
+    const bus = createBus();
+    const ui = createToasts({ bus });
+    globalThis.document.body.dataset.sfHudJob = 'massline';
+    bus.emit('toast', { text: 'MARKET ALERT: Impulse Charge SHORTAGE at Margin Fence', kind: 'warn', ttl: 5 });
+    bus.emit('toast', { text: 'Autopilot disengaged', kind: 'info', ttl: 5 });
+    const textOf = (el) => `${el.textContent || ''} ${(el.children || []).map(textOf).join(' ')}`;
+    const active = () => dom.toasts.children.filter((el) => el.className && String(el.className).includes('sf-toast')
+      && !el.classList.contains('sf-toast--out'));
+    assert.equal(active().length, 2, 'both calm receipts begin live');
+
+    globalThis.document.body.dataset.hudAttention = 'fight';
+    ui.tick();
+    assert.ok(active().every((el) => !/MARKET ALERT/.test(textOf(el))),
+      'a market wire receipt yields as soon as attention becomes fight');
+    assert.ok(active().some((el) => /Autopilot disengaged/.test(textOf(el))),
+      `the direct control-mode receipt survives the fight: ${active().map((el) => `${textOf(el)}|${el.className}`).join(' ; ')}`);
+
+    bus.emit('toast', { text: 'Shift horn sounds — the lane fills.', kind: 'warn', ttl: 5 });
+    assert.ok(active().every((el) => !/Shift horn/.test(textOf(el))),
+      'attention, not the massline HUD job, decides new receipt admission');
+    ui.destroy();
   } finally {
     dom.restore();
   }
@@ -1311,4 +1341,23 @@ test('the one-voice floor also keeps the objective solo during the opening', () 
   // The system wrapper derives the policy from live state.
   assert.match(ARBITER_SRC, /openingSolo:\s*openingInstructionSolo\(this\.state\)/,
     'the arbiter must derive opening-solo policy from the sim clock');
+});
+
+test('swarm pad and pickup receipts still draw while attention is fight', () => {
+  const dom = installToastDom();
+  try {
+    const bus = createBus();
+    const state = { mode: 'flight', simTime: 500, playerId: 1, entities: new Map(), ui: {},
+      run: { kind: 'survival', phase: 'active', ruleset: SWARM_RULESET } };
+    const ui = createToasts({ bus, state });
+    globalThis.document.body.dataset.sfHudJob = 'cruise';
+    globalThis.document.body.dataset.hudAttention = 'fight';
+    bus.emit('toast', { text: 'Railcannon fitted', kind: 'good', ttl: 3 });
+    ui.tick();
+    const textOf = (el) => `${el.textContent || ''} ${(el.children || []).map(textOf).join(' ')}`;
+    const active = dom.toasts.children.filter((el) => el.className && String(el.className).includes('sf-toast')
+      && !el.classList.contains('sf-toast--out'));
+    assert.ok(active.some((el) => /Railcannon fitted/.test(textOf(el))), 'a Swarm pad buy still gets its receipt');
+    ui.destroy();
+  } finally { dom.restore(); }
 });
