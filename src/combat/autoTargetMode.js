@@ -16,6 +16,7 @@
 // (orbiting your catch while the guns tracked a nearer third ship) cannot recur.
 import { followDrawFlightPath } from './drawFlightPath.js';
 import { solveLeadAngle } from './leadAngle.js';
+import { applyAimAssist, playerAimLeadSpeed } from './aimAssist.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { wrapAngle } from '../core/rng.js';
 import { massline2Flag } from '../data/featureFlags.js';
@@ -126,16 +127,7 @@ export function resolvePlayerGunTarget(state) {
 // (pulse 320 / autocannon 420 / railgun 700) re-solves per mount inside
 // weapons._serviceProjectileWeapon, which is why tickAutoTarget publishes `input.autoAim` below.
 export function playerLeadSpeed(state) {
-  const player = state && state.entities && state.entities.get ? state.entities.get(state.playerId) : null;
-  if (!player) return 360;
-  const weapons = player.data && player.data.weapons;
-  if (weapons && weapons.length) {
-    for (const weapon of weapons) {
-      const speed = weapon.projSpeed != null ? weapon.projSpeed : 0;
-      if (speed > 0) return speed;
-    }
-  }
-  return 360;
+  return playerAimLeadSpeed(state);
 }
 
 export function computeLockedLeadPoint(state) {
@@ -191,24 +183,29 @@ export function tickAutoTarget(state, dt, bus, runtime = createAutoTargetRuntime
   const target = (inp.targetAssistDisabled === true || targetAssistScale(state) <= 0)
     ? null
     : resolvePlayerGunTarget(state);
-  if (target) {
+  let assisted = null;
+  if (target && !inp.aimFromStick) {
     const lead = computeLockedLeadPoint(state) || target.pos;
-    const leadAngle = Math.atan2(lead.z - player.pos.z, lead.x - player.pos.x);
-    // VERB-17: full applies the authored solution; a partial strength converges a fraction
-    // of the remaining error per tick, so a light assist tracks lazily instead of snapping.
-    // Raw aim input itself is never touched — at off the branch above leaves it alone.
     const scale = targetAssistScale(state);
-    if (scale >= 1) {
-      inp.aimAngle = leadAngle;
-    } else {
-      const current = Number.isFinite(inp.aimAngle) ? inp.aimAngle : leadAngle;
-      inp.aimAngle = current + wrapAngle(leadAngle - current) * scale;
-    }
-    // Keep the physical cursor point for Massline acquisition. G's draw mode retains its
-    // historical lead-point presentation; ordinary assisted combat does not move the cursor.
-    if (inp.autoFire) {
-      inp.aimWorld.x = lead.x;
-      inp.aimWorld.z = lead.z;
+    assisted = applyAimAssist({
+      state,
+      player,
+      target,
+      device: 'mouse',
+      targetLockOn: true,
+      aimWorld: inp.aimWorld,
+      currentAngle: inp.aimAngle,
+      strengthScale: scale,
+      leadPoint: lead,
+    });
+    if (assisted) {
+      inp.aimAngle = assisted.angle;
+      // Keep the physical cursor point for Massline acquisition. G's draw mode retains its
+      // historical lead-point presentation; ordinary assisted combat does not move the cursor.
+      if (inp.autoFire) {
+        inp.aimWorld.x = lead.x;
+        inp.aimWorld.z = lead.z;
+      }
     }
   }
   // Publish WHOSE lead this aim angle is. inp.aimAngle can only carry one solution, and it is the
@@ -217,7 +214,7 @@ export function tickAutoTarget(state, dt, bus, runtime = createAutoTargetRuntime
   // set with the cursor must never be silently re-led out from under their hand.
   // Transient per-frame aim provenance, never serialized: mutated in place so a 60 Hz auto-target
   // hold allocates nothing.
-  if (target) {
+  if (assisted) {
     const marker = inp.autoAim && typeof inp.autoAim === 'object'
       ? inp.autoAim
       : (inp.autoAim = { targetId: null, leadSpeed: 0 });

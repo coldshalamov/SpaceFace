@@ -154,7 +154,7 @@ export function projectTargetTruth(state, out = createTargetTruth()) {
     out.leadTargetId = tether.id;
   } else if (gun) {
     out.leadTargetId = gun.id;
-    if (assistOn) {
+    if (assistOn && !(inp && inp.aimFromStick === true)) {
       out.effectiveGunTargetId = gun.id;
       out.reason = TARGET_REASON.ASSIST;
       out.manualAimAuthoritative = false;

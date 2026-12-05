@@ -1,0 +1,124 @@
+// The one owner for player gun-aim help. Device policy lives here, not in input
+// handlers or the combat-stick mode: mouse is unassisted unless a target lock exists,
+// pad gets cone magnetism plus inside-cone friction, and touch uses the strongest pull.
+import { solveLeadAngle } from './leadAngle.js';
+import { isHostileToPlayer } from '../systems/scannerReadModel.js';
+import { wrapAngle } from '../core/rng.js';
+
+export const AIM_ASSIST_CONE = 0.16;
+export const AIM_ASSIST_RANGE = 700;
+export const AIM_ASSIST_PROFILES = Object.freeze({
+  mouse: Object.freeze({ magnetism: 1, friction: 0, angular: true }),
+  pad: Object.freeze({ magnetism: 0.35, friction: 0.4 }),
+  touch: Object.freeze({ magnetism: 0.55, friction: 0.4 }),
+});
+
+export function aimAssistProfile(device, targetLockOn = false) {
+  if (device === 'mouse' && !targetLockOn) return null;
+  return AIM_ASSIST_PROFILES[device] || null;
+}
+
+export function playerAimLeadSpeed(state) {
+  const player = state && state.entities && state.entities.get ? state.entities.get(state.playerId) : null;
+  const weapons = player && player.data && player.data.weapons;
+  if (weapons && weapons.length) {
+    for (const weapon of weapons) {
+      const speed = weapon.projSpeed != null ? weapon.projSpeed : 0;
+      if (speed > 0) return speed;
+    }
+  }
+  return 360;
+}
+
+export function solveAimLeadPoint(player, target, projSpeed) {
+  if (!player || !player.pos || !target || !target.pos) return null;
+  const angle = solveLeadAngle(
+    { pos: player.pos, vel: player.vel || { x: 0, z: 0 }, mass: player.mass },
+    { pos: target.pos, vel: target.vel || { x: 0, z: 0 }, mass: target.mass },
+    projSpeed,
+  );
+  const distance = Math.hypot(target.pos.x - player.pos.x, target.pos.z - player.pos.z) || 180;
+  return {
+    x: player.pos.x + Math.cos(angle) * distance,
+    z: player.pos.z + Math.sin(angle) * distance,
+    angle,
+  };
+}
+
+export function coneAimAssistTarget(state, player, stickAngle, {
+  cone = AIM_ASSIST_CONE,
+  range = AIM_ASSIST_RANGE,
+} = {}) {
+  const ents = state && state.entities;
+  if (!ents || typeof ents.values !== 'function' || !player || !player.pos) return null;
+  let best = null;
+  let bestErr = cone;
+  let bestDist = Infinity;
+  for (const entity of ents.values()) {
+    if (!entity || entity.id === state.playerId || !entity.pos) continue;
+    const dx = entity.pos.x - player.pos.x;
+    const dz = entity.pos.z - player.pos.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > range) continue;
+    const err = Math.abs(wrapAngle(Math.atan2(dz, dx) - stickAngle));
+    if (err > bestErr && !(err === bestErr && dist < bestDist)) continue;
+    if (!isHostileToPlayer(entity, player.team, state)) continue;
+    bestErr = err;
+    bestDist = dist;
+    best = entity;
+  }
+  return best;
+}
+
+/**
+ * Blend a proposed aim point toward the target's intercept point, then damp the
+ * angular motion inside the cone. `previousAngle` is the prior frame's published
+ * reticle bearing; without it friction is inert. Returns null when no assist applies.
+ */
+export function applyAimAssist({
+  state,
+  player,
+  target,
+  device,
+  targetLockOn = false,
+  aimWorld,
+  previousAngle = null,
+  strengthScale = 1,
+  projSpeed = null,
+  leadPoint = null,
+  currentAngle = null,
+}) {
+  const profile = aimAssistProfile(device, targetLockOn);
+  if (!profile || !player || !player.pos || !target) return null;
+  const speed = projSpeed || playerAimLeadSpeed(state);
+  const lead = leadPoint || solveAimLeadPoint(player, target, speed);
+  if (!lead) return null;
+  const magnetism = Math.max(0, Math.min(1, profile.magnetism * strengthScale));
+  const base = aimWorld || (Number.isFinite(currentAngle)
+    ? {
+      x: player.pos.x + Math.cos(currentAngle) * 180,
+      z: player.pos.z + Math.sin(currentAngle) * 180,
+    }
+    : null);
+  if (!base) return null;
+  let x = base.x + (lead.x - base.x) * magnetism;
+  let z = base.z + (lead.z - base.z) * magnetism;
+  let angle = Math.atan2(z - player.pos.z, x - player.pos.x);
+  if (profile.angular === true) {
+    const leadAngle = Math.atan2(lead.z - player.pos.z, lead.x - player.pos.x);
+    const current = Number.isFinite(currentAngle) ? currentAngle : Math.atan2(base.z - player.pos.z, base.x - player.pos.x);
+    angle = magnetism >= 1 ? leadAngle : current + wrapAngle(leadAngle - current) * magnetism;
+    const dist = Math.hypot(base.x - player.pos.x, base.z - player.pos.z) || 180;
+    x = player.pos.x + Math.cos(angle) * dist;
+    z = player.pos.z + Math.sin(angle) * dist;
+  }
+  if (profile.friction > 0 && Number.isFinite(previousAngle)) {
+    const rateScale = Math.max(0, 1 - profile.friction);
+    const damped = previousAngle + wrapAngle(angle - previousAngle) * rateScale;
+    const dist = Math.hypot(x - player.pos.x, z - player.pos.z);
+    angle = damped;
+    x = player.pos.x + Math.cos(angle) * dist;
+    z = player.pos.z + Math.sin(angle) * dist;
+  }
+  return { x, z, angle, leadX: lead.x, leadZ: lead.z, targetId: target.id };
+}
