@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "4b5cc469d9b9e38b01a987011eadc2c93490fe1c6c1d9331cf933e29effa78e1",
+  "contentHash": "b80941e6883c70387a104bbc054489eba14d73e35fd8baac4e5c7ee92dd8c0f6",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -52,7 +52,7 @@
       "id": "sf.render.fin-delta.mesh.delta-main.primitive.0",
       "indexCount": 108,
       "indexed": true,
-      "materialHash": "345a2ca5e0bd4360fdc384bfede2f0daf1ebbe16ffd0edbbc31d64c12ec6aca5",
+      "materialHash": "b80e6df1769a6f651e07a73de37bac8c97ea140a4a4550d9fff137eeef7fccba",
       "materialPipelineKey": "opaque",
       "meshName": "Delta_Main",
       "nodeId": "sf.render.fin-delta.mesh.delta-main",
@@ -77,7 +77,7 @@
       "id": "sf.render.fin-delta.mesh.fin-delta-material-mechanical-merged.primitive.0",
       "indexCount": 1524,
       "indexed": true,
-      "materialHash": "f131981f3160653fabe01a57743fef3f553205b16f00c92042a466e8163ff9e1",
+      "materialHash": "ab1b5311607095f9a867ba792acf5b6e7ea845be51b4ec138399294833ae65e0",
       "materialPipelineKey": "opaque",
       "meshName": "fin_delta_Material_Mechanical_Merged",
       "nodeId": "sf.render.fin-delta.mesh.fin-delta-material-mechanical-merged",
@@ -90,8 +90,41 @@
   "lods": [],
   "materials": [
     {
-      "hash": "345a2ca5e0bd4360fdc384bfede2f0daf1ebbe16ffd0edbbc31d64c12ec6aca5",
-      "id": "material:345a2ca5e0bd4360fdc384bf",
+      "hash": "7af6f768ac4f1f4c9ee04b140ad70ed1225155447a15690ff761395a4551dcce",
+      "id": "material:7af6f768ac4f1f4c9ee04b14",
+      "name": "Material_Accent",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "ab1b5311607095f9a867ba792acf5b6e7ea845be51b4ec138399294833ae65e0",
+      "id": "material:ab1b5311607095f9a867ba79",
+      "name": "Material_Mechanical",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_machinery_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_normal",
+          "slot": "normal",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "b80e6df1769a6f651e07a73de37bac8c97ea140a4a4550d9fff137eeef7fccba",
+      "id": "material:b80e6df1769a6f651e07a73d",
       "name": "Material_Hull",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -117,39 +150,6 @@
           "colorSpace": "linear",
           "name": "orm",
           "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "7af6f768ac4f1f4c9ee04b140ad70ed1225155447a15690ff761395a4551dcce",
-      "id": "material:7af6f768ac4f1f4c9ee04b14",
-      "name": "Material_Accent",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "f131981f3160653fabe01a57743fef3f553205b16f00c92042a466e8163ff9e1",
-      "id": "material:f131981f3160653fabe01a57",
-      "name": "Material_Mechanical",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_machinery_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_machinery_normal",
-          "slot": "normal",
           "uri": null
         }
       ]
@@ -358,39 +358,57 @@
       "sha256": "790bd0928c824782a1b63e3dff241f5e9ab708fb59eed309bd8fa67e310f4953"
     },
     "sourceGlb": {
-      "bytes": 452536,
-      "sha256": "1498f890ea1729c637c0944bbcb126b4778d0cca788cb9b4ef5d0fafb4154865",
+      "bytes": 130224,
+      "sha256": "2d6b0c82e6fce8edbd0327b11d489141c209d45951234f1123114e1997865820",
       "uri": "fin_delta.glb"
     },
     "sourceManifest": {
-      "bytes": 4514,
-      "sha256": "9de2063e146e5ad3aacf3fd02f1a44932e45990cb4328858f940f7d215402a16",
+      "bytes": 4958,
+      "sha256": "eb895419bce5535c63f0c2c41b8f57cc8767a92069833fe76d9b6672b9b2d9db",
       "uri": "assets/ships/render-packages/inputs/fin-delta.json"
     }
   },
   "render": {
-    "bytes": 380012,
+    "bytes": 20208,
     "resources": [
       {
-        "bytes": 5381,
+        "bytes": 36615,
         "mimeType": "image/ktx2",
-        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+        "sha256": "2af7f3f66bc5e354930d8f5135b33c663244b9491bed2b74542d98f15cc107eb",
+        "uri": "../_shared/images/2af7f3f66bc5e354930d8f5135b33c663244b9491bed2b74542d98f15cc107eb.ktx2"
       },
       {
-        "bytes": 58536,
+        "bytes": 4076,
         "mimeType": "image/ktx2",
-        "sha256": "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-        "uri": "../_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2"
+        "sha256": "385cc3def03ad8996ed63b185554fa92ab5957dda068f24fcb586e32252d9ce0",
+        "uri": "../_shared/images/385cc3def03ad8996ed63b185554fa92ab5957dda068f24fcb586e32252d9ce0.ktx2"
       },
       {
-        "bytes": 6409,
+        "bytes": 38822,
         "mimeType": "image/ktx2",
-        "sha256": "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
-        "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
+        "sha256": "a0ebada40614db1ede3279ffd0f6a6f326aaaddf4e067c41841aa98d8024d71e",
+        "uri": "../_shared/images/a0ebada40614db1ede3279ffd0f6a6f326aaaddf4e067c41841aa98d8024d71e.ktx2"
+      },
+      {
+        "bytes": 21727,
+        "mimeType": "image/ktx2",
+        "sha256": "c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c",
+        "uri": "../_shared/images/c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c.ktx2"
+      },
+      {
+        "bytes": 3299,
+        "mimeType": "image/ktx2",
+        "sha256": "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+        "uri": "../_shared/images/d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d.ktx2"
+      },
+      {
+        "bytes": 3346,
+        "mimeType": "image/ktx2",
+        "sha256": "f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151",
+        "uri": "../_shared/images/f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151.ktx2"
       }
     ],
-    "sha256": "f4169b778cf7edeb899e4c29239c0ce04a87041a92533a11d448d42ce7da8ee2",
+    "sha256": "94dd297bfbbc720a15792bfc1f90b784aa53509c0b4e60cc93d3dace1f18b16f",
     "uri": "render.glb"
   },
   "runtime": {
@@ -554,7 +572,7 @@
     "slot": "fin",
     "url": "assets/ships/release/parts/fins/fin_delta.glb"
   },
-  "runtimeHash": "c9b036937d2b615c598dbbb2f0c5c679c02e9e5b16b4a2681649bbeb3ff136e2",
+  "runtimeHash": "63d90a3def97ea7b8cbb9a337fc7cbfde97a33e8b6bba09ba5f54fc1e5faa877",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

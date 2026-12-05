@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "81704b18b114e7ede8c3832fbda4e2c909abf3b549006e8834a98d1c705b290d",
+  "contentHash": "b019c68ad02debbc13da56297559e40aa371a8ec5142ea5be560b6a5fe085ae3",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -99,7 +99,7 @@
       "id": "sf.render.weapon-railgun.node.rail-breech.primitive.0",
       "indexCount": 996,
       "indexed": true,
-      "materialHash": "13a07682cbe8f2ec05c272389532e1dd94b340814c3b4324617f131a51e593ba",
+      "materialHash": "c85b1be5cebbf5d1669374debcb6c464265c6f0c61d0c75d71b40f0bc16e472f",
       "materialPipelineKey": "opaque",
       "meshName": "TEMP_castReceiver.001",
       "nodeId": "sf.render.weapon-railgun.node.rail-breech",
@@ -124,7 +124,7 @@
       "id": "sf.render.weapon-railgun.node.remaster-material-hull-vitreousceramic.primitive.0",
       "indexCount": 768,
       "indexed": true,
-      "materialHash": "13a07682cbe8f2ec05c272389532e1dd94b340814c3b4324617f131a51e593ba",
+      "materialHash": "c85b1be5cebbf5d1669374debcb6c464265c6f0c61d0c75d71b40f0bc16e472f",
       "materialPipelineKey": "opaque",
       "meshName": "Remaster_InsulatedRailClamp0",
       "nodeId": "sf.render.weapon-railgun.node.remaster-material-hull-vitreousceramic",
@@ -224,7 +224,7 @@
       "id": "sf.render.weapon-railgun.node.weapon-railgun-material-mechanical-merged.primitive.0",
       "indexCount": 1764,
       "indexed": true,
-      "materialHash": "5673c942cebb43016f5da1e6631788aa2b52b1c450c519738b0ddf64c413f7a6",
+      "materialHash": "512e38acbe4cc8f5a49e5d858316eca015789f830c8755534b699386d2bd3965",
       "materialPipelineKey": "opaque",
       "meshName": "weapon_railgun_Material_Mechanical_Merged",
       "nodeId": "sf.render.weapon-railgun.node.weapon-railgun-material-mechanical-merged",
@@ -237,38 +237,6 @@
   "lods": [],
   "materials": [
     {
-      "hash": "13a07682cbe8f2ec05c272389532e1dd94b340814c3b4324617f131a51e593ba",
-      "id": "material:13a07682cbe8f2ec05c27238",
-      "name": "Material_Hull_VitreousCeramic",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "weapon_housing_panels",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "Material_Hull_VitreousCeramic_ao-Material_Hull_VitreousCeramic_rough",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "Material_Hull_VitreousCeramic_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "Material_Hull_VitreousCeramic_ao-Material_Hull_VitreousCeramic_rough",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
       "hash": "3e89ecd14466b59bdaf35c00c9a37317f7966cd6ad117b606a0d63b466a122b5",
       "id": "material:3e89ecd14466b59bdaf35c00",
       "name": "Material_Accent",
@@ -276,8 +244,8 @@
       "textures": []
     },
     {
-      "hash": "5673c942cebb43016f5da1e6631788aa2b52b1c450c519738b0ddf64c413f7a6",
-      "id": "material:5673c942cebb43016f5da1e6",
+      "hash": "512e38acbe4cc8f5a49e5d858316eca015789f830c8755534b699386d2bd3965",
+      "id": "material:512e38acbe4cc8f5a49e5d85",
       "name": "Material_Mechanical",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -328,6 +296,38 @@
         {
           "colorSpace": "linear",
           "name": "Material_Mechanical_ShadowEnamel_ao-Material_Mechanical_ShadowEnamel_rough",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "c85b1be5cebbf5d1669374debcb6c464265c6f0c61d0c75d71b40f0bc16e472f",
+      "id": "material:c85b1be5cebbf5d1669374de",
+      "name": "Material_Hull_VitreousCeramic",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "weapon_housing_panels",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "Material_Hull_VitreousCeramic_ao-Material_Hull_VitreousCeramic_rough",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "Material_Hull_VitreousCeramic_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "Material_Hull_VitreousCeramic_ao-Material_Hull_VitreousCeramic_rough",
           "slot": "occlusion",
           "uri": null
         }
@@ -1448,45 +1448,81 @@
       "sha256": "4cd4a1b33f54179f6c73715f4e7573c67fdb42466a886300db7f82332d4e757b"
     },
     "sourceGlb": {
-      "bytes": 434164,
-      "sha256": "0191b1ae2807c501c0c8bee66a2dabcb5a3b3f75a0357873550ddf63bcfde90d",
+      "bytes": 173584,
+      "sha256": "ada3b27f9f899e62d7e92d2d836331038b63b9069d332af8deec4855dc74e7ca",
       "uri": "weapon_railgun.glb"
     },
     "sourceManifest": {
-      "bytes": 13499,
-      "sha256": "1fbe8b1c2873e22696784a4589a1fbec6e733e4a5d3b78498477878eaa279b82",
+      "bytes": 14387,
+      "sha256": "4d565c0aad153774ff9b07ed3d97f8f667d72755c4741af224e3f3d0548e5937",
       "uri": "assets/ships/render-packages/inputs/weapon-railgun.json"
     }
   },
   "render": {
-    "bytes": 62744,
+    "bytes": 58844,
     "resources": [
       {
-        "bytes": 5381,
+        "bytes": 577,
         "mimeType": "image/ktx2",
-        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+        "sha256": "3854c05c75957b89a5acb79abb6327add353e8404c723c6b8bdb4960048a6dd5",
+        "uri": "../_shared/images/3854c05c75957b89a5acb79abb6327add353e8404c723c6b8bdb4960048a6dd5.ktx2"
       },
       {
-        "bytes": 293414,
+        "bytes": 654,
         "mimeType": "image/ktx2",
-        "sha256": "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc",
-        "uri": "../_shared/images/5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc.ktx2"
+        "sha256": "5b23a4f82f841ccbb24d5b9b0ea45eb9adf46fc13efa5a5b5a3a48c9b96edd72",
+        "uri": "../_shared/images/5b23a4f82f841ccbb24d5b9b0ea45eb9adf46fc13efa5a5b5a3a48c9b96edd72.ktx2"
       },
       {
-        "bytes": 58536,
+        "bytes": 74785,
         "mimeType": "image/ktx2",
-        "sha256": "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-        "uri": "../_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2"
+        "sha256": "86bc185c6d78f3f4bad0a83913f557d2439a5dd8613e38a2dd459f70ef2ea43e",
+        "uri": "../_shared/images/86bc185c6d78f3f4bad0a83913f557d2439a5dd8613e38a2dd459f70ef2ea43e.ktx2"
       },
       {
-        "bytes": 6409,
+        "bytes": 461,
         "mimeType": "image/ktx2",
-        "sha256": "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
-        "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
+        "sha256": "a11c42ca86ff0c1751936f857a4a848953c8d7b10d256d5ebcf7f673bfaa461b",
+        "uri": "../_shared/images/a11c42ca86ff0c1751936f857a4a848953c8d7b10d256d5ebcf7f673bfaa461b.ktx2"
+      },
+      {
+        "bytes": 461,
+        "mimeType": "image/ktx2",
+        "sha256": "a208c70a6f4d45cd1121347275dc9b8af4427ffcd788458e6e3bdfe94b900e78",
+        "uri": "../_shared/images/a208c70a6f4d45cd1121347275dc9b8af4427ffcd788458e6e3bdfe94b900e78.ktx2"
+      },
+      {
+        "bytes": 21727,
+        "mimeType": "image/ktx2",
+        "sha256": "c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c",
+        "uri": "../_shared/images/c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c.ktx2"
+      },
+      {
+        "bytes": 3299,
+        "mimeType": "image/ktx2",
+        "sha256": "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+        "uri": "../_shared/images/d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d.ktx2"
+      },
+      {
+        "bytes": 458,
+        "mimeType": "image/ktx2",
+        "sha256": "ede16fdda54ed92b80921b5b9b9d9792a5dc9406765af93dd9f923e07dfd2a7c",
+        "uri": "../_shared/images/ede16fdda54ed92b80921b5b9b9d9792a5dc9406765af93dd9f923e07dfd2a7c.ktx2"
+      },
+      {
+        "bytes": 3346,
+        "mimeType": "image/ktx2",
+        "sha256": "f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151",
+        "uri": "../_shared/images/f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151.ktx2"
+      },
+      {
+        "bytes": 610,
+        "mimeType": "image/ktx2",
+        "sha256": "fd59cd2066802b5411ae722f5b6992168175ffae9b06ebdbb360cd035a0ae28b",
+        "uri": "../_shared/images/fd59cd2066802b5411ae722f5b6992168175ffae9b06ebdbb360cd035a0ae28b.ktx2"
       }
     ],
-    "sha256": "1fcaea959ca3c963c6bc36d34ce82fd77a84175483d0155019d3918e4f070dc4",
+    "sha256": "86c4ff96a84a8a5fb4a139a8cfc9c4a4d11edfc92bbf1ef37f751299790b9cca",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1837,7 +1873,7 @@
     "slot": "weapon",
     "url": "assets/ships/release/parts/weapons/weapon_railgun.glb"
   },
-  "runtimeHash": "8a4b9cde05d828410156f3fc3bdaec6db24d3bc23d2d939e752138d6369200be",
+  "runtimeHash": "190fcc6e340d1846bcbcc944f7b0b6eb4d0159b3cb9f09a13ab1b61cfe0263b1",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

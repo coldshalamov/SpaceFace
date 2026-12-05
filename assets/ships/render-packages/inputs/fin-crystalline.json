@@ -5,8 +5,12 @@
     "schema": "spaceface.renderPackagePilots.v1"
   },
   "compiler": {
-    "externalizeKtx2": false,
-    "externalizeKtx2Hashes": null,
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "2af7f3f66bc5e354930d8f5135b33c663244b9491bed2b74542d98f15cc107eb",
+      "385cc3def03ad8996ed63b185554fa92ab5957dda068f24fcb586e32252d9ce0",
+      "a0ebada40614db1ede3279ffd0f6a6f326aaaddf4e067c41841aa98d8024d71e"
+    ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
     "sourceAssetId": "fin_crystalline",
@@ -26,10 +30,15 @@
     "metadataUrl": "assets/ships/release/render-packages/fin-crystalline/render-package.json",
     "outputDir": "assets/ships/release/render-packages/fin-crystalline",
     "releaseAssetId": "fin_crystalline",
-    "releaseBytes": 373772,
-    "releaseSha256": "c7ba094c60cd354097e39bb88ef23fc0765395e1facc300deee8d6c362be945f",
+    "releaseBytes": 93404,
+    "releaseSha256": "78b40f130893d2443c06a1895f3dd2e135351fdebc90e380040d5a4b2eb14a42",
     "rootNode": "fin_crystalline",
     "runtimeAssetId": "SF_FIN_CRYSTALLINE",
+    "sharedKtx2Hashes": [
+      "2af7f3f66bc5e354930d8f5135b33c663244b9491bed2b74542d98f15cc107eb",
+      "385cc3def03ad8996ed63b185554fa92ab5957dda068f24fcb586e32252d9ce0",
+      "a0ebada40614db1ede3279ffd0f6a6f326aaaddf4e067c41841aa98d8024d71e"
+    ],
     "slot": "fin",
     "sourceUrl": "assets/ships/release/parts/fins/fin_crystalline.glb"
   },
@@ -40,8 +49,8 @@
     "ktx2Textures": 3,
     "meshoptBufferViews": 11,
     "release": "assets/ships/release/parts/fins/fin_crystalline.glb",
-    "releaseBytes": 373772,
-    "releaseSha256": "c7ba094c60cd354097e39bb88ef23fc0765395e1facc300deee8d6c362be945f",
+    "releaseBytes": 93404,
+    "releaseSha256": "78b40f130893d2443c06a1895f3dd2e135351fdebc90e380040d5a4b2eb14a42",
     "source": "assets/ships/parts/fins/fin_crystalline.glb",
     "sourceBytes": 194344,
     "sourceSha256": "20fc2608a3f3c864162c441a422d546bf6963dff199d3983de667e7cfae9f51b",
@@ -116,8 +125,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 373772,
-    "sha256": "c7ba094c60cd354097e39bb88ef23fc0765395e1facc300deee8d6c362be945f",
+    "bytes": 93404,
+    "sha256": "78b40f130893d2443c06a1895f3dd2e135351fdebc90e380040d5a4b2eb14a42",
     "uri": "assets/ships/release/parts/fins/fin_crystalline.glb"
   }
 }

@@ -45,9 +45,12 @@ function imageGpuBytes(width, height, ktx) {
   const descriptor = ktx?.dataFormatDescriptor?.[0];
   const vkFormat = ktx?.vkFormat ?? 0;
   let perTexel;
+  // Under D3D11/WebGL2 the desktop exposes EXT_texture_compression_bptc and not ASTC, and Three's
+  // KTX2Loader ranks BC7 ahead of DXT for both Basis formats, so ETC1S lands at BC7 too (1 byte per
+  // texel), not BC1. Only an ETC2-only device (many phones) gets ETC1 at half that.
   if (vkFormat !== 0) perTexel = VK_BYTES_PER_TEXEL[vkFormat] ?? 1;
   else if (descriptor?.colorModel === KHR_DF_MODEL_UASTC) perTexel = 1; // -> BC7 / ASTC 4x4
-  else if (descriptor?.colorModel === KHR_DF_MODEL_ETC1S) perTexel = (descriptor.flags & 1) ? 1 : 0.5; // -> BC3 / BC1
+  else if (descriptor?.colorModel === KHR_DF_MODEL_ETC1S) perTexel = 1; // -> BC7 on desktop; ETC1 (0.5) where only ETC2 exists
   else perTexel = 1;
   return Math.round(width * height * perTexel * (levels > 1 ? 4 / 3 : 1));
 }

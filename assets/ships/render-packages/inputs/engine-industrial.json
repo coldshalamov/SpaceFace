@@ -26,8 +26,8 @@
     "metadataUrl": "assets/ships/release/render-packages/engine-industrial/render-package.json",
     "outputDir": "assets/ships/release/render-packages/engine-industrial",
     "releaseAssetId": "engine_industrial",
-    "releaseBytes": 460688,
-    "releaseSha256": "7606192e82cf75c2129c4c09d292c3660238a6b6109fd072437f2aff60673e82",
+    "releaseBytes": 232964,
+    "releaseSha256": "d6e6a27b7a147f83524ce11d6587ec6553960be26b666cdf805ab7438f211a51",
     "runtimeAssetId": "SF_ENGINE_INDUSTRIAL",
     "sceneRoot": true,
     "slot": "engine",
@@ -40,8 +40,8 @@
     "ktx2Textures": 3,
     "meshoptBufferViews": 35,
     "release": "assets/ships/release/parts/engines/engine_industrial.glb",
-    "releaseBytes": 460688,
-    "releaseSha256": "7606192e82cf75c2129c4c09d292c3660238a6b6109fd072437f2aff60673e82",
+    "releaseBytes": 232964,
+    "releaseSha256": "d6e6a27b7a147f83524ce11d6587ec6553960be26b666cdf805ab7438f211a51",
     "source": "assets/ships/parts/engines/engine_industrial.glb",
     "sourceBytes": 1091220,
     "sourceSha256": "a6422a424d4e21d7ba4f6c47097fd564866f8ebe2e3d96c8643847a61e31e2e4",
@@ -536,8 +536,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 460688,
-    "sha256": "7606192e82cf75c2129c4c09d292c3660238a6b6109fd072437f2aff60673e82",
+    "bytes": 232964,
+    "sha256": "d6e6a27b7a147f83524ce11d6587ec6553960be26b666cdf805ab7438f211a51",
     "uri": "assets/ships/release/parts/engines/engine_industrial.glb"
   }
 }

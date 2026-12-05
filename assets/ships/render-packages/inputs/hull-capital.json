@@ -7,7 +7,7 @@
   "compiler": {
     "externalizeKtx2": true,
     "externalizeKtx2Hashes": [
-      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+      "e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5"
     ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
@@ -28,12 +28,12 @@
     "metadataUrl": "assets/ships/release/render-packages/hull-capital/render-package.json",
     "outputDir": "assets/ships/release/render-packages/hull-capital",
     "releaseAssetId": "hull_capital",
-    "releaseBytes": 3137044,
-    "releaseSha256": "ee1c1d18fd6da918834aa28c6ac429bd82180ebea6851b03623f1274816f3857",
+    "releaseBytes": 1005360,
+    "releaseSha256": "c03b6b0518ec01790b37b0091f9b1ae6f24e5ef7d4b8b4e7574af857bdf207ff",
     "rootNode": "HULL_CAPITAL_ROOT",
     "runtimeAssetId": "SF_HULL_CAPITAL",
     "sharedKtx2Hashes": [
-      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+      "e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5"
     ],
     "slot": "hull",
     "sourceUrl": "assets/ships/release/parts/hulls/hull_capital.glb"
@@ -45,8 +45,8 @@
     "ktx2Textures": 5,
     "meshoptBufferViews": 16,
     "release": "assets/ships/release/parts/hulls/hull_capital.glb",
-    "releaseBytes": 3137044,
-    "releaseSha256": "ee1c1d18fd6da918834aa28c6ac429bd82180ebea6851b03623f1274816f3857",
+    "releaseBytes": 1005360,
+    "releaseSha256": "c03b6b0518ec01790b37b0091f9b1ae6f24e5ef7d4b8b4e7574af857bdf207ff",
     "source": "assets/ships/parts/hulls/hull_capital.glb",
     "sourceBytes": 3047884,
     "sourceSha256": "53a0aa035b972abf34ea27a84ba066afc4ad05cf7148dd973674c5735e2723fd",
@@ -242,8 +242,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 3137044,
-    "sha256": "ee1c1d18fd6da918834aa28c6ac429bd82180ebea6851b03623f1274816f3857",
+    "bytes": 1005360,
+    "sha256": "c03b6b0518ec01790b37b0091f9b1ae6f24e5ef7d4b8b4e7574af857bdf207ff",
     "uri": "assets/ships/release/parts/hulls/hull_capital.glb"
   }
 }

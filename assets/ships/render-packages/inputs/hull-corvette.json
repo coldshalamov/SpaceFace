@@ -7,7 +7,7 @@
   "compiler": {
     "externalizeKtx2": true,
     "externalizeKtx2Hashes": [
-      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+      "e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5"
     ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
@@ -28,12 +28,12 @@
     "metadataUrl": "assets/ships/release/render-packages/hull-corvette/render-package.json",
     "outputDir": "assets/ships/release/render-packages/hull-corvette",
     "releaseAssetId": "hull_corvette",
-    "releaseBytes": 3404424,
-    "releaseSha256": "86dd06cc15b252b03e40479e66a5ea7ca2e2e40a228e40dc3de9ad0176ee8499",
+    "releaseBytes": 1118424,
+    "releaseSha256": "cea958b45b58a43a872849455a8762b41ceedc0c59b8a69c901d6c4c334121f9",
     "rootNode": "HULL_CORVETTE_ROOT",
     "runtimeAssetId": "SF_HULL_CORVETTE",
     "sharedKtx2Hashes": [
-      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+      "e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5"
     ],
     "slot": "hull",
     "sourceUrl": "assets/ships/release/parts/hulls/hull_corvette.glb"
@@ -45,8 +45,8 @@
     "ktx2Textures": 5,
     "meshoptBufferViews": 34,
     "release": "assets/ships/release/parts/hulls/hull_corvette.glb",
-    "releaseBytes": 3404424,
-    "releaseSha256": "86dd06cc15b252b03e40479e66a5ea7ca2e2e40a228e40dc3de9ad0176ee8499",
+    "releaseBytes": 1118424,
+    "releaseSha256": "cea958b45b58a43a872849455a8762b41ceedc0c59b8a69c901d6c4c334121f9",
     "source": "assets/ships/parts/hulls/hull_corvette.glb",
     "sourceBytes": 3289720,
     "sourceSha256": "571cff712ed8d8314aa7dfd3669dcd3fb22a1df86b2b5155cab727798e9e2262",
@@ -230,8 +230,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 3404424,
-    "sha256": "86dd06cc15b252b03e40479e66a5ea7ca2e2e40a228e40dc3de9ad0176ee8499",
+    "bytes": 1118424,
+    "sha256": "cea958b45b58a43a872849455a8762b41ceedc0c59b8a69c901d6c4c334121f9",
     "uri": "assets/ships/release/parts/hulls/hull_corvette.glb"
   }
 }

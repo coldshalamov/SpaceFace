@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "f302c0ac6f0e80063574dfb87b9b5c2307cba9b6b913e6f768864c4229217818",
+  "contentHash": "78c604ff3e5fb4f8e9f67cfc6a1455305b6a51f6c721ea55d40dd2b7fc7773d3",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -120,7 +120,7 @@
       "id": "sf.render.hull-freighter.mesh.lod0-det-cargo-bay-rim.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "36f6b007a1e1b777737770daaeb2a3a373cb2a3b417e1579b2c0beb179d54982",
+      "materialHash": "9cbd4a1c0061f0afb210e42891a712deee82fb63d37c966e6687520e809f5e7d",
       "materialPipelineKey": "opaque",
       "meshName": "Cube",
       "nodeId": "sf.render.hull-freighter.mesh.lod0-det-cargo-bay-rim",
@@ -145,7 +145,7 @@
       "id": "sf.render.hull-freighter.mesh.lod0-det-container-latch.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "36f6b007a1e1b777737770daaeb2a3a373cb2a3b417e1579b2c0beb179d54982",
+      "materialHash": "9cbd4a1c0061f0afb210e42891a712deee82fb63d37c966e6687520e809f5e7d",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.002",
       "nodeId": "sf.render.hull-freighter.mesh.lod0-det-container-latch",
@@ -170,7 +170,7 @@
       "id": "sf.render.hull-freighter.mesh.lod0-det-dock-scrape.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "4b764178198d173138b3e84ccbce06115513977ef4327cd9c0c9a5bcfa03e19d",
+      "materialHash": "e3ea0a9ad4e8c71410c145aafaa8c939e5e72c200768ba5bea6ad5e7f4dbde40",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.003",
       "nodeId": "sf.render.hull-freighter.mesh.lod0-det-dock-scrape",
@@ -195,7 +195,7 @@
       "id": "sf.render.hull-freighter.mesh.lod0-det-exhaust-soot.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "4b764178198d173138b3e84ccbce06115513977ef4327cd9c0c9a5bcfa03e19d",
+      "materialHash": "e3ea0a9ad4e8c71410c145aafaa8c939e5e72c200768ba5bea6ad5e7f4dbde40",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.005",
       "nodeId": "sf.render.hull-freighter.mesh.lod0-det-exhaust-soot",
@@ -220,7 +220,7 @@
       "id": "sf.render.hull-freighter.mesh.lod0-det-field-weld.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "36f6b007a1e1b777737770daaeb2a3a373cb2a3b417e1579b2c0beb179d54982",
+      "materialHash": "9cbd4a1c0061f0afb210e42891a712deee82fb63d37c966e6687520e809f5e7d",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.007",
       "nodeId": "sf.render.hull-freighter.mesh.lod0-det-field-weld",
@@ -245,7 +245,7 @@
       "id": "sf.render.hull-freighter.mesh.lod0-det-manifest-stencil.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "4b764178198d173138b3e84ccbce06115513977ef4327cd9c0c9a5bcfa03e19d",
+      "materialHash": "e3ea0a9ad4e8c71410c145aafaa8c939e5e72c200768ba5bea6ad5e7f4dbde40",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.001",
       "nodeId": "sf.render.hull-freighter.mesh.lod0-det-manifest-stencil",
@@ -270,7 +270,7 @@
       "id": "sf.render.hull-freighter.mesh.lod0-det-rust-stripe.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "70e72a62c11c7ee1a7e3be413b39a126382ed7a0bdbac7a0aa76298c3e5c66d7",
+      "materialHash": "a53190e3a1bdb9f6c2113621d5e1e8ca5581266b2b611bf15c341cfcabbd410a",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.004",
       "nodeId": "sf.render.hull-freighter.mesh.lod0-det-rust-stripe",
@@ -295,7 +295,7 @@
       "id": "sf.render.hull-freighter.mesh.lod0-det-superstructure-rib.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "36f6b007a1e1b777737770daaeb2a3a373cb2a3b417e1579b2c0beb179d54982",
+      "materialHash": "9cbd4a1c0061f0afb210e42891a712deee82fb63d37c966e6687520e809f5e7d",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.006",
       "nodeId": "sf.render.hull-freighter.mesh.lod0-det-superstructure-rib",
@@ -320,7 +320,7 @@
       "id": "sf.render.hull-freighter.mesh.lod0-hull-freighter-main.primitive.0",
       "indexCount": 7152,
       "indexed": true,
-      "materialHash": "4b764178198d173138b3e84ccbce06115513977ef4327cd9c0c9a5bcfa03e19d",
+      "materialHash": "e3ea0a9ad4e8c71410c145aafaa8c939e5e72c200768ba5bea6ad5e7f4dbde40",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_HULL_FREIGHTER",
       "nodeId": "sf.render.hull-freighter.mesh.lod0-hull-freighter-main",
@@ -345,7 +345,7 @@
       "id": "sf.render.hull-freighter.mesh.lod1-hull-freighter-silhouette.primitive.0",
       "indexCount": 3933,
       "indexed": true,
-      "materialHash": "4b764178198d173138b3e84ccbce06115513977ef4327cd9c0c9a5bcfa03e19d",
+      "materialHash": "e3ea0a9ad4e8c71410c145aafaa8c939e5e72c200768ba5bea6ad5e7f4dbde40",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_HULL_FREIGHTER.003",
       "nodeId": "sf.render.hull-freighter.mesh.lod1-hull-freighter-silhouette",
@@ -370,7 +370,7 @@
       "id": "sf.render.hull-freighter.mesh.lod2-hull-freighter-silhouette.primitive.0",
       "indexCount": 186,
       "indexed": true,
-      "materialHash": "4b764178198d173138b3e84ccbce06115513977ef4327cd9c0c9a5bcfa03e19d",
+      "materialHash": "e3ea0a9ad4e8c71410c145aafaa8c939e5e72c200768ba5bea6ad5e7f4dbde40",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_HULL_FREIGHTER.004",
       "nodeId": "sf.render.hull-freighter.mesh.lod2-hull-freighter-silhouette",
@@ -383,8 +383,8 @@
   "lods": [],
   "materials": [
     {
-      "hash": "36f6b007a1e1b777737770daaeb2a3a373cb2a3b417e1579b2c0beb179d54982",
-      "id": "material:36f6b007a1e1b777737770da",
+      "hash": "9cbd4a1c0061f0afb210e42891a712deee82fb63d37c966e6687520e809f5e7d",
+      "id": "material:9cbd4a1c0061f0afb210e428",
       "name": "Material_Mechanical",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -415,40 +415,8 @@
       ]
     },
     {
-      "hash": "4b764178198d173138b3e84ccbce06115513977ef4327cd9c0c9a5bcfa03e19d",
-      "id": "material:4b764178198d173138b3e84c",
-      "name": "Material_Hull",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "hull_freighter_baseColor_1k",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "hull_freighter_hull_orm_1k",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "hull_freighter_hull_orm_1k",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "70e72a62c11c7ee1a7e3be413b39a126382ed7a0bdbac7a0aa76298c3e5c66d7",
-      "id": "material:70e72a62c11c7ee1a7e3be41",
+      "hash": "a53190e3a1bdb9f6c2113621d5e1e8ca5581266b2b611bf15c341cfcabbd410a",
+      "id": "material:a53190e3a1bdb9f6c2113621",
       "name": "Material_Accent",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -473,6 +441,38 @@
         {
           "colorSpace": "linear",
           "name": "hull_freighter_accent_orm_1k",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "e3ea0a9ad4e8c71410c145aafaa8c939e5e72c200768ba5bea6ad5e7f4dbde40",
+      "id": "material:e3ea0a9ad4e8c71410c145aa",
+      "name": "Material_Hull",
+      "pipelineKey": "opaque:double",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "hull_freighter_baseColor_1k",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "hull_freighter_hull_orm_1k",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "hull_freighter_hull_orm_1k",
           "slot": "occlusion",
           "uri": null
         }
@@ -1073,27 +1073,27 @@
       "sha256": "43d011ac1beec98bce204df03d3963432fb7cfd5959769cb9df8d3283b0a92c9"
     },
     "sourceGlb": {
-      "bytes": 3216656,
-      "sha256": "ebfd1ef69eb04428580a610eb5812e79455f144b6be9a43fd59712ab4360b6f6",
+      "bytes": 1077060,
+      "sha256": "5521ff225f7099aa17fdeda060a8e293df4a9396248b41190174e0dd0294d410",
       "uri": "hull_freighter.glb"
     },
     "sourceManifest": {
       "bytes": 8565,
-      "sha256": "63e578d54913d3954a417cd0f10a730812c507f0d35c19de08e0a54901fb92ac",
+      "sha256": "4b11028db998a3112b60e0e0afb3c3dd33608d354f83d2845b7111bfd5d4e6a5",
       "uri": "assets/ships/render-packages/inputs/hull-freighter.json"
     }
   },
   "render": {
-    "bytes": 3170032,
+    "bytes": 1045240,
     "resources": [
       {
-        "bytes": 35770,
+        "bytes": 20967,
         "mimeType": "image/ktx2",
-        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
-        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+        "sha256": "e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5",
+        "uri": "../_shared/images/e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5.ktx2"
       }
     ],
-    "sha256": "ed663f765880141e6b68df2fdb35314ce2b70118c540bde35bf5655600bdf88d",
+    "sha256": "e0af4297e9b15a78a3fa62422bd78e93aeb54f19bd43d9afae148bd674637b9b",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1742,7 +1742,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/hulls/hull_freighter.glb"
   },
-  "runtimeHash": "b374328b18b09ffbc1d4a1190bc68933b43b2df2dba232f4c747dc0b7d0cbfae",
+  "runtimeHash": "dc95a83e3a80ebec3a6d724aa129612e8e6ba1dbf658ab793160b2742fa47349",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

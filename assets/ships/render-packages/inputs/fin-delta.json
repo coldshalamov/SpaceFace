@@ -7,9 +7,12 @@
   "compiler": {
     "externalizeKtx2": true,
     "externalizeKtx2Hashes": [
-      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+      "2af7f3f66bc5e354930d8f5135b33c663244b9491bed2b74542d98f15cc107eb",
+      "385cc3def03ad8996ed63b185554fa92ab5957dda068f24fcb586e32252d9ce0",
+      "a0ebada40614db1ede3279ffd0f6a6f326aaaddf4e067c41841aa98d8024d71e",
+      "c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c",
+      "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+      "f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151"
     ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
@@ -30,14 +33,17 @@
     "metadataUrl": "assets/ships/release/render-packages/fin-delta/render-package.json",
     "outputDir": "assets/ships/release/render-packages/fin-delta",
     "releaseAssetId": "fin_delta",
-    "releaseBytes": 452536,
-    "releaseSha256": "1498f890ea1729c637c0944bbcb126b4778d0cca788cb9b4ef5d0fafb4154865",
+    "releaseBytes": 130224,
+    "releaseSha256": "2d6b0c82e6fce8edbd0327b11d489141c209d45951234f1123114e1997865820",
     "rootNode": "fin_delta",
     "runtimeAssetId": "SF_FIN_DELTA",
     "sharedKtx2Hashes": [
-      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+      "2af7f3f66bc5e354930d8f5135b33c663244b9491bed2b74542d98f15cc107eb",
+      "385cc3def03ad8996ed63b185554fa92ab5957dda068f24fcb586e32252d9ce0",
+      "a0ebada40614db1ede3279ffd0f6a6f326aaaddf4e067c41841aa98d8024d71e",
+      "c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c",
+      "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+      "f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151"
     ],
     "slot": "fin",
     "sourceUrl": "assets/ships/release/parts/fins/fin_delta.glb"
@@ -49,8 +55,8 @@
     "ktx2Textures": 6,
     "meshoptBufferViews": 12,
     "release": "assets/ships/release/parts/fins/fin_delta.glb",
-    "releaseBytes": 452536,
-    "releaseSha256": "1498f890ea1729c637c0944bbcb126b4778d0cca788cb9b4ef5d0fafb4154865",
+    "releaseBytes": 130224,
+    "releaseSha256": "2d6b0c82e6fce8edbd0327b11d489141c209d45951234f1123114e1997865820",
     "source": "assets/ships/parts/fins/fin_delta.glb",
     "sourceBytes": 258268,
     "sourceSha256": "c2cab1b2b403ca237053bae415cad42276e1cb6e0a84d1ff3c4d96e8bc912207",
@@ -125,8 +131,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 452536,
-    "sha256": "1498f890ea1729c637c0944bbcb126b4778d0cca788cb9b4ef5d0fafb4154865",
+    "bytes": 130224,
+    "sha256": "2d6b0c82e6fce8edbd0327b11d489141c209d45951234f1123114e1997865820",
     "uri": "assets/ships/release/parts/fins/fin_delta.glb"
   }
 }

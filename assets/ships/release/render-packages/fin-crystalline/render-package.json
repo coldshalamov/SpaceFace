@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "0821d1dbdf1a15340b863d11415cc315f49ba38504568344147f612936e6e29c",
+  "contentHash": "8eba31824ba51b2f205bf089931be8a6c250a4ba85e99a2abfbbaf47691c346a",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -27,7 +27,7 @@
       "id": "sf.render.fin-crystalline.mesh.crystal-plane.primitive.0",
       "indexCount": 132,
       "indexed": true,
-      "materialHash": "345a2ca5e0bd4360fdc384bfede2f0daf1ebbe16ffd0edbbc31d64c12ec6aca5",
+      "materialHash": "b80e6df1769a6f651e07a73de37bac8c97ea140a4a4550d9fff137eeef7fccba",
       "materialPipelineKey": "opaque",
       "meshName": "Crystal_Plane",
       "nodeId": "sf.render.fin-crystalline.mesh.crystal-plane",
@@ -90,8 +90,15 @@
   "lods": [],
   "materials": [
     {
-      "hash": "345a2ca5e0bd4360fdc384bfede2f0daf1ebbe16ffd0edbbc31d64c12ec6aca5",
-      "id": "material:345a2ca5e0bd4360fdc384bf",
+      "hash": "7af6f768ac4f1f4c9ee04b140ad70ed1225155447a15690ff761395a4551dcce",
+      "id": "material:7af6f768ac4f1f4c9ee04b14",
+      "name": "Material_Accent",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "b80e6df1769a6f651e07a73de37bac8c97ea140a4a4550d9fff137eeef7fccba",
+      "id": "material:b80e6df1769a6f651e07a73d",
       "name": "Material_Hull",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -120,13 +127,6 @@
           "uri": null
         }
       ]
-    },
-    {
-      "hash": "7af6f768ac4f1f4c9ee04b140ad70ed1225155447a15690ff761395a4551dcce",
-      "id": "material:7af6f768ac4f1f4c9ee04b14",
-      "name": "Material_Accent",
-      "pipelineKey": "opaque:front",
-      "textures": []
     }
   ],
   "nodes": [
@@ -331,19 +331,39 @@
       "sha256": "3690d6588a851b8d7e0a9d12e62592cb72531933d0c961168fe4c5b252ed9463"
     },
     "sourceGlb": {
-      "bytes": 373772,
-      "sha256": "c7ba094c60cd354097e39bb88ef23fc0765395e1facc300deee8d6c362be945f",
+      "bytes": 93404,
+      "sha256": "78b40f130893d2443c06a1895f3dd2e135351fdebc90e380040d5a4b2eb14a42",
       "uri": "fin_crystalline.glb"
     },
     "sourceManifest": {
-      "bytes": 4310,
-      "sha256": "1f2c34e0bc1c2460ec680ad34b4a75fa1b1e96bd1794fb102c1fac884b32d077",
+      "bytes": 4784,
+      "sha256": "b84e73458b46e4c4adc96042f7511a0d53a461dd3b5052497380ebaa9dae7e4e",
       "uri": "assets/ships/render-packages/inputs/fin-crystalline.json"
     }
   },
   "render": {
-    "bytes": 374480,
-    "sha256": "d848b844620acd977f96c49c35176ee3167bf31896c63181db9f7f57caffcac9",
+    "bytes": 14672,
+    "resources": [
+      {
+        "bytes": 36615,
+        "mimeType": "image/ktx2",
+        "sha256": "2af7f3f66bc5e354930d8f5135b33c663244b9491bed2b74542d98f15cc107eb",
+        "uri": "../_shared/images/2af7f3f66bc5e354930d8f5135b33c663244b9491bed2b74542d98f15cc107eb.ktx2"
+      },
+      {
+        "bytes": 4076,
+        "mimeType": "image/ktx2",
+        "sha256": "385cc3def03ad8996ed63b185554fa92ab5957dda068f24fcb586e32252d9ce0",
+        "uri": "../_shared/images/385cc3def03ad8996ed63b185554fa92ab5957dda068f24fcb586e32252d9ce0.ktx2"
+      },
+      {
+        "bytes": 38822,
+        "mimeType": "image/ktx2",
+        "sha256": "a0ebada40614db1ede3279ffd0f6a6f326aaaddf4e067c41841aa98d8024d71e",
+        "uri": "../_shared/images/a0ebada40614db1ede3279ffd0f6a6f326aaaddf4e067c41841aa98d8024d71e.ktx2"
+      }
+    ],
+    "sha256": "e388544a7448e83726c9f819ac5bde2cf44afb6d810ef485ef3484a4d077bdec",
     "uri": "render.glb"
   },
   "runtime": {
@@ -506,7 +526,7 @@
     "slot": "fin",
     "url": "assets/ships/release/parts/fins/fin_crystalline.glb"
   },
-  "runtimeHash": "3bdbfb75bcc60b3ec2490136425bacede4f39ef9cc6107f43024cd41210ecde0",
+  "runtimeHash": "e8ef2f23efb94bfc1c5c373877ad2d0322e91e433905e0ececd9cee3b47c1449",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

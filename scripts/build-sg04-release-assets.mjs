@@ -139,6 +139,48 @@ const SG04_TEXTURE_EDGE_BUDGET = Object.freeze({
   engine_resonator: 512,
   pod_47a_evidence_spindle: 512,
   pod_cargo_container: 512,
+  // Modular hull cores (asset pass, 2026-12-05). Each core shipped its own 1024 px albedo and three
+  // own 1024 px ORM maps: about 5.3 MB of GPU texture and 1.3-3.4 MB of package for a 10-14 m body,
+  // which covers 136-186 px at the closest normal framing. 512 is still 2.7x that framing. The ten
+  // together held 52 MB of the fleet's 177 MB of unique texture GPU.
+  hull_capital: 512,
+  hull_corvette: 512,
+  hull_fighter: 512,
+  hull_freighter: 512,
+  hull_frigate: 512,
+  hull_gunship: 512,
+  hull_interceptor: 512,
+  hull_miner: 512,
+  hull_multirole: 512,
+  hull_starter: 512,
+  // Modular parts under 8 m (at most 104 px at the closest framing). Their kit images are shared
+  // across a whole family, so every member of a family is listed: a partly budgeted family would
+  // keep both sizes resident in the shared bank. The Wedge fin and the Gatling keep 512: their
+  // trim and wear sheets are the most detailed atlases in the kit.
+  cockpit_slab: 256,
+  engine_industrial: 256,
+  engine_ion_small: 256,
+  engine_ion_twin: 256,
+  fin_crystalline: 256,
+  fin_delta: 256,
+  fin_radiator_grid: 256,
+  fin_stabilator: 256,
+  fin_swept_smuggler: 256,
+  fin_wedge: 512,
+  greeble_antennas: 256,
+  greeble_armor_plates: 256,
+  greeble_hatches: 256,
+  greeble_nav_lights: 256,
+  greeble_pipes: 256,
+  greeble_rcs: 256,
+  greeble_vents: 256,
+  // Landing skids stay at their authored resolution: they are the player's own gear, seen large.
+  weapon_gatling: 512,
+  weapon_heavy_cannon: 256,
+  weapon_lance: 256,
+  weapon_pulse_cannon: 256,
+  weapon_railgun: 256,
+  weapon_turret_dual: 256,
 });
 
 /** Longest edge this asset's maps may ship at, or 0 for "leave authored". */

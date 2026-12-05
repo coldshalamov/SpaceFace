@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "58cde85cff95d9a0ca28e076fc5f4a41e683b885bfb766ca0c669ae5210e4fdb",
+  "contentHash": "04c84812a320dbd32c5cf7cde47aec47e2714f939a42b1705f2f352bc9dac68e",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -52,7 +52,7 @@
       "id": "sf.render.greeble-nav-lights.mesh.greeble-nav-lights-material-mechanical-merged.primitive.0",
       "indexCount": 4800,
       "indexed": true,
-      "materialHash": "dfba3bc2bac7c33bf0a6c6062c959f9a1bc35f83b27532fefdf4a47e52fe693a",
+      "materialHash": "97e383efcfc6e6393dd071404376f1c681ef19f41d8a915cb46577a4830fdf18",
       "materialPipelineKey": "opaque",
       "meshName": "greeble_nav_lights_Material_Mechanical_Merged",
       "nodeId": "sf.render.greeble-nav-lights.mesh.greeble-nav-lights-material-mechanical-merged",
@@ -77,7 +77,7 @@
       "id": "sf.render.greeble-nav-lights.mesh.nav-base.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "a3df7fda7b849ed9fef6894691e5b94d3e81c306ce377c3c2a5c3615a2978e5a",
+      "materialHash": "965f2b1d986cdae4044817250ecd3dff3a9ad8cfb52cbb62cc4c9a91249a9c38",
       "materialPipelineKey": "opaque",
       "meshName": "Nav_Base",
       "nodeId": "sf.render.greeble-nav-lights.mesh.nav-base",
@@ -97,8 +97,8 @@
       "textures": []
     },
     {
-      "hash": "a3df7fda7b849ed9fef6894691e5b94d3e81c306ce377c3c2a5c3615a2978e5a",
-      "id": "material:a3df7fda7b849ed9fef68946",
+      "hash": "965f2b1d986cdae4044817250ecd3dff3a9ad8cfb52cbb62cc4c9a91249a9c38",
+      "id": "material:965f2b1d986cdae404481725",
       "name": "Material_Hull",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -129,8 +129,8 @@
       ]
     },
     {
-      "hash": "dfba3bc2bac7c33bf0a6c6062c959f9a1bc35f83b27532fefdf4a47e52fe693a",
-      "id": "material:dfba3bc2bac7c33bf0a6c606",
+      "hash": "97e383efcfc6e6393dd071404376f1c681ef19f41d8a915cb46577a4830fdf18",
+      "id": "material:97e383efcfc6e6393dd07140",
       "name": "Material_Mechanical",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -357,51 +357,57 @@
       "sha256": "79724232f71f3d04e65560841f4aa6c76f67ae4329d2992a400230a38f8f38e8"
     },
     "sourceGlb": {
-      "bytes": 322388,
-      "sha256": "b0a8eeeeb0e09edc1e9f8befacd337bd7b40eb5c8c71f30e2742ef2c0ec5c54d",
+      "bytes": 114064,
+      "sha256": "dcee73e135f63c1db17c22f7660463995530c65f5daa7bb1c5e3deeacf9334a9",
       "uri": "greeble_nav_lights.glb"
     },
     "sourceManifest": {
-      "bytes": 5208,
-      "sha256": "e0240a857cd5d9dd57be5fba8b8c4612eda5c0e50b7b172c0418e7e2b54973ac",
+      "bytes": 5356,
+      "sha256": "09e06aa959778576ed986e85ebea8382284adc165a2679f87819b983ddd14fc6",
       "uri": "assets/ships/render-packages/inputs/greeble-nav-lights.json"
     }
   },
   "render": {
-    "bytes": 34604,
+    "bytes": 30340,
     "resources": [
       {
-        "bytes": 5381,
+        "bytes": 2939,
         "mimeType": "image/ktx2",
-        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+        "sha256": "561d1290b2427a5227a0ce72c23adcc7dd9e0d13329e6a4f71c3f07bda334a38",
+        "uri": "../_shared/images/561d1290b2427a5227a0ce72c23adcc7dd9e0d13329e6a4f71c3f07bda334a38.ktx2"
       },
       {
-        "bytes": 209600,
+        "bytes": 3198,
         "mimeType": "image/ktx2",
-        "sha256": "830f03af281802085a1ccabfb9abdb7cb736c593a0bafb0ac595d153613867dd",
-        "uri": "../_shared/images/830f03af281802085a1ccabfb9abdb7cb736c593a0bafb0ac595d153613867dd.ktx2"
+        "sha256": "7a4c3c6073b1a9ae7995025d030abf30d2ac3bdf1e2872b054f23e461d610ae1",
+        "uri": "../_shared/images/7a4c3c6073b1a9ae7995025d030abf30d2ac3bdf1e2872b054f23e461d610ae1.ktx2"
       },
       {
-        "bytes": 58536,
+        "bytes": 21727,
         "mimeType": "image/ktx2",
-        "sha256": "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-        "uri": "../_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2"
+        "sha256": "c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c",
+        "uri": "../_shared/images/c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c.ktx2"
       },
       {
-        "bytes": 4453,
+        "bytes": 45853,
         "mimeType": "image/ktx2",
-        "sha256": "c83d93e155a49edddc5c3ffccba87aff7963f04502375c743fa8d5acd464ebba",
-        "uri": "../_shared/images/c83d93e155a49edddc5c3ffccba87aff7963f04502375c743fa8d5acd464ebba.ktx2"
+        "sha256": "c9d284bead456d0a20a2f2c66bf9aa2dc3c7dac1558fa3999f2cbe5b03993c7b",
+        "uri": "../_shared/images/c9d284bead456d0a20a2f2c66bf9aa2dc3c7dac1558fa3999f2cbe5b03993c7b.ktx2"
       },
       {
-        "bytes": 6409,
+        "bytes": 3299,
         "mimeType": "image/ktx2",
-        "sha256": "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
-        "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
+        "sha256": "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+        "uri": "../_shared/images/d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d.ktx2"
+      },
+      {
+        "bytes": 3346,
+        "mimeType": "image/ktx2",
+        "sha256": "f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151",
+        "uri": "../_shared/images/f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151.ktx2"
       }
     ],
-    "sha256": "7e56c2aad38c08a144f4ae930d56f3681185d86a38725c910b1b021d157aca41",
+    "sha256": "20ee089d0b564578f148bdc04aae2dfcb99e2b4f1aa1dcc5eb28b36bad5069f2",
     "uri": "render.glb"
   },
   "runtime": {
@@ -565,7 +571,7 @@
     "slot": "greeble",
     "url": "assets/ships/release/parts/greebles/greeble_nav_lights.glb"
   },
-  "runtimeHash": "4d405c4ce2900d0b301c0de25d673cac179ec181af23c36914ad112f6afd6c4c",
+  "runtimeHash": "d769867ae515dd483d52867fea166e00b4cd125a36cbf4608212b194f57841f8",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

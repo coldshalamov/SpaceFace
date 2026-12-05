@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/saucer-production-v1-lod1/render-package.json",
     "outputDir": "assets/ships/release/render-packages/saucer-production-v1-lod1",
     "releaseAssetId": "wholeship_saucer_production_v1_lod1",
-    "releaseBytes": 742140,
-    "releaseSha256": "361503d5fb2625f314d4808ef7074309d2862582968fb18aa07762adefab4084",
+    "releaseBytes": 764660,
+    "releaseSha256": "cdff7db49e52746b5b9118c757f895be2b5d8baef1634bc9b139f8776c3c5800",
     "runtimeAssetId": "SF_SAUCER_PRODUCTION_V1",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -61,8 +61,8 @@
     "ktx2Textures": 6,
     "meshoptBufferViews": 59,
     "release": "assets/ships/release/parts/wholeships/saucer_production_v1_lod1.glb",
-    "releaseBytes": 742140,
-    "releaseSha256": "361503d5fb2625f314d4808ef7074309d2862582968fb18aa07762adefab4084",
+    "releaseBytes": 764660,
+    "releaseSha256": "cdff7db49e52746b5b9118c757f895be2b5d8baef1634bc9b139f8776c3c5800",
     "source": "assets/ships/parts/wholeships/saucer_production_v1_lod1.glb",
     "sourceBytes": 1659320,
     "sourceSha256": "c774f60b5f6d846efd9f35102788ba0313ae5b5551d2d55e0ffa183075cc4448",
@@ -600,8 +600,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 742140,
-    "sha256": "361503d5fb2625f314d4808ef7074309d2862582968fb18aa07762adefab4084",
+    "bytes": 764660,
+    "sha256": "cdff7db49e52746b5b9118c757f895be2b5d8baef1634bc9b139f8776c3c5800",
     "uri": "assets/ships/release/parts/wholeships/saucer_production_v1_lod1.glb"
   }
 }

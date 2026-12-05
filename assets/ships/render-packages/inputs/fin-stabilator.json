@@ -7,9 +7,12 @@
   "compiler": {
     "externalizeKtx2": true,
     "externalizeKtx2Hashes": [
-      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+      "2af7f3f66bc5e354930d8f5135b33c663244b9491bed2b74542d98f15cc107eb",
+      "385cc3def03ad8996ed63b185554fa92ab5957dda068f24fcb586e32252d9ce0",
+      "a0ebada40614db1ede3279ffd0f6a6f326aaaddf4e067c41841aa98d8024d71e",
+      "c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c",
+      "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+      "f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151"
     ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
@@ -30,14 +33,17 @@
     "metadataUrl": "assets/ships/release/render-packages/fin-stabilator/render-package.json",
     "outputDir": "assets/ships/release/render-packages/fin-stabilator",
     "releaseAssetId": "fin_stabilator",
-    "releaseBytes": 452296,
-    "releaseSha256": "24faeb4698198d3d189670e7193e9384a2144752f92230c5205a2e328d50438d",
+    "releaseBytes": 129984,
+    "releaseSha256": "5b6ccd2e766eebda042177f6bbfeea99cc496741c0832a7bf23e6cf0943fc68d",
     "rootNode": "fin_stabilator",
     "runtimeAssetId": "SF_FIN_STABILATOR",
     "sharedKtx2Hashes": [
-      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+      "2af7f3f66bc5e354930d8f5135b33c663244b9491bed2b74542d98f15cc107eb",
+      "385cc3def03ad8996ed63b185554fa92ab5957dda068f24fcb586e32252d9ce0",
+      "a0ebada40614db1ede3279ffd0f6a6f326aaaddf4e067c41841aa98d8024d71e",
+      "c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c",
+      "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+      "f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151"
     ],
     "slot": "fin",
     "sourceUrl": "assets/ships/release/parts/fins/fin_stabilator.glb"
@@ -49,8 +55,8 @@
     "ktx2Textures": 6,
     "meshoptBufferViews": 12,
     "release": "assets/ships/release/parts/fins/fin_stabilator.glb",
-    "releaseBytes": 452296,
-    "releaseSha256": "24faeb4698198d3d189670e7193e9384a2144752f92230c5205a2e328d50438d",
+    "releaseBytes": 129984,
+    "releaseSha256": "5b6ccd2e766eebda042177f6bbfeea99cc496741c0832a7bf23e6cf0943fc68d",
     "source": "assets/ships/parts/fins/fin_stabilator.glb",
     "sourceBytes": 260840,
     "sourceSha256": "e6b88fc956625780b310e584da78b11956009d62dad92c39d40f6ec9ee6836e2",
@@ -125,8 +131,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 452296,
-    "sha256": "24faeb4698198d3d189670e7193e9384a2144752f92230c5205a2e328d50438d",
+    "bytes": 129984,
+    "sha256": "5b6ccd2e766eebda042177f6bbfeea99cc496741c0832a7bf23e6cf0943fc68d",
     "uri": "assets/ships/release/parts/fins/fin_stabilator.glb"
   }
 }

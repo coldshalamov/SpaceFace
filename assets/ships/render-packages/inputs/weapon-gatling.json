@@ -7,7 +7,13 @@
   "compiler": {
     "externalizeKtx2": true,
     "externalizeKtx2Hashes": [
-      "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc"
+      "3854c05c75957b89a5acb79abb6327add353e8404c723c6b8bdb4960048a6dd5",
+      "5b23a4f82f841ccbb24d5b9b0ea45eb9adf46fc13efa5a5b5a3a48c9b96edd72",
+      "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc",
+      "a11c42ca86ff0c1751936f857a4a848953c8d7b10d256d5ebcf7f673bfaa461b",
+      "a208c70a6f4d45cd1121347275dc9b8af4427ffcd788458e6e3bdfe94b900e78",
+      "ede16fdda54ed92b80921b5b9b9d9792a5dc9406765af93dd9f923e07dfd2a7c",
+      "fd59cd2066802b5411ae722f5b6992168175ffae9b06ebdbb360cd035a0ae28b"
     ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
@@ -28,12 +34,18 @@
     "metadataUrl": "assets/ships/release/render-packages/weapon-gatling/render-package.json",
     "outputDir": "assets/ships/release/render-packages/weapon-gatling",
     "releaseAssetId": "weapon_gatling",
-    "releaseBytes": 3418968,
-    "releaseSha256": "fbc936ff3b80b5ebd287f52cf5ee45c011f653432e39fd89ae8868d232aa2fb3",
+    "releaseBytes": 1186568,
+    "releaseSha256": "6fa6b60f24aaf86f82cafc0dd12f458b3c3ba2df584096324a8976bf33e1e710",
     "runtimeAssetId": "SF_WEAPON_GATLING",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
-      "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc"
+      "3854c05c75957b89a5acb79abb6327add353e8404c723c6b8bdb4960048a6dd5",
+      "5b23a4f82f841ccbb24d5b9b0ea45eb9adf46fc13efa5a5b5a3a48c9b96edd72",
+      "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc",
+      "a11c42ca86ff0c1751936f857a4a848953c8d7b10d256d5ebcf7f673bfaa461b",
+      "a208c70a6f4d45cd1121347275dc9b8af4427ffcd788458e6e3bdfe94b900e78",
+      "ede16fdda54ed92b80921b5b9b9d9792a5dc9406765af93dd9f923e07dfd2a7c",
+      "fd59cd2066802b5411ae722f5b6992168175ffae9b06ebdbb360cd035a0ae28b"
     ],
     "slot": "weapon",
     "sourceUrl": "assets/ships/release/parts/weapons/weapon_gatling.glb"
@@ -45,8 +57,8 @@
     "ktx2Textures": 15,
     "meshoptBufferViews": 32,
     "release": "assets/ships/release/parts/weapons/weapon_gatling.glb",
-    "releaseBytes": 3418968,
-    "releaseSha256": "fbc936ff3b80b5ebd287f52cf5ee45c011f653432e39fd89ae8868d232aa2fb3",
+    "releaseBytes": 1186568,
+    "releaseSha256": "6fa6b60f24aaf86f82cafc0dd12f458b3c3ba2df584096324a8976bf33e1e710",
     "source": "assets/ships/parts/weapons/weapon_gatling.glb",
     "sourceBytes": 4101112,
     "sourceSha256": "18a7d358c27bc614aadedde1b65a28778b122c61dcac63484a4e11f565de374c",
@@ -342,8 +354,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 3418968,
-    "sha256": "fbc936ff3b80b5ebd287f52cf5ee45c011f653432e39fd89ae8868d232aa2fb3",
+    "bytes": 1186568,
+    "sha256": "6fa6b60f24aaf86f82cafc0dd12f458b3c3ba2df584096324a8976bf33e1e710",
     "uri": "assets/ships/release/parts/weapons/weapon_gatling.glb"
   }
 }

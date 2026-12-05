@@ -7,11 +7,12 @@
   "compiler": {
     "externalizeKtx2": true,
     "externalizeKtx2Hashes": [
-      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-      "830f03af281802085a1ccabfb9abdb7cb736c593a0bafb0ac595d153613867dd",
-      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-      "c83d93e155a49edddc5c3ffccba87aff7963f04502375c743fa8d5acd464ebba",
-      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+      "561d1290b2427a5227a0ce72c23adcc7dd9e0d13329e6a4f71c3f07bda334a38",
+      "7a4c3c6073b1a9ae7995025d030abf30d2ac3bdf1e2872b054f23e461d610ae1",
+      "c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c",
+      "c9d284bead456d0a20a2f2c66bf9aa2dc3c7dac1558fa3999f2cbe5b03993c7b",
+      "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+      "f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151"
     ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
@@ -32,16 +33,17 @@
     "metadataUrl": "assets/ships/release/render-packages/greeble-nav-lights/render-package.json",
     "outputDir": "assets/ships/release/render-packages/greeble-nav-lights",
     "releaseAssetId": "greeble_nav_lights",
-    "releaseBytes": 322388,
-    "releaseSha256": "b0a8eeeeb0e09edc1e9f8befacd337bd7b40eb5c8c71f30e2742ef2c0ec5c54d",
+    "releaseBytes": 114064,
+    "releaseSha256": "dcee73e135f63c1db17c22f7660463995530c65f5daa7bb1c5e3deeacf9334a9",
     "rootNode": "greeble_nav_lights",
     "runtimeAssetId": "SF_GREEBLE_NAV_LIGHTS",
     "sharedKtx2Hashes": [
-      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-      "830f03af281802085a1ccabfb9abdb7cb736c593a0bafb0ac595d153613867dd",
-      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-      "c83d93e155a49edddc5c3ffccba87aff7963f04502375c743fa8d5acd464ebba",
-      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+      "561d1290b2427a5227a0ce72c23adcc7dd9e0d13329e6a4f71c3f07bda334a38",
+      "7a4c3c6073b1a9ae7995025d030abf30d2ac3bdf1e2872b054f23e461d610ae1",
+      "c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c",
+      "c9d284bead456d0a20a2f2c66bf9aa2dc3c7dac1558fa3999f2cbe5b03993c7b",
+      "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+      "f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151"
     ],
     "slot": "greeble",
     "sourceUrl": "assets/ships/release/parts/greebles/greeble_nav_lights.glb"
@@ -53,8 +55,8 @@
     "ktx2Textures": 6,
     "meshoptBufferViews": 12,
     "release": "assets/ships/release/parts/greebles/greeble_nav_lights.glb",
-    "releaseBytes": 322388,
-    "releaseSha256": "b0a8eeeeb0e09edc1e9f8befacd337bd7b40eb5c8c71f30e2742ef2c0ec5c54d",
+    "releaseBytes": 114064,
+    "releaseSha256": "dcee73e135f63c1db17c22f7660463995530c65f5daa7bb1c5e3deeacf9334a9",
     "source": "assets/ships/parts/greebles/greeble_nav_lights.glb",
     "sourceBytes": 318232,
     "sourceSha256": "6ee9504b4bdb4aa2e8b64ee4b4893a0f7cf0e1312ed16ee0832702b00dda2c16",
@@ -129,8 +131,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 322388,
-    "sha256": "b0a8eeeeb0e09edc1e9f8befacd337bd7b40eb5c8c71f30e2742ef2c0ec5c54d",
+    "bytes": 114064,
+    "sha256": "dcee73e135f63c1db17c22f7660463995530c65f5daa7bb1c5e3deeacf9334a9",
     "uri": "assets/ships/release/parts/greebles/greeble_nav_lights.glb"
   }
 }

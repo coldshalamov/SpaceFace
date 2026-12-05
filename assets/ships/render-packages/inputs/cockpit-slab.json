@@ -5,8 +5,11 @@
     "schema": "spaceface.renderPackagePilots.v1"
   },
   "compiler": {
-    "externalizeKtx2": false,
-    "externalizeKtx2Hashes": null,
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "525eed7fdbd18e8dc80cd35064e06f00d09bc534098066269166048baa7d43c3",
+      "8b526d14e8f342a4b28ab14d10616e9457e81acc1bee3bcbc204628782674963"
+    ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
     "sourceAssetId": "cockpit_slab",
@@ -26,10 +29,14 @@
     "metadataUrl": "assets/ships/release/render-packages/cockpit-slab/render-package.json",
     "outputDir": "assets/ships/release/render-packages/cockpit-slab",
     "releaseAssetId": "cockpit_slab",
-    "releaseBytes": 919520,
-    "releaseSha256": "91861bc1d5c5d9fea4ad13521ab3e67008dec0db17e26b36d8f03abd1ce95615",
+    "releaseBytes": 301428,
+    "releaseSha256": "3cfbfea2b3bce2691e7363f8dcc33c0be5337d9c7886669295ad0fe7f9e7bf6e",
     "runtimeAssetId": "SF_COCKPIT_SLAB",
     "sceneRoot": true,
+    "sharedKtx2Hashes": [
+      "525eed7fdbd18e8dc80cd35064e06f00d09bc534098066269166048baa7d43c3",
+      "8b526d14e8f342a4b28ab14d10616e9457e81acc1bee3bcbc204628782674963"
+    ],
     "slot": "cockpit",
     "sourceUrl": "assets/ships/release/parts/cockpits/cockpit_slab.glb"
   },
@@ -40,8 +47,8 @@
     "ktx2Textures": 5,
     "meshoptBufferViews": 40,
     "release": "assets/ships/release/parts/cockpits/cockpit_slab.glb",
-    "releaseBytes": 919520,
-    "releaseSha256": "91861bc1d5c5d9fea4ad13521ab3e67008dec0db17e26b36d8f03abd1ce95615",
+    "releaseBytes": 301428,
+    "releaseSha256": "3cfbfea2b3bce2691e7363f8dcc33c0be5337d9c7886669295ad0fe7f9e7bf6e",
     "source": "assets/ships/parts/cockpits/cockpit_slab.glb",
     "sourceBytes": 984676,
     "sourceSha256": "1bf8a6cf5a15df177e1f22198225cd2e805a628ce01869b96736d23dd870e860",
@@ -430,8 +437,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 919520,
-    "sha256": "91861bc1d5c5d9fea4ad13521ab3e67008dec0db17e26b36d8f03abd1ce95615",
+    "bytes": 301428,
+    "sha256": "3cfbfea2b3bce2691e7363f8dcc33c0be5337d9c7886669295ad0fe7f9e7bf6e",
     "uri": "assets/ships/release/parts/cockpits/cockpit_slab.glb"
   }
 }

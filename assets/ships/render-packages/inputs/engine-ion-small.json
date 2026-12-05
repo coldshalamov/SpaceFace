@@ -5,8 +5,11 @@
     "schema": "spaceface.renderPackagePilots.v1"
   },
   "compiler": {
-    "externalizeKtx2": false,
-    "externalizeKtx2Hashes": null,
+    "externalizeKtx2": true,
+    "externalizeKtx2Hashes": [
+      "525eed7fdbd18e8dc80cd35064e06f00d09bc534098066269166048baa7d43c3",
+      "8b526d14e8f342a4b28ab14d10616e9457e81acc1bee3bcbc204628782674963"
+    ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
     "sourceAssetId": "engine_ion_small",
@@ -26,10 +29,14 @@
     "metadataUrl": "assets/ships/release/render-packages/engine-ion-small/render-package.json",
     "outputDir": "assets/ships/release/render-packages/engine-ion-small",
     "releaseAssetId": "engine_ion_small",
-    "releaseBytes": 510236,
-    "releaseSha256": "bba9f56ec8a196fdb59df1f9acc0c8b142b51962365466e628f5e7f099270984",
+    "releaseBytes": 253516,
+    "releaseSha256": "412c5ba0059b8f900d435d71ff788d6470033e63a4f8f162eb534ae6981707e9",
     "runtimeAssetId": "SF_ENGINE_ION_SMALL",
     "sceneRoot": true,
+    "sharedKtx2Hashes": [
+      "525eed7fdbd18e8dc80cd35064e06f00d09bc534098066269166048baa7d43c3",
+      "8b526d14e8f342a4b28ab14d10616e9457e81acc1bee3bcbc204628782674963"
+    ],
     "slot": "engine",
     "sourceUrl": "assets/ships/release/parts/engines/engine_ion_small.glb"
   },
@@ -40,8 +47,8 @@
     "ktx2Textures": 3,
     "meshoptBufferViews": 25,
     "release": "assets/ships/release/parts/engines/engine_ion_small.glb",
-    "releaseBytes": 510236,
-    "releaseSha256": "bba9f56ec8a196fdb59df1f9acc0c8b142b51962365466e628f5e7f099270984",
+    "releaseBytes": 253516,
+    "releaseSha256": "412c5ba0059b8f900d435d71ff788d6470033e63a4f8f162eb534ae6981707e9",
     "source": "assets/ships/parts/engines/engine_ion_small.glb",
     "sourceBytes": 1302564,
     "sourceSha256": "4e4a82cda34697be534cf67e7f467ed74c5ad703fdfdb0ecdfdc81b0c286e134",
@@ -152,8 +159,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 510236,
-    "sha256": "bba9f56ec8a196fdb59df1f9acc0c8b142b51962365466e628f5e7f099270984",
+    "bytes": 253516,
+    "sha256": "412c5ba0059b8f900d435d71ff788d6470033e63a4f8f162eb534ae6981707e9",
     "uri": "assets/ships/release/parts/engines/engine_ion_small.glb"
   }
 }

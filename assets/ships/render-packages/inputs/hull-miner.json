@@ -7,7 +7,7 @@
   "compiler": {
     "externalizeKtx2": true,
     "externalizeKtx2Hashes": [
-      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+      "e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5"
     ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
@@ -28,12 +28,12 @@
     "metadataUrl": "assets/ships/release/render-packages/hull-miner/render-package.json",
     "outputDir": "assets/ships/release/render-packages/hull-miner",
     "releaseAssetId": "hull_miner",
-    "releaseBytes": 1821036,
-    "releaseSha256": "f0e4d145cbe3a2c1278adf1c7b2b77bd50565687ab1ac6836dc4d5c7319876c8",
+    "releaseBytes": 1128748,
+    "releaseSha256": "791d99119d533508089f5fecb715c2435e0b9f504829f3b0d8461a74edb84b28",
     "rootNode": "HULL_MINER_ROOT",
     "runtimeAssetId": "SF_HULL_MINER",
     "sharedKtx2Hashes": [
-      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+      "e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5"
     ],
     "slot": "hull",
     "sourceUrl": "assets/ships/release/parts/hulls/hull_miner.glb"
@@ -45,8 +45,8 @@
     "ktx2Textures": 5,
     "meshoptBufferViews": 16,
     "release": "assets/ships/release/parts/hulls/hull_miner.glb",
-    "releaseBytes": 1821036,
-    "releaseSha256": "f0e4d145cbe3a2c1278adf1c7b2b77bd50565687ab1ac6836dc4d5c7319876c8",
+    "releaseBytes": 1128748,
+    "releaseSha256": "791d99119d533508089f5fecb715c2435e0b9f504829f3b0d8461a74edb84b28",
     "source": "assets/ships/parts/hulls/hull_miner.glb",
     "sourceBytes": 4407284,
     "sourceSha256": "e7a58151c99fc58340960bce27cc397eb692bc8a355d90417f53ee2fdcb308c1",
@@ -230,8 +230,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 1821036,
-    "sha256": "f0e4d145cbe3a2c1278adf1c7b2b77bd50565687ab1ac6836dc4d5c7319876c8",
+    "bytes": 1128748,
+    "sha256": "791d99119d533508089f5fecb715c2435e0b9f504829f3b0d8461a74edb84b28",
     "uri": "assets/ships/release/parts/hulls/hull_miner.glb"
   }
 }

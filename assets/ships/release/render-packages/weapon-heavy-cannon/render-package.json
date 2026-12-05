@@ -53,7 +53,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "3d3e7849a511cc0776ceb055601bf039dd7306e8ab8019239f3372fc774fc0a1",
+  "contentHash": "4706fbf34302c8a6a334cb052b653cee95d1693d5831c2c4c02ecf0e2fdc450d",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -149,7 +149,7 @@
       "id": "sf.render.weapon-heavy-cannon.node.weapon-heavy-cannon-material-hull-merged.primitive.0",
       "indexCount": 3360,
       "indexed": true,
-      "materialHash": "fd5cd111187e5e081661850337b4cc777991e0e7eeacd898f17f132e3e7a2262",
+      "materialHash": "6dd81b907bb00e905c05bcf2c54ef56973b0d18d62ec53bcb7c9b79a9031fcb5",
       "materialPipelineKey": "opaque",
       "meshName": "weapon_heavy_cannon_Material_Hull_Merged.001",
       "nodeId": "sf.render.weapon-heavy-cannon.node.weapon-heavy-cannon-material-hull-merged",
@@ -174,7 +174,7 @@
       "id": "sf.render.weapon-heavy-cannon.node.weapon-heavy-cannon-material-hull-merged.primitive.1",
       "indexCount": 1116,
       "indexed": true,
-      "materialHash": "13a07682cbe8f2ec05c272389532e1dd94b340814c3b4324617f131a51e593ba",
+      "materialHash": "c85b1be5cebbf5d1669374debcb6c464265c6f0c61d0c75d71b40f0bc16e472f",
       "materialPipelineKey": "opaque",
       "meshName": "weapon_heavy_cannon_Material_Hull_Merged.001",
       "nodeId": "sf.render.weapon-heavy-cannon.node.weapon-heavy-cannon-material-hull-merged",
@@ -199,7 +199,7 @@
       "id": "sf.render.weapon-heavy-cannon.node.weapon-heavy-cannon-material-mechanical-merged.primitive.0",
       "indexCount": 2736,
       "indexed": true,
-      "materialHash": "5673c942cebb43016f5da1e6631788aa2b52b1c450c519738b0ddf64c413f7a6",
+      "materialHash": "512e38acbe4cc8f5a49e5d858316eca015789f830c8755534b699386d2bd3965",
       "materialPipelineKey": "opaque",
       "meshName": "weapon_heavy_cannon_Material_Mechanical_Merged",
       "nodeId": "sf.render.weapon-heavy-cannon.node.weapon-heavy-cannon-material-mechanical-merged",
@@ -212,38 +212,6 @@
   "lods": [],
   "materials": [
     {
-      "hash": "13a07682cbe8f2ec05c272389532e1dd94b340814c3b4324617f131a51e593ba",
-      "id": "material:13a07682cbe8f2ec05c27238",
-      "name": "Material_Hull_VitreousCeramic",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "weapon_housing_panels",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "Material_Hull_VitreousCeramic_ao-Material_Hull_VitreousCeramic_rough",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "Material_Hull_VitreousCeramic_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "Material_Hull_VitreousCeramic_ao-Material_Hull_VitreousCeramic_rough",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
       "hash": "3e89ecd14466b59bdaf35c00c9a37317f7966cd6ad117b606a0d63b466a122b5",
       "id": "material:3e89ecd14466b59bdaf35c00",
       "name": "Material_Accent",
@@ -251,8 +219,8 @@
       "textures": []
     },
     {
-      "hash": "5673c942cebb43016f5da1e6631788aa2b52b1c450c519738b0ddf64c413f7a6",
-      "id": "material:5673c942cebb43016f5da1e6",
+      "hash": "512e38acbe4cc8f5a49e5d858316eca015789f830c8755534b699386d2bd3965",
+      "id": "material:512e38acbe4cc8f5a49e5d85",
       "name": "Material_Mechanical",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -272,6 +240,38 @@
           "colorSpace": "linear",
           "name": "forge_machinery_normal",
           "slot": "normal",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "6dd81b907bb00e905c05bcf2c54ef56973b0d18d62ec53bcb7c9b79a9031fcb5",
+      "id": "material:6dd81b907bb00e905c05bcf2",
+      "name": "Material_Hull",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "baseColor",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "orm",
+          "slot": "occlusion",
           "uri": null
         }
       ]
@@ -309,32 +309,32 @@
       ]
     },
     {
-      "hash": "fd5cd111187e5e081661850337b4cc777991e0e7eeacd898f17f132e3e7a2262",
-      "id": "material:fd5cd111187e5e0816618503",
-      "name": "Material_Hull",
+      "hash": "c85b1be5cebbf5d1669374debcb6c464265c6f0c61d0c75d71b40f0bc16e472f",
+      "id": "material:c85b1be5cebbf5d1669374de",
+      "name": "Material_Hull_VitreousCeramic",
       "pipelineKey": "opaque:front",
       "textures": [
         {
           "colorSpace": "srgb",
-          "name": "baseColor",
+          "name": "weapon_housing_panels",
           "slot": "baseColor",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "orm",
+          "name": "Material_Hull_VitreousCeramic_ao-Material_Hull_VitreousCeramic_rough",
           "slot": "metallicRoughness",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "normal",
+          "name": "Material_Hull_VitreousCeramic_normal",
           "slot": "normal",
           "uri": null
         },
         {
           "colorSpace": "linear",
-          "name": "orm",
+          "name": "Material_Hull_VitreousCeramic_ao-Material_Hull_VitreousCeramic_rough",
           "slot": "occlusion",
           "uri": null
         }
@@ -1554,63 +1554,99 @@
       "sha256": "1e31f3b557c2122f229a09ec78c35881db7659a7e9142b32cbaf28b70c72e2f5"
     },
     "sourceGlb": {
-      "bytes": 818672,
-      "sha256": "dc089bc5fce1443071c48ead10f66c362c8a8030bebbbf2b89dc626ea526b8fd",
+      "bytes": 266044,
+      "sha256": "9bea9ca00f68e2d57143a36f31c908a24ce4f51e8a1fa2b0d70becf11f575bfc",
       "uri": "weapon_heavy_cannon.glb"
     },
     "sourceManifest": {
-      "bytes": 15580,
-      "sha256": "47c5bb850dfa29297cbedc7169cb1438bf83668fcd6e59737e07fc03b7610695",
+      "bytes": 16468,
+      "sha256": "208c5df5a664307bd89ffb7f311f4b93bbdcd5f728f57b95188564c15ad69c87",
       "uri": "assets/ships/render-packages/inputs/weapon-heavy-cannon.json"
     }
   },
   "render": {
-    "bytes": 74304,
+    "bytes": 70404,
     "resources": [
       {
-        "bytes": 191857,
+        "bytes": 40386,
         "mimeType": "image/ktx2",
-        "sha256": "22601a035528934734c6af46603b3154e15298bea3c974cb921153e2added2cf",
-        "uri": "../_shared/images/22601a035528934734c6af46603b3154e15298bea3c974cb921153e2added2cf.ktx2"
+        "sha256": "00de9c4a0a0c20c0763a8921082c15a5e2d5ca6709d56addcfd210f91f4e71d4",
+        "uri": "../_shared/images/00de9c4a0a0c20c0763a8921082c15a5e2d5ca6709d56addcfd210f91f4e71d4.ktx2"
       },
       {
-        "bytes": 5381,
+        "bytes": 35228,
         "mimeType": "image/ktx2",
-        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+        "sha256": "1789b0e7cfa84548c10310f5977f7c5205475a00d9dbcd86e246fd79b62a5d32",
+        "uri": "../_shared/images/1789b0e7cfa84548c10310f5977f7c5205475a00d9dbcd86e246fd79b62a5d32.ktx2"
       },
       {
-        "bytes": 293414,
+        "bytes": 577,
         "mimeType": "image/ktx2",
-        "sha256": "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc",
-        "uri": "../_shared/images/5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc.ktx2"
+        "sha256": "3854c05c75957b89a5acb79abb6327add353e8404c723c6b8bdb4960048a6dd5",
+        "uri": "../_shared/images/3854c05c75957b89a5acb79abb6327add353e8404c723c6b8bdb4960048a6dd5.ktx2"
       },
       {
-        "bytes": 6496,
+        "bytes": 654,
         "mimeType": "image/ktx2",
-        "sha256": "7c5e5c9f575242a2b6d42c39a7338b7577029e1d573351a27d744e7cb56b285b",
-        "uri": "../_shared/images/7c5e5c9f575242a2b6d42c39a7338b7577029e1d573351a27d744e7cb56b285b.ktx2"
+        "sha256": "5b23a4f82f841ccbb24d5b9b0ea45eb9adf46fc13efa5a5b5a3a48c9b96edd72",
+        "uri": "../_shared/images/5b23a4f82f841ccbb24d5b9b0ea45eb9adf46fc13efa5a5b5a3a48c9b96edd72.ktx2"
       },
       {
-        "bytes": 173112,
+        "bytes": 74785,
         "mimeType": "image/ktx2",
-        "sha256": "9220dd5467d11daf3b3e621bcce7c905bc80db01d132f22bd2db04d6c264af0c",
-        "uri": "../_shared/images/9220dd5467d11daf3b3e621bcce7c905bc80db01d132f22bd2db04d6c264af0c.ktx2"
+        "sha256": "86bc185c6d78f3f4bad0a83913f557d2439a5dd8613e38a2dd459f70ef2ea43e",
+        "uri": "../_shared/images/86bc185c6d78f3f4bad0a83913f557d2439a5dd8613e38a2dd459f70ef2ea43e.ktx2"
       },
       {
-        "bytes": 58536,
+        "bytes": 3806,
         "mimeType": "image/ktx2",
-        "sha256": "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-        "uri": "../_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2"
+        "sha256": "a0a8ae386f283321e9afeaf0ee02a375cb50b37c92d5e01856cd858fb95ef198",
+        "uri": "../_shared/images/a0a8ae386f283321e9afeaf0ee02a375cb50b37c92d5e01856cd858fb95ef198.ktx2"
       },
       {
-        "bytes": 6409,
+        "bytes": 461,
         "mimeType": "image/ktx2",
-        "sha256": "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
-        "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
+        "sha256": "a11c42ca86ff0c1751936f857a4a848953c8d7b10d256d5ebcf7f673bfaa461b",
+        "uri": "../_shared/images/a11c42ca86ff0c1751936f857a4a848953c8d7b10d256d5ebcf7f673bfaa461b.ktx2"
+      },
+      {
+        "bytes": 461,
+        "mimeType": "image/ktx2",
+        "sha256": "a208c70a6f4d45cd1121347275dc9b8af4427ffcd788458e6e3bdfe94b900e78",
+        "uri": "../_shared/images/a208c70a6f4d45cd1121347275dc9b8af4427ffcd788458e6e3bdfe94b900e78.ktx2"
+      },
+      {
+        "bytes": 21727,
+        "mimeType": "image/ktx2",
+        "sha256": "c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c",
+        "uri": "../_shared/images/c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c.ktx2"
+      },
+      {
+        "bytes": 3299,
+        "mimeType": "image/ktx2",
+        "sha256": "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+        "uri": "../_shared/images/d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d.ktx2"
+      },
+      {
+        "bytes": 458,
+        "mimeType": "image/ktx2",
+        "sha256": "ede16fdda54ed92b80921b5b9b9d9792a5dc9406765af93dd9f923e07dfd2a7c",
+        "uri": "../_shared/images/ede16fdda54ed92b80921b5b9b9d9792a5dc9406765af93dd9f923e07dfd2a7c.ktx2"
+      },
+      {
+        "bytes": 3346,
+        "mimeType": "image/ktx2",
+        "sha256": "f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151",
+        "uri": "../_shared/images/f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151.ktx2"
+      },
+      {
+        "bytes": 610,
+        "mimeType": "image/ktx2",
+        "sha256": "fd59cd2066802b5411ae722f5b6992168175ffae9b06ebdbb360cd035a0ae28b",
+        "uri": "../_shared/images/fd59cd2066802b5411ae722f5b6992168175ffae9b06ebdbb360cd035a0ae28b.ktx2"
       }
     ],
-    "sha256": "9e3d9eef876f54aa8caa88ab9dd9f25277dbc5e33441244409eadc69decef0a8",
+    "sha256": "e551d878d7461f58f59e4316d66804fcdbb02b16d67c1a99750e01bce3d45c14",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1928,7 +1964,7 @@
     "slot": "weapon",
     "url": "assets/ships/release/parts/weapons/weapon_heavy_cannon.glb"
   },
-  "runtimeHash": "33f15e9b53d15bb8c231e0084a4ac79f735394c2721c84b3b7c56109431e764e",
+  "runtimeHash": "0d1a329ef32b38cdd53aea78544f974b12ec42b18df90d9bfcf11253a4eb7fbd",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
