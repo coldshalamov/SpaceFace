@@ -276,6 +276,32 @@ test('object readout advertises only finite whole cargo quantities and an honest
   assert.ok(!/Mass|Infinity/.test(badLine), `non-finite mass prints nothing: ${badLine}`);
 });
 
+test('a held throwable does not duplicate the world throw cue in its target readout', async () => {
+  const { MASSLINE2_FLAGS } = await import('../src/data/featureFlags.js');
+  const wreck = entity('held-wreck', 'wreck', { throwable: true, scanned: true });
+  const other = entity('other-rock', 'asteroid', { throwable: true });
+  const player = entity('player', 'ship');
+  const entities = new Map([[player.id, player], [wreck.id, wreck], [other.id, other]]);
+  const base = {
+    mode: 'flight', entities, entityList: [player, wreck, other],
+    player, playerId: player.id, ui: {}, settings: { input: { device: 'keyboard' } },
+  };
+  const prior = { enabled: MASSLINE2_FLAGS.enabled, throw: MASSLINE2_FLAGS.throw };
+  MASSLINE2_FLAGS.enabled = true; MASSLINE2_FLAGS.throw = true;
+  try {
+    player.tether = { active: true, targetId: other.id };
+    const aimed = targetPanel.objectInfoLine(wreck, { ...base }, {}, 50);
+    assert.match(aimed, /THROW/, `a body the held throw is aimed at still names the press: ${aimed}`);
+
+    player.tether = { active: true, targetId: wreck.id };
+    assert.equal(targetPanel.heldThrowCueOwnsTargetVerb(base, wreck), true);
+    const line = targetPanel.objectInfoLine(wreck, { ...base }, {}, 50);
+    assert.doesNotMatch(line, /THROW/, `the held body's card leaves the verb to the world tag: ${line}`);
+  } finally {
+    MASSLINE2_FLAGS.enabled = prior.enabled; MASSLINE2_FLAGS.throw = prior.throw;
+  }
+});
+
 test('a pending or unavailable authored body reports an honest appearance status', () => {
   const stateFor = (e) => ({ entities: new Map([[e.id, e]]), entityList: [e], player: {}, playerId: 'player' });
   const ship = entity('npc', 'ship', { name: 'Inspection Tender' });

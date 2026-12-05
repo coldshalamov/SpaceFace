@@ -136,6 +136,35 @@ test('news:publish surfaces authored text literally once and preserves its metad
   }
 });
 
+test('chronicler achievement stories stay off the market wire', () => {
+  const t = boot({ voiceAccepted: false });
+  try {
+    t.bus.emit('news:publish', {
+      text: 'Unlocked the "Berth Assigned" achievement.',
+      kind: 'chronicler-story_record',
+      source: 'chronicler',
+      sourceRef: 'story_berth:r2',
+      evidence: [{ factId: 'fact_1', event: 'achievement:unlocked', receiptId: 'ach_berth', t: 12 }],
+    });
+
+    assert.deepEqual(t.news.getLog(), [], 'the achievement is not a market headline');
+    assert.deepEqual(t.voices, [], 'the wire does not speak over the achievement presenter');
+    assert.deepEqual(t.toasts, [], 'declined voice cannot fall back to a duplicate receipt');
+    assert.deepEqual(t.headlines, [], 'no downstream headline relay');
+
+    t.bus.emit('news:publish', {
+      text: 'A recorded campaign decision stands.',
+      kind: 'chronicler-story_record',
+      source: 'chronicler',
+      sourceRef: 'story_choice:r1',
+      evidence: [{ factId: 'fact_2', event: 'story:choice', receiptId: 'story_choice', t: 13 }],
+    });
+    assert.equal(t.news.getLog().length, 1, 'other chronicler stories still publish');
+  } finally {
+    t.news.destroy();
+  }
+});
+
 test('economy event headlines retain the generated surface contract', () => {
   const t = boot();
   try {

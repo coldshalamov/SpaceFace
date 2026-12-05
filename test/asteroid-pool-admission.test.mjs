@@ -14,6 +14,11 @@ import {
 
 const RENDERER_SOURCE = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
 
+function settlePoolAdmission(mesh) {
+  mesh.userData.pipelinesPending = false;
+  mesh.userData.sfAdmittedOnce = true;
+}
+
 function makeCommonRock(id, variant, geometry, material) {
   const root = new THREE.Group();
   const leaf = new THREE.Mesh(geometry, material);
@@ -75,7 +80,7 @@ test('a grown bucket keeps its outgoing batch drawing until the replacement clea
   scene.add(first.root);
   assert.equal(registerAsteroidBaseLeaf(pool, first.entity, first.root), true);
   const original = created[0];
-  original.userData.pipelinesPending = false; // its admission settled
+  settlePoolAdmission(original); // its admission settled
   syncAsteroidInstancePool(pool);
   assert.equal(original.visible, true);
   assert.equal(original.count, 1, 'the first batch draws the first rock');
@@ -101,7 +106,7 @@ test('a grown bucket keeps its outgoing batch drawing until the replacement clea
   assert.equal(pool.dirty, true, 'a bridging bucket stays off the static fast path');
   assert.ok(replacement.count >= 2, 'the replacement carries both rocks the moment it can draw');
 
-  replacement.userData.pipelinesPending = false; // the latch clears
+  settlePoolAdmission(replacement); // the latch clears
   syncAsteroidInstancePool(pool);
   assert.equal(pool.variants[0].retiring, null, 'the bridge is released once the replacement is drawable');
   assert.equal(original.parent, null, 'the outgoing batch leaves the scene');
@@ -181,7 +186,7 @@ test('adopting into a still-pending bucket re-kicks its admission once', () => {
   assert.equal(registerAsteroidBaseLeaf(pool, third.entity, third.root), true);
   assert.equal(rekicks.length, 1, 'the rekick fires once per mesh, not per adoption');
 
-  created[0].userData.pipelinesPending = false;
+  settlePoolAdmission(created[0]);
   const fourth = makeCommonRock(34, 2, geometry, material);
   scene.add(fourth.root);
   assert.equal(registerAsteroidBaseLeaf(pool, fourth.entity, fourth.root), true);
@@ -214,12 +219,38 @@ test('records in a latch-pending bucket draw through their leaves until it clear
   assert.equal(leaf.userData.asteroidInstanceAdopted, true,
     'the record still belongs to the pool — pending draw is a borrow, not a release');
 
-  bucket.mesh.userData.pipelinesPending = false; // the latch clears
+  settlePoolAdmission(bucket.mesh); // the latch clears
   stats = syncAsteroidInstancePool(pool);
   assert.equal(stats.submitted, 1);
   assert.equal(leaf.visible, false, 'the submitting sync hides the leaf — same-pass handoff');
   assert.equal(bucket.mesh.visible, true);
   assert.equal(bucket.mesh.count, 1);
+});
+
+test('a latch-cleared batch without accepted admission keeps the source leaf drawing', () => {
+  const scene = new THREE.Scene();
+  const pool = createAsteroidInstancePool(scene, {
+    onMeshCreated: (mesh) => { mesh.userData.pipelinesPending = true; },
+  });
+  const geometry = new THREE.IcosahedronGeometry(1, 2);
+  const material = new THREE.MeshStandardMaterial();
+  const rock = makeCommonRock(46, 0, geometry, material);
+  scene.add(rock.root);
+  registerAsteroidBaseLeaf(pool, rock.entity, rock.root);
+  const bucket = pool.variants[0];
+  const leaf = rock.root.userData.asteroidInstanceBody;
+
+  bucket.mesh.userData.pipelinesPending = false; // admission settled without being accepted
+  let stats = syncAsteroidInstancePool(pool);
+  assert.equal(stats.submitted, 0, 'an unaccepted batch still submits nothing');
+  assert.equal(bucket.mesh.visible, false, 'the unaccepted batch stays hidden');
+  assert.equal(leaf.visible, true, 'the source leaf remains the draw bridge');
+
+  bucket.mesh.userData.sfAdmittedOnce = true;
+  stats = syncAsteroidInstancePool(pool);
+  assert.equal(stats.submitted, 1);
+  assert.equal(bucket.mesh.visible, true);
+  assert.equal(leaf.visible, false, 'the accepted batch takes over in one pass');
 });
 
 test('a still rock hands off its draw in both directions when only admission changes', () => {
@@ -240,7 +271,7 @@ test('a still rock hands off its draw in both directions when only admission cha
   assert.equal(bucket.mesh.visible, false);
   assert.equal(leaf.visible, true, 'the admitted direct leaf draws while the instance is withheld');
 
-  bucket.mesh.userData.pipelinesPending = false;
+  settlePoolAdmission(bucket.mesh);
   assert.equal(invalidateAsteroidInstanceAdmission(pool, bucket.mesh), true);
   assert.equal(syncAsteroidInstancePool(pool, options).submitted, 1);
   assert.equal(bucket.mesh.visible, true);
@@ -282,7 +313,7 @@ test('a pending bucket respects detail leaves parked by hlod', () => {
   syncAsteroidInstancePool(pool);
   assert.equal(detailLeaf.visible, true, 'an un-parked detail draws through the pending window');
 
-  keyedBucket.mesh.userData.pipelinesPending = false;
+  settlePoolAdmission(keyedBucket.mesh);
   syncAsteroidInstancePool(pool);
   assert.equal(detailLeaf.visible, false, 'the submitting sync re-hides detail leaves as usual');
 });
@@ -301,7 +332,7 @@ test('a retiring bridge hides only the leaves that it draws', () => {
   scene.add(first.root);
   registerAsteroidBaseLeaf(pool, first.entity, first.root);
   const original = pool.variants[4].mesh;
-  original.userData.pipelinesPending = false;
+  settlePoolAdmission(original);
   syncAsteroidInstancePool(pool);
   const firstLeaf = first.root.userData.asteroidInstanceBody;
   assert.equal(firstLeaf.visible, false);
@@ -337,7 +368,7 @@ test('a retiring bridge hides only the leaves that it draws', () => {
   assert.equal(secondLeaf.visible, true);
   assert.equal(third.root.userData.asteroidInstanceBody.visible, true);
 
-  finalBatch.userData.pipelinesPending = false;
+  settlePoolAdmission(finalBatch);
   assert.equal(syncAsteroidInstancePool(pool).submitted, 3);
   assert.equal(original.parent, null);
   assert.equal(firstLeaf.visible, false);
@@ -363,7 +394,7 @@ test('a released rock leaves the drawing bridge before its id is registered agai
   addRock(51, 2);
   const bucket = pool.variants[4];
   const bridge = bucket.mesh;
-  bridge.userData.pipelinesPending = false;
+  settlePoolAdmission(bridge);
   syncAsteroidInstancePool(pool);
   bucket.capacity = 2;
   addRock(52, 3);
