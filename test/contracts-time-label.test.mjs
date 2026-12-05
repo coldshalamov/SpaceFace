@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  acceptedMissionDossierHtml,
   contractTimeLabel,
   contractTimeLimitSeconds,
   missionDossierHtml,
@@ -32,6 +33,12 @@ test('the dossier prints the contract clock in its Time term', () => {
     params: { commodityId: 'cmdty_volatiles', qty: 10 },
   }, {});
   assert.match(html, /Time/);
+  assert.match(html, /20 min/);
+  assert.equal(html.includes('Flexible'), false);
+});
+
+test('the Job taken receipt prints the same clock the sim enforces', () => {
+  const html = acceptedMissionDossierHtml({ id: 'm_1', type: 'cargo_delivery', title: 'Ice Volatiles', reward_cr: 1000, acceptedAt_s: 100, deadline_s: 1300, destStationId: 'station_ceres_refinery', destSectorId: 'sector_ceres', params: { commodityId: 'cmdty_volatiles', qty: 10 } }, {});
   assert.match(html, /20 min/);
   assert.equal(html.includes('Flexible'), false);
 });

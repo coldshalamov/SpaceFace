@@ -679,7 +679,7 @@ export function acceptedMissionDossierHtml(m, state, options = {}) {
   const origin = options.origin || 'This station';
   const title = playerFacingContractTitle(m) || m.title || typeLabel(m.type, m);
   const objective = objectiveText(m) || 'Deliver the contract.';
-  const time = m.timeLabel || (m.timeLimitMin ? `${m.timeLimitMin} min` : 'Flexible');
+  const time = contractTimeLabel(m);
   return bindStationMarkup(
     `<div class="sx-dossier sx-dossier--taken">` +
       `<p class="k-caps">Job taken</p>` +
