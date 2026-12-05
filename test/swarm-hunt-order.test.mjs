@@ -17,7 +17,7 @@ import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js'
 import { survivalWave } from '../src/systems/survivalWave.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
-import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
+import { createTacticalAISystem, applyEngagementPosture } from '../src/systems/tacticalAI.js';
 import { actions } from '../src/systems/actions.js';
 import { weapons } from '../src/systems/weapons.js';
 import { flightV3 } from '../src/systems/flightV3.js';
@@ -147,6 +147,29 @@ test('the doctrine snapshot and maneuver carry the hunt flag for stack-driven sp
   assert.equal(fallback.hunt, true, 'an order without a doctrine record still carries the hunt flag');
 });
 
+test('a brawler break cannot reclassify the hunt as reposition', () => {
+  const entity = {
+    data: {
+      ai: {
+        passive: false,
+        roe: 'weapons_free',
+        activity: {
+          kind: 'attack_run', reason: 'swarm_hunt:6', targetId: 1,
+          preferredRange: 180, startedTick: 0,
+        },
+      },
+    },
+  };
+  applyEngagementPosture(entity, {
+    doctrineId: 'brawler_commit', phase: 'breakaway', preferredRange: 320,
+  }, { tick: 500 });
+  assert.equal(entity.data.ai.activity.kind, 'attack_run',
+    'the wave tail keeps its authoritative hunt order through the brawler recovery beat');
+  assert.equal(entity.data.ai.activity.reason, 'swarm_hunt:6');
+  assert.equal(entity.data.ai.postureBaseActivity || null, null,
+    'no egress posture stash parks the hunt in a stand-off');
+});
+
 
 test('two hostiles at 2.4 km hunted by the idle pilot close inside 900 WU in 10 s and open fire', async () => {
   const sim = createSimulation({
@@ -247,4 +270,25 @@ test('two hostiles at 2.4 km hunted by the idle pilot close inside 900 WU in 10 
   } finally {
     sim.dispose();
   }
+});
+
+test('a marked straggler keeps its brawler attack through the recovery beat', () => {
+  const entity = {
+    data: {
+      ai: {
+        passive: false,
+        roe: 'weapons_free',
+        swarmLastStand: true,
+        activity: {
+          kind: 'attack_run', reason: 'survival_pursuit', targetId: 1,
+          preferredRange: 180, startedTick: 0,
+        },
+      },
+    },
+  };
+  applyEngagementPosture(entity, {
+    doctrineId: 'brawler_commit', phase: 'breakaway', preferredRange: 320,
+  }, { tick: 500 });
+  assert.equal(entity.data.ai.activity.kind, 'attack_run');
+  assert.equal(entity.data.ai.activity.reason, 'survival_pursuit');
 });

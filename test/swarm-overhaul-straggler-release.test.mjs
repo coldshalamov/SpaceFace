@@ -12,6 +12,7 @@ function wave(enemyPos) {
   sys.state = { playerId: 1, entities: new Map([[1, player], [7, enemy]]) };
   sys.helpers = { removeEntity: (id) => removed.push(id) };
   sys._swarm = { killTarget: true };
+  sys._wave = 6;
   sys._admittedTotal = 15;
   sys._plannedBodies = 15;
   sys._pending = [];
@@ -30,6 +31,10 @@ test('a distant straggler commits after the grace window and stays alive in the 
   assert.equal(sys._cohort.has(enemy.id), true);
   assert.equal(enemy.data.ai.combatDoctrineId, 'brawler_commit');
   assert.equal(enemy.data.ai.swarmLastStand, true);
+  assert.equal(enemy.data.ai.swarmHunt, true);
+  assert.equal(enemy.data.ai.activity?.kind, 'attack_run');
+  assert.equal(enemy.data.ai.activity?.reason, 'swarm_hunt:6');
+  assert.equal(enemy.data.ai.activity?.targetId, 1);
 });
 
 test('a straggler in range keeps the round open', () => {
