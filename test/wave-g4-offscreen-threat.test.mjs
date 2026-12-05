@@ -9,6 +9,7 @@ import {
   createThreatHalo,
   hostileCanShoot,
   offscreenShooterMarker,
+  teachLaneRect,
 } from '../src/ui/threatHalo.js';
 
 test('G4 quadrant sides, and in-frame or unarmed shooters get no mark', () => {
@@ -249,4 +250,64 @@ test('G4 indexed candidates publish only the canonical live occupant generation'
     assert.equal(visibleArcs(mock).length, 0, 'a friendly canonical replacement is not a threat');
     halo.destroy();
   } finally { globalThis.document = oldDoc; }
+});
+
+test('L1-14: a left-edge attacker chevron never lands on the round brief card', () => {
+  // The Swarm round brief rides the left margin. When a shooter is off-screen west exactly
+  // behind the card, its chevron must slide clear — never print under it (the first hit used
+  // to come from nowhere). Geometry mirrors the measured card on a 1280x720 frame.
+  const mock = mockDocument();
+  const oldDoc = globalThis.document;
+  globalThis.document = mock.document;
+  const savedRect = { ...teachLaneRect };
+  try {
+    teachLaneRect.x = 10;
+    teachLaneRect.y = 175;
+    teachLaneRect.width = 248;
+    teachLaneRect.height = 75;
+    const halo = createThreatHalo(mock.document.createElement('div'));
+    const player = { id: 'player', team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 } };
+    const shooter = {
+      id: 'dart', type: 'ship', team: 1, alive: true,
+      pos: { x: -900, z: 40 }, vel: { x: 0, z: 0 },
+      data: { encounter: true, weapons: ['wpn_pulse'] },
+    };
+    const state = { tick: 10, simTime: 10 / 60, playerId: player.id, entityList: [player, shooter] };
+    const offLeft = (world, out) => {
+      out.x = -400;
+      out.y = 110; // bearing crosses the left edge at along ~210 — inside the card, below the context column
+      out.onScreen = false;
+      return out;
+    };
+    halo.update(player, state, offLeft);
+    const marks = visibleArcs(mock);
+    assert.equal(marks.length, 1, 'the shooter still earns its chevron');
+    assert.equal(marks[0].attributes['data-edge'], 'left');
+    const m = /translate3d\((-?[\d.]+)px,(-?[\d.]+)px/.exec(marks[0].style.transform || '');
+    assert.ok(m, 'the marker carries its placement');
+    const y = Number(m[2]);
+    const cardTop = teachLaneRect.y;
+    const cardBottom = teachLaneRect.y + teachLaneRect.height;
+    assert.ok(y < cardTop - 10 || y > cardBottom + 10,
+      `chevron centre y ${y} clears the card span ${cardTop}..${cardBottom}`);
+
+    // Control: with no card measured the same bearing must NOT clear the card span — proving
+    // the reservation, not some other furniture, is what moves the chevron.
+    teachLaneRect.x = 0; teachLaneRect.y = 0; teachLaneRect.width = 0; teachLaneRect.height = 0;
+    halo.update(player, state, offLeft);
+    const bare = visibleArcs(mock);
+    assert.equal(bare.length, 1);
+    const mb = /translate3d\((-?[\d.]+)px,(-?[\d.]+)px/.exec(bare[0].style.transform || '');
+    const yBare = Number(mb[2]);
+    assert.ok(yBare >= 175 - 10 && yBare <= 250 + 10,
+      `control: without the reservation the chevron stays in the card span (y ${yBare})`);
+    assert.notEqual(y, yBare, 'the reservation is what moves the chevron');
+    halo.destroy();
+  } finally {
+    teachLaneRect.x = savedRect.x;
+    teachLaneRect.y = savedRect.y;
+    teachLaneRect.width = savedRect.width;
+    teachLaneRect.height = savedRect.height;
+    globalThis.document = oldDoc;
+  }
 });
