@@ -13522,6 +13522,11 @@ export const render = {
         firstPlayableFrameAt: state.render && state.render.firstPlayableFrameAt,
         mode: state.mode,
         simTime: Number(state.simTime) || 0,
+        // Phones keep the restore tail behind the veil: linking it into the software/mobile
+        // loading thread starves the worker handshake that advances the restored sim.
+        continueRestore: !isMobileRenderContext()
+          && Number.isSafeInteger(state.render?.continueRestoreLoadingGeneration)
+          && state.render.continueRestoreLoadingGeneration === state.render.admissionRunGeneration,
       }),
       onBlockingSlice: recordAuthoredAdmissionBlockingSlice,
       getLastPresentDtMs: () => state.render && state.render.lastPresentDtMs,

@@ -43,3 +43,11 @@ test('live renderer wires the shipped defer policy', async () => {
   assert.doesNotMatch(source, /checkShaderErrors\s*=\s*false/,
     'live WebGLRenderer must not disable shader-error checks (compileAsync isReady crash)');
 });
+
+
+test('Continue restore loading overlaps the warm pipeline tail', () => {
+  assert.equal(shouldDeferPipelineAutoFlush({ mode: 'loading', continueRestore: true }), false,
+    'the saved-sector tail compiles during the restore instead of after the exact picture');
+  assert.equal(shouldDeferPipelineAutoFlush({ mode: 'loading', continueRestore: false }), true,
+    'ordinary openings keep the loading hold');
+});
