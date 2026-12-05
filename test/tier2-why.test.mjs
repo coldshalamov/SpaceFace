@@ -2,7 +2,7 @@
 //
 // Proves, against the REAL module (src/ui/whyReveal.js) in a hand-rolled DOM (the check-ui-effects
 // house pattern — zero dependencies):
-//   • hover (pointerover) reveals the EXACT enumerated string; pointerout hides;
+//   • hover (pointer movement) reveals the EXACT enumerated string; pointerout hides;
 //   • keyboard focus (focusin) reveals the same text anchored to the element; focusout hides;
 //   • an empty/whitespace [data-why] renders NOTHING — never a guess;
 //   • the reveal never listens to click (tier 2 must not become tier 3);
@@ -135,7 +135,7 @@ function carrier(doc, text, tag = 'div') {
   const inner = doc.createElement('span');
   el.appendChild(inner);
 
-  fire(doc, 'pointerover', inner, { clientX: 100, clientY: 200 });
+  fire(doc, 'pointermove', inner, { clientX: 100, clientY: 200 });
   let tip = doc.getElementById('sf-why-tip');
   assert.ok(tip, 'tip element created on hover');
   assert.equal(tip.style.display, 'block', 'tip visible on hover');
@@ -151,7 +151,7 @@ function carrier(doc, text, tag = 'div') {
   assert.equal(el.getAttribute('aria-describedby'), null, 'aria-describedby dropped on hide');
 
   // Hovering a non-carrier hides any stale tip.
-  fire(doc, 'pointerover', doc.body, { clientX: 5, clientY: 5 });
+  fire(doc, 'pointermove', doc.body, { clientX: 5, clientY: 5 });
   assert.equal(doc.getElementById('sf-why-tip').style.display, 'none', 'pointer over a non-carrier hides');
   handle.destroy();
   console.log('ok   hover — exact text, described-by link, clean show/hide, no interior flicker');
@@ -202,7 +202,7 @@ function carrier(doc, text, tag = 'div') {
   const doc = installDom();
   const handle = mountWhyReveal();
   const el = carrier(doc, '');
-  fire(doc, 'pointerover', el, { clientX: 10, clientY: 10 });
+  fire(doc, 'pointermove', el, { clientX: 10, clientY: 10 });
   let tip = doc.getElementById('sf-why-tip');
   assert.ok(!tip || tip.style.display === 'none', 'empty [data-why] never shows a tip');
   assert.equal(el.getAttribute('aria-describedby'), null, 'no described-by for a phrase-less cause');
@@ -220,8 +220,8 @@ function carrier(doc, text, tag = 'div') {
   const doc = installDom();
   const handle = mountWhyReveal();
   const types = new Set(doc.listeners.map((l) => l.type));
-  assert.deepEqual([...types].sort(), ['focusin', 'focusout', 'pointerout', 'pointerover'],
-    'the mechanism listens to exactly hover + focus event pairs — never click');
+  assert.deepEqual([...types].sort(), ['focusin', 'focusout', 'pointermove', 'pointerout'],
+    'the mechanism listens to exactly pointer-movement + focus event pairs — never click');
   for (const l of doc.listeners) assert.equal(l.capture, true, 'every listener is document-capture (pointer-shield seat)');
   handle.destroy();
   assert.equal(doc.listeners.length, 0, 'destroy removes every listener');
@@ -246,15 +246,15 @@ function carrier(doc, text, tag = 'div') {
 // ── 6b. OWNERSHIP GUARD: a sibling consumer's hide cannot erase another's live tip ────────────
 // Regression shape (found live in Chromium): causeLedger hides on EVERY mouseover of a non-market
 // row. Without ownership, that sweep erased a [data-why] reveal the pointer was still resting on
-// (pointerover shows → mouseover hides, one frame apart). Owners retract only their own tip.
+// (pointer movement shows → mouseover hides, one frame apart). Owners retract only their own tip.
 {
   const doc = installDom();
   const handle = mountWhyReveal();
   const { causeLedger } = await import('../src/ui/causeLedger.js');
   const sys = { ...causeLedger };
   const el = carrier(doc, 'faction ship kill · +3');
-  fire(doc, 'pointerover', el, { clientX: 50, clientY: 50 }); // the [data-why] reveal shows
-  sys._hideTip(); // causeLedger's mouseover sweep fires on a non-market row right after pointerover
+  fire(doc, 'pointermove', el, { clientX: 50, clientY: 50 }); // the [data-why] reveal shows
+  sys._hideTip(); // causeLedger's mouseover sweep fires on a non-market row right after pointer movement
   assert.equal(doc.getElementById('sf-why-tip').style.display, 'block',
     'causeLedger hide does NOT erase the live [data-why] reveal (owner mismatch)');
   assert.equal(doc.getElementById('sf-why-tip').textContent, 'faction ship kill · +3');
@@ -264,7 +264,7 @@ function carrier(doc, text, tag = 'div') {
   // And symmetrically: the reveal must not erase a ledger-shown tip when the pointer rests on a
   // non-carrier inside the market.
   sys._showTip('market line', 60, 60);
-  fire(doc, 'pointerover', doc.body, { clientX: 1, clientY: 1 });
+  fire(doc, 'pointermove', doc.body, { clientX: 1, clientY: 1 });
   assert.equal(doc.getElementById('sf-why-tip').style.display, 'block',
     'reveal hide does NOT erase a causeLedger tip (owner mismatch)');
   sys._hideTip();
@@ -299,3 +299,16 @@ function carrier(doc, text, tag = 'div') {
 }
 
 console.log('\ntier2-why functional tests OK — hover + focus, enumerated-only, one mechanism');
+
+// A carrier appearing beneath a stationary cursor is not a hover: only pointer movement reveals.
+{
+  const doc = installDom();
+  const handle = mountWhyReveal();
+  const el = carrier(doc, 'This appeared under the cursor.');
+  fire(doc, 'pointerover', el, { clientX: 100, clientY: 200 });
+  const tip = doc.getElementById('sf-why-tip');
+  assert.ok(!tip || tip.style.display === 'none', 'layout-only pointerover never shows the tip');
+  fire(doc, 'pointermove', el, { clientX: 100, clientY: 200 });
+  assert.equal(doc.getElementById('sf-why-tip').style.display, 'block', 'real pointer movement still shows the tip');
+  handle.destroy();
+}

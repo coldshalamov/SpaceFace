@@ -75,7 +75,7 @@ test('a disabled leftover scuttles at clear and its slot releases on destroy', (
     h.bind(a, b);
     const freeBefore = h.budget.available();
     bus_join(h, [a.id, b.id]);
-    survivalWave._admittedTotal = 2;
+    survivalWave._admittedTotal = survivalWave._plannedBodies;
     a.disabled = true;
     b.alive = false;
     h.bus.emit('entity:killed', { id: b.id, killerId: 0, tick: 1 });
@@ -96,7 +96,7 @@ test('retirement is unattributed: no score, no chain, still a resolved body', ()
     const a = h.body();
     h.bind(a);
     bus_join(h, [a.id]);
-    survivalWave._admittedTotal = 1;
+    survivalWave._admittedTotal = survivalWave._plannedBodies;
     a.disabled = true;
     const payloads = [];
     h.bus.on('entity:killed', (p) => payloads.push(p));
@@ -117,7 +117,7 @@ test('boss-flagged bodies are left to their own machinery', () => {
     const boss = h.body({ isBoss: true });
     h.bind(boss);
     bus_join(h, [boss.id]);
-    survivalWave._admittedTotal = 1;
+    survivalWave._admittedTotal = survivalWave._plannedBodies;
     survivalWave._bossIds.add(boss.id);
     boss.disabled = true;
     survivalWave.update();

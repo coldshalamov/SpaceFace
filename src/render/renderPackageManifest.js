@@ -574,22 +574,22 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.atlas-production-v1-lod1",
-    "expectedContentHash": "5a6103dfac255344f3e2e9c19627b9de95fec2cdbfacec13d39fc5f2d804dd14",
+    "expectedContentHash": "883c41b03b6d022d68f815e117a4117bdc1f22aba77c2aca413cb373fd4d801c",
     "key": "atlas-production-v1-lod1",
     "metadataUrl": "assets/ships/release/render-packages/atlas-production-v1-lod1/render-package.json",
     "runtimeAssetId": "SF_ATLAS_PRODUCTION_V1",
     "slot": "hull",
-    "sourceSha256": "ca0971f69a73293455431202aa4fc69557e45b7712069cafca808e7f7f8d066d",
+    "sourceSha256": "3ba56f6d5d8d2f8a8b36f80ce90fa04998144c41a1e6b380419d033a837d2b0b",
     "sourceUrl": "assets/ships/release/parts/wholeships/atlas_production_v1_lod1.glb"
   },
   {
     "assetId": "sf.render.atlas-production-v1-lod2",
-    "expectedContentHash": "742fe7bcb429b172ee6006e5bf990246c1bf5b9e73945f94fcec539d5d20ca38",
+    "expectedContentHash": "9b97b70c25e02496ad8861e785812e2af3f00bd87a5cc314ba098522246bc0bb",
     "key": "atlas-production-v1-lod2",
     "metadataUrl": "assets/ships/release/render-packages/atlas-production-v1-lod2/render-package.json",
     "runtimeAssetId": "SF_ATLAS_PRODUCTION_V1",
     "slot": "hull",
-    "sourceSha256": "dad73c2e83334df3a58cf34b68863bd1b7c6c48d9c5de22f0196d10ace770b87",
+    "sourceSha256": "7d619a65f1a235532fa24aa1aa793f18c23a6c860f63c390c4133d812484308b",
     "sourceUrl": "assets/ships/release/parts/wholeships/atlas_production_v1_lod2.glb"
   },
   {
@@ -3090,32 +3090,32 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.warden-production-v1",
-    "expectedContentHash": "5403c79543e4a82af387f612fd6aa425121470c02dec2c59ec4fb3ba96756cea",
+    "expectedContentHash": "622ac5f1eebaab1d2ddcccbafade291d4f904f5da6e85c734a5162b9d1c91393",
     "key": "warden-production-v1",
     "metadataUrl": "assets/ships/release/render-packages/warden-production-v1/render-package.json",
     "runtimeAssetId": "SF_WARDEN_PRODUCTION_V1",
     "slot": "hull",
-    "sourceSha256": "7bd70363e78e85c53ded5b45f19e89f26cc97aab9b482d7d43c030fcd148d601",
+    "sourceSha256": "3ab3efcdfae9aa27760e6b8434548e13c805b7bfd35426d5c4ad2654e4f6c9cd",
     "sourceUrl": "assets/ships/release/parts/wholeships/warden_production_v1.glb"
   },
   {
     "assetId": "sf.render.warden-production-v1-lod1",
-    "expectedContentHash": "1f22df8460cc5e98a5cf63d748e5101c5f79bea483f34284f3d31045c471bc3f",
+    "expectedContentHash": "11e82263120d352779d9d887f45b25a8bc5addd9de707aea58624318a072a235",
     "key": "warden-production-v1-lod1",
     "metadataUrl": "assets/ships/release/render-packages/warden-production-v1-lod1/render-package.json",
     "runtimeAssetId": "SF_WARDEN_PRODUCTION_V1",
     "slot": "hull",
-    "sourceSha256": "7e534e0fc7b816f8d06a9fabdd265bfe1cb0b2b0a4c6ebd32a4b30cba0dfdc9e",
+    "sourceSha256": "f828466809deb49de9e3b5ae2658edbb085e7fabb576192297a716d8131847c0",
     "sourceUrl": "assets/ships/release/parts/wholeships/warden_production_v1_lod1.glb"
   },
   {
     "assetId": "sf.render.warden-production-v1-lod2",
-    "expectedContentHash": "a7fd4644f585981de77384361221b15875b5cf560ad11225a1f8743afea384b9",
+    "expectedContentHash": "94a038cc402521ba5208b3f000dffe9ed9c65fbe8c6263257894a39fc08c32f2",
     "key": "warden-production-v1-lod2",
     "metadataUrl": "assets/ships/release/render-packages/warden-production-v1-lod2/render-package.json",
     "runtimeAssetId": "SF_WARDEN_PRODUCTION_V1",
     "slot": "hull",
-    "sourceSha256": "d535b09a25983dce49e113c02f99e14d048964f3f1f396bc5eef007aa909b1f5",
+    "sourceSha256": "6e22bd47fc398d7efbdcded1340c4672a89317c503af8c9f48a245f7b6ddb34e",
     "sourceUrl": "assets/ships/release/parts/wholeships/warden_production_v1_lod2.glb"
   },
   {
