@@ -798,6 +798,8 @@ function noteOreCollected(host, payload) {
   if (host._npcIntakeSeen.has(key) || host._npcIntakePending.has(key)) return;
   host._npcIntakeSeen.add(key);
   host._npcIntakePending.set(key, rec);
+  // Lean (E2): the queued intake wakes its post-frame updater (vfx/vfxWakeRegistry.js).
+  if (host._wakeRegistry) host._wakeRegistry.wake('npcJobLiveIntakes');
 }
 
 function noteMinerThreatened(host, payload) {
@@ -916,6 +918,11 @@ function bindNpcJobLiveCues(host) {
 /**
  * The job-light draw (`vfx._updateNpcJobSignatures`) subscribes here.
  * One ore collection emits one open-hatch spark. One threat emits one go-dark.
+ *
+ * Lean effects (E2): the post-frame intake delivery is the registered updater
+ * 'npcJobLiveIntakes' (vfx/vfxWakeRegistry.js), which calls `_drawNpcJobPendingIntakes` once
+ * after the frame, held frames included. The update() wrapper stays installed for the legacy
+ * path and passes straight through when the owner runs a wake registry.
  */
 export function installNpcJobLiveSignatureDraw(vfxSystem) {
   if (!vfxSystem || vfxSystem._npcJobLiveSignatureInstalled) return vfxSystem;
@@ -931,9 +938,15 @@ export function installNpcJobLiveSignatureDraw(vfxSystem) {
     const emitted = origDraw.apply(this, arguments) || 0;
     return emitted + drawPendingIntakes(this) + drawPendingThreats(this);
   };
+  vfxSystem._drawNpcJobPendingIntakes = function npcJobPendingIntakeDraw() {
+    return drawPendingIntakes(this);
+  };
   const origUpdate = vfxSystem.update;
   if (typeof origUpdate === 'function') {
     vfxSystem.update = function npcJobLiveUpdate(dt, state) {
+      if (this._wakeRegistry && this._wakeRegistry.has('npcJobLiveIntakes')) {
+        return origUpdate.apply(this, arguments);
+      }
       const gen = this._npcJobSignatureGen;
       const result = origUpdate.apply(this, arguments);
       // The signature cadence did not run. Deliver a queued intake once; do not poll.

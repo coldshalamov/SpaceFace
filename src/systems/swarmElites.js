@@ -52,8 +52,7 @@ import { findDivePull, livePullsOf } from './swarmDiveSeek.js';
 import { createRewardDeathLedger, runOwnsReward } from '../combat/rewardEligibility.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { addSwarmHullMaxBonus, maintainSwarmPlayerMods, swarmRamDealtScale } from './playerModifiers.js';
-import { validateRunStateForTick } from '../core/runState.js';
-import { isSwarmRuleset } from './survivalSwarm.js';
+import { liveSwarmRunUntilEnded as liveSwarmRun } from '../core/runState.js';
 import { makeEnemySpawnSpec } from './combat.js';
 import { findClearSpawnPoint } from './spawnClearance.js';
 import { CREDIT_CHIP_KIND } from '../data/killRewards.js';
@@ -128,17 +127,6 @@ const SWARM_DIVE_PHASE_STRIDE_TICKS = 10;
 const SWARM_DIVE_MIN_RANGE_WU = 240;
 /** Inside this the dive is done — the hull arrived, and the ordinary brawl takes over. */
 const SWARM_DIVE_ARRIVE_WU = 200;
-
-function liveSwarmRun(state) {
-  if (!state) return null;
-  const run = state.run;
-  if (!run || typeof run !== 'object' || Array.isArray(run)) return null;
-  if (run.kind !== 'survival') return null;
-  if (run.phase === 'inactive' || run.phase === 'ended') return null;
-  if (!isSwarmRuleset(run.ruleset)) return null;
-  if (!validateRunStateForTick(run, state.tick).ok) return null;
-  return run;
-}
 
 function entityData(e) {
   return e && typeof e === 'object' && e.data && typeof e.data === 'object' ? e.data : null;

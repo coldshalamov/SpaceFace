@@ -2,15 +2,66 @@
   "packageKey": "salvage-cutter",
   "packageSha256": "f3cece3438e33fd106c753f59b139f9f4bf832a9feadc758e30bef26f0d753fa",
   "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Glowing forked nose and framed rear structure read clearly; broad dark body surfaces need closer inspection.",
+  "reviewed": "Packaged isolated inspect view: Glowing forked nose and framed rear structure read clearly; broad dark body surfaces need closer inspection. | Packaged preview of f3cece3438e3 at inspect (19 draws), close (19 draws), chase (19 draws). | Asset pass 2026-12-04 (ZCode builder, batch 06): Opened inspect, close and chase frames. Olive salvage hull with a red cargo cage over an open bay, a lit yellow cutting ring at the bow, grilles and a red marker. The cage reads as a frame around a dark hold; the body carries seams and vents.",
   "changes": "None.",
   "evidence": [
     ".devshots/wholeships-material-review-d/salvage_cutter_inspect.png",
     ".devshots/graphics-review-dec02/changed-hulls-tail/salvage_cutter_chase.png",
-    ".devshots/graphics-review-dec02/changed-hulls-tail/salvage_cutter_close.png"
+    ".devshots/graphics-review-dec02/changed-hulls-tail/salvage_cutter_close.png",
+    ".devshots/asset-pass/b06-work/frames/salvage-cutter-inspect-f3cece3438e33fd1.png",
+    ".devshots/asset-pass/b06-work/frames/salvage-cutter-close-f3cece3438e33fd1.png",
+    ".devshots/asset-pass/b06-work/frames/salvage-cutter-chase-f3cece3438e33fd1.png"
   ],
-  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "chase 19 draws, close 19 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "remaining": "8 materials but 24 static primitives at LOD0: the two cutting jaws and two rams each ride their own MOTION pivot or attach hook with a mesh per material. Baking the micro-motion sub-parts into the static hull would cut this sharply, but those parts then stop moving in flight. Lead call needed on micro-motion. Looks finished; this is a cost blocker only.",
+  "performance": "chase 19 draws, close 19 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 19 draws in the inspect view, 19 draws in the close view, 19 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 23,978 triangles, 24 draws, 8 materials, 5.00 MB unique texture GPU over 7 images, 632 KB package; LOD0/1/2 triangles 23978/9438/3586; extent 21.12 m.",
   "december02Preview": "The illuminated cutting head and red cargo cage identify its role. The rear frame reads at chase scale.",
-  "previousVerifiedSha256": "41650f77d8bbf5f27d7ab57557517653796da8da10d728b2c320dd66ee43044a"
+  "previousVerifiedSha256": "41650f77d8bbf5f27d7ab57557517653796da8da10d728b2c320dd66ee43044a",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_BrushedMetal 0.32/0.36/0.40, Material_Hull 0.48/0.08/0.08, Material_Mechanical 0.07/0.08/0.10",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 8 materials, 19 draws in the inspect view, 19 draws in the close view, 19 draws in the chase view",
+    "R22 1 uncompressed buffer views",
+    "R5/R6 map sizes in use: 32x8"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "06",
+    "decision": "needs follow-up",
+    "blocker": "8 materials but 24 static primitives at LOD0: the two cutting jaws and two rams each ride their own MOTION pivot or attach hook with a mesh per material. Baking the micro-motion sub-parts into the static hull would cut this sharply, but those parts then stop moving in flight. Lead call needed on micro-motion. Looks finished; this is a cost blocker only.",
+    "views": [
+      ".devshots/asset-pass/b06-work/frames/salvage-cutter-chase-f3cece3438e33fd1.png",
+      ".devshots/asset-pass/b06-work/frames/salvage-cutter-close-f3cece3438e33fd1.png",
+      ".devshots/asset-pass/b06-work/frames/salvage-cutter-inspect-f3cece3438e33fd1.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 23978,
+      "drawsActive": 24,
+      "materials": 8,
+      "images": 7,
+      "gpuMB": 5,
+      "fileKB": 632,
+      "tris": {
+        "lod0": 23978,
+        "lod1": 9438,
+        "lod2": 3586
+      },
+      "draws": {
+        "lod0": 24,
+        "lod1": 15,
+        "lod2": 15
+      },
+      "extentM": 21.12,
+      "vertex": {
+        "tangentWithoutNormal": 21,
+        "texcoord1Unused": 0,
+        "color0": 27,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "f3cece3438e33fd106c753f59b139f9f4bf832a9feadc758e30bef26f0d753fa"
+  }
 }

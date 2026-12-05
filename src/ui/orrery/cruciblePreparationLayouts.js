@@ -1553,6 +1553,24 @@ html body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual
 html body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .sf-cru-cards .sf-cru-card.sf-cru-card:is(:hover, :focus-visible) { border-color:rgb(255 255 255 / .32) !important; }
 html body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .sf-cru-cards .sf-cru-card.sf-cru-card:focus-visible {
   outline:2px solid #f2b950 !important; outline-offset:2px !important; border-color:#f2b950 !important; }
+/* On a sideways phone the centred block (a 42px title, 24px gaps, 24px padding, a 74px thumb per offer) ran
+   136px taller than the screen, and Keep current loadout and Re-roll sat wholly below its edge with no
+   scroll to reach them (bench crucible-rearm 844x390). The title shares one line with its sentence, the
+   gaps close, the empty scroll rail steps aside and the thumbs shrink, so the offers keep every word and
+   both keys stand on screen. :root lifts these over the identical block in swarmFortifyLayouts.js. */
+@media (orientation:landscape) and (max-height:500px) {
+  html:root body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) { justify-content:center !important; gap:10px !important; padding:10px 24px !important; }
+  html:root body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .k-title { display:flex !important; align-items:baseline !important; flex-wrap:wrap !important; column-gap:14px !important; }
+  html:root body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .k-title :is(h1, .k-t-title) { font-size:28px !important; line-height:1.1 !important; margin:0 !important; }
+  html:root body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .k-title .sf-cru-sub { margin:0 !important; }
+  html:root body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .sf-cru-stage { gap:0 !important; }
+  html:root body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .sf-cru-stage > .orr-rail-scale { display:none !important; }
+  html:root body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .sf-cru-stage > .sf-cru-cards { padding:2px 2px 4px !important; }
+  html:root body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .sf-cru-cards .sf-cru-card.sf-cru-card { padding:10px 12px !important; column-gap:12px !important; row-gap:3px !important; }
+  html:root body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .sf-cru-cards .sf-cru-card .orr-rearm-card-thumb { width:56px !important; height:56px !important; }
+  html:root body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .sf-cru-cards .sf-cru-card .sf-cru-name { font-size:16px !important; line-height:1.15 !important; }
+  html:root body #screens#screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory:has(.orr-rearm-card-thumb) .k-foot.sf-cru-foot { flex-shrink:0 !important; }
+}
 
 /* The schematic Refit is built round its drawing, and the drawing is sized to the room between that
    screen's header and footer. So those two keep their height and lose the box: a title in one corner of

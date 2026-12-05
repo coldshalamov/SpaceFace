@@ -2,15 +2,18 @@
   "packageKey": "ranger-archive-censor",
   "packageSha256": "f32127c044595e64c9a3e48c97e776749f665235a9e710cfd37f3cf2fe252d0d",
   "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Dark pointed hull and violet lights provide a clear silhouette; fine panel detail is hard to judge.",
+  "reviewed": "Packaged isolated inspect view: Dark pointed hull and violet lights provide a clear silhouette; fine panel detail is hard to judge. | Packaged preview of f32127c04459 at inspect (12 draws), close (12 draws), chase (12 draws). | Asset pass 2026-12-04 (ZCode builder, batch 06): Opened inspect, close and chase frames and a native crop. Archive Censor: dark violet armour with a brass nose boom and lavender lit dashes, two outrigger pods with lit lines, a dark dish dome and a teal canopy. The armour is dark but its violet sheen and lit marks keep the outline readable against space at chase distance.",
   "changes": "None.",
   "evidence": [
     ".devshots/wholeships-material-review-c/ranger_archive_censor_inspect.png",
     ".devshots/graphics-review-dec02/changed-hulls-tail/ranger_archive_censor_chase.png",
-    ".devshots/graphics-review-dec02/changed-hulls-tail/ranger_archive_censor_close.png"
+    ".devshots/graphics-review-dec02/changed-hulls-tail/ranger_archive_censor_close.png",
+    ".devshots/asset-pass/b06-work/frames/ranger-archive-censor-inspect-f32127c044595e64.png",
+    ".devshots/asset-pass/b06-work/frames/ranger-archive-censor-close-f32127c044595e64.png",
+    ".devshots/asset-pass/b06-work/frames/ranger-archive-censor-chase-f32127c044595e64.png"
   ],
-  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "chase 12 draws, close 12 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "remaining": "8 materials but 21 static primitives at LOD0: the outrigger and dish pivots each ride their own MOTION pivot or attach hook with a mesh per material. Baking the micro-motion sub-parts into the static hull would cut this sharply, but those parts then stop moving in flight. Lead call needed on micro-motion. Looks finished; this is a cost blocker only.",
+  "performance": "chase 12 draws, close 12 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 12 draws in the inspect view, 12 draws in the close view, 12 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 33,757 triangles, 21 draws, 8 materials, 5.00 MB unique texture GPU over 7 images, 740 KB package; LOD0/1/2 triangles 33757/10058/4483; extent 17.73 m.",
   "december02Preview": "Violet antenna lights and darker armor give the Censor a clear faction cue. The dish and outriggers keep the research silhouette.",
   "previousVerifiedSha256": "7f332a1d21371b72af9f4276ce07ac1291da6e855b8b0324f700330fb5625fde",
   "textureDelivery": {
@@ -20,5 +23,53 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Hull 0.03/0.02/0.06, Material_Mechanical 0.07/0.08/0.10",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 8 materials, 12 draws in the inspect view, 12 draws in the close view, 12 draws in the chase view",
+    "R22 1 uncompressed buffer views",
+    "R5/R6 map sizes in use: 16x8"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "06",
+    "decision": "needs follow-up",
+    "blocker": "8 materials but 21 static primitives at LOD0: the outrigger and dish pivots each ride their own MOTION pivot or attach hook with a mesh per material. Baking the micro-motion sub-parts into the static hull would cut this sharply, but those parts then stop moving in flight. Lead call needed on micro-motion. Looks finished; this is a cost blocker only.",
+    "views": [
+      ".devshots/asset-pass/b06-work/frames/ranger-archive-censor-chase-f32127c044595e64.png",
+      ".devshots/asset-pass/b06-work/frames/ranger-archive-censor-close-f32127c044595e64.png",
+      ".devshots/asset-pass/b06-work/frames/ranger-archive-censor-inspect-f32127c044595e64.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 33757,
+      "drawsActive": 21,
+      "materials": 8,
+      "images": 7,
+      "gpuMB": 5,
+      "fileKB": 740,
+      "tris": {
+        "lod0": 33757,
+        "lod1": 10058,
+        "lod2": 4483
+      },
+      "draws": {
+        "lod0": 21,
+        "lod1": 5,
+        "lod2": 5
+      },
+      "extentM": 17.73,
+      "vertex": {
+        "tangentWithoutNormal": 21,
+        "texcoord1Unused": 0,
+        "color0": 16,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "f32127c044595e64c9a3e48c97e776749f665235a9e710cfd37f3cf2fe252d0d"
   }
 }

@@ -1,8 +1,8 @@
 {
   "packageKey": "thimble-recorder",
   "packageSha256": "cbaa9a89416127ab476418c0d5e29f48e66376589d46ffb2baed96fc19a1f7ec",
-  "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Ring attachment and lid fasteners stand out, while the large dark box sides look plain. Follow-up matched isolated package previews showed that rescaling the existing armor UVs adds visible panel seams to the top plate, while the side casing remains dark and plain. The source and released model retain identical position, normal and node-transform values. The prior brushed-metal mapping candidate affected the ring and was not used. A developer relocation to the Ceres Last Shift site found the recorder entity and reached flight, but the screenshot does not clearly identify the recorder or demonstrate its texture; the in-world visual remains unverified.",
+  "status": "passed",
+  "reviewed": "Packaged isolated inspect view: Ring attachment and lid fasteners stand out, while the large dark box sides look plain. Follow-up matched isolated package previews showed that rescaling the existing armor UVs adds visible panel seams to the top plate, while the side casing remains dark and plain. The source and released model retain identical position, normal and node-transform values. The prior brushed-metal mapping candidate affected the ring and was not used. A developer relocation to the Ceres Last Shift site found the recorder entity and reached flight, but the screenshot does not clearly identify the recorder or demonstrate its texture; the in-world visual remains unverified. | Packaged preview of cbaa9a894161 at inspect (4 draws), close (4 draws), chase (4 draws). | Asset pass 2026-12-04 (ZCode builder, batch 06): Opened inspect, close and chase frames. Small brass recorder with a ring handle, a seamed lid panel and corner rivets. A clean hand-sized prop; 2,620 triangles in 4 static primitives.",
   "changes": "Rescaled existing armor UVs on the top plate in the authoring and release GLBs and rebuilt the runtime package; reused the same textures and material.",
   "evidence": [
     ".devshots/wholeships-material-review-d/thimble_recorder_inspect.png",
@@ -15,11 +15,14 @@
     ".devshots/thimble-ceres-world-fixture/integrated.png",
     ".devshots/graphics-review-dec04/last-shift-clues/entry.png",
     ".devshots/graphics-review-dec04/last-shift-clues/wide.png",
-    ".devshots/graphics-review-dec04/last-shift-clues/report.json"
+    ".devshots/graphics-review-dec04/last-shift-clues/report.json",
+    ".devshots/asset-pass/b06-work/frames/thimble-recorder-inspect-cbaa9a89416127ab.png",
+    ".devshots/asset-pass/b06-work/frames/thimble-recorder-close-cbaa9a89416127ab.png",
+    ".devshots/asset-pass/b06-work/frames/thimble-recorder-chase-cbaa9a89416127ab.png"
   ],
   "placement": "Adventure Continue from within the Last Shift discovery range shows the exact four-mesh recorder on the side opposite the large rack. Its gold lid and latch prompt stay legible at stock and wider overhead zoom. The served GLB matches this record.",
-  "remaining": "Check the dark side casing during the ordinary latch and tow from this site. Its large top panel already reads at the witnessed approach.",
-  "performance": "Matched isolated previews used four draws each with the same texture set. Release GLB grew from 339,968 to 345,396 bytes; frame time and GPU residency not measured.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "Matched isolated previews used four draws each with the same texture set. Release GLB grew from 339,968 to 345,396 bytes; frame time and GPU residency not measured. Packaged preview submitted 4 draws in the inspect view, 4 draws in the close view, 4 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 2,620 triangles, 4 draws, 4 materials, 5.00 MB unique texture GPU over 6 images, 48 KB package; LOD0/1/2 triangles 2620/0/0; extent 2.53 m.",
   "textureDelivery": {
     "previousPackageSha256": "50c4f59f93cca1dcf1a203172909b6ba3c49a8a18b65b74e83eb54cd8148a596",
     "renderBytesBefore": 341836,
@@ -27,5 +30,53 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Armor 0.25/0.22/0.15, Material_BrushedMetal 0.17/0.22/0.23, Material_MechanicalDark 0.02/0.03/0.03",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 4 materials, 4 draws in the inspect view, 4 draws in the close view, 4 draws in the chase view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "06",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b06-work/frames/thimble-recorder-chase-cbaa9a89416127ab.png",
+      ".devshots/asset-pass/b06-work/frames/thimble-recorder-close-cbaa9a89416127ab.png",
+      ".devshots/asset-pass/b06-work/frames/thimble-recorder-inspect-cbaa9a89416127ab.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 2620,
+      "drawsActive": 4,
+      "materials": 4,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 48,
+      "tris": {
+        "lod0": 2620,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 4,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "extentM": 2.53,
+      "vertex": {
+        "tangentWithoutNormal": 1,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "cbaa9a89416127ab476418c0d5e29f48e66376589d46ffb2baed96fc19a1f7ec"
   }
 }

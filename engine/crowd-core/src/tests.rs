@@ -230,3 +230,96 @@ fn lane_table_reset_equals_fresh_and_high_live_rebuild_the_allocator() {
     assert_eq!(c.xf.order.slots(), f2.xf.order.slots());
     assert_eq!(c.xf.seq[..64], f2.xf.seq[..64]);
 }
+
+// ---------------------------------------------------------------------------------------------
+// Free flight (flight.rs). The node parity test (test/core-free-flight-parity.test.mjs) holds the
+// kernel to a live Rapier world; these pin values recorded from that Rapier build.
+// ---------------------------------------------------------------------------------------------
+const H60: f64 = ((1.0f64 / 60.0) as f32 / 6.0) as f64;
+
+#[test]
+fn free_flight_reproduces_recorded_rapier_steps() {
+    // Rapier 0.30.1: x 1.3, z -2.7, yaw 0.4, v (3.1, -1.7), wy 0.9, damping 0.3 / 0.5, five steps.
+    let mut f = Free::new(4);
+    let r = f.add(9, 1.3, -2.7, -0.19866932928562164, 0.9800665974617004, 3.1, -1.7, 0.9, 0.3, 0.5, 0.4, 0.25);
+    f.fly(1, 1, 6, H60, 1.0 / 60.0);
+    assert_eq!(f.x[r] as f64, 1.3516664505004883);
+    assert_eq!(f.z[r] as f64, -2.728332757949829);
+    assert_eq!(f.qy[r] as f64, -0.19131334125995636);
+    assert_eq!(f.qw[r] as f64, 0.9815289974212646);
+    assert_eq!(f.vx[r] as f64, 3.0845770835876465);
+    assert_eq!(f.vz[r] as f64, -1.6915422677993774);
+    assert_eq!(f.wy[r] as f64, 0.8925619721412659);
+    f.fly(1, 4, 6, H60, 1.0 / 60.0);
+    assert_eq!(f.x[r] as f64, 1.5557746887207031);
+    assert_eq!(f.z[r] as f64, -2.8402631282806396);
+    assert_eq!(f.qy[r] as f64, -0.1623924821615219);
+    assert_eq!(f.qw[r] as f64, 0.9867262840270996);
+    assert_eq!(f.vx[r] as f64, 3.023648738861084);
+    assert_eq!(f.vz[r] as f64, -1.6581300497055054);
+    assert_eq!(f.wy[r] as f64, 0.8634195327758789);
+}
+
+#[test]
+fn free_impulses_match_recorded_rapier() {
+    // Rapier 0.30.1: mass 2.7, inertia (1, 3.3, 1), v (1, 0), wy 0.5, one step, then
+    // applyImpulse (0.37, 5, -0.2) and applyTorqueImpulse (0, 0.77, 0).
+    let mut f = Free::new(1);
+    let r = f.add(FREE_NO_XF, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.5, 0.0, 0.0, (1.0f32 / 2.7f32) as f64, (1.0f32 / 3.3f32) as f64);
+    f.fly(1, 1, 6, H60, 1.0 / 60.0);
+    f.impulse(r, 0.37, -0.2);
+    assert_eq!(f.vx[r] as f64, 1.1370370388031006);
+    assert_eq!(f.vz[r] as f64, -0.07407407462596893);
+    f.torque_impulse(r, 0.77);
+    assert_eq!(f.wy[r] as f64, 0.7333332896232605);
+}
+
+#[test]
+fn free_rows_are_dense_and_removal_moves_the_last_row() {
+    let mut f = Free::new(8);
+    for i in 0..4 {
+        f.add(100 + i, i as f64, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0);
+    }
+    assert_eq!(f.remove(1), 103);
+    assert_eq!((f.xf[1], f.x[1], f.count), (103, 3.0, 3));
+    assert_eq!(f.remove(2), FREE_NO_XF);
+    assert_eq!(f.count, 2);
+    assert_eq!(f.xf[2], FREE_NO_XF);
+    // fly(n) touches rows 0..n only
+    f.fly(1, 1, 6, H60, 1.0 / 60.0);
+    assert!(f.x[0] != 0.0);
+    assert_eq!(f.x[1], 3.0);
+    // steps=k is k single steps
+    let (mut g, mut k) = (Free::new(1), Free::new(1));
+    for t in [&mut g, &mut k] {
+        t.add(0, 5.0, -7.0, -0.3, 0.9539392, 12.5, -3.25, 4.0, 0.7, 1.1, 1.0, 1.0);
+    }
+    g.fly(1, 3, 6, H60, 1.0 / 60.0);
+    for _ in 0..3 {
+        k.fly(1, 1, 6, H60, 1.0 / 60.0);
+    }
+    for (a, b) in [(&g.x, &k.x), (&g.z, &k.z), (&g.qy, &k.qy), (&g.qw, &k.qw), (&g.vx, &k.vx), (&g.vz, &k.vz), (&g.wy, &k.wy)] {
+        assert_eq!(a[0].to_bits(), b[0].to_bits());
+    }
+    let mut c = Core::new(&cfg());
+    assert_eq!(c.free.cap, 64 + 300);
+    c.free.add(0, 1.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0);
+    c.reset();
+    assert_eq!(c.free.count, 0);
+}
+
+#[test]
+#[should_panic]
+fn free_capacity_asserts() {
+    let mut f = Free::new(1);
+    f.add(0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0);
+    f.add(0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0);
+}
+
+#[test]
+fn free_yaw_kick_is_the_owners_f64_set_angvel() {
+    let mut f = Free::new(1);
+    let r = f.add(0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.7, 0.0, 0.0, 1.0, 1.0);
+    f.yaw_kick(r, 0.77, 3.3);
+    assert_eq!(f.wy[r], (0.7f32 as f64 - 0.77 / 3.3) as f32);
+}

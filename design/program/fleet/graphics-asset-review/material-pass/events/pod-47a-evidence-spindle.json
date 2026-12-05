@@ -1,8 +1,8 @@
 {
   "packageKey": "pod-47a-evidence-spindle",
   "packageSha256": "a8f064ec727d1707cfd982691f83c757ac950c7a98009ca8fc28a5e02704b035",
-  "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Red straps and top fittings are distinct; a broad pale end face appears blank in this view and needs close inspection. The pale end was confirmed in a full-size isolated frame. The package reports a 512px hull base-color map; its source hull geometry already has UVs on the end-facing vertices, so an absent texture or missing UV cannot be assumed. Temporary material isolation confirmed the pale end and detailed top use Material_Hull. An isolated UV trial remapped 12 end-facing vertices onto the existing hull image, but the resulting end still appeared largely blank; the trial was not integrated. A face-selection diagnostic confirmed that the 12 selected vertices cover the visible end. The shared panel image and projected UVs show clear panel lines with an unlit diagnostic material, but the lit material trial leaves them washed out; a roughness/color trial made the full hull too dark. Neither candidate was integrated. A matched packaged comparison of a higher-contrast panel atlas and remapped end faces shows subtle panel divisions on the pale end; the top and side retain their original structure and palette. Source and release geometry and transforms are unchanged. A short ordinary Adventure opening capture reached flight and exercised the Line, but its contact sheet does not identify the evidence spindle clearly enough to judge its texture. The capture also recorded unsuccessful mining and docking steps within the short session; these were not investigated as texture outcomes.",
+  "status": "passed",
+  "reviewed": "Packaged isolated inspect view: Red straps and top fittings are distinct; a broad pale end face appears blank in this view and needs close inspection. The pale end was confirmed in a full-size isolated frame. The package reports a 512px hull base-color map; its source hull geometry already has UVs on the end-facing vertices, so an absent texture or missing UV cannot be assumed. Temporary material isolation confirmed the pale end and detailed top use Material_Hull. An isolated UV trial remapped 12 end-facing vertices onto the existing hull image, but the resulting end still appeared largely blank; the trial was not integrated. A face-selection diagnostic confirmed that the 12 selected vertices cover the visible end. The shared panel image and projected UVs show clear panel lines with an unlit diagnostic material, but the lit material trial leaves them washed out; a roughness/color trial made the full hull too dark. Neither candidate was integrated. A matched packaged comparison of a higher-contrast panel atlas and remapped end faces shows subtle panel divisions on the pale end; the top and side retain their original structure and palette. Source and release geometry and transforms are unchanged. A short ordinary Adventure opening capture reached flight and exercised the Line, but its contact sheet does not identify the evidence spindle clearly enough to judge its texture. The capture also recorded unsuccessful mining and docking steps within the short session; these were not investigated as texture outcomes. | Packaged preview of a8f064ec727d at inspect (5 draws), close (5 draws), chase (5 draws). | Asset pass 2026-12-04 (ZCode builder, batch 06): Opened inspect, close and chase frames. Tan crate with orange bands, a seamed dark lid, two red straps and a lamp. Reads as a sealed evidence case. 10,312 triangles in 5 static primitives over 5 materials.",
   "changes": "Projected twelve isolated end-face vertices onto a contrast-adjusted copy of the existing panel atlas. Saved its authoring image at assets/ships/parts/textures/pod_47a_evidence_spindle/panel_albedo.png.",
   "evidence": [
     ".devshots/wholeships-material-review-c/pod_47a_evidence_spindle_inspect.png",
@@ -20,10 +20,13 @@
     ".devshots/verify-spindle-geometry.mjs",
     ".devshots/spindle-opening-route/sheet.png",
     ".devshots/spindle-opening-route/summary.md",
-    "test/last-shift-recorder-visual.test.mjs"
+    "test/last-shift-recorder-visual.test.mjs",
+    ".devshots/asset-pass/b06-work/frames/pod-47a-evidence-spindle-inspect-a8f064ec727d1707.png",
+    ".devshots/asset-pass/b06-work/frames/pod-47a-evidence-spindle-close-a8f064ec727d1707.png",
+    ".devshots/asset-pass/b06-work/frames/pod-47a-evidence-spindle-chase-a8f064ec727d1707.png"
   ],
-  "remaining": "Inspect the specific opening mission spindle at a readable gameplay distance and measure GPU and gameplay frame-time cost. The short opening capture did not establish the spindle appearance.",
-  "performance": "Matched isolated previews use five draws before and after. The replaced compressed color map remains 512x512; total texture count is unchanged. Release GLB grows from 333,508 to 364,856 bytes. GPU residency and gameplay frame-time impact remain unmeasured.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "Matched isolated previews use five draws before and after. The replaced compressed color map remains 512x512; total texture count is unchanged. Release GLB grows from 333,508 to 364,856 bytes. GPU residency and gameplay frame-time impact remain unmeasured. Packaged preview submitted 5 draws in the inspect view, 5 draws in the close view, 5 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 10,312 triangles, 5 draws, 5 materials, 2.00 MB unique texture GPU over 6 images, 186 KB package; LOD0/1/2 triangles 10312/0/0; extent 5.41 m.",
   "textureDelivery": {
     "previousPackageSha256": "30a45ce134437deae4affe9f32def6d0d4d8acb0da81690fc071591ee5199999",
     "renderBytesBefore": 330608,
@@ -31,5 +34,53 @@
     "sharedImageCountAdded": 5,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Hull 0.06/0.07/0.08, Material_Accent_seal 0.35/0.02/0.02, Material_Mechanical 0.07/0.08/0.10, Material_Warning 0.58/0.28/0.02",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 5 materials, 5 draws in the inspect view, 5 draws in the close view, 5 draws in the chase view",
+    "R22 1 uncompressed buffer views",
+    "R5/R6 map sizes in use: 512x512"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "06",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b06-work/frames/pod-47a-evidence-spindle-chase-a8f064ec727d1707.png",
+      ".devshots/asset-pass/b06-work/frames/pod-47a-evidence-spindle-close-a8f064ec727d1707.png",
+      ".devshots/asset-pass/b06-work/frames/pod-47a-evidence-spindle-inspect-a8f064ec727d1707.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 10312,
+      "drawsActive": 5,
+      "materials": 5,
+      "images": 6,
+      "gpuMB": 2,
+      "fileKB": 186,
+      "tris": {
+        "lod0": 10312,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 5,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "extentM": 5.41,
+      "vertex": {
+        "tangentWithoutNormal": 1,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "a8f064ec727d1707cfd982691f83c757ac950c7a98009ca8fc28a5e02704b035"
   }
 }

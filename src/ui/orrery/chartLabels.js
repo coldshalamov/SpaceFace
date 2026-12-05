@@ -9,6 +9,9 @@
 // Pure geometry: no DOM, no canvas. Deterministic: priority, then id, own the order.
 
 const NEAR_GAP = 4;
+// What holding last frame's seat is worth: more than the step between neighbouring seats (one
+// side to the next, one leader length to the next), less than any real obstacle's price.
+const HOLD_BONUS = 6;
 
 function rectsOverlap(a, b, gap = 0) {
   return a.x < b.x + b.width + gap && a.x + a.width + gap > b.x
@@ -125,7 +128,28 @@ function rectCrossesRing(rect, ring) {
   // rect and count it crossed only where the rim is actually drawn.
   const grow = { x: rect.x - c, y: rect.y - c, width: rect.width + c * 2, height: rect.height + c * 2 };
   const step = Math.max(0.01, 4 / Math.max(8, ring.r));
-  for (let a = 0; a < Math.PI * 2; a += step) {
+  // Only the arc inside the grown rect can be under it. When the rect stands clear of the ring's
+  // centre that arc lies inside the angle its corners subtend, so the samples start and stop there
+  // (the same 4 px sample grid) instead of walking the whole rim: a 300 px pool was ~470 samples
+  // per seat tried, and the chart tries hundreds of seats a frame.
+  let a0 = 0;
+  let a1 = Math.PI * 2;
+  const holdsCentre = ring.x >= grow.x && ring.x <= grow.x + grow.width && ring.y >= grow.y && ring.y <= grow.y + grow.height;
+  if (!holdsCentre) {
+    const ref = Math.atan2(grow.y + grow.height / 2 - ring.y, grow.x + grow.width / 2 - ring.x);
+    let lo = 0;
+    let hi = 0;
+    for (const [px, py] of [[grow.x, grow.y], [grow.x + grow.width, grow.y], [grow.x, grow.y + grow.height], [grow.x + grow.width, grow.y + grow.height]]) {
+      let d = Math.atan2(py - ring.y, px - ring.x) - ref;
+      while (d > Math.PI) d -= Math.PI * 2;
+      while (d < -Math.PI) d += Math.PI * 2;
+      if (d < lo) lo = d;
+      if (d > hi) hi = d;
+    }
+    a0 = Math.ceil((ref + lo) / step) * step;
+    a1 = ref + hi + 1e-9;
+  }
+  for (let a = a0; a <= a1 && a < a0 + Math.PI * 2; a += step) {
     const px = ring.x + Math.cos(a) * ring.r;
     const py = ring.y + Math.sin(a) * ring.r;
     if (px < grow.x || px > grow.x + grow.width || py < grow.y || py > grow.y + grow.height) continue;
@@ -218,7 +242,7 @@ function seatsFor(c, w, h, { maxLeader }) {
       [0, -0.36, 0.36, -0.58, 0.58].forEach((u, j) => {
         for (const k of [0.34, 0.5, 0.2, 0.66, 0.08, 0.82, 0.42, 0.58, 0.74]) {
           const top = d.y - d.r + 10 + (d.r * 2 - h - 20) * k;
-          seats.push({ x: d.x + u * d.r - w / 2, y: top, cost: k * 10 + j * 4, side: 'inside' });
+          seats.push({ x: d.x + u * d.r - w / 2, y: top, cost: k * 10 + j * 4, side: 'inside', key: `i${j}:${k}` });
         }
       });
     }
@@ -239,7 +263,7 @@ function seatsFor(c, w, h, { maxLeader }) {
     { x: ax - w + 10, y: ay + e, cost: 9, side: 'below' },
     { x: ax - 10, y: ay + e, cost: 9.5, side: 'below' },
   ];
-  if (!c.leaderOnly && !c.inside) seats.push(...near);
+  if (!c.leaderOnly && !c.inside) for (const seat of near) seats.push({ ...seat, key: `n${seat.cost}` });
   // a pool too small for its name hangs it off its rim (never from inside the pool)
   const RL = c.inside && c.rimLeader ? Math.max(R, c.inside.r) : R;
   const rimCost = c.inside && c.rimLeader ? 24 : 0;
@@ -258,7 +282,7 @@ function seatsFor(c, w, h, { maxLeader }) {
       const x = dx > 0 ? lx + 3 : lx - 3 - w;
       const y = ey - h / 2;
       seats.push({
-        x, y, cost: 12 + rimCost + L * 0.35 + i * 0.6, side: 'leader',
+        x, y, cost: 12 + rimCost + L * 0.35 + i * 0.6, side: 'leader', key: `l${L}:${i}`,
         leader: { sx, sy, ex, ey, lx, ly: ey },
       });
     });
@@ -268,7 +292,7 @@ function seatsFor(c, w, h, { maxLeader }) {
       const ey = ay + dy * (RL + 2 + L);
       const y = dy > 0 ? ey + 3 : ey - 3 - h;
       [[ax - w / 2, 0]].forEach(([x, k]) => {
-        seats.push({ x, y, cost: 16 + rimCost + L * 0.35 + k * 0.6, side: 'leader', leader: { sx: ax, sy, ex: ax, ey, lx: ax, ly: ey } });
+        seats.push({ x, y, cost: 16 + rimCost + L * 0.35 + k * 0.6, side: 'leader', key: `v${L}:${dy}`, leader: { sx: ax, sy, ex: ax, ey, lx: ax, ly: ey } });
       });
     }
   }
@@ -280,7 +304,7 @@ function seatsFor(c, w, h, { maxLeader }) {
       { x: b.x + 12, y: b.y + 12 }, { x: b.x + b.width - 12 - w, y: b.y + 12 },
       { x: b.x + 12, y: b.y + b.height - 12 - h }, { x: b.x + b.width - 12 - w, y: b.y + b.height - 12 - h },
     ];
-    for (const k of corners) {
+    for (const [ci, k] of corners.entries()) {
       const cy = k.y + h / 2;
       if (ax > k.x - 16 && ax < k.x + w + 16) {
         // the mark stands under (or over) the corner block: the leader rises straight to its edge
@@ -288,7 +312,7 @@ function seatsFor(c, w, h, { maxLeader }) {
         const sy = ay + (up ? -1 : 1) * (R + 2);
         const ey = up ? k.y + h + 3 : k.y - 3;
         if ((up && ey >= sy) || (!up && ey <= sy)) continue;
-        seats.push({ x: k.x, y: k.y, cost: 40 + Math.abs(cy - ay) * 0.06, side: 'dock', leader: { sx: ax, sy, ex: ax, ey, lx: ax, ly: ey } });
+        seats.push({ x: k.x, y: k.y, cost: 40 + Math.abs(cy - ay) * 0.06, side: 'dock', key: `d${ci}`, leader: { sx: ax, sy, ex: ax, ey, lx: ax, ly: ey } });
         continue;
       }
       const right = k.x + w / 2 >= ax;
@@ -305,7 +329,7 @@ function seatsFor(c, w, h, { maxLeader }) {
       const ey = sy + uy * diag;
       // when the corner is steeper than 45 degrees the flat run starts from the elbow's level
       seats.push({
-        x: k.x, y: Math.abs(dy) > room ? ey - h / 2 : k.y, cost: 40 + Math.hypot(k.x - ax, cy - ay) * 0.06, side: 'dock',
+        x: k.x, y: Math.abs(dy) > room ? ey - h / 2 : k.y, cost: 40 + Math.hypot(k.x - ax, cy - ay) * 0.06, side: 'dock', key: `d${ci}`,
         leader: { sx, sy, ex, ey, lx: edgeX, ly: ey },
       });
     }
@@ -321,7 +345,13 @@ function seatsFor(c, w, h, { maxLeader }) {
  * env: bounds (the clear field), reserved (rects: chrome, crests, anything painted outside the
  * solver), discs (marks and wells a label may not cover — every candidate's own anchor is added),
  * rings (strokes a label may not lie across: { x, y, r, clear, except }), segments (lanes: a label
- * lying on one costs more), priorityOf / eligible (the chart's own label policy), maxLeader.
+ * lying on one costs more), priorityOf / eligible (the chart's own label policy), maxLeader,
+ * previous (a Map of label id -> the seat key it took last frame: that seat costs less, so a name
+ * holds its seat while the chart moves instead of hopping between two near-equal ones).
+ *
+ * Seats are tried cheapest-first in spirit, and every check below only ever ADDS cost: once a clean
+ * seat is found, any seat whose own cost already reaches it is skipped unchecked. Same answer, a
+ * fraction of the work.
  */
 export function placeChartLabels(candidates, env = {}) {
   const bounds = env.bounds || { x: 0, y: 0, width: 1e5, height: 1e5 };
@@ -335,6 +365,7 @@ export function placeChartLabels(candidates, env = {}) {
   const eligible = typeof env.eligible === 'function' ? env.eligible : () => true;
   const maxLeader = Number.isFinite(env.maxLeader) ? env.maxLeader : 60;
   const gap = Number.isFinite(env.gap) ? env.gap : 3;
+  const previous = env.previous instanceof Map ? env.previous : null;
 
   const list = (candidates || []).map((c, i) => ({
     ...c,
@@ -367,6 +398,7 @@ export function placeChartLabels(candidates, env = {}) {
     }
     let best = null;
     let fallback = null;
+    const heldKey = previous ? previous.get(c.id) : undefined;
     // a label may carry alternative shapes (a two-word name set on two lines) for a crowded chart
     const shapes = [{ width: c.width, height: c.height, lines: c.lines, extra: 0 }]
       .concat((Array.isArray(c.alts) ? c.alts : []).map((a, i) => ({ ...a, extra: 6 + i * 4 })));
@@ -374,10 +406,17 @@ export function placeChartLabels(candidates, env = {}) {
     const w = Math.max(12, Math.ceil(Number(shape.width) || 0));
     const h = Math.max(10, Math.ceil(Number(shape.height) || 12));
     for (const seat0 of seatsFor(c, w, h, { maxLeader: Number.isFinite(c.maxLeader) ? c.maxLeader : (c.objective ? Math.max(maxLeader, 80) : maxLeader) })) {
+      const held = heldKey !== undefined && seat0.key === heldKey && shape.extra === 0;
+      const preferHit = !!(env.prefer && Math.abs(seat0.x - env.prefer.x) < 2 && Math.abs(seat0.y - env.prefer.y) < 2);
+      const floor = seat0.cost + shape.extra - (held ? HOLD_BONUS : 0) - (preferHit ? 30 : 0);
+      if (best && floor >= best.cost) continue;
       const seat = { ...seat0, cost: seat0.cost + shape.extra, lines: shape.lines, nameLines: shape.nameLines };
       const rect = { x: seat.x, y: seat.y, width: w, height: h };
       let bad = 0;
-      let cost = seat.cost;
+      let cost = seat.cost - (held ? HOLD_BONUS : 0);
+      // Once a clean seat is in hand, a seat that has broken a rule or already costs as much can
+      // never beat it: stop testing it there (the checks below are ordered cheap to dear).
+      const credit = preferHit ? 30 : 0;
       if (!rectInside(rect, bounds, 4)) bad += 4;
       if (seat.side === 'inside' && !rectInsideDisc(rect, c.inside, 8)) bad += 4;
       // a leader off a pool's rim leaves where that rim is drawn (a merged rim is not drawn inside
@@ -388,9 +427,12 @@ export function placeChartLabels(candidates, env = {}) {
         && Math.hypot(seat.leader.sx - c.rimClip.x, seat.leader.sy - c.rimClip.y) > c.rimClip.r) bad += 4;
       // a name that belongs inside a ring (a region of the sector) stays inside it
       if (c.within && c.within.r > 0 && !rectInsideDisc(rect, c.within, Number(c.within.clear) || 12)) bad += 4;
+      if (best && (bad || cost - credit >= best.cost)) continue;
       for (const o of occupied) if (rectsOverlap(rect, o, gap)) { bad += 3; break; }
+      if (best && (bad || cost - credit >= best.cost)) continue;
       if (anchorIndex.some(rect, 0, (d) => rectDiscOverlap(rect, d, 1))) bad += 3;
       if (discIndex.some(rect, 0, (d) => rectDiscOverlap(rect, d, 2))) bad += 2;
+      if (best && (bad || cost - credit >= best.cost)) continue;
       for (const ring of rings) {
         if (seat.side === 'inside' && ring.x === c.inside.x && ring.y === c.inside.y && ring.r === c.inside.r) continue;
         if (!rectCrossesRing(rect, ring)) continue;
@@ -399,6 +441,7 @@ export function placeChartLabels(candidates, env = {}) {
         if (ring.hard) { bad += 2; break; }
         cost += 30;
       }
+      if (best && (bad || cost - credit >= best.cost)) continue;
       for (const s of segments) if (segmentHitsRect(s.x1, s.y1, s.x2, s.y2, rect)) cost += 5;
       for (const o of soft) {
         if (rectsOverlap(rect, o, 6)) cost += 40;
@@ -410,6 +453,7 @@ export function placeChartLabels(candidates, env = {}) {
       for (const pe of placedEnds) if (rectDiscGap(rect, { x: pe.x, y: pe.y, r: 0 }) < pe.gap + 8) { bad += 1; break; }
       // words may not lie across a leader already laid
       for (const ls of placedLeaders) if (segmentHitsRect(ls.x1, ls.y1, ls.x2, ls.y2, { x: rect.x - 2, y: rect.y - 2, width: rect.width + 4, height: rect.height + 4 })) { bad += 2; break; }
+      if (best && (bad || cost - credit >= best.cost)) continue;
       if (seat.leader) {
         const segs = leaderSegments(seat.leader);
         // a leader ends on its own mark: it may not run through another label, over another mark's
@@ -456,7 +500,7 @@ export function placeChartLabels(candidates, env = {}) {
         }
         if (rival) bad += 1;
       }
-      if (env.prefer && Math.abs(rect.x - env.prefer.x) < 2 && Math.abs(rect.y - env.prefer.y) < 2) cost -= 30;
+      if (preferHit) cost -= 30;
       if (!bad) {
         if (!best || cost < best.cost) best = { ...seat, rect, cost };
       } else if (!fallback || bad * 100 + cost < fallback.score) {
@@ -469,7 +513,7 @@ export function placeChartLabels(candidates, env = {}) {
       out.push({ ...pub, visible: false, reason: 'collision' });
       continue;
     }
-    const placement = { ...pub, ...pick.rect, side: pick.side, visible: true };
+    const placement = { ...pub, ...pick.rect, side: pick.side, seatKey: pick.key, visible: true };
     if (Array.isArray(pick.lines)) placement.lines = pick.lines;
     if (pick.nameLines) placement.nameLines = pick.nameLines;
     if (pick.leader) {

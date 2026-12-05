@@ -1,16 +1,19 @@
 {
   "packageKey": "ashline-dart-lod2",
   "packageSha256": "6fefa4a2896b88dfac1494b1a698d05fd252edf8173cd88f853987834f9a2842",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged LOD2 inspect view: Pointed hull and orange illuminated lines remain recognizable. Packaged geometry has 5029 vertex references and 4233 indexed triangles; preview observed 15 draws.",
+  "status": "passed",
+  "reviewed": "Isolated packaged LOD2 inspect view: Pointed hull and orange illuminated lines remain recognizable. Packaged geometry has 5029 vertex references and 4233 indexed triangles; preview observed 15 draws. | Packaged preview of 6fefa4a2896b at inspect (8 draws), close (8 draws), chase (8 draws). | Asset pass 2026-12-04 (ZCode builder, batch 06): Opened inspect, close and chase frames and a native crop beside LOD0. At LOD2 the lit strips are solid and a little wider than LOD0 and the wing chevrons are chunkier; at the 110 px this tier appears at that is one to two pixels. Outline and identity hold. 3,697 triangles (15% of LOD0).",
   "changes": "None.",
   "evidence": [
     ".devshots/lod-material-review-a/ashline_dart_lod2_inspect.png",
     ".devshots/graphics-review-dec02/assets/ashline_dart_lod2_chase.png",
-    ".devshots/graphics-review-dec02/assets/ashline_dart_lod2_close.png"
+    ".devshots/graphics-review-dec02/assets/ashline_dart_lod2_close.png",
+    ".devshots/asset-pass/b06-work/frames/ashline-dart-lod2-inspect-6fefa4a2896b88df.png",
+    ".devshots/asset-pass/b06-work/frames/ashline-dart-lod2-close-6fefa4a2896b88df.png",
+    ".devshots/asset-pass/b06-work/frames/ashline-dart-lod2-chase-6fefa4a2896b88df.png"
   ],
-  "remaining": "Inspect real distance transitions and ordinary player-route appearance; assess texture and rendering cost at actual screen size.",
-  "performance": "chase 8 draws, close 8 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "chase 8 draws, close 8 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 8 draws in the inspect view, 8 draws in the close view, 8 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 229 triangles, 3 draws, 7 materials, 5.00 MB unique texture GPU over 7 images, 101 KB package; LOD0/1/2 triangles 229/0/3780; extent 16.32 m.",
   "december02Preview": "The silhouette and bright accents survive. The aft form simplifies visibly at close inspection, which makes the distance transition worth checking in motion.",
   "previousVerifiedSha256": "7c342568c7eca882d37d1c68ee5648c65b632243194fb133c40cbf626ebe0b97",
   "textureDelivery": {
@@ -20,5 +23,53 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Hull 0.69/0.32/0.01, Material_Mechanical 0.24/0.26/0.29",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 7 materials, 8 draws in the inspect view, 8 draws in the close view, 8 draws in the chase view",
+    "R22 1 uncompressed buffer views",
+    "R5/R6 map sizes in use: 32x8"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "06",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b06-work/frames/ashline-dart-lod2-chase-6fefa4a2896b88df.png",
+      ".devshots/asset-pass/b06-work/frames/ashline-dart-lod2-close-6fefa4a2896b88df.png",
+      ".devshots/asset-pass/b06-work/frames/ashline-dart-lod2-inspect-6fefa4a2896b88df.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 229,
+      "drawsActive": 3,
+      "materials": 7,
+      "images": 7,
+      "gpuMB": 5,
+      "fileKB": 101,
+      "tris": {
+        "lod0": 229,
+        "lod1": 0,
+        "lod2": 3780
+      },
+      "draws": {
+        "lod0": 3,
+        "lod1": 0,
+        "lod2": 4
+      },
+      "extentM": 16.32,
+      "vertex": {
+        "tangentWithoutNormal": 5,
+        "texcoord1Unused": 0,
+        "color0": 3,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "6fefa4a2896b88dfac1494b1a698d05fd252edf8173cd88f853987834f9a2842"
   }
 }

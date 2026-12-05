@@ -33,6 +33,9 @@
 //! ttl -= dt and retire at <= 0 (coreSystem.lifetimeSweep). Arithmetic is copied operation for
 //! operation from those functions; only + - * / sqrt, plus the V8 Kahan `hypot` port below.
 
+pub mod flight;
+pub use flight::{Free, FREE_NO_XF};
+
 pub const FAMILY_SHIP: u32 = 0;
 pub const FAMILY_ROCK: u32 = 1;
 pub const FAMILY_PICKUP: u32 = 3;
@@ -392,6 +395,8 @@ pub struct Core {
     pub deaths: Deaths,
     /// Flight scratch columns (x, z, vx, vz as f32 values held in f64), `max_bullets` long.
     pub fly: [Vec<f64>; 4],
+    /// Free bodies (flight.rs): `max_ships + max_rocks` rows.
+    pub free: Free,
     grid: Grid,
 }
 
@@ -539,6 +544,7 @@ impl Core {
                 z: vec![0.0; cfg.max_hits], nx: vec![0.0; cfg.max_hits], nz: vec![0.0; cfg.max_hits] },
             deaths: Deaths { count: 0, xf: vec![0; mb + mp], family: vec![0; mb + mp], reason: vec![0; mb + mp] },
             fly: [vec![0.0; mb], vec![0.0; mb], vec![0.0; mb], vec![0.0; mb]],
+            free: Free::new(cfg.max_ships + cfg.max_rocks),
             grid: Grid {
                 ox: cfg.origin_x,
                 oz: cfg.origin_z,
@@ -568,6 +574,7 @@ impl Core {
         }
         self.hits.count = 0;
         self.deaths.count = 0;
+        self.free.reset();
     }
 
     /// Projectile flight (src/core/projectileFlight.js flyBatch): advance `count` bullets `steps`
@@ -855,7 +862,7 @@ impl Core {
 // ---------------------------------------------------------------------------------------------
 // Raw C exports (single global core).
 // Tables for cc_count/cc_head/cc_tail/cc_high/cc_ptr: 0 ships, 1 rocks, 2 bullets, 3 pickups,
-// 4 hits, 5 deaths, 6 transform table.
+// 4 hits, 5 deaths, 6 transform table; cc_ptr also 7 flight scratch, and cc_count/cc_ptr 8 free bodies.
 // cc_ptr columns (byte offsets into linear memory):
 //  0 ships / 1 rocks: 0 xf u32, 1 r f64, 2 cat u32, 3 mask u32, 4 next i32, 5 prev i32, 6 live u8, 7 gen u32
 //  2 bullets: 0..7 as above, 8 life f64, 9 owner f64, 10 flags u32, 11 spawn_x f64, 12 spawn_z f64, 13 max_dist f64
@@ -863,6 +870,8 @@ impl Core {
 //  4 hits:    0 bullet_xf u32, 1 target_xf u32, 2 family u32, 3 t, 4 x, 5 z, 6 nx, 7 nz (f64)
 //  5 deaths:  0 xf u32, 1 family u32, 2 reason u32
 //  6 xf:      0 next i32, 1 prev i32, 2 live u8, 3 family u8 (255 none), 4 row u32, 5 gen u32
+//  7 fly:     0 x, 1 z, 2 vx, 3 vz (f64), max_bullets long
+//  8 free:    0 xf u32, 1 x, 2 z, 3 qy, 4 qw, 5 vx, 6 vz, 7 wy, 8 lin_damp, 9 ang_damp, 10 inv_mass, 11 inv_inertia (f32)
 // Transform columns: cc_xf_col(c), c in 0..10: pos.x pos.y pos.z prev.x prev.y prev.z vel.x vel.y vel.z id.
 // ---------------------------------------------------------------------------------------------
 static mut CORE: Option<Core> = None;
@@ -1002,6 +1011,47 @@ pub extern "C" fn cc_fly_batch(count: u32, steps: u32, substeps: u32, h: f64) {
     core().fly_batch(count as usize, steps, substeps, h)
 }
 
+// Free bodies (flight.rs). Rows are dense 0..cc_count(8); columns through cc_ptr(8, c).
+#[no_mangle]
+pub extern "C" fn cc_free_capacity() -> u32 {
+    core().free.cap as u32
+}
+/// Append a free body (every value rounded to f32); returns its row.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn cc_free_add(xf: u32, x: f64, z: f64, qy: f64, qw: f64, vx: f64, vz: f64, wy: f64,
+    lin_damp: f64, ang_damp: f64, inv_mass: f64, inv_inertia: f64) -> u32 {
+    core().free.add(xf, x, z, qy, qw, vx, vz, wy, lin_damp, ang_damp, inv_mass, inv_inertia) as u32
+}
+/// Remove a row (the last row moves into it). Returns the moved row's transform slot, or
+/// FREE_NO_XF (0xffffffff) when nothing moved.
+#[no_mangle]
+pub extern "C" fn cc_free_remove(row: u32) -> u32 {
+    core().free.remove(row as usize)
+}
+#[no_mangle]
+pub extern "C" fn cc_free_reset() {
+    core().free.reset()
+}
+/// Fly rows 0..n `steps` Rapier steps of `dt`, each `substeps` substeps of `h` (flight.rs).
+#[no_mangle]
+pub extern "C" fn cc_free_fly(n: u32, steps: u32, substeps: u32, h: f64, dt: f64) {
+    core().free.fly(n as usize, steps, substeps, h, dt)
+}
+#[no_mangle]
+pub extern "C" fn cc_free_impulse(row: u32, jx: f64, jz: f64) {
+    core().free.impulse(row as usize, jx, jz)
+}
+#[no_mangle]
+pub extern "C" fn cc_free_torque_impulse(row: u32, t: f64) {
+    core().free.torque_impulse(row as usize, t)
+}
+/// The SG-02 owner's yaw kick: wy = f32(wy - t / inertia_y) in f64 (flight.rs `yaw_kick`).
+#[no_mangle]
+pub extern "C" fn cc_free_yaw_kick(row: u32, t: f64, inertia_y: f64) {
+    core().free.yaw_kick(row as usize, t, inertia_y)
+}
+
 #[no_mangle]
 pub extern "C" fn cc_step(dt: f64) -> u32 {
     core().step(dt) as u32
@@ -1025,6 +1075,7 @@ pub extern "C" fn cc_count(table: u32) -> u32 {
     match table {
         4 => c.hits.count as u32,
         5 => c.deaths.count as u32,
+        8 => c.free.count as u32,
         t => order_of(c, t).expect("crowd-core: bad table").count as u32,
     }
 }
@@ -1119,6 +1170,24 @@ pub extern "C" fn cc_ptr(table: u32, col: u32) -> u32 {
             }
         }
         7 => c.fly[col as usize].as_ptr() as usize,
+        8 => {
+            let f = &c.free;
+            match col {
+                0 => f.xf.as_ptr() as usize,
+                1 => f.x.as_ptr() as usize,
+                2 => f.z.as_ptr() as usize,
+                3 => f.qy.as_ptr() as usize,
+                4 => f.qw.as_ptr() as usize,
+                5 => f.vx.as_ptr() as usize,
+                6 => f.vz.as_ptr() as usize,
+                7 => f.wy.as_ptr() as usize,
+                8 => f.lin_damp.as_ptr() as usize,
+                9 => f.ang_damp.as_ptr() as usize,
+                10 => f.inv_mass.as_ptr() as usize,
+                11 => f.inv_inertia.as_ptr() as usize,
+                _ => panic!("crowd-core: bad column"),
+            }
+        }
         _ => match col {
             0..=2 | 5 => {
                 let o = &c.xf.order;

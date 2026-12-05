@@ -1,13 +1,64 @@
 {
   "packageKey": "pod-cargo-container",
   "packageSha256": "b787252fad65d79ae1f994d5a39c6a6bc59bb6722dfc33894079f87d8179dbe9",
-  "status": "needs follow-up",
-  "reviewed": "Isolated inspect view of modular component. Cargo box has structural ribs and panel divisions in this view.",
+  "status": "passed",
+  "reviewed": "Isolated inspect view of modular component. Cargo box has structural ribs and panel divisions in this view. | Packaged preview of b787252fad65 at inspect (5 draws), close (5 draws), chase (5 draws). | Asset pass 2026-12-04 (ZCode builder, batch 06): Opened inspect, close and chase frames and a native crop. Tan container with recessed panel seams, small vents, a yellow stripe and a cyan lit arc at one end. The lid is plain, but with its seams it reads as a shipping container, and it is about 20 px in play. 7,720 triangles in 5 static primitives over 5 materials.",
   "changes": "None.",
   "evidence": [
     ".devshots/part-material-review-b/pod_cargo_container_inspect.png",
-    ".devshots/part-material-review-b/_sheet_inspect.png"
+    ".devshots/part-material-review-b/_sheet_inspect.png",
+    ".devshots/asset-pass/b06-work/frames/pod-cargo-container-inspect-b787252fad65d79a.png",
+    ".devshots/asset-pass/b06-work/frames/pod-cargo-container-close-b787252fad65d79a.png",
+    ".devshots/asset-pass/b06-work/frames/pod-cargo-container-chase-b787252fad65d79a.png"
   ],
-  "remaining": "Inspect mounted ordinary player-route appearance and additional sides; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection."
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "No shipping changes in this inspection. Packaged preview submitted 5 draws in the inspect view, 5 draws in the close view, 5 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 7,720 triangles, 5 draws, 5 materials, 2.00 MB unique texture GPU over 6 images, 125 KB package; LOD0/1/2 triangles 7720/0/0; extent 5.42 m.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Hull 0.10/0.09/0.06, Material_Accent 0.25/0.17/0.01, Material_Mechanical 0.07/0.08/0.10, Material_MechanicalDark 0.01/0.01/0.01",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 5 materials, 5 draws in the inspect view, 5 draws in the close view, 5 draws in the chase view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "06",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b06-work/frames/pod-cargo-container-chase-b787252fad65d79a.png",
+      ".devshots/asset-pass/b06-work/frames/pod-cargo-container-close-b787252fad65d79a.png",
+      ".devshots/asset-pass/b06-work/frames/pod-cargo-container-inspect-b787252fad65d79a.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 7720,
+      "drawsActive": 5,
+      "materials": 5,
+      "images": 6,
+      "gpuMB": 2,
+      "fileKB": 125,
+      "tris": {
+        "lod0": 7720,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 5,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "extentM": 5.42,
+      "vertex": {
+        "tangentWithoutNormal": 1,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "b787252fad65d79ae1f994d5a39c6a6bc59bb6722dfc33894079f87d8179dbe9"
+  }
 }

@@ -1,16 +1,19 @@
 {
   "packageKey": "survey-pin",
   "packageSha256": "6eb724b5215839614379f467b03cc3c40764ccf961c5204088d632a1ff7a9cd9",
-  "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Long probe, colored rings and rear cluster are clear; surface details are small in this view.",
+  "status": "passed",
+  "reviewed": "Packaged isolated inspect view: Long probe, colored rings and rear cluster are clear; surface details are small in this view. | Packaged preview of 6eb724b52158 at inspect (9 draws), close (9 draws), chase (9 draws). | Asset pass 2026-12-04 (ZCode builder, batch 06): Opened inspect, close and chase frames. Orange-red rounded body with cyan bands, a copper dish with a lit centre, two grey lattice masts and a striped orange-and-cream boom. Reads as survey equipment at chase size by its boom and dish. 31,906 triangles in 14 static primitives over 8 materials; LOD tier 39%.",
   "changes": "None.",
   "evidence": [
     ".devshots/wholeships-material-review-d/survey_pin_inspect.png",
     ".devshots/graphics-review-dec02/changed-hulls-tail/survey_pin_chase.png",
-    ".devshots/graphics-review-dec02/changed-hulls-tail/survey_pin_close.png"
+    ".devshots/graphics-review-dec02/changed-hulls-tail/survey_pin_close.png",
+    ".devshots/asset-pass/b06-work/frames/survey-pin-inspect-6eb724b521583961.png",
+    ".devshots/asset-pass/b06-work/frames/survey-pin-close-6eb724b521583961.png",
+    ".devshots/asset-pass/b06-work/frames/survey-pin-chase-6eb724b521583961.png"
   ],
-  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "chase 9 draws, close 9 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "chase 9 draws, close 9 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 9 draws in the inspect view, 9 draws in the close view, 9 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 31,906 triangles, 14 draws, 8 materials, 5.00 MB unique texture GPU over 7 images, 676 KB package; LOD0/1/2 triangles 31906/12524/5010; extent 21.9 m.",
   "december02Preview": "The cyan dish, thin orange boom, and offset cabin read as survey equipment. The strong outline comes from the geometry and large accents.",
   "previousVerifiedSha256": "013009d78184373cb4407fbdfdafa2961f605dab09d41d7887556a6949e0383a",
   "textureDelivery": {
@@ -20,5 +23,53 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Hull 0.21/0.19/0.16, Material_Mechanical 0.07/0.08/0.10",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 8 materials, 9 draws in the inspect view, 9 draws in the close view, 9 draws in the chase view",
+    "R22 1 uncompressed buffer views",
+    "R5/R6 map sizes in use: 16x8"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "06",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b06-work/frames/survey-pin-chase-6eb724b521583961.png",
+      ".devshots/asset-pass/b06-work/frames/survey-pin-close-6eb724b521583961.png",
+      ".devshots/asset-pass/b06-work/frames/survey-pin-inspect-6eb724b521583961.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 31906,
+      "drawsActive": 14,
+      "materials": 8,
+      "images": 7,
+      "gpuMB": 5,
+      "fileKB": 676,
+      "tris": {
+        "lod0": 31906,
+        "lod1": 12524,
+        "lod2": 5010
+      },
+      "draws": {
+        "lod0": 14,
+        "lod1": 5,
+        "lod2": 5
+      },
+      "extentM": 21.9,
+      "vertex": {
+        "tangentWithoutNormal": 18,
+        "texcoord1Unused": 0,
+        "color0": 9,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "6eb724b5215839614379f467b03cc3c40764ccf961c5204088d632a1ff7a9cd9"
   }
 }

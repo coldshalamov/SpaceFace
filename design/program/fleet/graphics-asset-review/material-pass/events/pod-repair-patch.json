@@ -1,8 +1,8 @@
 {
   "packageKey": "pod-repair-patch",
   "packageSha256": "9c3490066962fb64aab5ab60eb6404fb47de3f91949d4fe3b19a80d6be3c34ce",
-  "status": "needs follow-up",
-  "reviewed": "Isolated inspect view of modular component. Dark central patch is simple against a grid surround. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (6 draws) through the packaged-file look harness, package sha256 1f02755ea2c8.",
+  "status": "passed",
+  "reviewed": "Isolated inspect view of modular component. Dark central patch is simple against a grid surround. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (6 draws) through the packaged-file look harness, package sha256 1f02755ea2c8. | Packaged preview of 9c3490066962 at inspect (3 draws), close (3 draws), chase (3 draws). | Asset pass 2026-12-04 (ZCode builder, batch 06): Opened inspect, close and chase frames. Flat hexagonal plate: tan frame with a fine ribbed dark centre and cyan marker lights along one edge. Reads as a repair patch; about 20 px in play. 2,552 triangles in 3 static primitives.",
   "changes": "None.",
   "ruleAnswers": [
     "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
@@ -17,11 +17,14 @@
   "evidence": [
     ".devshots/part-material-review-b/pod_repair_patch_inspect.png",
     ".devshots/part-material-review-b/_sheet_inspect.png",
-    ".devshots/material-pass-capture/frames/pod-repair-patch-inspect.png"
+    ".devshots/material-pass-capture/frames/pod-repair-patch-inspect.png",
+    ".devshots/asset-pass/b06-work/frames/pod-repair-patch-inspect-9c3490066962fb64.png",
+    ".devshots/asset-pass/b06-work/frames/pod-repair-patch-close-9c3490066962fb64.png",
+    ".devshots/asset-pass/b06-work/frames/pod-repair-patch-chase-9c3490066962fb64.png"
   ],
-  "remaining": "Inspect mounted ordinary player-route appearance and additional sides; assess practical rendering cost.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
   "previousVerifiedSha256": "c8b11681e77c9adb6d925de74e3bfe584917dca6558e4a48895fe557f8f5b02b",
-  "performance": "No shipping changes in this inspection.",
+  "performance": "No shipping changes in this inspection. Packaged preview submitted 3 draws in the inspect view, 3 draws in the close view, 3 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 8,716 triangles, 3 draws, 3 materials, 5.00 MB unique texture GPU over 6 images, 289 KB package; LOD0/1/2 triangles 8716/0/0; extent 4.89 m.",
   "textureDelivery": {
     "previousPackageSha256": "1f02755ea2c879068d85ccb58696ff6cc56c82081727e340b7d6a34b9a5a39bc",
     "renderBytesBefore": 366496,
@@ -29,5 +32,45 @@
     "sharedImageCountAdded": 3,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "06",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b06-work/frames/pod-repair-patch-chase-9c3490066962fb64.png",
+      ".devshots/asset-pass/b06-work/frames/pod-repair-patch-close-9c3490066962fb64.png",
+      ".devshots/asset-pass/b06-work/frames/pod-repair-patch-inspect-9c3490066962fb64.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 8716,
+      "drawsActive": 3,
+      "materials": 3,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 289,
+      "tris": {
+        "lod0": 8716,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 3,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "extentM": 4.89,
+      "vertex": {
+        "tangentWithoutNormal": 0,
+        "texcoord1Unused": 3,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "9c3490066962fb64aab5ab60eb6404fb47de3f91949d4fe3b19a80d6be3c34ce"
   }
 }

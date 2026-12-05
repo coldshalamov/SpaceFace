@@ -34,9 +34,8 @@
 // Init-order only: event-driven, never ticks.
 
 import { mulberry32 } from '../core/rng.js';
-import { validateRunStateForTick } from '../core/runState.js';
+import { liveSwarmRun } from '../core/runState.js';
 import { runOwnsReward, createRewardDeathLedger } from '../combat/rewardEligibility.js';
-import { isSwarmRuleset } from './survivalSwarm.js';
 import { addCargo } from './cargo.js';
 import { REPAIR_CANISTER_MASS } from '../core/pickupKind.js';
 
@@ -78,17 +77,6 @@ export function swarmRepairAmount(hullMax) {
   const max = Number.isFinite(hullMax) && hullMax > 0 ? hullMax : 0;
   if (max <= 0) return 0;
   return Math.max(1, Math.round(max * SWARM_REPAIR_FRACTION));
-}
-
-function liveSwarmRun(state) {
-  if (!state) return null;
-  const run = state.run;
-  if (!run || typeof run !== 'object' || Array.isArray(run)) return null;
-  if (run.kind !== 'survival') return null;
-  if (run.phase === 'inactive') return null;
-  if (!isSwarmRuleset(run.ruleset)) return null;
-  if (!validateRunStateForTick(run, state.tick).ok) return null;
-  return run;
 }
 
 export const swarmSupply = {

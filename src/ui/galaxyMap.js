@@ -238,6 +238,12 @@ function cosmeticHash01(text) {
 // Continuous zoom is a single scalar; these thresholds pick which "level" the model builder emits.
 // Zoom grows as you zoom IN (LOCAL is the most zoomed-in). Kept exported so the screen + tests agree.
 export const ZOOM_MIN = 0.35;
+// One mouse-wheel notch (~100 px of delta) zooms 15%; the turn eases out over WHEEL_GLIDE_S.
+const WHEEL_LOG_PER_PX = Math.log(1.15) / 100;
+const WHEEL_GLIDE_S = 0.07;
+// A name coming into view fades up; one dropped fades out where it stood (ms).
+const LABEL_FADE_IN_MS = 160;
+const LABEL_FADE_OUT_MS = 120;
 export const ZOOM_MAX = 22;
 export const LEVEL_SYSTEM_AT = 1.6;   // zoom >= this  -> SYSTEM (or LOCAL)
 export const LEVEL_LOCAL_AT = 2.8;    // zoom >= this  -> LOCAL
@@ -3498,6 +3504,19 @@ const LEGEND_MARKS = Object.freeze([
     svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="6"/><path d="M8 12h8M12 8v8"/></svg>',
   },
   {
+    name: 'Beacon',
+    svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/><path d="M8.2 8.4a5.6 5.6 0 0 0 0 7.2M15.8 8.4a5.6 5.6 0 0 1 0 7.2"/></svg>',
+  },
+  {
+    name: 'Cache',
+    svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="7.5" width="11" height="9.5" rx=".8"/><path d="M6.5 11h11"/></svg>',
+  },
+  { name: 'Derelict', svg: glyphSvg('wreck', 24) },
+  {
+    name: 'Several places',
+    svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="10.5" opacity=".35"/><text x="12" y="15.4" text-anchor="middle" font-size="9.5" font-weight="700" fill="currentColor" stroke="none">3</text></svg>',
+  },
+  {
     name: 'Last known fix',
     svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="7.5" stroke-dasharray="2.4 2.6"/><path d="M12 8.5l3.2 6.4H8.8z"/></svg>',
   },
@@ -5585,8 +5604,10 @@ export const galaxyMapScreen = {
 
   onHide() {
     this._labelSolveReuse = null;
+    this._wheelZoom = null;
+    this._labelFades = null;
     this._dismissPlaceFinder?.();
-    const searchInput = this._root?.querySelector('.gm-search-input');
+    const searchInput = this._root?.querySelector?.('.gm-search-input');
     if (searchInput) searchInput.value = '';
     setMapOpen(this._ctx && this._ctx.state, false);
     this._visible = false;
@@ -5932,6 +5953,7 @@ _syncReduceMotion() {
   },
 
 _animationActive(now = this._nowMs()) {
+    if (this._wheelZoom || this._labelFading) return true;
     if (Math.abs(this._zoom - this._targetZoom) > 0.0005) return true;
     if (this._scanRings && this._scanRings.length > 0) return true;
     if (this._iris) return true;
@@ -5948,8 +5970,7 @@ _animationActive(now = this._nowMs()) {
 
   /**
    * The chart's ambient life: packets running the lanes, the Hand's packet running a course, the
-   * fix mark breathing. Off under reduced motion; painted at ~30 Hz, since a frame rebuilds the
-   * model and solves the labels.
+   * fix mark breathing. Off under reduced motion; painted every frame.
    */
   _ambientMotion() {
     if (this._reduceMotion || !this._visible) return false;
@@ -5964,8 +5985,19 @@ _stepAnimation(now) {
     const dtSec = Math.max(0, (now - this._lastTime) / 1000);
     this._lastTime = now;
     this._animT = (this._animT || 0) + dtSec;
-    let changed = this._drawPending === true || this._inspectorPending === true;
+    let changed = this._drawPending === true || this._inspectorPending === true || this._labelFading === true;
     this._drawPending = false;
+    if (this._wheelZoom) {
+      // ease the banked wheel turn out: most of it in the first ~100 ms, settled by ~250 ms
+      const wz = this._wheelZoom;
+      const alpha = Math.min(1, 1 - Math.exp(-dtSec / WHEEL_GLIDE_S));
+      let step = wz.remaining * alpha;
+      if (Math.abs(wz.remaining - step) < 0.003) step = wz.remaining;
+      this._applyWheelZoom(wz.anchor, step);
+      wz.remaining -= step;
+      if (Math.abs(wz.remaining) < 1e-6) this._wheelZoom = null;
+      changed = true;
+    }
     if (Math.abs(this._zoom - this._targetZoom) > 0.0005) {
       const alpha = 1 - Math.exp(-dtSec / 0.10);
       this._zoom += (this._targetZoom - this._zoom) * Math.min(1, alpha);
@@ -6005,8 +6037,9 @@ _stepAnimation(now) {
       this._scanPhase = (this._scanPhase || 0) + (dtSec * (liveContacts ? 0.65 : 1.25));
       changed = true;
     }
-    // Ambient life only: at most ~30 frames a second.
-    if (!changed && this._ambientMotion() && now - (this._lastAmbientDraw || 0) >= 33) changed = true;
+    // Ambient life (packets on the lanes, the fix breathing) paints every frame, like the minimap:
+    // a redraw costs a few ms now, and at 30 a second the packets visibly stepped.
+    if (!changed && this._ambientMotion()) changed = true;
     if (changed) {
       this._draw();
       if (this._inspectorPending) {
@@ -8548,7 +8581,7 @@ _stepAnimation(now) {
     const rect = this._canvas.getBoundingClientRect();
     const w = rect.width, h = rect.height;
     const field = this._clearField(w, h);
-    const ev = { preventDefault() {}, clientX: rect.left + field.x + field.width / 2, clientY: rect.top + field.y + field.height / 2, deltaY: factor > 1 ? -1 : 1 };
+    const ev = { preventDefault() {}, clientX: rect.left + field.x + field.width / 2, clientY: rect.top + field.y + field.height / 2, deltaY: factor > 1 ? -100 : 100 };
     // two wheel notches ~ one step (1.15 squared), through the one zoom path
     this._onWheel(ev);
     this._onWheel(ev);
@@ -9142,18 +9175,39 @@ _onMouseLeave() {
     const mx = ev.clientX - rect.left;
     const my = ev.clientY - rect.top;
     const w = rect.width, h = rect.height;
-    const factor = ev.deltaY < 0 ? 1.15 : 1 / 1.15;
+    // The wheel zooms by how far it turned: a mouse notch (about 100 px) is one 15% step, and a
+    // trackpad's stream of small deltas zooms in proportion. It used to take 15% per EVENT whatever
+    // the delta, so a trackpad lurched through the scales in jumps.
+    const unit = ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 800 : 1;
+    const dy = Math.max(-300, Math.min(300, (Number(ev.deltaY) || 0) * unit));
+    const logStep = -dy * WHEEL_LOG_PER_PX;
+    if (!logStep) return;
 
     const camera = this._cameraOrInit();
     const viewport = this._cameraViewport(w, h);
     const cursorGlobal = screenToGlobal(camera, { x: mx, y: my }, viewport);
-    this._camera = zoomAt(camera, cursorGlobal, factor);
+    // ...and glides there: the turn is banked and eased out over the next frames about the point
+    // under the pointer, the way a current map zooms. Without a frame loop it lands at once.
+    const glide = !this._reduceMotion && this._visible === true && typeof requestAnimationFrame !== 'undefined';
+    if (!glide) {
+      this._wheelZoom = null;
+      this._applyWheelZoom(cursorGlobal, logStep);
+      this._draw();
+      this._wake();
+      return;
+    }
+    const banked = this._wheelZoom ? this._wheelZoom.remaining : 0;
+    this._wheelZoom = { anchor: cursorGlobal, remaining: banked + logStep };
+    this._wake();
+  },
+
+  /** Zoom the camera by e^logStep about a fixed global point (it stays under the same pixel). */
+  _applyWheelZoom(anchor, logStep) {
+    const camera = this._cameraOrInit();
+    this._camera = zoomAt(camera, anchor, Math.exp(logStep));
     const level = cameraLevel(this._camera);
     this._syncLegacyFromCamera();
     if (cameraLevel(camera) !== level) this._triggerIris(level);
-
-    this._draw();
-    this._wake();
   },
 
 _onCanvasClick(ev) {
@@ -9319,6 +9373,7 @@ _draw() {
     if (this._lastDrawLevel !== level) {
       this._lastDrawLevel = level;
       this._domRefreshPending = true;
+      this._labelFades = null;
     }
 
     const levelLabel = level.toUpperCase();
@@ -9696,6 +9751,42 @@ _draw() {
    * never outside the clear field. The marks already on the table (this frame's click targets) are
    * obstacles; `extra` adds rings, discs, lanes and rects a level knows about.
    */
+  /**
+   * Paint a solved label layout with fades. A name that comes into view while the chart moves fades
+   * up, and one the solver drops fades out where it last stood, instead of blinking on and off
+   * between two frames. Whatever a level shows on its first frame shows at once.
+   */
+  _paintLabels(g, layout, skip = null) {
+    const now = this._nowMs();
+    const first = !this._labelFades;
+    const fades = this._labelFades || (this._labelFades = new Map());
+    const instant = first || this._reduceMotion;
+    const seen = new Set();
+    let fading = false;
+    for (const pl of layout || []) {
+      if (!pl || !pl.visible || (skip && skip(pl))) continue;
+      const id = String(pl.id);
+      seen.add(id);
+      let fade = fades.get(id);
+      if (!fade) { fade = { a: instant ? 1 : 0, t: now }; fades.set(id, fade); }
+      fade.a = Math.min(1, fade.a + Math.max(0, now - fade.t) / LABEL_FADE_IN_MS);
+      fade.t = now;
+      fade.last = pl;
+      if (fade.a < 1) fading = true;
+      if (fade.a >= 1) drawMapLabelBlock(g, pl);
+      else { g.save(); g.globalAlpha *= fade.a; drawMapLabelBlock(g, pl); g.restore(); }
+    }
+    for (const [id, fade] of fades) {
+      if (seen.has(id)) continue;
+      fade.a -= Math.max(0, now - fade.t) / LABEL_FADE_OUT_MS;
+      fade.t = now;
+      if (this._reduceMotion || !(fade.a > 0) || !fade.last) { fades.delete(id); continue; }
+      fading = true;
+      g.save(); g.globalAlpha *= fade.a; drawMapLabelBlock(g, fade.last); g.restore();
+    }
+    this._labelFading = fading;
+  },
+
   _placeLabels(candidates, w, h, { reserved = [], rings = [], discs = [], segments = [], recoveryLabelId = null } = {}) {
     // A laid line's reading hangs over the chart: names keep 24 px clear of where it stands.
     const readingRect = this._line && this._lastReadingRect ? this._lastReadingRect : null;
@@ -9768,7 +9859,9 @@ _draw() {
     let placed;
     if (bindings) placed = freshLabelSolveResult(last.snapshot.placed, bindings);
     else {
-      placed = placeChartLabels(candidates, { ...environment, priorityOf, eligible });
+      // Last frame's seats ride along (outside `environment`, which the reuse check compares as
+      // plain data): a name holds its seat while the chart pans and zooms under it.
+      placed = placeChartLabels(candidates, { ...environment, priorityOf, eligible, previous: this._labelSeats || null });
       this._labelSolveReuse = null;
       if (reusable && matchLabelSolveInputs(input, input)) {
         try {
@@ -9781,6 +9874,9 @@ _draw() {
       }
     }
     if (navigationPlacements.length) placed.unshift(...navigationPlacements);
+    const seats = new Map();
+    for (const pl of placed) if (pl && pl.visible && pl.seatKey !== undefined) seats.set(String(pl.id), pl.seatKey);
+    this._labelSeats = seats;
     // what the drag reading must keep off: the marks, the names and the level's own rects
     this._readingObstacles = {
       segments,
@@ -10820,9 +10916,7 @@ _draw() {
     for (const badge of deferredBadges) {
       if (inGalaxyField(badge.x, badge.y)) badge.draw(badge.dy || 0);
     }
-    for (const placement of galaxyLabelLayout) {
-      if (placement.visible) drawMapLabelBlock(g, placement);
-    }
+    this._paintLabels(g, galaxyLabelLayout);
 
     // The current goal is the final galaxy paint and strongest hit target.
     if (goalNode) {
@@ -11174,6 +11268,8 @@ _drawSystem(g, state, w, h) {
     // Unique-wreck and rumor read layer. A rumor ring is selectable for its manual-search text,
     // but it never carries a navigable course target.
     if (this._layers.discovery) {
+      const rumourLeads = rumourLeadCounts(model.bearings);
+      const rumourNamed = new Set();
       for (const bearing of model.bearings) {
         const fixed = !!bearing.drawFixedPos;
         const point = bearing.drawFixedPos || bearing.drawCenter;
@@ -11221,11 +11317,19 @@ _drawSystem(g, state, w, h) {
           g.beginPath(); g.moveTo(x + 2.5, y + 2.5); g.lineTo(x + 7.5, y + 7.5); g.stroke();
           g.restore();
         }
-        labelCandidates.push(makeMapLabelCandidate(g, {
+        // Several leads pointing at one find print its words once, with how many point there.
+        const labelLines = [bearingText];
+        let nameIt = true;
+        if (isRumourSearch) {
+          const leads = rumourLeads.get(bearingText) || 1;
+          if (rumourNamed.has(bearingText)) nameIt = selected;
+          else { rumourNamed.add(bearingText); if (leads > 1) labelLines.push(`${leads} leads point here`); }
+        }
+        if (nameIt) labelCandidates.push(makeMapLabelCandidate(g, {
           id: `bearing:${bearing.wreckId}`,
           kind: 'bearing',
           text: bearingText,
-          lines: [bearingText],
+          lines: labelLines,
           x,
           y,
           anchorRadius: fixed ? 10 : radiusPx + 6,
@@ -11292,6 +11396,18 @@ _drawSystem(g, state, w, h) {
     // the click target below feeds resolveCourseTarget, which arms a global autopilot fix.
     const hoverId = this._hoverTarget ? this._hoverTarget.id : null;
     const snapId = this._line && this._line.snap ? this._line.snap.id : null;
+    const selectedPointId = this._selectedTarget ? this._selectedTarget.id : null;
+    // Minor places packed tight at this zoom merge into a counted mark; the one reached for stands apart.
+    const placeSpots = [];
+    for (const p of model.points) {
+      if (!p.drawPos || p.kind !== 'poi' || p.statusLine) continue;
+      if (p.id === hoverId || p.id === snapId || p.id === selectedPointId) continue;
+      const pw = warp(sx(p.drawPos.x), sz(p.drawPos.z));
+      if (inField(pw.x, pw.y, 6)) placeSpots.push({ id: p.id, x: pw.x, y: pw.y });
+    }
+    const placeGroups = clusterMapPlaces(placeSpots).filter((group) => group.members.length >= PLACE_CLUSTER_MIN);
+    const groupedPlaces = new Set();
+    for (const group of placeGroups) for (const member of group.members) groupedPlaces.add(member.id);
     for (const p of model.points) {
       if (!p.drawPos) continue;
       const pw = warp(sx(p.drawPos.x), sz(p.drawPos.z));
@@ -11332,7 +11448,7 @@ _drawSystem(g, state, w, h) {
 
       if (isGate) drawGateMark(g, x, y, Math.atan2(p.drawPos.z || 0, p.drawPos.x || 1));
       else if (isStation) drawStationMark(g, x, y);
-      else drawPoiMark(g, x, y);
+      else if (!groupedPlaces.has(p.id)) drawPlaceMark(g, x, y, p.poiType);
 
       const pointLines = [displayName];
       if (p.statusLine) pointLines.push(p.statusLine);
@@ -11392,6 +11508,8 @@ _drawSystem(g, state, w, h) {
         if (isMissionDest) drawBandRing(g, x, y, 13, { band: 4, bandA: 0.2, edge: 1.6, edgeA: 0.95 });
       }
     }
+
+    for (const group of placeGroups) drawPlaceCluster(g, group.x, group.y, group.members.length);
 
     // Player-owned bases: permanent operating landmarks, visually distinct from neutral POIs.
     if (this._layers.holdings) {
@@ -11531,10 +11649,9 @@ _drawSystem(g, state, w, h) {
     });
     this._lastLabelLayout = labelLayout;
     for (const placement of labelLayout) {
-      if (!placement.visible) continue;
-      if (placement.objective) objectivePlacement = placement;
-      else drawMapLabelBlock(g, placement);
+      if (placement.visible && placement.objective) objectivePlacement = placement;
     }
+    this._paintLabels(g, labelLayout, (pl) => pl.objective);
 
     // Secondary mission points before the goal (a contract's other targets, a survey site).
     if (this._layers.mission) {
@@ -11903,6 +12020,8 @@ _drawLocal(g, state, w, h) {
           text: site.name, lines: [site.name], x, y, anchorRadius: 12,
           color: INK.ink0, named: true, selected: this._selectedTarget?.id === site.id }));
       }
+      const rumourLeads = rumourLeadCounts(model.bearings);
+      const rumourNamed = new Set();
       for (const bearing of model.bearings) {
         const fixed = !!bearing.fixedPos;
         const point = bearing.fixedPos || bearing.center;
@@ -11960,11 +12079,19 @@ _drawLocal(g, state, w, h) {
           g.beginPath(); g.moveTo(x + 2.5, y + 2.5); g.lineTo(x + 7.5, y + 7.5); g.stroke();
           g.restore();
         }
-        labelCandidates.push(makeMapLabelCandidate(g, {
+        // Several leads pointing at one find print its words once, with how many point there.
+        const labelLines = [bearingText];
+        let nameIt = true;
+        if (isRumourSearch) {
+          const leads = rumourLeads.get(bearingText) || 1;
+          if (rumourNamed.has(bearingText)) nameIt = selected;
+          else { rumourNamed.add(bearingText); if (leads > 1) labelLines.push(`${leads} leads point here`); }
+        }
+        if (nameIt) labelCandidates.push(makeMapLabelCandidate(g, {
           id: `bearing:${bearing.wreckId}`,
           kind: 'bearing',
           text: bearingText,
-          lines: [bearingText],
+          lines: labelLines,
           x,
           y,
           anchorRadius: fixed ? 10 : radiusPx + 6,
@@ -12394,12 +12521,13 @@ _drawLocal(g, state, w, h) {
     const labelLayout = this._placeLabels(labelCandidates, w, h, { reserved: localReserved,
       recoveryLabelId: missionFix ? `objective:${missionFix.id}` : null });
     this._lastLabelLayout = labelLayout;
+    const fixLabelId = missionFix ? `objective:${missionFix.id}` : null;
     for (const placement of labelLayout) {
       if (!placement.visible) continue;
-      if (missionFix && placement.id === `objective:${missionFix.id}`) missionFixPlacement = placement;
+      if (fixLabelId && placement.id === fixLabelId) missionFixPlacement = placement;
       else if (placement.objective) objectivePlacement = placement;
-      else drawMapLabelBlock(g, placement);
     }
+    this._paintLabels(g, labelLayout, (pl) => (fixLabelId && pl.id === fixLabelId) || pl.objective);
 
     // Secondary mission points sit under the objective.
     if (this._layers.mission) {
@@ -12691,6 +12819,98 @@ function drawPoiMark(g, x, y) {
   g.fillStyle = CHART_INK.bone(0.68);
   g.fillRect(-1, -1, 2, 2);
   g.restore();
+}
+
+// The sector's minor places — beacons, caches, derelicts, anomalies — each wear their own small
+// mark in quiet ink, over a soft knockout, so a field of places reads as what is there instead of
+// a scatter of identical corner boxes (the box read as "destination" off the map key). Places packed
+// tighter than PLACE_CLUSTER_PX at this zoom stand as one counted mark, the minimap's grammar, and
+// part again as you zoom in.
+const PLACE_CLUSTER_PX = 22;
+const PLACE_CLUSTER_MIN = 3;
+
+function drawPlaceMark(g, x, y, type) {
+  const t = String(type || '');
+  g.save();
+  g.translate(x, y);
+  g.fillStyle = 'rgba(9, 22, 31, 0.5)';
+  g.beginPath(); g.arc(0, 0, 7.5, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = CHART_INK.bone(0.74);
+  g.fillStyle = CHART_INK.bone(0.8);
+  g.lineWidth = 1.2;
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  if (t === 'beacon') {
+    // a beacon: a point that calls out on both sides
+    g.beginPath(); g.arc(0, 0, 1.8, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(0, 0, 4.8, -0.8, 0.8); g.stroke();
+    g.beginPath(); g.arc(0, 0, 4.8, Math.PI - 0.8, Math.PI + 0.8); g.stroke();
+  } else if (t === 'cache') {
+    // a cache: a crate and its lid
+    g.strokeRect(-4, -3.5, 8, 7);
+    g.beginPath(); g.moveTo(-4, -1); g.lineTo(4, -1); g.stroke();
+  } else if ((t === 'derelict' || t === 'wreck') && typeof Path2D !== 'undefined') {
+    drawGlyph(g, 'wreck', 0, 0, 13, { color: CHART_INK.bone(0.76) });
+  } else if (t === 'anomaly') {
+    // an anomaly: a four-point glint
+    g.beginPath();
+    g.moveTo(0, -5.5); g.lineTo(1.3, -1.3); g.lineTo(5.5, 0); g.lineTo(1.3, 1.3);
+    g.lineTo(0, 5.5); g.lineTo(-1.3, 1.3); g.lineTo(-5.5, 0); g.lineTo(-1.3, -1.3);
+    g.closePath(); g.stroke();
+  } else {
+    g.beginPath(); g.arc(0, 0, 3.2, 0, Math.PI * 2); g.stroke();
+  }
+  g.restore();
+}
+
+/** How many rumour searches would print each "Rumoured X: search here" line (MAPS-2 wording). */
+function rumourLeadCounts(bearings) {
+  const counts = new Map();
+  for (const bearing of bearings || []) {
+    if (!bearing) continue;
+    const isRumourSearch = !!(frontierRumorMapTarget(bearing) || bearing.manualSearch || /rumou?r/i.test(String(bearing.statusLabel || '')));
+    if (!isRumourSearch) continue;
+    const noun = /cache/i.test(String(bearing.name || '')) ? 'cache' : String(bearing.name || 'find').toLowerCase();
+    const text = `Rumoured ${noun}: search here`;
+    counts.set(text, (counts.get(text) || 0) + 1);
+  }
+  return counts;
+}
+
+function drawPlaceCluster(g, x, y, count) {
+  const r = count >= 10 ? 11 : 9.5;
+  g.save();
+  g.fillStyle = 'rgba(9, 22, 31, 0.86)';
+  g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = CHART_INK.bone(0.6);
+  g.lineWidth = 1.2;
+  g.stroke();
+  g.strokeStyle = CHART_INK.bone(0.2);
+  g.beginPath(); g.arc(x, y, r + 3, 0, Math.PI * 2); g.stroke();
+  g.font = chartFont(680, 12);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = CHART_INK.bone(0.95);
+  g.fillText(String(count), x, y + 0.5);
+  g.restore();
+}
+
+/** Greedy, order-stable grouping of screen spots: a spot joins the first group whose centre is within `cellPx`. */
+export function clusterMapPlaces(spots, cellPx = PLACE_CLUSTER_PX) {
+  const groups = [];
+  for (const spot of spots || []) {
+    if (!spot || !Number.isFinite(spot.x) || !Number.isFinite(spot.y)) continue;
+    let home = null;
+    for (const group of groups) {
+      if (Math.hypot(group.x - spot.x, group.y - spot.y) <= cellPx) { home = group; break; }
+    }
+    if (!home) { groups.push({ x: spot.x, y: spot.y, members: [spot] }); continue; }
+    home.members.push(spot);
+    const n = home.members.length;
+    home.x += (spot.x - home.x) / n;
+    home.y += (spot.y - home.y) / n;
+  }
+  return groups;
 }
 
 function drawManufacturedTravelRoute(g, route, sx, sz, useDrawFrame, warp = null) {

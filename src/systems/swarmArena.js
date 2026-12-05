@@ -83,7 +83,7 @@ import { hullEnvelopeWu, proxyOuterRadiusWu, proxyScaleFor, resolveCollisionProx
 import { OPTIC_LATTICE_SPACING } from '../combat/opticField.js';
 import { withBankStone } from '../core/surfaceContact.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
-import { validateRunStateForTick } from '../core/runState.js';
+import { liveSwarmRun } from '../core/runState.js';
 import { createBroodEngine } from './swarmBrood.js';
 import { BANK_STONE_MIN_DISTANCE, BANK_STONE_MAX_DISTANCE } from './swarmBank.js';
 import { OPENING_LESSON_RELEASE_TICKS } from './survivalWave.js';
@@ -100,7 +100,6 @@ import {
   CRUCIBLE_REEF_LAYOUT_ID,
   CRUCIBLE_SLALOM_WELL_COUNT,
 } from '../data/survivalMutators.js';
-import { isSwarmRuleset } from './survivalSwarm.js';
 import { readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { gateBearing } from './waveMaterialization.js';
 import { indexedShipLikeScan, indexedTypeScan } from '../world/livingWorldViews.js';
@@ -750,17 +749,6 @@ function liveCohortCount(state) {
     n += 1;
   }
   return n;
-}
-
-function liveSwarmRun(state) {
-  if (!state) return null;
-  const run = state.run;
-  if (!run || typeof run !== 'object' || Array.isArray(run)) return null;
-  if (run.kind !== 'survival') return null;
-  if (run.phase === 'inactive') return null;
-  if (!isSwarmRuleset(run.ruleset)) return null;
-  if (!validateRunStateForTick(run, state.tick).ok) return null;
-  return run;
 }
 
 function liveSwarmDebris(entity) {

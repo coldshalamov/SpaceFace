@@ -23,8 +23,7 @@
 // republish, the passive stack's own add) is re-adopted as the new base rather
 // than fought. Every clock is sim time; the ledger is the only write.
 
-import { validateRunStateForTick } from '../core/runState.js';
-import { isSwarmRuleset } from './survivalSwarm.js';
+import { liveSwarmRun } from '../core/runState.js';
 import { buildSlotList } from './ships.js';
 import { SHIPS } from '../data/ships.js';
 import { WEAPONS } from '../data/weapons.js';
@@ -47,16 +46,8 @@ import { pilotHas } from '../data/pilotTree.js';
 const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
 const WEAPON_BY_ID = new Map(WEAPONS.map((def) => [def.id, def]));
 
-export function liveSwarmRun(state) {
-  if (!state) return null;
-  const run = state.run;
-  if (!run || typeof run !== 'object' || Array.isArray(run)) return null;
-  if (run.kind !== 'survival') return null;
-  if (run.phase === 'inactive') return null;
-  if (!isSwarmRuleset(run.ruleset)) return null;
-  if (!validateRunStateForTick(run, state.tick).ok) return null;
-  return run;
-}
+// The one Swarm run gate lives in runState; re-exported for existing importers.
+export { liveSwarmRun };
 
 // ---- the aggregate ----------------------------------------------------------
 

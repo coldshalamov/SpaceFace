@@ -2,15 +2,66 @@
   "packageKey": "yard-tug",
   "packageSha256": "4ac5d1a776ac8abf0cec4aa4878dbdc7b8a786cc1f814989167ce1cba5465b0d",
   "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Long red body, lamps and front pusher are distinct; broad body surfaces merit a closer material check.",
+  "reviewed": "Packaged isolated inspect view: Long red body, lamps and front pusher are distinct; broad body surfaces merit a closer material check. | Packaged preview of 4ac5d1a776ac at inspect (20 draws), close (20 draws), chase (20 draws). | Asset pass 2026-12-04 (ZCode builder, batch 06): Opened inspect, close and chase frames and a native crop. Rust-red tug body with ribbed vent grilles, two thin yellow lines, a mounted black-and-brass coil, a dark cab with lit windows, and forked pads with ribbed rubber faces and a hazard-striped post. The dark roof rectangles are louvred grilles, not flat black. Reads as yard machinery.",
   "changes": "None.",
   "evidence": [
     ".devshots/wholeships-material-review-d/yard_tug_inspect.png",
     ".devshots/graphics-review-dec02/fleet-next-hardware/yard_tug_chase.png",
-    ".devshots/graphics-review-dec02/fleet-next-hardware/yard_tug_close.png"
+    ".devshots/graphics-review-dec02/fleet-next-hardware/yard_tug_close.png",
+    ".devshots/asset-pass/b06-work/frames/yard-tug-inspect-4ac5d1a776ac8abf.png",
+    ".devshots/asset-pass/b06-work/frames/yard-tug-close-4ac5d1a776ac8abf.png",
+    ".devshots/asset-pass/b06-work/frames/yard-tug-chase-4ac5d1a776ac8abf.png"
   ],
-  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "chase 20 draws, close 20 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "remaining": "9 materials but 33 static primitives at LOD0: the winch, fairlead, hook and mast each ride their own MOTION pivot or attach hook with a mesh per material. Baking the micro-motion sub-parts into the static hull would cut this sharply, but those parts then stop moving in flight. Lead call needed on micro-motion. Looks finished; this is a cost blocker only.",
+  "performance": "chase 20 draws, close 20 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 20 draws in the inspect view, 20 draws in the close view, 20 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 42,669 triangles, 33 draws, 9 materials, 5.00 MB unique texture GPU over 7 images, 1018 KB package; LOD0/1/2 triangles 42669/16258/6293; extent 26.29 m.",
   "december02Preview": "Forked rust-red arms, blue cab and insulated yellow stripe read as industrial machinery. The mounted coil remains visible close up.",
-  "previousVerifiedSha256": "3efafeb55d06938317d06bef90622ce3da31616660aaacf3becbb4c7fe500aee"
+  "previousVerifiedSha256": "3efafeb55d06938317d06bef90622ce3da31616660aaacf3becbb4c7fe500aee",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_BrushedMetal 0.32/0.36/0.40, Material_Mechanical 0.07/0.08/0.10, Material_Hull 0.58/0.28/0.03",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 9 materials, 20 draws in the inspect view, 20 draws in the close view, 20 draws in the chase view",
+    "R22 1 uncompressed buffer views",
+    "R5/R6 map sizes in use: 16x8"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "06",
+    "decision": "needs follow-up",
+    "blocker": "9 materials but 33 static primitives at LOD0: the winch, fairlead, hook and mast each ride their own MOTION pivot or attach hook with a mesh per material. Baking the micro-motion sub-parts into the static hull would cut this sharply, but those parts then stop moving in flight. Lead call needed on micro-motion. Looks finished; this is a cost blocker only.",
+    "views": [
+      ".devshots/asset-pass/b06-work/frames/yard-tug-chase-4ac5d1a776ac8abf.png",
+      ".devshots/asset-pass/b06-work/frames/yard-tug-close-4ac5d1a776ac8abf.png",
+      ".devshots/asset-pass/b06-work/frames/yard-tug-inspect-4ac5d1a776ac8abf.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 42669,
+      "drawsActive": 33,
+      "materials": 9,
+      "images": 7,
+      "gpuMB": 5,
+      "fileKB": 1018,
+      "tris": {
+        "lod0": 42669,
+        "lod1": 16258,
+        "lod2": 6293
+      },
+      "draws": {
+        "lod0": 33,
+        "lod1": 9,
+        "lod2": 12
+      },
+      "extentM": 26.29,
+      "vertex": {
+        "tangentWithoutNormal": 20,
+        "texcoord1Unused": 0,
+        "color0": 28,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "4ac5d1a776ac8abf0cec4aa4878dbdc7b8a786cc1f814989167ce1cba5465b0d"
+  }
 }

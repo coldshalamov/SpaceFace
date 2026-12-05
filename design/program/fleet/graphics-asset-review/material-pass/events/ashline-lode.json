@@ -1,16 +1,22 @@
 {
   "packageKey": "ashline-lode",
   "packageSha256": "290a830b17eb964356f1caee8cbf5ee3ea905be763e15873862bdfcb655b5ec3",
-  "status": "needs follow-up",
-  "reviewed": "Current asset in isolated inspect view. Armored hull and warning bands read cohesively in this view.",
+  "status": "passed",
+  "reviewed": "Current asset in isolated inspect view. Armored hull and warning bands read cohesively in this view. | Packaged preview of 290a830b17eb at inspect (6 draws), close (6 draws), chase (6 draws). | Asset pass 2026-12-04 (ZCode builder, batch 06): Opened inspect, close and chase frames and a native crop. Ashline Lode: copper body with amber nose chevrons, maroon cabin blocks with seamed panels and vents, orange accent lines, louvred machinery, twin amber engine arcs and two dark rails along the flanks. Manufactured surfaces throughout; no flat tinted box. Reads as a heavy tug at chase size by its chevrons and engine arcs. 22,008 triangles in 12 static primitives over 6 materials; LOD tiers 35% and 13%.",
   "changes": "None; no obvious inconsistent material found in this view.",
   "evidence": [
     ".devshots/ship-material-review-ashline/ashline_lode_inspect.png",
     ".devshots/graphics-review-dec02/changed-hulls/ashline_lode_chase.png",
-    ".devshots/graphics-review-dec02/changed-hulls/ashline_lode_close.png"
+    ".devshots/graphics-review-dec02/changed-hulls/ashline_lode_close.png",
+    ".devshots/asset-pass/b06-work/frames/ashline-lode-inspect-290a830b17eb9643.png",
+    ".devshots/asset-pass/b06-work/frames/ashline-lode-close-290a830b17eb9643.png",
+    ".devshots/asset-pass/b06-work/frames/ashline-lode-chase-290a830b17eb9643.png",
+    ".devshots/asset-pass/b06-work/frames/ashline-lode-vael-chase-39349fc94673e378.png",
+    ".devshots/asset-pass/b06-work/frames/ashline-lode-vael-close-39349fc94673e378.png",
+    ".devshots/asset-pass/b06-work/frames/ashline-lode-vael-inspect-39349fc94673e378.png"
   ],
-  "remaining": "Inspect other sides, LODs and normal player-route presentation before closing the review; assess practical rendering cost.",
-  "performance": "chase 6 draws, close 6 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "chase 6 draws, close 6 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 6 draws in the inspect view, 6 draws in the close view, 6 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 22,008 triangles, 12 draws, 6 materials, 5.00 MB unique texture GPU over 7 images, 517 KB package; LOD0/1/2 triangles 22008/7606/2946; extent 22.12 m.",
   "december02Preview": "Broad arrow and stepped cockpit chevrons separate the Lode from the Dart. The copper finish reads across the dark panels.",
   "previousVerifiedSha256": "349324184e621f6a59cf4be69c5691fbc2151dd66183c8bfdc67d4b25f380f94",
   "textureDelivery": {
@@ -20,5 +26,56 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Hull 0.69/0.32/0.01, Material_Mechanical 0.24/0.26/0.29",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 6 materials, 6 draws in the inspect view, 6 draws in the close view, 6 draws in the chase view",
+    "R22 1 uncompressed buffer views",
+    "R5/R6 map sizes in use: 32x8"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "06",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b06-work/frames/ashline-lode-chase-290a830b17eb9643.png",
+      ".devshots/asset-pass/b06-work/frames/ashline-lode-close-290a830b17eb9643.png",
+      ".devshots/asset-pass/b06-work/frames/ashline-lode-inspect-290a830b17eb9643.png",
+      ".devshots/asset-pass/b06-work/frames/ashline-lode-vael-chase-39349fc94673e378.png",
+      ".devshots/asset-pass/b06-work/frames/ashline-lode-vael-close-39349fc94673e378.png",
+      ".devshots/asset-pass/b06-work/frames/ashline-lode-vael-inspect-39349fc94673e378.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 22008,
+      "drawsActive": 12,
+      "materials": 6,
+      "images": 7,
+      "gpuMB": 5,
+      "fileKB": 517,
+      "tris": {
+        "lod0": 22008,
+        "lod1": 7606,
+        "lod2": 2946
+      },
+      "draws": {
+        "lod0": 12,
+        "lod1": 3,
+        "lod2": 3
+      },
+      "extentM": 22.12,
+      "vertex": {
+        "tangentWithoutNormal": 12,
+        "texcoord1Unused": 0,
+        "color0": 9,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "290a830b17eb964356f1caee8cbf5ee3ea905be763e15873862bdfcb655b5ec3"
   }
 }

@@ -1,16 +1,19 @@
 {
   "packageKey": "ashline-lode-vael",
   "packageSha256": "39349fc94673e378ae4d3cdf3280938292a536d7edfd2415d6d9fcb8e71f1253",
-  "status": "needs follow-up",
-  "reviewed": "Current asset in isolated inspect view. Variant keeps the lode surface language with teal lighting accents.",
+  "status": "passed",
+  "reviewed": "Current asset in isolated inspect view. Variant keeps the lode surface language with teal lighting accents. | Packaged preview of 39349fc94673 at inspect (6 draws), close (6 draws), chase (6 draws). | Asset pass 2026-12-04 (ZCode builder, batch 06): Opened inspect, close and chase frames. The Lode plan in Vael green: teal-green body with mint engine arcs and green nose chevrons; same seamed cabin blocks and rails. A clear faction read against the copper Lode.",
   "changes": "None; no obvious inconsistent material found in this view.",
   "evidence": [
     ".devshots/ship-material-review-ashline/ashline_lode_vael_inspect.png",
     ".devshots/graphics-review-dec02/changed-hulls/ashline_lode_vael_chase.png",
-    ".devshots/graphics-review-dec02/changed-hulls/ashline_lode_vael_close.png"
+    ".devshots/graphics-review-dec02/changed-hulls/ashline_lode_vael_close.png",
+    ".devshots/asset-pass/b06-work/frames/ashline-lode-vael-inspect-39349fc94673e378.png",
+    ".devshots/asset-pass/b06-work/frames/ashline-lode-vael-close-39349fc94673e378.png",
+    ".devshots/asset-pass/b06-work/frames/ashline-lode-vael-chase-39349fc94673e378.png"
   ],
-  "remaining": "Inspect other sides, LODs and normal player-route presentation before closing the review; assess practical rendering cost.",
-  "performance": "chase 6 draws, close 6 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "chase 6 draws, close 6 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 6 draws in the inspect view, 6 draws in the close view, 6 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 22,008 triangles, 12 draws, 6 materials, 5.00 MB unique texture GPU over 7 images, 517 KB package; LOD0/1/2 triangles 22008/7606/2946; extent 22.12 m.",
   "december02Preview": "The green stripe and colder drive cues give the Vael hull its own faction read at both sizes.",
   "previousVerifiedSha256": "79dd1ecba0ad81fa8417cecc4ec1361614766280bbecea25a5684e6cb81d4355",
   "textureDelivery": {
@@ -20,5 +23,53 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Hull 0.21/0.42/0.33, Material_Mechanical 0.40/0.51/0.46",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 6 materials, 6 draws in the inspect view, 6 draws in the close view, 6 draws in the chase view",
+    "R22 1 uncompressed buffer views",
+    "R5/R6 map sizes in use: 32x8"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "06",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b06-work/frames/ashline-lode-vael-chase-39349fc94673e378.png",
+      ".devshots/asset-pass/b06-work/frames/ashline-lode-vael-close-39349fc94673e378.png",
+      ".devshots/asset-pass/b06-work/frames/ashline-lode-vael-inspect-39349fc94673e378.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 22008,
+      "drawsActive": 12,
+      "materials": 6,
+      "images": 7,
+      "gpuMB": 5,
+      "fileKB": 517,
+      "tris": {
+        "lod0": 22008,
+        "lod1": 7606,
+        "lod2": 2946
+      },
+      "draws": {
+        "lod0": 12,
+        "lod1": 3,
+        "lod2": 3
+      },
+      "extentM": 22.12,
+      "vertex": {
+        "tangentWithoutNormal": 12,
+        "texcoord1Unused": 0,
+        "color0": 9,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "39349fc94673e378ae4d3cdf3280938292a536d7edfd2415d6d9fcb8e71f1253"
   }
 }

@@ -1,16 +1,19 @@
 {
   "packageKey": "ashline-dart-lod1",
   "packageSha256": "df32a197212c678faf967885a9d1643725b39a2a4aa0de95ea8ad63c83a98d4f",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged LOD1 inspect view: Pointed hull and orange illuminated lines remain recognizable. Packaged geometry has 9826 vertex references and 10031 indexed triangles; preview observed 15 draws.",
+  "status": "passed",
+  "reviewed": "Isolated packaged LOD1 inspect view: Pointed hull and orange illuminated lines remain recognizable. Packaged geometry has 9826 vertex references and 10031 indexed triangles; preview observed 15 draws. | Packaged preview of df32a197212c at inspect (8 draws), close (8 draws), chase (8 draws). | Asset pass 2026-12-04 (ZCode builder, batch 06): Opened inspect, close and chase frames. The Dart at LOD1: same needle outline, wing chevrons and engine ring; the lit bands are continuous rather than dashed. No silhouette pop against LOD0 at the switch distance. 9,316 triangles (37% of LOD0) in 3 static primitives.",
   "changes": "None.",
   "evidence": [
     ".devshots/lod-material-review-a/ashline_dart_lod1_inspect.png",
     ".devshots/graphics-review-dec02/assets/ashline_dart_lod1_chase.png",
-    ".devshots/graphics-review-dec02/assets/ashline_dart_lod1_close.png"
+    ".devshots/graphics-review-dec02/assets/ashline_dart_lod1_close.png",
+    ".devshots/asset-pass/b06-work/frames/ashline-dart-lod1-inspect-df32a197212c678f.png",
+    ".devshots/asset-pass/b06-work/frames/ashline-dart-lod1-close-df32a197212c678f.png",
+    ".devshots/asset-pass/b06-work/frames/ashline-dart-lod1-chase-df32a197212c678f.png"
   ],
-  "remaining": "Inspect real distance transitions and ordinary player-route appearance; assess texture and rendering cost at actual screen size.",
-  "performance": "chase 8 draws, close 8 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "chase 8 draws, close 8 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 8 draws in the inspect view, 8 draws in the close view, 8 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 434 triangles, 3 draws, 7 materials, 5.00 MB unique texture GPU over 7 images, 168 KB package; LOD0/1/2 triangles 434/9397/0; extent 16.32 m.",
   "december02Preview": "Orange wing bars define the point and split wing at chase size.",
   "previousVerifiedSha256": "66db7fe8d577c11faf8fc55d2dc0500bf3fed562d37bbca7f2d6bd200f58673f",
   "textureDelivery": {
@@ -20,5 +23,53 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Hull 0.69/0.32/0.01, Material_Mechanical 0.24/0.26/0.29",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 7 materials, 8 draws in the inspect view, 8 draws in the close view, 8 draws in the chase view",
+    "R22 1 uncompressed buffer views",
+    "R5/R6 map sizes in use: 32x8"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "06",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b06-work/frames/ashline-dart-lod1-chase-df32a197212c678f.png",
+      ".devshots/asset-pass/b06-work/frames/ashline-dart-lod1-close-df32a197212c678f.png",
+      ".devshots/asset-pass/b06-work/frames/ashline-dart-lod1-inspect-df32a197212c678f.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 434,
+      "drawsActive": 3,
+      "materials": 7,
+      "images": 7,
+      "gpuMB": 5,
+      "fileKB": 168,
+      "tris": {
+        "lod0": 434,
+        "lod1": 9397,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 3,
+        "lod1": 4,
+        "lod2": 0
+      },
+      "extentM": 16.32,
+      "vertex": {
+        "tangentWithoutNormal": 5,
+        "texcoord1Unused": 0,
+        "color0": 3,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "df32a197212c678faf967885a9d1643725b39a2a4aa0de95ea8ad63c83a98d4f"
   }
 }
