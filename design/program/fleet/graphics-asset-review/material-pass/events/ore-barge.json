@@ -2,13 +2,16 @@
   "packageKey": "ore-barge",
   "packageSha256": "72155a7f432c6e6d31d9b8b918517a91f5e958e310a398b6add861240c2612dd",
   "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Long open cargo bays and yellow edge strips provide structural detail; inspect small surfaces closer.",
+  "reviewed": "Packaged isolated inspect view: Long open cargo bays and yellow edge strips provide structural detail; inspect small surfaces closer. | Packaged preview of 72155a7f432c at inspect (24 draws), close (24 draws), chase (24 draws). | Asset pass 2026-12-04 (ZCode builder, batch 06): Opened inspect, close and chase frames. Long barge with an ochre rim, four open hoppers of faceted ore, a grey gantry arch and a cream stern cab with blue glazing. Ore reads as rock, the rim as painted steel with hazard blocks; reads as an ore carrier at chase size.",
   "changes": "None.",
   "evidence": [
-    ".devshots/wholeships-material-review-c/ore_barge_inspect.png"
+    ".devshots/wholeships-material-review-c/ore_barge_inspect.png",
+    ".devshots/asset-pass/b06-work/frames/ore-barge-inspect-72155a7f432c6e6d.png",
+    ".devshots/asset-pass/b06-work/frames/ore-barge-close-72155a7f432c6e6d.png",
+    ".devshots/asset-pass/b06-work/frames/ore-barge-chase-72155a7f432c6e6d.png"
   ],
-  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection.",
+  "remaining": "18 materials / 29 static primitives at LOD0 on one shared panel texture set (the Forge standard is about 10 draws). Folding the paint materials into one vertex-tinted material (the collapse cook shipped for Drifter, Bastion, Atlas and Ranger) would cut this to about 10, but it merges a player paint job's separate hull, armour and accent slots into shades of one colour, and production hulls are player-selectable. Lead call needed on paint slots. Looks finished; this is a cost blocker only. Behind the rest of the draws: the claw and trolley pivots own meshes per material.",
+  "performance": "No shipping changes in this inspection. Packaged preview submitted 24 draws in the inspect view, 24 draws in the close view, 24 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 40,278 triangles, 29 draws, 18 materials, 5.00 MB unique texture GPU over 6 images, 961 KB package; LOD0/1/2 triangles 40278/15892/6122; extent 43.3 m.",
   "textureDelivery": {
     "previousPackageSha256": "54fa7af6be24253423ad2613c9a973c100e2cf75d749c8eee7f841eeeab8902b",
     "renderBytesBefore": 1277064,
@@ -16,5 +19,53 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Armor 0.32/0.13/0.02, Material_BrushedMetal 0.32/0.36/0.40, Material_Ceramic_ore 0.02/0.01/0.01, Material_Ceramic_ore2 0.04/0.02/0.01, Material_Hull 0.52/0.47/0.37, Material_Accent 0.48/0.19/0.02, Material_Mechanical 0.07/0.08/0.10, Material_MechanicalDark 0.01/0.02/0.02, Material_MechanicalDark_ore 0.02/0.01/0.01, Material_Warning 0.69/0.36/0.01",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 18 materials, 24 draws in the inspect view, 24 draws in the close view, 24 draws in the chase view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "06",
+    "decision": "needs follow-up",
+    "blocker": "18 materials / 29 static primitives at LOD0 on one shared panel texture set (the Forge standard is about 10 draws). Folding the paint materials into one vertex-tinted material (the collapse cook shipped for Drifter, Bastion, Atlas and Ranger) would cut this to about 10, but it merges a player paint job's separate hull, armour and accent slots into shades of one colour, and production hulls are player-selectable. Lead call needed on paint slots. Looks finished; this is a cost blocker only. Behind the rest of the draws: the claw and trolley pivots own meshes per material.",
+    "views": [
+      ".devshots/asset-pass/b06-work/frames/ore-barge-chase-72155a7f432c6e6d.png",
+      ".devshots/asset-pass/b06-work/frames/ore-barge-close-72155a7f432c6e6d.png",
+      ".devshots/asset-pass/b06-work/frames/ore-barge-inspect-72155a7f432c6e6d.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 40278,
+      "drawsActive": 29,
+      "materials": 18,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 961,
+      "tris": {
+        "lod0": 40278,
+        "lod1": 15892,
+        "lod2": 6122
+      },
+      "draws": {
+        "lod0": 29,
+        "lod1": 20,
+        "lod2": 16
+      },
+      "extentM": 43.3,
+      "vertex": {
+        "tangentWithoutNormal": 23,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "72155a7f432c6e6d31d9b8b918517a91f5e958e310a398b6add861240c2612dd"
   }
 }

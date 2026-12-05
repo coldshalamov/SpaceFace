@@ -2,7 +2,7 @@
   "packageKey": "stormshift-collector",
   "packageSha256": "621e6ebaa981571006f87c6650aa8fce2b0f7100ecba9d523af2c068ac06d099",
   "status": "needs follow-up",
-  "reviewed": "In the mounted Tethys overhead view, the jade pressure hull, orange band and warm jaw lights are separate. The ceramic fins remain distinct on the two folding fans. The broader cook darkened the radiator fins in the isolated comparison. The narrower paint-only cook preserves the ceramic, metal, lighting and canopy material settings and holds the same finish in the captured stock flight view.",
+  "reviewed": "In the mounted Tethys overhead view, the jade pressure hull, orange band and warm jaw lights are separate. The ceramic fins remain distinct on the two folding fans. The broader cook darkened the radiator fins in the isolated comparison. The narrower paint-only cook preserves the ceramic, metal, lighting and canopy material settings and holds the same finish in the captured stock flight view. | Packaged preview of 621e6ebaa981 at inspect (40 draws), close (40 draws), chase (40 draws). | Asset pass 2026-12-04 (ZCode builder, batch 06): Opened inspect, close and chase frames. Pale sage collector with two long arms carrying yellow lines and orange stripes, a ribbed body frame and three dark copper fan blades folded at the stern. Reads as a harvester at chase size; the fans read as stowed paddles.",
   "changes": "Baked dark, jade and orange paint into the shared hull material using vertex colors. Merged painted surfaces within each rigid parent and fixed authored tier. Kept the four numbered canister groups independent at every tier.",
   "evidence": [
     ".devshots/wholeships-material-review-d/ship_stormshift_collector_v01_inspect.png",
@@ -13,10 +13,13 @@
     ".devshots/graphics-review-dec04/stormshift-collector/live/candidate-retry-report.json",
     ".devshots/graphics-review-dec04/stormshift-collector/paint-only/comparison-inputs.json",
     "test/stormshift-collector-asset.test.mjs",
-    "test/stormshift-collector-work-motion.test.mjs"
+    "test/stormshift-collector-work-motion.test.mjs",
+    ".devshots/asset-pass/b06-work/frames/stormshift-collector-inspect-621e6ebaa9815710.png",
+    ".devshots/asset-pass/b06-work/frames/stormshift-collector-close-621e6ebaa9815710.png",
+    ".devshots/asset-pass/b06-work/frames/stormshift-collector-chase-621e6ebaa9815710.png"
   ],
-  "remaining": "A full in-flight harvest and return sequence remains open. The offline production motion tests exercise durable pose and deploy/stow transitions. Both mounted native frames cover the outbound phase. The stock frame caught the receiver before exact admission, and the retry shows the exact receiver.",
-  "performance": "The compiled package went from 45 to 39 visible primitives at each tier, with the same 20,704, 8,234 and 3,662 authored render triangles. Tethys Continue counted 55 versus 49 visible assembled meshes. The render GLB fell by 33,776 bytes. Collision, anchors, motion bank, 33 dynamic group IDs and six shared textures match. Flight timing remains unmeasured.",
+  "remaining": "9 materials but 61 static primitives at LOD0: six stowed fans, four canisters and the two cheeks each ride their own MOTION pivot or attach hook with a mesh per material. Baking the micro-motion sub-parts into the static hull would cut this sharply, but those parts then stop moving in flight. Lead call needed on micro-motion. Looks finished; this is a cost blocker only.",
+  "performance": "The compiled package went from 45 to 39 visible primitives at each tier, with the same 20,704, 8,234 and 3,662 authored render triangles. Tethys Continue counted 55 versus 49 visible assembled meshes. The render GLB fell by 33,776 bytes. Collision, anchors, motion bank, 33 dynamic group IDs and six shared textures match. Flight timing remains unmeasured. Packaged preview submitted 40 draws in the inspect view, 40 draws in the close view, 40 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 23,067 triangles, 61 draws, 9 materials, 5.00 MB unique texture GPU over 6 images, 768 KB package; LOD0/1/2 triangles 23067/6598/2935; extent 18.09 m.",
   "textureDelivery": {
     "previousPackageSha256": "5f8d4491c48ebbcb0982a9e392e97ce3caacabdcac7e3ae96dee1252e714efc2",
     "renderBytesBefore": 1113240,
@@ -27,5 +30,53 @@
   },
   "previousVerifiedSha256": "e0590ffe3784b96cb5e178ff40015149d1e7af11f866eeaec46818eb16770e2a",
   "fieldDeployment": "The stock Tethys fixture reached native flight and showed all six fans stowed. The first candidate pair hit the ordinary first-picture timeout. A fresh candidate-only Continue reached stock flight with the same six stow angles, exact candidate Collector and exact Receiver. Chromium matched the GLB, descriptor and motion-bank responses and reported zero page errors.",
-  "bakeRecipe": "From the Forge authoring GLB, run node scripts/cook-collapse-materials.mjs with --no-steady-emissive and --preserve-materials=Material_Ceramic,Material_MechanicalDark. Build the selected release GLB and compile only stormshift-collector using the existing six image pins."
+  "bakeRecipe": "From the Forge authoring GLB, run node scripts/cook-collapse-materials.mjs with --no-steady-emissive and --preserve-materials=Material_Ceramic,Material_MechanicalDark. Build the selected release GLB and compile only stormshift-collector using the existing six image pins.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Ceramic 0.02/0.02/0.03, Material_Hull 0.47/0.23/0.22, Material_Mechanical 0.07/0.08/0.10, Material_MechanicalDark 0.01/0.02/0.02",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 9 materials, 40 draws in the inspect view, 40 draws in the close view, 40 draws in the chase view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "06",
+    "decision": "needs follow-up",
+    "blocker": "9 materials but 61 static primitives at LOD0: six stowed fans, four canisters and the two cheeks each ride their own MOTION pivot or attach hook with a mesh per material. Baking the micro-motion sub-parts into the static hull would cut this sharply, but those parts then stop moving in flight. Lead call needed on micro-motion. Looks finished; this is a cost blocker only.",
+    "views": [
+      ".devshots/asset-pass/b06-work/frames/stormshift-collector-chase-621e6ebaa9815710.png",
+      ".devshots/asset-pass/b06-work/frames/stormshift-collector-close-621e6ebaa9815710.png",
+      ".devshots/asset-pass/b06-work/frames/stormshift-collector-inspect-621e6ebaa9815710.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 23067,
+      "drawsActive": 61,
+      "materials": 9,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 768,
+      "tris": {
+        "lod0": 23067,
+        "lod1": 6598,
+        "lod2": 2935
+      },
+      "draws": {
+        "lod0": 61,
+        "lod1": 28,
+        "lod2": 28
+      },
+      "extentM": 18.09,
+      "vertex": {
+        "tangentWithoutNormal": 21,
+        "texcoord1Unused": 0,
+        "color0": 21,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "621e6ebaa981571006f87c6650aa8fce2b0f7100ecba9d523af2c068ac06d099"
+  }
 }

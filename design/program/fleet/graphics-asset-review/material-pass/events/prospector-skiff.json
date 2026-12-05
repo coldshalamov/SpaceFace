@@ -2,11 +2,62 @@
   "packageKey": "prospector-skiff",
   "packageSha256": "7db3c9fd627f5393fd60c1136bc7af6a427166a62eeb7be84278373a202c291e",
   "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Yellow side lights, nose and top cargo are clear; broad side surfaces look subdued.",
+  "reviewed": "Packaged isolated inspect view: Yellow side lights, nose and top cargo are clear; broad side surfaces look subdued. | Packaged preview of 7db3c9fd627f at inspect (17 draws), close (17 draws), chase (17 draws). | Asset pass 2026-12-04 (ZCode builder, batch 06): Opened inspect, close and chase frames. Ochre prospector with a dark teal canopy, two rows of lit yellow rails, a rack of six round sample pods and a striped drill boom. Panel seams read at close zoom; reads as a mining skiff at chase size by its lit rails.",
   "changes": "None.",
   "evidence": [
-    ".devshots/wholeships-material-review-c/prospector_skiff_inspect.png"
+    ".devshots/wholeships-material-review-c/prospector_skiff_inspect.png",
+    ".devshots/asset-pass/b06-work/frames/prospector-skiff-inspect-7db3c9fd627f5393.png",
+    ".devshots/asset-pass/b06-work/frames/prospector-skiff-close-7db3c9fd627f5393.png",
+    ".devshots/asset-pass/b06-work/frames/prospector-skiff-chase-7db3c9fd627f5393.png"
   ],
-  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection."
+  "remaining": "16 materials / 22 static primitives at LOD0 on one shared panel texture set (the Forge standard is about 10 draws). Folding the paint materials into one vertex-tinted material (the collapse cook shipped for Drifter, Bastion, Atlas and Ranger) would cut this to about 10, but it merges a player paint job's separate hull, armour and accent slots into shades of one colour, and production hulls are player-selectable. Lead call needed on paint slots. Looks finished; this is a cost blocker only.",
+  "performance": "No shipping changes in this inspection. Packaged preview submitted 17 draws in the inspect view, 17 draws in the close view, 17 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 24,553 triangles, 22 draws, 16 materials, 5.00 MB unique texture GPU over 6 images, 621 KB package; LOD0/1/2 triangles 24553/9738/4061; extent 18.42 m.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Armor 0.03/0.03/0.03, Material_BrushedMetal 0.32/0.36/0.40, Material_Ceramic 0.15/0.13/0.12, Material_Hull 0.16/0.10/0.02, Material_Hull_patch 0.07/0.07/0.06, Material_Mechanical 0.07/0.08/0.10, Material_MechanicalDark 0.01/0.02/0.02, Material_Warning 0.58/0.28/0.01",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 16 materials, 17 draws in the inspect view, 17 draws in the close view, 17 draws in the chase view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "06",
+    "decision": "needs follow-up",
+    "blocker": "16 materials / 22 static primitives at LOD0 on one shared panel texture set (the Forge standard is about 10 draws). Folding the paint materials into one vertex-tinted material (the collapse cook shipped for Drifter, Bastion, Atlas and Ranger) would cut this to about 10, but it merges a player paint job's separate hull, armour and accent slots into shades of one colour, and production hulls are player-selectable. Lead call needed on paint slots. Looks finished; this is a cost blocker only.",
+    "views": [
+      ".devshots/asset-pass/b06-work/frames/prospector-skiff-chase-7db3c9fd627f5393.png",
+      ".devshots/asset-pass/b06-work/frames/prospector-skiff-close-7db3c9fd627f5393.png",
+      ".devshots/asset-pass/b06-work/frames/prospector-skiff-inspect-7db3c9fd627f5393.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 24553,
+      "drawsActive": 22,
+      "materials": 16,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 621,
+      "tris": {
+        "lod0": 24553,
+        "lod1": 9738,
+        "lod2": 4061
+      },
+      "draws": {
+        "lod0": 22,
+        "lod1": 13,
+        "lod2": 12
+      },
+      "extentM": 18.42,
+      "vertex": {
+        "tangentWithoutNormal": 22,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "7db3c9fd627f5393fd60c1136bc7af6a427166a62eeb7be84278373a202c291e"
+  }
 }

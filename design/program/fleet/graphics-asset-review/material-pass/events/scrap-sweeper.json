@@ -2,13 +2,16 @@
   "packageKey": "scrap-sweeper",
   "packageSha256": "1b525b49e3f03205130c633b1bd5bb14c0efddb65c467d705f03e18773cf7bc4",
   "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Open collection bay, orange frame and yellow strips make the silhouette clear; fine surface wear needs a closer view.",
+  "reviewed": "Packaged isolated inspect view: Open collection bay, orange frame and yellow strips make the silhouette clear; fine surface wear needs a closer view. | Packaged preview of 1b525b49e3f0 at inspect (17 draws), close (17 draws), chase (17 draws). | Asset pass 2026-12-04 (ZCode builder, batch 06): Opened inspect, close and chase frames. Ochre work craft with a lit yellow rim, an open bay of coloured scrap chunks, a dark intake grille and a cream-and-orange cab with a lit square. Scrap reads as loose material; the grille as mesh.",
   "changes": "None.",
   "evidence": [
-    ".devshots/wholeships-material-review-d/scrap_sweeper_inspect.png"
+    ".devshots/wholeships-material-review-d/scrap_sweeper_inspect.png",
+    ".devshots/asset-pass/b06-work/frames/scrap-sweeper-inspect-1b525b49e3f03205.png",
+    ".devshots/asset-pass/b06-work/frames/scrap-sweeper-close-1b525b49e3f03205.png",
+    ".devshots/asset-pass/b06-work/frames/scrap-sweeper-chase-1b525b49e3f03205.png"
   ],
-  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "No shipping changes in this inspection.",
+  "remaining": "16 materials / 22 static primitives at LOD0 on one shared panel texture set (the Forge standard is about 10 draws). Folding the paint materials into one vertex-tinted material (the collapse cook shipped for Drifter, Bastion, Atlas and Ranger) would cut this to about 10, but it merges a player paint job's separate hull, armour and accent slots into shades of one colour, and production hulls are player-selectable. Lead call needed on paint slots. Looks finished; this is a cost blocker only.",
+  "performance": "No shipping changes in this inspection. Packaged preview submitted 17 draws in the inspect view, 17 draws in the close view, 17 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 22,196 triangles, 22 draws, 16 materials, 5.00 MB unique texture GPU over 6 images, 615 KB package; LOD0/1/2 triangles 22196/8739/2866; extent 20.17 m.",
   "textureDelivery": {
     "previousPackageSha256": "102f0501aa94f4e5c41e02695ffce009b744b4fff6d9c0820e2f27cfc863644d",
     "renderBytesBefore": 922664,
@@ -16,5 +19,53 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Armor 0.04/0.04/0.01, Material_BrushedMetal 0.32/0.36/0.40, Material_BrushedMetal_scrap 0.16/0.14/0.12, Material_Hull 0.19/0.04/0.01, Material_Hull_scrap 0.05/0.10/0.14, Material_Accent 0.02/0.02/0.03, Material_Mechanical 0.07/0.08/0.10, Material_MechanicalDark 0.01/0.02/0.02, Material_Warning 0.58/0.32/0.01",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 16 materials, 17 draws in the inspect view, 17 draws in the close view, 17 draws in the chase view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "06",
+    "decision": "needs follow-up",
+    "blocker": "16 materials / 22 static primitives at LOD0 on one shared panel texture set (the Forge standard is about 10 draws). Folding the paint materials into one vertex-tinted material (the collapse cook shipped for Drifter, Bastion, Atlas and Ranger) would cut this to about 10, but it merges a player paint job's separate hull, armour and accent slots into shades of one colour, and production hulls are player-selectable. Lead call needed on paint slots. Looks finished; this is a cost blocker only.",
+    "views": [
+      ".devshots/asset-pass/b06-work/frames/scrap-sweeper-chase-1b525b49e3f03205.png",
+      ".devshots/asset-pass/b06-work/frames/scrap-sweeper-close-1b525b49e3f03205.png",
+      ".devshots/asset-pass/b06-work/frames/scrap-sweeper-inspect-1b525b49e3f03205.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 22196,
+      "drawsActive": 22,
+      "materials": 16,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 615,
+      "tris": {
+        "lod0": 22196,
+        "lod1": 8739,
+        "lod2": 2866
+      },
+      "draws": {
+        "lod0": 22,
+        "lod1": 13,
+        "lod2": 13
+      },
+      "extentM": 20.17,
+      "vertex": {
+        "tangentWithoutNormal": 21,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "1b525b49e3f03205130c633b1bd5bb14c0efddb65c467d705f03e18773cf7bc4"
   }
 }

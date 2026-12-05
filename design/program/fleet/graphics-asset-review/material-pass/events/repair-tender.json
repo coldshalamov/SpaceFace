@@ -1,16 +1,67 @@
 {
   "packageKey": "repair-tender",
   "packageSha256": "5135e726452d57de60a9d789cd6af81a73da9a343f4be584070816d34aab96c2",
-  "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Articulated front arms and yellow trim are distinct; check dark and pale body surfaces close up.",
+  "status": "passed",
+  "reviewed": "Packaged isolated inspect view: Articulated front arms and yellow trim are distinct; check dark and pale body surfaces close up. | Packaged preview of 5135e726452d at inspect (10 draws), close (10 draws), chase (10 draws). | Asset pass 2026-12-04 (ZCode builder, batch 06): Opened inspect, close and chase frames. Amber body with a cream cab, lit yellow jaw arms with cyan tips, warm window rows and a dark rear tool bay. Jaws and bay read as maintenance gear; panel seams resolve at close zoom. 34,933 triangles in 15 static primitives over 9 materials; LOD tiers 39% and 11%.",
   "changes": "None.",
   "evidence": [
     ".devshots/wholeships-material-review-c/repair_tender_inspect.png",
     ".devshots/graphics-review-dec02/changed-hulls-tail/repair_tender_chase.png",
-    ".devshots/graphics-review-dec02/changed-hulls-tail/repair_tender_close.png"
+    ".devshots/graphics-review-dec02/changed-hulls-tail/repair_tender_close.png",
+    ".devshots/asset-pass/b06-work/frames/repair-tender-inspect-5135e726452d57de.png",
+    ".devshots/asset-pass/b06-work/frames/repair-tender-close-5135e726452d57de.png",
+    ".devshots/asset-pass/b06-work/frames/repair-tender-chase-5135e726452d57de.png"
   ],
-  "remaining": "Inspect closer views and the ordinary player route before deciding on surface changes; assess practical rendering cost.",
-  "performance": "chase 10 draws, close 10 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "chase 10 draws, close 10 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 10 draws in the inspect view, 10 draws in the close view, 10 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 34,933 triangles, 15 draws, 9 materials, 5.00 MB unique texture GPU over 7 images, 781 KB package; LOD0/1/2 triangles 34933/13766/3787; extent 25.59 m.",
   "december02Preview": "The lighted jaws and exposed tool bays make the maintenance job readable. The amber structure and cool guide lights remain distinct.",
-  "previousVerifiedSha256": "1ad5bf060619e9257babe8f5340f5dc2767728d0209b81d050f18b26d965a17f"
+  "previousVerifiedSha256": "1ad5bf060619e9257babe8f5340f5dc2767728d0209b81d050f18b26d965a17f",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_BrushedMetal 0.32/0.36/0.40, Material_Hull 0.58/0.28/0.17, Material_Mechanical 0.07/0.08/0.10",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 9 materials, 10 draws in the inspect view, 10 draws in the close view, 10 draws in the chase view",
+    "R22 1 uncompressed buffer views",
+    "R5/R6 map sizes in use: 32x8"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "06",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b06-work/frames/repair-tender-chase-5135e726452d57de.png",
+      ".devshots/asset-pass/b06-work/frames/repair-tender-close-5135e726452d57de.png",
+      ".devshots/asset-pass/b06-work/frames/repair-tender-inspect-5135e726452d57de.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 34933,
+      "drawsActive": 15,
+      "materials": 9,
+      "images": 7,
+      "gpuMB": 5,
+      "fileKB": 781,
+      "tris": {
+        "lod0": 34933,
+        "lod1": 13766,
+        "lod2": 3787
+      },
+      "draws": {
+        "lod0": 15,
+        "lod1": 6,
+        "lod2": 6
+      },
+      "extentM": 25.59,
+      "vertex": {
+        "tangentWithoutNormal": 18,
+        "texcoord1Unused": 0,
+        "color0": 9,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "5135e726452d57de60a9d789cd6af81a73da9a343f4be584070816d34aab96c2"
+  }
 }

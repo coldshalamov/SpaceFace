@@ -1,8 +1,8 @@
 {
   "packageKey": "pod-utility",
   "packageSha256": "e2c5a074dcc9c6bac1d16c681898b82e2b719122bbdfbf6c2dc3ca181d276863",
-  "status": "needs follow-up",
-  "reviewed": "Isolated inspect view of modular component. Utility body has grid and large luminous face; assess against the host hull. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (8 draws) through the packaged-file look harness, package sha256 8d48c7bec4e3.",
+  "status": "passed",
+  "reviewed": "Isolated inspect view of modular component. Utility body has grid and large luminous face; assess against the host hull. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (8 draws) through the packaged-file look harness, package sha256 8d48c7bec4e3. | Packaged preview of e2c5a074dcc9 at inspect (4 draws), close (4 draws), chase (4 draws). | Asset pass 2026-12-04 (ZCode builder, batch 06): Opened inspect, close and chase frames. Tan utility pod with a ribbed dark top, a hazard-striped ramp and saturated cyan clamps at one end. The cyan is the loudest colour on the pod but it is a 20 px object in play and the clamp shapes read. 2,552 triangles in 4 static primitives over 3 materials.",
   "changes": "None.",
   "ruleAnswers": [
     "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
@@ -17,11 +17,14 @@
   "evidence": [
     ".devshots/part-material-review-b/pod_utility_inspect.png",
     ".devshots/part-material-review-b/_sheet_inspect.png",
-    ".devshots/material-pass-capture/frames/pod-utility-inspect.png"
+    ".devshots/material-pass-capture/frames/pod-utility-inspect.png",
+    ".devshots/asset-pass/b06-work/frames/pod-utility-inspect-e2c5a074dcc9c6ba.png",
+    ".devshots/asset-pass/b06-work/frames/pod-utility-close-e2c5a074dcc9c6ba.png",
+    ".devshots/asset-pass/b06-work/frames/pod-utility-chase-e2c5a074dcc9c6ba.png"
   ],
-  "remaining": "Inspect mounted ordinary player-route appearance and additional sides; assess practical rendering cost.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
   "previousVerifiedSha256": "c85f3f5572badece556769fa71a775ef19ffda5b28db30a27f69e921f453bf0d",
-  "performance": "No shipping changes in this inspection.",
+  "performance": "No shipping changes in this inspection. Packaged preview submitted 4 draws in the inspect view, 4 draws in the close view, 4 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 2,552 triangles, 4 draws, 3 materials, 5.00 MB unique texture GPU over 6 images, 238 KB package; LOD0/1/2 triangles 2552/0/0; extent 4.2 m.",
   "textureDelivery": {
     "previousPackageSha256": "8d48c7bec4e3524f430f5298267f1d1dbc3115cb27954eed7dc30cc4fca15ecf",
     "renderBytesBefore": 314212,
@@ -29,5 +32,45 @@
     "sharedImageCountAdded": 3,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "06",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b06-work/frames/pod-utility-chase-e2c5a074dcc9c6ba.png",
+      ".devshots/asset-pass/b06-work/frames/pod-utility-close-e2c5a074dcc9c6ba.png",
+      ".devshots/asset-pass/b06-work/frames/pod-utility-inspect-e2c5a074dcc9c6ba.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 2552,
+      "drawsActive": 4,
+      "materials": 3,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 238,
+      "tris": {
+        "lod0": 2552,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 4,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "extentM": 4.2,
+      "vertex": {
+        "tangentWithoutNormal": 2,
+        "texcoord1Unused": 4,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 1
+    },
+    "packageSha256Before": "e2c5a074dcc9c6bac1d16c681898b82e2b719122bbdfbf6c2dc3ca181d276863"
   }
 }

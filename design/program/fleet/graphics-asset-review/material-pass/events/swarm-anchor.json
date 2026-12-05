@@ -2,7 +2,7 @@
   "packageKey": "swarm-anchor",
   "packageSha256": "60b3ba72236063e53743a9275b925fae5caca4ba547e8fa80b99e12b51e4cf09",
   "status": "needs follow-up",
-  "reviewed": "The archived chase view preserves the dominant circular field emitter, mint ring, and short offset vanes. Its pale panels stay distinct from the wider swept Warden and rectangular Jackal pods. The current GLB uses panel maps on hull and armor, machinery maps on mechanical surfaces, and factor-only emission on opaque signal surfaces. An ordinary Round 28 Swarm Resume from a prepared private interruption record admitted the exact current Anchor boundary and served the matching GLB, descriptor, and motion bank. The elevated Foundry gate structure masks the emitter and vanes in the opened native private close frame.",
+  "reviewed": "The archived chase view preserves the dominant circular field emitter, mint ring, and short offset vanes. Its pale panels stay distinct from the wider swept Warden and rectangular Jackal pods. The current GLB uses panel maps on hull and armor, machinery maps on mechanical surfaces, and factor-only emission on opaque signal surfaces. An ordinary Round 28 Swarm Resume from a prepared private interruption record admitted the exact current Anchor boundary and served the matching GLB, descriptor, and motion bank. The elevated Foundry gate structure masks the emitter and vanes in the opened native private close frame. | Packaged preview of 60b3ba722360 at inspect (17 draws), close (17 draws), chase (17 draws). | Asset pass 2026-12-04 (ZCode builder, batch 06): Opened inspect, close and chase frames. Pale hull with a large amber emitter in a mint ring and three lit vanes. Restrained, clean specialist hull; the emitter is the identity at any distance.",
   "changes": "None.",
   "evidence": [
     ".devshots/graphics-review-dec03/swarm-specialist-native/02-warden-anchor.png",
@@ -14,10 +14,13 @@
     ".devshots/graphics-review-dec04/warden-anchor-flight/anchor-open-side-report.json",
     ".devshots/graphics-review-dec04/warden-anchor-flight/anchor-field-ordinary-complete.png",
     ".devshots/graphics-review-dec04/warden-anchor-flight/anchor-field-ordinary-partial.png",
-    ".devshots/graphics-review-dec04/warden-anchor-flight/anchor-field-ordinary-report.json"
+    ".devshots/graphics-review-dec04/warden-anchor-flight/anchor-field-ordinary-report.json",
+    ".devshots/asset-pass/b06-work/frames/swarm-anchor-inspect-60b3ba72236063e5.png",
+    ".devshots/asset-pass/b06-work/frames/swarm-anchor-close-60b3ba72236063e5.png",
+    ".devshots/asset-pass/b06-work/frames/swarm-anchor-chase-60b3ba72236063e5.png"
   ],
-  "remaining": "The exact active hull, emitter and vanes read in stock flight. All four field marks fit the normal camera at its widest manual zoom, and three are visible in the opened frame. The dark Foundry structure on the right occludes the fourth floor mark. A complete reading of all four across cover remains open.",
-  "performance": "The private close camera in the native scene submitted 12 boundary meshes and 7,338 boundary triangles even though the gate hid most pixels. Current authored package levels contain 17 primitives and 8,108 triangles at LOD0, 16 and 3,240 at LOD1, and 16 and 1,456 at LOD2, excluding the collider. Eleven LOD0 primitives belong to moving vanes. Six KTX2 images supply 1024-square panel and 512-square machinery albedo, normal, and ORM. The combined ORM is reused for occlusion.",
+  "remaining": "9 materials but 39 static primitives at LOD0: the three vanes each ride their own MOTION pivot or attach hook with a mesh per material. Baking the micro-motion sub-parts into the static hull would cut this sharply, but those parts then stop moving in flight. Lead call needed on micro-motion. Looks finished; this is a cost blocker only.",
+  "performance": "The private close camera in the native scene submitted 12 boundary meshes and 7,338 boundary triangles even though the gate hid most pixels. Current authored package levels contain 17 primitives and 8,108 triangles at LOD0, 16 and 3,240 at LOD1, and 16 and 1,456 at LOD2, excluding the collider. Eleven LOD0 primitives belong to moving vanes. Six KTX2 images supply 1024-square panel and 512-square machinery albedo, normal, and ORM. The combined ORM is reused for occlusion. Packaged preview submitted 17 draws in the inspect view, 17 draws in the close view, 17 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 9,020 triangles, 39 draws, 9 materials, 5.00 MB unique texture GPU over 6 images, 313 KB package; LOD0/1/2 triangles 9020/2610/1174; extent 15.62 m.",
   "textureDelivery": {
     "previousPackageSha256": "b5f30fa1f843e1124270738c57ed53a7cab3f28bb41ff59d6b3e03467f868dde",
     "renderBytesBefore": 614044,
@@ -48,5 +51,53 @@
       "movement": "Fourteen active paint samples plus the full-projection paint shared simulation and combat actor life 393. Between ticks 631 and 1172 the actor moved about 166 WU. The 220 WU radius field remained centered on the actor in x and z with a 0.28 WU floor offset in the captured transforms.",
       "verification": "Both canvas images were opened. The current Anchor GLB, descriptor and motion bank and the five other requested files returned their expected digests. The active cue remains a single mesh with four quads, eight triangles."
     }
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Armor 0.40/0.49/0.39, Material_Mechanical 0.04/0.06/0.06, Material_MechanicalDark 0.01/0.01/0.02, Material_Hull 0.09/0.14/0.14",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 9 materials, 17 draws in the inspect view, 17 draws in the close view, 17 draws in the chase view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "06",
+    "decision": "needs follow-up",
+    "blocker": "9 materials but 39 static primitives at LOD0: the three vanes each ride their own MOTION pivot or attach hook with a mesh per material. Baking the micro-motion sub-parts into the static hull would cut this sharply, but those parts then stop moving in flight. Lead call needed on micro-motion. Looks finished; this is a cost blocker only.",
+    "views": [
+      ".devshots/asset-pass/b06-work/frames/swarm-anchor-chase-60b3ba72236063e5.png",
+      ".devshots/asset-pass/b06-work/frames/swarm-anchor-close-60b3ba72236063e5.png",
+      ".devshots/asset-pass/b06-work/frames/swarm-anchor-inspect-60b3ba72236063e5.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 9020,
+      "drawsActive": 39,
+      "materials": 9,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 313,
+      "tris": {
+        "lod0": 9020,
+        "lod1": 2610,
+        "lod2": 1174
+      },
+      "draws": {
+        "lod0": 39,
+        "lod1": 5,
+        "lod2": 5
+      },
+      "extentM": 15.62,
+      "vertex": {
+        "tangentWithoutNormal": 20,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "60b3ba72236063e53743a9275b925fae5caca4ba547e8fa80b99e12b51e4cf09"
   }
 }
