@@ -33,7 +33,7 @@ import { resolveTravelCeiling } from '../../core/flight/propulsionKernel.js';
 import { swarmRailSlotAllowed } from '../../data/swarmControls.js';
 import { runPerkIds, SWARM_PERK_BY_ID } from '../../data/swarmPerks.js';
 import { travelFlag } from '../../data/featureFlags.js';
-import { captureDisplayedLineIdentity, displayedPlayerLine } from '../../systems/input.js';
+import { captureDisplayedLineIdentity, displayedPlayerLine } from '../../core/inputCapture.js';
 import { formatBindingCode, MOUSE_ACTION_LABELS, resolveActionCodes, resolveActionLabel } from '../../data/inputBindingLabels.js';
 import { representativeActorForId } from '../../render/representativeCombatActors.js';
 import { heldPower, powerUsesReleasePreview } from '../../systems/powerVerbs.js';
