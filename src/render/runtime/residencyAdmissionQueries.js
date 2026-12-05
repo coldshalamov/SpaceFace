@@ -396,11 +396,8 @@ export function isInboundDecodeHull(entity, state, radius = null, admissionEnv =
 /** Hold the cooked GPU working set so first-flight travel cannot evict+rebuild it. */
 export function holdFirstFlightStreaming(state) {
   if (!state || state.mode !== 'flight') return false;
-  // Continue's saved sector is cooked exactly behind the restore veil. Treating it as a cold
-  // opening re-applies the 20 s first-flight hold even though the player resumed mid-flight.
-  if (!isMobileRenderContext()
-      && Number.isSafeInteger(state.render?.continueRestoreLoadingGeneration)
-      && state.render.continueRestoreLoadingGeneration === state.render.admissionRunGeneration) return false;
+  // A Continue session keeps this hold: its generation lasts the whole session, so a bypass keyed
+  // on it would also drop the 20 s first-flight hold and every later arrival settle.
   if (state.render && (
     state.render.liveSectorGpuAdmission === true
     || state.render.sectorShellAdmission === true

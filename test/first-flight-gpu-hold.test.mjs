@@ -51,8 +51,8 @@ test('first-flight streaming hold keeps the cooked GPU set until the latch', () 
   assert.equal(holdFirstFlightStreaming({
     mode: 'flight',
     simTime: 2,
-    render: { continueRestoreLoadingGeneration: 7, admissionRunGeneration: 7 },
-  }), false, 'a restored Continue flight does not reuse the cold-opening hold');
+    render: { continueRestoreLoadingGeneration: 7, admissionRunGeneration: 7, firstFlightResidencyHoldUntil: 3.5 },
+  }), true, 'a Continue session keeps the first-flight / arrival residency hold');
 });
 
 test('sector-shell admission only keeps the first-flight cook set relevant', () => {
