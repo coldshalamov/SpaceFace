@@ -1,6 +1,6 @@
 import { beginWorldFrame, getWorldFrame, noteWorldLayer, setWorldClockPublishTarget, worldPhase, worldTime } from './worldFrame.js';
 import { createHiddenSubtreeLifecycleMethods } from './runtime/hiddenSubtreeLifecycle.js';
-import { assertCompleteAppearanceAdmission } from './appearanceAdmissionReceipt.js';
+import { assertCompleteAppearanceAdmission, isOwnerInactiveCancellation } from './appearanceAdmissionReceipt.js';
 import { rigidBatchDepthProvenOff, subscribeRigidBatchShadowWarm } from './rigidBatchShadowGate.js';
 import { renderPackagePilotForSourceUrl } from './renderPackageManifest.js';
 import { createSectorArchetypeBank } from './sectorArchetypeBank.js';
@@ -17564,10 +17564,17 @@ export const render = {
                     && this._meshes.get(entity.id) === root,
                 });
               } catch (error) {
-                // The shared deadline lapsing mid-admit bails via owner-inactive —
-                // expected cancellation, not a barrier failure. Stop starting new
-                // admits; the exact-picture drain still covers whatever landed.
-                if (isOwnerInactiveTouchError(error)) { barrierDeadlineOpen = false; return; }
+                // An owner-inactive cancellation (any layer's code) is expected, not a
+                // barrier failure. While the barrier is still active it means only this
+                // body left: it died, or a slow authored upgrade republished a fresh root
+                // mid-admit. Skip it and admit the rest; the picture census takes the fresh
+                // root. Once the barrier itself is inactive (its cook went stale), stop
+                // starting new admits; the exact-picture drain still covers what landed.
+                if (isOwnerInactiveCancellation(error)) {
+                  if (barrierTimedIsActive()) continue;
+                  barrierDeadlineOpen = false;
+                  return;
+                }
                 if (error && typeof error.message === 'string' && !error.message.includes('while admitting ')) {
                   error.message += ` while admitting ${entity.type || 'entity'}:${entity.id}/${root?.name || root?.type || 'unnamed-root'}`;
                 }
@@ -17708,7 +17715,7 @@ export const render = {
                   isActive: barrierTimedIsActive,
                 });
               } catch (error) {
-                if (isOwnerInactiveTouchError(error)) { barrierDeadlineOpen = false; return; }
+                if (isOwnerInactiveCancellation(error)) { barrierDeadlineOpen = false; return; }
                 firstPoolAdmissionError ??= error;
                 return;
               }
