@@ -915,7 +915,14 @@ export function resolveCollisionConsequence(input = {}) {
   const impactDamageScale = Number.isFinite(other.physicsBody && other.physicsBody.impactDamageScale)
     ? Math.min(8, Math.max(0, other.physicsBody.impactDamageScale))
     : 1;
-  const surfaceDamageMultiplier = (surface === 'craft'
+  // R13-1 bowling: a hull whipped on the player's Line strikes the hull it meets the way a thrown
+  // rock does. The caller (collisionConsequences, on the whip receipt that claimed this contact)
+  // names the struck side; that side reads the terrain crumple law below with the terrain
+  // multiplier, so it loses exactly what a rock meeting it at the same closing speed would take.
+  // One law, not a craft-damage multiplier: the receipt's surface stays 'craft' (it was a hull),
+  // and the club's own side is decided by its caller exactly as before.
+  const lineStruck = surface === 'craft' && input.struckByLineHull === true;
+  const surfaceDamageMultiplier = (lineStruck ? SURFACE_DAMAGE_MULTIPLIER.terrain : surface === 'craft'
     ? (input.suppressCraftDamage === true
       ? 0
       : SURFACE_DAMAGE_MULTIPLIER.craft * positive(input.craftDamageMultiplier, 1))
@@ -932,7 +939,7 @@ export function resolveCollisionConsequence(input = {}) {
   // PQ-140.01: a mass-150+ craft is terrain for whatever hits it (see HEAVY_AS_TERRAIN_MASS).
   const heavyAsTerrain = surface === 'craft'
     && positive(other.physicsBody && other.physicsBody.mass, positive(other.mass, 0)) >= HEAVY_AS_TERRAIN_MASS;
-  const useCrumple = (worldSurface || heavyAsTerrain) && Number.isFinite(input.preSolveClosingSpeed);
+  const useCrumple = (worldSurface || heavyAsTerrain || lineStruck) && Number.isFinite(input.preSolveClosingSpeed);
   let impactDamage;
   let damageCap = massRelativeCap;
   let ramDeltaV = 0;
@@ -1022,6 +1029,7 @@ export function resolveCollisionConsequence(input = {}) {
     staggerTicks: uncaused ? 0 : staggerTicks,
     impactDamage,
     ...(uncaused ? { uncaused: true } : {}),
+    ...(lineStruck ? { lineHullStrike: true } : {}),
     debrisCount,
     pos: freezePoint(input.pos),
     normal: freezeDirection(input.normal),

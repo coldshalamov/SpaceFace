@@ -626,6 +626,7 @@ export const survivalWave = {
     const entry = this._cohort.get(id);
     if (!entry || !this._cohort.delete(id)) return;
     this._noteCircuitResolution(entry);
+    const wasBoss = this._bossIds.has(id);
     this._bossIds.delete(id);
     this._resolved += 1;
     // PRI-11a — a resolution while the opening beat is open is the beat's kill ending:
@@ -645,7 +646,52 @@ export const survivalWave = {
         wasp.data.ai.swarmPanicked = true;
       }
     }
+    if (wasBoss && this._bossIds.size === 0) this._routBossPack();
     this._publishThreat();
+  },
+
+  /**
+   * R45-MAW-END — the boss is down, so the round is over. The last boss hull of a Swarm kill
+   * round resolving cancels the arrivals the stream still owes (the quota closes at what
+   * landed) and stamps every remaining non-boss cohort hull with the S7 rout. The out-of-fight
+   * seam then resolves them without a kill and _checkCleared closes the round while the pack
+   * flies out. Nothing is credited here; a routed hull the pilot still catches pays as normal.
+   * Every Swarm boss round routs, Circuit stage bosses included; Circuit objective rounds
+   * (survive, defend, escort, nodes, hold, collect, commander, reach) carry no kill quota
+   * (killTarget 0) and keep their own completion. A boss hull the schedule still owes (a
+   * champion wingmate yet to land) means the boss is not down yet.
+   */
+  _routBossPack() {
+    if (this._cleared || !this._active || this._bossRouted) return;
+    if (!this._swarm || !(this._swarm.killTarget > 0)) return;
+    if (this._owesBossArrival()) return;
+    this._bossRouted = true;
+    this._pending = [];
+    this._freightQueue = [];
+    this._plannedBodies = this._admittedTotal;
+    if (!this._cohort) return;
+    for (const [id, member] of this._cohort.entries()) {
+      if (this._isBossHull(id, member)) continue;
+      const entity = this._resolveCohortEntity(id, member);
+      if (!entity || entity.alive === false) continue;
+      entity.data = entity.data || {};
+      entity.data.ai = entity.data.ai || {};
+      entity.data.ai.forceFlee = true;
+      entity.data.ai.swarmPanicked = true;
+    }
+  },
+
+  /** A boss hull the schedule (or a freight string) still owes — the same marks admission reads. */
+  _owesBossArrival() {
+    const owesBoss = (item) => {
+      const entry = item && item.entry;
+      if (!entry || !(Number.isInteger(entry.count) && entry.count > 0)) return false;
+      return entry.champion === true || entry.enemyId === SWARM_BOSS_ENEMY_ID
+        || (typeof entry.characterScoreId === 'string' && entry.characterScoreId !== '')
+        || (entry.role === 'elite' && entry.enemyId === WAVE_30_FINALE_ENEMY_ID);
+    };
+    return (Array.isArray(this._pending) && this._pending.some(owesBoss))
+      || (Array.isArray(this._freightQueue) && this._freightQueue.some(owesBoss));
   },
 
   _markCircuitMember(member) {
@@ -2195,6 +2241,8 @@ export const survivalWave = {
    */
   _swarmPackCalls() {
     if (!this._swarm || !this._cohort || this._cohort.size === 0) return;
+    // R45-MAW-END — a routed pack does not call for more; the round is closing.
+    if (this._bossRouted) return;
     if (!Array.isArray(this._pending)) return;
     const entities = this.state && this.state.entities;
     if (!entities || typeof entities.get !== 'function') return;
@@ -2483,6 +2531,7 @@ export const survivalWave = {
     this._stallSeenResolved = 0;
     this._stallSeenAdmitted = 0;
     this._bossIds = new Set();
+    this._bossRouted = false;
     this._clearCircuitMark();
     this._clearCircuitCores();
     this._defendBeaconId = null;

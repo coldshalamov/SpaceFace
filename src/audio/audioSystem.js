@@ -234,6 +234,15 @@ const APPROACH_HUM_FACTION_RATE = Object.freeze({
 // loops the same chirp. The stream is derived from stable identities, never the shared state
 // rng — a cosmetic voice must not move the replay hash (stationBroadcast's law).
 const POCKET_BEAT_HEARING_WU = 900;
+// LOOK-6: the presses are heard across the room, not across the sector.
+const FOUNDRY_PRESS_HEARING_WU = 600;
+const FOUNDRY_PRESS_CUES = Object.freeze({
+  // sfx_salvage_plate is the clamps' hydraulic release hiss under a panel clunk.
+  warning: Object.freeze({ recipeId: 'sfx_salvage_plate', rate: 0.7, gain: 0.55, caption: 'Press about to drop.' }),
+  // sfx_kill_sine is the 60 Hz sine thump (5 ms attack, ~0.12 s audible tail); the heavy station
+  // impact sample (sampleLibrary ladder_station_heavy) rides it as the clang at its asset gain.
+  surge: Object.freeze({ recipeId: 'sfx_kill_sine', gain: 1, ladderId: 'ladder_station_heavy' }),
+});
 const POCKET_BEAT_MIN_GAP_S = 6;
 const POCKET_BEAT_GAIN = 0.45;
 const POCKET_BEAT_RATE_LO = 0.92;
@@ -3448,6 +3457,9 @@ export const audio = {
     // up, the heavy 0.9 s grind under the leaves, a seat-thud when they land. The sim emits one
     // `foundry:gate` receipt per phase with the door's world point; the cue sits there.
     bus.on('foundry:gate', (p) => this._onFoundryGate(p));
+    // LOOK-6 — the presses are heard: a hydraulic hiss on the warning, a clang and thump on the
+    // drop. The sim emits one `audio:foundryPress` edge per phase per press (foundryGate.js).
+    bus.on('audio:foundryPress', (p) => this._onFoundryPress(p));
     bus.on('ship:boostStart', (p) => {
       // Boost activation: a dedicated breathy whoosh, distinct from explosions.
       // Player-only (NPCs spam this).
@@ -6512,6 +6524,46 @@ export const audio = {
     this.play(recipeId, {
       position, pan, warning: true, gain: p.phase === 'grind' ? 0.85 : 0.95,
     });
+  },
+
+  // LOOK-6 — the start press (and the round crusher) speaks on its own phase edges. Warning: the
+  // hydraulic release hiss, pitched down into a heavy machine. Surge: the heavy station impact
+  // sample at its asset gain riding a 60 Hz sine thump, as one voice. Calm is silent. Positional
+  // at the press, heard within FOUNDRY_PRESS_HEARING_WU, and one voice per press at a time: a new
+  // edge cuts the press's previous voice instead of stacking on it.
+  _onFoundryPress(p) {
+    if (!p || p.id == null || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return null;
+    const cue = FOUNDRY_PRESS_CUES[p.phase];
+    if (!cue) return null;
+    const position = { x: p.x, z: p.z };
+    const player = this._playerPos();
+    if (Math.hypot(position.x - player.x, position.z - player.z) > FOUNDRY_PRESS_HEARING_WU) return null;
+    const rt = this.rt;
+    if (!rt) return null;
+    const voices = rt._foundryPressVoices || (rt._foundryPressVoices = new Map());
+    const key = String(p.id);
+    const previous = voices.get(key);
+    if (previous) {
+      voices.delete(key);
+      const idx = Array.isArray(rt.voices) ? rt.voices.indexOf(previous) : -1;
+      if (idx >= 0) this._dropVoiceAt(idx);
+    }
+    // Same handedness as the gatehouse door: under the chase camera world +X is screen left.
+    const pan = position.x !== player.x ? clamp((player.x - position.x) / PAN_SPAN, -1, 1) : null;
+    // The borrowed recipes would caption themselves as a salvage plate and a kill; the press
+    // owns its words instead (only the warning, the beat a player can act on).
+    const voice = this.play(cue.recipeId, {
+      position, pan, warning: true, gain: cue.gain, captionOwned: true,
+      ...(cue.rate != null ? { rate: cue.rate } : {}),
+      ...(cue.ladderId ? { ladderId: cue.ladderId } : {}),
+    });
+    if (voice) {
+      voices.set(key, voice);
+      if (cue.caption && this.state?.settings?.accessibility?.captions !== false) {
+        this._emitPresentationCaption(cue.caption, { channel: 'cue', position });
+      }
+    }
+    return voice;
   },
 
   // The rock calving's two audible beats, keyed off the chain's own receipts. One family: groan

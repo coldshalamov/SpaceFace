@@ -65,7 +65,7 @@ import { Masks } from '../core/entity.js';
 import { readPhysicsTelemetry, requestPhysicsTelemetry, writePhysicsControl, queuePhysicsImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { ensureCombatant } from '../combat/runtime.js';
 import { getCombatKernel } from '../combat/kernel.js';
-import { terrainCrumpleDamage, playerTerrainCrumpleDamage, playerTerrainBounceSpeed, readRecentImpulseProvenance, TERRAIN_CRUMPLE_LAW, PLAYER_TERRAIN_CRUMPLE_LAW } from '../combat/impulseKernel.js';
+import { terrainCrumpleDamage, playerTerrainCrumpleDamage, playerTerrainBounceSpeed, readRecentImpulseProvenance, IMPULSE_PROVENANCE_MAX_AGE_TICKS, TERRAIN_CRUMPLE_LAW, PLAYER_TERRAIN_CRUMPLE_LAW } from '../combat/impulseKernel.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { deliverContinuousImpulseInto } from '../combat/physicalEffects.js';
 import { CRYO_LOCK_DURATION_TICKS, CRYO_LOCK_STATUS_ID } from '../combat/cryoLock.js';
@@ -158,6 +158,7 @@ import { createSwarmCallinsDirector } from './swarmCallins.js';
 import { createFreightLaneDirector } from './freightLane.js';
 import { createSwarmFloorDirector } from './swarmFloor.js';
 import { createHazardTotemDirector } from './hazardTotems.js';
+import { emitFoundryPressCues } from './foundryGate.js';
 import { swarmEventFor } from '../data/swarmEvents.js';
 
 const CRYO_LOCK_REFRESH_LEAD_TICKS = 30;
@@ -165,6 +166,8 @@ const BURNING_STATUS_DURATION_TICKS = 120;
 // One crush receipt per body per half second: the jaws GRIND a hull held at crumple speed,
 // they do not stack a full contact receipt every tick. Matches the tumble-rake receipt cadence.
 const CRUSH_RECEIPT_COOLDOWN_TICKS = 30;
+// R13-6: ids found qualifying in the start press bed this tick (reused, no per-tick allocation).
+const _pressTrapSeenScratch = new Set();
 
 
 /** Axis-aligned half extents of a Foundry level piece (machines carry them; wall plates derive them). */
@@ -2188,7 +2191,13 @@ export const survivalArena = {
         const foundryPress = toy.id === 'foundry_start_press_ram' && foundry;
         if (foundryPress && foundry.machineStartedAt == null) continue;
         const crusherElapsed = foundryPress ? simTimeOf(state) - foundry.machineStartedAt : elapsed;
-        if (ram && crusherPhase(toy, crusherElapsed).phase !== 'surge') continue;
+        // R13-6: the start press also bites what enters its bed (the trap keeps its own clock).
+        const pressClock = foundryPress && toy.trap
+          ? this._tickPressTrap(toy, foundry, state, crusherElapsed) : undefined;
+        const pressPhase = crusherPhase(toy, crusherElapsed, pressClock).phase;
+        // LOOK-6: the press speaks on its own phase edges (audio-only, out of the replay hash).
+        if (toy.pressId != null) emitFoundryPressCues(toy, pressPhase, this.bus);
+        if (ram && pressPhase !== 'surge') continue;
         const candidates = ram ? ((index?.__spacefaceEntityIndexV1 && index.ready && index.physicsDynamics)
           || state.entities.values()) : bodies;
         const ramReachSq = ram ? (toy.radius + toy.anvilRadius) ** 2 : 0;
@@ -2203,7 +2212,7 @@ export const survivalArena = {
             body.mass = spec.mass;
             if (Number.isFinite(entity.vel?.x) && Number.isFinite(entity.vel.z)) body.vel = entity.vel;
           }
-          const next = stepCrusher(toy, body, crusherElapsed, step);
+          const next = stepCrusher(toy, body, crusherElapsed, step, pressClock);
           if (nativePull) {
             const dvx = next.vel.x - body.vel.x;
             const dvz = next.vel.z - body.vel.z;
@@ -2280,6 +2289,79 @@ export const survivalArena = {
   },
 
   /**
+   * R13-6: the start press's trap. Returns the press's phase clock — undefined
+   * until the first trap, then the cycle restarted at the trap stamp with the trap's short tell and
+   * surge as its first stroke (crusherPhase / stepCrusher take it as their `clock`).
+   *
+   * From `trap.armS` into the live round, outside a warning or a surge, the trap trips when a body
+   * starts qualifying inside the press bed (the machine's full footprint around the anvil): moving
+   * at `trap.minSpeedWuS` or more, and either a hostile ship/drone or any body whose fresh impulse
+   * provenance names the pilot. The pilot never trips it. "Starts qualifying" is an edge kept on
+   * the toy, so a hull loitering in the bed fires one stroke, not a stroke every second. The state
+   * lives on the toy record and is driven by state.simTime only.
+   */
+  _tickPressTrap(toy, foundry, state, machineElapsed) {
+    const trap = toy.trap;
+    const now = simTimeOf(state);
+    const origin = Number.isFinite(toy.cycleOriginS) ? toy.cycleOriginS - foundry.machineStartedAt : null;
+    let clock = origin == null ? undefined : { originS: origin, tellS: trap.tellS, surgeS: trap.surgeS };
+    const inside = toy.trapInside || (toy.trapInside = new Set());
+    const seen = _pressTrapSeenScratch;
+    seen.clear();
+    const playerId = state.playerId;
+    const team = playerTeam(state);
+    const tick = state.tick | 0;
+    const anvilX = finiteOf(toy.anvil && toy.anvil.x, 0);
+    const anvilZ = finiteOf(toy.anvil && toy.anvil.z, 0);
+    const minSpeedSq = trap.minSpeedWuS * trap.minSpeedWuS;
+    const index = state.entityIndex;
+    const candidates = (index?.__spacefaceEntityIndexV1 && index.ready && index.physicsDynamics)
+      || state.entities.values();
+    let tripped = false;
+    let bedPlayerActorId = null;
+    for (const entity of candidates) {
+      if (!entity?.pos || entity.alive === false || entity.id === playerId
+          || entity.type === 'projectile' || entity.type === 'fx' || entity.type === 'pickup'
+          || entity.flags?.docked) continue;
+      if (Math.abs(entity.pos.x - anvilX) > trap.bedHalfX || Math.abs(entity.pos.z - anvilZ) > trap.bedHalfZ) continue;
+      // The native velocity first, as the ram's own pull reads it; `vx/vz` can be a stale mirror.
+      const vel = entity.vel;
+      const nativeVel = Number.isFinite(vel?.x) && Number.isFinite(vel.z);
+      const vx = nativeVel ? vel.x : finiteOf(entity.vx, 0);
+      const vz = nativeVel ? vel.z : finiteOf(entity.vz, 0);
+      if (vx * vx + vz * vz < minSpeedSq) continue;
+      const provenance = playerId != null
+        ? readRecentImpulseProvenance(entity, tick, trap.provenanceTicks, true) : null;
+      const playerCaused = provenance?.actorId === playerId;
+      const hostile = (entity.type === 'ship' || entity.type === 'drone')
+        && (entity.team != null ? entity.team : 0) !== team;
+      if (!hostile && !playerCaused) continue;
+      if (playerCaused) bedPlayerActorId = playerId;
+      seen.add(entity.id);
+      if (!inside.has(entity.id)) tripped = true;
+    }
+    inside.clear();
+    for (const id of seen) inside.add(id);
+    if (!tripped || machineElapsed < trap.armS) return clock;
+    if (crusherPhase(toy, machineElapsed, clock).phase !== 'calm') return clock;
+    toy.trapAtS = now;
+    toy.cycleOriginS = now;
+    // The trap's kill credit belongs to the pilot when anything the pilot threw or whipped is in
+    // the bed inside the provenance window — the victim itself, or the separate body that sprang
+    // the trap. An uncaused trip explicitly clears the prior stroke's credit.
+    toy.trapAttackerId = bedPlayerActorId;
+    toy.trapAttackerTick = tick;
+    clock = { originS: now - foundry.machineStartedAt, tellS: trap.tellS, surgeS: trap.surgeS };
+    // The renderer's press and lamp follow the restarted clock; the hall's other machines keep
+    // `machineStartedAt`.
+    this._emit('foundry:machineClock', {
+      startedAt: now, trapTellS: trap.tellS, trapSurgeS: trap.surgeS,
+      machineStartedAt: foundry.machineStartedAt,
+    });
+    return clock;
+  },
+
+  /**
    * The crusher's bite. `crush` is stepCrusher's verdict: surge phase, inside the anvil's
    * reach, closing at crumple speed. The damage is terrainCrumpleDamage — the SAME reading
    * the collision law gives a hull meeting terrain at that speed — routed through the combat
@@ -2293,6 +2375,9 @@ export const survivalArena = {
    */
   _crushBody(entity, toy, crush, state) {
     if (!entity || entity.alive === false) return;
+    // R13-6: a trap-fired stroke is aimed at what tripped it; only the ambient cycle, with its full
+    // tell, threatens the pilot.
+    if (crush && crush.trap === true && entity.id === state.playerId) return;
     const run = liveSurvivalRun(state);
     if (entity.id === state.playerId && !(run && isSwarmRuleset(run.ruleset))) return;
     if (entity.type !== 'ship' && entity.type !== 'drone') return;
@@ -2313,10 +2398,16 @@ export const survivalArena = {
         ? this.ctx.helpers.routeCombatDamage : null);
     if (!routeDamage) return;
     data.crusherCrushAt = tick;
-    // Kill credit follows the shove: the freshest impulse record on the body IS the law's
-    // "who set this hull moving" answer (the same provenance the collision path reads).
+    // Kill credit follows the player's causal truth, not merely the body the jaws met: the victim
+    // itself may carry the pilot's throw, and a trap stroke may have been sprung by a separate
+    // rock or hull the pilot sent into the bed. `_tickPressTrap` stamps that second case on the
+    // toy for the stroke. Anything else is the arena's kill, never a bonus the room cannot explain.
     const provenance = readRecentImpulseProvenance(entity, tick);
-    const attackerId = provenance && provenance.actorId != null ? provenance.actorId
+    const victimPlayerCaused = provenance?.actorId === state.playerId;
+    const trapPlayerCaused = crush.trap === true && toy?.trapAttackerId != null
+      && toy.trapAttackerId === state.playerId
+      && (!Number.isFinite(toy.trapAttackerTick) || tick - toy.trapAttackerTick <= IMPULSE_PROVENANCE_MAX_AGE_TICKS);
+    const attackerId = victimPlayerCaused || trapPlayerCaused ? state.playerId
       : (state.run && state.run.arenaId) || 'survival_arena';
     const anvilX = finiteOf(toy && toy.anvil && toy.anvil.x, 0);
     const anvilZ = finiteOf(toy && toy.anvil && toy.anvil.z, 0);

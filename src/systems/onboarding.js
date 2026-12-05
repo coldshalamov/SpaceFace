@@ -783,8 +783,10 @@ export const onboarding = {
     this._unsubs.push(bus.on('mission:completed', (p) => this._onMissionCompleted(p || {})));
     this._unsubs.push(bus.on('encounter:telegraph', (p) => {
       if (!p || p.kind !== 'first_haul_ambush') return;
+      // One short line: the lane bark already says "Light hulls are mass", so the hint names the
+      // two things to grab and the one thing to do with them. No key names: every device latches.
       this._showHint('firstHaulMassAmbush',
-        'Light raiders are mass. Latch one, whip it into the pack, or put loose rock through them — keep the sealed cargo clear.',
+        'Latch a raider or a loose rock. Whip it into the pack.',
         { encounterId: p.encounterId || null });
     }));
 
@@ -3391,7 +3393,8 @@ export const onboarding = {
   },
 
   // Mid-flight scripted beats spawn real GLB bodies with no lead: the raid raider and
-  // trainer fly a reaver_pirate hull, the claims patrol a patrol_lawman. Publish them
+  // trainer fly a reaver_pirate hull, the claims patrol a patrol_lawman, and the first
+  // haul's lane-shadow pack (587-first-haul-ambush) a wasp_swarmer. Publish them
   // during 'loading' through the roster warm runway so each entity:spawned kick at the
   // glass is a cache hit; asteroid/wreck/drone/combat exemplars (the raid hauler,
   // throw rock, pickups) ride the handler's own appended families.
@@ -3406,6 +3409,8 @@ export const onboarding = {
     if (raider) { raider.id = 'onboarding_warm_raider'; specs.push(raider); }
     const patrol = makeEnemySpawnSpec('patrol_lawman', 1, origin, opts);
     if (patrol) { patrol.id = 'onboarding_warm_patrol'; specs.push(patrol); }
+    const wasp = makeEnemySpawnSpec('wasp_swarmer', 1, origin, opts);
+    if (wasp) { wasp.id = 'onboarding_warm_wasp'; specs.push(wasp); }
     bus.emit('onboarding:rosterPrewarm', { specs });
   },
 

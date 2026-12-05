@@ -60,7 +60,9 @@ raw number.
 
 - **The jaw target** is a disc of radius **40 WU** (was 14.4) centred 70 WU ahead of the hull's centre. A body counts
   as swallowed if any part of it crosses that disc while the jaw is open, at any speed above 80 WU/s, however it got
-  there: thrown, towed, shoved, pulled, or knocked in by another body.
+  there: thrown, towed, shoved, pulled, or knocked in by another body. The boss is beaten by the pilot's verb:
+  a body on or released from the player's Line pays the full row, one shot into the jaw pays 0.35 of it, and drift
+  pays 0.12 (lead ruling 2026-12-04).
 - **A swallowed body is gone.** The firebox flares, the hull swells 6% and settles (drawn only, by the same squash owner as CX-018 gap 1), fire spits
   from the side seams for 0.4 s, and the bar drops. Never a spit-back. Delete that branch and its toast.
 

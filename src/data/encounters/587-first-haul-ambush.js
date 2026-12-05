@@ -52,4 +52,11 @@ export default defineEncounter(trigger, {
     armLooseRocksMaxRadius: 18,
     throwableRocks: { min: 3, radiusWU: 220, size: [8, 10], mass: 220 },
   },
+  // The lane clears two ways: every Wasp down, or the last of them tumbled and driven off
+  // (encounterScripts' massline rout). The ambush family's "Reach pack destroyed" was a lie on
+  // the second, which is the one the lesson teaches, so the first haul says only what is true
+  // of both. 'escaped' keeps the family line ("they wait for slower prey").
+  receipts: {
+    cleared: 'AMBUSH BROKEN — no Wasp is left fighting.',
+  },
 });

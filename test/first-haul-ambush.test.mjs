@@ -441,11 +441,19 @@ test('the ambush telegraph teaches the mass answer once and persists it in playe
     const hints = bus.events.filter((event) => event.name === 'hud:firstUse');
     assert.equal(hints.length, 1, 'the lesson is spoken once even if the telegraph repeats');
     assert.equal(hints[0].payload.verbId, 'firstHaulMassAmbush');
-    assert.match(hints[0].payload.text, /Latch one|loose rock/i);
+    assert.equal(hints[0].payload.text, 'Latch a raider or a loose rock. Whip it into the pack.');
     assert.equal(state.player.hints.firstHaulMassAmbush, true);
   } finally {
     try { system.destroy(); } catch {}
     globalThis.document = previousDocument;
     globalThis.window = previousWindow;
   }
+});
+
+
+test('the first-haul receipt tells the truth for either clear route', async () => {
+  const { default: firstHaul } = await import('../src/data/encounters/587-first-haul-ambush.js');
+  assert.equal(firstHaul.receipts?.cleared, 'AMBUSH BROKEN — no Wasp is left fighting.');
+  assert.equal(firstHaul.receipts?.escaped, undefined,
+    'the family escaped line is not overwritten; only the formerly false destroyed line is');
 });

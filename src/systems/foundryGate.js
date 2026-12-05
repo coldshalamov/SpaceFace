@@ -50,6 +50,47 @@ function emitFoundryGateCues(run, door, held, bus) {
   if (next > first) GATE_CUE_PROGRESS.set(run, next);
 }
 
+// ---- LOOK-6: the start press is heard ------------------------------------------------------------
+//
+// The presses are the room's weapons; the ear learns it from the machine itself. Each crusher toy
+// that stands for a press (`pressId`: the start press, and the round crusher when present) speaks
+// on its own phase edges — a hydraulic hiss as the warning starts, a clang and thump on the drop,
+// nothing on the calm. The room owner computes the phase from the same pure clock its crusher
+// bites on (crusherPhase, including the R13-6 trap origin and short tell) and hands it here each
+// tick. The `audio:` prefix keeps the cue out of the behaviour-lock event hash, and the latch is
+// a module WeakMap keyed by the toy record, never hashed or saved state. No RNG, no wall time.
+
+export const FOUNDRY_PRESS_CUE_EVENT = 'audio:foundryPress';
+const PRESS_CUE_ORDER = Object.freeze(['warning', 'surge', 'calm']);
+const PRESS_CUE_LATCH = new WeakMap(); // crusher toy -> the last phase it announced
+
+/**
+ * Announce one press phase edge. `phase` is the crusher's current phase ('warning'|'surge'|
+ * 'calm'). The first sight of a press in calm says nothing (a quiet machine is not news); after
+ * that every change of phase emits exactly once, and a hitch that skipped a phase still fires the
+ * skipped one first, in cycle order, so the drop is never heard without its warning.
+ */
+export function emitFoundryPressCues(toy, phase, bus) {
+  if (!toy || toy.pressId == null || !bus || typeof bus.emit !== 'function') return;
+  const to = PRESS_CUE_ORDER.indexOf(phase);
+  if (to < 0) return;
+  const last = PRESS_CUE_LATCH.get(toy);
+  if (last === phase) return;
+  PRESS_CUE_LATCH.set(toy, phase);
+  if (last === undefined && phase === 'calm') return;
+  const at = toy.anvil && Number.isFinite(toy.anvil.x) && Number.isFinite(toy.anvil.z) ? toy.anvil : toy.pos;
+  const x = at && Number.isFinite(at.x) ? at.x : 0;
+  const z = at && Number.isFinite(at.z) ? at.z : 0;
+  const id = String(toy.pressId);
+  if (last !== undefined) {
+    const from = PRESS_CUE_ORDER.indexOf(last);
+    for (let k = (from + 1) % PRESS_CUE_ORDER.length; k !== to; k = (k + 1) % PRESS_CUE_ORDER.length) {
+      bus.emit(FOUNDRY_PRESS_CUE_EVENT, { id, phase: PRESS_CUE_ORDER[k], x, z });
+    }
+  }
+  bus.emit(FOUNDRY_PRESS_CUE_EVENT, { id, phase, x, z });
+}
+
 const GOLDEN = 0.6180339887498949;
 
 /**

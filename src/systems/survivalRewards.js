@@ -66,8 +66,8 @@ function physicalCauseWord(receipt) {
   return PHYSICAL_CAUSE_WORDS[provenanceTag(receipt)] || null;
 }
 
-function rewardCausePhrase(payload, victim, tick) {
-  const onBody = victim ? readRecentImpulseProvenance(victim, tick) : null;
+function rewardCausePhrase(payload, victim, tick, observeOnly = false) {
+  const onBody = victim ? readRecentImpulseProvenance(victim, tick, undefined, observeOnly) : null;
   const onEvent = payload && payload.provenance && typeof payload.provenance === 'object'
     ? payload.provenance : null;
   const receipt = physicalCauseWord(onBody) ? onBody
@@ -100,6 +100,19 @@ function rewardCausePhrase(payload, victim, tick) {
 
 function isPlayerAttributedKill(state, payload, victim) {
   return isPlayerCreditedKill(state, payload, victim);
+}
+
+/**
+ * R13-1 — the one class a Swarm kill has, read the way the run pays it: 'room' for a player-owned
+ * physical end (a throw, a ram, a wall, a chain blast — the 2.5x room pay) or a press end,
+ * 'gun' for any other player-owned kill, 'unowned' otherwise. Observe-only: it never prunes the
+ * victim's impulse record, so a harness may call it without moving the simulation.
+ */
+export function swarmKillClass(payload, victim, state) {
+  if (!isPlayerAttributedKill(state, payload, victim)) return 'unowned';
+  if (payload && payload.cause === 'crusher') return 'room';
+  const causePhrase = rewardCausePhrase(payload, victim, state && state.tick, true);
+  return ROOM_KILL_PHRASES.has(causePhrase) ? 'room' : 'gun';
 }
 
 function liveRun(state) {

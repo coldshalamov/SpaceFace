@@ -16,6 +16,7 @@
 // simulateAuthoredRecipe still plans the wave, estimating against a null install.
 
 import { TERRAIN_CRUMPLE_LAW } from '../combat/impulseKernel.js';
+import { restartedCyclePhase } from './foundryMachineCycle.js';
 import { compileAttackSpec } from '../combat/attackSpec.js';
 import { createLineage } from '../combat/attackLineage.js';
 import { resolveRicochet } from '../combat/surfaceReflection.js';
@@ -416,10 +417,28 @@ function bankShotEligible(projectile) {
     && remaining.bounces > 0);
 }
 
-export function crusherPhase(crusher, elapsedS) {
+/**
+ * The crusher's warning/surge/calm clock at `elapsedS`. `clock` (optional, R13-6)
+ * restarts the cycle at `clock.originS` (same units as `elapsedS`, no first-warning delay) with an
+ * optional short first tell/surge `{ tellS, surgeS }`; phases of that first cycle carry `trap: true`.
+ */
+export function crusherPhase(crusher, elapsedS, clock) {
   const cycle = cycleOf(crusher);
   const period = cycle.warningS + cycle.surgeS + cycle.calmS;
   const elapsed = finite(elapsedS);
+  if (clock && Number.isFinite(clock.originS)) {
+    // A restarted cycle does not reach backwards: before the trap stamp the press is calm.
+    // restartedCyclePhase clamps negative ages to zero, so without this boundary the instant
+    // before the trip would already read as the first tick of the tell.
+    if (elapsed < clock.originS) {
+      return { phase: 'calm', strength: 0, remainingS: clock.originS - elapsed, trap: false };
+    }
+    const restarted = restartedCyclePhase(elapsed - clock.originS,
+      { tell: cycle.warningS, surge: cycle.surgeS, calm: cycle.calmS },
+      { tell: clock.tellS, surge: clock.surgeS });
+    const strength = restarted.phase === 'surge' ? Math.max(0, finite(crusher && crusher.strength, 0)) : 0;
+    return { phase: restarted.phase, strength, remainingS: restarted.remaining, trap: restarted.trap };
+  }
   const delay = crusher?.ram === true ? Math.max(0, finite(crusher.firstWarningDelayS)) : 0;
   if (delay > 0 && elapsed < delay) return { phase: 'calm', strength: 0, remainingS: delay - elapsed };
   const t = (((elapsed - delay) % period) + period) % period;
@@ -434,8 +453,8 @@ export function crusherPhase(crusher, elapsedS) {
   return { phase: 'calm', strength: 0, remainingS: period - t };
 }
 
-export function stepCrusher(crusher, body, elapsedS, dt = ARENA_TOY_DT) {
-  const clock = crusherPhase(crusher, elapsedS);
+export function stepCrusher(crusher, body, elapsedS, dt = ARENA_TOY_DT, phaseClock) {
+  const clock = crusherPhase(crusher, elapsedS, phaseClock);
   const pos = vec(body && body.pos);
   const vel = vec(body && (body.vel || { x: body.vx, z: body.vz }));
   const radial = crusher?.fieldKind === 'well';
@@ -476,7 +495,9 @@ export function stepCrusher(crusher, body, elapsedS, dt = ARENA_TOY_DT) {
     + (ram ? 0 : Math.max(1, finite(body && body.radius, ARENA_TOY_LIGHT_RADIUS)));
   const inJaw = (!ram && radial) || dist <= reach;
   const crushed = clock.phase === 'surge' && admitted && inJaw && speed >= TERRAIN_CRUMPLE_LAW.threshold;
-  return { pos: next, vel: { x: vx, z: vz }, phase: clock.phase, speed, crushed, dist };
+  const verdict = { pos: next, vel: { x: vx, z: vz }, phase: clock.phase, speed, crushed, dist };
+  if (clock.trap === true) verdict.trap = true;
+  return verdict;
 }
 
 // ---------------------------------------------------------------------------------------------

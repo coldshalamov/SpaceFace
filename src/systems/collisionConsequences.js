@@ -299,7 +299,29 @@ export const collisionConsequences = {
     // threshold, so the only thing this admits is the thrown light's crumple.
     const heavyInvolved = positiveMass(pending.a) >= HEAVY_AS_TERRAIN_MASS
       || positiveMass(pending.b) >= HEAVY_AS_TERRAIN_MASS;
-    this._resolveDeferredCraftContact(pending, !heavyInvolved);
+    // R13-1 bowling: when the whipped mass is itself a hull, the hull it struck takes the thrown
+    // rock's law (impulseKernel `struckByLineHull`: the terrain crumple law on the pre-solve
+    // closing speed), not the suppressed craft baseline. Before this a solid Line hit was the one
+    // hull-on-hull contact that dealt nothing but combat's small whip packet, while a sub-solid
+    // glance the observer never claimed still read the ordinary craft law. The club's own side is
+    // untouched: suppressed (it pays only masslineImpactDamage's bounded recoil and flies on to the
+    // next packmate) or, with a heavy involved, the PQ-140.01 verdict above.
+    const club = String(pending.a.id) === String(payload.targetId) ? pending.a
+      : String(pending.b.id) === String(payload.targetId) ? pending.b : null;
+    const clubIsHull = !!club && DAMAGEABLE_MOTION.has(club.type);
+    // The rope's authoritative hit is the cause of the whole contact even when the thrown hull has
+    // no fresh impulse record left (a still-latched club is the common case). Stamp the cause on
+    // the deferred contact itself; victim kill credit and room-kill pay then follow the player.
+    if (clubIsHull && this.state?.playerId != null) {
+      pending.causalProvenance = Object.freeze({
+        actorId: this.state.playerId,
+        weaponId: 'massline',
+        tag: 'massline_whip',
+        appliedTick: Number.isFinite(payload.tick) ? payload.tick : pending.tick,
+        magnitude: Math.max(0, Number(payload.momentum) || 0),
+      });
+    }
+    this._resolveDeferredCraftContact(pending, !heavyInvolved, clubIsHull ? club.id : null);
   },
 
   _onCombatDamage(payload) {
@@ -349,7 +371,9 @@ export const collisionConsequences = {
     }
   },
 
-  _resolveDeferredCraftContact(pending, suppressCraftDamage) {
+  // `lineHullId` (R13-1): the hull whipped on the player's Line, when a damage-bearing whip receipt
+  // claimed this contact. The body on the other side reads the thrown rock's law.
+  _resolveDeferredCraftContact(pending, suppressCraftDamage, lineHullId = null) {
     if (pending.orchardOnly) {
       this._resolveOrchardPodShock(pending.a, pending.b, pending);
       this._resolveOrchardPodShock(pending.b, pending.a, pending);
@@ -363,10 +387,11 @@ export const collisionConsequences = {
       pending.tick,
       pending.causalProvenance,
       suppressCraftDamage,
+      lineHullId,
     );
   },
 
-  _resolveContact(a, b, payload, exchangedMomentum, tick, causalProvenance, suppressCraftDamage) {
+  _resolveContact(a, b, payload, exchangedMomentum, tick, causalProvenance, suppressCraftDamage, lineHullId = null) {
     // Who is loose is read ONCE, before either side resolves: resolving one side tumbles it, and
     // reading the flag afterwards would let the striker take its own projectile knock whenever it
     // happened to be resolved second (id order), which is neither symmetric nor intended.
@@ -383,8 +408,13 @@ export const collisionConsequences = {
     // may destroy the wreck even though it was a valid participant at contact admission.
     const chainA = this._chainContactForBody(a, tick);
     const chainB = this._chainContactForBody(b, tick);
-    this._resolveTarget(a, b, payload, exchangedMomentum, tick, causalProvenance, suppressCraftDamage, looseB, chainB, stampA, stampB);
-    this._resolveTarget(b, a, payload, exchangedMomentum, tick, causalProvenance, suppressCraftDamage, looseA, chainA, stampB, stampA);
+    // R13-1: the side the Line's hull struck is never suppressed; it reads the thrown rock's law.
+    const aStruck = lineHullId != null && String(b.id) === String(lineHullId);
+    const bStruck = lineHullId != null && String(a.id) === String(lineHullId);
+    this._resolveTarget(a, b, payload, exchangedMomentum, tick, causalProvenance,
+      aStruck ? false : suppressCraftDamage, looseB, chainB, stampA, stampB, aStruck);
+    this._resolveTarget(b, a, payload, exchangedMomentum, tick, causalProvenance,
+      bStruck ? false : suppressCraftDamage, looseA, chainA, stampB, stampA, bStruck);
   },
 
   _resolveOrchardPodShock(target, other, pending) {
@@ -422,7 +452,7 @@ export const collisionConsequences = {
     return { witness, provenance, history, body, playerId: this.state.playerId };
   },
 
-  _resolveTarget(target, other, payload, exchangedMomentum, tick, causalProvenance, suppressCraftDamage, strikerLoose = false, chainContact = null, targetStamp = null, strikerStamp = null) {
+  _resolveTarget(target, other, payload, exchangedMomentum, tick, causalProvenance, suppressCraftDamage, strikerLoose = false, chainContact = null, targetStamp = null, strikerStamp = null, struckByLineHull = false) {
     const state = this.state;
     // OVH-01c1 — the pilot body-effects seam. Every read inside is a pilotHas/kick-stamp
     // query, so with no pilot record this returns { dealtMult: 1, kill: null } without
@@ -504,6 +534,8 @@ export const collisionConsequences = {
       ? (ramPlate ? ramPlate.damageMultiplier : 1) * pilotDealtMult
       : ramPlate?.damageMultiplier;
     _consequenceArgs.suppressCraftDamage = suppressCraftDamage;
+    // The scratch is reused: written on every call so one Line contact never leaks into the next.
+    _consequenceArgs.struckByLineHull = struckByLineHull === true;
     _consequenceArgs.pos = payload.pos;
     _consequenceArgs.normal = payload.normal;
     _consequenceArgs.preSolveClosingSpeed = payload.preSolveClosingSpeed;
@@ -741,7 +773,9 @@ export const collisionConsequences = {
     // never routes through here.
     // THROW-01: the held body swings as a club at half strength; the throw is the payoff. Measured
     // before this, a held swing out-killed the same second after release (4.1 vs 2.7 per attempt).
-    if (other && other !== target && isHeldOnPlayerLine(this.state, other)) impactDamage *= HELD_BODY_OUTGOING_DAMAGE_SCALE;
+    // A hull already released into the Line's strike is the throw's payoff, not a half-strength
+    // held swing. The whip receipt marks that exact victim side; every other held club keeps scale.
+    if (receipt.lineHullStrike !== true && other && other !== target && isHeldOnPlayerLine(this.state, other)) impactDamage *= HELD_BODY_OUTGOING_DAMAGE_SCALE;
     if (isHeldOnPlayerLine(this.state, target) || isPloughing(this.state, target)) {
       // Scaled, then capped to a share of what the body has left: a swing through a station is a
       // heavy hit, and no single blow (or run of them) may finish the thing you are holding.
@@ -1098,7 +1132,7 @@ const _evidenceArg = { tick: 0, targetId: null, otherId: null, surface: null, ot
 const _provenanceScratch = { actorId: null, weaponId: null, tag: null, tick: 0, rootId: null };
 const _consequenceArgs = {
   target: null, other: null, exchangedMomentum: 0, tick: 0, provenance: null,
-  craftDamageMultiplier: undefined, suppressCraftDamage: false, pos: null, normal: null,
+  craftDamageMultiplier: undefined, suppressCraftDamage: false, struckByLineHull: false, pos: null, normal: null,
   preSolveClosingSpeed: undefined, projectileStrike: null, uncaused: false,
 };
 const _strikeArgs = { strikerMass: 0, closingSpeed: undefined };

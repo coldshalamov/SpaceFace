@@ -132,7 +132,12 @@ test('Foundry1–7 finite ship debt clears for four seeds and stakes after initi
       }
       assert.equal(sys._pending.length, 0, `${seed}/${stake}/${wave} pending`);
       assert.equal(sys._cleared, true, `${seed}/${stake}/${wave} clear`);
-      assert.equal(kills, plan.swarm.killTarget, 'no quota reduction or fabricated extra body');
+      if (plan.swarm.boss) {
+        assert.ok(kills < plan.swarm.killTarget,
+          'the boss rout closes the round without executing the routed pack or owed arrivals');
+      } else {
+        assert.equal(kills, plan.swarm.killTarget, 'no quota reduction or fabricated extra body');
+      }
       assert.equal(h.budget.current(), 0, 'all entity-bound reservations release');
       sys.destroy();
     }
