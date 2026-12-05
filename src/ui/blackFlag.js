@@ -100,6 +100,10 @@ export function createBlackFlagPrompt(ctx, { read = queryShipjack, deck = getPro
     if (!view || view.eligible === false) { resolve(); return; }
     const tracked = state.ui?.trackedMissionId;
     const openedByPilot = openedGeneration != null && openedGeneration === view.generation;
+    // A hostile's own intercept must not raise the link card over the fight: the glass belongs to
+    // flying and shooting. A card the pilot deliberately opened keeps refreshing; the link can
+    // always be raised on purpose with the scanner pulse.
+    if (!force && !openedByPilot && resolveHudAttention(state) === 'fight') { resolve(); return; }
     if (!force && !openedByPilot && tracked
         && localFurnaceWorksite(state.missions?.active?.find(mission => mission?.id === tracked), state)) {
       resolve();

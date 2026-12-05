@@ -18,7 +18,7 @@ export function parseBenchArgs(argv) {
     list: 'boolean', walk: 'boolean', demo: 'boolean', phone: 'boolean', headed: 'boolean', 'worst-case': 'boolean',
     shot: 'list', bg: 'value', out: 'value', query: 'value', probe: 'value', max: 'value',
     viewport: 'value', viewports: 'value', 'timeout-ms': 'value', 'baseline-source': 'value',
-    'reduced-motion': 'value', 'forced-colors': 'value',
+    'reduced-motion': 'value', 'forced-colors': 'value', 'executable-path': 'value',
   });
   if (o['reduced-motion'] && !['reduce', 'no-preference'].includes(o['reduced-motion'])) throw new Error('Invalid --reduced-motion');
   if (o['forced-colors'] && !['active', 'none'].includes(o['forced-colors'])) throw new Error('Invalid --forced-colors');
@@ -131,7 +131,7 @@ export async function runUiBenchBatch({ args, root, loadPlaywright, startServer,
   try {
     server = await startServer();
     const { chromium } = await loadPlaywright();
-    browser = await chromium.launch({ headless: !args.headed, executablePath: args.executablePath });
+    browser = await chromium.launch({ headless: !args.headed, executablePath: args['executable-path'] || undefined });
     summary.browserLaunches = 1;
     for (const viewport of args.viewports) for (const id of args.shots) {
       const cellStart = performance.now(), errors = [];
