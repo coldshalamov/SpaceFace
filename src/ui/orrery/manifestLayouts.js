@@ -157,6 +157,20 @@ export function injectManifestLayouts(doc = globalThis.document) {
       ${MF} .manifest-header { padding-bottom:8px; }
       ${MF} .manifest-title { font-size:35px; }
       ${MF} .manifest-foot { padding-top:6px; }
+      /* seat: the stake keys are the way into a hand, so on a short landscape screen they stand inside the
+         frame on arrival (a sideways phone showed only their top edge under the rival's sentence). The rival's
+         name and manner stay on one line above them; the sentence and the forfeit note follow below. */
+      ${MF}[data-table-phase=seat] .manifest-table { display:flex; flex-direction:column; padding:10px 14px; }
+      ${MF}[data-table-phase=seat] .manifest-table > .manifest-label { margin:0 0 4px; }
+      ${MF}[data-table-phase=seat] .manifest-table > :is(.manifest-rival, .manifest-style) { display:inline; }
+      ${MF}[data-table-phase=seat] .manifest-rival { font-size:20px; margin:0; }
+      ${MF}[data-table-phase=seat] .manifest-style { margin:2px 0 0; font-size:14px; align-self:flex-start; }
+      ${MF}[data-table-phase=seat] .manifest-stakes { margin:8px 0 0; padding:0; border:0; }
+      ${MF}[data-table-phase=seat] .manifest-stakes > .manifest-section-title { margin:0 0 6px; font-size:16px; }
+      ${MF}[data-table-phase=seat] .manifest-actions { gap:6px; }
+      ${MF}[data-table-phase=seat] .manifest-actions > .sf-key { min-height:44px; padding-block:4px; }
+      ${MF}[data-table-phase=seat] .manifest-prose { order:1; margin:10px 0 0; }
+      ${MF}[data-table-phase=seat] .manifest-tools { order:2; }
     }
     @media (forced-colors:active) {
       ${MF} .manifest-card, ${MF} .manifest-table { border-color:CanvasText; }
