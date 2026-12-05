@@ -41,3 +41,7 @@ test('a world receipt seats clear of the station nameplate', () => {
   assert.ok(AVOID_SELECTORS.includes('.sf-discovery-plate'),
     'the discovery plate is a reserved seat for world labels');
 });
+
+test('world labels reserve the flight vitals legend overflow', () => {
+  assert.ok(AVOID_SELECTORS.includes('#hud .orr-cluster__legend'));
+});
