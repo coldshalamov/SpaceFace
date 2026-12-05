@@ -542,7 +542,7 @@ function higherWorldPromptActive() {
   return false;
 }
 
-const LIVE_HUD_PANEL_SELECTORS = '.orr-hud-cluster, .sf-rightdock, .sf-leftcontext, #sf-prompt-deck, .sf-visor-utility-row';
+export const LIVE_HUD_PANEL_SELECTORS = '.orr-hud-cluster, #hud .orr-cluster__legend, .sf-rightdock, .sf-leftcontext, #sf-prompt-deck, .sf-visor-utility-row';
 
 // One cached snapshot of the live HUD panels (TTL, resize and HUD layout invalidation) per
 // document: the acquisition preview re-places every frame and used to query + measure the panels

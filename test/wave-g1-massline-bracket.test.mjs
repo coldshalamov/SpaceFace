@@ -11,6 +11,7 @@ import {
   bracketShapeId,
   placeBracketWords,
   subjectHullScreenRect,
+  LIVE_HUD_PANEL_SELECTORS,
 } from '../src/ui/masslineHud.js';
 
 test('G1 cycles range, a valid target, and a denied target as three distinct strings', () => {
@@ -100,4 +101,13 @@ test('a full-screen HUD panel suppresses words rather than painting over its con
     { w: 160, h: 30 }, { w: 390, h: 664 },
     [{ left: 0, top: 0, width: 390, height: 664 }]);
   assert.equal(placed.hidden, true);
+});
+
+test('the live HUD obstacle list reserves the flight vitals legend overflow', () => {
+  assert.ok(LIVE_HUD_PANEL_SELECTORS.split(',').map((s) => s.trim()).includes('#hud .orr-cluster__legend'));
+  const legend = { left: 430, top: 420, width: 128, height: 76 };
+  const placed = placeBracketWords({ x: 494, y: 458 }, null,
+    { w: 150, h: 26 }, { w: 1280, h: 720 }, [legend]);
+  assert.equal(placed.x < legend.left + legend.width && placed.x + placed.w > legend.left
+    && placed.y < legend.top + legend.height && placed.y + placed.h > legend.top, false);
 });
