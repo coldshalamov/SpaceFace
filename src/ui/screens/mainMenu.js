@@ -977,7 +977,11 @@ export const mainMenuScreen = {
     this._latestSave = latest;
     if (ctx && ctx.state) {
       const hasSave = !!latest;
-      const changed = ctx.state.menuContinueSavePresent !== hasSave;
+      const prev = ctx.state.menuContinueSavePresent;
+      // The first render runs inside mount(), before ui:screenTop offers the Swarm stock warm.
+      // "No save" there is not news: the title mount's own begin starts the harbour warm after
+      // the stock lead (LOAD-2). A save found on that first render still retires a warm at once.
+      const changed = prev !== hasSave && (typeof prev === 'boolean' || hasSave);
       ctx.state.menuContinueSavePresent = hasSave;
       if (changed && ctx.bus && typeof ctx.bus.emit === 'function') {
         ctx.bus.emit('ui:titleContinueSave', { hasSave });

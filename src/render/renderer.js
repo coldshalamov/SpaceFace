@@ -23628,6 +23628,9 @@ export const render = {
         this._discardMenuAdventureOpeningWarm();
         return;
       }
+      // A begin already waiting on the Swarm stock lead (LOAD-2) starts the warm itself once the
+      // lead is ready and rechecks the save then; beginning again here would skip that wait.
+      if (this._menuAdventureWarmDeferredForStock === true) return;
       this._beginMenuAdventureOpeningWarm();
     });
     // New-game embark dwell — the form's committed sector/starter (plus its seed once one is
