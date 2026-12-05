@@ -254,6 +254,7 @@ import {
   isFirstFlightCookEntity,
   isAdventureEntryGate,
   isInitialAuthoredCompositionEntity,
+  isOpeningFlightGateEntity,
   isStartupPackagedContactEntity,
   preloadAuthoredAssetsForEntity,
   preloadAuthoredPartLibrary,
@@ -2109,7 +2110,7 @@ export function isEntityAuthoredUpgradeRelevant(entity, state, radius = null, ru
   // program links inside the round.
   if (state && state.mode === 'loading') {
     if (survivalRunHoldsArena(state)) return true;
-    if (isInitialAuthoredCompositionEntity(entity, state)) return true;
+    if (isOpeningFlightGateEntity(entity, state)) return true;
     // PQ-210.02 — the cook widened the first-flight set to every mesh flight owes.
     // Those roots must request their authored body while the upgrade queue is
     // resumed behind the shell, or the PackagedBody install lands mid-flight as an
@@ -13671,10 +13672,10 @@ export const render = {
             if (!entity || entity.alive === false) return false;
             const entities = state.entities;
             if (typeof entities?.get === 'function') return entities.get(entity.id) === entity
-              && isInitialAuthoredCompositionEntity(entity, state);
+              && isOpeningFlightGateEntity(entity, state);
             if (Array.isArray(state.entityList)) return state.entityList.includes(entity)
-              && isInitialAuthoredCompositionEntity(entity, state);
-            return isInitialAuthoredCompositionEntity(entity, state);
+              && isOpeningFlightGateEntity(entity, state);
+            return isOpeningFlightGateEntity(entity, state);
           },
         }) : promise
     );
@@ -13708,9 +13709,9 @@ export const render = {
         entities: state.entityList || [], isActive: active,
         isRequired: (entity) => {
           if (!entity || entity.alive === false || entity._noMesh) return false;
-          // The authored gate also owns runway payloads outside the opening camera.
-          // Schedule that same finite set before waiting for its pipeline status.
-          if (isInitialAuthoredCompositionEntity(entity, state)) return true;
+          // The authored gate also owns runway payloads and the critical starting hub outside
+          // the opening camera. Schedule that same finite set before waiting for pipeline status.
+          if (isOpeningFlightGateEntity(entity, state)) return true;
           if (!camera?.frustum || !entity.pos) return false;
           const local = this._frameMembrane.toLocal(entity.pos, _meshLocalXZ);
           sphere.center.set(local.x, Number(entity.pos.y) || 0, local.z);

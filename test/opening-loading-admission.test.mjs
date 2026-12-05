@@ -3,9 +3,9 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as THREE from 'three';
 import { createTimeEffects } from '../src/core/timeEffects.js';
-import { prepareAuthoredVisualPipelines, isInitialAuthoredCompositionEntity, resumeAuthoredUpgradeQueueForLoadingHulls } from '../src/render/partsLibrary.js';
+import { prepareAuthoredVisualPipelines, isInitialAuthoredCompositionEntity, isOpeningFlightGateEntity, resumeAuthoredUpgradeQueueForLoadingHulls } from '../src/render/partsLibrary.js';
 import { openingLoadPolicy } from '../src/render/openingLoadPolicy.js';
-import { applyFirstPlayablePaintRelease, releaseOpeningGraphPublication, enqueueMissingMeshBuildsSteps, preparePipelineSubjectResidency, render as renderSystem } from '../src/render/renderer.js';
+import { applyFirstPlayablePaintRelease, releaseOpeningGraphPublication, enqueueMissingMeshBuildsSteps, preparePipelineSubjectResidency, isEntityAuthoredUpgradeRelevant, render as renderSystem } from '../src/render/renderer.js';
 import { openingPreparedLeafKey, openingAdmissionSubjects } from '../src/render/runtime/openingAdmissionPlanning.js';
 import { admitOpeningUnitsAcrossSlices, touchSubjectOnExactTarget } from '../src/render/openingGpuAdmission.js';
 import { collectFirstFlightLayerDrawables } from '../src/render/latePipelineAdmission.js';
@@ -41,10 +41,12 @@ function loadingOwnerFixture() {
       packagedPropSlot: 'pod' } };
   const pelican = { id: 534, type: 'ship', alive: true,
     pos: { x: 1152, z: -411 }, data: { defId: 'ship_pelican' } };
+  const hub = { id: 2, type: 'station', alive: true,
+    pos: { x: 1705, z: -378 }, data: { stationId: 'station_helios', sectorId: 'sector_helios_prime' } };
   const distant = { ...spindle, id: 900, pos: { x: -10000, z: 0 } };
   const state = { mode: 'loading', playerId: 1, simTime: 131,
-    entityList: [player, spindle, pelican, distant],
-    entities: new Map([[1, player], [373, spindle], [534, pelican], [900, distant]]),
+    entityList: [player, hub, spindle, pelican, distant],
+    entities: new Map([[1, player], [2, hub], [373, spindle], [534, pelican], [900, distant]]),
     camera: { zoom: 144, liveZoom: 528, fov: 50, aspect: 1.88, tilt: 60 },
     world: { currentSectorId: 'sector_helios_prime', enterSerial: 1 },
     render: { admissionRunGeneration: 1, renderer: {} }, contextRestoreSeq: 0 };
@@ -69,11 +71,11 @@ function loadingOwnerFixture() {
   new Function('state', 'cam', 'THREE', 'openingSubmissionCamera', '_meshLocalXZ',
     'rendererGenerationIsActive', 'releaseOpeningGraphPublication', 'createOpeningLoadingAdmission',
     'enqueueMissingMeshBuildsSteps', 'observePipelineAdmission', 'yieldToBrowser',
-    'entityVisualCullRadius', 'isInitialAuthoredCompositionEntity', 'resumeAuthoredUpgradeQueueForLoadingHulls', 'scene', source.slice(start, end))
+    'entityVisualCullRadius', 'isInitialAuthoredCompositionEntity', 'isOpeningFlightGateEntity', 'resumeAuthoredUpgradeQueueForLoadingHulls', 'scene', source.slice(start, end))
     .call(owner, state, { obj: { updateMatrixWorld() {} } }, THREE,
       () => ({ frustum: { intersectsSphere: () => false } }), {}, () => true, () => {},
       createOpeningLoadingAdmission, enqueueMissingMeshBuildsSteps, promise => promise,
-      () => Promise.resolve(), () => 1, isInitialAuthoredCompositionEntity, resumeAuthoredUpgradeQueueForLoadingHulls, scene);
+      () => Promise.resolve(), () => 1, isInitialAuthoredCompositionEntity, isOpeningFlightGateEntity, resumeAuthoredUpgradeQueueForLoadingHulls, scene);
   let loadingListener;
   const listenerStart = source.indexOf("onBus('mode:changed', ({ mode } = {}) => {");
   const listenerEnd = source.indexOf("onBus('jump:arrive'", listenerStart);
@@ -87,11 +89,11 @@ function loadingOwnerFixture() {
     .call(owner, (_event, listener) => { loadingListener = listener; }, state,
       { clearReadyPackagedBodies() {} }, () => 'fixture', () => {},
       openingLoadingModeResetAction, queueMicrotask, () => {}, releaseOpeningGraphPublication);
-  return { state, owner, player, spindle, pelican, distant, built, loadingListener };
+  return { state, owner, player, hub, spindle, pelican, distant, built, loadingListener };
 }
 
 test('loading cohort schedules valid runway actors outside the camera before the authored gate', async () => {
-  const { state, owner, spindle, pelican, distant, built } = loadingOwnerFixture();
+  const { state, owner, spindle, pelican, hub, distant, built } = loadingOwnerFixture();
   assert.equal(isInitialAuthoredCompositionEntity(spindle, state), true,
     'the reproduced payload lies in the legitimate startup runway');
   await state.render.beginOpeningLoadingAdmission();
@@ -99,9 +101,13 @@ test('loading cohort schedules valid runway actors outside the camera before the
     'the off-table evidence spindle owns a real required admission');
   assert.equal(owner._openingLoadingAdmission.owns(pelican), true,
     'restored opening traffic receives its missing build too');
+  assert.equal(owner._openingLoadingAdmission.owns(hub), true,
+    'the flight-gated starting hub enters the same opening admission even off camera');
+  assert.equal(isEntityAuthoredUpgradeRelevant(hub, state), true,
+    'the same gate starts the hub authored upgrade during loading');
   assert.equal(owner._openingLoadingAdmission.owns(distant), false,
     'the startup runway does not widen to the whole scenario catalog');
-  assert.deepEqual(new Set(built), new Set([1, 373, 534]));
+  assert.deepEqual(new Set(built), new Set([1, 2, 373, 534]));
 });
 
 test('replayed loading acknowledgement cannot revoke a ready picture after live state returns to flight', async () => {
