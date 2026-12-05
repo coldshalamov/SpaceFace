@@ -329,6 +329,35 @@ test('createToasts uses admitReceipt and keeps at most two receipts', () => {
   }
 });
 
+test('fight attention quiets calm receipts even while the massline owns the HUD job', () => {
+  const dom = installToastDom();
+  try {
+    const bus = createBus();
+    const ui = createToasts({ bus });
+    globalThis.document.body.dataset.sfHudJob = 'massline';
+    bus.emit('toast', { text: 'MARKET ALERT: Impulse Charge SHORTAGE at Margin Fence', kind: 'warn', ttl: 5 });
+    bus.emit('toast', { text: 'Autopilot disengaged', kind: 'info', ttl: 5 });
+    const textOf = (el) => `${el.textContent || ''} ${(el.children || []).map(textOf).join(' ')}`;
+    const active = () => dom.toasts.children.filter((el) => el.className && String(el.className).includes('sf-toast')
+      && !el.classList.contains('sf-toast--out'));
+    assert.equal(active().length, 2, 'both calm receipts begin live');
+
+    globalThis.document.body.dataset.hudAttention = 'fight';
+    ui.tick();
+    assert.ok(active().every((el) => !/MARKET ALERT/.test(textOf(el))),
+      'a market wire receipt yields as soon as attention becomes fight');
+    assert.ok(active().some((el) => /Autopilot disengaged/.test(textOf(el))),
+      `the direct control-mode receipt survives the fight: ${active().map((el) => `${textOf(el)}|${el.className}`).join(' ; ')}`);
+
+    bus.emit('toast', { text: 'Shift horn sounds — the lane fills.', kind: 'warn', ttl: 5 });
+    assert.ok(active().every((el) => !/Shift horn/.test(textOf(el))),
+      'attention, not the massline HUD job, decides new receipt admission');
+    ui.destroy();
+  } finally {
+    dom.restore();
+  }
+});
+
 test('receipt lane sits in the HUD layout and misses radar/ship/objective', () => {
   for (const [width, height] of [[1280, 720], [1920, 1080]]) {
     const layout = resolveObjectiveHudLayout(width, height);

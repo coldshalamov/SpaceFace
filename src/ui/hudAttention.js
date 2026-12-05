@@ -170,7 +170,7 @@ const TARGET_RECEIPT = /^\s*target\s*:/i;
 const LINE_CONTROL_DENIAL = /^\s*line (reel-in|pay-out) blocked:\s*(minimum|maximum) line length reached/i;
 const CONTROL_LAUNDRY = /\s+•\s+/;
 const BIND_WALL = /\b(thrusts?|steer|mouse aims|lmb fire|left stick flies)\b/i;
-const COMBAT_KEEP = /\b(cr|credit|cargo|rep|save|saved|cannot|insufficient|no wingmen|wanted)\b/i;
+const COMBAT_KEEP = /\b(cr|credit|cargo|rep|save|saved|cannot|insufficient|no wingmen|wanted|autopilot)\b/i;
 const RADIO_CHATTER = /^["'“‘]|(\b(chatter|radio|hail|routine transponder|incident logged|clause \w+ observed|witness the|the pattern sings|meridian floor:|saw that|caught that|clause satisfied)\b)/i;
 
 export function vitalNumericVisible(frac) {
