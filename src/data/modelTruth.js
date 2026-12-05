@@ -90,6 +90,9 @@ function deferredArray(build) {
 }
 
 let censusData = null;
+// The raw census text is kept only until the sim worker's init carries it across (take-once):
+// the main thread already paid the download, so the worker never downloads it again.
+let censusJsonText = null;
 const census = deferredObject(() => {
   if (!censusData) throw new Error('Model truth census is not loaded; await loadModelTruthCensus() before synchronous consumers run');
   return censusData;
@@ -117,9 +120,33 @@ function installCensusJson(jsonText) {
   catch (error) { throw new Error('Model truth census contains invalid JSON', { cause: error }); }
   if (!parsed || !Array.isArray(parsed.rows)) throw new Error('Model truth census JSON has no rows array');
   censusData = parsed;
+  censusJsonText = typeof jsonText === 'string' ? jsonText : null;
   // Warm exactly once after parsing, matching the former generated-module first-use behavior.
   void ROWS.length;
   return census;
+}
+
+/**
+ * The census bytes the main thread already downloaded, encoded once for one zero-copy transfer
+ * into the sim worker. Take-once: the first caller gets the ArrayBuffer and the text is dropped;
+ * later callers get null and the worker falls back to its own download. Null too when nothing is
+ * loaded yet — the boot ordering (main awaits the census before the lane inits) decides.
+ */
+export function takeModelTruthCensusBytes() {
+  if (censusJsonText == null) return null;
+  const text = censusJsonText;
+  censusJsonText = null;
+  return new TextEncoder().encode(text).buffer;
+}
+
+/** Install the census in a realm that received the bytes instead of downloading them. */
+export function installModelTruthCensusBytes(buffer) {
+  if (!(buffer instanceof ArrayBuffer) && !(ArrayBuffer.isView(buffer))) {
+    throw new Error('Model truth census bytes must be an ArrayBuffer or view');
+  }
+  const installed = installCensusJson(new TextDecoder().decode(buffer));
+  censusJsonText = null; // a worker never hands the census onward — drop the text at once
+  return installed;
 }
 /** Load the complete measured census once, before any synchronous modelTruth API is used. */
 export function loadModelTruthCensus(assetUrl = null) {

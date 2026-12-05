@@ -631,7 +631,7 @@ function finiteNumber(value) {
 }
 // Multi-scale pyramid energy runs hotter than a single separable blur; composite multiplies by
 // this before uStrength scales the halo perceptually (0.02 ≈ subtle, 0.40 ≈ default).
-const BLOOM_PYRAMID_NORM = 1.32;
+export const BLOOM_PYRAMID_NORM = 1.32;
 // TEXTURE-LATE-1: how long a presented draw may wait for a map whose pixels never arrive.
 // Matches the residency lane's own hold deadline so an object is never invisible longer than
 // the rest of the unready class.
@@ -1301,7 +1301,7 @@ const QUAD_VERT = /* glsl */`
 // is applied per tap via uBright=1.0; deeper levels pass through (uBright=0.0). One parametric shader
 // serves every level. The center + 4 corners pattern (a cross-box hybrid) approximates a wider gaussian
 // than a plain 2×2 box while staying one cheap fragment pass per level.
-const DOWNSAMPLE_FRAG = /* glsl */`
+export const BLOOM_DOWNSAMPLE_FRAG = /* glsl */`
   precision highp float;
   varying vec2 vUv;
   uniform sampler2D tDiffuse;
@@ -1379,7 +1379,7 @@ const DOWNSAMPLE_FRAG = /* glsl */`
 // blending. Every level is therefore blurred again at its own resolution on the way up, so the
 // final halo is a smooth, wide falloff of light — never a coarse texel stretched into a square.
 // uScatter is how much of the wider light this level keeps (the halo's shape across scales).
-const UPSAMPLE_FRAG = /* glsl */`
+export const BLOOM_UPSAMPLE_FRAG = /* glsl */`
   precision highp float;
   varying vec2 vUv;
   uniform sampler2D tDiffuse; // the coarser level, already holding everything below it
@@ -2997,7 +2997,7 @@ export function createBloom(renderer, width, height, instrumentation = null) {
     toneMapped: false, // never let three's tone-mapping touch a post pass
   });
 
-  const downsampleMat = mkMat(DOWNSAMPLE_FRAG, {
+  const downsampleMat = mkMat(BLOOM_DOWNSAMPLE_FRAG, {
     tDiffuse: { value: null },
     uTexel: { value: new THREE.Vector2(1 / W, 1 / H) },     // set per level in render()
     uUvScale: { value: new THREE.Vector2(1, 1) },
@@ -3006,7 +3006,7 @@ export function createBloom(renderer, width, height, instrumentation = null) {
     uKnee: { value: knee },
     uBright: { value: 1.0 },                                // 1.0 only on level 0
   });
-  const upsampleMat = mkMat(UPSAMPLE_FRAG, {
+  const upsampleMat = mkMat(BLOOM_UPSAMPLE_FRAG, {
     tDiffuse: { value: null },
     uTexel: { value: new THREE.Vector2(1 / W, 1 / H) },     // set per level in render()
     uUvScale: { value: new THREE.Vector2(1, 1) },
