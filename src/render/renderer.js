@@ -677,6 +677,7 @@ import {
 import { flightStockReserveBudgetMs, openingGateBudgetMs } from './startupPacing.js';
 import {
   adventureJumpDeferredStockReady,
+  adventureOpeningControlWindowHoldsStreaming,
   adventureOpeningDeferredStockReady,
   waitForAdventureDeferredStockOpen,
 } from './deferredAdventureStock.js';
@@ -3665,6 +3666,13 @@ export function serviceRenderMeshResidency(owner, frameDt) {
     return 'session-recook-keep-gpu';
   }
   if (!owner || owner._deferNoncriticalMeshStreaming) return 'deferred';
+  // The opening's first-control window is not a hidden loading budget: keep the broad
+  // mesh tail parked for the same short helm-input window that gates the deferred hull
+  // stock, so the reveal's first frames can accept thrust before that tail owns the lane.
+  if (adventureOpeningControlWindowHoldsStreaming(owner.state,
+      typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now())) {
+    return 'held-opening-control';
+  }
   const dt = Number.isFinite(frameDt) ? Math.max(0, frameDt) : 0;
   if (owner._sectorHandoffStreamHoldS > 0) {
     // Sliced collectors in flight belong to the departing spatial window — close
@@ -13505,16 +13513,16 @@ export const render = {
         budgetMs: PACED_FRAME_BUDGET_MS,
         waitForPresent: admissionPaceYield,
       },
-      // While the flight veil holds the sim after the first playable paint, nothing playable is
-      // on screen and simTime is frozen (the first-flight hold below is sim-clocked): let queued
-      // admissions flush now, so their per-object admission draws land under the veil.
-      deferAutoFlush: () => (!(state.render && state.render.flightVeilHoldsSim === true
-        && Number.isFinite(state.render.firstPlayableFrameAt)) && shouldDeferPipelineAutoFlush({
+      // The veil is not a license to spend the first-control window on the broad tail. Keep
+      // the ordinary first-flight hold while the sim is veil-frozen; the exact opening picture
+      // has already admitted what the camera can see, and the paced lane resumes the tail after
+      // control instead of starving the presenter timers that would lift the veil.
+      deferAutoFlush: () => shouldDeferPipelineAutoFlush({
         postOpeningReleased: this._postOpeningPipelineAdmissionReleased === true,
         firstPlayableFrameAt: state.render && state.render.firstPlayableFrameAt,
         mode: state.mode,
         simTime: Number(state.simTime) || 0,
-      })),
+      }),
       onBlockingSlice: recordAuthoredAdmissionBlockingSlice,
       getLastPresentDtMs: () => state.render && state.render.lastPresentDtMs,
     });
@@ -28626,7 +28634,7 @@ export const render = {
       }
       const parallelLanes = Math.max(1, Math.min(
         foundry ? ((state.mode === 'loading' || state.mode === 'menu') ? 6 : 1)
-          : ((state.mode === 'loading' || state.mode === 'menu') ? 6 : 2),
+          : ((state.mode === 'loading' || state.mode === 'menu') ? 6 : 1),
         planned.length,
       ));
       let nextPlanned = 0;

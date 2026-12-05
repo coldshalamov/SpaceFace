@@ -10,6 +10,7 @@ import {
 } from '../src/runtime/representativeCombatActors.js';
 import {
   adventureJumpDeferredStockReady,
+  adventureOpeningControlWindowHoldsStreaming,
   adventureOpeningDeferredStockReady,
   waitForAdventureDeferredStockOpen,
 } from '../src/render/deferredAdventureStock.js';
@@ -52,8 +53,9 @@ test('Adventure traffic reserve keeps exact rows for starter-shift traffic when 
 function deferredState() {
   return {
     mode: 'flight',
+    input: { keys: {}, _activitySeq: 4 },
     world: { enterSerial: 7, currentSectorId: 'sector_helios_prime' },
-    render: { sectorShellAdmission: false, openingGraphPublicationFrozen: false, firstPlayableFrameAt: 1000 },
+    render: { sectorShellAdmission: false, openingGraphPublicationFrozen: false, flightVeilHoldsSim: false, firstPlayableFrameAt: 1000 },
   };
 }
 
@@ -61,12 +63,47 @@ test('deferred Adventure stock waits for the real opening post-reveal state', ()
   const state = deferredState();
   const entry = { enterSerial: 7, sectorId: 'sector_helios_prime' };
   assert.equal(adventureOpeningDeferredStockReady(state, 2999, 2000, entry), false);
-  assert.equal(adventureOpeningDeferredStockReady(state, 3000, 2000, entry), true);
+  assert.equal(adventureOpeningDeferredStockReady(state, 3000, 2000, entry), false,
+    'the optional stock waits for proof the pilot has control');
+  state.input._activitySeq = 5;
+  assert.equal(adventureOpeningDeferredStockReady(state, 3000, 2000, entry), false,
+    'the first activity frame still leaves the input room to submit');
+  state.input.keys.KeyW = true;
+  assert.equal(adventureOpeningDeferredStockReady(state, 3599, 2000, entry), false);
+  assert.equal(adventureOpeningDeferredStockReady(state, 3600, 2000, entry), true,
+    'once helm input has had a beat to reach flight, the stock opens');
+  assert.equal(adventureOpeningDeferredStockReady(deferredState(), 8999, 2000, entry), false);
+  assert.equal(adventureOpeningDeferredStockReady(deferredState(), 9000, 2000, entry), true,
+    'an untouched helm only delays the stock for a bounded control window');
   state.render.sectorShellAdmission = true;
   assert.equal(adventureOpeningDeferredStockReady(state, 3000, 2000, entry), false);
   state.render.sectorShellAdmission = false;
   state.render.openingGraphPublicationFrozen = true;
   assert.equal(adventureOpeningDeferredStockReady(state, 3000, 2000, entry), false);
+  state.render.openingGraphPublicationFrozen = false;
+  state.render.flightVeilHoldsSim = true;
+  assert.equal(adventureOpeningDeferredStockReady(state, 3000, 2000, entry), false,
+    'the veil-held opening cannot accept helm input, so the stock must not race it');
+  state.render.flightVeilHoldsSim = false;
+});
+
+test('Adventure opening control window holds the mesh tail only until the helm proves out', () => {
+  const state = { ...deferredState(), run: { kind: 'adventure' } };
+  state.render.adventureOpeningControlWindow = true;
+  assert.equal(adventureOpeningControlWindowHoldsStreaming(state, 3000), true);
+  state.input.keys.KeyW = true;
+  assert.equal(adventureOpeningControlWindowHoldsStreaming(state, 3000), true,
+    'the input frame itself still leaves a beat for flight to receive it');
+  assert.equal(adventureOpeningControlWindowHoldsStreaming(state, 3599), true);
+  assert.equal(adventureOpeningControlWindowHoldsStreaming(state, 3600), false);
+  assert.equal(state.render.adventureOpeningControlWindow, false,
+    'the opening window is one-shot rather than rearming on later sector arrivals');
+
+  const idle = { ...deferredState(), run: { kind: 'adventure' } };
+  idle.render.adventureOpeningControlWindow = true;
+  assert.equal(adventureOpeningControlWindowHoldsStreaming(idle, 8999), true);
+  assert.equal(adventureOpeningControlWindowHoldsStreaming(idle, 9000), false,
+    'an idle pilot still releases the tail inside the bounded control window');
 });
 
 test('deferred Adventure stock does not start when its wait expires still closed', async () => {
@@ -74,6 +111,7 @@ test('deferred Adventure stock does not start when its wait expires still closed
   let yields = 0;
   const open = await waitForAdventureDeferredStockOpen(() => false, async () => { clock += 10; yields++; }, {
     waitMs: 30,
+    pollMs: 1,
     now: () => clock,
   });
   assert.equal(open, false);
