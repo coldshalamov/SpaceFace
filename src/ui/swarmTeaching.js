@@ -54,6 +54,24 @@ import { verbChip } from './controlPrompts.js';
 import { reducedMotion, settle } from './kit/motion.js';
 import { injectOrrery } from './orrery/tokens.js';
 import { FLIGHT_POWER_COPY, POWER_SLOT } from './powerRail.js';
+import { teachLaneRect } from './threatHalo.js';
+
+/**
+ * The lane's box on screen, viewport px; width 0 while no card is on the glass. Written once each
+ * time a card mounts, changes or retires (one getBoundingClientRect at that moment, never per
+ * frame), and again on a window resize while a card is up. The threat halo reserves it so a
+ * left-edge attacker chevron slides down to just under the card instead of hiding beneath it.
+ * The object itself lives in threatHalo.js (DOM-free, and loaded by sim-side code that must not
+ * pull this lane in); this is the same object.
+ */
+export { teachLaneRect };
+
+function clearTeachLaneRect() {
+  teachLaneRect.x = 0;
+  teachLaneRect.y = 0;
+  teachLaneRect.width = 0;
+  teachLaneRect.height = 0;
+}
 
 /** How long a teaching card stays on the glass. The token table owns the number (~6 s, owner demo). */
 export const SWARM_TEACHING_TTL_MS = SWARM_TEACHING_TTL_S * 1000;
@@ -99,6 +117,7 @@ export function resetSwarmTeachingSession() {
   cards.clear();
   followUps.clear();
   if (veilRecheck) { clearInterval(veilRecheck); veilRecheck = null; }
+  clearTeachLaneRect();
 }
 /** Test seam: compatibility no-op — the veil is read from the overlay itself now. */
 export function markSwarmTeachingVeilLifted() {}
@@ -255,6 +274,29 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
     return host;
   }
 
+  /**
+   * Publish the lane's box to teachLaneRect: one read at the moment the glass changes. The lane
+   * host is measured, not the card, because the card's slide-in transform skews its own box and,
+   * during a 180 ms hand-over, the host's box is the honest union of the card leaving and the
+   * card arriving (the exit drop measures again once the old card is gone).
+   */
+  function measureLane() {
+    if (!visibleRecord()) { clearTeachLaneRect(); return; }
+    const host = doc.getElementById(SWARM_TEACHING_LANE_ID);
+    if (!host || typeof host.getBoundingClientRect !== 'function') { clearTeachLaneRect(); return; }
+    let box = null;
+    try { box = host.getBoundingClientRect(); } catch { box = null; }
+    const w = box ? Number(box.width) : 0;
+    const h = box ? Number(box.height) : 0;
+    const x = box ? Number(box.left ?? box.x) : NaN;
+    const y = box ? Number(box.top ?? box.y) : NaN;
+    if (!(w > 0) || !(h > 0) || !Number.isFinite(x) || !Number.isFinite(y)) { clearTeachLaneRect(); return; }
+    teachLaneRect.x = x;
+    teachLaneRect.y = y;
+    teachLaneRect.width = w;
+    teachLaneRect.height = h;
+  }
+
   /** The mechanic a tethered body's catch demonstrates, or '' when the catch teaches nothing. */
   function taughtCatchMechanic(payload) {
     if (!payload || typeof payload !== 'object') return '';
@@ -281,7 +323,11 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
         el.parentNode.removeChild(el);
       } else {
         try { el.classList.add('sf-teach--out'); } catch { /* cosmetic */ }
-        const drop = () => { if (el.parentNode) el.parentNode.removeChild(el); };
+        const drop = () => {
+          if (el.parentNode) el.parentNode.removeChild(el);
+          // The leaving card no longer pushes the next one down the column: read the lane again.
+          measureLane();
+        };
         rec.exitTimer = setTimeout(drop, SWARM_TEACHING_EXIT_MS);
         if (rec.exitTimer && typeof rec.exitTimer.unref === 'function') rec.exitTimer.unref();
       }
@@ -295,6 +341,7 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
     const host = laneEl();
     rec.el = cardElement(doc, rec.card);
     host.appendChild(rec.el);
+    measureLane(); // before the slide-in starts; the host box is not transformed by it anyway
     try { if (!reducedMotion()) settle(rec.el, { from: 'left', state: 'teach-show' }); } catch { /* motion is cosmetic */ }
     const remaining = Math.max(0, remainingMs);
     rec.shownAt = wallNow();
@@ -349,7 +396,11 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
     if (!rec) return false;
     cards.delete(rec.card.id);
     detachRecord(rec);
-    if (rec.status === 'visible') seatNext();
+    if (rec.status === 'visible') {
+      seatNext();
+      // No successor took the seat: the glass is empty now (the fade is cosmetic).
+      if (!visibleRecord()) clearTeachLaneRect();
+    }
     return true;
   }
 
@@ -416,6 +467,14 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
   seatNext();
 
   const unsubs = [];
+  // A window resize re-flows the lane while a card is up: read its box again at that moment (an
+  // event, not a frame tick), so the halo's reservation never goes stale under a live card.
+  const view = doc.defaultView || (typeof window !== 'undefined' ? window : null);
+  if (view && typeof view.addEventListener === 'function') {
+    const onResize = () => { if (visibleRecord()) measureLane(); };
+    view.addEventListener('resize', onResize, { passive: true });
+    unsubs.push(() => { try { view.removeEventListener('resize', onResize); } catch { /* gone */ } });
+  }
   if (bus && typeof bus.on === 'function') {
     // A first-sighting lesson arrives from the sim (survivalAnnounce emits it inside Swarm instead
     // of a voice line) so the three teachers can be sequenced at one door.
@@ -493,6 +552,8 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
         if (rec.exitTimer) { clearTimeout(rec.exitTimer); rec.exitTimer = null; }
         rec.el = null;
       }
+      // This seat's document is going away: no card of it is on the glass any more.
+      clearTeachLaneRect();
       // The veil recheck belongs to THIS lane's closures: a stale tick must not outlive the mount
       // (the re-mount re-arms it on the next seatNext when the veil is still up).
       if (veilRecheck) { clearInterval(veilRecheck); veilRecheck = null; }

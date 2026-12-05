@@ -27,6 +27,8 @@ const HUD_AVOID_SELECTORS = [
   '#hud .orr-speeddial__lab',
   '#hud .orr-cluster',
   '#hud .sf-radar-wrap',
+  // The Swarm teaching card (round brief) in the left margin: world labels seat clear of it.
+  '#sf-teach-lane > *',
 ];
 const TOUCH_AVOID_SELECTORS = [
   // The phone deck (MOB-02/03): world labels printed over the vitals strip, the keys and the first-run hint

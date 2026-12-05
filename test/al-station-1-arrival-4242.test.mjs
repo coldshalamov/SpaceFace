@@ -228,7 +228,7 @@ test('4242 actual local host, pilot sanitization, pure builders, and persistent 
   const first = buildStationArrivalGreeting(state, 'station_helios');
   assert.equal(first.speakerName, 'Koda Craine');
   assert.equal(first.contactId, 'contact_station_helios_0');
-  assert.match(first.text, /^Wren, /);
+  assert.match(first.text, /^Wren\. /);
   assert.equal(buildStationArrivalGreeting(state, 'station_ceres').speakerName, 'Neve Tull');
   assert.equal(buildStationArrivalGreeting(state, 'station_sker').speakerName, 'Quinn');
   assert.equal(buildStationArrivalGreeting(state, null), null);
@@ -246,11 +246,11 @@ test('4242 actual local host, pilot sanitization, pure builders, and persistent 
   assert.equal(barkeep(state, 'station_sker').line, quinn.line);
   assert.ok(buildStationArrivalGreeting(state, 'station_sker').text.includes(quinn.line));
   state.player.name = ' \u0000  Wren\n  Vale \u007f ';
-  assert.match(buildStationArrivalGreeting(state, 'station_helios').text, /^Wren Vale, /);
+  assert.match(buildStationArrivalGreeting(state, 'station_helios').text, /^Wren Vale\. /, "the name is its own address: the keeper's line keeps its capital");
   state.player.name = 'a'.repeat(30);
-  assert.match(buildStationArrivalGreeting(state, 'station_helios').text, /^a{20}, /);
+  assert.match(buildStationArrivalGreeting(state, 'station_helios').text, /^a{20}\. /);
   state.player.name = '\n\t';
-  assert.match(buildStationArrivalGreeting(state, 'station_helios').text, /^Pilot, /);
+  assert.match(buildStationArrivalGreeting(state, 'station_helios').text, /^Pilot\. /);
 });
 
 test('recognition follows normalized memory and the existing -30/-29 and 149/150 rank boundaries', () => {
@@ -401,7 +401,7 @@ test('muted and each zero-volume bus keep written copy without audible requests'
     const h = harness(); Object.assign(h.state.settings.audio, setting);
     h.presenter.show(); h.timers.step(10000);
     assert.equal(h.voices.length, 0, JSON.stringify(setting)); assert.equal(h.receipts.length, 1);
-    assert.match(h.receipts[0][1], /^Wren, /); h.presenter.dispose();
+    assert.match(h.receipts[0][1], /^Wren\. /); h.presenter.dispose();
   }
 });
 

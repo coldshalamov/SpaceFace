@@ -25,7 +25,7 @@ import { entitySpanHtml } from '../entityResolver.js';
 import { enhanceSelects } from '../uiPrimitives.js';
 import { MAP_FOCUS, openGalaxyMap } from '../mapAuthority.js';
 import { laneInputWrite } from '../../core/simLaneCommands.js';
-import { industryReadoutFromState, renderIndustryStrip, traderCycleLine } from './industryReadout.js';
+import { assetName, industryReadoutFromState, renderIndustryStrip, traderCycleLine } from './industryReadout.js';
 import { injectOrreryMobileScreens } from '../orrery/mobileScreenLayouts.js';
 import { injectOrrery } from '../orrery/tokens.js';
 import { stagger, reducedMotion } from '../orrery/motion.js';
@@ -1565,7 +1565,10 @@ export const automationScreen = {
       const operation = describeOutpostOperation(outpost, def);
       const paid = outpost.lastSale ? `last payment ${fmtCr(outpost.lastSale.credited)} cr`
         : 'no payment received';
-      return { ...line, text: `${line.name} — ${operation.statusLabel}; ${counted(operation.storage.stored, 'unit')} stored; ${paid}.` };
+      // an unnamed outpost speaks its kind's display name, the one its card wears ("Fuel Synth", not "Fuelsynth")
+      const kindName = OUTPOST_KIND_LABELS[outpost.defId];
+      const name = kindName && line.name === assetName({ defId: outpost.defId }, line.name) ? kindName : line.name;
+      return { ...line, name, text: `${name} — ${operation.statusLabel}; ${counted(operation.storage.stored, 'unit')} stored; ${paid}.` };
     });
     if (readout.lines.length) readout.sentence = readout.lines.map(line => line.text).join(' ');
     frag.appendChild(renderIndustryStrip(readout, { cycle: this._cycleNote || '' }));

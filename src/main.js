@@ -449,6 +449,9 @@ async function boot() {
     // Boot to the MAIN MENU. uiRoot shows it automatically because state.mode === 'menu' (the
     // gameState default). The world is created on New Game (game:new) and restored on Continue
     // (the save system handles game:load and emits save:loaded).
+    // One wait for the worker across presses: a second New Game while the first still waits is
+    // ignored instead of starting a second transition when the worker comes up.
+    let simLaneStartWaiting = false;
     bus.on('game:new', (opts) => {
       retryPreparedOpeningRoom = null;
       bootMark('new-game-pressed');
@@ -480,7 +483,6 @@ async function boot() {
           );
         });
       };
-      let simLaneStartWaiting = false;
       const startWhenSimLaneReady = (preparedOpeningRoom = null) => {
         if (!simLaneRuntime) { startNewGameTransition(preparedOpeningRoom); return; }
         if (simLaneStartWaiting) return;
@@ -488,6 +490,7 @@ async function boot() {
         bus.emit('game:loadingProgress', { id: 'sim-worker-ready', progress: .08, ceiling: .12,
           label: 'Waking the flight simulation', detail: 'The opening room follows the worker' });
         simLaneReadyPromise.then((ready) => {
+          simLaneStartWaiting = false;
           if (ready?.ok === true) startNewGameTransition(preparedOpeningRoom);
         });
       };
@@ -1801,11 +1804,24 @@ function bootRecoveryPresenter() {
   }
   return bootFailurePresenterInstance;
 }
+// Retry after a failed simulation worker: reload with the lane named in the URL, which
+// resolveSimLaneFlags reads before anything else boots.
+function reloadWithSimLane(lane) {
+  try {
+    const url = new URL(window.location.href);
+    url.searchParams.set('simLane', lane);
+    window.location.replace(url.toString());
+  } catch (_) {
+    window.location.reload();
+  }
+}
 function showBootError(err) {
   console.error('[boot]', err);
   try { recordRuntimeError('boot failure', err, { silent: true }); } catch (_) { /* the ring is best-effort */ }
   try {
-    if (bootRecoveryPresenter().show(describeBootFailure(err))) return;
+    const spec = describeBootFailure(err);
+    if (spec.retrySimLane) spec.onActivate = () => reloadWithSimLane(spec.retrySimLane);
+    if (bootRecoveryPresenter().show(spec)) return;
   } catch (paneError) {
     console.error('[boot] recovery pane failed; falling back to raw boot error', paneError);
   }

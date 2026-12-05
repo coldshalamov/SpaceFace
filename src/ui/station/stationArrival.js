@@ -156,7 +156,9 @@ export function buildStationArrivalGreeting(state, stationId) {
   const newsBand = title
     ? { kind: 'title', line: title.line }
     : (conflict ? { kind: 'conflict', line: conflict } : null);
-  const text = `${pilot}, ${body || 'welcome aboard.'} ${ARRIVAL_LINES[band]}${newsBand ? ` ${newsBand.line}` : ''}`;
+  // The keeper's line is a whole sentence with its own capital, so the name stands as its own address
+  // ("Pilot. The counter is open."): after a comma it read "Pilot, The counter is open."
+  const text = `${pilot}. ${body || 'Welcome aboard.'} ${ARRIVAL_LINES[band]}${newsBand ? ` ${newsBand.line}` : ''}`;
   return {
     stationId, contactId: host.id, speakerName: host.name, factionId: host.factionId,
     band, text,

@@ -138,7 +138,9 @@ html:not(body)[data-k-screen="range"] {
   --sf-you: rgb(236 230 216); --sf-foe: rgb(255 80 56); --sf-goal: rgb(242 185 80); --sf-calm: rgba(236,230,216,.4);
   --sf-paper: rgb(236 230 216); --sf-surface: transparent; --sf-edge: #1d3350;
 }
-#sf-range .sf-range__box { position: absolute; inset: 0; background: transparent !important; border: 0 !important; box-shadow: none !important; }
+/* width:auto, so the open drawer's right inset can narrow the course (ui.css's width:100% kept it full
+   width and drew gate 4 under the Bestiary card) */
+#sf-range .sf-range__box { position: absolute; inset: 0; width: auto; background: transparent !important; border: 0 !important; box-shadow: none !important; }
 #sf-range .k-stage:has(> .sf-range__drawer.is-open) .sf-range__box { right: calc(var(--k-hang) + var(--k-gap)); }
 #sf-range .sf-range__canvas { display: block; width: 100%; height: 100%; background: transparent; box-shadow: none; border: 0; }
 html body #screens #sf-range .sf-range__canvas[data-range-canvas] { outline: none !important; }
