@@ -6,6 +6,7 @@ import {
   solveAimLeadPoint,
 } from '../src/combat/aimAssist.js';
 import { createAutoTargetRuntime, tickAutoTarget } from '../src/combat/autoTargetMode.js';
+import { projectTargetTruth } from '../src/combat/targetTruth.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 
@@ -92,4 +93,7 @@ test('stick aim is not silently replaced by a selected target', () => {
   tickAutoTarget(state, 1 / 60, createBus(), createAutoTargetRuntime());
   assert.equal(state.input.aimAngle, before, 'selected target must not replace the stick solution');
   assert.ok(!state.input.autoAim, 'weapons must not re-lead a hand-held stick aim');
+  const truth = projectTargetTruth(state);
+  assert.equal(truth.effectiveGunTargetId, null, 'target truth does not claim the guns for a hand-held stick aim');
+  assert.equal(truth.manualAimAuthoritative, true);
 });
