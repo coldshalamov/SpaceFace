@@ -216,8 +216,9 @@ html.sf-reduce-motion .con-lens { transition:none; }
 .orr-svg .con-rimdrift { transform-box:view-box; animation:orr-drift 1400s linear infinite; }
 
 /* the stars as controls: a hit disc on the star, the label beside it */
-.con-star-btn { position:absolute; width:30px; height:30px; margin:-15px 0 0 -15px; padding:0; border:0 !important; background:none !important; box-shadow:none !important;
-  cursor:pointer; pointer-events:auto; color:inherit; font:inherit; outline:none !important; min-width:0 !important; min-height:0 !important; }
+.con-star-btn { position:absolute; width:var(--con-btn, 30px); height:var(--con-btn, 30px); margin:calc(var(--con-btn, 30px) / -2) 0 0 calc(var(--con-btn, 30px) / -2); padding:0; border:0 !important; background:none !important; box-shadow:none !important;
+  cursor:pointer; pointer-events:auto; color:inherit; font:inherit; outline:none !important; min-width:0 !important; min-height:0 !important;
+  border-radius:50% !important; }
 .con-star-btn::before { content:""; position:absolute; left:50%; top:50%; width:var(--con-focus, 30px); height:var(--con-focus, 30px); margin:calc(var(--con-focus, 30px) / -2) 0 0 calc(var(--con-focus, 30px) / -2);
   border-radius:50% !important; box-shadow:0 0 0 1px rgb(${WARM} / 0); transition:box-shadow .16s linear; pointer-events:none; }
 .con-star-btn:focus-visible::before, html.sf-gamepad-focus .con-star-btn:focus::before { box-shadow:0 0 0 1.5px rgb(${WARM} / .95), 0 0 0 5px rgb(${WARM} / .14); }
@@ -362,18 +363,22 @@ export function layoutConstellation(nodes, branches, { width: W, height: H, labe
     ? R_MIN + (d * (1 - R_MIN)) / maxDepth
     : 1 - (d * (1 - R_MIN)) / maxDepth));
   const used = branchIds.filter((b) => rows.get(b).some((r) => r.length));
-  const need = new Map();
-  for (const b of used) need.set(b, Math.max(1.6, ...rows.get(b).map((r, d) => r.length / rn[d])));
   const avail = 360 - TOP_GAP - SECTOR_GAP * Math.max(0, used.length - 1);
-  const total = used.reduce((s, b) => s + need.get(b), 0);
-  const sectors = [];
-  let a = TOP_GAP / 2;
-  for (const b of used) {
-    const span = (avail * need.get(b)) / total;
-    const meta = (branches || []).find((x) => x && x.id === b) || { id: b, label: b };
-    sectors.push({ id: b, label: meta.label || b, a0: a, a1: a + span, ids: rows.get(b).flat() });
-    a += span + SECTOR_GAP;
-  }
+  // each branch's sector, sized by what its most crowded orbit asks (stars over that orbit's radius)
+  const sectorsFor = (rel) => {
+    const need = new Map();
+    for (const b of used) need.set(b, Math.max(1.6, ...rows.get(b).map((r, d) => r.length / rel[d])));
+    const total = used.reduce((s, b) => s + need.get(b), 0);
+    const out = [];
+    let a = TOP_GAP / 2;
+    for (const b of used) {
+      const span = (avail * need.get(b)) / total;
+      const meta = (branches || []).find((x) => x && x.id === b) || { id: b, label: b };
+      out.push({ id: b, label: meta.label || b, a0: a, a1: a + span, ids: rows.get(b).flat() });
+      a += span + SECTOR_GAP;
+    }
+    return out;
+  };
   // the radius: the height bounds it (the rim words stand outside the outer orbit), and the labels at
   // the sides need their room
   // the radius: the height bounds it (the rim words stand outside the outer orbit), the labels at the
@@ -393,7 +398,38 @@ export function layoutConstellation(nodes, branches, { width: W, height: H, labe
     }
   }
   R = Math.max(40, R);
-  const radii = rn.map((k) => R * k);
+  // The orbits by what they carry. Evenly spaced orbits put the Pilot Tree's 23 roots on its innermost
+  // circle, 35 px round on a phone, so its stars stood 8-10 px apart, piled over each other. Each orbit
+  // now stands far enough out to hold its stars a pitch apart, and a pitch outside the orbit within it;
+  // the even spacing stays wherever it already holds them apart (a roomy desktop dial keeps its look).
+  // When the dial cannot hold them at full size, the pitch (and the discs with it) gives way first,
+  // never the outer orbit.
+  const body0 = Math.max(12, Math.min(18, R / 26));
+  const count = rn.map((_, d) => used.reduce((s, b) => s + rows.get(b)[d].length, 0));
+  const inOrder = rn.map((_, d) => d).sort((p, q) => rn[p] - rn[q]);
+  const frac = avail / 360;
+  const radiiFor = (P) => {
+    const r = rn.map((k) => R * k);
+    let prev = 0;
+    inOrder.forEach((d, i) => {
+      r[d] = Math.max(R * rn[d], (count[d] * P) / (2 * Math.PI * frac), prev + P, i === 0 ? P * 1.5 : 0);
+      prev = r[d];
+    });
+    return r;
+  };
+  const outerOf = (r) => Math.max(...r);
+  let pitch = 2 * body0 + 4;
+  let radii = radiiFor(pitch);
+  if (outerOf(radii) > R + 0.01) {
+    let lo = 8;
+    let hi = pitch;
+    for (let i = 0; i < 20; i += 1) { const mid = (lo + hi) / 2; if (outerOf(radiiFor(mid)) <= R) lo = mid; else hi = mid; }
+    pitch = lo;
+    radii = radiiFor(pitch);
+    const over = outerOf(radii);
+    if (over > R) radii = radii.map((r) => (r * R) / over);
+  }
+  const sectors = sectorsFor(radii.map((r) => r / R));
   const stars = {};
   for (const s of sectors) {
     const w = width.get(s.id);
@@ -405,7 +441,14 @@ export function layoutConstellation(nodes, branches, { width: W, height: H, labe
       stars[id] = { id, x, y, r: radii[d], bearing, depth: d, branch: s.id };
     }
   }
-  return { W, H, cx, cy, R, radii, maxDepth, sectors, stars, depth };
+  // the discs take the room the layout left them, a 3 px seam between the nearest two (24-36 px where it allows)
+  const all = Object.values(stars);
+  let gap = Infinity;
+  for (let i = 0; i < all.length; i += 1) {
+    for (let j = i + 1; j < all.length; j += 1) gap = Math.min(gap, Math.hypot(all[i].x - all[j].x, all[i].y - all[j].y));
+  }
+  const bodyR = Math.max(5, Math.min(body0, Number.isFinite(gap) ? (gap - 3) / 2 : body0));
+  return { W, H, cx, cy, R, radii, maxDepth, sectors, stars, depth, bodyR, gap };
 }
 
 /**
@@ -902,6 +945,21 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
   host.addEventListener('pointerleave', () => { if (!drag) showLens(false); });
   // a drag is not a click: the star under a released drag stays unchosen
   host.addEventListener('click', (e) => { if (dragged) { e.stopPropagation(); e.preventDefault(); dragged = false; } }, true);
+  // a tap between stars picks the nearest one within a fingertip's reach: on a phone the stars stand 14-20 px
+  // apart, so their own buttons cannot be the whole target (map pins and RTS units resolve taps the same way)
+  host.addEventListener('click', (e) => {
+    if (!geo || !buttons || (e.target && e.target.closest && e.target.closest('.con-star-btn'))) return;
+    const m = hostPoint(e);
+    let best = null;
+    let bestD = Math.max(22, (parseFloat(host.style.getPropertyValue('--con-btn')) || 30) * view.z);
+    for (const [id, b] of buttons) {
+      const s = geo.stars[id];
+      if (!s) continue;
+      const d = Math.hypot(s.x * view.z + view.x - m.x, s.y * view.z + view.y - m.y);
+      if (d < bestD) { bestD = d; best = b; }
+    }
+    if (best) best.click();
+  });
   // A dial standing in a column that scrolls (Research in a narrow window) lets a plain wheel
   // scroll that column instead of trapping it; ctrl+wheel (and a trackpad pinch) still zooms.
   const inScrollingColumn = () => {
@@ -1065,9 +1123,14 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
     // The type floor does not separate the two — px bottoms out at 12 on both bench widths.
     const tight = R < 310;
     const sr = Math.max(4, Math.min(8, R / 64));
-    // every star is a body: a disc 24-36 px across
-    const bodyR = Math.max(12, Math.min(18, R / 26));
+    // every star is a body: a disc 24-36 px across where the dial has room, smaller where its orbits
+    // are crowded (the layout measured the nearest two); its button never reaches over a neighbour's
+    const bodyR = Number.isFinite(geo.bodyR) ? geo.bodyR : Math.max(12, Math.min(18, R / 26));
     host.style.setProperty('--con-focus', `${Math.round(bodyR * 2 + 12)}px`);
+    host.style.setProperty('--con-btn', `${Math.floor(Math.max(bodyR * 2 + 2, Math.min(30, (geo.gap || 30) - 1)))}px`);
+    // the orbits outermost first: Research's roots stand on the rim, the Pilot Tree's at the core
+    const desc = [...radii].sort((p, q) => q - p);
+    const innerR = desc[desc.length - 1];
     layer.textContent = '';
     layer.setAttribute('viewBox', `0 0 ${geo.W} ${geo.H}`);
     const defs = svg('defs');
@@ -1090,26 +1153,29 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
     radii.forEach((r, d) => {
       const gapDeg = Math.min(20, (13 / r) * (180 / Math.PI));
       const orbitD = arcD(cx, cy, r, gapDeg, 360 - gapDeg);
-      dial.appendChild(delayed(svg('path', { d: orbitD, class: `con-orbit__band${d === 0 ? ' is-outer' : ''}`, pathLength: 1 }), 60 + d * 55));
-      dial.appendChild(delayed(svg('path', { d: orbitD, class: `con-orbit${d === 0 ? ' is-outer' : ''}`, pathLength: 1 }), 60 + d * 55));
+      const outer = r === desc[0] ? ' is-outer' : '';
+      dial.appendChild(delayed(svg('path', { d: orbitD, class: `con-orbit__band${outer}`, pathLength: 1 }), 60 + d * 55));
+      dial.appendChild(delayed(svg('path', { d: orbitD, class: `con-orbit${outer}`, pathLength: 1 }), 60 + d * 55));
       const t = svg('text', { class: 'con-tier', x: f(cx), y: f(cy - r) });
       t.textContent = ROMAN[d] || String(d + 1);
       dial.appendChild(t);
     });
     // luminous bands: every other annulus between two orbits lit faintly, like the plates of an orrery
-    for (let d = 0; d < radii.length - 1; d += 2) {
-      const r = (radii[d] + radii[d + 1]) / 2;
-      const w = Math.max(2, radii[d] - radii[d + 1] - 3);
-      dial.insertBefore(svg('circle', { cx: f(cx), cy: f(cy), r: f(r), class: `con-band${d >= radii.length - 3 ? ' is-inner' : ''}`, 'stroke-width': f(w) }), dial.firstChild);
+    for (let d = 0; d < desc.length - 1; d += 2) {
+      const r = (desc[d] + desc[d + 1]) / 2;
+      const w = Math.max(2, desc[d] - desc[d + 1] - 3);
+      dial.insertBefore(svg('circle', { cx: f(cx), cy: f(cy), r: f(r), class: `con-band${d >= desc.length - 3 ? ' is-inner' : ''}`, 'stroke-width': f(w) }), dial.firstChild);
     }
     // the tier spoke: a dotted scale down the top gap from the rim to the core
-    dial.appendChild(svg('path', { d: `M ${f(cx)} ${f(cy - R - 6)} L ${f(cx)} ${f(cy - radii[radii.length - 1] + 12)}`, class: 'con-spoke' }));
+    dial.appendChild(svg('path', { d: `M ${f(cx)} ${f(cy - R - 6)} L ${f(cx)} ${f(cy - innerR + 12)}`, class: 'con-spoke' }));
     // the rim scale, turning slowly
     const drift = svg('g', { class: motion ? 'con-rimdrift' : '', style: `transform-origin:${f(cx)}px ${f(cy)}px` });
     drift.appendChild(svg('path', { d: ticksD(cx, cy, rimR + 3, 180, { len: 2.5, major: 15, majorLen: 5, inward: false }), class: 'con-rim' }));
     dial.appendChild(drift);
     // the core: the whole tree's progress as an arc round the Hand's pivot, and its scale
-    const coreR = Math.max(18, radii[radii.length - 1] * 0.46);
+    // inside the innermost orbit (the Pilot Tree's innermost is its first tier, not its last: the core was
+    // drawn at almost half the dial's radius, over every first-tier star)
+    const coreR = Math.max(18, Math.min(innerR - bodyR - 6, innerR * 0.46));
     dial.appendChild(svg('circle', { cx: f(cx), cy: f(cy), r: f(coreR), class: 'con-core__track' }));
     dial.appendChild(svg('path', { d: ticksD(cx, cy, coreR - 3, 36, { len: 2.5, major: 9, majorLen: 5 }), class: 'con-core__ticks' }));
     coreFill = svg('path', { d: arcD(cx, cy, coreR, 0, 359.99), class: 'con-core__fill', pathLength: 1, 'stroke-dasharray': '0 1' });
@@ -1427,6 +1493,8 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
     starLayer.textContent = '';
     buttons = new Map();
     const labelDelayBase = 520;
+    // a label stands in its star's button, whose corner sits half a button up and left of the star
+    const btnHalf = (parseFloat(host.style.getPropertyValue('--con-btn')) || 30) / 2;
     for (const n of data.nodes) {
       const s = stars[n.id];
       if (!s) continue;
@@ -1437,13 +1505,17 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
       b.tabIndex = -1;
       b.style.left = `${f(s.x)}px`;
       b.style.top = `${f(s.y)}px`;
+      // the phone glass lifts every button to a 44 px touch height; a star's button keeps its own square (taps
+      // between stars resolve to the nearest one below), or each would reach over its neighbours
+      b.style.setProperty('min-height', '0px', 'important');
+      b.style.setProperty('min-width', '0px', 'important');
       const sol = solved[n.id];
       if (sol) {
         const label = doc.createElement('span');
         label.className = `con-label con-label-in is-${sol.dir.k}${sol.dropped ? ' is-dropped' : ''}`;
         label.setAttribute('aria-hidden', 'true');
-        label.style.left = `${f(sol.rect.x - s.x + 15)}px`;
-        label.style.top = `${f(sol.rect.y - s.y + 15)}px`;
+        label.style.left = `${f(sol.rect.x - s.x + btnHalf)}px`;
+        label.style.top = `${f(sol.rect.y - s.y + btnHalf)}px`;
         label.style.width = `${Math.ceil(sol.rect.w)}px`;
         delayed(label, labelDelayBase + s.depth * 50);
         for (const line of sol.box.lines) {

@@ -65,7 +65,15 @@ function paint(el) {
     const seatTop = Math.max(r.top + 8, Math.min(rim - 26, vh - 98));
     // Reserve the left seat only near the bottom-right station controls. When clamped above a
     // modal footer band (like base-claimed's Overview/Ledger/Construction tabs), stay on the right.
-    const leftSeat = !clampedBySibling && r.right > vw - 240 && seatTop > vh - 180;
+    // Only when a control really stands under the right seat: on a phone the Codex reader runs to the
+    // right edge, and the left seat put the pill over the start of its last line (bench 844x390), where
+    // every line begins. Hit-testing skips the pill itself (pointer-events:none).
+    const rightX = Math.max(r.left + 8, r.right - 92);
+    const doc = el.ownerDocument;
+    const controlUnder = (x, y) => typeof doc?.elementsFromPoint === 'function' && doc.elementsFromPoint(x, y).some((n) => n !== el
+      && !(typeof el.contains === 'function' && el.contains(n)) && typeof n.matches === 'function' && n.matches('button, a[href], input, select, textarea, [role="button"], [role="tab"]'));
+    const rightBlocked = [[8, 6], [44, 13], [80, 20]].some(([dx, dy]) => controlUnder(rightX + dx, seatTop + dy));
+    const leftSeat = !clampedBySibling && r.right > vw - 240 && seatTop > vh - 180 && rightBlocked;
     // The seat is measured in viewport pixels, but a fixed box inside a zoomed screen (Codex, Mission
     // Log, Research and Achievements zoom 1.12 at 1080p) multiplies its own top/left by that zoom:
     // unscaled, the Codex cue landed 75px below its list, floating by the Close key (bench 1920x1080).

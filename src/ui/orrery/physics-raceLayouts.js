@@ -179,6 +179,9 @@ html.sf-reduce-motion ${R} .pv-lane .k-row { transition:none !important; }
   ${R} { grid-template-rows:auto auto auto !important; align-content:start !important; overflow-y:auto !important; }
   ${R} > .k-title { max-width:none; padding-right:120px; }
   ${R} > .pv-hang { display:flex !important; flex-direction:column; gap:26px; height:auto; overflow:visible; align-self:start; }
+  /* the wide layout's min-height:0 let the board's fixed height squeeze row 2 to what was left (181px of a
+     2268px list), so the band sat mid-list and its sticky pin never engaged: the rungs size their own row */
+  ${R} > .pv-hang { min-height:auto !important; }
   ${R} .pv-lane { flex:none; }
   ${R} .pv-lane__scroll { overflow:visible; -webkit-mask-image:none; mask-image:none; flex:0 0 auto; }
   ${R} > .pv-foot { position:sticky; bottom:0; z-index:2; isolation:isolate;
@@ -341,6 +344,12 @@ ${RV} .pv-lane .k-row:focus-visible:not([aria-selected="true"]) { outline:2px so
 ${RV} .orr-arc-hand::before { background:#f2b950 !important; box-shadow:none !important; }
 ${RV} .orr-arc-hand::after { background:#f2b950 !important; box-shadow:none !important; }
 ${RV} > .pv-foot { background:linear-gradient(rgb(255 255 255 / .13), rgb(255 255 255 / .13)) 0 0 / 100% 1px no-repeat !important; }
+/* ≤980 the band is sticky over the scrolling rungs: the shorthand above reset its colour to transparent, so
+   a rung's name and sentence printed straight through the chosen venue's line (phone 844x390). Keep it solid. */
+@media (max-width: 980px) {
+  ${RV} > .pv-foot { background-color:rgb(8 10 13) !important; box-shadow:0 56px 0 0 rgb(8 10 13) !important; }
+  ${RV} > .pv-foot::before { background:linear-gradient(180deg, rgb(8 10 13 / 0), rgb(8 10 13 / .92) 55%, rgb(8 10 13)) !important; }
+}
 ${RV} > .pv-foot .orr-extent--foot::before, ${RV} .pv-lane .orr-extent--foot::before { background:#1a1a1d !important; border:1px solid rgb(255 255 255 / .13) !important;
   border-radius:6px !important; color:rgb(242 240 234 / .7) !important; box-shadow:none !important; text-transform:none !important; letter-spacing:0 !important; }
 `;

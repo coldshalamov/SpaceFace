@@ -104,7 +104,12 @@ test('mobile cue stays right unless it would occupy the primary footer control',
     Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
     t.after(() => previous ? Object.defineProperty(globalThis, key, previous) : delete globalThis[key]);
   }
-  const { element, layout } = mountScroller(fakeDom());
+  const doc = fakeDom();
+  // the footer's primary control, when present, stands at the bottom-right (a phone's Launch seat)
+  let control = null;
+  doc.elementsFromPoint = (x, y) => (control && x >= control.left && x <= control.right && y >= control.top && y <= control.bottom
+    ? [{ matches: () => true }] : []);
+  const { element, layout } = mountScroller(doc);
   layout.rect = { top: 100, bottom: 340, left: 12, right: 378 };
   syncScrollExtent(element);
   assert.equal(cue(element).left, '286px');
@@ -112,7 +117,11 @@ test('mobile cue stays right unless it would occupy the primary footer control',
   assert.equal(cue(element).top, '314px');
   layout.rect = { top: 510, bottom: 820, left: 12, right: 378 };
   syncScrollExtent(element);
-  assert.equal(cue(element).left, '26px');
+  assert.equal(cue(element).left, '286px', 'nothing under the right seat: the cue stays right, off the lines\' starts');
+  assert.equal(cue(element).top, '746px');
+  control = { left: 250, right: 390, top: 730, bottom: 800 };
+  syncScrollExtent(element);
+  assert.equal(cue(element).left, '26px', 'a control under the right seat sends the cue left');
   assert.equal(cue(element).top, '746px');
 });
 
