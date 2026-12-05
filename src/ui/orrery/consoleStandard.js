@@ -315,6 +315,11 @@ html body #screens .orr-station .k-word[data-rack-restock],
   border:1px solid rgb(236 230 216 / .38) !important; border-radius:6px !important;
   cursor:pointer;
 }
+/* the rack's labels wrap inside the side column: at the Large text setting "Add a third bomb slot ·
+   4,500 cr" ran 30px past it on one line (at 100% they fit on one line and nothing changes) */
+html body #screens .orr-station :is(.fh-key, .k-word):is([data-rack-upgrade], [data-rack-restock]) {
+  white-space:normal !important; max-width:100%; text-align:left; line-height:1.15 !important;
+}
 html body #screens .orr-station .sx-sw-verbs .sx-sw-verb[data-verb]::before,
 html body #screens .orr-station :is(.fh-key, .k-word)[data-rack-upgrade]::before,
 html body #screens .orr-station :is(.fh-key, .k-word)[data-rack-restock]::before { content:none !important; }

@@ -666,7 +666,13 @@ export const MOBILE_SCREEN_CSS = `
   /* the berth head already spaces the tab; the rail starts at the body's top */
   ${W} > .sx-sw__rail { padding:4px 0 0 !important; }
   ${W} > .sx-sw__rail .sx-seg { margin:0 0 8px !important; }
-  ${W} .sx-sw__stage { position:relative !important; height:420px !important; min-height:420px !important; width:100% !important; overflow:hidden !important; flex:none !important; }
+  /* inset:auto: a desktop rule for short laptop windows (801-1100 wide) shoves the stage 120px right
+     for a side column; in this flow that only pushed the ship and its rotate keys off the screen */
+  ${W} .sx-sw__stage { position:relative !important; inset:auto !important; height:420px !important; min-height:420px !important; width:100% !important; overflow:hidden !important; flex:none !important; }
+  /* the view keys (turn left, reset, turn right) stand in the stage's lower right corner, on the floor: a
+     desktop rule for short windows hangs them under the stage, where the stage's own edge clipped them and
+     the name card covered them, so a phone could neither see nor press them */
+  ${W} .sx-sw__stage:not(.has-salering) > .sx-sw__camera { inset:auto 8px 8px auto !important; z-index:3 !important; }
   /* Phone on its side (~844×390): a 420px stage taller than the viewport buries jig labels under
      the sticky destination foot. Shrink the stage so the dial + callout columns stay on first paint. */
   @media (max-height:560px) {
@@ -682,6 +688,10 @@ export const MOBILE_SCREEN_CSS = `
   ${W} .sx-sw__stats, ${W} .sx-sw-verbs { position:relative !important; inset:auto !important; transform:none !important;
     width:100% !important; max-width:100% !important; flex-wrap:wrap !important; flex:none !important; margin:0 !important;
     padding-right:0 !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
+  /* the ship's verbs (take it to the range, record, paint) stand right under the stage, as they sit under
+     the ring on a desktop, not after the whole stats sheet */
+  ${W} .sx-sw__main > .sx-sw-verbs { order:1 !important; }
+  ${W} .sx-sw__main > .sx-sw__stats { order:2 !important; }
   ${W} .sx-sw__nameplate { position:relative !important; inset:auto !important; max-width:100% !important;
     width:100% !important; margin:0 !important; padding:0 !important; flex:none; }
   /* Flight host has no space for this sentence beside the desktop stage, but the phone layout

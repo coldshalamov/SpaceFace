@@ -2120,7 +2120,16 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     const g = jigRing && Math.abs(jigRing.W - W) <= 1 && Math.abs(jigRing.H - H) <= 1
       ? { hx: jigRing.hx, hy: jigRing.hy, R: jigRing.R }
       : saleRingGeo(W, H);
-    return saleDialSeat(g, W, H);
+    return saleDialSeat(fitSaleDial(g, H), W, H);
+  }
+  // The For Sale dial stays on its stage. The jig's 110px radius floor is taller than a short dock
+  // stage (180px in a 960x540 window), so the dial rose 67px over the stage's top, under the panel's
+  // edge, and its view words (Left, Center, Right) rode the hidden arc. There it takes the stage's
+  // height instead, standing on the same foot line (27px up) with 4px clear above.
+  function fitSaleDial(g, H) {
+    if (!g || mode !== 'buy' || !(ringShort() && host === 'dock')) return g;
+    const R = Math.min(g.R, (H - 31) / 2);
+    return R < g.R ? { ...g, R, hy: H - 27 - R } : g;
   }
   function saleRingGeo(W, H) {
     const top = mode === 'buy' ? 28 : jigBandTop(W, H);
@@ -2370,6 +2379,14 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       abortSaleLightRun(saleLightRun, false);
       const wasSale = stageEl.classList.contains('has-salering');
       stageEl.classList.remove('has-salering', 'has-viewmarks', 'has-sockets', 'is-turning');
+      // the view words leave the band for their plain row: the band's placements (left 445px and the
+      // like) would shove them off the row, past the screen's edge on a phone
+      const camOff = stageEl.querySelector('.sx-sw__camera');
+      if (camOff) {
+        for (const b of camOff.querySelectorAll('[data-camera]')) {
+          for (const p of ['left', 'top', 'opacity', 'pointer-events', '--vw-rot']) b.style.removeProperty(p);
+        }
+      }
       if (bezelTurn !== 0 || saleView !== 'reset') { saleView = 'reset'; turnSpring.set(0, { instant: true }); }
       if (canvas && canvas.style) { for (const p of ['filter', 'translate', 'scale', 'transform-origin']) canvas.style.removeProperty(p); }
       saleCentres = null;
@@ -2902,12 +2919,17 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     if (explodeSlot < 0) return;
     explodeSpring.set(0);
   }
+  // A phone's station page scrolls, so a readout or verb row pinned to the screen stayed put while the
+  // ship slid under it (and on an upright phone ran past the edge, cutting Paint). The phone sheet
+  // seats both in the page's flow under the stage.
+  const onPhoneGlass = () => el.ownerDocument?.documentElement?.dataset?.sfMobile === '1';
   // the verbs' one home, both modes and both sizes: centred under the ring's caption
   function seatSaleStats(g) {
     const stats = el.querySelector('.sx-sw__stats');
     if (!stats) return;
     const props = ['position', 'left', 'top', 'right', 'bottom', 'width', 'max-width', 'max-height', 'transform', 'z-index'];
     if (!g || !el.classList.contains('sx-sw--buying')) { stats.classList.remove('sx-sw__stats--unseated'); for (const k of props) stats.style.removeProperty(k); clearStatsOfRoster(); return; }
+    if (onPhoneGlass()) { stats.classList.add('sx-sw__stats--unseated'); for (const k of props) stats.style.removeProperty(k); return; }
     // a short stage gives the readouts the whole gutter left of the dial (the pair row needs 170px of it)
     const tight = ringShort();
     // a stage too narrow for the pinned column has no gutter left of the dial at all — let the
@@ -2942,6 +2964,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     seatSaleStats(g);
     const rack = el.querySelector('.sx-sw-verbs');
     if (!rack) return;
+    if (onPhoneGlass()) { rack.classList.add('sx-sw-verbs--unseated'); rack.style.cssText = ''; return; }
     // The compact berth scrolls the instrument: its actions must scroll with it.
     if (host === 'dock' && typeof window !== 'undefined'
         && window.matchMedia('(min-width:901px) and (max-width:1100px) and (max-height:640px)').matches) {
