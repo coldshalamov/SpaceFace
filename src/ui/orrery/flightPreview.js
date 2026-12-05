@@ -5,7 +5,7 @@ import { injectOrrery } from './tokens.js';
 import { createFlightCluster } from './flightCluster.js';
 import { RAIL_SLOTS, SUPPORT_SLOTS } from '../powerRail.js';
 import { buildOrdnanceGroups, readOrdnanceModel } from './hudAdapter.js';
-import { PILOT_BINDINGS } from '../../systems/input.js';
+import { PILOT_BINDINGS } from '../../data/inputBindingLabels.js';
 import { mountWhyReveal } from '../whyReveal.js';
 import {
   createRadarOrrery, createObjectiveTape, createLockRing, createThreatChannel, createSignalToasts, createPlaceBlock,

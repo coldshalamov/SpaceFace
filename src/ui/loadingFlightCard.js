@@ -4,7 +4,7 @@
 // Help reads them, so a rebound key is never taught as a phantom. A stranger sees this card while
 // the cold boot or a launch is still loading — never after the first flight frame.
 import { MOVE_CARD_ACTIONS } from '../data/inputContexts.js';
-import { formatBindingCode, resolveActionCodes, resolveActionLabel } from '../systems/input.js';
+import { formatBindingCode, resolveActionCodes, resolveActionLabel } from '../data/inputBindingLabels.js';
 
 export const FLIGHT_CARD_TITLE = 'Flight controls';
 export const FLIGHT_CARD_FOOTER = 'Best with mouse and keyboard, full screen.';

@@ -12,11 +12,7 @@ export { bindCommittedRange } from '../views/settingsControls.js';
 
 import { laneWriteSetting } from '../../core/simLaneCommands.js';
 import { injectDeckplate } from '../deckplate/index.js';
-import {
-  DEFAULTS as INPUT_DEFAULTS,
-  formatBindingCode,
-  resolveActionCodes,
-} from '../../systems/input.js';
+import { DEFAULTS as INPUT_DEFAULTS, formatBindingCode, resolveActionCodes } from '../../data/inputBindingLabels.js';
 import {
   findGamepadBindConflict,
   gamepadButtonLabels,

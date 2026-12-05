@@ -21,7 +21,7 @@ import { COMMODITIES } from '../../data/commodities.js';
 import { ORES, ASTEROIDS } from '../../data/mining.js';
 import { FACTION_META } from '../../data/factions.js';
 import { createListControls } from '../listControls.js';
-import { formatBindingCode, resolveActionLabel, resolveActionCodes } from '../../systems/input.js';
+import { formatBindingCode, resolveActionLabel, resolveActionCodes } from '../../data/inputBindingLabels.js';
 import { powersFireOnPress } from '../../systems/powerVerbs.js';
 import { staticVerbSentence } from '../../data/arsenalWords.js';
 import { resolveArsenalPresentation } from '../../data/arsenalPresentation.js';
