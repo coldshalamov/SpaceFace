@@ -667,6 +667,24 @@ export const MOBILE_SCREEN_CSS = `
   ${M} .sx-mkt-table :is(td, th) { padding-left:4px !important; padding-right:4px !important; }
   ${M} .sx-mkt-table :is(th, td):first-child { padding-left:0 !important; }
   ${M} .sx-mkt-table .k-row__name, ${M} .sx-mkt-row__name { white-space:nowrap !important; overflow:hidden !important; text-overflow:ellipsis !important; }
+  /* A phone on its side (760+ wide, short): the trade (dial, total, Buy/Sell) fills only the left half of its
+     row, and the price card (Buy here, Sell here, Typical, Demand, where it sells) stood under it, which put it
+     under the pinned foot when the Market opened. It stands beside the trade now, behind a hairline, so the
+     whole deal reads without a scroll. Narrower phones keep the stack (the trade needs ~310px). */
+  @media (orientation:landscape) and (max-height:560px) and (min-width:760px) {
+    ${M} .sx-mkt__stage:has(.sx-mkt__specimen) { grid-template-columns:56px minmax(0,1fr) minmax(0,1.2fr) auto !important; }
+    ${M} .sx-mkt__stage:has(.sx-mkt__specimen) .sx-mkt__quote > :is(.sx-mkt-cat-inline, .sx-mkt-title) { grid-column:2 / 4 !important; }
+    ${M} .sx-mkt__stage:has(.sx-mkt__specimen) .sx-mkt__quote > .sx-mkt__hero { grid-column:4 !important; }
+    ${M} .sx-mkt__stage:has(.sx-mkt__specimen) > .sx-mkt__console { grid-column:1 / 3 !important; }
+    ${M} .sx-mkt__stage:has(.sx-mkt__specimen) > .sx-mkt__decision { grid-column:3 / -1 !important; grid-row:4 !important; }
+    ${M} .sx-mkt__stage:not(:has(.sx-mkt__specimen)) { grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) auto !important; }
+    ${M} .sx-mkt__stage:not(:has(.sx-mkt__specimen)) .sx-mkt__quote > :is(.sx-mkt-cat-inline, .sx-mkt-title) { grid-column:1 / 3 !important; }
+    ${M} .sx-mkt__stage:not(:has(.sx-mkt__specimen)) .sx-mkt__quote > .sx-mkt__hero { grid-column:3 !important; }
+    ${M} .sx-mkt__stage:not(:has(.sx-mkt__specimen)) > .sx-mkt__console { grid-column:1 !important; }
+    ${M} .sx-mkt__stage:not(:has(.sx-mkt__specimen)) > .sx-mkt__decision { grid-column:2 / -1 !important; grid-row:4 !important; }
+    ${M} .sx-mkt__stage > .sx-mkt__decision { border-top:0 !important; border-left:1px solid rgb(236 230 216 / .16) !important;
+      padding:0 0 0 14px !important; align-self:start !important; }
+  }
 
   /* Shared ship instrument: keep the ship, stats, systems and choices in a reachable stack. */
   ${W} { display:flex !important; flex-direction:column; gap:16px !important; width:100% !important; min-width:0 !important;
