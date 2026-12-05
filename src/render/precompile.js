@@ -3,7 +3,17 @@ import { releaseStaticBatchGeometryForObject } from './staticBatchGeometryCache.
 import { SHIPS } from '../data/ships.js';
 import { WEAPONS } from '../data/weapons.js';
 import { ENEMY_TYPES } from '../data/enemies.js';
-import { adventureSectorManifest, manifestFamily, swarmRunEnemyIds } from './contentManifest.js';
+import {
+  MANIFEST_PASSES,
+  MANIFEST_PASS_SCREEN,
+  adventureSectorManifest,
+  manifestFamily,
+  manifestProofLedger,
+  setManifestLeanProbe,
+  swarmRunEnemyIds,
+} from './contentManifest.js';
+import { currentResidencyContextGeneration } from './residencyManager.js';
+import { leanPassesEnabled } from './leanDrawProof.js';
 import { createVisualFactory } from './visualFactory.js';
 import { installVisualOverrides } from './visualOverrides.js';
 import {
@@ -49,6 +59,75 @@ const ENEMY_BY_ID = new Map(ENEMY_TYPES.map((enemy) => [enemy.id, enemy]));
 const COMPILE_GRID_SPACING = 92;
 export const POINT_LIGHT_BUDGET_STAGING_NAME = 'SF_Precompile_EventLight_Staging';
 const compiledShipKeysByRenderer = new WeakMap();
+const manifestProofRendererIds = new WeakMap();
+let manifestProofRendererSerial = 0;
+
+// The content manifest is pure data and cannot import the pass flag; the render side tells it
+// whether lean is on, so an unmanifested body latches a miss under lean and records nothing in
+// legacy.
+setManifestLeanProbe(leanPassesEnabled);
+
+/**
+ * LEAN PASSES C2: the load-proof context token for `renderer`. Proofs made on one renderer or
+ * one GPU context never vouch for another: the token changes with the renderer and with the
+ * residency context generation (a context loss). The in-flight decision reads the same token.
+ */
+export function manifestProofContextFor(renderer) {
+  if (!renderer || (typeof renderer !== 'object' && typeof renderer !== 'function')) return null;
+  let id = manifestProofRendererIds.get(renderer);
+  if (id == null) {
+    manifestProofRendererSerial += 1;
+    id = manifestProofRendererSerial;
+    manifestProofRendererIds.set(renderer, id);
+  }
+  return `r${id}:g${currentResidencyContextGeneration()}`;
+}
+
+/**
+ * The pass variants one precompile run actually linked. The non-incremental path with no host
+ * compile links the screen variant (compileScenePipelinesSafely, null target) and the linear
+ * off-screen variant (compileStagingLinearWorkspaceVariant). A host `preparePipelines` decides
+ * for itself and says so with `options.proofPasses`; without that the run is taken as screen only
+ * (main.js's title-dwell warm runs compileScenePipelinesSafely, the null target).
+ */
+export function manifestProofPassesFor(options = {}) {
+  if (Array.isArray(options.proofPasses) && options.proofPasses.length) return options.proofPasses.slice();
+  if (typeof options.preparePipelines === 'function') return [MANIFEST_PASS_SCREEN];
+  return MANIFEST_PASSES.slice();
+}
+
+/**
+ * Feed the content-manifest proof ledger from a finished precompile. Every hull whose program
+ * family (shipArchetypeKeyForDefId) this renderer compiled is proven per id. `passes` is exactly
+ * what was linked (see manifestProofPassesFor): never more, so a screen-only warm cannot vouch
+ * for the off-screen variant the flight world draws. The global group (projectiles, the common
+ * rock) proves nothing here: those families are own-lane (MANIFEST_OWN_LANE_FAMILIES) and the
+ * in-flight decision never reads them.
+ */
+export function feedManifestProofFromPrecompile(renderer, {
+  compiledShipKeys = compiledShipKeysFor(renderer),
+  ledger = manifestProofLedger(),
+  passes = MANIFEST_PASSES,
+} = {}) {
+  const context = manifestProofContextFor(renderer);
+  if (context == null) return { hulls: 0 };
+  let hulls = 0;
+  for (const enemy of ENEMY_TYPES) {
+    if (!enemy || !enemy.id || !enemy.shipId) continue;
+    if (!compiledShipKeys.has(shipArchetypeKeyForDefId(enemy.shipId, enemy.silhouette || enemy.id))) continue;
+    ledger.noteProven('enemy-hull', enemy.id, passes, context);
+    hulls += 1;
+  }
+  for (const ship of SHIPS) {
+    if (!ship || !ship.id) continue;
+    if (!compiledShipKeys.has(shipArchetypeKeyForDefId(ship.id, ''))) continue;
+    ledger.noteProven('traffic-hull', ship.id, passes, context);
+    ledger.noteProven('player-hull', ship.id, passes, context);
+    hulls += 1;
+  }
+  if (hulls > 0) ledger.noteFeeder('precompile.ship-archetypes', { ok: true, context });
+  return { hulls, context };
+}
 
 function openingRecipeValue(value) {
   if (value == null || typeof value === 'string' || typeof value === 'boolean') return value;
@@ -437,6 +516,15 @@ async function precompileNow(
       for (const spec of shipSpecs) compiledShipKeys.add(spec.key);
     }
     if (includeGlobalPipelines && stillCurrent) globalPipelinesCompiledByRenderer.add(renderer);
+    // C2: what this renderer has now linked is proven for the run's manifest, whichever path
+    // (lean or legacy) later reads it. Recording is a few hundred Set lookups, load-time only.
+    if (stillCurrent) {
+      // Only what THIS run linked, with the variants it linked: an earlier run fed its own.
+      feedManifestProofFromPrecompile(renderer, {
+        compiledShipKeys: new Set(shipSpecs.map((spec) => spec.key)),
+        passes: manifestProofPassesFor(options),
+      });
+    }
     return {
       skipped: false,
       shipArchetypes: shipSpecs.length,
@@ -659,6 +747,8 @@ export function invalidatePrecompileState(renderer, options = {}) {
   globalPipelinesCompiledByRenderer.delete(renderer);
   globalPrecompilePromiseByRenderer.delete(renderer);
   precompileGenerationByRenderer.set(renderer, precompileGenerationFor(renderer) + 1);
+  // The programs the manifest proofs vouched for are gone with this state.
+  manifestProofLedger().invalidate();
   const root = pipelineKeepAliveByRenderer.get(renderer);
   pipelineKeepAliveByRenderer.delete(renderer);
   if (root && options.dispose !== false) disposeObject(root);
