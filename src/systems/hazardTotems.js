@@ -40,7 +40,7 @@ import { getCombatKernel } from '../combat/kernel.js';
 import { ensureCombatant } from '../combat/runtime.js';
 import { isFlammableBody } from '../combat/statuses.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
-import { isHostileToPlayer } from './scannerReadModel.js';
+import { isHostileToPlayer } from '../core/scannerReadModel.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 import { foundryHallFieldSpot } from '../data/foundryHall.js';
 import {

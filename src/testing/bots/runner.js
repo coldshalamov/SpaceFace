@@ -5,7 +5,7 @@ import { bootHeadlessGame, BotInputBridge, BOT_FRAME_DT, swarmLaunchConfig } fro
 import { createBotWorldSnapshot, createPilotBot } from './pilotBot.js';
 import { IRON_MAW } from '../../data/encounters/capital-boss/iron-maw.js';
 import { lineBodyMassT, lineRelationWord } from '../../ui/lineRelation.js';
-import { isHostileToPlayer } from '../../systems/scannerReadModel.js';
+import { isHostileToPlayer } from '../../core/scannerReadModel.js';
 
 const SHIPLIKE = new Set(['ship', 'drone']);
 

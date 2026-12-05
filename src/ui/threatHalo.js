@@ -1,7 +1,7 @@
 import { doctrineDangerTellEnds, doctrineTellPresentationTick, isDoctrineDangerTellEnd, isRequiredDoctrineDangerTell } from '../runtime/requiredCombatOutcomes.js';
 import { publishedWardTarget, refreshWardScreenPublication } from '../ai/specialistCounterplay.js';
 import { nameThreatFromVisibleRead, specialistPlanByDoctrine, specialistPlanById } from '../ai/specialistPlans.js';
-import { contactThreatTier, isHostileToPlayer, SCANNER_CONTACT_RANGE } from '../systems/scannerReadModel.js';
+import { contactThreatTier, isHostileToPlayer, SCANNER_CONTACT_RANGE } from '../core/scannerReadModel.js';
 import { contactCensus } from './contactCensus.js';
 import { HUD_RATES } from './hudRates.js';
 import { countermeasureReadiness } from '../systems/countermeasures.js';

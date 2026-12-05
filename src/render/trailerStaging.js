@@ -1,6 +1,6 @@
 import { TRAILER_MOMENTS, trailerMomentMatches } from '../data/trailerMoments.js';
 import { createCameraGate } from './shakeAdmission.js';
-import { isHostileToPlayer } from '../systems/scannerReadModel.js';
+import { isHostileToPlayer } from '../core/scannerReadModel.js';
 
 // Cosmetic, once-per-run approach beats. It never changes follow focus, input, time or outcomes.
 // HARMONY-FIX 8: the zoom asks the camera gate under the cause `establishing`, and the whole beat

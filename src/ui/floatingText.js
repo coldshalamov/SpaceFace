@@ -15,7 +15,7 @@ import { shouldHideOwnRepDelta } from '../story/endings/publicIdentity.js';
 import { floatLedger, floatPriority, seatOutOfRects } from './floatingTextRules.js';
 import { createAvoidRects, createSelectorRects, afterLayout } from './hudAvoidRects.js';
 import { loadingShellVisible } from '../localization/idleWarmPolicy.js';
-import { isHostileToPlayer } from '../systems/scannerReadModel.js';
+import { isHostileToPlayer } from '../core/scannerReadModel.js';
 import { swarmTapModById } from '../data/swarmMods.js';
 import { isAdventureFlight } from './attentionGlass.js';
 import { nearestSwarmFloorPad } from '../data/swarmFloor.js';

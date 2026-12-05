@@ -126,7 +126,7 @@ import { armedOrdnanceCounts } from '../data/arsenalPresentation.js';
 import {
   POWER_VERBS, bombUsesCharge, powerVerbFor, powerUsesReleasePreview, savedCodesForPower, setHeldPower,
 } from '../data/powerVerbs.js';
-import { isHostileToPlayer } from './scannerReadModel.js';
+import { isHostileToPlayer } from '../core/scannerReadModel.js';
 
 // R17: S held above this forward speed (wu/s) is a brake; below it, S reverses.
 const S_BRAKE_MIN_FORWARD_SPEED = 25;

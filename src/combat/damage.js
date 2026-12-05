@@ -13,7 +13,7 @@ import {
   signedHitSide,
 } from './impulseKernel.js';
 import { verbAcceptsType } from '../data/interactionDescriptorCatalog.js';
-import { isHostileToPlayer } from '../systems/scannerReadModel.js';
+import { isHostileToPlayer } from '../core/scannerReadModel.js';
 import {
   currentPlayerRewardIdentity,
   readPlayerFirstHitTruth,

@@ -1,7 +1,7 @@
 // Sim-safe hostile-fight proximity/engagement query shared by presentation and feature owners.
 // It deliberately excludes hull-hit recency and Swarm round state; callers own those rules.
 
-import { isHostileToPlayer } from './scannerReadModel.js';
+import { isHostileToPlayer } from '../core/scannerReadModel.js';
 
 export const PLAYER_FIGHT_DEFAULT_WEAPONS_RANGE = 950;
 const COMBAT_AI_STATES = new Set(['attack', 'attacking', 'chase', 'chasing', 'pursue', 'pursuing', 'engage', 'engaged', 'combat', 'strafe', 'strafing', 'flank', 'intercept']);

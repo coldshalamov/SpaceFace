@@ -5,7 +5,7 @@
 import { resolvePersona } from './personas.js';
 import { readIronMawMouth } from '../../combat/capitalBossGeometry.js';
 import { IRON_MAW } from '../../data/encounters/capital-boss/iron-maw.js';
-import { isHostileToPlayer } from '../../systems/scannerReadModel.js';
+import { isHostileToPlayer } from '../../core/scannerReadModel.js';
 
 const TAU = Math.PI * 2;
 const HOSTILE_TYPES = new Set(['ship', 'drone']);

@@ -24,6 +24,8 @@ import { isRunSealed } from '../core/runSeal.js';
 import { LAWFUL_STATION_FACTIONS } from '../data/factions.js';
 import { SHIPS } from '../data/ships.js';
 import { openingBeforeClaim } from '../onboarding/openingQuiet.js';
+import { WANTED_THRESHOLD, isPlayerWanted } from '../data/heatReadModel.js';
+export { isPlayerWanted } from '../data/heatReadModel.js';
 
 const HEAT_MAX = 1;
 const KILL_NONHOSTILE = 0.28;      // piracy kill of a clean ship
@@ -49,7 +51,6 @@ const HIT_CAP_PER_S = 0.06;        // so a beam doesn't max heat in one burst
 const BUST_CONTRABAND = 0.16;      // smuggling scan bust
 const FactionsAggroAdd = 0.20;     // a faction flipping hostile (the law noticed)
 
-const WANTED_THRESHOLD = 0.15;     // above this, lawful patrols hunt you (playerWanted=true)
 // How long the convicting-incident explanation can still start a new response. Past this,
 // heat and reputation stay; only the actionable index goes quiet. Strictly greater than,
 // so the record still explains on the exact boundary.
@@ -941,10 +942,6 @@ export const heat = {
 };
 
 // Exposed for combat.js / ai.js to derive the lawful playerWanted flag at spawn time and on the fly.
-export function isPlayerWanted(state) {
-  const h = state.player && state.player.heat;
-  return typeof h === 'number' ? h >= WANTED_THRESHOLD : false;
-}
 export function heatLevelFor(value) {
   if (!Number.isFinite(value) || value < WANTED_THRESHOLD) return 0;
   return Math.max(1, Math.min(HEAT_LEVEL_COUNT, Math.ceil(value * HEAT_LEVEL_COUNT)));

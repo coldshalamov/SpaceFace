@@ -11,7 +11,7 @@
 // were read, and keep their own type, range and legality predicates so behaviour is unchanged.
 
 import { indexedShipLikeScan } from '../world/livingWorldViews.js';
-import { isHostileToPlayer } from '../systems/scannerReadModel.js';
+import { isHostileToPlayer } from '../core/scannerReadModel.js';
 
 const censuses = new WeakMap(); // state -> { key, player, census }
 

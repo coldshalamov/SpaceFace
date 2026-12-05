@@ -27,7 +27,7 @@ import {
 } from '../src/data/sectorCausalChains.js';
 import { SECTOR_ANCHORS } from '../src/data/sectorAnchors.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
-import { isHostileToPlayer } from '../src/systems/scannerReadModel.js';
+import { isHostileToPlayer } from '../src/core/scannerReadModel.js';
 import { createMarketNews } from '../src/ui/marketNews.js';
 import { spawnBudget } from '../src/systems/spawnBudget.js';
 import {

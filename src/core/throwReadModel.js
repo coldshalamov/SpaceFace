@@ -1,5 +1,5 @@
 // Read-only throw-arm projection shared by the Massline owner and pointer presentation.
-import { isHostileToPlayer } from '../systems/scannerReadModel.js';
+import { isHostileToPlayer } from './scannerReadModel.js';
 
 const THROW_ARM_COMBAT_ARCHETYPES = new Set([
   'pirate', 'raider', 'marauder', 'corsair', 'outlaw', 'brawler', 'sniper', 'swarmer',

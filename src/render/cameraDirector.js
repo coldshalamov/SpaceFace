@@ -1,6 +1,6 @@
 import { globalToFrame } from '../core/coordinates.js';
 import { entityWeaponBlocked } from '../combat/runtime.js';
-import { isHostileToPlayer } from '../systems/scannerReadModel.js';
+import { isHostileToPlayer } from '../core/scannerReadModel.js';
 import { resolveEntitySelection } from '../ui/sim/stableSelection.js';
 import { resolvePlottedSeamWorkpoint, resolveWaypointPresentationEntity } from '../ui/navigationWaypoint.js';
 import { readFrameOrigin } from './frameCoordinates.js';

@@ -7,6 +7,12 @@ import {
   memberObservedTarget,
   stableId,
 } from './contracts.js';
+import {
+  AUTHORITATIVE_ATTACK_RUN_KIND,
+  authoritativeAssignmentTargetId,
+  isAuthoritativeAssignmentReason,
+} from '../data/authoritativeAssignments.js';
+export { authoritativeAssignmentTargetId, isAuthoritativeAssignmentReason } from '../data/authoritativeAssignments.js';
 
 export const ActivityKind = Object.freeze({
   LOITER: 'loiter',
@@ -14,7 +20,7 @@ export const ActivityKind = Object.freeze({
   TRANSIT: 'transit',
   SCAN_APPROACH: 'scan_approach',
   HAIL_HOLD: 'hail_hold',
-  ATTACK_RUN: 'attack_run',
+  ATTACK_RUN: AUTHORITATIVE_ATTACK_RUN_KIND,
   REPOSITION: 'reposition',
   SCREEN: 'screen',
   DISENGAGE: 'disengage',
@@ -118,33 +124,6 @@ export function effectiveActivityForAI(ai) {
     reason: ai.forceFlee === true ? 'morale_force_flee' : 'fsm_flee',
     targetId: null,
   });
-}
-
-/**
- * An ATTACK_RUN whose reason carries one of these prefixes is an AUTHORITATIVE ASSIGNMENT: a
- * named target handed down by an owner that outranks the squad's advisory vote — an ambush's
- * marked prey, CONTROL's dispatched incident offender, a WANTED warrant, the PQ-195 heist
- * pressure element's run on the tug (D93), or the X-02 raid wing's lesson run on the pilot
- * holding its crew's tow. Every layer that must honor such an order beyond the
- * pilot's own sensor picture keys on this one predicate: the reported track (aiPorts), declared
- * hostility (scanner), the FOCUS override + formation break, and the doctrine's target tag.
- */
-const AUTHORITATIVE_ASSIGNMENT_PREFIXES = Object.freeze([
-  'ambush_snare:', 'security_response:', 'wanted_warrant:', 'heist:pressure:', 'npc_grudge:',
-  'onboarding_raid:', 'swarm_fortify:', 'swarm_hunt:',
-]);
-
-export function isAuthoritativeAssignmentReason(reason) {
-  const text = String(reason || '');
-  for (const prefix of AUTHORITATIVE_ASSIGNMENT_PREFIXES) if (text.startsWith(prefix)) return true;
-  return false;
-}
-
-/** The named target of an authoritative ATTACK_RUN assignment, else null. */
-export function authoritativeAssignmentTargetId(activity) {
-  if (!activity || typeof activity !== 'object') return null;
-  if (activity.kind !== ActivityKind.ATTACK_RUN || activity.targetId == null) return null;
-  return isAuthoritativeAssignmentReason(activity.reason) ? activity.targetId : null;
 }
 
 export function normalizeRoe(value, fallback = RulesOfEngagement.WEAPONS_FREE) {

@@ -1,6 +1,6 @@
-import { authoritativeAssignmentTargetId } from '../ai/doctrine.js';
+import { authoritativeAssignmentTargetId } from '../data/authoritativeAssignments.js';
 import { CONTACT_HAIL_RANGE } from '../data/contactHailConstants.js';
-import { isPlayerWanted } from './heat.js';
+import { isPlayerWanted } from '../data/heatReadModel.js';
 
 export const SCANNER_CONTACT_RANGE = CONTACT_HAIL_RANGE;
 

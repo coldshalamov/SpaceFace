@@ -30,7 +30,7 @@ import { readIronMawMouth } from '../combat/capitalBossGeometry.js';
 import { WHIP_IMPACT_SOLID, whipContactRadius } from './masslineImpacts.js';
 import { resolveThrowWhoosh } from '../audio/masslineInstrument.js';
 import { clearSwingTraceReleasePaint, paintSwingTraceRelease } from '../render/masslineSwingTrace.js';
-import { isHostileToPlayer } from './scannerReadModel.js';
+import { isHostileToPlayer } from '../core/scannerReadModel.js';
 import { isThrowArmPayload } from '../core/throwReadModel.js';
 export { isThrowArmPayload } from '../core/throwReadModel.js';
 import { trainingWheelsOn } from '../onboarding/trainingWheels.js';

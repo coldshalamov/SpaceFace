@@ -9,7 +9,7 @@ import {
 } from '../data/cameraFraming.js';
 import { entityWeaponBlocked } from '../combat/runtime.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
-import { isHostileToPlayer } from '../systems/scannerReadModel.js';
+import { isHostileToPlayer } from '../core/scannerReadModel.js';
 
 // Analytic critically damped spring: x'' + 2*w*x' + w^2*(x - target) = 0.
 // For a unit step from rest, (1 + w*t) * exp(-w*t) = 0.10 at w*t = 3.88972017 (90% settled).

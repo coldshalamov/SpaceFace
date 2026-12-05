@@ -117,7 +117,7 @@ test('the threat badge styles the tier values scanner.js actually emits', () => 
   // [data-tier="high"] matches nothing, renders as an unstyled badge, and no check can see it --
   // this exact mistake was written and caught by hand during J07. Pin both ends of the pair.
   // 41c9ea2e7c moved the read model (and its tier cut points) out of scanner.js.
-  const scanner = readFileSync(root('src/systems/scannerReadModel.js'), 'utf8');
+  const scanner = readFileSync(root('src/core/scannerReadModel.js'), 'utf8');
   const tiers = /const THREAT_MASS_TIERS = \[([^\]]*)\]/.exec(scanner);
   assert.ok(tiers, 'scannerReadModel.js no longer declares THREAT_MASS_TIERS');
   const maxTier = tiers[1].split(',').filter((x) => x.trim()).length;   // tier 1..N

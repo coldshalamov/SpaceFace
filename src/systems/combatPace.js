@@ -1,7 +1,7 @@
 import { COMBAT_PACE_MIN_SCALE, COMBAT_PACE_TIME_SOURCE } from '../core/timeEffects.js';
 import { ADAPTIVE_PACE_ACCESSIBILITY_KEY, ADAPTIVE_PACE_DEFAULT } from '../core/gameState.js';
 import { runLifetime } from './runSession.js';
-import { isHostileToPlayer } from './scannerReadModel.js';
+import { isHostileToPlayer } from '../core/scannerReadModel.js';
 
 export const COMBAT_PACE_ENGAGEMENT_SECONDS = 2;
 const TICKS_PER_SAMPLE = 6;

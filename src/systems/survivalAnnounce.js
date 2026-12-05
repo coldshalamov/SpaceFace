@@ -49,7 +49,7 @@ import { rankFoundryDoors } from '../data/foundryHall.js';
 import { ensureFoundryHall } from './foundryHallRuntime.js';
 import { isSwarmSpecialistRun, swarmSpecialistBriefForEnemy } from '../data/swarmSpecialists.js';
 import { SWARM_TEACH_MECHANIC_BY_ENEMY } from '../data/swarmTeaching.js';
-import { isHostileToPlayer } from './scannerReadModel.js';
+import { isHostileToPlayer } from '../core/scannerReadModel.js';
 import { pluralWord } from '../core/numberFormat.js';
 
 

@@ -12,7 +12,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8');
 const announcerSource = read('src/systems/survivalAnnounce.js');
 const impactsSource = read('src/systems/masslineImpacts.js');
-const hostilitySource = read('src/systems/scannerReadModel.js');
+const hostilitySource = read('src/core/scannerReadModel.js');
 const WASP = { id: 'wasp_swarmer', name: 'Wasp Swarmer', counterHint: '' };
 
 function evaluate(source, expression, ports = {}) {

@@ -39,7 +39,7 @@ import { occupantGenerationOf } from '../core/entity.js';
 import { SWARM_DROP_DEFS } from '../data/swarmDrops.js';
 import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
 import { SWARM_TEACH_MECHANIC } from '../data/swarmTeaching.js';
-import { isHostileToPlayer } from './scannerReadModel.js';
+import { isHostileToPlayer } from '../core/scannerReadModel.js';
 
 function finite(v, fallback = 0) {
   return Number.isFinite(v) ? v : fallback;
