@@ -94,7 +94,7 @@ test('resolveKillCauseLabel covers canonical, chain and environmental causes', (
   assert.equal(resolveKillCauseLabel({ cause: 'terrain_collision', presentation: { cause: 'terrain_collision', surface: 'craft' } }), 'Ram');
   assert.equal(resolveKillCauseLabel({ cause: 'explosive' }), 'Blast');
   assert.equal(resolveKillCauseLabel({ cause: 'furnace' }), 'Furnace');
-  assert.equal(resolveKillCauseLabel({ cause: 'crusher' }), 'Rock slam');
+  assert.equal(resolveKillCauseLabel({ cause: 'crusher' }), 'Pressed');
   assert.equal(resolveKillCauseLabel({ cause: 'ship_collision' }), 'Collision');
   assert.equal(resolveKillCauseLabel({ cause: 'kinetic' }), 'Guns');
   assert.equal(resolveKillCauseLabel({}), 'Guns');
