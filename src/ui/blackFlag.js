@@ -6,6 +6,7 @@ import { BLACK_FLAG_TERMS, BLACK_FLAG_ENCOUNTER_BY_ID } from '../data/blackFlag.
 import { laneInputWrite } from '../core/simLaneCommands.js';
 import { openingQuiet } from '../onboarding/openingQuiet.js';
 import { isOpeningSettling } from '../onboarding/opportunityAdmission.js';
+import { resolveHudAttention } from './hudAttention.js';
 import { localFurnaceWorksite } from '../missions/furnaceWorksite.js';
 
 const PANEL_ID = 'black-flag:acquisition';
@@ -55,7 +56,8 @@ export function createBlackFlagPrompt(ctx, { read = queryShipjack, deck = getPro
   let distressShown = null;
   const resolve = () => { deck()?.resolveDecision(PANEL_ID); signature = ''; };
   const clear = () => { selected = null; dismissed = null; page = 0; pending = false; openedGeneration = null; opportunity = null; offeredOpportunity = null; priorHull = null; distressShown=null; resolve(); deck()?.resolveDecision(OPPORTUNITY_ID); deck()?.resolveDecision('black-flag:prior-hull'); deck()?.resolveDecision('black-flag:distress'); };
-  const deferOpportunity = payload => payload?.encounterId === 'black_flag_empty_seat' && isOpeningSettling(state);
+  const deferOpportunity = payload => payload?.encounterId === 'black_flag_empty_seat'
+    && (isOpeningSettling(state) || resolveHudAttention(state) === 'fight');
   const holdOpportunity = () => {
     opportunity ||= offeredOpportunity.payload;
     offeredOpportunity = null;
