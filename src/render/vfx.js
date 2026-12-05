@@ -333,6 +333,11 @@ import {
   particleLifeSize,
   spritePuffGrowth,
 } from './vfx/gpuParticlePool.js';
+import {
+  VFX_WAKE_PHASE_AFTER,
+  buildVfxWakeTable,
+  createVfxWakeRegistry,
+} from './vfx/vfxWakeRegistry.js';
 import { GAS_VOLUME_PAYLOAD_READY } from './combat/gas/gasVolumeData.js';
 import { DENSITY_VOLUME_PAYLOAD_READY } from './combat/densityVolumeData.js';
 import { ExplosionRupture, explosionSourceMaterial } from './combat/explosionRupture.js';
@@ -2059,6 +2064,12 @@ export const vfx = {
     if (ctx.state && ctx.state.render) {
       ctx.state.render.perfVfxIsolation = this._perfVfxIsolationPort;
     }
+    // Lean effects (Track E2, SF_RENDER_PATH): the wake registry runs the per-frame sub-updaters
+    // that have something to do; idle ones sleep until an event, a lane or a probe wakes them.
+    this._wakeRegistry = effectsLeanEnabled()
+      ? createVfxWakeRegistry(buildVfxWakeTable({ powerHeld, pitchPresentationEpoch }))
+      : null;
+    this._wakeFrozenLast = false;
     this._subscribe();
   },
 
@@ -2695,6 +2706,8 @@ export const vfx = {
     const scene = state.render && state.render.scene;
     if (!scene) { this._scene = null; return; } // render not up yet (e.g. unit test) — degrade to no-op
     this._scene = scene;
+    // Pools (and the owners updaters gate on) are new: every registered updater re-checks once.
+    this._wakeRegistry?.wakeAll();
     this._ensureOverflowJets();
     // Action answers (tether/boost/turn receipts) used to mint this batch lazily on the first
     // event, so its swept-surface/particle programs were never in the first-flight cook and the
@@ -3036,7 +3049,14 @@ export const vfx = {
 
   _subscribe() {
     const bus = this.bus;
-    const add = (name, fn, opts) => this._subs.push(bus.on(name, fn, opts));
+    // Lean: a handler's event wakes the updaters it can arm, right after the handler ran (same
+    // delivery options, so the wake lands exactly when the armed state does).
+    const wakeRegistry = this._wakeRegistry;
+    const add = wakeRegistry
+      ? (name, fn, opts) => this._subs.push(bus.on(name, (p, e) => {
+        try { return fn(p, e); } finally { wakeRegistry.noteEvent(name); }
+      }, opts))
+      : (name, fn, opts) => this._subs.push(bus.on(name, fn, opts));
     for (const name of ACTION_VFX_EVENTS) {
       // Enemy wind-ups are drawn by the VFX kit as job tells (dive line, charge line, cable, swell).
       if (name === 'ai:telegraph') continue;
@@ -6964,6 +6984,7 @@ export const vfx = {
   // no-op. Each family has a silhouette + trajectory read, not merely a different tint.
   // -------------------------------------------------------------------------
   _onStationSideEvent(p) {
+    this._wakeVfx('stationSideEvents', 'stationOperation');
     const profile = resolveStationSideEventVfxProfile(p && p.kind);
     const from = p && p.from;
     const to = p && p.to;
@@ -7210,6 +7231,7 @@ export const vfx = {
   // -------------------------------------------------------------------------
 
   _onCeresJobActionReceipt(receipt) {
+    this._wakeVfx('ceresJobActions', 'stationOperation');
     if (!this._ceresJobActionVfx?.accept(receipt, this.state, this.helpers)) return false;
     for (const slot of this._ceresJobActionVfx.slots) {
       if (slot.alive && slot.receiptId === receipt.receiptId) {
@@ -7240,6 +7262,7 @@ export const vfx = {
   // -------------------------------------------------------------------------
 
   _onLawHeatScan(payload) {
+    this._wakeVfx('lawHeatTelegraph');
     if (!this._lawHeatTelegraph) return false;
     this._lawHeatWakeSeq = (this._lawHeatWakeSeq | 0) + 1;
     this._lawHeatQuietEmpty = false;
@@ -7261,6 +7284,7 @@ export const vfx = {
   },
 
   _onLawHeatChanged(payload) {
+    this._wakeVfx('lawHeatTelegraph');
     if (!this._lawHeatTelegraph) return null;
     this._lawHeatWakeSeq = (this._lawHeatWakeSeq | 0) + 1;
     this._lawHeatQuietEmpty = false;
@@ -7605,6 +7629,7 @@ export const vfx = {
   },
 
   _onMiningStart(p) {
+    this._wakeVfx('miningBeam', 'seamMarkers');
     if (!this._miningBeam) {
       if (!this._scene) return;
       this._initMiningBeam();
@@ -8939,6 +8964,7 @@ export const vfx = {
   },
 
   _releaseDockingCradle() {
+    this._wakeVfx('dockingCradle');
     const dc = this._dockingCradle;
     if (!dc) return;
     releaseDockingCradle(dc.cradle);
@@ -9060,6 +9086,7 @@ export const vfx = {
   // the static and halves the beats, never to zero.
   // -------------------------------------------------------------------------
   _onHazardBoundary(p, entering) {
+    this._wakeVfx('stormRead', 'stormZones');
     const state = this.state;
     if (!state || !p || p.entityId == null) return;
     // Only the player's own hull reads the boundary; NPC zone traffic stays unhurried.
@@ -9415,6 +9442,7 @@ export const vfx = {
   },
 
   _onFreightLaneWarning(p) {
+    this._wakeVfx('freightLane');
     if (!p) return;
     this._freightLaneState = {
       x0: Number.isFinite(p.x0) ? p.x0 : 0,
@@ -9773,6 +9801,7 @@ export const vfx = {
   // rebound. Transform-free: the gate mesh stays owned by infrastructureMotion. Reduced
   // motion thins the rings, never to zero; a frozen sim freezes the rebound with the world.
   _onJumpArriveGateEmergence(p) {
+    this._wakeVfx('gateEmergence');
     const state = this.state;
     if (!state || !p || !p.toPos) { this._resetGateEmergence(); return; }
     const ents = state.entities;
@@ -9944,6 +9973,7 @@ export const vfx = {
   },
 
   _triggerApexFlare(target, score) {
+    this._wakeVfx('apexFlare');
     return this._apexFlare?.release(target, this._t, score) || false;
   },
 
@@ -12303,6 +12333,51 @@ export const vfx = {
     slot.admissionPriority = 0.9;
   },
 
+  // Quiet overlay-quartet latch: skip four truth readers + hide writes
+  // while identity snapshot unchanged. Soft-GPU fps not claimed.
+  _runOverlayQuartet() {
+    if (this._overlayQuartetQuietEmpty && !this._overlayQuartetQuietMaybeAwake()) {
+      /* latched */
+      return;
+    }
+    this._overlayQuartetQuietEmpty = false;
+    this._updatePayloadReleaseGhost();
+    this._updateWantedSearchRing();
+    this._updateCustomsWeirLines();
+    this._updateRouteRibbon();
+    if (this._overlayQuartetIsQuiet()) this._overlayQuartetQuietLatch();
+  },
+
+  _runSeamMarkers(dt) {
+    const sub = this._vfxSubsystemLast;
+    // Quiet-hidden residual: consecutive irrelevant ticks still paid full
+    // `_seamMarkersRelevant` asteroid walk + `_sleepSeamMarkers` commit. Cheap
+    // dirty wake first; false-wake falls through to full relevant (sleep latch
+    // re-arms). Soft-GPU fps not claimed.
+    if (this._seamMarkersQuietHidden && !this._seamMarkersQuietMaybeAwake()) {
+      sub.seamMarkers = 0;
+    } else if (this._seamMarkersRelevant()) {
+      this._seamMarkersQuietHidden = false;
+      this._seamMarkersWereRelevant = true;
+      // Markers ride their rocks every frame.
+      this._updateSeamMarkers(dt);
+      sub.seamMarkers = 1;
+    } else {
+      this._seamMarkersWereRelevant = false;
+      this._sleepSeamMarkers();
+      this._seamMarkersQuietLatch();
+      sub.seamMarkers = 0;
+    }
+  },
+
+  // Lean wake helper: an arming method wakes the updaters it armed (non-bus callers included).
+  _wakeVfx(a, b) {
+    const registry = this._wakeRegistry;
+    if (!registry) return;
+    registry.wake(a);
+    if (b) registry.wake(b);
+  },
+
   _fieldFlowRelevant() {
     // A live hull burst draws its wedge through the field presentation (forceLanguage/hullBurstField.js).
     return !!(this.state?.fields?.active?.length) || this.state?.hullBurst?.phase === 'active';
@@ -12311,12 +12386,17 @@ export const vfx = {
   // One drawn frame of effects. Every anchor reader inside it shares one presented-pose read per
   // body (presentedAnchor.js frame cache); the cache is closed again before the frame is drawn.
   update(frameDt) {
+    const wakeRegistry = this._wakeRegistry;
+    if (wakeRegistry) this._npcJobGenAtFrameStart = this._npcJobSignatureGen;
     beginPresentedAnchorFrame();
     try {
       this._updateFrame(frameDt);
     } finally {
       endPresentedAnchorFrame();
     }
+    // Lean: post-frame updaters (the npc-job live intake) — every frame, held frames included,
+    // as the legacy update() wrapper delivered them.
+    if (wakeRegistry) wakeRegistry.run(this, frameDt, VFX_WAKE_PHASE_AFTER);
   },
 
   _updateFrame(frameDt) {
@@ -12351,6 +12431,7 @@ export const vfx = {
       // Exception: the Massline cable is already in the scene from init and is the taut-line
       // picture. Skipping it here left TWO_BODY swings with a live tether and a dark chord.
       this._syncFrameMembrane();
+      if (this._wakeRegistry) this._wakeFrozenLast = true;
       const freezeDt = this._worldStep(frameDt);
       if (freezeDt > 0) {
         this._t += freezeDt;
@@ -12361,6 +12442,11 @@ export const vfx = {
     }
     // Observe frameOriginSeq even if renderer already reprojected — same-origin is a no-op.
     this._syncFrameMembrane();
+    if (this._wakeFrozenLast) {
+      // The opening hold ran only the cable: every updater re-checks on the first live frame.
+      this._wakeFrozenLast = false;
+      this._wakeRegistry?.wakeAll();
+    }
     this._ironKrakenDebris?.update(
       Number.isFinite(worldNowFor(this.state)) ? worldNowFor(this.state) : this._t || 0,
       this._krakenDebrisOptions());
@@ -12429,103 +12515,80 @@ export const vfx = {
     // Seeker tell (inf-seeker-tell): guided rounds wear a pursuit lamp so a furball names which
     // tracers are hunting you. Reads the same cached projectile candidates the trails lane uses.
     sub.seekerTell = this._emitSeekerTells(dt) ? 1 : 0;
-    if (this._miningBeamActive()) {
-      this._updateMiningBeam(dt);
-      sub.miningBeam = 1;
+    if (this._wakeRegistry) {
+      // Lean: only awake updaters run, in this same order (vfx/vfxWakeRegistry.js).
+      this._wakeRegistry.run(this, dt);
     } else {
-      sub.miningBeam = 0;
-    }
-    if (this._tetherCableActive()) {
-      this._updateTetherCable(dt);
-      sub.tetherCable = 1;
-    } else {
-      sub.tetherCable = 0;
-    }
-    sub.swingTrace = this._updateMasslineSwingTrace(dt) ? 1 : 0;
-    sub.brood = this._updateBroodPresentation(dt) ? 1 : 0;
-    sub.masslineChainReadout = this._updateMasslineChainReadout(dt) ? 1 : 0;
-    sub.monofilamentBlade = this._updateMonofilamentBlade() ? 1 : 0;
-    sub.dockingCradle = this._updateDockingCradle(dt) ? 1 : 0;
-    sub.dockApproachBeacons = this._updateDockApproach() ? 1 : 0;
-    sub.freightLane = this._updateFreightLane() ? 1 : 0;
-    // inf-storm-crossing: sustained hull static while a hazard storm works the hull.
-    sub.stormRead = this._updateStormRead(dt) ? 1 : 0;
-    // inf-storm-body: the hazard zones' own skin, density keyed to live intensity.
-    sub.stormZones = this._updateStormZones() ? 1 : 0;
-    sub.apronFlood = this._updateApronFlood() ? 1 : 0;
-    sub.salvageLamp = this._updateSalvageLamp(dt) ? 1 : 0;
-    sub.engineWash = this._updateEngineWash() ? 1 : 0;
-    // inf-hull-dust-wake: the hull combs the drift sheet's dust in cruise, shearing downwind.
-    sub.hullDustWake = this._updateHullDustWake() ? 1 : 0;
-    // inf-gate-emergence: the far gate's rebound after a gate arrival.
-    sub.gateEmergence = this._updateGateEmergence() ? 1 : 0;
-    sub.apexFlare = this._updateApexFlare(dt) ? 1 : 0;
-    // Massline UVP: continuous tumble thrash puffs + spin ribbons while status_tumbling / drifting.
-    this._updateTumbleBodyLanguageVfx(dt);
-    this._updateEnvironmentMaterialVfx(dt);
-    this._updateStatusAttachedVfx(dt);
-    // The world selection sigil (the cyan astrolabe ring, ticks and hexagon round the selected
-    // body) is not drawn: owner, 2026-11-23, no rings round things. The target card and the DOM
-    // lock bracket say what is selected; the Line's aim tag and release path say where a throw goes.
-    sub.selectionSigil = 0;
-    // M1 doctrine telegraphs — sustain FLYBY/TETHER/CHARGE cues across the pre-fire window.
-    if (this._doctrineTellActive > 0) this._updateDoctrineTells(dt);
-    if (this._arcPreviewActive()) {
-      this._updateArcPreview(dt);
-      sub.arcPreview = 1;
-    } else {
-      sub.arcPreview = 0;
-    }
-    // Quiet overlay-quartet latch: skip four truth readers + hide writes
-    // while identity snapshot unchanged. Soft-GPU fps not claimed.
-    if (this._overlayQuartetQuietEmpty && !this._overlayQuartetQuietMaybeAwake()) {
-      /* latched */
-    } else {
-      this._overlayQuartetQuietEmpty = false;
-      this._updatePayloadReleaseGhost();
-      this._updateWantedSearchRing();
-      this._updateCustomsWeirLines();
-      this._updateRouteRibbon();
-      if (this._overlayQuartetIsQuiet()) this._overlayQuartetQuietLatch();
-    }
-    if (this._masslineReleaseArcActive()) {
-      sub.masslineReleaseArc = this._updateMasslineReleaseArc(dt) ? 1 : 0;
-    } else {
-      sub.masslineReleaseArc = 0;
-    }
-    sub.masslineLatchRim = this._updateMasslineLatchRim(dt) ? 1 : 0;
-    this._updatePowerPreview(dt);
-    if (this._stationSideEventsRelevant()) {
-      // Movers are posed every frame (the old 12 Hz pose writes stepped them along their paths).
-      sub.stationSideEvents = this._updateStationSideEvents(dt) > 0 ? 1 : 0;
-    } else {
-      sub.stationSideEvents = 0;
-    }
-    sub.ceresJobActions = this._updateCeresJobActionVfx(dt) > 0 ? 1 : 0;
-    this._updateStationOperationVfx();
-    this._updateStationNightLights();
-    this._updateBeaconLampLife();
-    // WF-12 law/heat telegraph — scan sweep / suspicion / WANTED flip (shared event-light pool).
-    sub.lawHeatTelegraph = this._updateLawHeatTelegraph(dt) > 0 ? 1 : 0;
-    // "The Working Light" — civilian hulls showing what job they are on.
-    sub.npcJobSignatures = this._syncNpcJobSignatures(dt) ? 1 : 0;
-    // Quiet-hidden residual: consecutive irrelevant ticks still paid full
-    // `_seamMarkersRelevant` asteroid walk + `_sleepSeamMarkers` commit. Cheap
-    // dirty wake first; false-wake falls through to full relevant (sleep latch
-    // re-arms). Soft-GPU fps not claimed.
-    if (this._seamMarkersQuietHidden && !this._seamMarkersQuietMaybeAwake()) {
-      sub.seamMarkers = 0;
-    } else if (this._seamMarkersRelevant()) {
-      this._seamMarkersQuietHidden = false;
-      this._seamMarkersWereRelevant = true;
-      // Markers ride their rocks every frame.
-      this._updateSeamMarkers(dt);
-      sub.seamMarkers = 1;
-    } else {
-      this._seamMarkersWereRelevant = false;
-      this._sleepSeamMarkers();
-      this._seamMarkersQuietLatch();
-      sub.seamMarkers = 0;
+      if (this._miningBeamActive()) {
+        this._updateMiningBeam(dt);
+        sub.miningBeam = 1;
+      } else {
+        sub.miningBeam = 0;
+      }
+      if (this._tetherCableActive()) {
+        this._updateTetherCable(dt);
+        sub.tetherCable = 1;
+      } else {
+        sub.tetherCable = 0;
+      }
+      sub.swingTrace = this._updateMasslineSwingTrace(dt) ? 1 : 0;
+      sub.brood = this._updateBroodPresentation(dt) ? 1 : 0;
+      sub.masslineChainReadout = this._updateMasslineChainReadout(dt) ? 1 : 0;
+      sub.monofilamentBlade = this._updateMonofilamentBlade() ? 1 : 0;
+      sub.dockingCradle = this._updateDockingCradle(dt) ? 1 : 0;
+      sub.dockApproachBeacons = this._updateDockApproach() ? 1 : 0;
+      sub.freightLane = this._updateFreightLane() ? 1 : 0;
+      // inf-storm-crossing: sustained hull static while a hazard storm works the hull.
+      sub.stormRead = this._updateStormRead(dt) ? 1 : 0;
+      // inf-storm-body: the hazard zones' own skin, density keyed to live intensity.
+      sub.stormZones = this._updateStormZones() ? 1 : 0;
+      sub.apronFlood = this._updateApronFlood() ? 1 : 0;
+      sub.salvageLamp = this._updateSalvageLamp(dt) ? 1 : 0;
+      sub.engineWash = this._updateEngineWash() ? 1 : 0;
+      // inf-hull-dust-wake: the hull combs the drift sheet's dust in cruise, shearing downwind.
+      sub.hullDustWake = this._updateHullDustWake() ? 1 : 0;
+      // inf-gate-emergence: the far gate's rebound after a gate arrival.
+      sub.gateEmergence = this._updateGateEmergence() ? 1 : 0;
+      sub.apexFlare = this._updateApexFlare(dt) ? 1 : 0;
+      // Massline UVP: continuous tumble thrash puffs + spin ribbons while status_tumbling / drifting.
+      this._updateTumbleBodyLanguageVfx(dt);
+      this._updateEnvironmentMaterialVfx(dt);
+      this._updateStatusAttachedVfx(dt);
+      // The world selection sigil (the cyan astrolabe ring, ticks and hexagon round the selected
+      // body) is not drawn: owner, 2026-11-23, no rings round things. The target card and the DOM
+      // lock bracket say what is selected; the Line's aim tag and release path say where a throw goes.
+      sub.selectionSigil = 0;
+      // M1 doctrine telegraphs — sustain FLYBY/TETHER/CHARGE cues across the pre-fire window.
+      if (this._doctrineTellActive > 0) this._updateDoctrineTells(dt);
+      if (this._arcPreviewActive()) {
+        this._updateArcPreview(dt);
+        sub.arcPreview = 1;
+      } else {
+        sub.arcPreview = 0;
+      }
+      this._runOverlayQuartet();
+      if (this._masslineReleaseArcActive()) {
+        sub.masslineReleaseArc = this._updateMasslineReleaseArc(dt) ? 1 : 0;
+      } else {
+        sub.masslineReleaseArc = 0;
+      }
+      sub.masslineLatchRim = this._updateMasslineLatchRim(dt) ? 1 : 0;
+      this._updatePowerPreview(dt);
+      if (this._stationSideEventsRelevant()) {
+        // Movers are posed every frame (the old 12 Hz pose writes stepped them along their paths).
+        sub.stationSideEvents = this._updateStationSideEvents(dt) > 0 ? 1 : 0;
+      } else {
+        sub.stationSideEvents = 0;
+      }
+      sub.ceresJobActions = this._updateCeresJobActionVfx(dt) > 0 ? 1 : 0;
+      this._updateStationOperationVfx();
+      this._updateStationNightLights();
+      this._updateBeaconLampLife();
+      // WF-12 law/heat telegraph — scan sweep / suspicion / WANTED flip (shared event-light pool).
+      sub.lawHeatTelegraph = this._updateLawHeatTelegraph(dt) > 0 ? 1 : 0;
+      // "The Working Light" — civilian hulls showing what job they are on.
+      sub.npcJobSignatures = this._syncNpcJobSignatures(dt) ? 1 : 0;
+      this._runSeamMarkers(dt);
     }
     // Loot magnet — drops being vacuumed in read as light flying at you.
     if (this._lootMagnetRelevant()) {

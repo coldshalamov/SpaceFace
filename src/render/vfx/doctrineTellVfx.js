@@ -114,6 +114,7 @@ export function createDoctrineTellMethods({
     },
 
     _beginDoctrineTell(p) {
+      this._wakeVfx?.('doctrineTells');
       const entityId = p.entityId;
       const targetId = p.targetId != null ? p.targetId : (this.state && this.state.playerId);
       const tellKind = this._classifyDoctrineTell(p);

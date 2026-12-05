@@ -1,16 +1,19 @@
 {
   "packageKey": "ashline-dart-choir",
   "packageSha256": "a9b71b2f9cfd58790a8b239d5dfc4daf945c8fcf16fd273a2f789738136c9abf",
-  "status": "needs follow-up",
-  "reviewed": "Current asset in isolated inspect view. Variant keeps the dart surface language with a distinct magenta lighting treatment.",
+  "status": "passed",
+  "reviewed": "Current asset in isolated inspect view. Variant keeps the dart surface language with a distinct magenta lighting treatment. | Packaged preview of a9b71b2f9cfd at inspect (8 draws), close (8 draws), chase (8 draws). | Asset pass 2026-12-04 (ZCode builder, batch 06): Opened inspect, close and chase frames and a native-resolution crop. Ashline Dart: needle nose, split wings with amber chequered tips and red/green nav lamps, a blue canopy strip, a louvred machinery block and an amber engine ring. Lit bands are the family look: dashed orange lines with white-hot cores and a soft bloom, matching the purple wings. Panel seams and rivet rows resolve at close zoom; nothing floating. At the chase camera it is a thin orange streak, which is the silhouette. Choir livery: magenta bands in place of the orange, otherwise the same build.",
   "changes": "None; no obvious inconsistent material found in this view.",
   "evidence": [
     ".devshots/ship-material-review-ashline/ashline_dart_choir_inspect.png",
     ".devshots/graphics-review-dec02/assets/ashline_dart_choir_chase.png",
-    ".devshots/graphics-review-dec02/assets/ashline_dart_choir_close.png"
+    ".devshots/graphics-review-dec02/assets/ashline_dart_choir_close.png",
+    ".devshots/asset-pass/b06-work/frames/ashline-dart-choir-inspect-a9b71b2f9cfd5879.png",
+    ".devshots/asset-pass/b06-work/frames/ashline-dart-choir-close-a9b71b2f9cfd5879.png",
+    ".devshots/asset-pass/b06-work/frames/ashline-dart-choir-chase-a9b71b2f9cfd5879.png"
   ],
-  "remaining": "Inspect other sides, LODs and normal player-route presentation before closing the review; assess practical rendering cost.",
-  "performance": "chase 8 draws, close 8 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-04).",
+  "performance": "chase 8 draws, close 8 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 8 draws in the inspect view, 8 draws in the close view, 8 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 25,099 triangles, 13 draws, 7 materials, 5.00 MB unique texture GPU over 7 images, 552 KB package; LOD0/1/2 triangles 25099/9316/3697; extent 16.32 m.",
   "december02Preview": "Magenta wing stripes and exhaust ring distinguish the faction against the orange Dart even at chase size.",
   "previousVerifiedSha256": "f8de41592babb252517b7ebf30f667c79776943d6714bcaa1c1f916c32d788ce",
   "textureDelivery": {
@@ -20,5 +23,53 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_Hull 0.49/0.32/0.46, Material_Mechanical 0.61/0.49/0.60",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 7 materials, 8 draws in the inspect view, 8 draws in the close view, 8 draws in the chase view",
+    "R22 1 uncompressed buffer views",
+    "R5/R6 map sizes in use: 32x8"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "06",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b06-work/frames/ashline-dart-choir-chase-a9b71b2f9cfd5879.png",
+      ".devshots/asset-pass/b06-work/frames/ashline-dart-choir-close-a9b71b2f9cfd5879.png",
+      ".devshots/asset-pass/b06-work/frames/ashline-dart-choir-inspect-a9b71b2f9cfd5879.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 25099,
+      "drawsActive": 13,
+      "materials": 7,
+      "images": 7,
+      "gpuMB": 5,
+      "fileKB": 552,
+      "tris": {
+        "lod0": 25099,
+        "lod1": 9316,
+        "lod2": 3697
+      },
+      "draws": {
+        "lod0": 13,
+        "lod1": 4,
+        "lod2": 4
+      },
+      "extentM": 16.32,
+      "vertex": {
+        "tangentWithoutNormal": 14,
+        "texcoord1Unused": 0,
+        "color0": 9,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "a9b71b2f9cfd58790a8b239d5dfc4daf945c8fcf16fd273a2f789738136c9abf"
   }
 }

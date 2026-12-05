@@ -33,10 +33,9 @@
 // Payment stays with runSession/survivalRewards exactly as before.
 
 import { createRewardDeathLedger, runOwnsReward } from '../combat/rewardEligibility.js';
-import { validateRunStateForTick } from '../core/runState.js';
+import { liveSwarmRunUntilEnded as liveSwarmRun } from '../core/runState.js';
 import { styleCauseFromKill } from './survivalStyle.js';
 import { STRUCTURAL_FX_CUE_KIND } from '../presentation/cueArbitration.js';
-import { isSwarmRuleset } from './survivalSwarm.js';
 import { WAVE_CLEARED_SEAM } from './survivalRun.js';
 import { swarmBossFor, swarmNewcomerFor, SWARM_BOSS_ROTATION } from '../data/swarmMode.js';
 import { isSwarmLadderRun, swarmZoneChainTarget, swarmZoneIndexFor } from '../data/swarmLadder.js';
@@ -59,17 +58,6 @@ import {
   swarmPileUp,
   swarmRoundTally,
 } from '../data/swarmJuice.js';
-
-function liveSwarmRun(state) {
-  if (!state) return null;
-  const run = state.run;
-  if (!run || typeof run !== 'object' || Array.isArray(run)) return null;
-  if (run.kind !== 'survival') return null;
-  if (run.phase === 'inactive' || run.phase === 'ended') return null;
-  if (!isSwarmRuleset(run.ruleset)) return null;
-  if (!validateRunStateForTick(run, state.tick).ok) return null;
-  return run;
-}
 
 function simTimeOf(state) {
   if (Number.isFinite(state && state.simTime)) return state.simTime;

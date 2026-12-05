@@ -5,8 +5,10 @@
 // back across the top — with a bright bead at its head, and a short bright segment before that corner
 // where the verb commits. Let go early and it empties. The line reads the hold from `--sf-hold-p` (0..1),
 // which src/ui/kit/holdVerb.js clocks on the `span.dp-holdring` it appends; this module puts the drawing
-// inside that span. On the game's flat system the field carries no sheen, no highlight and no drop
-// shadow, its word reads in sentence case untracked, and a disabled key is a dark key with a muted word.
+// inside that span. The field wears the lit-key finish from tokens.js (owner 2026-12-04: a current game or
+// a top product site, not a flat slab and not a 2002 bevel): a solid amber face with a faint fall of light,
+// a pale inner edge, a soft top highlight and a low amber glow; dark type in sentence case. Pressed, it scales
+// to .985. A disabled key is a dark well with a muted word.
 //
 // A screen dresses its existing button; the word, the handlers and the attributes stay its own.
 // The station's one Lamp Key is the tab's commit verb (Accept, Trade, Buy); Undock stays a word.
@@ -28,31 +30,30 @@ const COMMIT_LEN = 40;
 const CSS = `
 .orr-lampkey { position:relative; display:inline-flex !important; align-items:center; gap:0; min-height:44px !important; height:auto !important;
   padding:0 22px !important; margin:0; border:0 !important; border-radius:${RADIUS}px !important; background:none !important; box-shadow:none !important; clip-path:none !important;
-  color:#1c1406 !important; cursor:pointer; overflow:visible !important; isolation:isolate; text-shadow:none !important;
+  color:var(--dp-fin-lamp-ink, #1c1406) !important; cursor:pointer; overflow:visible !important; isolation:isolate; text-shadow:none !important;
   font-family:var(--dp-face-display, "Archivo") !important; font-stretch:125% !important; font-variation-settings:"wdth" 125, "wght" 800 !important; font-weight:800 !important;
   font-size:15px !important; letter-spacing:0 !important; text-transform:none !important; line-height:1 !important;
   font-synthesis:none; font-variant-numeric:tabular-nums;
   transition:transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
 .orr-lampkey::before { content:"" !important; position:absolute !important; z-index:-1; inset:0 !important; display:block !important; width:auto !important; height:auto !important; margin:0 !important;
-  background:var(--dp-fin-lit), var(--dp-hand, #f2b950) !important; clip-path:none !important; border-radius:${RADIUS}px !important; border:0 !important;
-  box-shadow:var(--dp-fin-key), 0 8px 22px rgb(242 185 80 / .22) !important;
+  background:var(--dp-fin-lamp-face) !important; clip-path:none !important; border-radius:${RADIUS}px !important; border:0 !important;
+  box-shadow:var(--dp-fin-lamp) !important;
   transition:background-color 140ms linear; }
 /* the field carries no sheen: the band of light that crossed it every six seconds is retired */
 .orr-lampkey::after { content:none !important; display:none !important; }
 .orr-lampkey > .orr-lampkey__word { position:relative; z-index:1; }
-.orr-lampkey:not(:disabled):is(:hover, :focus-visible) { transform:translateY(-1px); }
-.orr-lampkey:not(:disabled):is(:hover, :focus-visible)::before { background:var(--dp-fin-lit), var(--dp-hand-hot, #ffd98c) !important; }
+.orr-lampkey:not(:disabled):is(:hover, :focus-visible)::before { background:var(--dp-fin-lamp-face-hot) !important; box-shadow:var(--dp-fin-lamp-hot) !important; }
 .orr-lampkey:focus-visible { outline:2px solid rgb(255 217 140 / .85) !important; outline-offset:3px !important; }
 /* consoleStandard's #screens focus rule (1,1,1) outranks the line above and sets border-radius:2px, so the ring
    was square and cut across the hold track's rounded corners; it follows the rounded field instead. */
 #screens .orr-lampkey:focus-visible { border-radius:8px !important; }
-.orr-lampkey:not(:disabled):active, .orr-lampkey.is-holding { transform:translateY(1px); }
+.orr-lampkey:not(:disabled):active, .orr-lampkey.is-holding { transform:scale(.985); }
 .orr-lampkey:not(:disabled):active::before, .orr-lampkey.is-holding::before {
-  box-shadow:var(--dp-fin-key-down), 0 4px 12px rgb(242 185 80 / .18) !important; }
+  box-shadow:var(--dp-fin-lamp-down) !important; }
 /* the key being charged stays the brightest filled shape; the travelling light is bigger than the field's edge */
-.orr-lampkey.is-holding::before { background:var(--dp-fin-lit), var(--dp-hand-hot, #ffd98c) !important; }
+.orr-lampkey.is-holding::before { background:var(--dp-fin-lamp-face-hot) !important; }
 /* a disabled key is a dark key with a muted word: no amber, no sheen, no body of bone */
-.orr-lampkey:disabled { cursor:default; color:rgb(242 240 234 / .64) !important; opacity:1 !important; filter:none !important; }
+.orr-lampkey:disabled { cursor:default; color:rgb(242 240 234 / .64) !important; opacity:1 !important; filter:none !important; text-shadow:none !important; }
 .orr-lampkey:disabled::before { background:rgb(18 20 24 / .88) !important; background-image:none !important; box-shadow:var(--dp-fin-well) !important; }
 .orr-lampkey__rim { position:absolute; left:0; top:0; width:100%; height:100%; overflow:visible; pointer-events:none; display:none; z-index:1; }
 .orr-lampkey__rim path { fill:none; stroke:rgb(${BONE} / .5); stroke-width:1; stroke-linejoin:miter; }

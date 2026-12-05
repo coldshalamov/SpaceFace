@@ -2,7 +2,7 @@
   "packageKey": "ceres-breaker",
   "packageSha256": "5781d1b40723a6ec80a1bc575e5c0b3423057e7cd969365225a90376b50cd86e",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view. Large truss and hull show structural panel detail; several dark mechanical primitives lack mapped UVs and need targeted assessment. The missing-UV warning was traced to packaged COLLISION_* nodes explicitly marked nonRender; it does not identify a visible unmapped material.",
+  "reviewed": "Isolated inspect view. Large truss and hull show structural panel detail; several dark mechanical primitives lack mapped UVs and need targeted assessment. The missing-UV warning was traced to packaged COLLISION_* nodes explicitly marked nonRender; it does not identify a visible unmapped material. | Packaged preview of 5781d1b40723 at inspect (36 draws), close (36 draws), chase (36 draws). | Asset pass 2026-12-04 (ZCode builder, batch 06): Opened inspect, close and chase frames. 90 m yellow-ochre gantry with orange top rails, ribbed truss sides, grey machinery blocks with copper coils and a dark floor grille. Reads as a shipbreaker yard at chase size; the fine rail texture resolves only close.",
   "changes": "None.",
   "evidence": [
     ".devshots/material-review-ceres-weapons/ceres_breaker_inspect.png",
@@ -10,10 +10,13 @@
     "scripts/build-render-package-pilots.mjs",
     "src/render/assetLoader.js",
     ".devshots/graphics-review-dec02/fleet-next-hardware/ceres_breaker_chase.png",
-    ".devshots/graphics-review-dec02/fleet-next-hardware/ceres_breaker_close.png"
+    ".devshots/graphics-review-dec02/fleet-next-hardware/ceres_breaker_close.png",
+    ".devshots/asset-pass/b06-work/frames/ceres-breaker-inspect-5781d1b40723a6ec.png",
+    ".devshots/asset-pass/b06-work/frames/ceres-breaker-close-5781d1b40723a6ec.png",
+    ".devshots/asset-pass/b06-work/frames/ceres-breaker-chase-5781d1b40723a6ec.png"
   ],
-  "remaining": "Inspect other sides and ordinary player-route or mounted appearance; assess practical rendering cost and surface concerns noted.",
-  "performance": "chase 36 draws, close 36 draws. These are isolated previews. Gameplay frame time remains unmeasured.",
+  "remaining": "12 materials but 87 static primitives at LOD0: the two shoes, four rams and the main thruster hooks each ride their own MOTION pivot or attach hook with a mesh per material. Baking the micro-motion sub-parts into the static hull would cut this sharply, but those parts then stop moving in flight. Lead call needed on micro-motion. Looks finished; this is a cost blocker only.",
+  "performance": "chase 36 draws, close 36 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 36 draws in the inspect view, 36 draws in the close view, 36 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 49,610 triangles, 87 draws, 12 materials, 5.00 MB unique texture GPU over 6 images, 1347 KB package; LOD0/1/2 triangles 49610/16352/8554; extent 90 m.",
   "december02Preview": "Open-sided yellow gantry and fine rail detail give it an appropriate yard scale. The chase crop cuts off the arms. Use the larger-ship framing for that view.",
   "textureDelivery": {
     "previousPackageSha256": "59e7e910672430e8158e2da846450c8560a4e2e2f6aa9782d498016c0404299a",
@@ -22,5 +25,53 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Material_MechanicalDark 0.01/0.01/0.02, Material_Armor 0.03/0.05/0.05, Material_BrushedMetal 0.23/0.29/0.26, Material_Hull 0.18/0.15/0.08, Material_Mechanical 0.06/0.09/0.09, Material_Warning 0.46/0.18/0.02",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 12 materials, 36 draws in the inspect view, 36 draws in the close view, 36 draws in the chase view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-04",
+    "batch": "06",
+    "decision": "needs follow-up",
+    "blocker": "12 materials but 87 static primitives at LOD0: the two shoes, four rams and the main thruster hooks each ride their own MOTION pivot or attach hook with a mesh per material. Baking the micro-motion sub-parts into the static hull would cut this sharply, but those parts then stop moving in flight. Lead call needed on micro-motion. Looks finished; this is a cost blocker only.",
+    "views": [
+      ".devshots/asset-pass/b06-work/frames/ceres-breaker-chase-5781d1b40723a6ec.png",
+      ".devshots/asset-pass/b06-work/frames/ceres-breaker-close-5781d1b40723a6ec.png",
+      ".devshots/asset-pass/b06-work/frames/ceres-breaker-inspect-5781d1b40723a6ec.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 49610,
+      "drawsActive": 87,
+      "materials": 12,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 1347,
+      "tris": {
+        "lod0": 49610,
+        "lod1": 16352,
+        "lod2": 8554
+      },
+      "draws": {
+        "lod0": 87,
+        "lod1": 9,
+        "lod2": 9
+      },
+      "extentM": 90,
+      "vertex": {
+        "tangentWithoutNormal": 45,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "5781d1b40723a6ec80a1bc575e5c0b3423057e7cd969365225a90376b50cd86e"
   }
 }

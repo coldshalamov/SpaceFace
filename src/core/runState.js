@@ -314,6 +314,35 @@ export function validateRunStateForTick(run, tick) {
   return deepIssues.length ? { ok: false, issues: deepIssues.slice() } : VALID_RUN_RESULT;
 }
 
+// The one Swarm run gate: a live (non-inactive) survival run on the Swarm ruleset
+// whose envelope passes the per-tick validator. Systems that also refuse an ended
+// run use liveSwarmRunUntilEnded; gates with other rules keep their own checks.
+// The ruleset id is a local literal so this core module keeps zero imports; the
+// gate test pins it to SWARM_RULESET in src/data/swarmMode.js.
+const SWARM_RULESET_ID = 'swarm';
+
+export function liveSwarmRun(state) {
+  if (!state) return null;
+  const run = state.run;
+  if (!run || typeof run !== 'object' || Array.isArray(run)) return null;
+  if (run.kind !== 'survival') return null;
+  if (run.phase === 'inactive') return null;
+  if (run.ruleset !== SWARM_RULESET_ID) return null;
+  if (!validateRunStateForTick(run, state.tick).ok) return null;
+  return run;
+}
+
+export function liveSwarmRunUntilEnded(state) {
+  if (!state) return null;
+  const run = state.run;
+  if (!run || typeof run !== 'object' || Array.isArray(run)) return null;
+  if (run.kind !== 'survival') return null;
+  if (run.phase === 'inactive' || run.phase === 'ended') return null;
+  if (run.ruleset !== SWARM_RULESET_ID) return null;
+  if (!validateRunStateForTick(run, state.tick).ok) return null;
+  return run;
+}
+
 function validateRunStateInner(run, opts = {}) {
   const issues = [];
   if (!run || typeof run !== 'object' || Array.isArray(run)) {

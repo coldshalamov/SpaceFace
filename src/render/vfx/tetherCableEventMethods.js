@@ -292,6 +292,9 @@ export function createTetherCableEventMethods({
     },
 
     _onTetherReleaseRated(p) {
+      // Lean (E2): a rated release arms the chain readout, release annulus and apex flare.
+      this._wakeVfx?.('masslineChainReadout', 'masslineReleaseArc');
+      this._wakeVfx?.('apexFlare');
       const token = this._masslineReleaseToken;
       if (!token || !token.active) return false;
       const tick = Number.isFinite(this.state && this.state.tick) ? this.state.tick : null;

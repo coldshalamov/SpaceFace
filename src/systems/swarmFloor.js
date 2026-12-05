@@ -35,10 +35,9 @@
 // with the room. Crate pulls and the spot cursor are run-scoped — they survive the room's
 // per-wave re-arm and reset only when the run ends.
 
-import { validateRunStateForTick } from '../core/runState.js';
+import { liveSwarmRun } from '../core/runState.js';
 import { makeStream } from '../core/rng.js';
 import { clearPickupAcceptanceRetry } from '../core/pickupAcceptance.js';
-import { isSwarmRuleset } from './survivalSwarm.js';
 import { runLifetime } from './runSession.js';
 import { makeFloorKineticTurretSpec } from './swarmFortify.js';
 import { createSwarmFortifyEffects } from './swarmFortifyEffects.js';
@@ -108,17 +107,6 @@ function simTimeOf(state) {
   return Number.isFinite(state && state.simTime)
     ? state.simTime
     : Math.max(0, Number(state && state.tick) || 0) / 60;
-}
-
-function liveSwarmRun(state) {
-  if (!state) return null;
-  const run = state.run;
-  if (!run || typeof run !== 'object' || Array.isArray(run)) return null;
-  if (run.kind !== 'survival') return null;
-  if (run.phase === 'inactive') return null;
-  if (!isSwarmRuleset(run.ruleset)) return null;
-  if (!validateRunStateForTick(run, state.tick).ok) return null;
-  return run;
 }
 
 function weaponName(defId) {

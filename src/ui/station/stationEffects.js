@@ -66,11 +66,19 @@ export function createStationEffects({ root, app, body, dock, credits, getState 
     if (!visible || disposed) return;
     const active = dock.querySelector('[role=tab][aria-selected=true]');
     if (!active) return;
-    const a = active.getBoundingClientRect(), b = dock.getBoundingClientRect();
+    // The underlay is placed in its own containing block, which is not always the dock: on a phone
+    // the dock is display:contents and measures as an empty box at the viewport origin, so a
+    // dock-relative offset sent the underlay a screen-height below the foot bar, where it stretched
+    // the page past the end of the Market list and the bar rode up to the top (bench
+    // station-market 844x390). Measure the box the underlay really sits in.
+    const host = indicator.offsetParent || dock;
+    const a = active.getBoundingClientRect(), b = host.getBoundingClientRect();
+    const x = a.left - b.left - (host.clientLeft || 0) + (host.scrollLeft || 0);
+    const y = a.top - b.top - (host.clientTop || 0) + (host.scrollTop || 0);
     // Fixed-size targets; only a decorative underlay translates. Read all geometry before writes.
     indicator.style.width = `${a.width}px`;
     indicator.style.height = `${a.height}px`;
-    indicator.style.transform = `translate(${a.left - b.left + dock.scrollLeft}px,${a.top - b.top + dock.scrollTop}px)`;
+    indicator.style.transform = `translate(${x}px,${y}px)`;
   }
   function enhance() {
     if (!visible || disposed) return;
