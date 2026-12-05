@@ -28,7 +28,7 @@ import {
   sabFreePackSlot,
 } from '../runtime/laneSimulationService.js';
 import { nowNs } from '../../scripts/lib/simRealm.mjs';
-import { loadModelTruthCensus } from '../data/modelTruth.js';
+import { loadModelTruthCensus, installModelTruthCensusBytes } from '../data/modelTruth.js';
 import { rehearseSimWorkload } from '../../scripts/lib/simRehearsal.mjs';
 import { resetCrucibleMetaForTests as resetCrucibleRuntime } from '../systems/survivalRecords.js';
 import { createPoseTableWriter } from './simPoseTable.js';
@@ -2606,7 +2606,10 @@ async function dispatchDirective(msg) {
     if (msg.kind === 'init') {
       // Simulation publishes authored source strings; locale selection belongs to the main
       // presentation owner. Optional keyed catalogs must not delay this realm's init.
-      await loadModelTruthCensus(msg.modelTruthCensusUrl);
+      // The bytes ride the init zero-copy when the main thread already downloaded them —
+      // the network fetch is only the fallback (a restart, a node fixture, a hiccup-free path).
+      if (msg.modelTruthCensusBytes) installModelTruthCensusBytes(msg.modelTruthCensusBytes);
+      else await loadModelTruthCensus(msg.modelTruthCensusUrl);
       // Boot rehearsal: before the real game exists, a throwaway Swarm fight runs a few seconds in
       // its own host so the combat paths are compiled and optimised before the player's first
       // fight instead of inside it. Once per worker.

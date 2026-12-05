@@ -21,6 +21,7 @@
 
 import { COMBAT_DRAW_PACKET_SCHEMA } from '../runtime/combatDrawPacket.js';
 import { createCommittedCombatFrameReceiver, createCommittedCombatFrameView } from '../runtime/committedCombatFrame.js';
+import { takeModelTruthCensusBytes } from '../data/modelTruth.js';
 import {
   COMMITTED_IMPACT_CUE_EVENTS,
   combatCueRidesLeadClock,
@@ -4922,6 +4923,9 @@ export function createSimLaneRuntime({
     scenarioContractHash: helpers && helpers.scenarioContractHash ? helpers.scenarioContractHash : null,
     // The worker loads complete measurements in its own realm from the same immutable release.
     modelTruthCensusUrl: helpers?.modelTruthCensusUrl || null,
+    // …or installs the bytes the main thread already downloaded, transferred zero-copy with the
+    // init. Take-once: the first lane init carries them, a later one falls back to the URL.
+    modelTruthCensusBytes: (() => { try { return takeModelTruthCensusBytes() || null; } catch (_) { return null; } })(),
     // A shared realm's one reply path: the journal slots plus the envelope rings. Every
     // worker reply lands in the reply ring and the presented frame drains it, so a
     // reply never waits on message-task delivery (which a heavy fight starves for
@@ -4952,7 +4956,10 @@ export function createSimLaneRuntime({
   const readyPromise = new Promise((resolve, reject) => {
     pending.set(initSeq, { kind: 'init', resolve, reject });
   });
-  if (poseChannel) channel.post(initPayload, [poseChannel.port2]);
+  const initTransfer = [];
+  if (poseChannel) initTransfer.push(poseChannel.port2);
+  if (initPayload.modelTruthCensusBytes) initTransfer.push(initPayload.modelTruthCensusBytes);
+  if (initTransfer.length) channel.post(initPayload, initTransfer);
   else channel.post(initPayload);
   if (initPayload.sabArena) {
     journal.attachSabArena(initPayload.sabArena);
