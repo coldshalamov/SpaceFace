@@ -508,6 +508,11 @@ export const MOBILE_SCREEN_CSS = `
   @media (max-height:560px) {
     ${B} { overflow-x:hidden !important; overflow-y:auto !important; padding-bottom:0 !important; scroll-padding-bottom:0 !important; }
     ${B} .dp-frame__body--station, ${B} .dp-frame__body--station > .sx-screen__body { flex:none !important; overflow:visible !important; }
+    /* keyboard focus or a jump to a row scrolls it only as far as the screen's bottom edge, which parked the
+       Market's price figures (Buy here, Sell here, Typical, Demand) under the pinned foot (~58px). Every row in
+       the tab body keeps that much clear below it: scroll-margin on the rows, not scroll-padding on the berth,
+       which would also catch the foot's own tiles (the station focuses one on open) and scroll the head away. */
+    ${B} #sx-panel * { scroll-margin-bottom:72px; }
     /* each dial column is ~125-160px here, so a crown label stands whole: MUNITIONS broke its last letter at the 60px dial cap */
     ${B} .sxb-vital__label { max-width:none !important; white-space:nowrap !important; overflow-wrap:normal !important; }
     /* one row, not two: the tabs take what Comms and Undock leave and slide sideways if a narrow phone runs out */
