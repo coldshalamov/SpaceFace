@@ -1739,37 +1739,22 @@
 <body class="sf-boot-open">
   <script>
     // The one gate a stranger meets when this browser cannot run the game. It runs before any
-    // game markup, so the page is plain text even on a phone that would stall on the graphics
-    // path. `?tryAnyway=1` is the deliberate override on the graphics page only.
+    // game markup, so the page is plain text on a browser that would stall on the graphics path.
+    // Phones walk the same gate as a computer (the touch deck and the phone graphics preset ship),
+    // and a page without cross-origin isolation is not refused: the simulation lane falls back to
+    // its transfer channel when SharedArrayBuffer is missing. `?tryAnyway=1` is the override.
     (function () {
       try {
         if (new URLSearchParams(location.search).get('tryAnyway') === '1') return;
-        // MOBILE-1 owns the phone path. When its first slice lands, flip this one constant to true
-        // (its receipt is the proof); phones then walk the same gate as a computer browser.
-        var PHONE_PLAYABLE = false;
-        var ua = String(navigator.userAgent || '');
-        var screenW = Number(window.screen && window.screen.width) || 0;
-        var screenH = Number(window.screen && window.screen.height) || 0;
-        var smallScreen = screenW > 0 && screenH > 0 && Math.min(screenW, screenH) <= 600;
-        var mobile = (navigator.userAgentData && navigator.userAgentData.mobile === true)
-          || /iphone|ipod|android/i.test(ua)
-          || (/ipad/i.test(ua))
-          || (smallScreen && Number(navigator.maxTouchPoints) > 1 && window.matchMedia
-            && window.matchMedia('(pointer: coarse)').matches);
         var kind = null;
-        if (mobile && !PHONE_PLAYABLE && window.__SF_PHONE_PLAYABLE__ !== true) {
-          kind = 'phone';
-        } else {
-          var gl = null;
-          try {
-            var canvas = document.createElement('canvas');
-            gl = canvas.getContext('webgl2');
-            var lose = gl && gl.getExtension && gl.getExtension('WEBGL_lose_context');
-            if (lose) lose.loseContext();
-          } catch (e) { gl = null; }
-          if (!gl) kind = 'graphics';
-          else if (window.crossOriginIsolated === false) kind = 'headers';
-        }
+        var gl = null;
+        try {
+          var canvas = document.createElement('canvas');
+          gl = canvas.getContext('webgl2');
+          var lose = gl && gl.getExtension && gl.getExtension('WEBGL_lose_context');
+          if (lose) lose.loseContext();
+        } catch (e) { gl = null; }
+        if (!gl || typeof Worker !== 'function') kind = 'graphics';
         if (!kind) return;
         window.__SF_REFUSAL__ = { kind: kind };
         document.documentElement.classList.add('sf-refused');
@@ -1783,18 +1768,14 @@
         mark.textContent = 'SPACEFACE';
         var text = document.createElement('p');
         text.className = 'sf-refusal__text';
-        text.textContent = kind === 'phone'
-          ? 'SpaceFace needs a keyboard and mouse for now. Open this link on a computer.'
-          : 'SpaceFace needs a computer browser with graphics acceleration: Chrome, Edge or Firefox.';
+        text.textContent = 'SpaceFace needs a browser with graphics acceleration: an up-to-date Safari, Chrome, Edge or Firefox.';
         card.appendChild(mark);
         card.appendChild(text);
-        if (kind !== 'phone') {
-          var retry = document.createElement('a');
-          retry.className = 'sf-refusal__retry';
-          retry.href = '?tryAnyway=1';
-          retry.textContent = 'Try anyway';
-          card.appendChild(retry);
-        }
+        var retry = document.createElement('a');
+        retry.className = 'sf-refusal__retry';
+        retry.href = '?tryAnyway=1';
+        retry.textContent = 'Try anyway';
+        card.appendChild(retry);
         page.appendChild(card);
         document.body.appendChild(page);
       } catch (e) { /* a gate that cannot read the browser leaves the ordinary boot alone */ }

@@ -870,12 +870,13 @@ function createGameServer(opts) {
   const userContentDir = opts.userContentDir ? path.resolve(opts.userContentDir) : null;
   const sourceOverlay = loadSourceOverlayManifest(opts.sourceOverlay || opts.sourceOverlayManifest);
   // Cross-origin isolation: every byte this server sends is same-origin loopback,
-  // so COOP same-origin + COEP credentialless are free — they unlock full-resolution
+  // so COOP same-origin + COEP require-corp are free (require-corp, not credentialless:
+  // WebKit, so every iPhone browser, honours only require-corp) — they unlock full-resolution
   // performance.now() (~100µs clamped otherwise), SharedArrayBuffer (the built phase-14
   // sim-worker transport), and measureUserAgentSpecificMemory.
   const staticHeaders = Object.freeze({
     'Cross-Origin-Opener-Policy': 'same-origin',
-    'Cross-Origin-Embedder-Policy': 'credentialless',
+    'Cross-Origin-Embedder-Policy': 'require-corp',
     ...(opts.staticHeaders || {}),
   });
   const staticHeadersByPath = Object.fromEntries(Object.entries(opts.staticHeadersByPath || {})

@@ -32,12 +32,13 @@ test('the desktop shell is not the web policy', () => {
 });
 
 test('the refusal page carries the exact plain words and a Try anyway link on graphics', () => {
-  assert.ok(HTML.includes('SpaceFace needs a computer browser with graphics acceleration: Chrome, Edge or Firefox.'));
-  assert.ok(HTML.includes('SpaceFace needs a keyboard and mouse for now. Open this link on a computer.'));
+  assert.ok(HTML.includes('SpaceFace needs a browser with graphics acceleration: an up-to-date Safari, Chrome, Edge or Firefox.'));
+  assert.ok(!HTML.includes('needs a keyboard and mouse'), 'phones play (rule changed 12-05: the touch deck and phone preset ship)');
   assert.ok(HTML.includes("retry.textContent = 'Try anyway'"));
   assert.ok(HTML.includes("retry.href = '?tryAnyway=1'"));
-  assert.ok(HTML.includes('var PHONE_PLAYABLE = false'), 'phones stay refused until MOBILE-1 lands');
-  assert.match(HTML, /window\.crossOriginIsolated === false/, 'a page without the isolation headers refuses');
+  assert.ok(!HTML.includes('PHONE_PLAYABLE'), 'no phone refusal switch remains (rule changed 12-05)');
+  assert.doesNotMatch(HTML, /crossOriginIsolated === false\) kind/,
+    'a page without isolation boots on the transfer channel instead of refusing (rule changed 12-05)');
   assert.match(HTML, /canvas\.getContext\('webgl2'\)/, 'a browser without WebGL2 refuses');
 });
 

@@ -35,6 +35,11 @@ const SETTINGS_SEED = argv['no-settings-seed'] !== true;
 const DUMP_SAVE = !!argv['dump-save'] && argv['dump-save'] !== 'false';
 const STOP_AT_DOCK = !!argv['stop-at-dock'] && argv['stop-at-dock'] !== 'false';
 const LOAD_FIXTURE = argv['load-fixture'] ? path.resolve(ROOT, String(argv['load-fixture'])) : null;
+// Frame pacing is this probe's scoreboard, and it is meaningless on CPU raster: isolated
+// Electron evidence defaults to software WebGL on Windows (a bugcheck guard for disposable
+// functional checks). This probe is a hardware timing run, so it deliberately opts in;
+// --software-gl restores the software raster for a functional pass on a crash-prone host.
+const SOFTWARE_GL = argv['software-gl'] === true || argv['software-gl'] === 'true';
 const viewportArg = String(argv.viewport || '1536x864');
 const [vpW, vpH] = viewportArg.split('x').map((n) => Math.round(Number(n)));
 const WANT = {
@@ -75,6 +80,7 @@ const baseEnv = {
   SPACEFACE_EVIDENCE_ALLOW_BACKGROUND_EXECUTION: '1',
   SPACEFACE_EVIDENCE_PLAYER_WORKER_BUNDLE: '1',
   SPACEFACE_EVIDENCE_CONTENT_SIZE: `${WANT.w}x${WANT.h}`,
+  ...(SOFTWARE_GL ? {} : { SPACEFACE_EVIDENCE_HARDWARE_GPU: '1' }),
 };
 function readOwnerSettings() {
   try {
@@ -114,6 +120,19 @@ async function startGameServer() {
   throw new Error('the browser game server did not start');
 }
 const iso = RUNTIME === 'chromium' ? null : createIsolatedElectronLaunch({ root: ROOT, taskId: 'first-haul', timeout: 180_000, baseEnv });
+// In-page capture can pick up live objects (an entity row, a console arg with a scene node).
+// A probe that dies serializing its own report loses the measurement it ran for, so circular
+// references degrade to a marker instead of throwing.
+function safeStringify(value) {
+  const seen = new WeakSet();
+  return JSON.stringify(value, (key, v) => {
+    if (v && typeof v === 'object') {
+      if (seen.has(v)) return '[circular]';
+      seen.add(v);
+    }
+    return v;
+  }, 1);
+}
 const report = {
   schema: 'spaceface.firstHaulProbe.v1',
   startedAt: new Date().toISOString(),
@@ -121,8 +140,9 @@ const report = {
   dirtyTrackedFiles: git('status', '--porcelain', '--untracked-files=no').split(/\r?\n/).filter(Boolean).length,
   out: OUT, seed: SEED, encounterId: ENCOUNTER_ID, runtime: RUNTIME,
   times: {}, notes: [], errors: [], frames: [], marks: [],
+  graphics: { hardwareRequested: !SOFTWARE_GL },
 };
-writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 1));
+writeFileSync(path.join(OUT, 'report.json'), safeStringify(report));
 
 let app = null;
 let page = null;
@@ -381,8 +401,24 @@ function installRecorder() {
       docked: !!(S.ui && S.ui.docked),
     };
   };
+  // Bus payloads carry live entity graphs; copying them whole once filled the report past the
+  // serializer's string limit. Scalars and flat scalar arrays keep the diagnostic value.
+  const cleanPayload = (payload) => {
+    if (!payload || typeof payload !== 'object') return payload;
+    const out = {};
+    for (const [k, v] of Object.entries(payload)) {
+      if (v == null || typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean') {
+        out[k] = typeof v === 'string' ? v.slice(0, 120) : v;
+      } else if (Array.isArray(v) && v.length <= 12 && v.every((x) => x == null || typeof x === 'number' || typeof x === 'string')) {
+        out[k] = v.slice(0, 12);
+      } else if (typeof v === 'object' && !Array.isArray(v) && typeof v.x === 'number' && typeof v.z === 'number' && Object.keys(v).length <= 4) {
+        out[k] = { x: +v.x.toFixed(1), z: +v.z.toFixed(1) };
+      }
+    }
+    return out;
+  };
   const pushEvent = (name, payload) => {
-    if (FH.events.length < 4000) FH.events.push({ name, sim: +simNow().toFixed(2), wall: Date.now(), payload: payload && typeof payload === 'object' ? { ...payload } : payload });
+    if (FH.events.length < 4000) FH.events.push({ name, sim: +simNow().toFixed(2), wall: Date.now(), payload: cleanPayload(payload) });
   };
   const named = (label, extra = {}) => {
     if (FH.flags[label]) return false;
@@ -532,6 +568,21 @@ function installRecorder() {
     if (now - FH.fpsStart >= 1000) {
       const span = Math.max(1, now - FH.fpsStart);
       const row = { wall: Date.now(), sim: +simNow().toFixed(2), fps: +((FH.frames * 1000) / span).toFixed(1), frames: FH.frames };
+      // One frame-phase sample per second: enough to name the top cost (sim, render
+      // prepare/draw/post, presentation, ui) without paying readFrameSample every frame.
+      try {
+        const pr = S.perfRuntime && typeof S.perfRuntime.readFrameSample === 'function'
+          ? S.perfRuntime.readFrameSample({}) : null;
+        if (pr && Number.isFinite(pr.frameDtMs)) {
+          row.phase = {
+            dt: +pr.frameDtMs.toFixed(2), sim: +(pr.simMs || 0).toFixed(2),
+            presentation: +(pr.presentationMs || 0).toFixed(2), render: +(pr.renderMs || 0).toFixed(2),
+            prepare: +(pr.renderPrepareMs || 0).toFixed(2), draw: +(pr.renderDrawMs || 0).toFixed(2),
+            post: +(pr.renderPostMs || 0).toFixed(2), vfx: +(pr.vfxMs || 0).toFixed(2),
+            ui: +(pr.uiMs || 0).toFixed(2), steps: pr.stepsThisFrame ?? null,
+          };
+        }
+      } catch (_) { /* counters only */ }
       FH.fps.push(row);
       try { console.log(`[first-haul-page] fps ${row.fps} sim ${row.sim}`); } catch (_) { /* page console */ }
       FH.frames = 0;
@@ -810,6 +861,7 @@ try {
     page.on('console', (m) => {
       const t = m.text();
       if ((report.console ||= []).length < 300) report.console.push({ type: m.type(), at: Date.now(), text: t.slice(0, 400) });
+      if (!report.graphics.renderer && t.includes('[render] GPU:')) report.graphics.renderer = t.slice(0, 300);
       if (m.type() === 'error' || m.type() === 'warning') log(`console ${m.type()} ${t.slice(0, 200)}`);
     });
     page.on('console', (m) => { const t = m.text(); if (/GPU brick/.test(t) && (report.bricks ||= []).length < 40) report.bricks.push({ at: Date.now(), text: t.slice(0, 400) }); });
@@ -833,6 +885,7 @@ try {
     page.on('console', (m) => {
       const t = m.text();
       if ((report.console ||= []).length < 300) report.console.push({ type: m.type(), at: Date.now(), text: t.slice(0, 400) });
+      if (!report.graphics.renderer && t.includes('[render] GPU:')) report.graphics.renderer = t.slice(0, 300);
       if (m.type() === 'error' || m.type() === 'warning') log(`console ${m.type()} ${t.slice(0, 200)}`);
     });
     page.on('console', (m) => { const t = m.text(); if (/GPU brick/.test(t) && (report.bricks ||= []).length < 40) report.bricks.push({ at: Date.now(), text: t.slice(0, 400) }); });
@@ -934,6 +987,7 @@ try {
   let gateArmTried = false;
   let jumpArmed = false;
   let arrivalAt = 0;
+  let gateReachedAt = 0;
   let combatSince = 0;
   let manualAt = 0;
   let lastAimTarget = null;
@@ -951,6 +1005,10 @@ try {
   let lastGateRead = 0;
   let lastPromptDismiss = 0;
   let gateRead = null;
+  let serviceDoors = null;
+  let serviceIndex = 0;
+  let ceresJobState = 'closed';
+  let ceresMissionBase = null;
   const wallCap = Date.now() + MAX_MIN * 60_000;
   const beatTimes = {};
   const beat = async (key, extra = {}) => {
@@ -990,14 +1048,14 @@ try {
     }
 
     // one frame per second while the ship is flying the road or fighting
-    if (st.mode === 'flight' && !st.docked && now - lastFrameShotAt >= 1000 && ['road', 'engage', 'resume', 'gate-approach', 'jump'].includes(phase)) {
+    if (st.mode === 'flight' && !st.docked && now - lastFrameShotAt >= 1000 && ['road', 'engage', 'resume', 'gate-approach', 'jump', 'second-leg'].includes(phase)) {
       lastFrameShotAt = now;
       await shot(`t${String(Math.round((now - wallCap) / 1000 + MAX_MIN * 60)).padStart(4, '0')}`, { sim: st.sim, phase });
     }
 
     // A side decision (the Empty Seat recovery on the same road) must not hold the ambush's
     // screen. Declining it is a public choice and leaves the first haul beat clean.
-    if (['road', 'engage', 'resume', 'gate-approach'].includes(phase) && now - lastPromptDismiss > 2500) {
+    if (['road', 'engage', 'resume', 'gate-approach', 'second-leg'].includes(phase) && now - lastPromptDismiss > 2500) {
       lastPromptDismiss = now;
       const dismissed = await dismissOptionalPrompt();
       if (dismissed) mark('prompt-dismissed', { prompt: dismissed, sim: st.sim });
@@ -1243,12 +1301,12 @@ try {
         gateRead = await TRAVEL_PUBLIC_HELPERS.readNearestGate(page, 'sector_ceres_belt').catch(() => null);
       }
       const gate = gateRead;
-      if ((gate?.inRange || (gate?.dist ?? Infinity) <= 150 || (st.waypoint?.d ?? Infinity) <= 160) && !arrivalAt) {
-        arrivalAt = now;
+      if ((gate?.inRange || (gate?.dist ?? Infinity) <= 150 || (st.waypoint?.d ?? Infinity) <= 160) && !gateReachedAt) {
+        gateReachedAt = now;
         await beat('gate-reached', { gateDistance: +(gate?.dist ?? st.waypoint?.d ?? 0).toFixed(1) });
         phase = 'jump'; phaseAt = now; actionAt = 0;
       }
-      if (now - phaseAt > 150_000) { report.notes.push('did not reach the Ceres gate after the fight'); phase = 'ended'; break; }
+      if (now - phaseAt > 480_000) { report.notes.push('did not reach the Ceres gate after the fight'); phase = 'ended'; break; }
     } else if (phase === 'jump') {
       if (!jumpArmed) {
         hand.releaseAll();
@@ -1266,9 +1324,105 @@ try {
       if (st.sectorId === 'sector_ceres_belt' && !arrivalAt) {
         arrivalAt = now;
         await beat('arrival', { sectorId: st.sectorId });
-        phase = 'ended'; break;
+        phase = 'ceres-berth'; phaseAt = now; dockAt = 0;
       }
-      if (now - phaseAt > 90_000) { report.notes.push('the first jump did not arrive at Ceres within 90 s'); phase = 'ended'; break; }
+      if (now - phaseAt > 150_000) { report.notes.push('the first jump did not arrive at Ceres within 150 s'); phase = 'ended'; break; }
+    } else if (phase === 'ceres-berth') {
+      if (st.docked || st.mode === 'station') {
+        hand.releaseAll();
+        await beat('ceres-docked', { dockPresses });
+        phase = 'ceres-services'; phaseAt = now; actionAt = 0;
+      } else {
+        if (st.nav && Number.isFinite(st.nav.x) && Number.isFinite(st.nav.y)) aimGoal.x = st.nav.x, aimGoal.y = st.nav.y;
+        const dist = Number.isFinite(st.waypoint?.d) ? st.waypoint.d : null;
+        const speed = Number(st.speed) || 0;
+        if (dist != null && dist < 520) {
+          hand.up('KeyW');
+          if (speed > 26) hand.down('KeyX'); else hand.up('KeyX');
+        } else {
+          hand.up('KeyX'); hand.down('KeyW');
+        }
+        const gap = st.dockInRange ? 1200 : 2500;
+        if (now - dockAt > gap) { await hand.tap('KeyE'); dockPresses += 1; dockAt = now; }
+        if (now - phaseAt > 240_000) { report.notes.push('did not dock at Ceres within 240 s of arrival'); phase = 'ended'; break; }
+      }
+    } else if (phase === 'ceres-services') {
+      // Walk the concourse doors a stranger would open, one capture each, then take the next job.
+      if (serviceDoors === null) {
+        await shot('ceres-concourse', { sim: st.sim });
+        serviceDoors = await page.$$eval('[data-cc-door]', (els) => els.map((e) => e.dataset.ccDoor).filter(Boolean)).catch(() => []);
+        if (!serviceDoors.length && now - phaseAt < 12000) { serviceDoors = null; await sleep(900); continue; }
+        mark('ceres-doors', { doors: serviceDoors });
+        if (!serviceDoors.length) { serviceDoors = []; mark('ceres-no-doors-found', {}); }
+      }
+      if (serviceIndex < serviceDoors.length) {
+        const door = serviceDoors[serviceIndex];
+        const opened = await clickPublic(`[data-cc-door="${door}"]`);
+        if (opened) {
+          await sleep(1400);
+          await shot(`ceres-service-${door}`, { sim: st.sim, door });
+          await page.keyboard.press('Escape').catch(() => {});
+          await sleep(700);
+        } else {
+          mark('ceres-door-unopenable', { door });
+        }
+        serviceIndex += 1;
+      } else if (ceresJobState === 'closed') {
+        const opened = await clickPublic('[data-cc-handoff="contracts"], [data-cc-door="contracts"]');
+        if (opened) { ceresJobState = 'opening'; actionAt = now; }
+        else if (!actionAt) actionAt = now;
+        else if (now - actionAt > 12000) { mark('ceres-contracts-door-missing', {}); ceresJobState = 'done'; }
+      } else if (ceresJobState === 'opening') {
+        if (st.jobs?.mounted) { ceresJobState = 'pick'; actionAt = now; }
+        else if (now - actionAt > 8000) { mark('ceres-contracts-never-mounted', {}); ceresJobState = 'done'; }
+      } else if (ceresJobState === 'pick') {
+        if (!actionAt) actionAt = now;
+        await shot('ceres-jobs-board', { sim: st.sim, rows: st.jobs?.rows ?? null });
+        if (ceresMissionBase == null) ceresMissionBase = st.missions?.activeCount ?? 0;
+        if ((st.jobs?.rows ?? 0) > 0) {
+          await clickPublic('.sx-ct-row.is-pick[data-mid], .sx-ct-row[data-mid]');
+          ceresJobState = 'accept'; actionAt = now;
+        } else if (now - actionAt > 8000) {
+          report.notes.push('the Ceres jobs board had no rows: no second job to take');
+          mark('ceres-no-second-job', { rows: st.jobs?.rows ?? null });
+          ceresJobState = 'done';
+        }
+      } else if (ceresJobState === 'accept') {
+        if (st.jobs?.acceptVisible) {
+          await clickPublic('.sx-ct-commit[data-accept]:not(:disabled)');
+          ceresJobState = 'accepted-wait'; actionAt = now;
+        } else if (now - actionAt > 8000) { mark('ceres-accept-never-visible', {}); ceresJobState = 'done'; }
+      } else if (ceresJobState === 'accepted-wait') {
+        if ((st.missions?.activeCount ?? 0) > (ceresMissionBase ?? 0)) {
+          await beat('second-job-accepted', { activeIds: st.missions.activeIds });
+          ceresJobState = 'done';
+        } else if (now - actionAt > 8000) { mark('ceres-second-job-not-active', {}); ceresJobState = 'done'; }
+      } else {
+        // done with services: leave the station
+        phase = 'ceres-undock'; phaseAt = now; actionAt = 0;
+      }
+      if (now - phaseAt > 150_000 && phase === 'ceres-services') { report.notes.push('Ceres services walk did not finish in 150 s'); phase = 'ended'; break; }
+    } else if (phase === 'ceres-undock') {
+      if (!st.docked && st.mode === 'flight') {
+        await beat('ceres-undocked');
+        phase = 'second-leg'; phaseAt = now; actionAt = 0;
+      } else if (now - actionAt > 1600) {
+        const confirmed = await clickPublic('.sx-pop--dep [data-pop-launch]');
+        if (!confirmed) await hand.tap('KeyE');
+        actionAt = now;
+      }
+      if (now - phaseAt > 40_000 && phase === 'ceres-undock') { report.notes.push('Ceres undock did not return to flight within 40 s'); phase = 'ended'; break; }
+    } else if (phase === 'second-leg') {
+      // Fly the painted objective by hand until the wall budget ends; capture is the point.
+      if (st.nav && Number.isFinite(st.nav.x) && Number.isFinite(st.nav.y)) aimGoal.x = st.nav.x, aimGoal.y = st.nav.y;
+      const dist = Number.isFinite(st.waypoint?.d) ? st.waypoint.d : null;
+      const speed = Number(st.speed) || 0;
+      if (dist != null && dist < 300) {
+        hand.up('KeyW');
+        if (speed > 20) hand.down('KeyX'); else hand.up('KeyX');
+      } else {
+        hand.up('KeyX'); hand.down('KeyW');
+      }
     } else if (phase === 'ended') break;
 
     await sleep(140);
@@ -1380,9 +1534,9 @@ try {
     beats: beatTimes,
     notes: report.notes,
   };
-  writeFileSync(path.join(OUT, 'timeline.json'), JSON.stringify(timeline, null, 1));
+  writeFileSync(path.join(OUT, 'timeline.json'), safeStringify(timeline));
   report.timeline = timeline;
-  writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 1));
+  writeFileSync(path.join(OUT, 'report.json'), safeStringify(report));
   log(`timeline written to ${path.join(OUT, 'timeline.json')}`);
 } catch (err) {
   report.failed = String(err && err.stack || err).slice(0, 2000);
@@ -1415,7 +1569,7 @@ try {
         residency: final.residency || null,
         frames: report.frames,
       };
-      writeFileSync(path.join(OUT, 'timeline.json'), JSON.stringify(partial, null, 1));
+      writeFileSync(path.join(OUT, 'timeline.json'), safeStringify(partial));
       report.timeline = partial;
     }
   } catch (_) { /* best effort */ }
@@ -1428,7 +1582,7 @@ try {
     try { if (ownedRuntime) report.cleanup = await closeOwnedElectronRuntime(ownedRuntime); else if (app) await app.close(); } catch (e) { report.cleanup = { pass: false, error: String(e).slice(0, 300) }; try { await app?.close(); } catch (_) { /* gone */ } }
     try { await iso?.cleanup({ runtimeClosed: true }); } catch (_) { /* profile */ }
   }
-  writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 1));
+  writeFileSync(path.join(OUT, 'report.json'), safeStringify(report));
   const tl = report.timeline;
   if (tl) {
     const a = tl.ambush;

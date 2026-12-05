@@ -94,7 +94,7 @@ export {
 export const FIRST_DRAW_REVEAL_CAP_MS = 20000;
 export const FIRST_DRAW_STAGE_LABEL_MS = 3000;
 // UI-VEIL-1: how long one printed percent may stand before the row trades it for a moving light.
-export const PCT_STALL_MS = 3000;
+export const PCT_STALL_MS = 1500;
 export const ADMISSION_QUIET_MS = 400;
 export const ADMISSION_DRAIN_CAP_MS = 3000;
 export const SWARM_ADMISSION_DRAIN_CAP_MS = 500;
@@ -330,6 +330,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   // Adventure world); once latched, sector/scene refreshes cannot rename it.
   let destinationText = '';
   let destinationRoute = null;
+  let ordinaryAdventureLaunch = false;
   let destinationEl = null;
   let ordinarySectorName = '';
   let ordinarySectorUnnamed = false;
@@ -581,6 +582,9 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     restoredNamed = false;
     loadingSlot = null;
     destinationRoute = null;
+    ordinaryAdventureLaunch = false;
+    const launchRender = renderOwner();
+    if (launchRender) launchRender.adventureOpeningControlWindow = false;
     const mark = Object.keys(SPECIALIZED_ROUTES).find((key) => opts[key] === true);
     if (mark) {
       // A Crucible launch names its ruleset, not just its route: both modes ride the same
@@ -604,10 +608,14 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     // embark picks: it is not the Adventure opening and not one of the named modes, so it reads
     // the friendly generic slate.
     if (!looksLikeAdventureEmbark(opts)) { setDestination(null, UNKNOWN_DESTINATION); setScene('space'); return; }
+    ordinaryAdventureLaunch = true;
+    if (launchRender) launchRender.adventureOpeningControlWindow = true;
     refreshOrdinaryDestination();
     setScene('adventure');
   }
   function beginRestore(payload = {}) {
+    const restoreRender = renderOwner();
+    if (restoreRender) restoreRender.adventureOpeningControlWindow = false;
     ordinarySectorName = '';
     ordinarySectorUnnamed = false;
     loadPending = true;
@@ -1017,6 +1025,9 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     const clockNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
       ? performance.now() : Date.now());
     clearResidentLift(render);
+    // An exact Adventure opening still drains and pre-rolls like every launch (smooth play over a
+    // fast lift); it only skips the decorative finish beat below.
+    const exactAdventureOpening = ordinaryAdventureLaunch || state?.run?.kind === 'adventure';
     const admission = createRevealAdmission({
       // A Swarm round arrives with its pack at once: its veil lifts after a short drain, not the full cap,
       // so the player never fights behind it (the sim stays held until the lift either way).
@@ -1085,7 +1096,12 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       if (disposed) return;
       const armoryPresented = (state?.mode === 'flight' || state?.mode === 'paused') && openingArmoryPresented();
       const paintAdvanced = windowFrameNow() > windowBaseline;
-      const firstDrawReady = paintAdvanced && firstDrawSubmitted();
+      // On the exact Adventure opening, `firstPlayableFrameAt` is itself the renderer's receipt that
+      // a complete world canvas was submitted. Its mode change can arrive after that frame, making the
+      // frame counter baseline equal to the opening paint; requiring a later counter there holds the
+      // veil for frames the held sim may never produce. Every other launch still wants a new frame.
+      const firstDrawReady = firstDrawSubmitted()
+        && (paintAdvanced || (exactAdventureOpening && Number.isFinite(render?.firstPlayableFrameAt)));
       const sceneReady = firstDrawReady && admissionsSettled();
       const tScene = clockNow();
       const now = clockNow();
@@ -1109,8 +1125,10 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
           }
           hide({ releaseAfterReveal: !armoryPresented });
         };
-        // A resident lift has no needle left to finish: the picture is uncovered at once.
-        const finishMs = armoryPresented || capped ? REVEAL_FINISH_MS : admission.finishMs();
+        // A resident lift has no needle left to finish, and neither does an exact Adventure opening:
+        // the picture is uncovered at once.
+        const finishMs = armoryPresented || capped ? REVEAL_FINISH_MS
+          : (exactAdventureOpening ? 0 : admission.finishMs());
         if (ring?.mounted && finishMs > 0) revealDeadlineTimer = setTimeout(reveal, finishMs);
         else reveal(); // no decorative instrument to finish on minimal shells
         if (render) render.veilPollCost = { source, calls: 1, worstMs: ms(clockNow() - tPoll),

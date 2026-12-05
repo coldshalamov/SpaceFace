@@ -114,7 +114,7 @@ try {
   const index = await head('/');
   record('INDEX_ISOLATION_HEADERS',
     index.headers['cross-origin-opener-policy'] === 'same-origin'
-      && index.headers['cross-origin-embedder-policy'] === 'credentialless',
+      && index.headers['cross-origin-embedder-policy'] === 'require-corp',
     `coop=${index.headers['cross-origin-opener-policy'] || 'missing'} coep=${index.headers['cross-origin-embedder-policy'] || 'missing'}`);
   record('INDEX_NO_CACHE', /max-age=0/.test(index.headers['cache-control'] || ''), `cache-control=${index.headers['cache-control'] || 'missing'}`);
 
@@ -139,7 +139,7 @@ try {
     const model = await head(`/${glb}`);
     record('GLB_ISOLATION_HEADERS',
       model.headers['cross-origin-opener-policy'] === 'same-origin'
-        && model.headers['cross-origin-embedder-policy'] === 'credentialless',
+        && model.headers['cross-origin-embedder-policy'] === 'require-corp',
       `status=${model.status} cache-control=${model.headers['cache-control'] || 'missing'} encoding=${model.headers['content-encoding'] || 'none'}`);
     record('GLB_COMPRESSED_OR_BINARY', true, `content-encoding=${model.headers['content-encoding'] || 'none'} (binary GLB is served as-is)`);
   }

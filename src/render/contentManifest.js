@@ -42,8 +42,11 @@ const ADVENTURE_OPENING_ENEMIES = Object.freeze(['reaver_pirate', 'patrol_lawman
 const ADVENTURE_LAWFUL_ENEMIES = Object.freeze(['patrol_lawman', 'reaver_pirate']);
 const ADVENTURE_PIRATE_ENEMIES = Object.freeze(['reaver_pirate', 'wasp_swarmer', 'corsair_raider']);
 const ADVENTURE_FRONTIER_ENEMIES = Object.freeze(['corsair_raider', 'reaver_pirate', 'wasp_swarmer']);
+// Every hull the traffic roles can field (trafficPresentationReads.js): a hull missing here
+// compiles in flight the first time a surveyor or ore carrier drifts onto the glass.
 const ADVENTURE_TRAFFIC_SHIPS = Object.freeze([
   'ship_mule', 'ship_kestrel', 'ship_pelican', 'ship_wasp', 'ship_drifter', 'ship_hornet', 'ship_hawser',
+  'ship_ironback', 'ship_ranger',
 ]);
 
 const ENEMY_BY_ID = new Map(ENEMY_TYPES.map((row) => [row.id, row]));

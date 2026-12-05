@@ -2,6 +2,7 @@
 // scripts/model-truth-census.mjs. Sim, camera, weapons, and labels import this module.
 
 import { isMothlightTender, MOTHLIGHT_GUN_SOCKET } from './mothlightBody.js';
+import { fetchBootText } from '../runtime/bootFetch.js';
 import {
   CAMERA_NEAR_MARGIN_WU,
   colliderRadiusAt,
@@ -103,7 +104,9 @@ function byIdMap() {
 }
 
 let censusLoadPromise = null;
-const CENSUS_DOWNLOAD_TIMEOUT_MS = 15_000;
+// Silence, not total time: see src/runtime/bootFetch.js.
+const CENSUS_IDLE_TIMEOUT_MS = 30_000;
+const CENSUS_DOWNLOAD_ATTEMPTS = 3;
 const isNodeRuntime = typeof process !== 'undefined'
   && typeof import.meta.url === 'string'
   && import.meta.url.startsWith('file:')
@@ -131,22 +134,15 @@ export function loadModelTruthCensus(assetUrl = null) {
       jsonText = await readFile(new URL('./modelTruthCensus.json', import.meta.url), 'utf8');
     } else {
       const url = assetUrl || new URL('./modelTruthCensus.json', import.meta.url);
-      for (let attempt = 0; attempt < 2; attempt++) {
-        const signal = AbortSignal.timeout(CENSUS_DOWNLOAD_TIMEOUT_MS);
-        try {
-          const response = await fetch(url, { signal });
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          jsonText = await response.text();
-          break;
-        } catch (error) {
-          if (!signal.aborted) {
-            const detail = error?.message ?? String(error);
-            throw new Error(`Model truth census download failed (${detail})`, { cause: error });
-          }
-          if (attempt === 1) {
-            throw new Error(`Model truth census download timed out after ${CENSUS_DOWNLOAD_TIMEOUT_MS} ms on both attempts`, { cause: error });
-          }
+      try {
+        jsonText = await fetchBootText(url, {
+          idleMs: CENSUS_IDLE_TIMEOUT_MS, attempts: CENSUS_DOWNLOAD_ATTEMPTS, label: 'Model truth census' });
+      } catch (error) {
+        if (error?.name === 'TimeoutError') {
+          throw new Error(`Model truth census download timed out (nothing for ${CENSUS_IDLE_TIMEOUT_MS} ms on ${CENSUS_DOWNLOAD_ATTEMPTS} attempts)`, { cause: error });
         }
+        const detail = Number.isInteger(error?.status) ? `HTTP ${error.status}` : (error?.message ?? String(error));
+        throw new Error(`Model truth census download failed (${detail})`, { cause: error });
       }
     }
     return installCensusJson(jsonText);

@@ -515,9 +515,10 @@ export const survivalWave = {
       });
       joined++;
     }
-    if (joined > 0 && this._capitalFightId === GAUNTLET_REGENT_FIGHT_ID) {
-      // The authored screen is part of the scored finale once it lands.
-      this._blockingRoles.add('wing');
+    if (joined > 0) {
+      // A late wing is real round work the moment it lands. Count it in the visible bodies left;
+      // otherwise a champion screen can hold the round open while the HUD already reads zero.
+      if (this._capitalFightId === GAUNTLET_REGENT_FIGHT_ID) this._blockingRoles.add('wing');
       this._plannedBodies += joined;
       this._requestedTotal += joined;
       this._admittedTotal += joined;
@@ -1985,6 +1986,7 @@ export const survivalWave = {
       const ai = data && data.ai;
       if (!ai || ai.swarmHunt !== true) continue;
       ai.swarmHunt = false;
+      ai.swarmLastStand = false;
       // The hunt's scheduled wake belonged to the old round; the new wave's stream owns
       // arrivals and wakes from here.
       delete ai.nextEventAtT;
@@ -2112,6 +2114,24 @@ export const survivalWave = {
       if (member.strayTicks >= SWARM_STRAGGLER_GRACE_TICKS && data.ai && data.ai.swarmLastStand !== true) {
         data.ai.combatDoctrineId = SWARM_LAST_STAND_DOCTRINE;
         data.ai.swarmLastStand = true;
+        data.ai.swarmHunt = true;
+        // The doctrine flag alone cannot close a hull parked behind the hall: it may have no
+        // sensor contact with the pilot at all. Give the straggler the same authoritative
+        // attack order the tail hunt uses so aiPorts injects the pilot as a reported track and
+        // the posture cadence cannot park it in a stand-off orbit.
+        const wakeAt = Number.isFinite(state.simTime) ? state.simTime : Math.max(0, this._cursor / 60);
+        data.ai.nextEventAtT = wakeAt;
+        data.nextEventAtT = wakeAt;
+        setEntityDoctrine(entity, {
+          activity: {
+            kind: 'attack_run',
+            reason: `${SWARM_HUNT_REASON_PREFIX}${this._wave}`,
+            targetId: state.playerId,
+            anchor: null,
+            startedTick: this._cursor,
+          },
+        });
+        requestActivityReclassify(state, entity);
       }
     }
   },

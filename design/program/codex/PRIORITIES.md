@@ -36,7 +36,7 @@ No row is judged by a bot's kill share or a hit rate.
 
 | Row | What a player gets | Status |
 |---|---|---|
-| S1 launch picture | a launch shows the lit Foundry / harbour picture (08_INTERFACE §2, reversing e02ee47's film); a stalled percent turns into a moving bar; The Line is the first, largest control row | VM lane 1, L1-13 |
+| S1 launch picture | a launch shows the lit Foundry / harbour picture (08_INTERFACE §2, reversing e02ee47's film); a stalled percent turns into a moving bar; The Line is the first, largest control row | ✅ #1285 |
 | S2 brief card vs threat marker | the round brief card no longer hides the left-edge attacker chevron | VM lane 1, L1-14 |
 | S3 Again lifts its veil at once | a resident Again reveals as soon as its picture is up, not after a fixed 0.6–0.7 s | open |
 | S4 the Foundry light bake always lands | the hall's light is shipped prebaked; no cold launch plays in an unlit room | VM lane 2, L2-11 |
@@ -45,6 +45,53 @@ No row is judged by a bot's kill share or a hit rate.
 
 Two lanes take rows from [`../fleet/VM-QUEUE.md`](../fleet/VM-QUEUE.md): lane 1 loading, restart and the route's flow;
 lane 2 how it looks on a GPU.
+
+## Foundation rebuild (next, after E1–E3: [REBUILD.md](REBUILD.md))
+
+The game runs on seven structures no studio would ship. They are the cause of the freezes, the pop-in, the
+random blow-ups and the badly filled levels. [REBUILD.md](REBUILD.md) replaces them with the standard structure:
+- one render table and one clock;
+- one entity store with unique ids and a static level layer;
+- one contact stage and one damage entry;
+- one brain per hull;
+- cooked looks compiled at load on stock three.js;
+- level assets with round playlists;
+- full-snapshot saves;
+- one green gate.
+
+Its last waves are what lets new levels be made as data files.
+
+| Wave | What it ends | Jobs (SIM / RENDER / ASSETS / CONTENT / VM) |
+|---|---|---|
+| W0 | scratch files, feel keys, CRLF churn | 3 (1/0/0/2/0) |
+| W1 | the freeze and the blip; duplicate engines | 12 (7/1/2/2/0) |
+| W2 | many lanes, holds and clocks; recycled ids; five body stores | 15 (9/2/1/3/0) |
+| W3 | per-step allocation; walls as mortal entities | 15 (5/3/1/6/0) |
+| W4 | the Adventure spikes (world scans, unsliced passes) | 19 (10/2/4/3/0) |
+| W5 | the second brain; the frame renderer's load path | 18 (7/5/1/3/2) |
+| W6 | blow-ups I (exact loads, spawn grace, one damage entry) | 20 (13/4/0/2/1) |
+| W7 | blow-ups II (deferred deaths, one blast queue); Swarm rounds finished | 18 (6/4/0/7/1) |
+| W8 | hand-placed spawns; AI specialists; physics at the game's scale | 18 (10/3/0/5/0) |
+| W9 | Swarm and Adventure cut over; the population director | 17 (5/3/0/8/1) |
+| W10 | Adventure cutover; scenes, triggers, episodes | 11 (1/0/0/9/1) |
+| W11 | the legacy renderer and the forked engine deleted; the level kit finished | 20 (8/2/2/8/0) |
+| W12 | render thread, live level editing, asset packs by id | 5 (0/0/3/0/2) |
+
+Lead calls that bind it (2026-12-05):
+- **W1 continues E1–E3; it adds no second writer.** HAND-1/2/3 are E1's transport finish, AI-0 and AI-1 are
+  E2's, and PHYS-1 is E3's. The workflow that owns each area builds these as its next rows. A rebuild lane
+  starts in an area only when that area's E row is ✅.
+- **DRAW-1 extends the lean path. It does not add a renderer.** The frame renderer is the
+  `SF_RENDER_PATH=lean` path moved onto npm three r186, under the same switch value. There is never a third
+  render path. Deletions of anything the old path reads land only in DRAW-SWARM-CUT, DRAW-15a, DRAW-16 and
+  DRAW-17.
+- **HAND-5 (worker plus SharedArrayBuffer required) lands together with the page gate refusing a
+  non-isolated browser in plain text.** Since 12-05 iPhones are isolated (COEP `require-corp`), so the gate
+  turns away only genuinely old browsers. No browser meets a broken boot.
+- **W0 HEALTH-3 (LF everywhere) runs at a lane handover with nothing else in flight**, never during E1–E3.
+- **ASSETS starts after the asset pass in flight lands.**
+- **Every job ends in a landed commit or a revert with two lines on why** (AGENTS.md, the 90-minute rule).
+  Engine jobs check headless. GPU jobs (`needsGpuBoot`) go to [VM-QUEUE](../fleet/VM-QUEUE.md).
 
 ## Later (good plans, not this week)
 
