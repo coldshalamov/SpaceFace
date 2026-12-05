@@ -273,6 +273,11 @@ ${S} #sf-settings-pane .k-row[data-orr-kind="select"] > :is(label, span.k-t-body
    down its edge, the chosen option lit; the native control stays the control (keys, pad, probes) */
 ${S} #sf-settings-pane select.k-select, ${S} #sf-settings-pane select.k-select::picker(select) { appearance:base-select !important; }
 ${S} #sf-settings-pane select.k-select::picker-icon { display:none; }
+/* the closed box's face (settingsControls.js): the chosen words end in "…" before the arrow's padding,
+   instead of running under the arrow and stopping mid-letter */
+${S} #sf-settings-pane select.k-select > button.k-select__face { all:unset; display:block; min-width:0; max-width:100%;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; pointer-events:none; }
+${S} #sf-settings-pane select.k-select selectedcontent { display:inline; }
 ${S} #sf-settings-pane select.k-select::picker(select) { border:1px solid rgb(255 255 255 / .14); border-radius:8px; padding:10px 0; margin-top:6px; margin-left:-12px; width:max-content; min-width:240px; max-width:440px; right:auto;
   background:linear-gradient(90deg, transparent 13px, rgb(${BONE} / .34) 13px 15px, transparent 15px), var(--dp-fin-sheen), #14161b;
   box-shadow:var(--dp-fin-plate); color:rgb(${HOT}); }
