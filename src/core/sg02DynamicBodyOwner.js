@@ -1294,9 +1294,22 @@ export class Sg02DynamicBodyOwner {
     }
     for (const mirror of mirrors) {
       const descriptor = Object.getOwnPropertyDescriptor(mirror.entity, mirror.key);
-      if (descriptor ? !('value' in descriptor) || !descriptor.writable : !Object.isExtensible(mirror.entity)) {
-        throw new Error('entity_mirror_not_writable');
+      let writable = false;
+      if (descriptor) {
+        if ('value' in descriptor) {
+          writable = descriptor.writable === true;
+          mirror.rollbackValue = descriptor.value;
+        } else if (typeof descriptor.set === 'function') {
+          // ColumnVec3 transform slots are accessor-backed table views. They are writable through
+          // the setter even though they have no data descriptor's `writable` flag; capture the
+          // current value so publication rollback has the same atomic contract as a data field.
+          writable = true;
+          mirror.rollbackValue = mirror.entity[mirror.key];
+        }
+      } else {
+        writable = Object.isExtensible(mirror.entity);
       }
+      if (!writable) throw new Error('entity_mirror_not_writable');
       mirror.descriptor = descriptor;
     }
     // Every owner slot is constructor-owned, configurable data. Check before publication so
@@ -1320,7 +1333,7 @@ export class Sg02DynamicBodyOwner {
     } catch (error) {
       for (let index = written - 1; destinationBoundary() && index >= 0; index--) {
         const mirror = mirrors[index];
-        if (mirror.descriptor) mirror.entity[mirror.key] = mirror.descriptor.value;
+        if (mirror.descriptor) mirror.entity[mirror.key] = mirror.rollbackValue;
         else delete mirror.entity[mirror.key];
       }
       throw error;
