@@ -246,13 +246,22 @@ html body #screens > :is(#sf-techtree, #sf-pilottree).con-research .con-cost dt 
   html body #screens > :is(#sf-techtree, #sf-pilottree).con-research > .k-foot.con-foot { position:sticky; bottom:0; flex-wrap:wrap; align-items:flex-end; row-gap:4px; column-gap:18px; margin:0 -18px; padding:10px 18px max(10px, env(safe-area-inset-bottom));
     background:rgb(6 6 7) !important; box-shadow:0 -22px 22px -6px rgb(6 6 7 / .92); } /* opaque: at .97 the reading's REQUIRES ghosted through Back */
 }
+/* a short window (a small laptop, a 960x540 desktop window): the dial stands, but its inner orbits
+   crowd until some stars there cannot be clicked at all, so the node list stands beside Back as a
+   second way to every star instead of sleeping until it is focused */
+@media (min-width:561px) and (max-height:600px) {
+  html body #screens > :is(#sf-techtree, #sf-pilottree).con-research .con-picker, html body #screens > :is(#sf-techtree, #sf-pilottree).con-research .con-picker:not(:focus-within) { position:static; transform:none; margin:0 0 0 auto; gap:10px; }
+  html body #screens > :is(#sf-techtree, #sf-pilottree).con-research select.k-select.con-select { min-width:clamp(200px, 22vw, 280px); min-height:44px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    padding:12px 18px 12px 0; }
+}
 /* too narrow for the dial to stand (it needs 360px of sky): the node list takes its place, as a
    field beside Back in the docked foot, and the zoom reading it would report sleeps with it */
 @media (max-width:560px) {
   html body #screens > :is(#sf-techtree, #sf-pilottree).con-research > .k-stage.con-stage { display:none; }
   html body #screens > :is(#sf-techtree, #sf-pilottree).con-research .con-view { display:none; }
   html body #screens > :is(#sf-techtree, #sf-pilottree).con-research .con-picker, html body #screens > :is(#sf-techtree, #sf-pilottree).con-research .con-picker:not(:focus-within) { position:static; transform:none; flex:1 1 150px; flex-direction:column; align-items:stretch; margin:0; gap:2px; }
-  html body #screens > :is(#sf-techtree, #sf-pilottree).con-research select.k-select.con-select { flex:1 1 auto; min-width:0; min-height:44px; }
+  html body #screens > :is(#sf-techtree, #sf-pilottree).con-research select.k-select.con-select { flex:1 1 auto; min-width:0; min-height:44px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    padding:12px 18px 12px 0; } /* the words centred in the 44px field, not standing at its top */
 }
 /* ui-polish-67: on desktop frames up to 1500 wide the three corner readings stand in their own grid
    columns (their words overflowed a 9ch box and ran into each other: "RESEARCH" into "UNLOCKED"),

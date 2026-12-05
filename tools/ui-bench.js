@@ -3355,6 +3355,8 @@ function layoutAudit() {
       if (text.length < 2) continue;
       const style = styleOf(el);
       if (style.display === 'none' || style.visibility === 'hidden') continue;
+      // a label kept for a screen reader and drawn for nobody is clipped on purpose
+      if (screenReaderOnly(style)) continue;
       if (!/hidden|clip/.test(`${style.overflow} ${style.overflowX} ${style.overflowY}`)) continue;
       if (el.scrollWidth > el.clientWidth + 16 || el.scrollHeight > el.clientHeight + 16) clipped.push(`"${text.slice(0, 42)}" is cut off`);
     }

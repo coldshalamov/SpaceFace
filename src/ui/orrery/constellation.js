@@ -1039,7 +1039,10 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
     if (key === drawnKey) return;
     drawnKey = key;
     geo = layoutConstellation(data.nodes, data.branches, { width: W, height: H, labelOut, avoid: avoidRects, outward });
-    host.style.setProperty('--con-mask-top', `${Math.round(Math.max(0, ...avoidRects.map((r) => r.y + r.h - 6)))}px`);
+    // only a heading standing over the sky fades its top: one set beside it (the phone's landscape
+    // column) leaves the sky whole, or a chosen star near the top is shoved down out of the frame
+    const overSky = avoidRects.filter((r) => r.x < W && r.x + r.w > 0);
+    host.style.setProperty('--con-mask-top', `${Math.round(Math.max(0, ...overSky.map((r) => r.y + r.h - 6)))}px`);
     if (geo) geo.avoid = avoidRects;
     if (!geo) { standDown(); return; }
     host.classList.remove('is-off');
@@ -1136,7 +1139,44 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
     sectorFills = new Map();
     const rimPoints = [];
     const rimPx = Math.max(9.5, Math.min(12, R / 36));
-    for (const s of sectors) {
+    // where each sector's words stand. Each would like to sit inside its own sector, clear of the
+    // rim's roots; where a narrow sector's words run longer than the sector (a phone's small dial),
+    // neighbours step apart along the rim with clear air between them instead of printing over each
+    // other, and if every name and its count cannot fit round the rim at all, the names stand alone
+    // (the gauge beside each still shows how much of the branch is done).
+    const toDeg = (px) => (px / nameR) * (180 / Math.PI);
+    const rimDepth = outward ? geo.maxDepth : 0;
+    const rimAir = toDeg(14);
+    const rimFrom = TOP_GAP / 2 + 1.5;
+    const rimTo = 360 - TOP_GAP / 2 - 1.5;
+    const rimPlan = sectors.map((s) => ({
+      word: String(s.label).toUpperCase(),
+      count: `${s.ids.filter((id) => stateOf(id) === 'researched').length}/${s.ids.length}`,
+      roots: s.ids.filter((id) => stars[id] && stars[id].depth === rimDepth).map((id) => stars[id].bearing),
+    }));
+    const planRim = (withCount) => {
+      rimPlan.forEach((p, i) => {
+        const s = sectors[i];
+        p.withCount = withCount;
+        p.textLen = (p.word.length + (withCount ? p.count.length + 2 : 0)) * rimPx * 0.98;
+        p.spanDeg = toDeg(p.textLen);
+        const clearOf = (lo) => Math.min(99, ...p.roots.map((b) => (b < lo ? lo - b : b > lo + p.spanDeg ? b - lo - p.spanDeg : 0)));
+        let lo = s.a0 + 1.5;
+        for (let t = s.a0 + 1.5; t <= s.a1 - 1.5 - p.spanDeg; t += 0.5) if (clearOf(t) > clearOf(lo) + 0.25) lo = t;
+        p.lo = lo;
+      });
+      for (let i = 1; i < rimPlan.length; i += 1) {
+        const prev = rimPlan[i - 1];
+        rimPlan[i].lo = Math.max(rimPlan[i].lo, prev.lo + prev.spanDeg + rimAir);
+      }
+      for (let i = rimPlan.length - 1; i >= 0; i -= 1) {
+        const ceil = i === rimPlan.length - 1 ? rimTo : rimPlan[i + 1].lo - rimAir;
+        rimPlan[i].lo = Math.min(rimPlan[i].lo, ceil - rimPlan[i].spanDeg);
+      }
+      return !rimPlan.length || rimPlan[0].lo >= rimFrom - 0.01;
+    };
+    if (!planRim(true)) planRim(false);
+    for (const [si, s] of sectors.entries()) {
       dial.appendChild(delayed(svg('path', { d: arcD(cx, cy, rimR, s.a0, s.a1), class: 'con-sector__track', pathLength: 1 }), 120));
       const bloom = svg('path', { d: arcD(cx, cy, rimR, s.a0, s.a1), class: 'con-sector__bloom', pathLength: 1, 'stroke-dasharray': '0 1' });
       const fill = svg('path', { d: arcD(cx, cy, rimR, s.a0, s.a1), class: 'con-sector__fill', pathLength: 1, 'stroke-dasharray': '0 1' });
@@ -1149,15 +1189,7 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
       }
       // the name runs clockwise from the sector's leading edge on the top half, and reads upright
       // (counter-clockwise from the trailing edge) on the lower half
-      const word = String(s.label).toUpperCase();
-      const count = `${s.ids.filter((id) => stateOf(id) === 'researched').length}/${s.ids.length}`;
-      const textLen = (word.length + count.length + 2) * rimPx * 0.98;
-      const spanDeg = (textLen / nameR) * (180 / Math.PI);
-      const rimDepth = outward ? geo.maxDepth : 0;
-      const roots = s.ids.filter((id) => stars[id] && stars[id].depth === rimDepth).map((id) => stars[id].bearing);
-      const clearOf = (lo) => Math.min(99, ...roots.map((b) => (b < lo ? lo - b : b > lo + spanDeg ? b - lo - spanDeg : 0)));
-      let lo = s.a0 + 1.5;
-      for (let t = s.a0 + 1.5; t <= s.a1 - 1.5 - spanDeg; t += 0.5) if (clearOf(t) > clearOf(lo) + 0.25) lo = t;
+      const { word, count, textLen, spanDeg, lo, withCount } = rimPlan[si];
       const mid = lo + spanDeg / 2;
       const lower = mid > 95 && mid < 265;
       const start = lower ? lo + spanDeg : lo;
@@ -1169,10 +1201,10 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
       rimWords.appendChild(svg('path', { id: pid, d: `M ${f(x0)} ${f(y0)} A ${f(r)} ${f(r)} 0 0 ${lower ? 0 : 1} ${f(x1)} ${f(y1)}`, fill: 'none', stroke: 'none' }));
       const text = svg('text', { class: 'con-sector__name' });
       const tp = svg('textPath', { href: `#${pid}` });
-      tp.appendChild(doc.createTextNode(`${word}  `));
+      tp.appendChild(doc.createTextNode(withCount ? `${word}  ` : word));
       const c = svg('tspan', { class: 'con-sector__count' });
       c.textContent = count;
-      tp.appendChild(c);
+      if (withCount) tp.appendChild(c);
       text.appendChild(tp);
       rimWords.appendChild(text);
       sectorFills.get(s.id).count = c;

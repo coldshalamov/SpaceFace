@@ -575,15 +575,16 @@ export const MOBILE_SCREEN_CSS = `
   ${M} .sx-trade { display:grid !important; grid-template-columns:128px minmax(0,1fr) !important; grid-template-rows:auto auto auto auto !important;
     grid-template-areas:"dial total" "dial verb" "dial note" "dial breakdown" !important; column-gap:16px !important; row-gap:6px !important;
     align-items:center !important; align-content:center !important; justify-items:start !important; width:100% !important; }
-  ${M} .sx-trade > .sx-qty { grid-area:dial; width:128px !important; height:146px !important; position:relative !important; }
+  ${M} .sx-trade > .sx-qty { grid-area:dial; width:128px !important; height:154px !important; position:relative !important; }
   ${M} .sx-qty .orr-qdial { left:8px !important; top:0 !important; width:112px !important; height:112px !important; }
-  ${M} .orr-qdial__end { font-size:16.1px; }
+  /* the arc's end numbers sit 7 units lower: at the low end the knob sat on the "0" */
+  ${M} .orr-qdial__end { font-size:16.1px; transform:translateY(7px); }
   /* The word sits under the number, where the ring is widest; above it, QUANTITY ran into the arc on both sides. */
   ${M} .sx-qty .sx-qty__k { left:8px !important; width:112px !important; top:56px !important; font-size:12px !important; letter-spacing:.03em !important; }
   /* the number's box sits inside the ring's ticks: at 80px wide it ran over them on both sides */
   ${M} .sx-qty .sx-qty__in { left:36px !important; width:56px !important; top:24px !important; height:32px !important; min-height:32px !important;
     font-size:28px !important; line-height:32px !important; }
-  ${M} .sx-qty .sx-qty__words { top:104px !important; left:0 !important; right:0 !important; justify-content:space-between !important; }
+  ${M} .sx-qty .sx-qty__words { top:110px !important; left:0 !important; right:0 !important; justify-content:space-between !important; }
   ${M} .sx-qty :is(.sx-qty__b, .sx-qty__max) { font-size:12px !important; letter-spacing:.08em !important; min-height:44px !important; padding:0 !important; min-width:40px !important;
     display:inline-flex !important; align-items:center !important; justify-content:center !important; text-align:center !important; }
   /* Fewer / More read as − / + keys (their words stay the accessible name) */
@@ -912,6 +913,55 @@ export const MOBILE_SCREEN_CSS = `
      band off the left edge from DESTINATION. */
   ${C}[data-layout="compact"] .gm-navfoot { grid-template-columns:repeat(4, minmax(0,1fr)) !important; column-gap:var(--k-gap, 18px) !important; }
   ${C}[data-layout="compact"] .gmh-tools { left:auto !important; right:14px; bottom:auto !important; top:calc(var(--gm-sky-bottom, 320px) - 60px); }
+}
+/* A phone has no Esc key: the phone sheet drops the ESC cap from Back everywhere, but the dial screens'
+   own cap rule outranked it. */
+${P}:is(#sf-techtree, #sf-pilottree).con-research > .k-foot .con-back.sf-back.k-word::after { content:none !important; display:none !important; }
+/* A phone on its side: the Pilot Tree / Research dial and the Achievements ring take the whole left side,
+   and the heading joins the reading column. Sharing the heading's corner, the dial shrank to ~185px (it
+   stands clear of the heading) and its branch names ran into each other; the ring ran over the title and
+   its filters sat on its rim. */
+@media (orientation:landscape) and (max-height:520px) {
+  ${P}:is(#sf-techtree, #sf-pilottree).con-research.k-screen { grid-template-columns:minmax(0,1fr) minmax(250px, 33vw) !important;
+    grid-template-rows:auto auto minmax(0,1fr) auto !important; grid-template-areas:"stage title" "stage corner" "stage side" "stage foot" !important;
+    column-gap:16px !important; row-gap:6px !important; }
+  ${P}:is(#sf-techtree, #sf-pilottree).con-research > .k-title.con-head { grid-area:title !important; }
+  ${P}:is(#sf-techtree, #sf-pilottree).con-research > .k-title .con-title { font-size:26px !important; line-height:1 !important; }
+  ${P}:is(#sf-techtree, #sf-pilottree).con-research > .k-title .con-sub { font-size:14px !important; line-height:1.3 !important; margin-top:4px !important; }
+  ${P}:is(#sf-techtree, #sf-pilottree).con-research > .k-corner { grid-area:corner !important; }
+  ${P}:is(#sf-techtree, #sf-pilottree).con-research > .k-stage.con-stage { grid-area:stage !important; }
+  ${P}:is(#sf-techtree, #sf-pilottree).con-research > .con-side { grid-area:side !important; min-height:0 !important; overflow-y:auto !important; }
+  ${P}:is(#sf-techtree, #sf-pilottree).con-research > .k-foot.con-foot { grid-area:foot !important; }
+  /* at this size the inner orbits' stars overlap and some cannot be tapped at all, so the skill list
+     (on a desktop it sleeps until focused) stands beside Back, as it does when the dial cannot stand */
+  ${P}:is(#sf-techtree, #sf-pilottree).con-research .con-picker,
+  ${P}:is(#sf-techtree, #sf-pilottree).con-research .con-picker:not(:focus-within) { position:static !important; transform:none !important; flex:1 1 0 !important;
+    min-width:0 !important; margin:0 !important; gap:0 !important; }
+  ${P}:is(#sf-techtree, #sf-pilottree).con-research .con-picker__label { position:absolute !important; width:1px !important; height:1px !important; overflow:hidden !important; clip-path:inset(50%) !important; }
+  /* Research's view reading stands in the sky's bottom-right corner (the foot sits beside the sky, so
+     its right edge is the foot's left less the 16px column gap), leaving the foot to Back and the list
+     ("Comba…" before); a phone has no wheel to zoom with, so the zoom figure sleeps and Recentre stays */
+  ${P}#sf-techtree.con-research > .k-foot .con-view { position:absolute !important; right:calc(100% + 16px) !important; bottom:0 !important;
+    min-height:44px !important; align-items:center !important; }
+  ${P}#sf-techtree.con-research .con-view__zoom { display:none !important; }
+  ${P}:is(#sf-techtree, #sf-pilottree).con-research select.k-select.con-select { flex:1 1 auto !important; width:100% !important; min-width:0 !important; min-height:44px !important;
+    white-space:nowrap !important; overflow:hidden !important; text-overflow:ellipsis !important; padding:12px 18px 12px 0 !important; }
+  /* the column is as wide as the five category words (the ring is bounded by the height, not the
+     width); the title is set to the column, and the chosen medal's seal stands beside its words so
+     the card ends above Back */
+  ${P}.con-achievements.k-screen { grid-template-columns:minmax(0,1fr) minmax(280px, 40vw) !important; grid-template-rows:auto minmax(0,1fr) auto !important;
+    grid-template-areas:"stage title" "stage read" "stage foot" !important; column-gap:16px !important; row-gap:6px !important; }
+  ${P}.con-achievements > .con-head { grid-area:title !important; }
+  ${P}.con-achievements > .con-head .con-title { font-size:28px !important; line-height:1.05 !important; }
+  ${P}.con-achievements > .con-medal-read:has(> .con-medal-read__dial) { display:grid !important; grid-template-columns:auto minmax(0,1fr) !important;
+    grid-template-rows:repeat(5, auto) !important; column-gap:12px !important; row-gap:0 !important; align-items:center !important; align-content:center !important; }
+  ${P}.con-achievements > .con-medal-read > .con-medal-read__dial { grid-column:1 !important; grid-row:1 / span 5 !important; --ms:76px;
+    width:76px !important; height:76px !important; margin:0 !important; }
+  ${P}.con-achievements > .con-medal-read > :not(.con-medal-read__dial) { grid-column:2 !important; min-width:0 !important; }
+  ${P}.con-achievements > .k-stage.con-medal-stage { grid-area:stage !important; }
+  ${P}.con-achievements > .con-medal-read { grid-area:read !important; align-self:start !important; }
+  ${P}.con-achievements > .k-foot.con-foot { grid-area:foot !important; flex-wrap:wrap !important; row-gap:2px !important; column-gap:14px !important; }
+  ${P}.con-achievements .k-hang.con-filters { margin:0 !important; }
 }
 /* Animatable edge-fade widths for the phone station signs strip (registered so the scroll timeline can tween them). */
 @property --sxb-signs-fade { syntax:"<length>"; inherits:false; initial-value:40px; }

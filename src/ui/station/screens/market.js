@@ -2392,13 +2392,19 @@ export function createMarketScreen(ctx) {
     const r = rows.find((x) => x.id === selectedId) || null;
     if (!r) {
       lastQuotedTerms = null;
+      // The same three cases as the stage's empty state: a lot that left a live board, an empty hold
+      // on Sell, or a berth with nothing listed. Sell on an empty hold said "That lot left the board"
+      // because a commodity was still selected from Buy.
+      const lotGone = !!selectedId && rows.length > 0;
+      const emptyLine = lotGone ? 'That lot left the board. Choose another before confirming.'
+        : (mode === 'sell' ? 'Nothing in the hold. Switch to Buy to load cargo.' : 'Nothing is listed at this berth.');
       tradeEl.innerHTML =
         `<div class="sx-trade sx-trade--empty">` +
           `<ul class="k-words k-words--row sx-seg" role="tablist">` +
             `<li><button type="button" ${stationControlAttrs('buy')} class="k-word k-word--emph sx-seg__btn${mode === 'buy' ? ' is-on' : ''}" data-mode="buy" aria-pressed="${mode === 'buy'}">${stationControlLabel('buy')}</button></li>` +
             `<li><button type="button" ${stationControlAttrs('sell')} class="k-word k-word--emph sx-seg__btn${mode === 'sell' ? ' is-on' : ''}" data-mode="sell" aria-pressed="${mode === 'sell'}">${stationControlLabel('sell')}</button></li>` +
           `</ul>` +
-          `<p class="k-empty sx-trade-empty">${selectedId ? 'That lot left the board. Choose another before confirming.' : 'Nothing in the hold. Switch to Buy to load cargo.'}</p>` +
+          `<p class="k-empty sx-trade-empty">${emptyLine}</p>` +
         `</div>`;
       dressConsole();
       return;

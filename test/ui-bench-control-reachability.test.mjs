@@ -67,6 +67,19 @@ test('hit testing uses the currently visible intersection instead of a clipped c
     'the visible part of a clipped control has a real hit target');
 });
 
+test('a display:contents wrapper with computed overflow clips nothing (the phone station tab bar)', () => {
+  const { doc, add } = fixture();
+  const tab = add(BUY, 'Jobs', [27, 275, 189, 51]);
+  const rail = doc.createElement('nav');
+  rail.style.display = 'contents';
+  rail.style.overflowX = 'auto'; rail.style.overflowY = 'hidden';
+  rail.getBoundingClientRect = () => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 });
+  rail.clientWidth = 0; rail.clientHeight = 0;
+  rail.appendChild(tab);
+  assert.deepEqual(measureControlReachability(doc, 'station'), [],
+    'a boxless wrapper cannot hide the tab that sits on screen and takes the press');
+});
+
 test('a control clipped by a scrollable ancestor is not called intercepted before scrolling', () => {
   const { doc, add } = fixture();
   const buy = add(BUY, 'BUY 1', [520, 500, 100, 26]);

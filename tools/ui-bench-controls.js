@@ -223,6 +223,9 @@ function visibleControlRect(doc, el, rect, view) {
   let scrollableX = false, scrollableY = false, blockedX = false, blockedY = false;
   for (let node = el.parentElement || el.parentNode; node && node.nodeType !== 9; node = node.parentElement || node.parentNode) {
     const style = view.getComputedStyle(node);
+    // A display:contents wrapper draws no box, so its computed overflow clips nothing; its zero
+    // rect read as a clip called the phone station's pinned tab bar "fully clipped" while it sat on screen.
+    if (style.display === 'contents') continue;
     const clipX = /^(hidden|clip|auto|scroll)$/.test(style.overflowX || style.overflow || 'visible');
     const clipY = /^(hidden|clip|auto|scroll)$/.test(style.overflowY || style.overflow || 'visible');
     if (!clipX && !clipY) continue;

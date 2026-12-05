@@ -157,6 +157,10 @@ ${A} > .con-medal-read::before { content:none; display:none; }
 @media (max-width:560px) { ${A} > .con-medal-read { padding:14px 16px; } }
 /* the count figure pairs its numeral with its "of" word on one baseline */
 ${A} .con-medal-read__figure { align-items:baseline; }
+/* the category words and their ruler are one row that never scrolls down, so the kit's foot fade only
+   dimmed the counts, and its mask clipped what stood past the row's edge: ALL's "0/40", centred
+   under a short word at the row's start, lost its 0 at 960x540 (as Help does for its one-row hang) */
+${A} .k-hang.con-filters { -webkit-mask-image:none !important; mask-image:none !important; }
 
 /* ── Frontend pass (2026-11-26) ───────────────────────────────────────────────────────────────────
    The reading stood its seal in the left half of the card and its words under it, so the right half

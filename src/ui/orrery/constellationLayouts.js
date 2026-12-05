@@ -12,9 +12,13 @@ const WARM = '248 244 234';
 const STYLE_ID = 'orr-constellation-screens';
 
 import { loadCssSidecar } from './cssSidecar.js';
+import { injectOrreryMobileScreens } from './mobileScreenLayouts.js';
 
 export function injectConstellationScreens(doc = globalThis.document) {
   if (!doc || !doc.head || typeof doc.createElement !== 'function') return Promise.resolve();
+  // the phone sheet seats these screens on a phone on its side; opened straight from a link or a test,
+  // nothing else has injected it yet
+  injectOrreryMobileScreens(doc);
   return loadCssSidecar(doc, {
     id: STYLE_ID,
     path: 'styles/constellation.generated.css',

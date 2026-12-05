@@ -453,16 +453,31 @@ export function createMedalOrrery(host, { onPick = null, onEdge = null, glyph = 
       if (!ring.nameText || !ring.namePath) continue;
       ring.nameText.classList.remove('is-on');
       const step = 360 / ring.n;
-      const bs = ring.ids.map((_, i) => ((target.get(ring.id) + step * i) % 360 + 360) % 360).sort((a, b) => a - b);
       const half = ((ring.size / 2 + 6) / ring.nameR) * (180 / Math.PI);
+      // what the name must stand clear of: this orbit's own medals and, on a small dial (a phone on its
+      // side), the next orbit in, whose medals reach up into this orbit's name band — SWARM's M sat
+      // under an Adventure medal. Each block is [bearing, half-width]; a gap runs from the furthest
+      // end so far to the next block's start, so a wide block swallows any narrow one inside it.
+      const blocks = ring.ids.map((_, i) => [((target.get(ring.id) + step * i) % 360 + 360) % 360, half]);
+      const inner = rings.filter((o) => o.r < ring.r).sort((p, q) => q.r - p.r)[0];
+      if (inner && inner.ids.length && target.has(inner.id)
+        && inner.r + inner.size / 2 + 2 > ring.nameR - Math.max(12, ring.namePx) * 1.3) {
+        const istep = 360 / inner.n;
+        const ih = ((inner.size / 2 + 6) / Math.max(1, inner.r)) * (180 / Math.PI);
+        inner.ids.forEach((_, k) => blocks.push([((target.get(inner.id) + istep * k) % 360 + 360) % 360, ih]));
+      }
+      blocks.sort((p, q) => p[0] - q[0]);
+      const ends = [];
+      let runEnd = -Infinity;
+      for (const [b, h] of blocks) { runEnd = Math.max(runEnd, b + h); ends.push(runEnd); }
       let best = null;
       for (const lowOnly of [true, false]) {
       for (const span of [ring.nameSpanFull || ring.nameSpan, ring.nameSpanShort || ring.nameSpan]) {
       if (best) break;
       ring.nameSpan = span;
-      for (let i = 0; i < bs.length; i += 1) {
-        const a0 = bs[i] + half;
-        const a1 = (i + 1 < bs.length ? bs[i + 1] : bs[0] + 360) - half;
+      for (let i = 0; i < blocks.length; i += 1) {
+        const a0 = ends[i];
+        const a1 = i + 1 < blocks.length ? blocks[i + 1][0] - blocks[i + 1][1] : blocks[0][0] - blocks[0][1] + 360;
         const room = a1 - a0;
         if (room < ring.nameSpan + 2) continue;
         // a gap may hold the name anywhere inside it: prefer the foot, and never the Hand's way
@@ -900,7 +915,16 @@ export function createWordScale(wrap, list, { counts = null } = {}) {
     const wr = wrap.getBoundingClientRect();
     const words = [...list.querySelectorAll('button')];
     if (!(wr.width > 0) || !words.length) return;
-    face.setAttribute('viewBox', `0 0 ${f(wr.width)} ${H}`);
+    // the face is drawn at the height it stands at: short frames set --con-scale-h to 26 or 22px, and
+    // a fixed 34-unit drawing in a 22px box was shrunk whole to fit (counts at ~8px, the ruler squeezed
+    // toward the middle so 0/40 stood well right of ALL); the rule and counts close up instead
+    const fh = Number(face.clientHeight) > 0 ? Number(face.clientHeight) : H;
+    const ruleY = Math.max(4, Math.round(8 * Math.min(1, fh / H)));
+    const numY = Math.min(ruleY + 20, fh - 1);
+    bloom.setAttribute('cy', ruleY);
+    bead.setAttribute('cy', ruleY);
+    tick.setAttribute('d', `M 0 ${ruleY - 8} L 0 ${ruleY}`);
+    face.setAttribute('viewBox', `0 0 ${f(wr.width)} ${f(fh)}`);
     gBase.textContent = '';
     const xs = words.map((b) => { const r = b.getBoundingClientRect(); return r.left - wr.left + r.width / 2; });
     const x0 = Math.max(0, xs[0] - 22);
@@ -914,7 +938,7 @@ export function createWordScale(wrap, list, { counts = null } = {}) {
       gBase.appendChild(svg('path', { d: `M ${f(xs[i])} ${ruleY} L ${f(xs[i])} ${ruleY + 7}`, class: 'con-wordscale__stop' }));
       const n = typeof counts === 'function' ? counts(b.dataset.action) : '';
       if (n) {
-        const t = svg('text', { x: f(xs[i]), y: ruleY + 20, class: `con-wordscale__n${i === current ? ' is-now' : ''}` });
+        const t = svg('text', { x: f(xs[i]), y: numY, class: `con-wordscale__n${i === current ? ' is-now' : ''}` });
         t.textContent = n;
         gBase.appendChild(t);
       }
