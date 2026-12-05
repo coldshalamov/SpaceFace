@@ -1296,6 +1296,12 @@ try {
       }
       phase = 'gate-approach'; phaseAt = now;
     } else if (phase === 'gate-approach') {
+      // Combat interrupts travel by design. Instead of the map UI (its clicks plotted a wrong
+      // waypoint in boot5) the probe flies the painted waypoint by hand, like a pilot would.
+      if (st.autopilot && st.autopilot.active !== true && st.mode === 'flight' && !st.docked) {
+        if (st.nav && Number.isFinite(st.nav.x) && Number.isFinite(st.nav.y)) aimGoal.x = st.nav.x, aimGoal.y = st.nav.y;
+        hand.down('KeyW');
+      }
       if (now - lastGateRead > 900) {
         lastGateRead = now;
         gateRead = await TRAVEL_PUBLIC_HELPERS.readNearestGate(page, 'sector_ceres_belt').catch(() => null);

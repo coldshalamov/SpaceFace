@@ -46,7 +46,7 @@ test('seed 4242: a hull hit lets go of the engaged route', () => {
   assert.equal(state.nav.executor.interruptReason, 'hull-strike');
   assert.equal(state.nav.autopilot.active, false);
   const toast = events.find((e) => e.type === 'toast');
-  assert.equal(toast.payload.text, 'Hull hit — the route let go');
+  assert.equal(toast.payload.text, 'Hull hit — the route let go · re-plot it on the chart (N)');
   assert.equal(events.some((e) => e.type === 'nav:routeExecutor' && e.payload.transition === 'interrupted'), true);
 });
 
