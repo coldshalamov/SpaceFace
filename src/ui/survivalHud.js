@@ -815,6 +815,7 @@ export const survivalHud = {
     // colour-blind reader lose nothing.
     const showThreat = run.phase === 'active' || run.phase === 'cleanup';
     const waveProgress = this._waveProgress?.wave === run.wave ? this._waveProgress : null;
+    const cohortRemaining = waveProgress?.completionKind === 'cohort' ? waveProgress.remaining : census.remaining;
     const cohortBased = !!planForWave?.swarm?.killTarget || waveProgress?.completionKind === 'cohort'
       || (!planForWave && !waveProgress && Number.isFinite(run.threatBudget) && run.threatBudget > 0);
     if (showThreat && swarm && !cohortBased) {
@@ -868,12 +869,12 @@ export const survivalHud = {
       if (dom.killFig) this._setHidden(dom.killFig, true);
       const populationLabel = threatPopulationLabel(run.ruleset, planForWave?.objective);
       this._setText(dom.threatWord, populationLabel);
-      this._setText(dom.threatFig, `${census.remaining} / ${Math.max(census.total, census.remaining)}`);
-      const fill = census.total > 0 ? (census.total - census.remaining) / census.total : 1;
+      this._setText(dom.threatFig, `${cohortRemaining} / ${Math.max(census.total, cohortRemaining)}`);
+      const fill = census.total > 0 ? (census.total - cohortRemaining) / census.total : 1;
       this._setStyle(dom.threatFill, 'width', `${Math.round(Math.max(0, Math.min(1, fill)) * 100)}%`);
       this._setAttr(dom.threat, 'aria-label', `${populationLabel.toLowerCase()} remaining`);
-      this._setAttr(dom.threat, 'aria-valuenow', String(census.remaining));
-      this._setAttr(dom.threat, 'aria-valuemax', String(Math.max(census.total, census.remaining)));
+      this._setAttr(dom.threat, 'aria-valuenow', String(cohortRemaining));
+      this._setAttr(dom.threat, 'aria-valuemax', String(Math.max(census.total, cohortRemaining)));
     } else {
       this._setHidden(dom.threat, true);
       if (dom.killWord) this._setHidden(dom.killWord, true);
@@ -1141,6 +1142,7 @@ export const survivalHud = {
     const circuitRound = circuit ? circuitRoundFor(run, run.wave) : null;
     const overtime = !!(circuit && circuit.status === 'overtime');
     const waveProgress = this._waveProgress?.wave === run.wave ? this._waveProgress : null;
+    const cohortRemaining = waveProgress?.completionKind === 'cohort' ? waveProgress.remaining : census.remaining;
     const kicker = formatSwarmRoundKicker(run, circuitRound, overtime);
     const fallbackArena = run.arenaId === 'helios_core' ? 'Madame Kiln’s Foundry'
       : run.arenaId === 'tethys_hub' ? 'Tethys Exchange' : 'Arena';
@@ -1241,7 +1243,7 @@ export const survivalHud = {
           v.roundNum = `${waveProgress.found || 0}/${waveProgress.total}`;
           v.roundUnit = 'cores';
         } else if (cohortBased) {
-          v.roundNum = String(census.remaining);
+          v.roundNum = String(cohortRemaining);
           v.roundUnit = 'left';
         } else if (waveProgress && Number.isInteger(waveProgress.durationTicks) && waveProgress.durationTicks > 0) {
           const surviving = objectiveKind === 'survive';
