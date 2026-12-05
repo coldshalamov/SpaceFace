@@ -179,6 +179,15 @@ test('Item 2: top-centre Round Plate, between-round countdown, Boss Machine-Plat
     assert.equal(d.roundNum.textContent, '12');
     assert.equal(d.roundUnit.textContent, 'left');
 
+    // The wave owner's final cohort progress wins over a paced census facade: when the round
+    // clear banner lands in the same beat as the last resolution, the plate must not keep
+    // reading one hostile left.
+    state.run.resolvedThreat = 15;
+    bus.emit('run:waveProgress', { wave: 6, completionKind: 'cohort', remaining: 0, total: 16, durationTicks: 0 });
+    survivalHud.update(DT, state);
+    assert.equal(d.roundNum.textContent, '0');
+    assert.equal(d.roundUnit.textContent, 'left');
+
     // Between rounds (cleanup): same plate shows NEXT ROUND countdown
     state.run.phase = 'cleanup';
     survivalHud.update(DT, state);
