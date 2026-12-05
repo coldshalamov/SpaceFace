@@ -42,6 +42,10 @@ const RELEASE_GAMEPLAY_BACKENDS = Object.freeze({
 });
 
 export const RELEASE_COPY_MAPPINGS = Object.freeze([
+  // The crowd-core module worker resolves its committed Wasm beside the bundle root
+  // (`new URL('./crowd_core.wasm', import.meta.url)`); esbuild emits the importing chunk but
+  // does not copy that URL asset, so retail must ship it explicitly.
+  Object.freeze({ source: 'src/core/crowdCore/crowd_core.wasm', destination: 'crowd_core.wasm' }),
   // The web show build ships only what a player can reach. Style sheets carry two authoring
   // scripts and the retired graphics-lab sheet; neither is fetched by any shipped route.
   Object.freeze({

@@ -66,6 +66,9 @@ import { fittedModuleDefs } from '../core/fittedModules.js';
 import { worldSiteManifestById } from '../data/worldSiteManifests.js';
 import { crackerRunWorkLoadRead, isCrackerRunWorkLoad } from './crackerRunGuidance.js';
 import { isSwarmGlass } from './swarmGlass.js';
+import { isAdventureFlight } from './attentionGlass.js';
+import { massline2Flag } from '../data/featureFlags.js';
+import { isThrowArmPayload } from '../systems/masslineThrow.js';
 import { shipStatSheet } from './ship/shipStats.js';
 import { fittingsFromDefaultModules } from '../systems/ships.js';
 import { pluralWord } from './numberFormat.js';
@@ -823,6 +826,13 @@ export function passengerLinerLastLegLine(entity) {
   return stationName ? `last leg: ${word} · ${stationName}` : `last leg: ${word}`;
 }
 
+/** True while the world-anchored Massline tag already names the throw press on this held body. */
+export function heldThrowCueOwnsTargetVerb(state, target) {
+  const tether = state && state.player && state.player.tether;
+  return !!(target && tether && tether.active === true && tether.targetId === target.id
+    && isAdventureFlight(state) && massline2Flag('throw') && isThrowArmPayload(state));
+}
+
 export function objectInfoLine(t, state, p, dist) {
   // A live Swarm round shows the fight, never a campaign work-site card ("FIELD COIL CRADLE ·
   // sealed · Select CARGO BRACE first"). The target panel keeps the name and health it reads
@@ -981,11 +991,13 @@ export function objectInfoLine(t, state, p, dist) {
       action = 'Out of beam range';
     }
   } else if (lane === 'sling') {
-    action = throwActionCue(state);
+    // The held body already wears the world-anchored throw verb. Repeating the same chip in
+    // the target readout put two identical THROW labels over the first rope lesson.
+    action = heldThrowCueOwnsTargetVerb(state, t) ? '' : throwActionCue(state);
   } else {
     action = 'Inspect only';
   }
-  facts.push(action);
+  if (action) facts.push(action);
   if (t.type === 'asteroid') facts.push(`${BINDINGS.drill.label} · set the rover down`);
   return facts.join(' · ');
 }

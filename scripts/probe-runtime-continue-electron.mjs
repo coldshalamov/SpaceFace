@@ -386,7 +386,7 @@ async function verify() {
       };
       const titleSeed = {
         origin: new URL(rootUrl).origin, key: slot, bytes: fixtureBytes,
-        meta: { slot, savedAt: fixture.savedAt, playtimeS: fixture.playtimeS, credits: expected.economy.credits,
+        meta: { slot, savedAt: fixture.savedAt, playtimeS: Math.max(300, Number(fixture.playtimeS) || 0), credits: expected.economy.credits,
           shipName: expected.defId, version: fixture.version },
       };
       // Worker presentation already requires the original unmodified fixture.
@@ -450,6 +450,8 @@ async function verify() {
       evidence.titleStatus = await menu.locator('[data-role="title-status"]').textContent();
       if (impactPlan) await installPreparedImpactObserver(page);
       await checkpoint('continue-click');
+      await page.evaluate(() => { window.__sfContinueClickPerfAt = performance.now(); });
+      evidence.continueClick = { wallAt: Date.now() };
       await continueButton.click({ timeout: 30_000 });
 
       await checkpoint('authored-flight-and-native-advance');
@@ -488,12 +490,16 @@ async function verify() {
           if (!firstCommit) {
             firstCommit = current;
             evidence.samples.push(current);
+            evidence.timing = { ...(evidence.timing || {}), firstPresentedMs: await page.evaluate(() => Math.round(performance.now() - (window.__sfContinueClickPerfAt || performance.now()))) };
           } else if (current.combat.epoch === firstCommit.combat.epoch
               && current.combat.tick > firstCommit.combat.tick
               && presented > firstPresented
               && JSON.stringify(current.player?.pos) !== JSON.stringify(firstCommit.player?.pos)
               && await page.evaluate(flightReadyInPage)) {
             evidence.samples.push(current);
+            evidence.timing = { ...(evidence.timing || {}), controlMs: await page.evaluate(() => Math.round(performance.now() - (window.__sfContinueClickPerfAt || performance.now()))),
+              firstPlayablePaintMs: await page.evaluate(() => Number.isFinite(window.SF?.state?.render?.firstPlayableFrameAt)
+                ? Math.round(window.SF.state.render.firstPlayableFrameAt - (window.__sfContinueClickPerfAt || 0)) : null) };
             break;
           }
         }

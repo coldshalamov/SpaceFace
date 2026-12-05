@@ -104,6 +104,17 @@ export function classWord(entity) {
   return 'Contact';
 }
 
+/** The entity the Massline release solver is currently aiming at, while a throw is armed. */
+export function masslineThrowAimTargetId(state) {
+  const throwState = state && state.massline2 && state.massline2.throw;
+  if (!throwState || throwState.armed !== true) return null;
+  if (throwState.aimTargetId != null) return throwState.aimTargetId;
+  const releaseTarget = throwState.releaseTarget;
+  return releaseTarget && !releaseTarget.stable && releaseTarget.targetId != null
+    ? releaseTarget.targetId
+    : null;
+}
+
 function presentableSubject(state, id) {
   if (id == null) return null;
   const entity = resolveWorldPresentationEntity(state, id);
@@ -724,14 +735,16 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     // vitals here, and keep the ordinary hint if the cue is hidden by another HUD message.
     const tether = state.player && state.player.tether;
     const heldHere = isAdventureFlight(state) && tether?.active && tether.targetId === entity.id;
-    const throwCue = heldHere ? ml2ThrowCueElement() : null;
+    const throwAimHere = masslineThrowAimTargetId(state) === entity.id;
+    const throwCue = heldHere || throwAimHere ? ml2ThrowCueElement() : null;
     // The Massline throw tag already names this press on this body. The hover card is the SAME
     // instruction, so it steps aside while that tag is painted — matching the copy was too fragile
     // (a key-label refresh could leave both "THROW" tags on one rock).
-    const heldThrowShown = !!(throwCue && throwCue.style.display !== 'none');
-    // The held body's throw tag sits where this card
-    // would, so the card steps aside entirely while that tag is painted.
-    if (heldThrowShown) { tag.el.hidden = true; return; }
+    const throwShown = !!(throwCue && throwCue.style.display !== 'none');
+    // The held body's throw tag sits where this card would, so that card steps aside entirely while
+    // the tag is painted. The body the throw is aimed at keeps its name, range and vitals; only its
+    // own THROW hint goes (below), because the tag already names that press.
+    if (throwShown && heldHere) { tag.el.hidden = true; return; }
     const disabledRaider = entity.data?.onboardingRaid === true && entity.data?.ai?.passive === true;
     const desktopVisor = isAdventureFlight(state) && document.body?.dataset?.hudSkin === 'orrery'
       && document.documentElement?.dataset?.sfMobileFlight !== '1';
@@ -743,7 +756,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
         || sameLinePressChip(latchCue.textContent, rawHint.text)
         || latchCue.classList.contains('ml2-visor-latch') && !rawHint.beam);
     // A bracket that already names the rope verb keeps only the work-tool guidance on the hover tag.
-    const hint = relation === 'You' || heldThrowShown ? { sling: false, beam: false, text: '' }
+    const hint = relation === 'You' || throwShown ? { sling: false, beam: false, text: '' }
       : duplicateLatch ? (rawHint.beam && rawHint.wheelText ? { ...rawHint, text: rawHint.wheelText } : { sling: false, beam: false, text: '' })
       : rawHint;
     // In a Swarm round the glass keeps only the name and the verb on the object (rule 2); the
