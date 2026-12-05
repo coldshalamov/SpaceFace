@@ -36,7 +36,7 @@ No row is judged by a bot's kill share or a hit rate.
 
 | Row | What a player gets | Status |
 |---|---|---|
-| S1 launch picture | a launch shows the lit Foundry / harbour picture (08_INTERFACE §2, reversing e02ee47's film); a stalled percent turns into a moving bar; The Line is the first, largest control row | VM lane 1, L1-13 |
+| S1 launch picture | a launch shows the lit Foundry / harbour picture (08_INTERFACE §2, reversing e02ee47's film); a stalled percent turns into a moving bar; The Line is the first, largest control row | ✅ #1285 |
 | S2 brief card vs threat marker | the round brief card no longer hides the left-edge attacker chevron | VM lane 1, L1-14 |
 | S3 Again lifts its veil at once | a resident Again reveals as soon as its picture is up, not after a fixed 0.6–0.7 s | open |
 | S4 the Foundry light bake always lands | the hall's light is shipped prebaked; no cold launch plays in an unlit room | VM lane 2, L2-11 |
