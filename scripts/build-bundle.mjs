@@ -287,10 +287,21 @@ async function publishOutputDir() {
 // dynamic imports (screens, modes) stay lazy on purpose.
 function bootCriticalChunkFiles(metafile) {
   const outputs = metafile && metafile.outputs ? metafile.outputs : {};
+  const allKeys = Object.keys(outputs).filter((name) => name.endsWith('.js'));
+  // esbuild keys outputs with the outdir prefix (build/web.__building/chunk-X.js); strip the
+  // longest shared leading directory once — chunk hrefs must be retail-relative.
+  let prefix = '';
+  if (allKeys.length) {
+    prefix = allKeys[0].slice(0, allKeys[0].lastIndexOf('/') + 1);
+    for (const name of allKeys) {
+      while (prefix && !name.startsWith(prefix)) {
+        prefix = prefix.slice(0, prefix.lastIndexOf('/', prefix.length - 2) + 1);
+      }
+    }
+  }
   const files = new Map();
-  for (const [name, info] of Object.entries(outputs)) {
-    if (!name.endsWith('.js')) continue;
-    files.set(name, info);
+  for (const name of allKeys) {
+    files.set(name.slice(prefix.length), outputs[name]);
   }
   const entry = files.get('main.js') ? 'main.js'
     : Object.keys(files).find((name) => files.get(name)?.entryPoint) || null;
@@ -300,11 +311,13 @@ function bootCriticalChunkFiles(metafile) {
     const info = files.get(name);
     if (!info) return;
     for (const imp of info.imports || []) {
-      if (!imp.path || !files.has(imp.path)) continue;
+      if (!imp.path) continue;
+      const target = imp.path.startsWith(prefix) ? imp.path.slice(prefix.length) : imp.path;
+      if (!files.has(target)) continue;
       if (imp.kind === 'import-statement' || (includeDynamicHop && imp.kind === 'dynamic-import')) {
-        if (!critical.has(imp.path)) {
-          critical.add(imp.path);
-          walk(imp.path, false);
+        if (!critical.has(target)) {
+          critical.add(target);
+          walk(target, false);
         }
       }
     }
