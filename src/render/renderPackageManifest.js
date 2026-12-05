@@ -1908,7 +1908,7 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.kilnback",
-    "expectedContentHash": "9e29db85cf2703b06d1a5de9017712f210a565dd978a8a0aa113f5a5d20cbfa6",
+    "expectedContentHash": "0bf7c79d5d55cb96c9f78ef23f9a0e8784419d9dbed85e71ce0a31ea5061391c",
     "key": "kilnback",
     "metadataUrl": "assets/ships/release/render-packages/kilnback/render-package.json",
     "runtimeAssetId": "SF_SHIP_KILNBACK",
@@ -1948,7 +1948,7 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.kilnback-lod1",
-    "expectedContentHash": "60f75f6fa1ab86c6fd0065fc07602c7b4fc03359d8ceac21629bb1a3211455fe",
+    "expectedContentHash": "f910ebb7a24c9e5cd099a8f0d5f076a30700bc0ab7e54ac3e8418f6fe807aa48",
     "key": "kilnback-lod1",
     "metadataUrl": "assets/ships/release/render-packages/kilnback-lod1/render-package.json",
     "runtimeAssetId": "SF_SHIP_KILNBACK",
@@ -1958,7 +1958,7 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.kilnback-lod2",
-    "expectedContentHash": "d7115eaebe37a00bb314547a3ba70503ec42e0d0db7a59e66c3b30b2129be176",
+    "expectedContentHash": "7bd68296dae6059c3382f5a98a4532c2d56a2287f64c9fca25408e161746d932",
     "key": "kilnback-lod2",
     "metadataUrl": "assets/ships/release/render-packages/kilnback-lod2/render-package.json",
     "runtimeAssetId": "SF_SHIP_KILNBACK",
@@ -1998,7 +1998,7 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.leviathan-production-v1",
-    "expectedContentHash": "4128495692a939e3d3672c3a2d0ea87d6cacfa424d34bde801e1a1085a2c41e4",
+    "expectedContentHash": "df275c2baf678ac3107caca232ba981b9bd04fd75bfa5344e0489f90cb3cb1f2",
     "key": "leviathan-production-v1",
     "metadataUrl": "assets/ships/release/render-packages/leviathan-production-v1/render-package.json",
     "runtimeAssetId": "SF_LEVIATHAN_PRODUCTION_V1",
@@ -2008,7 +2008,7 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.leviathan-production-v1-lod1",
-    "expectedContentHash": "2abae6276acdb5c7481b84f2307018d53b2f19d161cb53168b618f63e85ee949",
+    "expectedContentHash": "05b69450fb826b6067cc371b0c2771c5f750bf631ff20174b37bab11d201db25",
     "key": "leviathan-production-v1-lod1",
     "metadataUrl": "assets/ships/release/render-packages/leviathan-production-v1-lod1/render-package.json",
     "runtimeAssetId": "SF_LEVIATHAN_PRODUCTION_V1",
@@ -2018,7 +2018,7 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.leviathan-production-v1-lod2",
-    "expectedContentHash": "63c1b3ffa7a01538390cfc7a60f68d668ecb0c3149640f4a3950d3b5cfc056ad",
+    "expectedContentHash": "398f54d5e453b4c08c1bde063738a892c9d75b89425b6d8b7c43990d5f1c8c19",
     "key": "leviathan-production-v1-lod2",
     "metadataUrl": "assets/ships/release/render-packages/leviathan-production-v1-lod2/render-package.json",
     "runtimeAssetId": "SF_LEVIATHAN_PRODUCTION_V1",
@@ -3930,7 +3930,7 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.mule-fulfillment-hauler",
-    "expectedContentHash": "ffd71800ee550dc6fa9415c25283cc045b5706743580c6700b2165e684fa1b1b",
+    "expectedContentHash": "d332fe771969651307519096406520d39270654ce5c959ea4ab94c80f9dd448f",
     "key": "mule-fulfillment-hauler",
     "metadataUrl": "assets/ships/release/render-packages/mule-fulfillment-hauler/render-package.json",
     "runtimeAssetId": "SF_MULE_FULFILLMENT_HAULER",
@@ -3940,7 +3940,7 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.mule-pitborn-junk",
-    "expectedContentHash": "289d13c8bef9d93d6e2522da287201dd82b9eadb07c30d18d8f67fdfadd7d8c2",
+    "expectedContentHash": "429ed9578c40e757d48b44d5948fcc0509fb8d8fc475f86deac4090e732f6586",
     "key": "mule-pitborn-junk",
     "metadataUrl": "assets/ships/release/render-packages/mule-pitborn-junk/render-package.json",
     "runtimeAssetId": "SF_MULE_PITBORN_JUNK",
