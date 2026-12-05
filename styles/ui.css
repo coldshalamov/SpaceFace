@@ -236,6 +236,13 @@ html.sf-reduce-motion #modal-backdrop { transition: none; }
   #sf-stage-prompt .sf-stage__flow { justify-content: flex-start; align-items: flex-end; padding-top: 112px; padding-right: 12px; padding-bottom: 0; padding-left: 0; }
   #sf-stage-prompt .sf-stage__item { width: min(392px, calc(100vw - 350px)); }
 }
+/* Touch flight on a sideways phone: the same clear middle-left seat the deck takes in
+   styles/prompt-deck.css, clear of the power fan on the right and the stick below. */
+@media (orientation: landscape) and (max-height: 620px) {
+  :root[data-sf-mobile-flight="1"] #sf-stage-prompt .sf-stage__flow { justify-content: flex-start; align-items: flex-start; padding: 64px 0 0 92px; }
+  :root[data-sf-mobile-flight="1"][data-sf-mobile-lefty="1"] #sf-stage-prompt .sf-stage__flow { align-items: flex-end; padding: 64px 92px 0 0; }
+  :root[data-sf-mobile-flight="1"] #sf-stage-prompt .sf-stage__item { width: min(392px, calc(100vw - 452px)); }
+}
 
 body.ui-modal-open #hud { opacity: 0; pointer-events: none; }
 /* Flight HUD and comms chrome belong to live/paused flight only — never expose a blank 0 M/S /
@@ -2875,6 +2882,19 @@ body.ui-live-screen .sf-contact-hail__panel { opacity: 0; visibility: hidden; po
   #sf-contact-hail { left: 85px; top: 12px; }
   /* the two choices stack when the slot is narrow, so neither word is squeezed */
   #sf-stage-prompt .sf-contact-hail__actions { flex-direction: column; }
+}
+/* In touch flight the hail must fit the short block between the top band and the stick: the name
+   and trade share one row, the two answers share one row, and Close sits under them at the right
+   (bench mobile-flight 844x390: stacked, the card ran down over the stick). */
+@media (orientation: landscape) and (max-height: 620px) {
+  :root[data-sf-mobile-flight="1"] #sf-stage-prompt .sf-contact-hail__panel { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px; }
+  :root[data-sf-mobile-flight="1"] #sf-stage-prompt :is(.sf-contact-hail__deck, .sf-contact-hail__lines) { flex: 1 0 100%; margin: 0; }
+  :root[data-sf-mobile-flight="1"] #sf-stage-prompt :is(.sf-contact-hail__freq, .sf-contact-hail__ribbon) { display: none; }
+  :root[data-sf-mobile-flight="1"] #sf-stage-prompt .sf-contact-hail__who { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+  :root[data-sf-mobile-flight="1"] #sf-stage-prompt .sf-contact-hail__who > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  :root[data-sf-mobile-flight="1"] #sf-stage-prompt .sf-contact-hail__actions { flex: 1 0 100%; min-width: 0; flex-direction: row; gap: 6px; margin: 0; }
+  :root[data-sf-mobile-flight="1"] #sf-stage-prompt .sf-contact-hail__actions > button { flex: 1 1 0; min-width: 0; }
+  :root[data-sf-mobile-flight="1"] #sf-stage-prompt .sf-contact-hail__close { flex: 0 0 auto; width: auto; margin: 0 0 0 auto; padding-left: 14px; padding-right: 14px; }
 }
 @media (prefers-reduced-motion: reduce) {
   #sf-contact-hail, .sf-contact-hail__button, .sf-contact-hail__panel, .sf-contact-hail__deck, .sf-contact-hail__actions button { transition: none; }
