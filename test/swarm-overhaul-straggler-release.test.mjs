@@ -37,8 +37,20 @@ test('a distant straggler commits after the grace window and stays alive in the 
   assert.equal(enemy.data.ai.activity?.targetId, 1);
 });
 
+
+test('a last-stand straggler still receives the missing hunt order', () => {
+  const { sys, enemy } = wave({ x: 700, z: 0 });
+  enemy.data.ai.swarmLastStand = true;
+  enemy.data.ai.combatDoctrineId = 'brawler_commit';
+  for (let i = 0; i < 8 * 60; i++) sys._commitStragglers();
+  assert.equal(enemy.data.ai.swarmHunt, true);
+  assert.equal(enemy.data.ai.activity?.kind, 'attack_run');
+  assert.equal(enemy.data.ai.activity?.reason, 'swarm_hunt:6');
+  assert.equal(enemy.data.ai.activity?.targetId, 1);
+});
+
 test('a straggler in range keeps the round open', () => {
-  const { sys, removed } = wave({ x: 600, z: 0 });
+  const { sys, removed } = wave({ x: 300, z: 0 });
   for (let i = 0; i < 20 * 60; i++) sys._commitStragglers();
   assert.deepEqual(removed, []);
 });

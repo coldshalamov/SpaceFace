@@ -184,12 +184,10 @@ export function collectContentCatalogIssues(opts = {}) {
   return issues;
 }
 
-// The leash is the anti-hunt instrument: every authored doctrine orbits inside ~400 WU, so a
-// cohort hull that stays past ~2.5 screens for the whole grace window is not fighting — it is
-// trailing a kiting pilot or circling a stale point. Player-truth s10-active watched wave 2 hold
-// ~11 hulls at 800–1800 WU for 200+ s under the old 1800 leash: inside it, nothing ever committed
-// and the pilot had to walk each one down. 800 still leaves a diving hull's approach untouched —
-// only a body that never re-enters the fight commits.
+// The leash is the anti-hunt instrument: a cohort hull that stays outside its own fighting
+// band for the whole grace window is not fighting — it is trailing a kiting pilot, circling a
+// stale point, or parked in the stand-off band. The structural caps below keep large arenas
+// readable; the per-hull preferred-range read below tightens them to the fight the hull owns.
 const SWARM_STRAGGLER_LEASH_WU = 800;
 const SWARM_STRAGGLER_GRACE_TICKS = 8 * 60;
 // FOUNDRY-HALL-1: the Foundry is a closed level 5200 x 4000 WU across. A stand-off hull parked
@@ -208,9 +206,15 @@ const SWARM_LAST_STAND_DOCTRINE = 'brawler_commit';
 // then fight. The boss is exempt (BOSS-UNSTICK-1 owns it). This is aggression, not a rubber
 // band — nothing is moved, only ordered.
 const SWARM_HUNT_MAX = 3;
-const SWARM_HUNT_RANGE_WU = 900;
+const SWARM_HUNT_RANGE_WU = 360;
 const SWARM_HUNT_QUIET_TICKS = 6 * 60;
 const SWARM_HUNT_REASON_PREFIX = 'swarm_hunt:';
+
+function swarmStragglerLeashFor(entity, structuralLeash) {
+  const activity = entity && entity.data && entity.data.ai && entity.data.ai.activity;
+  const preferred = Number.isFinite(activity && activity.preferredRange) ? activity.preferredRange : 240;
+  return Math.min(structuralLeash, Math.max(320, preferred + 120));
+}
 
 function playerIsAlive(state) {
   if (!state || state.playerId == null || !state.entities || typeof state.entities.get !== 'function') {
@@ -2095,8 +2099,7 @@ export const survivalWave = {
     if (!state || !state.entities) return;
     const player = state.entities.get(state.playerId);
     if (!player || player.alive === false || !player.pos) return;
-    const leash = activeFoundryHall(state) ? SWARM_HALL_STRAGGLER_LEASH_WU : SWARM_STRAGGLER_LEASH_WU;
-    const leash2 = leash * leash;
+    const structuralLeash = activeFoundryHall(state) ? SWARM_HALL_STRAGGLER_LEASH_WU : SWARM_STRAGGLER_LEASH_WU;
     // Range first (two subtractions), the heavier actionable read only for bodies already past
     // the leash — the whole cohort is walked each tick now that no head-count gate cuts it short.
     for (const [id, member] of this._cohort.entries()) {
@@ -2107,10 +2110,15 @@ export const survivalWave = {
       if (data.isBoss === true || data.bossId != null) continue;
       const dx = entity.pos.x - player.pos.x;
       const dz = entity.pos.z - player.pos.z;
-      if (dx * dx + dz * dz < leash2) { member.strayTicks = 0; continue; }
+      const leash = swarmStragglerLeashFor(entity, structuralLeash);
+      if (dx * dx + dz * dz < leash * leash) { member.strayTicks = 0; continue; }
       if (!this._isCohortMemberActionable(id, member)) continue;
       member.strayTicks = (member.strayTicks || 0) + 1;
-      if (member.strayTicks >= SWARM_STRAGGLER_GRACE_TICKS && data.ai && data.ai.swarmLastStand !== true) {
+      const huntReason = `${SWARM_HUNT_REASON_PREFIX}${this._wave}`;
+      const hasOrder = data.ai && data.ai.swarmHunt === true
+        && data.ai.activity && data.ai.activity.kind === 'attack_run'
+        && data.ai.activity.reason === huntReason && data.ai.activity.targetId === state.playerId;
+      if (member.strayTicks >= SWARM_STRAGGLER_GRACE_TICKS && data.ai && !hasOrder) {
         data.ai.combatDoctrineId = SWARM_LAST_STAND_DOCTRINE;
         data.ai.swarmLastStand = true;
         data.ai.swarmHunt = true;
@@ -2124,7 +2132,7 @@ export const survivalWave = {
         setEntityDoctrine(entity, {
           activity: {
             kind: 'attack_run',
-            reason: `${SWARM_HUNT_REASON_PREFIX}${this._wave}`,
+            reason: huntReason,
             targetId: state.playerId,
             anchor: null,
             startedTick: this._cursor,
