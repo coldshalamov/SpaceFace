@@ -226,7 +226,8 @@ function allManifestIds() {
   return ids;
 }
 
-const BODY_ID_FIELDS = ['lootTableId', 'enemyId', 'defId', 'kind', 'typeId', 'payloadType'];
+// dropId: a Swarm drop's kind is the generic 'swarm_drop'; its manifest id is the drop it carries.
+const BODY_ID_FIELDS = ['lootTableId', 'enemyId', 'defId', 'dropId', 'kind', 'typeId', 'payloadType'];
 
 /** True when a live body's archetype identity is named by some manifest. */
 export function manifestCoversBody(entity) {
@@ -250,18 +251,395 @@ function developmentBuild() {
 }
 
 /**
+ * Strict manifest (C2): an unmanifested family is an error, not a warning, so a missing family
+ * fails the test run that found it instead of being paced into a fight. On by default under
+ * `node --test` (its runner sets NODE_TEST_CONTEXT in every test process); the browser and the
+ * plain node tools keep the dev warn-once line. setManifestStrict overrides either way.
+ */
+function strictByDefault() {
+  try {
+    return typeof process !== 'undefined' && !!process.env && typeof process.env.NODE_TEST_CONTEXT === 'string'
+      && process.env.NODE_TEST_CONTEXT !== '';
+  } catch (_) {
+    return false;
+  }
+}
+let strictManifest = strictByDefault();
+export function setManifestStrict(on) {
+  strictManifest = on === true;
+  return strictManifest;
+}
+export function manifestStrict() {
+  return strictManifest;
+}
+
+/**
+ * Whether the lean pass path is on, for the miss ledger (legacy records nothing). This file stays
+ * pure data with no renderer imports, so the render side installs the probe (precompile.js wires
+ * leanDrawProof.leanPassesEnabled at module load). With no probe installed: legacy.
+ */
+let leanProbe = null;
+export function setManifestLeanProbe(probe) {
+  leanProbe = typeof probe === 'function' ? probe : null;
+}
+function leanRecording() {
+  if (!leanProbe) return false;
+  try { return leanProbe() === true; } catch (_) { return false; }
+}
+
+/**
  * Dev-only: a body of a family the manifest never named is about to compile in flight. One loud
  * line per key so a gap is found by a test run, not by a player. Production builds stay silent.
- * Returns true when the key is a gap.
+ * Under the strict switch it throws instead (every time, not once). Under lean every call latches
+ * a miss on the load-proof ledger, so the lean residency service knows it has work; legacy
+ * records nothing. Returns true when the key is a gap.
  */
 export function noteUnmanifestedFamily(key, entity, warn = console.warn) {
   if (key == null || manifestCoversBody(entity)) return false;
+  if (leanRecording()) defaultLedger.noteMiss(key, 'unmanifested');
+  if (strictManifest) {
+    throw new Error(`[contentManifest] body family "${key}" is not in the content manifest (strict)`);
+  }
   if (warnedUnmanifested.has(key)) return true;
   warnedUnmanifested.add(key);
   if (developmentBuild() && typeof warn === 'function') {
     warn(`[contentManifest] body family "${key}" is not in the content manifest; it will compile in flight`);
   }
   return true;
+}
+
+// ---------------------------------------------------------------------------------------------
+// LEAN PASSES C2: the load proof ledger.
+//
+// The manifest says what a run can draw; the ledger says which of those families were actually
+// compiled (and their buffers made resident) behind the loading shell, for which pass variants,
+// on which GPU context. In lean flight a body whose family is proven owes no admission work: no
+// compile slice, no residency poll. A body whose family is not proven (an unmanifested family,
+// or a family whose load warm failed) is a MISS: it keeps today's guarded path for that one
+// admission and is recorded for this frame, which is the only thing that wakes the lean residency
+// service. Pure data like the rest of this file: no Three.js, no DOM, no clocks.
+// ---------------------------------------------------------------------------------------------
+
+/** Pass variants a load proof can cover (three keys a program on the target's colour space). */
+export const MANIFEST_PASS_SCREEN = 'screen';
+export const MANIFEST_PASS_OFFSCREEN = 'offscreen';
+export const MANIFEST_PASSES = Object.freeze([MANIFEST_PASS_SCREEN, MANIFEST_PASS_OFFSCREEN]);
+
+/**
+ * Who proves each family the in-flight decision reads (BODY_FAMILY_ROUTES below), at load. The
+ * PRIMARY feeder; any owner may also call noteProven. A routed family with no feeder would read
+ * "unproven" forever and send every body of it down the miss path.
+ *   renderer.body-family-warm   renderer.js _noteBodyFamilyWarmed: every exemplar whose production
+ *                               admission (decode, compose, program link on the live post route,
+ *                               upload) settled with a claimed outcome. Fed by the Swarm launch
+ *                               roster warm (swarmRosterShipExemplarSpecs over swarmRunEnemyIds,
+ *                               plus the player hull exemplar), the flight-stock reserve (Swarm
+ *                               rounds and the Adventure deferred reserve: traffic and sector
+ *                               hulls). The proof is recorded for the pass variant that route
+ *                               draws (manifestProofIdsForWarmedBody names the entry). precompile.js
+ *                               feedManifestProofFromPrecompile adds per-hull proofs too whenever
+ *                               precompilePipelines links the screen and off-screen variants.
+ * Only routed families are listed: a proof for a family flight never reads would vouch for
+ * nothing (MANIFEST_OWN_LANE_FAMILIES below).
+ */
+export const MANIFEST_BODY_FAMILY_FEEDER = 'renderer.body-family-warm';
+export const MANIFEST_FAMILY_FEEDERS = Object.freeze({
+  'enemy-hull': MANIFEST_BODY_FAMILY_FEEDER,
+  'traffic-hull': MANIFEST_BODY_FAMILY_FEEDER,
+  'player-hull': MANIFEST_BODY_FAMILY_FEEDER,
+});
+
+/**
+ * Families a manifest names that the in-flight decision never reads: each has its own admission
+ * lane, or no per-id completion point a load proof could be fed from. Projectiles are pooled (the
+ * manifest names only hostile weapons, so a per-weapon route would make every player shot a miss);
+ * rocks draw through the rock instance pool; wrecks through the hulk/wreck cook; debris bodies,
+ * arena props and the set through the arena set; Swarm drops (pickup) are cooked together in the
+ * launch warm's spawnable batch, which reports no per-drop outcome. Their bodies read 'no-family'
+ * and keep today's path (the per-subject linked-program check still spares a drop whose programs
+ * are already linked its compile); the proof receipt lists them apart, never proven or missing.
+ */
+export const MANIFEST_OWN_LANE_FAMILIES = Object.freeze([
+  'weapon-projectile', 'debris-rock', 'enemy-wreck', 'wreck-class', 'debris-body', 'arena-prop', 'arena-set',
+  'pickup',
+]);
+
+/** Families a feeder proves, inverted from the table above. */
+export function manifestFamiliesForFeeder(feeder) {
+  const out = [];
+  for (const family of Object.keys(MANIFEST_FAMILY_FEEDERS)) {
+    if (MANIFEST_FAMILY_FEEDERS[family] === feeder) out.push(family);
+  }
+  return out;
+}
+
+const OWN_LANE = new Set(MANIFEST_OWN_LANE_FAMILIES);
+
+/**
+ * Families of a manifest that neither a feeder proves nor an own lane owns: a family nobody
+ * accounted for (a new manifest family must be routed and fed, or named as an own lane).
+ */
+export function manifestFamiliesWithoutFeeder(manifest) {
+  const missing = new Set();
+  for (const entry of (manifest && manifest.entries) || []) {
+    if (!MANIFEST_FAMILY_FEEDERS[entry.family] && !OWN_LANE.has(entry.family)) missing.add(entry.family);
+  }
+  return [...missing].sort();
+}
+
+/** The ledger's identity for an entry: family and id (hull keys also carry ship/shape). */
+export function manifestEntryId(family, id) {
+  return `${family}|${id}`;
+}
+
+/**
+ * Which manifest families a live body of this type can belong to, and which of its data fields
+ * name the id. Ordered: the first field that resolves to a manifest entry wins.
+ */
+const BODY_FAMILY_ROUTES = Object.freeze({
+  ship: Object.freeze([
+    ['lootTableId', 'enemy-hull'], ['enemyId', 'enemy-hull'],
+    ['defId', 'player-hull'], ['defId', 'traffic-hull'],
+  ]),
+  drone: Object.freeze([['lootTableId', 'enemy-hull'], ['enemyId', 'enemy-hull']]),
+  // Every other manifest family is an own-lane family (MANIFEST_OWN_LANE_FAMILIES): its bodies
+  // read 'no-family' and keep today's path until that lane reports per id.
+});
+
+/** The families the in-flight decision can read (each must name a feeder), sorted. */
+export function manifestRoutedFamilies() {
+  const families = new Set();
+  for (const routes of Object.values(BODY_FAMILY_ROUTES)) for (const [, family] of routes) families.add(family);
+  return [...families].sort();
+}
+
+/**
+ * The manifest entry ids (manifestEntryId) a live body would be drawn as, or [] when its type has
+ * no manifest family (a lean decision then leaves the body on today's path).
+ */
+export function manifestEntryIdsForBody(entity) {
+  const routes = entity && BODY_FAMILY_ROUTES[entity.type];
+  const data = entity && entity.data;
+  if (!routes || !data) return [];
+  const out = [];
+  for (const [field, family] of routes) {
+    const value = data[field];
+    if (typeof value !== 'string' || value === '') continue;
+    out.push(manifestEntryId(family, value));
+  }
+  return out;
+}
+
+/**
+ * The single manifest entry a WARMED exemplar proves, as [family, id] pairs (0 or 1). Narrower
+ * than manifestEntryIdsForBody on purpose: an enemy exemplar proves its own enemy hull only (never
+ * the traffic hull that shares its ship id: the silhouette makes a different program family), the
+ * player exemplar (spec.isPlayer) its player hull, any other ship its traffic hull.
+ */
+export function manifestProofIdsForWarmedBody(spec) {
+  const data = spec && spec.data;
+  if (!data || (spec.type !== 'ship' && spec.type !== 'drone')) return [];
+  const enemy = typeof data.lootTableId === 'string' && data.lootTableId ? data.lootTableId
+    : typeof data.enemyId === 'string' && data.enemyId ? data.enemyId : null;
+  if (enemy) return [['enemy-hull', enemy]];
+  if (spec.type !== 'ship' || typeof data.defId !== 'string' || data.defId === '') return [];
+  return [[spec.isPlayer === true || data.isPlayer === true ? 'player-hull' : 'traffic-hull', data.defId]];
+}
+
+/**
+ * One ledger per GPU context. `context` is any token the caller changes when the programs and
+ * buffers it proved are gone (the residency context generation). A write under a new token
+ * starts over (the old proofs died with their context); a read under a token other than the
+ * ledger's own reads unproven. Feeders may report before the run's manifest is known (title-dwell
+ * precompile): proofs are kept by entry id, and `begin` only names which manifest is being proven.
+ * Misses LATCH: `noteMiss` raises a pending count on every call (the warn-once dedupe must not hide
+ * a repeat miss), and only the residency service clears it, by consuming it when it runs. A
+ * per-frame flag would not work: the miss is raised inside the mesh-build drain, which runs inside
+ * the very service it has to wake, so a frame-start clear would erase it before anyone read it.
+ */
+export function createManifestProofLedger() {
+  let manifest = null;
+  let manifestIds = new Set();
+  let context = null;
+  /** entry id -> Set of proven pass variants. */
+  const proven = new Map();
+  /** feeder -> { ok, reason } for every feeder that reported under this context. */
+  const feeders = new Map();
+  let pendingMisses = 0;
+  const missCounts = new Map();
+  let totalMisses = 0;
+
+  const clearProofs = () => {
+    proven.clear();
+    feeders.clear();
+  };
+  /** A writer under a different token starts a new context. */
+  const adopt = (contextToken) => {
+    if (contextToken === context) return;
+    clearProofs();
+    context = contextToken;
+  };
+  const addPasses = (set, passes) => {
+    const list = Array.isArray(passes) && passes.length ? passes : MANIFEST_PASSES;
+    for (const pass of list) set.add(pass);
+  };
+
+  const ledger = {
+    /** Name the manifest being proven for this run under `context`. Keeps same-context proofs. */
+    begin(nextManifest, { context: contextToken = context } = {}) {
+      adopt(contextToken);
+      manifest = nextManifest || null;
+      manifestIds = new Set();
+      for (const entry of (manifest && manifest.entries) || []) manifestIds.add(manifestEntryId(entry.family, entry.id));
+      return ledger;
+    },
+    /** Forget every proof (context loss, renderer swap, precompile invalidation). */
+    invalidate() {
+      clearProofs();
+      context = null;
+      return ledger;
+    },
+    /** The token the current proofs were made under. */
+    context() { return context; },
+    manifest() { return manifest; },
+    /** True when the current run's manifest names this entry. */
+    names(entryId) { return manifestIds.has(entryId); },
+    /** Record one entry proven for the given pass variants (default: both). */
+    noteProven(family, id, passes = MANIFEST_PASSES, contextToken = context) {
+      if (family == null || id == null) return false;
+      adopt(contextToken);
+      const key = manifestEntryId(family, id);
+      let set = proven.get(key);
+      if (!set) { set = new Set(); proven.set(key, set); }
+      addPasses(set, passes);
+      return true;
+    },
+    /**
+     * A feeder finished. `ok` false (a failed or superseded warm) proves nothing new; the
+     * families it owns stay as they were and their unproven bodies take the miss path.
+     */
+    noteFeeder(feeder, { ok = true, reason = null, context: contextToken = context } = {}) {
+      adopt(contextToken);
+      feeders.set(feeder, { ok: ok === true, reason: reason || null });
+      return ledger;
+    },
+    /** Proven for `pass` (or any pass when omitted) under `context` (default: the ledger's). */
+    isProven(entryId, { pass = null, context: contextToken = context } = {}) {
+      if (contextToken !== context || context === null) return false;
+      const set = proven.get(entryId);
+      if (!set || set.size === 0) return false;
+      return pass == null || set.has(pass);
+    },
+    /** A body needed admission work in flight. Raises the latch, every call. */
+    noteMiss(key, reason = 'unproven') {
+      pendingMisses += 1;
+      totalMisses += 1;
+      const row = `${reason}:${key}`;
+      missCounts.set(row, (missCounts.get(row) || 0) + 1);
+      return totalMisses;
+    },
+    /** True while a miss is latched and the residency service has not consumed it yet. */
+    missPending() { return pendingMisses > 0; },
+    /** The residency service ran for the latched misses: clear the latch, return how many. */
+    consumeMisses() {
+      const count = pendingMisses;
+      pendingMisses = 0;
+      return count;
+    },
+    /**
+     * The proof receipt a loading gate or a census reads. Counts only the entries the in-flight
+     * decision reads (fed families); own-lane entries are listed apart, never proven or missing.
+     * `pass` (optional) asks for one variant: the flight world reads MANIFEST_PASS_OFFSCREEN.
+     */
+    receipt({ pass = null } = {}) {
+      const all = (manifest && manifest.entries) || [];
+      const missing = [];
+      const ownLane = new Set();
+      let routed = 0;
+      let provenCount = 0;
+      for (const entry of all) {
+        if (!MANIFEST_FAMILY_FEEDERS[entry.family]) {
+          ownLane.add(entry.family);
+          continue;
+        }
+        routed += 1;
+        const id = manifestEntryId(entry.family, entry.id);
+        if (ledger.isProven(id, { pass })) provenCount += 1;
+        else missing.push(id);
+      }
+      return {
+        mode: manifest ? manifest.mode : null,
+        context,
+        entries: routed,
+        proven: provenCount,
+        missing,
+        complete: routed > 0 && missing.length === 0,
+        ownLaneFamilies: [...ownLane].sort(),
+        feeders: Object.fromEntries(feeders),
+        misses: totalMisses,
+        missRows: Object.fromEntries(missCounts),
+      };
+    },
+  };
+  return ledger;
+}
+
+const defaultLedger = createManifestProofLedger();
+
+/** The realm's ledger (one game renderer per realm). */
+export function manifestProofLedger() {
+  return defaultLedger;
+}
+
+/**
+ * The lean in-flight admission decision for one body. Returns
+ *   { owed: false, reason: 'proven' }      lean, and every program/buffer of the body's family
+ *                                          was proven at load on this context: no compile
+ *                                          slice, no residency work, draw it;
+ *   { owed: true, reason: 'legacy' }       lean is off: today's path, nothing recorded;
+ *   { owed: true, reason: 'no-family' }    the body's type has no manifest family (rocks in
+ *                                          their own lane, beacons, ...): today's path;
+ *   { owed: true, reason: 'unmanifested' } the manifest never named it: a miss (strict throws);
+ *   { owed: true, reason: 'unproven' }     named, but its load warm did not prove it: a miss.
+ * A miss runs today's guarded admission for that one body and wakes the residency service.
+ *
+ * `pass` is the program variant the flight world draws: the off-screen (linear, HDR graph)
+ * variant by default, since the presented world renders through bloom's render targets. A family
+ * proven only for the screen variant (the title-dwell warm compiles into the null target) is NOT
+ * proven for flight. Pass MANIFEST_PASS_SCREEN when the post route draws straight to the screen.
+ * `context` must be the token the feeders wrote under (precompile.manifestProofContextFor).
+ */
+export function leanFlightAdmission(entity, {
+  lean = false, ledger = defaultLedger, pass = MANIFEST_PASS_OFFSCREEN, context,
+} = {}) {
+  if (lean !== true) return { owed: true, reason: 'legacy' };
+  const ids = manifestEntryIdsForBody(entity);
+  if (ids.length === 0) return { owed: true, reason: 'no-family' };
+  // The most specific named entry decides (an enemy's own hull, never a traffic hull that happens
+  // to share its ship id: the silhouette makes a different program family).
+  let named = null;
+  for (const id of ids) {
+    if (ledger.names(id)) { named = id; break; }
+  }
+  if (named !== null && ledger.isProven(named, context === undefined ? { pass } : { pass, context })) {
+    return { owed: false, reason: 'proven', entryId: named };
+  }
+  if (named === null) {
+    // Not in THIS run's manifest. The same coverage noteUnmanifestedFamily uses decides whether it
+    // is a true gap (no manifest anywhere names it) or a family another mode names that this run
+    // never proved.
+    if (!manifestCoversBody(entity)) {
+      if (strictManifest) {
+        throw new Error(`[contentManifest] body family "${ids[0]}" is not in the content manifest (strict)`);
+      }
+      ledger.noteMiss(ids[0], 'unmanifested');
+      return { owed: true, reason: 'unmanifested', entryId: ids[0] };
+    }
+    ledger.noteMiss(ids[0], 'unproven');
+    return { owed: true, reason: 'unproven', entryId: ids[0] };
+  }
+  ledger.noteMiss(named, 'unproven');
+  return { owed: true, reason: 'unproven', entryId: named };
 }
 
 export { SWARM_WAVE_MAX };

@@ -2,7 +2,7 @@
  "schema": "spaceface.rigidMotionBank.v1",
  "rigId": "hull",
  "sourceAssetId": "SF_LEVIATHAN_PRODUCTION_V1",
- "sourceGlbSha256": "6018d1f95b9183567b12908713d3956d4fc69327caa7a7593f247c15ee0acd76",
+ "sourceGlbSha256": "662a6f9e91eda4ac418ac5292ca2f9cc9276b50213e6d69558cbe47c7b3af61d",
  "fps": 60,
  "bindings": [
   {

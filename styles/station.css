@@ -2530,8 +2530,11 @@ html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-ber
 }
 html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-mkt-brief__grid {
   display: grid !important;
-  /* four across where the card is wide, two by two where it is narrow: the labels never clip */
-  grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)) !important;
+  /* four across where the card is wide (370px+, each cell 88px+), two by two where it is narrow: never three
+     and an orphan (plain auto-fit set Buy/Sell/Typical over a lone Demand at 276-369px). The clamp is a
+     switch: (370px - 100%) * 999 is hugely negative on a wide card (min 25%: four) and hugely positive on a
+     narrow one (min 50%: two). */
+  grid-template-columns: repeat(auto-fit, minmax(clamp(calc(25% - 6px), (370px - 100%) * 999, calc(50% - 6px)), 1fr)) !important;
   gap: 8px 6px !important;
   margin: 0 !important;
   padding: 0 !important;

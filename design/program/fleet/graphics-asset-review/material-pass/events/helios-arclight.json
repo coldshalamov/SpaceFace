@@ -2,16 +2,19 @@
   "packageKey": "helios-arclight",
   "packageSha256": "64625f5e523cafba0fedf6c69cba95ca584828724324305ca48826780a833a1f",
   "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Open ribs and teal-lit arcs distinguish the ship; narrow hull surfaces need closer inspection to assess material detail. | Packaged preview of 64625f5e523c at inspect (15 draws), close (15 draws), chase (15 draws). | Asset pass 2026-12-04 (ZCode builder, batch 03): Opened inspect, close and chase frames. Ivory catamaran with a teal arch over the deck, amber window rows and cyan-lit tips. Manufactured surfaces, lights restrained, reads at chase distance. | Asset pass 2026-12-04 (ZCode builder, batch 03): Opened inspect, close and chase frames. Ivory catamaran with a teal arch over the deck, amber window rows and cyan-lit tips. Manufactured surfaces, lights restrained, reads at chase distance.",
+  "reviewed": "Packaged isolated inspect view: Open ribs and teal-lit arcs distinguish the ship; narrow hull surfaces need closer inspection to assess material detail. | Packaged preview of 64625f5e523c at inspect (15 draws), close (15 draws), chase (15 draws). | Asset pass 2026-12-04 (ZCode builder, batch 03): Opened inspect, close and chase frames. Ivory catamaran with a teal arch over the deck, amber window rows and cyan-lit tips. Manufactured surfaces, lights restrained, reads at chase distance. | Asset pass 2026-12-04 (ZCode builder, batch 03): Opened inspect, close and chase frames. Ivory catamaran with a teal arch over the deck, amber window rows and cyan-lit tips. Manufactured surfaces, lights restrained, reads at chase distance. | Packaged preview of 64625f5e523c at place (15 draws), chase (15 draws), side (15 draws). | Asset pass 2026-12-05 (batch 3): Opened place, chase and side frames: ivory carrier with an arched teal spine light, lit window rows, twin end pods; finished at the chase camera.",
   "changes": "None.",
   "evidence": [
     ".devshots/wholeships-material-review-a/helios_arclight_inspect.png",
     ".devshots/asset-pass/b03-hulls/frames/helios-arclight-inspect-64625f5e523cafba.png",
     ".devshots/asset-pass/b03-hulls/frames/helios-arclight-close-64625f5e523cafba.png",
-    ".devshots/asset-pass/b03-hulls/frames/helios-arclight-chase-64625f5e523cafba.png"
+    ".devshots/asset-pass/b03-hulls/frames/helios-arclight-chase-64625f5e523cafba.png",
+    ".devshots/asset-pass/batch-3/zlook-helios-arclight_place.png",
+    ".devshots/asset-pass/batch-3/zlook-helios-arclight_chase.png",
+    ".devshots/asset-pass/batch-3/zlook-helios-arclight_side.png"
   ],
-  "remaining": "14 materials / 20 draws on one shared panel texture set (the Forge standard is about 10 draws). Folding the paint materials into one vertex-tinted material (the collapse cook shipped for Drifter, Bastion, Atlas and Ranger) would take this hull to about 10 draws, but it merges the player paint job's separate hull, armour and accent slots into shades of one colour. Lead call needed on paint slots before the fold can be applied. Looks finished; this is a cost blocker only.",
-  "performance": "No shipping changes in this inspection. Packaged preview submitted 15 draws in the inspect view, 15 draws in the close view, 15 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 40,976 triangles, 20 draws, 14 materials, 5.00 MB unique texture GPU over 6 images, 970 KB package; LOD0/1/2 triangles 40976/16136/6812; extent 32.12 m. asset-cost.mjs 2026-12-04: lod0 tier 40,976 triangles, 20 draws, 14 materials, 5.00 MB unique texture GPU over 6 images, 970 KB package; LOD0/1/2 triangles 40976/16136/6812; extent 32.12 m.",
+  "remaining": "Paint slots: 11-17 distinct paint/lamp materials on one shared panel texture set give more draws than the fleet standard of about 10. The collapse cook would fold them into one vertex-tinted material but merges the player paint job's separate hull, armour and accent slots (SHIP_HULL_PAINTS / accent paints), so a lead call on paint slots (or a role-preserving fold) is needed before it can be applied. Looks finished; this is a cost blocker only.",
+  "performance": "No shipping changes in this inspection. Packaged preview submitted 15 draws in the inspect view, 15 draws in the close view, 15 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 40,976 triangles, 20 draws, 14 materials, 5.00 MB unique texture GPU over 6 images, 970 KB package; LOD0/1/2 triangles 40976/16136/6812; extent 32.12 m. asset-cost.mjs 2026-12-04: lod0 tier 40,976 triangles, 20 draws, 14 materials, 5.00 MB unique texture GPU over 6 images, 970 KB package; LOD0/1/2 triangles 40976/16136/6812; extent 32.12 m. Packaged preview submitted 15 draws in the place view, 15 draws in the chase view, 15 draws in the side view. | Batch 3 2026-12-05: LOD0/1/2 triangles 40544/16136/6812, 14 materials, 970 KB package (unchanged by this pass).",
   "textureDelivery": {
     "previousPackageSha256": "a278fbed7b998bb4e12c13d476368063b3569f8b5733c251958785b42958f8a4",
     "renderBytesBefore": 1286736,
@@ -29,43 +32,24 @@
     "R5/R6 map sizes in use: none"
   ],
   "assetPass": {
-    "date": "2026-12-04",
-    "batch": "03",
+    "date": "2026-12-05",
+    "batch": "3",
     "decision": "needs follow-up",
-    "blocker": "14 materials / 20 draws on one shared panel texture set (the Forge standard is about 10 draws). Folding the paint materials into one vertex-tinted material (the collapse cook shipped for Drifter, Bastion, Atlas and Ranger) would take this hull to about 10 draws, but it merges the player paint job's separate hull, armour and accent slots into shades of one colour. Lead call needed on paint slots before the fold can be applied. Looks finished; this is a cost blocker only.",
+    "blocker": "Paint slots: 11-17 distinct paint/lamp materials on one shared panel texture set give more draws than the fleet standard of about 10. The collapse cook would fold them into one vertex-tinted material but merges the player paint job's separate hull, armour and accent slots (SHIP_HULL_PAINTS / accent paints), so a lead call on paint slots (or a role-preserving fold) is needed before it can be applied. Looks finished; this is a cost blocker only.",
     "views": [
-      ".devshots/asset-pass/b03-hulls/frames/helios-arclight-chase-64625f5e523cafba.png",
-      ".devshots/asset-pass/b03-hulls/frames/helios-arclight-close-64625f5e523cafba.png",
-      ".devshots/asset-pass/b03-hulls/frames/helios-arclight-inspect-64625f5e523cafba.png"
+      ".devshots/asset-pass/batch-3/zlook-helios-arclight_place.png",
+      ".devshots/asset-pass/batch-3/zlook-helios-arclight_chase.png",
+      ".devshots/asset-pass/batch-3/zlook-helios-arclight_side.png"
     ],
     "cost": {
       "tier": "lod0",
-      "trisActive": 40976,
-      "drawsActive": 20,
-      "materials": 14,
-      "images": 6,
-      "gpuMB": 5,
-      "fileKB": 970,
       "tris": {
-        "lod0": 40976,
+        "lod0": 40544,
         "lod1": 16136,
         "lod2": 6812
       },
-      "draws": {
-        "lod0": 20,
-        "lod1": 11,
-        "lod2": 10
-      },
-      "extentM": 32.12,
-      "vertex": {
-        "tangentWithoutNormal": 23,
-        "texcoord1Unused": 0,
-        "color0": 0,
-        "uint32Indices": 0,
-        "texcoord2Plus": 0
-      },
-      "mergeGap": 0
-    },
-    "packageSha256Before": "64625f5e523cafba0fedf6c69cba95ca584828724324305ca48826780a833a1f"
+      "materials": 14,
+      "fileKB": 970
+    }
   }
 }

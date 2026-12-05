@@ -30,8 +30,8 @@
     "metadataUrl": "assets/ships/release/render-packages/skid-trio/render-package.json",
     "outputDir": "assets/ships/release/render-packages/skid-trio",
     "releaseAssetId": "skid_trio",
-    "releaseBytes": 308080,
-    "releaseSha256": "2c13d127269701575ec397f12e152c9f2d31f8a5637fc754a4031d2fe37fea9a",
+    "releaseBytes": 283364,
+    "releaseSha256": "24836c35829d0a53849eba81ad890fda338306aca16efdd41ba9676630b6d14b",
     "rootNode": "skid_trio",
     "runtimeAssetId": "SF_SKID_TRIO",
     "sharedKtx2Hashes": [
@@ -49,8 +49,8 @@
     "ktx2Textures": 6,
     "meshoptBufferViews": 12,
     "release": "assets/ships/release/parts/gear/skid_trio.glb",
-    "releaseBytes": 308080,
-    "releaseSha256": "2c13d127269701575ec397f12e152c9f2d31f8a5637fc754a4031d2fe37fea9a",
+    "releaseBytes": 283364,
+    "releaseSha256": "24836c35829d0a53849eba81ad890fda338306aca16efdd41ba9676630b6d14b",
     "source": "assets/ships/parts/gear/skid_trio.glb",
     "sourceBytes": 343944,
     "sourceSha256": "3724d7942cd77a7450db82f0059ae9a556354d76ee7eec7d811b6f34c4e74ece",
@@ -125,8 +125,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 308080,
-    "sha256": "2c13d127269701575ec397f12e152c9f2d31f8a5637fc754a4031d2fe37fea9a",
+    "bytes": 283364,
+    "sha256": "24836c35829d0a53849eba81ad890fda338306aca16efdd41ba9676630b6d14b",
     "uri": "assets/ships/release/parts/gear/skid_trio.glb"
   }
 }

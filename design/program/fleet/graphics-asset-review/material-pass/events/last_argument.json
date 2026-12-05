@@ -2,7 +2,7 @@
   "packageKey": "last_argument",
   "packageSha256": "95c6dd34d71ef7a70846d2b98fdf5c91ac7fa77ff8666bdf2745325cb83eef90",
   "status": "needs follow-up",
-  "reviewed": "Opened the current package at native dimensions under the Charon Expanse light rig. The fitted chase and oblique views show the sharp siege bow, six broadside mounts, raised bridge and stern engine row in one shot. The close deck reveals panel seams, recessed heat vents, warm guide strips and the different finishes on painted armor and mechanical housings. Against Ilex Ark under the same rig, its dense armored wedge and warm weapon guides have a distinct silhouette and material hierarchy. | Packaged preview of 95c6dd34d71e at inspect (47 draws), close (47 draws), chase (27 draws). | Asset pass 2026-12-04 (ZCode builder, batch 06): Opened inspect, close and chase frames. Siege dreadnought: sharp bow with a lit main gun, six broadside mounts, raised bridge, stern engine row, layered red and blue-grey armour, recessed heat vents and warm window rows. Painted armour and mechanical housings read as different finishes at close zoom.",
+  "reviewed": "Opened the current package at native dimensions under the Charon Expanse light rig. The fitted chase and oblique views show the sharp siege bow, six broadside mounts, raised bridge and stern engine row in one shot. The close deck reveals panel seams, recessed heat vents, warm guide strips and the different finishes on painted armor and mechanical housings. Against Ilex Ark under the same rig, its dense armored wedge and warm weapon guides have a distinct silhouette and material hierarchy. | Packaged preview of 95c6dd34d71e at inspect (47 draws), close (47 draws), chase (27 draws). | Asset pass 2026-12-04 (ZCode builder, batch 06): Opened inspect, close and chase frames. Siege dreadnought: sharp bow with a lit main gun, six broadside mounts, raised bridge, stern engine row, layered red and blue-grey armour, recessed heat vents and warm window rows. Painted armour and mechanical housings read as different finishes at close zoom. | Packaged preview of 95c6dd34d71e at inspect (47 draws), chase (27 draws).",
   "changes": "Reframed the isolated package inspection and updated the material and geometry measurements for the current bytes. The motion driver now moves each authored pivot and lets its attached fittings inherit that movement once.",
   "ruleAnswers": [
     "R1/R2 The three structural backing materials use two shared sets of albedo, normal and packed ORM maps.",
@@ -35,12 +35,14 @@
     ".devshots/graphics-review-dec02/last-argument-fitted/postfix-combat-report.json",
     ".devshots/asset-pass/b06-work/frames/last_argument-inspect-95c6dd34d71ef7a7.png",
     ".devshots/asset-pass/b06-work/frames/last_argument-close-95c6dd34d71ef7a7.png",
-    ".devshots/asset-pass/b06-work/frames/last_argument-chase-95c6dd34d71ef7a7.png"
+    ".devshots/asset-pass/b06-work/frames/last_argument-chase-95c6dd34d71ef7a7.png",
+    ".devshots/asset-pass/capture-6/frames/last_argument-inspect-95c6dd34d71ef7a7.png",
+    ".devshots/asset-pass/capture-6/frames/last_argument-chase-95c6dd34d71ef7a7.png"
   ],
   "remaining": "6 materials but 125 static primitives at LOD0: the turrets and vent pivots, each animated in flight each ride their own MOTION pivot or attach hook with a mesh per material. Baking the micro-motion sub-parts into the static hull would cut this sharply, but those parts then stop moving in flight. Lead call needed on micro-motion. Looks finished; this is a cost blocker only.",
   "previousVerifiedSha256": "d1bf694c895dc0f945ec32d194c9e6db96bb5305fbe157958de5e0dad201a018",
   "previousReview": "The November 29 packaged inspect recorded 126 draws on the earlier package. The initial December 2 crop recorded 27 submissions while clipping most of the ship. Its close view recorded all 47.",
-  "performance": "The current release payload is 757,436 bytes. Full, oblique and deck views each submitted all 47 LOD0 meshes. Package topology lists 14,768 triangles at LOD0, 8,336 at LOD1 and 4,548 at LOD2. Their respective primitive counts are 47, 47 and 41. Gameplay frame time remains unmeasured. Packaged preview submitted 47 draws in the inspect view, 47 draws in the close view, 27 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 20,648 triangles, 125 draws, 6 materials, 5.00 MB unique texture GPU over 7 images, 453 KB package; LOD0/1/2 triangles 20648/4792/2212; extent 343 m.",
+  "performance": "The current release payload is 757,436 bytes. Full, oblique and deck views each submitted all 47 LOD0 meshes. Package topology lists 14,768 triangles at LOD0, 8,336 at LOD1 and 4,548 at LOD2. Their respective primitive counts are 47, 47 and 41. Gameplay frame time remains unmeasured. Packaged preview submitted 47 draws in the inspect view, 47 draws in the close view, 27 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 20,648 triangles, 125 draws, 6 materials, 5.00 MB unique texture GPU over 7 images, 453 KB package; LOD0/1/2 triangles 20648/4792/2212; extent 343 m. Packaged preview submitted 47 draws in the inspect view, 27 draws in the chase view.",
   "december02Preview": "The close shot shows a layered capital-sized hull with red paint on the upper rails. The chase crop cuts into the deck and needs wider framing.",
   "fittedPreview": {
     "package": "assets/ships/release/render-packages/last_argument/render.glb",
@@ -89,43 +91,42 @@
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
   },
   "assetPass": {
-    "date": "2026-12-04",
+    "date": "2026-12-05",
     "batch": "06",
     "decision": "needs follow-up",
-    "blocker": "6 materials but 125 static primitives at LOD0: the turrets and vent pivots, each animated in flight each ride their own MOTION pivot or attach hook with a mesh per material. Baking the micro-motion sub-parts into the static hull would cut this sharply, but those parts then stop moving in flight. Lead call needed on micro-motion. Looks finished; this is a cost blocker only.",
+    "blocker": "125 LOD0 draws on 6 materials: each turret and vent rides its own HOOK/MOTION pivot with a mesh per material; baking them into the hull stops them animating or shedding in flight (needs a lead call on micro-motion).",
+    "changed": "none (looked at: finished, tier ratios LOD1 23% and LOD2 11% are right)",
     "views": [
-      ".devshots/asset-pass/b06-work/frames/last_argument-chase-95c6dd34d71ef7a7.png",
-      ".devshots/asset-pass/b06-work/frames/last_argument-close-95c6dd34d71ef7a7.png",
-      ".devshots/asset-pass/b06-work/frames/last_argument-inspect-95c6dd34d71ef7a7.png"
+      ".devshots/asset-pass/capture-6/frames/last_argument-inspect-95c6dd34d71ef7a7.png",
+      ".devshots/asset-pass/capture-6/frames/last_argument-chase-95c6dd34d71ef7a7.png",
+      ".devshots/asset-pass/batch-6/_sheet_place.png",
+      ".devshots/asset-pass/batch-6b/_sheet_place.png",
+      ".devshots/asset-pass/batch-6/_sheet_chase.png",
+      ".devshots/asset-pass/batch-6b/_sheet_chase.png"
     ],
     "cost": {
-      "tier": "lod0",
-      "trisActive": 20648,
-      "drawsActive": 125,
-      "materials": 6,
-      "images": 7,
-      "gpuMB": 5,
-      "fileKB": 453,
-      "tris": {
-        "lod0": 20648,
-        "lod1": 4792,
-        "lod2": 2212
+      "before": {
+        "drawsActive": 125,
+        "draws": {
+          "lod0": 125,
+          "lod1": 5,
+          "lod2": 5
+        },
+        "materials": 6,
+        "trisActive": 20648,
+        "gpuMB": 5.000161170959473
       },
-      "draws": {
-        "lod0": 125,
-        "lod1": 5,
-        "lod2": 5
-      },
-      "extentM": 343,
-      "vertex": {
-        "tangentWithoutNormal": 0,
-        "texcoord1Unused": 0,
-        "color0": 48,
-        "uint32Indices": 0,
-        "texcoord2Plus": 0
-      },
-      "mergeGap": 0
-    },
-    "packageSha256Before": "95c6dd34d71ef7a70846d2b98fdf5c91ac7fa77ff8666bdf2745325cb83eef90"
+      "after": {
+        "drawsActive": 125,
+        "draws": {
+          "lod0": 125,
+          "lod1": 5,
+          "lod2": 5
+        },
+        "materials": 6,
+        "trisActive": 20648,
+        "gpuMB": 5.000161170959473
+      }
+    }
   }
 }

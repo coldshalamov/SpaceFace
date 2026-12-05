@@ -258,6 +258,9 @@ ${S} #sf-settings-pane .k-row:has(select:focus) .orr-set-stops > b.is-on { backg
 ${S} #sf-settings-pane select.k-select { display:inline-block !important; align-self:center !important; box-sizing:border-box !important;
   height:32px !important; min-width:118px !important; padding:0 30px 0 12px !important; line-height:30px !important;
   font-size:13px !important; text-transform:none !important; letter-spacing:0 !important; text-shadow:none !important;
+  /* one line inside its frame: the first rule's all:unset !important beat its own nowrap, so a long option
+     wrapped and its second line hung under the box (Gameplay: Camera view) */
+  white-space:nowrap !important; overflow:hidden !important; text-overflow:ellipsis !important;
   border:1px solid rgb(255 255 255 / .12) !important; border-radius:6px !important; box-shadow:var(--dp-fin-well) !important;
   background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='rgb(236 230 216 / .7)' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 11px center / 10px 6px,
     var(--dp-fin-well-bg, #0f1012) !important; }
@@ -270,6 +273,11 @@ ${S} #sf-settings-pane .k-row[data-orr-kind="select"] > :is(label, span.k-t-body
    down its edge, the chosen option lit; the native control stays the control (keys, pad, probes) */
 ${S} #sf-settings-pane select.k-select, ${S} #sf-settings-pane select.k-select::picker(select) { appearance:base-select !important; }
 ${S} #sf-settings-pane select.k-select::picker-icon { display:none; }
+/* the closed box's face (settingsControls.js): the chosen words end in "…" before the arrow's padding,
+   instead of running under the arrow and stopping mid-letter */
+${S} #sf-settings-pane select.k-select > button.k-select__face { all:unset; display:block; min-width:0; max-width:100%;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; pointer-events:none; }
+${S} #sf-settings-pane select.k-select selectedcontent { display:inline; }
 ${S} #sf-settings-pane select.k-select::picker(select) { border:1px solid rgb(255 255 255 / .14); border-radius:8px; padding:10px 0; margin-top:6px; margin-left:-12px; width:max-content; min-width:240px; max-width:440px; right:auto;
   background:linear-gradient(90deg, transparent 13px, rgb(${BONE} / .34) 13px 15px, transparent 15px), var(--dp-fin-sheen), #14161b;
   box-shadow:var(--dp-fin-plate); color:rgb(${HOT}); }

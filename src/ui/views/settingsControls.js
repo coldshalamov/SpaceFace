@@ -105,6 +105,15 @@ export function paneBuilder(pane) {
       labelEl.htmlFor = id;
       const sel = el('select', 'k-select'); sel.id = id;
       options.forEach(([val, txt]) => { const o = el('option', '', txt); o.value = val; if (val === get()) o.selected = true; sel.appendChild(o); });
+      // The closed box shows the chosen option through its own face, so a long choice ends in "…"
+      // inside the frame with the arrow still showing. The built-in face of a customizable select
+      // ran the words over the arrow and cut them mid-letter (Gameplay: Camera view at 960x540 with
+      // large text). Engines without customizable select ignore the face and draw the plain box.
+      if (typeof globalThis.HTMLSelectedContentElement === 'function' && typeof document !== 'undefined') {
+        const face = el('button', 'k-select__face');
+        face.appendChild(document.createElement('selectedcontent'));
+        sel.insertBefore(face, sel.firstChild);
+      }
       sel.addEventListener('change', () => { cue('confirm'); onChange(sel.value); });
       li.appendChild(sel);
       return li;

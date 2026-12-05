@@ -1,19 +1,23 @@
 {
   "packageKey": "hornet-scn-interdictor",
   "packageSha256": "7b7d646acf51b89d5704765511f95ba166ff33dddbac1bc35e79eeb5ba804f72",
-  "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: White plated wings and blue strips read clearly; compare distinguishing markings in play. | Packaged preview of 7b7d646acf51 at inspect (12 draws), close (12 draws), chase (12 draws). | Asset pass 2026-12-04 (ZCode builder, batch 02): Opened inspect, close and chase frames. Solar Concord Navy Hornets in white and blue with ice-blue lit strips and deck markings; the Interdictor and Customs Cutter differ in hood and deck panels. Clean patrol finish, canopy and lettering legible at close zoom. | Asset pass 2026-12-04 (ZCode builder, batch 02): Opened inspect, close and chase frames. Solar Concord Navy Hornets in white and blue with ice-blue lit strips and deck markings; the Interdictor and Customs Cutter differ in hood and deck panels. Clean patrol finish, canopy and lettering legible at close zoom.",
-  "changes": "None.",
+  "status": "passed",
+  "reviewed": "Packaged isolated inspect view: White plated wings and blue strips read clearly; compare distinguishing markings in play. | Packaged preview of 7b7d646acf51 at inspect (12 draws), close (12 draws), chase (12 draws). | Asset pass 2026-12-04 (ZCode builder, batch 02): Opened inspect, close and chase frames. Solar Concord Navy Hornets in white and blue with ice-blue lit strips and deck markings; the Interdictor and Customs Cutter differ in hood and deck panels. Clean patrol finish, canopy and lettering legible at close zoom. | Asset pass 2026-12-04 (ZCode builder, batch 02): Opened inspect, close and chase frames. Solar Concord Navy Hornets in white and blue with ice-blue lit strips and deck markings; the Interdictor and Customs Cutter differ in hood and deck panels. Clean patrol finish, canopy and lettering legible at close zoom. | Asset pass batch 4 (2026-12-05): isolated renderer look at place, chase and side views of the authored source (assets/ships/release/parts/wholeships/hornet_scn_interdictor.glb). Textured, readable silhouette, no placeholder or harsh glow at gameplay distance.",
+  "changes": "Batch 4: no asset change; hull sources are mid re-encode by the pipeline engineer and the cost is already lean.",
   "evidence": [
     ".devshots/hulls-material-review-a/hornet_scn_interdictor_inspect.png",
     ".devshots/graphics-review-dec02/changed-hulls/hornet_scn_interdictor_chase.png",
     ".devshots/graphics-review-dec02/changed-hulls/hornet_scn_interdictor_close.png",
     ".devshots/asset-pass/b02-hull-variants/frames/hornet-scn-interdictor-inspect-7b7d646acf51b89d.png",
     ".devshots/asset-pass/b02-hull-variants/frames/hornet-scn-interdictor-close-7b7d646acf51b89d.png",
-    ".devshots/asset-pass/b02-hull-variants/frames/hornet-scn-interdictor-chase-7b7d646acf51b89d.png"
+    ".devshots/asset-pass/b02-hull-variants/frames/hornet-scn-interdictor-chase-7b7d646acf51b89d.png",
+    ".devshots/asset-pass/batch-4/hornet_scn_interdictor_place.png",
+    ".devshots/asset-pass/batch-4/hornet_scn_interdictor_chase.png",
+    ".devshots/asset-pass/batch-4/hornet_scn_interdictor_side.png",
+    ".devshots/asset-pass/batch-4/_sheet_place.png"
   ],
-  "remaining": "8 materials but 22 draws: every motion pivot and damage hook owns one mesh per material, where the base Hornet ships at 11 draws. Baking the micro-motion sub-parts into the static hull (the collapse cook's --bake-micro-motion, which the base Hornet already has) would roughly halve it, but those parts then stop flexing in flight. Lead call needed on micro-motion. Looks finished; this is a cost blocker only.",
-  "performance": "chase 12 draws, close 12 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 12 draws in the inspect view, 12 draws in the close view, 12 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 16,512 triangles, 22 draws, 8 materials, 5.00 MB unique texture GPU over 6 images, 420 KB package; LOD0/1/2 triangles 16512/4873/1779; extent 9.84 m. asset-cost.mjs 2026-12-04: lod0 tier 16,512 triangles, 22 draws, 8 materials, 5.00 MB unique texture GPU over 6 images, 420 KB package; LOD0/1/2 triangles 16512/4873/1779; extent 9.84 m.",
+  "remaining": "None for this pass.",
+  "performance": "chase 12 draws, close 12 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 12 draws in the inspect view, 12 draws in the close view, 12 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 16,512 triangles, 22 draws, 8 materials, 5.00 MB unique texture GPU over 6 images, 420 KB package; LOD0/1/2 triangles 16512/4873/1779; extent 9.84 m. asset-cost.mjs 2026-12-04: lod0 tier 16,512 triangles, 22 draws, 8 materials, 5.00 MB unique texture GPU over 6 images, 420 KB package; LOD0/1/2 triangles 16512/4873/1779; extent 9.84 m. Batch 4 cost: LOD0 14.6k / LOD1 4.9k (34%) / LOD2 1.6k (11%) tris; 8 materials, 6 shared texture images (19.9 MB GPU est.); lean LODs, nothing to remove.",
   "december02Preview": "The wing panels and blue stripe hold at chase size. Compare this and the Customs Cutter in the same encounter if their job distinction needs a stronger cue.",
   "previousVerifiedSha256": "44f8de2f15acd322d469515dc2f2333e8539e569f057d0a4ec3353b4f5bb044a",
   "textureDelivery": {

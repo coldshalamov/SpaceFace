@@ -75,6 +75,7 @@ import { captureAndTransfer, admitCapturedVessel } from './shipControlTransfer.j
 import { settleOwnedVesselYardOperation } from '../shipjack/ownedOperations.js';
 import { componentAfterRemoval, quoteModuleSale, validateModuleSaleQuote } from '../shipjack/componentProvenance.js';
 import { counted } from '../core/numberFormat.js';
+import { syncEntityTags } from '../core/entityQuery.js';
 
 
 /** Non-negative finite reading of a receipt amount; a missing measurement stays zero, never NaN. */
@@ -2715,6 +2716,8 @@ export const ships = {
     e.data.miningBeam = buildMiningBeam(shipDef, fit, isPlayer);
     e.data.fittings = newViewFittings;
     e.data._appearance = newAppearance;
+    // Query tags read lineHeadId (lineHeads' holder lane): re-evaluate after the stamp/clear.
+    syncEntityTags(this.state, e);
 
     if (!options.quiet) {
       this.bus.emit('ship:statsChanged', { shipId: e.id, derived });

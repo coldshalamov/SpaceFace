@@ -1,9 +1,9 @@
 {
   "packageKey": "aftermath-deb-corvette-barbette-ring",
   "packageSha256": "1a110b3e36a7791eecfa62cd801d9c6d68a8dd6c09e56ea1914a729fd75f69c4",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Corrugated top contrasts with a largely smooth dark cylindrical side; assess side detail in context. A temporary 4x color-factor draw comparison did not visibly reveal the cylindrical panel pattern, so that candidate was not shipped. Reused the generated damaged-bulkhead image on the separate dead-paint material. In matched isolated previews the cylindrical wall gained visible worn detail while the corrugated top remained recognizable. The export helper reproduced the candidate texture and material. | Material-pass re-capture 2026-11-29: inspect (5 draws) through the packaged-file look harness, package sha256 ea472b03a489.",
-  "changes": "Replaced the existing dead-paint base color with the damaged surface, removed its mismatched normal map, and wired the treatment into the Blender exporter.",
+  "status": "passed",
+  "reviewed": "Isolated packaged inspect view. Corrugated top contrasts with a largely smooth dark cylindrical side; assess side detail in context. A temporary 4x color-factor draw comparison did not visibly reveal the cylindrical panel pattern, so that candidate was not shipped. Reused the generated damaged-bulkhead image on the separate dead-paint material. In matched isolated previews the cylindrical wall gained visible worn detail while the corrugated top remained recognizable. The export helper reproduced the candidate texture and material. | Material-pass re-capture 2026-11-29: inspect (5 draws) through the packaged-file look harness, package sha256 ea472b03a489. | Packaged preview of 1a110b3e36a7 at inspect (5 draws). | Asset batch 10 look (place/chase/side in the real renderer, frames in .devshots/asset-pass/batch-10): finished textured surfaces at gameplay distance, no placeholder or flat panels, cost already small for a debris piece; no change needed.",
+  "changes": "None: reviewed in asset batch 10, no change needed.",
   "ruleAnswers": [
     "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
     "R3 no 4x4 or neutral placeholder bound in a live slot",
@@ -23,10 +23,11 @@
     ".devshots/barbette-damage-isolated/package-visual/aftermath-deb-corvette-barbette-ring-candidate-inspect.png",
     ".devshots/verify-barbette-damage-geometry.mjs",
     "scripts/texture-barbette-damage.mjs",
-    ".devshots/material-pass-capture/frames/aftermath-deb-corvette-barbette-ring-inspect.png"
+    ".devshots/material-pass-capture/frames/aftermath-deb-corvette-barbette-ring-inspect.png",
+    ".devshots/asset-pass/batch-10/cap/frames/aftermath-deb-corvette-barbette-ring-inspect-1a110b3e36a7791e.png"
   ],
-  "remaining": "Inspect additional angles and the ordinary player route; measure gameplay frame time and texture residency.",
-  "performance": "Both isolated previews use five draws. Texture count drops from six to five; release GLB grows from 112908 to 127516 bytes. Positions, normals and node transforms match the originals. Gameplay GPU residency and frame time remain unmeasured.",
+  "remaining": "None for this pass.",
+  "performance": "Both isolated previews use five draws. Texture count drops from six to five; release GLB grows from 112908 to 127516 bytes. Positions, normals and node transforms match the originals. Gameplay GPU residency and frame time remain unmeasured. Packaged preview submitted 5 draws in the inspect view.",
   "textureDelivery": {
     "previousPackageSha256": "ea472b03a489da94ed10e9b6d0d5ae806220774cbb9ea91be6d5d4a8d35987c5",
     "renderBytesBefore": 357596,

@@ -187,11 +187,17 @@ export class PlasmaStreamSystem {
     this._lag = createExhaustLag();
     this._centerCount = this._ribbons.stations || STATION_COUNT;
     this._centerData = new Float32Array(this._centerCount * 4);
+    // Full 32-bit float (the spine is render-frame positions; half float would make the jet
+    // jitter), NEAREST-filtered: RGBA32F does not filter on iPhone GPUs (no
+    // OES_texture_float_linear) and a LINEAR float texture there samples zero, which collapsed the
+    // jet onto the render origin. The ribbon shader blends neighbouring stations itself
+    // (plasmaRibbons.js lagCenter), so the spine is identical on every device.
     this._centerTex = new this.THREE.DataTexture(
       this._centerData, this._centerCount, 1, this.THREE.RGBAFormat, this.THREE.FloatType,
     );
-    this._centerTex.magFilter = this.THREE.LinearFilter;
-    this._centerTex.minFilter = this.THREE.LinearFilter;
+    this._centerTex.magFilter = this.THREE.NearestFilter;
+    this._centerTex.minFilter = this.THREE.NearestFilter;
+    this._centerTex.generateMipmaps = false;
     this._centerTex.wrapS = this.THREE.ClampToEdgeWrapping;
     this._centerTex.wrapT = this.THREE.ClampToEdgeWrapping;
     this._centerTex.needsUpdate = true;

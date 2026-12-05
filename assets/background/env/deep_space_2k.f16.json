@@ -1,0 +1,21 @@
+{
+  "schema": "spaceface.foundryIblBake.v2",
+  "width": 2048,
+  "height": 1024,
+  "channels": 4,
+  "pixelFormat": "float16-rgba",
+  "payloadBytes": 16777216,
+  "sha256": "f0d0b1646627eae36f97c772938ebc157fd72c9df7019ca8d6a64a2c09e93913",
+  "source": {
+    "file": "deep_space_2k.hdr",
+    "sha256": "fd03998284d79e01254301a484c4c135c18b93a3a60b8329c8a6acb497b6b9bb",
+    "provenance": "assets/background/env/PROVENANCE.md"
+  },
+  "transform": {
+    "targetMeanRadiance": 1,
+    "meanBefore": 0.18645552300077783,
+    "scaleFactor": 5.363209326847499,
+    "greenCastTexelsTouched": 3684
+  },
+  "generatedBy": "scripts/bake-foundry-ibl.mjs"
+}

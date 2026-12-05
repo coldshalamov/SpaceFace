@@ -2,7 +2,7 @@
  "schema": "spaceface.rigidMotionBank.v1",
  "rigId": "hull",
  "sourceAssetId": "SF_MULE_PITBORN_JUNK",
- "sourceGlbSha256": "700aaee9ef122b7b573181db204bda856fae659295eff317d1ba7aa63df0e0d0",
+ "sourceGlbSha256": "07b7a4369a4afd7783fca611dc7d3e890b2a3ff69cf21ca9025b7954e69567c2",
  "fps": 60,
  "bindings": [
   {

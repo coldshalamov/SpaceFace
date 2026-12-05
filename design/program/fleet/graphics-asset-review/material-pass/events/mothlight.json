@@ -2,7 +2,7 @@
   "packageKey": "mothlight",
   "packageSha256": "6991732d01faef07ef34133ca981d6a39666fa8c7c8deefca6b04142e429960d",
   "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Triangular body and paired circular tops are distinctive, but the large orange discs look smooth beside the more detailed body. A magnified crop of the same inspect frame reveals panel lines on both shallow dish wings. Their material is the 1024px mapped armor finish; the earlier smooth appearance is predominantly a viewing-scale issue. | December 2 material pass. Continuous warm copper reflection and a restrained turning band identify the paired dish shells and their rolled lips. The underlying lacquer retains the panel drawing. The brighter first copper trial was replaced by the quieter final tint. | Packaged preview of 6991732d01fa at inspect (27 draws), close (27 draws), chase (27 draws). | Asset pass 2026-12-04 (ZCode builder, batch 04): Opened inspect, close and chase frames and a native-resolution crop. Triangular bronze tender with two large copper dishes and a smaller ribbed dish at the nose, a blue canopy and a ribbed boom housing. At close zoom the dishes read as shallow bowls with rims (the nose dish carries a star rib), so their surface depth does read under the gameplay tilt; the trailing-edge orange stripe stays thin at every tier.",
+  "reviewed": "Packaged isolated inspect view: Triangular body and paired circular tops are distinctive, but the large orange discs look smooth beside the more detailed body. A magnified crop of the same inspect frame reveals panel lines on both shallow dish wings. Their material is the 1024px mapped armor finish; the earlier smooth appearance is predominantly a viewing-scale issue. | December 2 material pass. Continuous warm copper reflection and a restrained turning band identify the paired dish shells and their rolled lips. The underlying lacquer retains the panel drawing. The brighter first copper trial was replaced by the quieter final tint. | Packaged preview of 6991732d01fa at inspect (27 draws), close (27 draws), chase (27 draws). | Asset pass 2026-12-04 (ZCode builder, batch 04): Opened inspect, close and chase frames and a native-resolution crop. Triangular bronze tender with two large copper dishes and a smaller ribbed dish at the nose, a blue canopy and a ribbed boom housing. At close zoom the dishes read as shallow bowls with rims (the nose dish carries a star rib), so their surface depth does read under the gameplay tilt; the trailing-edge orange stripe stays thin at every tier. | Packaged preview of 6991732d01fa at inspect (27 draws), chase (27 draws).",
   "changes": "None. Rebuilt current authored GLB and exact render package for the material correction. The existing motion bank hashes now pin the rebuilt model.",
   "evidence": [
     ".devshots/wholeships-material-review-b/mothlight_inspect.png",
@@ -27,10 +27,12 @@
     ".devshots/asset-pass/b04-crew/frames/mothlight-lod1-inspect-49b2810711c54de6.png",
     ".devshots/asset-pass/b04-crew/frames/mothlight-lod2-chase-407c6cebfda1f9e3.png",
     ".devshots/asset-pass/b04-crew/frames/mothlight-lod2-close-407c6cebfda1f9e3.png",
-    ".devshots/asset-pass/b04-crew/frames/mothlight-lod2-inspect-407c6cebfda1f9e3.png"
+    ".devshots/asset-pass/b04-crew/frames/mothlight-lod2-inspect-407c6cebfda1f9e3.png",
+    ".devshots/asset-pass/capture-6/frames/mothlight-inspect-6991732d01faef07.png",
+    ".devshots/asset-pass/capture-6/frames/mothlight-chase-6991732d01faef07.png"
   ],
   "remaining": "6 materials but 26 draws: six iris blades, two hatches and four stock pods each ride their own MOTION pivot with a mesh per material. Baking the micro-motion sub-parts into the static hull (the collapse cook's --bake-micro-motion, as the base Wasp, Hornet and Drifter ship) would cut this to single figures, but those parts then stop moving in flight. Lead call needed on micro-motion. Looks finished; this is a cost blocker only.",
-  "performance": "Encoded package 652268 to 647112 bytes. Draw observation 27 / 27. Gameplay frame time is unmeasured. Packaged preview submitted 27 draws in the inspect view, 27 draws in the close view, 27 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 22,720 triangles, 26 draws, 6 materials, 5.00 MB unique texture GPU over 6 images, 346 KB package; LOD0/1/2 triangles 22720/0/0; extent 32 m.",
+  "performance": "Encoded package 652268 to 647112 bytes. Draw observation 27 / 27. Gameplay frame time is unmeasured. Packaged preview submitted 27 draws in the inspect view, 27 draws in the close view, 27 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 22,720 triangles, 26 draws, 6 materials, 5.00 MB unique texture GPU over 6 images, 346 KB package; LOD0/1/2 triangles 22720/0/0; extent 32 m. Packaged preview submitted 27 draws in the inspect view, 27 draws in the chase view.",
   "december02Preview": "A triangular body and two amber discs give this tender its own outline. The broad discs need a shallow-angle check to establish whether their surface depth reads.",
   "previousVerifiedSha256": "e1928ebe3cfe0b3b06bbc402b0e1e82bae62f7181fbdeb5509ccf95f9cedc8e0",
   "specialistHullTextureDelivery": {
@@ -59,58 +61,42 @@
     "R5/R6 map sizes in use: none"
   ],
   "assetPass": {
-    "date": "2026-12-04",
-    "batch": "04",
+    "date": "2026-12-05",
+    "batch": "06",
     "decision": "needs follow-up",
-    "blocker": "6 materials but 26 draws: six iris blades, two hatches and four stock pods each ride their own MOTION pivot with a mesh per material. Baking the micro-motion sub-parts into the static hull (the collapse cook's --bake-micro-motion, as the base Wasp, Hornet and Drifter ship) would cut this to single figures, but those parts then stop moving in flight. Lead call needed on micro-motion. Looks finished; this is a cost blocker only.",
+    "blocker": "26 LOD0 draws: six iris blades, two hatches and four stock pods each ride an animated MOTION pivot with a mesh per material; baking them stops them animating (needs a lead call on micro-motion).",
+    "changed": "none (looked at: finished)",
     "views": [
-      ".devshots/asset-pass/b04-crew/frames/mothlight-chase-6991732d01faef07.png",
-      ".devshots/asset-pass/b04-crew/frames/mothlight-close-6991732d01faef07.png",
-      ".devshots/asset-pass/b04-crew/frames/mothlight-inspect-6991732d01faef07.png",
-      ".devshots/asset-pass/b04-crew/frames/mothlight-lamp-chase-3d498519984dfdea.png",
-      ".devshots/asset-pass/b04-crew/frames/mothlight-lamp-close-3d498519984dfdea.png",
-      ".devshots/asset-pass/b04-crew/frames/mothlight-lamp-inspect-3d498519984dfdea.png",
-      ".devshots/asset-pass/b04-crew/frames/mothlight-lamp-lod1-chase-7e5afde74cbb6a77.png",
-      ".devshots/asset-pass/b04-crew/frames/mothlight-lamp-lod1-close-7e5afde74cbb6a77.png",
-      ".devshots/asset-pass/b04-crew/frames/mothlight-lamp-lod1-inspect-7e5afde74cbb6a77.png",
-      ".devshots/asset-pass/b04-crew/frames/mothlight-lamp-lod2-chase-b82e482302a9b445.png",
-      ".devshots/asset-pass/b04-crew/frames/mothlight-lamp-lod2-close-b82e482302a9b445.png",
-      ".devshots/asset-pass/b04-crew/frames/mothlight-lamp-lod2-inspect-b82e482302a9b445.png",
-      ".devshots/asset-pass/b04-crew/frames/mothlight-lod1-chase-49b2810711c54de6.png",
-      ".devshots/asset-pass/b04-crew/frames/mothlight-lod1-close-49b2810711c54de6.png",
-      ".devshots/asset-pass/b04-crew/frames/mothlight-lod1-inspect-49b2810711c54de6.png",
-      ".devshots/asset-pass/b04-crew/frames/mothlight-lod2-chase-407c6cebfda1f9e3.png",
-      ".devshots/asset-pass/b04-crew/frames/mothlight-lod2-close-407c6cebfda1f9e3.png",
-      ".devshots/asset-pass/b04-crew/frames/mothlight-lod2-inspect-407c6cebfda1f9e3.png"
+      ".devshots/asset-pass/capture-6/frames/mothlight-inspect-6991732d01faef07.png",
+      ".devshots/asset-pass/capture-6/frames/mothlight-chase-6991732d01faef07.png",
+      ".devshots/asset-pass/batch-6/_sheet_place.png",
+      ".devshots/asset-pass/batch-6b/_sheet_place.png",
+      ".devshots/asset-pass/batch-6/_sheet_chase.png",
+      ".devshots/asset-pass/batch-6b/_sheet_chase.png"
     ],
     "cost": {
-      "tier": "lod0",
-      "trisActive": 22720,
-      "drawsActive": 26,
-      "materials": 6,
-      "images": 6,
-      "gpuMB": 5,
-      "fileKB": 346,
-      "tris": {
-        "lod0": 22720,
-        "lod1": 0,
-        "lod2": 0
+      "before": {
+        "drawsActive": 26,
+        "draws": {
+          "lod0": 26,
+          "lod1": 0,
+          "lod2": 0
+        },
+        "materials": 6,
+        "trisActive": 22720,
+        "gpuMB": 4.999998092651367
       },
-      "draws": {
-        "lod0": 26,
-        "lod1": 0,
-        "lod2": 0
-      },
-      "extentM": 32,
-      "vertex": {
-        "tangentWithoutNormal": 7,
-        "texcoord1Unused": 0,
-        "color0": 19,
-        "uint32Indices": 0,
-        "texcoord2Plus": 0
-      },
-      "mergeGap": 0
-    },
-    "packageSha256Before": "6991732d01faef07ef34133ca981d6a39666fa8c7c8deefca6b04142e429960d"
+      "after": {
+        "drawsActive": 26,
+        "draws": {
+          "lod0": 26,
+          "lod1": 0,
+          "lod2": 0
+        },
+        "materials": 6,
+        "trisActive": 22720,
+        "gpuMB": 4.999998092651367
+      }
+    }
   }
 }

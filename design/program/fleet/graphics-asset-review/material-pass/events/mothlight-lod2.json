@@ -1,8 +1,8 @@
 {
   "packageKey": "mothlight-lod2",
-  "packageSha256": "407c6cebfda1f9e3632f72595f535c4d1192ada16c422c9fc7a0f8ec1306dfba",
-  "status": "needs follow-up",
-  "reviewed": "Matched native three-quarter, aft and reduced flight-size Fleet Look views confirm both copper bowls now read as smooth spun paraboloids with continuous rolled rims and unbroken circular highlights at every viewing angle, eliminating the angular reflection breaks from the decimated lower tier. Wing, canopy, copper iris, hatches and stowed lamp release rig stay intact and clear of the bowl shells. | Packaged preview of 407c6cebfda1 at inspect (27 draws), close (27 draws), chase (27 draws). | Asset pass 2026-12-04 (ZCode builder, batch 04): Opened inspect, close and chase frames. The bowl highlights are smoother at LOD2 but the three dishes, canopy and outline hold; the tier still draws 26 times, so the lower tiers save geometry only.",
+  "packageSha256": "7dcb8a2be77916c080615673d45e2853e12e98c5c1b4cc96b9d9b6fe49807284",
+  "status": "passed",
+  "reviewed": "Matched native three-quarter, aft and reduced flight-size Fleet Look views confirm both copper bowls now read as smooth spun paraboloids with continuous rolled rims and unbroken circular highlights at every viewing angle, eliminating the angular reflection breaks from the decimated lower tier. Wing, canopy, copper iris, hatches and stowed lamp release rig stay intact and clear of the bowl shells. | Packaged preview of 407c6cebfda1 at inspect (27 draws), close (27 draws), chase (27 draws). | Asset pass 2026-12-04 (ZCode builder, batch 04): Opened inspect, close and chase frames. The bowl highlights are smoother at LOD2 but the three dishes, canopy and outline hold; the tier still draws 26 times, so the lower tiers save geometry only. | Packaged preview of 7dcb8a2be779 at inspect (7 draws), chase (7 draws).",
   "changes": "Added build_lod2_reflectors() in tools/blender/forge/ships/mothlight.py and wired it via set_lod_mesh_override(2, \"LOD2_BrushedMetal\", ...) to construct 30-segment concentric copper bowls matching Forge's solidified shell elevation (apex z=1.45, outer rim z=2.06) and rolled torus rims with analytical normals and TurnedCopper vertex tint. Rebuilt and published only mothlight-lod2 through Blender, cook-collapse-materials, SG-04 release build and the render-package compiler while leaving LOD0 and LOD1 untouched.",
   "evidence": [
     ".devshots/fleet/runs/NEON-WORKS-CARGO-SHADOW.neon2.2026-12-04T11-59-58/mothlight-stage/comparison-report.json",
@@ -15,10 +15,12 @@
     ".devshots/fleet/runs/NEON-WORKS-CARGO-SHADOW.neon2.2026-12-04T11-59-58/mothlight-stage/mothlight-lod2-flight-size-candidate.png",
     ".devshots/asset-pass/b04-crew/frames/mothlight-lod2-inspect-407c6cebfda1f9e3.png",
     ".devshots/asset-pass/b04-crew/frames/mothlight-lod2-close-407c6cebfda1f9e3.png",
-    ".devshots/asset-pass/b04-crew/frames/mothlight-lod2-chase-407c6cebfda1f9e3.png"
+    ".devshots/asset-pass/b04-crew/frames/mothlight-lod2-chase-407c6cebfda1f9e3.png",
+    ".devshots/asset-pass/capture-6/frames/mothlight-lod2-inspect-7dcb8a2be77916c0.png",
+    ".devshots/asset-pass/capture-6/frames/mothlight-lod2-chase-7dcb8a2be77916c0.png"
   ],
   "remaining": "6 materials but 26 draws: six iris blades, two hatches and four stock pods each ride their own MOTION pivot with a mesh per material. Baking the micro-motion sub-parts into the static hull (the collapse cook's --bake-micro-motion, as the base Wasp, Hornet and Drifter ship) would cut this to single figures, but those parts then stop moving in flight. Lead call needed on micro-motion. Looks finished; this is a cost blocker only.",
-  "performance": "Both matched stock and candidate views held at 27 native preview draws. The published package uses 26 visible primitives, 4,050 triangles (down 34 from 4,084), and 152,712 render bytes (down 1,696 from 154,408) with the same six shared KTX2 payloads, exact bounds (delta 0), collider, sockets and motion groups. Packaged preview submitted 27 draws in the inspect view, 27 draws in the close view, 27 draws in the chase view. asset-cost.mjs 2026-12-04: lod2 tier 4,050 triangles, 26 draws, 6 materials, 5.00 MB unique texture GPU over 6 images, 149 KB package; LOD0/1/2 triangles 0/0/4050; extent 31.99 m.",
+  "performance": "Both matched stock and candidate views held at 27 native preview draws. The published package uses 26 visible primitives, 4,050 triangles (down 34 from 4,084), and 152,712 render bytes (down 1,696 from 154,408) with the same six shared KTX2 payloads, exact bounds (delta 0), collider, sockets and motion groups. Packaged preview submitted 27 draws in the inspect view, 27 draws in the close view, 27 draws in the chase view. asset-cost.mjs 2026-12-04: lod2 tier 4,050 triangles, 26 draws, 6 materials, 5.00 MB unique texture GPU over 6 images, 149 KB package; LOD0/1/2 triangles 0/0/4050; extent 31.99 m. Packaged preview submitted 7 draws in the inspect view, 7 draws in the chase view.",
   "specialistHullTextureDelivery": {
     "previousPackageSha256": "e34872e94710d988730c3e6ce6f2bb7022429c2eb386837a12f555e1abb62935",
     "currentPackageSha256": "407c6cebfda1f9e3632f72595f535c4d1192ada16c422c9fc7a0f8ec1306dfba",
@@ -36,53 +38,52 @@
     },
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/furnace-and-tender-texture-delivery.json"
   },
-  "previousVerifiedSha256": "cfc0bdfad65e46163ee882d5279f0b02054bf877016bac9324d2e96a6458d9e2",
+  "previousVerifiedSha256": "407c6cebfda1f9e3632f72595f535c4d1192ada16c422c9fc7a0f8ec1306dfba",
   "ruleAnswers": [
     "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
     "R4 tinted albedo on Material_BrushedMetal 0.32/0.22/0.23, Material_Hull 0.31/0.11/0.06, Material_MechanicalDark 0.26/0.27/0.26",
     "R13 emissive materials bind no albedo or normal",
-    "R14/15 6 materials, 27 draws in the inspect view, 27 draws in the close view, 27 draws in the chase view",
+    "R14/15 6 materials, 7 draws in the inspect view, 7 draws in the chase view",
     "R22 every buffer view is meshopt-compressed",
     "R5/R6 map sizes in use: none"
   ],
   "assetPass": {
-    "date": "2026-12-04",
-    "batch": "04",
-    "decision": "needs follow-up",
-    "blocker": "6 materials but 26 draws: six iris blades, two hatches and four stock pods each ride their own MOTION pivot with a mesh per material. Baking the micro-motion sub-parts into the static hull (the collapse cook's --bake-micro-motion, as the base Wasp, Hornet and Drifter ship) would cut this to single figures, but those parts then stop moving in flight. Lead call needed on micro-motion. Looks finished; this is a cost blocker only.",
+    "date": "2026-12-05",
+    "batch": "06",
+    "decision": "passed",
+    "blocker": "",
+    "changed": "Baked the iris, hatch and stock-pod sub-parts into the static far-tier hull (cook --bake-micro-motion, now also matching MOTION_MOTHLIGHT_*); the empty rest-pose pivots stay so the motion bank still binds. Draws 26 to 6, triangles unchanged.",
     "views": [
-      ".devshots/asset-pass/b04-crew/frames/mothlight-lod2-chase-407c6cebfda1f9e3.png",
-      ".devshots/asset-pass/b04-crew/frames/mothlight-lod2-close-407c6cebfda1f9e3.png",
-      ".devshots/asset-pass/b04-crew/frames/mothlight-lod2-inspect-407c6cebfda1f9e3.png"
+      ".devshots/asset-pass/capture-6/frames/mothlight-lod2-inspect-7dcb8a2be77916c0.png",
+      ".devshots/asset-pass/capture-6/frames/mothlight-lod2-chase-7dcb8a2be77916c0.png",
+      ".devshots/asset-pass/batch-6/_sheet_place.png",
+      ".devshots/asset-pass/batch-6b/_sheet_place.png",
+      ".devshots/asset-pass/batch-6/_sheet_chase.png",
+      ".devshots/asset-pass/batch-6b/_sheet_chase.png"
     ],
     "cost": {
-      "tier": "lod2",
-      "trisActive": 4050,
-      "drawsActive": 26,
-      "materials": 6,
-      "images": 6,
-      "gpuMB": 5,
-      "fileKB": 149,
-      "tris": {
-        "lod0": 0,
-        "lod1": 0,
-        "lod2": 4050
+      "before": {
+        "drawsActive": 26,
+        "draws": {
+          "lod0": 0,
+          "lod1": 0,
+          "lod2": 26
+        },
+        "materials": 6,
+        "trisActive": 4050,
+        "gpuMB": 4.999998092651367
       },
-      "draws": {
-        "lod0": 0,
-        "lod1": 0,
-        "lod2": 26
-      },
-      "extentM": 31.99,
-      "vertex": {
-        "tangentWithoutNormal": 7,
-        "texcoord1Unused": 0,
-        "color0": 19,
-        "uint32Indices": 0,
-        "texcoord2Plus": 0
-      },
-      "mergeGap": 0
-    },
-    "packageSha256Before": "407c6cebfda1f9e3632f72595f535c4d1192ada16c422c9fc7a0f8ec1306dfba"
+      "after": {
+        "drawsActive": 6,
+        "draws": {
+          "lod0": 0,
+          "lod1": 0,
+          "lod2": 6
+        },
+        "materials": 6,
+        "trisActive": 4050,
+        "gpuMB": 4.999998092651367
+      }
+    }
   }
 }

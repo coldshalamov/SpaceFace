@@ -2,14 +2,15 @@
   "packageKey": "aftermath-deb-ore-freighter-drive-bell",
   "packageSha256": "6fb1f4875a282a12aff1031b9f9f9ed038df75cfe6b031e6491f1a9e2a0be330",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Open drive housing has patterned outer shell, with dark beams and recessed inner surfaces.",
+  "reviewed": "Isolated packaged inspect view. Open drive housing has patterned outer shell, with dark beams and recessed inner surfaces. | Packaged preview of 6fb1f4875a28 at inspect (9 draws).",
   "changes": "None.",
   "evidence": [
     ".devshots/aftermath-material-review-b/place_aftermath_deb_ore_freighter_drive_bell_inspect.png",
-    ".devshots/aftermath-material-review-b/_sheet_inspect.png"
+    ".devshots/aftermath-material-review-b/_sheet_inspect.png",
+    ".devshots/asset-pass/batch-10/cap/frames/aftermath-deb-ore-freighter-drive-bell-inspect-6fb1f4875a282a12.png"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection.",
+  "remaining": "Needs a Blender re-assembly: 9 draws and 32 nodes, and several plates sit detached from the bell body in the place view.",
+  "performance": "No shipping changes in this inspection. Packaged preview submitted 9 draws in the inspect view.",
   "textureDelivery": {
     "previousPackageSha256": "e6fa8a7d7e7319ee97c4139463f023589c087629dcb9f94799e189e6725bb405",
     "renderBytesBefore": 187980,
@@ -17,5 +18,13 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
-  }
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Forge_ore_barge_wk_frame__dead 0.02/0.02/0.02, Forge_ore_barge_wk_torn__dead 0.12/0.12/0.13, Forge_ore_barge_paint__dead 0.20/0.19/0.17, Forge_ore_barge_paint2__dead 0.10/0.06/0.04, Forge_ore_barge_dark__dead 0.01/0.01/0.01, Forge_ore_barge_hazard__dead 0.21/0.15/0.08, Forge_ore_barge_wk_frame 0.05/0.05/0.06, Forge_ore_barge_gunmetal__dead 0.03/0.03/0.04",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 9 materials, 9 draws in the inspect view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ]
 }

@@ -1,15 +1,16 @@
 {
   "packageKey": "aftermath-aft-radiator-panel",
   "packageSha256": "6b889944392d078fc26703369d6c8ab75b8f8e16c476513b7004efafcd202f4c",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. The visible pieces are extremely thin at this angle; inspect face-on and in context.",
-  "changes": "None.",
+  "status": "passed",
+  "reviewed": "Isolated packaged inspect view. The visible pieces are extremely thin at this angle; inspect face-on and in context. | Packaged preview of 6b889944392d at inspect (2 draws). | Asset batch 10 look (place/chase/side in the real renderer, frames in .devshots/asset-pass/batch-10): finished textured surfaces at gameplay distance, no placeholder or flat panels, cost already small for a debris piece; no change needed.",
+  "changes": "None: reviewed in asset batch 10, no change needed.",
   "evidence": [
     ".devshots/aftermath-material-review-a/place_aftermath_aft_radiator_panel_inspect.png",
-    ".devshots/aftermath-material-review-a/_sheet_inspect.png"
+    ".devshots/aftermath-material-review-a/_sheet_inspect.png",
+    ".devshots/asset-pass/batch-10/cap/frames/aftermath-aft-radiator-panel-inspect-6b889944392d078f.png"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection.",
+  "remaining": "None for this pass.",
+  "performance": "No shipping changes in this inspection. Packaged preview submitted 2 draws in the inspect view.",
   "textureDelivery": {
     "previousPackageSha256": "dc0ea6fe5f96e45de21f90ce2cc47f72f31a2877738aae6ec384697ae2a84d52",
     "renderBytesBefore": 163656,
@@ -17,5 +18,13 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
-  }
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Forge_ore_barge_gunmetal 0.07/0.08/0.10, Forge_ore_barge_bare 0.32/0.36/0.40",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 2 materials, 2 draws in the inspect view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ]
 }

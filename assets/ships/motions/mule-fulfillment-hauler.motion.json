@@ -2,7 +2,7 @@
  "schema": "spaceface.rigidMotionBank.v1",
  "rigId": "hull",
  "sourceAssetId": "SF_MULE_FULFILLMENT_HAULER",
- "sourceGlbSha256": "4b94ebd0a3f47ddaa0bdf65af4f5ca92734e0752a49ed7db54b32b374089ccdd",
+ "sourceGlbSha256": "7f2bd077f9e966db8332f0f0bdf4af9a17f484cfd4ce36c3f6cadb2ba9441ad4",
  "fps": 60,
  "bindings": [
   {

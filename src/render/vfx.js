@@ -338,6 +338,13 @@ import {
   buildVfxWakeTable,
   createVfxWakeRegistry,
 } from './vfx/vfxWakeRegistry.js';
+import {
+  BODY_SOCKET_ROLES,
+  LEGACY_RCS_SOCKET_KEY,
+  createBodySocketReader,
+  socketAuthoredForward,
+  socketRetroIris,
+} from './thruster/bodySockets.js';
 import { GAS_VOLUME_PAYLOAD_READY } from './combat/gas/gasVolumeData.js';
 import { DENSITY_VOLUME_PAYLOAD_READY } from './combat/densityVolumeData.js';
 import { ExplosionRupture, explosionSourceMaterial } from './combat/explosionRupture.js';
@@ -1549,6 +1556,12 @@ export const vfx = {
     // Socket pose cache: retained out-struct for _socketWorldPoseCached and the per-update tick
     // that lets sibling sockets on one view share a single ancestor walk.
     this._socketPoseOut = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
+    // Lean frame E3: thruster nozzles come from the body query (bodySockets.js). The query is
+    // injected (setBodyQuery, or helpers.bodyQuery); on the legacy path it only answers bodies
+    // with no view root to walk, so every legacy hull keeps its socket-object path unchanged.
+    this._bodySocketReader = createBodySocketReader();
+    this._socketsViaQuery = effectsLeanEnabled();
+    if (this._bodyQuery === undefined) this._bodyQuery = null;
     this._vfxFrameSeq = 0;
     this._driveScratch = {
       drive: 0, throttle: 0, speed: 0, speedDrive: 0, boost: 0,
@@ -2392,6 +2405,7 @@ export const vfx = {
     this.state = null;
     this.bus = null;
     this.helpers = null;
+    this._bodyQuery = null;
     this._vfxTextures = null;
     return true;
   },
@@ -4334,14 +4348,9 @@ export const vfx = {
   },
 
   _trailSocketPoseFromObject(socket, view) {
-    if (typeof this._socketWorldPoseCached === 'function') {
-      if (!this._socketWorldPoseCached(socket, view)) return null;
-    } else if (socket) {
-      // Probe seam: stub hosts that carry only the decompose scratch keep the pre-cache walk.
-      socket.updateWorldMatrix(true, false);
-      socket.matrixWorld.decompose(this._socketWorldPos, this._socketWorldQuat, this._socketWorldScale);
-    }
-    const f = socket.userData && socket.userData.forward || [-1, 0, 0];
+    // A socket is an authored Object3D (view path) or a body-query pose record (bodySockets.js).
+    if (!loadSocketWorldPose(this, socket, view)) return null;
+    const f = socketAuthoredForward(socket) || [-1, 0, 0];
     const fx = Array.isArray(f) ? f[0] : f.x;
     const fy = Array.isArray(f) ? f[1] : f.y;
     const fz = Array.isArray(f) ? f[2] : f.z;
@@ -4367,7 +4376,14 @@ export const vfx = {
     );
   },
 
-  _trailSocketWorldPose(e) {
+  // `viaBodyQuery` false: the hero plasma stream's own path (socket objects only, never the query).
+  _trailSocketWorldPose(e, viaBodyQuery = true) {
+    const queried = viaBodyQuery && typeof this._queryBodySockets === 'function'
+      ? this._queryBodySockets(e, BODY_SOCKET_ROLES.PLUME) : null;
+    if (queried) {
+      if (queried.length) return this._trailSocketPoseFromObject(queried[0], null);
+      return namedTrailSocketPose(this, e, modelTruthPlumeSocketName(e));
+    }
     const sockets = this._trailSocketObjects(e);
     if (sockets.length) return this._trailSocketPoseFromObject(sockets[0], e && e.view);
     return namedTrailSocketPose(this, e, modelTruthPlumeSocketName(e));
@@ -4379,12 +4395,43 @@ export const vfx = {
   // from mid-body, visibly detached from the silhouette. Nozzle-less hulls fall back to the
   // same census chain the plume pose uses, with the trail-preferred name pick.
   _wakeTrailSocketWorldPose(e) {
+    const queried = typeof this._queryBodySockets === 'function'
+      ? this._queryBodySockets(e, BODY_SOCKET_ROLES.WAKE) : null;
+    if (queried) {
+      if (queried.length) return this._trailSocketPoseFromObject(queried[0], null);
+      return namedTrailSocketPose(this, e, modelTruthTrailSocketName(e));
+    }
     this._trailSocketObjects(e);
     const cache = e && e.view && e.view.__vfxTrailSockets;
     if (cache && Array.isArray(cache.wake) && cache.wake.length) {
       return this._trailSocketPoseFromObject(cache.wake[0], e && e.view);
     }
     return namedTrailSocketPose(this, e, modelTruthTrailSocketName(e));
+  },
+
+  /**
+   * Lean frame E3: inject the body query (track B) whose socketsOf(id, role) answers nozzle poses
+   * for legacy and lean bodies alike (contract: thruster/bodySockets.js). null clears it.
+   */
+  setBodyQuery(query) {
+    this._bodyQuery = query && typeof query.socketsOf === 'function' ? query : null;
+  },
+
+  /**
+   * The body query's sockets for `e` in `role` (a reader-owned pose list), or null when there is no
+   * query, the query does not know the body, or this is the legacy path and the body still has a
+   * view root to walk (legacy hulls keep the socket-object path byte for byte).
+   */
+  _queryBodySockets(e, role) {
+    if (!e || e.id === undefined || e.id === null) return null;
+    const query = this._bodyQuery || (this.helpers && this.helpers.bodyQuery) || null;
+    if (!query || typeof query.socketsOf !== 'function') return null;
+    if (!this._socketsViaQuery) {
+      const view = e.view;
+      if (view && view.root) return null;
+    }
+    const reader = this._bodySocketReader || (this._bodySocketReader = createBodySocketReader());
+    return reader.read(query, e.id, role);
   },
 
   _trailSocketObjects(e) {
@@ -4456,13 +4503,8 @@ export const vfx = {
 
   _writeRetroSocketPose(socket, sock, view) {
     if (!socket || !sock) return false;
-    if (typeof this._socketWorldPoseCached === 'function') {
-      if (!this._socketWorldPoseCached(socket, view)) return false;
-    } else {
-      socket.updateWorldMatrix(true, false);
-      socket.matrixWorld.decompose(this._socketWorldPos, this._socketWorldQuat, this._socketWorldScale);
-    }
-    const f = socket.userData && socket.userData.forward;
+    if (!loadSocketWorldPose(this, socket, view)) return false;
+    const f = socketAuthoredForward(socket);
     const arrayForward = Array.isArray(f);
     const fx = arrayForward ? f[0] : (f && f.x);
     const fy = arrayForward ? f[1] : (f && f.y);
@@ -4486,19 +4528,14 @@ export const vfx = {
     // Keep the vertical component: a gimbaling pack pitches its jet as well as yawing it.
     sock.ay = -this._socketForward.y;
     sock.az = -this._socketForward.z;
-    sock.retroIris = socket.userData && socket.userData.retroIris;
+    sock.retroIris = socketRetroIris(socket);
     return true;
   },
 
   _writeRcsSocketPose(socket, origin, axis, view) {
     if (!socket || !origin || !axis) return false;
-    if (typeof this._socketWorldPoseCached === 'function') {
-      if (!this._socketWorldPoseCached(socket, view)) return false;
-    } else {
-      socket.updateWorldMatrix(true, false);
-      socket.matrixWorld.decompose(this._socketWorldPos, this._socketWorldQuat, this._socketWorldScale);
-    }
-    const f = socket.userData && socket.userData.forward;
+    if (!loadSocketWorldPose(this, socket, view)) return false;
+    const f = socketAuthoredForward(socket);
     const arrayForward = Array.isArray(f);
     const fx = arrayForward ? f[0] : (f && f.x);
     const fy = arrayForward ? f[1] : (f && f.y);
@@ -11938,14 +11975,12 @@ export const vfx = {
     const roleId = role === 'reverse-left' ? OVERFLOW_ROLE_REVERSE_LEFT : OVERFLOW_ROLE_REVERSE_RIGHT;
     const slot = pool.claim(e.id, roleId, this._overflowDist2(e));
     if (!slot) return null;
-    const authoredSockets = this._rcsSocketObjects(e);
-    const authoredSocket = role === 'reverse-left'
-      ? (authoredSockets && authoredSockets.retroPort)
-      : (authoredSockets && authoredSockets.retroStarboard);
+    const authoredSocket = thrusterSocketFor(this, e, role === 'reverse-left'
+      ? BODY_SOCKET_ROLES.RETRO_PORT : BODY_SOCKET_ROLES.RETRO_STARBOARD);
     let placed = false;
     if (authoredSocket && this._retroSockets && this._retroSockets[0]) {
       const sock = this._retroSockets[0];
-      if (this._writeRetroSocketPose(authoredSocket, sock, e && e.view)) {
+      if (this._writeRetroSocketPose(authoredSocket, sock, socketViewFor(authoredSocket, e))) {
         slot.nozzle.x = sock.x;
         slot.nozzle.y = sock.y;
         slot.nozzle.z = sock.z;
@@ -14558,7 +14593,7 @@ export const vfx = {
       const profileId = this._engineProfileIdFor(e);
       const ship = fleet.retainShip(e.id, profileId, false);
       if (!ship) continue;
-      const socketCount = this._writeProductionPlumeSockets(e);
+      const socketCount = this._writeProductionPlumeSockets(e, true);
       fleet.setShipSockets(ship, this._productionPlumeSocketView, socketCount);
       fleet.setShipDrive(ship, this._engineDriveFor(e));
       fleet.setShipSpin(ship, e.angVel);
@@ -14614,7 +14649,7 @@ export const vfx = {
       // increments saturated. Overflow thrust is a short swept ribbon, or nothing.
       const ship = fleet.admitShip(e.id, profileId, false);
       if (!ship) continue;
-      const socketCount = this._writeProductionPlumeSockets(e);
+      const socketCount = this._writeProductionPlumeSockets(e, true);
       fleet.setShipSockets(ship, this._productionPlumeSocketView, socketCount);
       fleet.setShipDrive(ship, this._engineDriveFor(e));
       fleet.setShipSpin(ship, e.angVel);
@@ -14781,16 +14816,26 @@ export const vfx = {
     return this._upsertPlayerPlumeEventLight(snapshot && snapshot.lights && snapshot.lights[0]);
   },
 
-  _writeProductionPlumeSockets(player) {
-    const authored = this._trailSocketObjects(player);
+  // `viaBodyQuery`: the fleet (non-hero) callers read nozzles through the body query; the player's
+  // hero plasma stream keeps its own socket-object path (it never passes the flag).
+  _writeProductionPlumeSockets(player, viaBodyQuery = false) {
+    const queried = viaBodyQuery && typeof this._queryBodySockets === 'function'
+      ? this._queryBodySockets(player, BODY_SOCKET_ROLES.PLUME) : null;
+    const authored = queried || this._trailSocketObjects(player);
+    const view = queried ? null : (player && player.view);
     const count = Math.min(this._productionPlumeSockets.length, Math.max(1, authored.length));
     this._productionPlumeSocketView.length = count;
     for (let i = 0; i < count; i++) {
       const out = this._productionPlumeSockets[i];
       this._productionPlumeSocketView[i] = out;
       let pose = null;
-      if (authored[i]) pose = this._trailSocketPoseFromObject(authored[i], player && player.view);
-      else if (i === 0) pose = this._trailSocketWorldPose(player);
+      if (authored[i]) pose = this._trailSocketPoseFromObject(authored[i], view);
+      else if (i === 0) {
+        // A queried body with no authored nozzle goes straight to the census chain (named socket,
+        // then the hull-back pose below) — never a view walk.
+        pose = queried ? namedTrailSocketPose(this, player, modelTruthPlumeSocketName(player))
+          : this._trailSocketWorldPose(player, viaBodyQuery);
+      }
       if (pose) {
         const local = this._toLocalXZ(pose.x, pose.z, this._spawnLocalXZ);
         out.x = local.x;
@@ -14849,15 +14894,6 @@ export const vfx = {
     return allocateThrusters(layout, wrench, pose, out);
   },
 
-  _cornerRcsSocket(authoredSockets, role) {
-    if (!authoredSockets) return null;
-    if (role === THRUSTER_ROLES.RCS_BOW_PORT) return authoredSockets.bowPort || null;
-    if (role === THRUSTER_ROLES.RCS_BOW_STARBOARD) return authoredSockets.bowStarboard || null;
-    if (role === THRUSTER_ROLES.RCS_STERN_PORT) return authoredSockets.sternPort || null;
-    if (role === THRUSTER_ROLES.RCS_STERN_STARBOARD) return authoredSockets.sternStarboard || null;
-    return null;
-  },
-
   _updateProductionRcs(player, dt, a11y) {
     const energy = this._energy;
     if (!energy) return;
@@ -14881,7 +14917,6 @@ export const vfx = {
         // actuators for it (_actuatorsFor treats a null entity as the player) — no pose, no firing.
         if (alloc && player && energy.rcsCooldown <= 0 && alloc.rcsPeak > THRUSTER_DEADBAND) {
           let fired = 0;
-          const authoredSockets = this._rcsSocketObjects(player);
           for (let i = 0; i < alloc.litCount && fired < this._rcsOrigins.length; i++) {
             const jet = alloc.firings[i];
             if (!(jet.intensity > THRUSTER_DEADBAND)) continue;
@@ -14891,8 +14926,8 @@ export const vfx = {
               || jet.role === THRUSTER_ROLES.RETRO_STARBOARD) continue;
             const origin = this._rcsOrigins[fired];
             const axis = this._rcsAxes[fired];
-            const authoredSocket = this._cornerRcsSocket(authoredSockets, jet.role);
-            if (!this._writeRcsSocketPose(authoredSocket, origin, axis, player && player.view)) {
+            const authoredSocket = thrusterSocketFor(this, player, jet.role);
+            if (!this._writeRcsSocketPose(authoredSocket, origin, axis, socketViewFor(authoredSocket, player))) {
               const local = this._toLocalXZ(jet.x, jet.z, this._spawnLocalXZ);
               origin[0] = local.x; origin[1] = 0; origin[2] = local.z;
               axis[0] = jet.dirX; axis[1] = 0; axis[2] = jet.dirZ;
@@ -14976,7 +15011,6 @@ export const vfx = {
           const famRcs = typeof fleet.familyRcs === 'function' ? fleet.familyRcs(profileId) : null;
           if (famRcs) {
             let fired = 0;
-            const authoredSockets = this._rcsSocketObjects(e);
             for (let j = 0; j < alloc.litCount && fired < this._rcsOrigins.length; j++) {
               const f = alloc.firings[j];
               if (f.role === THRUSTER_ROLES.MAIN
@@ -14984,8 +15018,8 @@ export const vfx = {
                 || f.role === THRUSTER_ROLES.RETRO_STARBOARD) continue;
               const origin = this._rcsOrigins[fired];
               const axis = this._rcsAxes[fired];
-              const authoredSocket = this._cornerRcsSocket(authoredSockets, f.role);
-              if (!this._writeRcsSocketPose(authoredSocket, origin, axis, e && e.view)) {
+              const authoredSocket = thrusterSocketFor(this, e, f.role);
+              if (!this._writeRcsSocketPose(authoredSocket, origin, axis, socketViewFor(authoredSocket, e))) {
                 const local = this._toLocalXZ(f.x, f.z, this._spawnLocalXZ);
                 origin[0] = local.x; origin[1] = 0; origin[2] = local.z;
                 axis[0] = f.dirX; axis[1] = 0; axis[2] = f.dirZ;
@@ -15062,7 +15096,6 @@ export const vfx = {
     const view = this._retroSocketView;
     view.length = 0;
     let peak = 0;
-    const authoredSockets = this._rcsSocketObjects(player);
     if (alloc && !pilotHoldsDrive && alloc.retroPeak > THRUSTER_DEADBAND) {
       for (let i = 0; i < alloc.litCount && view.length < this._retroSockets.length; i++) {
         const jet = alloc.firings[i];
@@ -15070,12 +15103,11 @@ export const vfx = {
         if (!(jet.activation > THRUSTER_DEADBAND)) continue;
         const retroRole = jet.role === THRUSTER_ROLES.RETRO_PORT ? 'reverse-left' : 'reverse-right';
         const sock = this._retroSockets[view.length];
-        const authoredSocket = retroRole === 'reverse-left'
-          ? (authoredSockets && authoredSockets.retroPort)
-          : (authoredSockets && authoredSockets.retroStarboard);
+        const authoredSocket = thrusterSocketFor(this, player, retroRole === 'reverse-left'
+          ? BODY_SOCKET_ROLES.RETRO_PORT : BODY_SOCKET_ROLES.RETRO_STARBOARD);
         let usedAuthored = false;
         if (authoredSocket) {
-          usedAuthored = this._writeRetroSocketPose(authoredSocket, sock, player && player.view);
+          usedAuthored = this._writeRetroSocketPose(authoredSocket, sock, socketViewFor(authoredSocket, player));
         }
         if (!usedAuthored) {
           const local = this._toLocalXZ(jet.x, jet.z, this._spawnLocalXZ);
@@ -15106,10 +15138,9 @@ export const vfx = {
         for (let i = 0; i < this._retroHeldCount; i++) {
           const held = this._retroHeldSockets[i];
           const sock = this._retroSockets[i];
-          const mounted = held.role === 'reverse-left'
-            ? authoredSockets && authoredSockets.retroPort
-            : authoredSockets && authoredSockets.retroStarboard;
-          if (!this._writeRetroSocketPose(mounted, sock, player && player.view)) {
+          const mounted = thrusterSocketFor(this, player, held.role === 'reverse-left'
+            ? BODY_SOCKET_ROLES.RETRO_PORT : BODY_SOCKET_ROLES.RETRO_STARBOARD);
+          if (!this._writeRetroSocketPose(mounted, sock, socketViewFor(mounted, player))) {
             sock.x = shipLocal.x + held.lx * cf - held.lz * sf;
             sock.y = held.ly || 0;
             sock.z = shipLocal.z + held.lx * sf + held.lz * cf;
@@ -18285,6 +18316,43 @@ export function createSeamMarkerPipelineMesh({ visibleInstances = 0 } = {}) {
 // ---------------------------------------------------------------------------
 // pure helpers (module scope)
 // ---------------------------------------------------------------------------
+// Load a socket's world pose into ctx._socketWorldPos / _socketWorldQuat. `socket` is an authored
+// Object3D (memoised matrixWorld decompose) or a body-query pose record (bodySockets.js).
+function loadSocketWorldPose(ctx, socket, view) {
+  if (!socket) return false;
+  if (socket.isBodySocketPose === true) {
+    ctx._socketWorldPos.set(socket.x, socket.y, socket.z);
+    ctx._socketWorldQuat.set(socket.qx, socket.qy, socket.qz, socket.qw);
+    return true;
+  }
+  if (typeof ctx._socketWorldPoseCached === 'function') return !!ctx._socketWorldPoseCached(socket, view);
+  // Probe seam: stub hosts that carry only the decompose scratch keep the pre-cache walk.
+  socket.updateWorldMatrix(true, false);
+  socket.matrixWorld.decompose(ctx._socketWorldPos, ctx._socketWorldQuat, ctx._socketWorldScale);
+  return true;
+}
+
+// The authored rcs / retro socket for `role` (a THRUSTER_ROLES value): the body query's answer
+// when it has one, else the view's named socket objects (_rcsSocketObjects). null: no socket, the
+// caller uses the allocator pose.
+function thrusterSocketFor(ctx, e, role) {
+  if (typeof ctx._queryBodySockets === 'function') {
+    const list = ctx._queryBodySockets(e, role);
+    if (list) return list.length ? list[0] : null;
+  }
+  const key = LEGACY_RCS_SOCKET_KEY[role];
+  if (!key || typeof ctx._rcsSocketObjects !== 'function') return null;
+  const cache = ctx._rcsSocketObjects(e);
+  return (cache && cache[key]) || null;
+}
+
+// The view whose pose memo a socket object uses; a body-query pose record needs none (and a lean
+// body has no view to read).
+function socketViewFor(socket, e) {
+  if (!socket || socket.isBodySocketPose === true) return null;
+  return e && e.view;
+}
+
 // Census-name socket pose for hulls whose live view carries no socket objects. Module scope so
 // the .call probe seam in test/model-truth-mounts.test.mjs keeps working with just helpers and
 // _writeTrailSocketPose on `this`.

@@ -1,8 +1,8 @@
 {
   "packageKey": "fin-radiator-grid",
   "packageSha256": "0182fadbacafd2676a9641b44f4a11154a4bdfdf46dac3ed38d469826b5949f2",
-  "status": "needs follow-up",
-  "reviewed": "Isolated inspect view of modular component. Ribs and cyan edge light read distinctly. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (6 draws) through the packaged-file look harness, package sha256 158b438ae836.",
+  "status": "passed",
+  "reviewed": "Isolated inspect view of modular component. Ribs and cyan edge light read distinctly. | Re-verified after the fleet texture-coverage-complete pass, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (6 draws) through the packaged-file look harness, package sha256 158b438ae836. | Asset pass batch 1, 2026-12-05: fleet-look place/chase/side of the unchanged package. Ribbed radiator grid with a restrained cyan indicator; clear silhouette. Cost: 3 prims/652 tris/3 mats/371 KB; LOD present via package lods; no asset change made (shared part sources were being re-cooked by another writer; no waste removable without a visible change at these ~20-50 px sizes).",
   "changes": "None.",
   "ruleAnswers": [
     "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
@@ -17,9 +17,12 @@
   "evidence": [
     ".devshots/part-material-review-a/fin_radiator_grid_inspect.png",
     ".devshots/part-material-review-a/_sheet_inspect.png",
-    ".devshots/material-pass-capture/frames/fin-radiator-grid-inspect.png"
+    ".devshots/material-pass-capture/frames/fin-radiator-grid-inspect.png",
+    ".devshots/asset-pass/batch-1/zlook-fin-radiator-grid_place.png",
+    ".devshots/asset-pass/batch-1/zlook-fin-radiator-grid_chase.png",
+    ".devshots/asset-pass/batch-1/zlook-fin-radiator-grid_side.png"
   ],
-  "remaining": "Inspect normal mounted appearance, additional sides and practical rendering cost; investigate smooth surfaces where noted.",
+  "remaining": "",
   "previousVerifiedSha256": "392b47643e51d15edbef99881326302c2ba842329d20791c71f29cd626c88a9b",
   "performance": "No shipping changes in this inspection.",
   "textureDelivery": {

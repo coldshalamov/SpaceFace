@@ -29,6 +29,7 @@ import { hasActiveSpatialHash } from '../core/spatialQuery.js';
 import { queryCombatTableEntities, COMBAT_TABLE_FLAGS } from '../core/combatTable.js';
 import { massline2Flag } from '../data/featureFlags.js';
 import { simCoreFlag } from '../core/simCoreFlags.js';
+import { steerManeuverRequest } from '../ai/steeringMotor.js';
 import { cloakHidesEntityFrom, cloakRuntimeFor, cloakTimeS } from './cloak.js';
 import { modelTruthPlanarRadius } from '../data/modelTruth.js';
 import { tableSimAuthorityWuFromState } from '../render/tabletopPolicy.js';
@@ -186,6 +187,8 @@ export const aiPorts = {
       claimActivity: (entity, activity, options) => this._claimManeuverActivity(entity, activity, options),
       captureActivity: (entity) => this._captureManeuverActivity(entity),
       cancelActivity: (lease) => this._cancelManeuverActivity(lease),
+      // LEAN-SIM A2: the tactical owner's post-steer shaper (see _steeredManeuver).
+      setSteeringShaper: (shaper) => { this._steeringShaper = typeof shaper === 'function' ? shaper : null; },
     });
     this.helpers.aiEncounter = Object.freeze({
       issue: (command) => this._issueEncounterCommand(command),
@@ -339,12 +342,33 @@ export const aiPorts = {
     const lease = this._maneuverEntryOwners.get(entry);
     if (lease) {
       if (!this._maneuverActivityCurrent(lease)) return false;
-      const receipt = writeOwnedPhysicsControl(entity, controlFromManeuver(entity, entry.request, dt, state));
+      const receipt = writeOwnedPhysicsControl(entity, controlFromManeuver(entity, this._steeredManeuver(entity, entry.request, state), dt, state));
       this._maneuverActivityReceipts.set(lease, receipt);
     } else {
-      writePhysicsControl(entity, controlFromManeuver(entity, entry.request, dt, state));
+      writePhysicsControl(entity, controlFromManeuver(entity, this._steeredManeuver(entity, entry.request, state), dt, state));
     }
     return true;
+  },
+
+  // LEAN-SIM A2: a request that carries a steering goal from an earlier plan tick is flown by the
+  // steering motor from the hull's live pose (src/ai/steeringMotor.js). On the plan tick, without
+  // a goal (flag off), or when the motor stands down (a shaper rewrote the controls, another hull,
+  // no planner runtime) the request is written as it stands. Counters exist only once a goal does.
+  // The live controls then pass the tactical owner's post-steer shaper (registered through
+  // helpers.aiManeuver.setSteeringShaper): shapers that judge the controls themselves (the heavy
+  // turn-carry rule) see the live turn, and a hull the shaper owns outright makes it stand down.
+  _steeredManeuver(entity, request, state) {
+    const goal = request && request.goal;
+    if (!goal || !(goal.planTick < state.tick)) return request;
+    let steered = steerManeuverRequest(state, entity, request);
+    if (steered && this._steeringShaper) steered = this._steeringShaper(steered, state, entity);
+    const diag = this._diag;
+    if (steered) {
+      diag.steeredManeuvers = (diag.steeredManeuvers | 0) + 1;
+      return steered;
+    }
+    diag.steeringStoodDown = (diag.steeringStoodDown | 0) + 1;
+    return request;
   },
 
   _cancelManeuverActivity(lease) {
@@ -2078,6 +2102,8 @@ function normalizeManeuverRequest(request, fallbackTick) {
       tick: Number.isInteger(point && point.tick) ? point.tick : fallbackTick,
     })) : []),
     reason: String(request.reason || 'no_reason'),
+    // LEAN-SIM A2: the plan's steering goal (only present under SF_SIM_LEAN) survives a rebuild.
+    ...(request.goal ? { goal: request.goal } : null),
   });
 }
 

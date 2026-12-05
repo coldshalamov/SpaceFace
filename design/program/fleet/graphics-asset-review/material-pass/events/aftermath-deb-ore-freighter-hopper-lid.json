@@ -2,14 +2,15 @@
   "packageKey": "aftermath-deb-ore-freighter-hopper-lid",
   "packageSha256": "2540a14463762f0fd3719db7c6d49fc71f8872d236f77f896f1414224bd4bb84",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Striped lid and broken debris show surface detail; inspect dark fragments closer.",
+  "reviewed": "Isolated packaged inspect view. Striped lid and broken debris show surface detail; inspect dark fragments closer. | Packaged preview of 2540a1446376 at inspect (12 draws).",
   "changes": "None.",
   "evidence": [
     ".devshots/aftermath-material-review-b/place_aftermath_deb_ore_freighter_hopper_lid_inspect.png",
-    ".devshots/aftermath-material-review-b/_sheet_inspect.png"
+    ".devshots/aftermath-material-review-b/_sheet_inspect.png",
+    ".devshots/asset-pass/batch-10/cap/frames/aftermath-deb-ore-freighter-hopper-lid-inspect-2540a14463762f0f.png"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection.",
+  "remaining": "Needs a re-cook from the authored-down lid (1 material, 3 draws): this build spends 12 draws and 12 materials on one debris piece.",
+  "performance": "No shipping changes in this inspection. Packaged preview submitted 12 draws in the inspect view.",
   "textureDelivery": {
     "previousPackageSha256": "75108f6d75cf1bffd8ca538994a37e9f0147ee34ddd4c8ea1c975eb873c63ec6",
     "renderBytesBefore": 222840,
@@ -17,5 +18,13 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
-  }
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Forge_ore_barge_dark.ore 0.02/0.01/0.01, Forge_ore_barge_wk_scorch 0.01/0.01/0.01, Forge_ore_barge_ceramic.ore2 0.04/0.02/0.01, Forge_ore_barge_ceramic.ore 0.02/0.01/0.01, Forge_ore_barge_paint 0.52/0.47/0.37, Forge_ore_barge_paint2 0.32/0.13/0.02, Forge_ore_barge_dark 0.01/0.02/0.02, Forge_ore_barge_hazard 0.69/0.36/0.01, Forge_ore_barge_wk_frame 0.05/0.05/0.06, Forge_ore_barge_wk_torn 0.27/0.29/0.31, Forge_ore_barge_gunmetal 0.07/0.08/0.10, Forge_ore_barge_bare 0.32/0.36/0.40",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 12 materials, 12 draws in the inspect view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ]
 }

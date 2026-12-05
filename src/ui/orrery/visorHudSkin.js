@@ -2,8 +2,10 @@ const S = 'body[data-hud-skin="orrery"]';
 const CARGO_MARK = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 42'%3E%3Cpath d='M18 2 34 10V32L18 40 2 32V10ZM2 10l16 8 16-8M18 18v22M10 6l16 8' fill='none' stroke='%23000' stroke-width='2.1' stroke-linejoin='round'/%3E%3Cpath d='M6 15v15l9 5V20zm15 5v15l9-5V15z' fill='%23000'/%3E%3C/svg%3E";
 const PLACE_MARK = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 24'%3E%3Cpath d='M10 24C9 21 1 13 1 9a9 9 0 1 1 18 0c0 4-8 12-9 15ZM10 5a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z' fill='%23000' fill-rule='evenodd'/%3E%3C/svg%3E";
 
-export const VISOR_HUD_CSS = `
-${S} {
+// The visor's base tokens: its ink, its type and its one smoked-glass material. The flight HUD wears them on
+// body[data-hud-skin="orrery"]; the settings screen's miniature of the HUD wears them on its own stage
+// (settingsPreview.js), where no flight skin is set.
+export const VISOR_TOKENS = `
   --visor-rule:rgb(211 232 235 / .72);
   --visor-ice:#a9edf4;
   --visor-copy:#f0f5f8;
@@ -26,7 +28,80 @@ ${S} {
     linear-gradient(180deg, rgb(var(--visor-smoke) / .72), rgb(var(--visor-smoke) / .8));
   --visor-flight-glass-rim:rgb(214 234 244 / .16);
   --visor-glass-lift:inset 0 1px 0 rgb(255 255 255 / .08), 0 0 0 1px rgb(0 0 0 / .22), 0 6px 18px rgb(0 0 0 / .24);
-  --visor-flight-fade:linear-gradient(90deg, rgb(var(--visor-smoke) / .66), rgb(var(--visor-smoke) / .38) 72%, transparent);
+`;
+
+// The player's HUD size is UI scale × HUD scale (Settings), held between a floor and a cap that depend on
+// the window. The cap keeps the bottom-left instruments clear of the bottom-right chart. The floor stops
+// the HUD shrinking past legible where the small-window fit has already made it smaller. Later steps
+// override earlier ones, the same way their media queries cascade. The flight CSS below is built from
+// these steps, and the settings preview (settingsPreview.js) sizes its miniature with effectiveHudSize,
+// so the two always agree.
+// The caps were measured: each is the largest size that keeps 48 px between the two at every window
+// size in its step. The instruments stop widening at 760 px (from 1617 px wide), so only wide windows
+// have room past 1.3. A window wider than 16:9 (most browser windows) keeps the HUD to a 16:9 frame,
+// but the chart does not narrow with that frame, so there the window's height sets the cap. Every
+// height step's cap sits at or under the width step that can apply beside it, so the later rule
+// winning is the same as taking the smaller cap.
+export const HUD_SIZE_STEPS = Object.freeze([
+  Object.freeze({ floor: 0.75, cap: 1.5 }),
+  Object.freeze({ maxWidth: 1879, cap: 1.4 }),
+  Object.freeze({ maxWidth: 1739, cap: 1.3 }),
+  Object.freeze({ maxWidth: 1279, maxHeight: 719, floor: 0.9, cap: 1.2 }),
+  Object.freeze({ maxWidth: 1099, maxHeight: 659, floor: 1, cap: 1.12 }),
+  Object.freeze({ minAspect: 1.79, maxHeight: 1059, cap: 1.4 }),
+  Object.freeze({ minAspect: 1.79, maxHeight: 989, cap: 1.28 }),
+  Object.freeze({ minAspect: 1.79, maxHeight: 899, cap: 1.15 }),
+  Object.freeze({ minAspect: 1.79, maxHeight: 799, cap: 1.1 }),
+  Object.freeze({ minAspect: 1.79, maxHeight: 599, cap: 1.08 }),
+]);
+
+const stepApplies = (step, width, height) => {
+  if (step.minAspect != null && !(height > 0 && width / height >= step.minAspect)) return false;
+  if (step.maxWidth == null && step.maxHeight == null) return true;
+  return (step.maxWidth != null && width <= step.maxWidth) || (step.maxHeight != null && height <= step.maxHeight);
+};
+
+/** Pure: the size the flight HUD is drawn at for these settings in a window this big. */
+export function effectiveHudSize(uiScale, hudScale, width, height) {
+  let floor = 1;
+  let cap = 1;
+  for (const step of HUD_SIZE_STEPS) {
+    if (!stepApplies(step, Number(width) || 0, Number(height) || 0)) continue;
+    if (step.floor != null) floor = step.floor;
+    if (step.cap != null) cap = step.cap;
+  }
+  const ui = Number(uiScale) > 0 ? Number(uiScale) : 1;
+  const hud = Number(hudScale) > 0 ? Number(hudScale) : 1;
+  return Math.min(cap, Math.max(floor, ui * hud));
+}
+
+const HUD_SIZE_STEP_CSS = HUD_SIZE_STEPS.map((step) => {
+  const decl = `${S} #hud {${step.floor != null ? ` --sf-hud-size-floor:${step.floor};` : ''}${step.cap != null ? ` --sf-hud-size-cap:${step.cap};` : ''} }`;
+  const aspect = step.minAspect != null ? `(min-aspect-ratio:${Math.round(step.minAspect * 100)}/100) and ` : '';
+  const query = [step.maxWidth != null ? `${aspect}(max-width:${step.maxWidth}px)` : '', step.maxHeight != null ? `${aspect}(max-height:${step.maxHeight}px)` : '']
+    .filter(Boolean).join(', ');
+  return query ? `@media ${query} { ${decl} }` : decl;
+}).join('\n');
+
+// Each corner group grows from the corner it is anchored to. The standalone scale property composes
+// with the small-window edge fit, which is a transform on the same elements. The scale is only set
+// while the player has sized the HUD (hudLayout.js marks the root), because any scale value, even 1,
+// makes a new stacking context and containing block. Phone flight keeps its own geometry
+// (mobileFlightLayouts.js).
+const HUD_SIZE_CSS = `
+${HUD_SIZE_STEP_CSS}
+:root:not([data-sf-mobile-flight="1"]) ${S} #hud {
+  --sf-hud-size:clamp(var(--sf-hud-size-floor, 1), calc(var(--ui-scale, 1) * var(--sf-hud-scale, 1)), var(--sf-hud-size-cap, 1));
+}
+:root[data-sf-hud-sized="1"]:not([data-sf-mobile-flight="1"]) ${S} #hud :is(.orr-hud-cluster, .sf-leftstack, .sf-prail) { scale:var(--sf-hud-size, 1); transform-origin:0 100%; }
+:root[data-sf-hud-sized="1"]:not([data-sf-mobile-flight="1"]) ${S} #hud > .sf-leftcontext { scale:var(--sf-hud-size, 1); transform-origin:0 0; }
+:root[data-sf-hud-sized="1"]:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-rightdock { scale:var(--sf-hud-size, 1); transform-origin:100% 100%; }
+:root[data-sf-hud-sized="1"]:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-band-hud { scale:var(--sf-hud-size, 1); transform-origin:100% 0; }
+`;
+
+export const VISOR_HUD_CSS = `
+${S} {
+${VISOR_TOKENS}  --visor-flight-fade:linear-gradient(90deg, rgb(var(--visor-smoke) / .66), rgb(var(--visor-smoke) / .38) 72%, transparent);
   --visor-cut:polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px);
   --visor-panel-cut:polygon(14px 0,calc(100% - 14px) 0,100% 14px,100% calc(100% - 14px),calc(100% - 14px) 100%,14px 100%,0 calc(100% - 14px),0 14px);
   --visor-panel-rim:polygon(evenodd,14px 0,calc(100% - 14px) 0,100% 14px,100% calc(100% - 14px),
@@ -811,4 +886,4 @@ ${S} #sf-why-tip {
 }
 ${S} #sf-why-tip[data-visor-tip] { clip-path:none; border-color:var(--visor-flight-glass-rim); border-left:3px solid #f2b950; color:var(--visor-copy); }
 ${S} #sf-why-tip[data-visor-tip]::first-line { font-weight:700; color:#ffffff; }
-`;
+${HUD_SIZE_CSS}`;

@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "51b181493de17f8a21dd9229fe169a069a6d21292c956c440cf4754577f3a940",
+  "contentHash": "ee52e06ac33a6ce3be2ddd570dec82a76161c1bba4406ca0d46ab4b4f28d56ef",
   "dynamicGroups": [
     {
       "id": "sf.render.apron-shuttle.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -653,7 +653,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a57f98ce3d781ab9b00aa95aecf75917705efa71ecd3e9b2ea4d2718f18e2b49",
+      "geometryHash": "0eab54df40e14c2f3d6eba06681af56575fb3230d02f3a80b9494cb826178d33",
       "id": "sf.render.apron-shuttle.node.lod0-motion-hull-core-armor.primitive.0",
       "indexCount": 19938,
       "indexed": true,
@@ -703,7 +703,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1c88605d28f5b3c350d1dcdab8b8d3951e6f62a30427c79d10b4759b6ac9a8a8",
+      "geometryHash": "50c032b679ccc9a9e9732543b6f4c90b931da1bc0688511db9d03d88eb1a4633",
       "id": "sf.render.apron-shuttle.node.lod0-motion-hull-core-canopy.primitive.0",
       "indexCount": 1788,
       "indexed": true,
@@ -803,7 +803,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "566a8b001e2952032984cd0dc508c43c32d6ee1d7616533e92492da576875f63",
+      "geometryHash": "136165adc148db116ed936d7215f1c4cbcb4d4c23b8a2f226602aa168c279f88",
       "id": "sf.render.apron-shuttle.node.lod0-motion-hull-core-hull.primitive.0",
       "indexCount": 18180,
       "indexed": true,
@@ -828,7 +828,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f177317ac0117eab113188ccc4b0dc94fb1ea098583a253d084e0b1303eeaccd",
+      "geometryHash": "246ad80c06ed260afefe5faf467aac63a706be9732876c99fe6c79ea44268399",
       "id": "sf.render.apron-shuttle.node.lod0-motion-hull-core-lights-cyan-helios.primitive.0",
       "indexCount": 6342,
       "indexed": true,
@@ -903,7 +903,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c582193d026bff24b0fd2f5108c2782972426646a09ac0f0417dca6db2785106",
+      "geometryHash": "cabfdf52dd1fd187f6077367833659f5ddc23819e0346ac1d9afd0219d28a729",
       "id": "sf.render.apron-shuttle.node.lod0-motion-hull-core-livery.primitive.0",
       "indexCount": 1500,
       "indexed": true,
@@ -928,7 +928,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "029f83c00e42190f15df5d4c9a8d3a8e291a2f4ff9d8e978e2825939f9eb445b",
+      "geometryHash": "90f0e761f7dae5556d45f645b77f4130cdc050d60137a74b5966fba88f653f67",
       "id": "sf.render.apron-shuttle.node.lod0-motion-hull-core-mechanical.primitive.0",
       "indexCount": 14094,
       "indexed": true,
@@ -953,7 +953,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b30a8e8e22a51eeed31b8581471e39f8c3374a6ef9df328df1b0e76a3886fa5f",
+      "geometryHash": "afd11c171d7e80603e0232288c77e9de3e89b641fc1d89dce3b612938013df29",
       "id": "sf.render.apron-shuttle.node.lod0-motion-hull-core-mechanicaldark.primitive.0",
       "indexCount": 14166,
       "indexed": true,
@@ -978,7 +978,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "404a4c0add84af6b95a98d0296208a145cc2c08bf681302e42317b3f4e2dfa35",
+      "geometryHash": "e59c8ad3cee97524520fba3c387fa9028f45d0f439cfffafdd75fa119a800bce",
       "id": "sf.render.apron-shuttle.node.lod1-motion-hull-core-armor.primitive.0",
       "indexCount": 7239,
       "indexed": true,
@@ -1028,7 +1028,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "443b006228acf36a34bb22a577512435f6b01d52325e8f180069fdbc85456619",
+      "geometryHash": "b40f305bc3c7d8e05a1a08fb8e67b6a24281997e8e726817725116ed1a1dbdee",
       "id": "sf.render.apron-shuttle.node.lod1-motion-hull-core-canopy.primitive.0",
       "indexCount": 1278,
       "indexed": true,
@@ -1128,7 +1128,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "e448804658c5559d76cb75649ca752a9f674f787dd3824fac87799b352f3eb59",
+      "geometryHash": "7efaeeec4068565d633b86c11718a725dbff5df07a101bacc48c956c9c685fea",
       "id": "sf.render.apron-shuttle.node.lod1-motion-hull-core-hull.primitive.0",
       "indexCount": 6198,
       "indexed": true,
@@ -1153,7 +1153,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "487205a0673534c71668e657cb97cfbe653adc9e34b913807133d6b8c2535559",
+      "geometryHash": "7b8dbb6505f576750cc944a29bb0d931e80b383786488d2e277c309f5c5d3fd0",
       "id": "sf.render.apron-shuttle.node.lod1-motion-hull-core-lights-cyan-helios.primitive.0",
       "indexCount": 1203,
       "indexed": true,
@@ -1228,7 +1228,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "467fa7894b25ed21746d8d34db009930fc53e06b4bc7fb8700e4f00f3fb32d15",
+      "geometryHash": "4da2376188ffc1752af003524c8702448267cc1b7d279535e13598522db2dac6",
       "id": "sf.render.apron-shuttle.node.lod1-motion-hull-core-livery.primitive.0",
       "indexCount": 300,
       "indexed": true,
@@ -1253,7 +1253,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "07d250b10bcbb46f461afc68d1161b50ffdf17d90e411de8f51fe87dcadb7a08",
+      "geometryHash": "ae0a19f644315327bdf7bdda203cfdbcb9226e5773df121a52c92ba10c1bf58d",
       "id": "sf.render.apron-shuttle.node.lod1-motion-hull-core-mechanical.primitive.0",
       "indexCount": 6996,
       "indexed": true,
@@ -1278,7 +1278,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7d7ab3dd08cd0976876b3a3b47e5f56aab89c4609a84c65a0f0120ec72d77a5d",
+      "geometryHash": "dba752ce43f070a7dd0d80a6ef1f3b7bf3c582df7408f0ad21301ab142d0e3d4",
       "id": "sf.render.apron-shuttle.node.lod1-motion-hull-core-mechanicaldark.primitive.0",
       "indexCount": 6030,
       "indexed": true,
@@ -1303,7 +1303,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "11fd9df57cd019c77152c46962cc2730e46f840ad5fce1a22a215ed9c8f0fee4",
+      "geometryHash": "b2bc78991229e74a832478800e15c516077b9c18e13449643f88887d2500fbbf",
       "id": "sf.render.apron-shuttle.node.lod2-motion-hull-core-armor.primitive.0",
       "indexCount": 3711,
       "indexed": true,
@@ -1353,7 +1353,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "84242c358eb68a44988abd6b3e3cd2735b02a86f773e1c765ce48fcd27b0c7d5",
+      "geometryHash": "b4740bca4696515d6bd4fced6b55275b5e4fb4e63d1cf6b8aecc8df0f9c757e7",
       "id": "sf.render.apron-shuttle.node.lod2-motion-hull-core-canopy.primitive.0",
       "indexCount": 237,
       "indexed": true,
@@ -1453,7 +1453,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "f594d7bebb0f420120eaed990ffe323683ec03b0ed2adf4615ad6e5944095a6b",
+      "geometryHash": "d20725fae32f5486b5217358ca0ecc6a67d24c8d1734c01fe55deb369d9cc708",
       "id": "sf.render.apron-shuttle.node.lod2-motion-hull-core-hull.primitive.0",
       "indexCount": 2904,
       "indexed": true,
@@ -1478,7 +1478,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "50e299d51ed343eba87ec1dc5fe1e43b8319fabbf7b26a83a5b4f744046f97cf",
+      "geometryHash": "b38de202f1ba5e0de71cd428fff6af229f8c1f1843aa9f9b8d2e2a7b7541c2dd",
       "id": "sf.render.apron-shuttle.node.lod2-motion-hull-core-lights-cyan-helios.primitive.0",
       "indexCount": 714,
       "indexed": true,
@@ -1553,7 +1553,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "9a7ca4a77d796c9ed94d68dac23afe488ba5f668accc8d9038ef84ed4cdc41d4",
+      "geometryHash": "efbefcfa59cce85afee0ea3702f00179263e0abce9d8c93d7cc82e3c5558f985",
       "id": "sf.render.apron-shuttle.node.lod2-motion-hull-core-mechanical.primitive.0",
       "indexCount": 1398,
       "indexed": true,
@@ -1578,7 +1578,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "dd35c043579730757d10bd3eab72318d41eec4ce15b4a05426c32719c68e199d",
+      "geometryHash": "902bd98155f34b42a190a41088d1b4ad0826410426836b557772f3e7e170d3f5",
       "id": "sf.render.apron-shuttle.node.lod2-motion-hull-core-mechanicaldark.primitive.0",
       "indexCount": 1704,
       "indexed": true,
@@ -1587,7 +1587,7 @@
       "meshName": "LOD2_MOTION_HULL_CORE_MechanicalDark",
       "nodeId": "sf.render.apron-shuttle.node.lod2-motion-hull-core-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 898
+      "vertexCount": 936
     }
   ],
   "hlods": [],
@@ -4452,18 +4452,18 @@
       "sha256": "de7e893e3a0c3de9c196d3fec1837b2e754e58d1a50accb79ba518e6a3e87c20"
     },
     "sourceGlb": {
-      "bytes": 933912,
-      "sha256": "b63e9d2050e16b4adf9224e8fe87aeab00cc65b8eea33fd410b17c0dc8bf6fc4",
+      "bytes": 947476,
+      "sha256": "e1d6ac2d64b341ac947e5a95b186c17a3ef07f68d14a04b4e1e93ec65d82d334",
       "uri": "apron_shuttle.glb"
     },
     "sourceManifest": {
       "bytes": 35120,
-      "sha256": "8deee19aee63e882a841e93674ba1dee568ceede14362427d8df37adeeacbe28",
+      "sha256": "62c9de724bd56038ef616d832408a6ca9d8b831483628038c14ebfeacb1d7835",
       "uri": "assets/ships/render-packages/inputs/apron-shuttle.json"
     }
   },
   "render": {
-    "bytes": 654496,
+    "bytes": 657616,
     "resources": [
       {
         "bytes": 5381,
@@ -4502,7 +4502,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "dd80fc6cd5b66c51b290f458bbec4759452c40d7e1a71df3f6b581e84070f642",
+    "sha256": "aa6094ceb4e7aaf9ff93070ec011f7983063acfc0a6b0540d4fac9bcede44bde",
     "uri": "render.glb"
   },
   "runtime": {
@@ -6910,7 +6910,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/apron_shuttle.glb"
   },
-  "runtimeHash": "58c3bdd9a20d26d6987138b133930e111ab5bbedc9b327207825d3cbf5616197",
+  "runtimeHash": "ad28b959c63e8b103b85d6c61a0a21a25c5735c27c61175aa9cad5f2465fef9c",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

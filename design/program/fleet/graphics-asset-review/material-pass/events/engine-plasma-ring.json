@@ -2,7 +2,7 @@
   "packageKey": "engine-plasma-ring",
   "packageSha256": "3a4deb071b15587df620906f7b1713841d10a4bca929610fcd0886a3849ca0b8",
   "status": "needs follow-up",
-  "reviewed": "The plated body and amber ring still read distinctly at the same framing after the soot tile was resampled. Matched close and oblique views show the solid dark blue ring and fittings against the warm plated housing. The harsh cyan slabs recede without losing the drive outline or its color cue.",
+  "reviewed": "The plated body and amber ring still read distinctly at the same framing after the soot tile was resampled. Matched close and oblique views show the solid dark blue ring and fittings against the warm plated housing. The harsh cyan slabs recede without losing the drive outline or its color cue. | Asset pass batch 1, 2026-12-05: fleet-look place/chase/side of the unchanged package. No isolated frame was obtained: the look harness failed to load this package from its scratch copy and the package capture tool could not start its renderer, so the model was not judged by eye. Cost: 7 prims/3,286 tris/2 mats/892 KB; LOD present via package lods; no asset change made (shared part sources were being re-cooked by another writer; no waste removable without a visible change at these ~20-50 px sizes).",
   "changes": "Used a 512-pixel soot albedo for the narrow accent ring. Kept the body and relief maps. Darkened the existing opaque accent metal and reduced its emission using its existing maps.",
   "ruleAnswers": [
     "Material roles were checked against the matched game-renderer views.",
@@ -20,7 +20,7 @@
     ".devshots/graphics-review-dec03/plasma-ring-finish/views/engine-plasma-ring-after-close.png",
     ".devshots/graphics-review-dec03/plasma-ring-finish/views/engine-plasma-ring-after-inspect.png"
   ],
-  "remaining": "Confirm the installed engine in ordinary flight and close views.",
+  "remaining": "needs one successful isolated renderer look at this package (renderer handles missing in the capture tool this session)",
   "previousVerifiedSha256": "a7d6eeb8a04630c12d60d6eac8b8ddacc62f7bfdeb1f4d3fb20e7691f0449e96",
   "performance": "2,450,832 to 913,632 bytes overall. before chase 7 draws, before close 7 draws, after chase 7 draws, after close 7 draws. Gameplay frame time remains unmeasured. The finish comparison held at seven draws for both poses. Source and runtime binary chunks retain the same geometry and image payloads. The runtime GLB is 116 bytes smaller."
 }

@@ -23,11 +23,13 @@ import { releaseSharedImageSource } from './imageSourceDedupe.js';
 import { pacedBootShellYield } from '../core/bootShellPacing.js';
 import { compileShadowDepthPipelines, prepareShadowDepthTextureLease } from './shadowDepthAdmission.js';
 import {
+  currentResidencyContextGeneration,
   geometryGpuResident,
   instanceResidencyReason,
   stampGeometryGpuResident,
   stampInstanceResidency,
 } from './residencyManager.js';
+import { leanProofEpoch } from './leanDrawProof.js';
 
 const STARTUP_GEOMETRY_BATCH_DRAWABLES = 4;
 const STARTUP_GEOMETRY_BATCH_BYTES = 8 * 1024 * 1024;
@@ -152,6 +154,48 @@ function materialTextures(material, textures, seenMaterials) {
   }
 }
 
+/**
+ * LEAN PASSES C2: true when `object` carries a C1 draw proof (leanDrawProof.proveDrawable) that
+ * still describes it on `renderer`: same geometry, still GPU-resident on the live context, every
+ * current material proven at its current version, no proven texture re-versioned, and no proven
+ * resource disposed since (the C1 proof epoch: a disposed texture keeps its version while its GPU
+ * copy is gone, and invalidateLeanProofs bumps it for lights, context or pass changes). Such an
+ * object's maps were sampleable and its buffers resident when proven, so a residency prepare has
+ * nothing to upload for it and skips its material scan. Anything else (no proof, a swapped look,
+ * quality-tier geometries the proof never covered) is scanned as today. The draw guard still
+ * checks every draw, so a skip can never put an unready texture on screen unguarded.
+ */
+export function leanResidencyProofCurrent(object, renderer) {
+  const proof = object && object.__sfLeanProven;
+  if (!proof || !renderer || proof.renderer !== renderer) return false;
+  if (proof.geometry !== object.geometry || proof.context !== currentResidencyContextGeneration()) return false;
+  const tiers = object.userData && object.userData.spacefaceQualityTierGeometries;
+  if (Array.isArray(tiers) && tiers.length > 0) return false;
+  if (object.isBatchedMesh !== true && !geometryGpuResident(object.geometry)) return false;
+  const entries = Array.isArray(proof.entries) ? proof.entries : null;
+  if (!entries) return false;
+  const material = object.material;
+  const count = Array.isArray(material) ? material.length : 1;
+  for (let m = 0; m < count; m++) {
+    const current = Array.isArray(material) ? material[m] : material;
+    if (!current) continue;
+    let entry = null;
+    for (let i = 0; i < entries.length; i++) {
+      if (entries[i] && entries[i].material === current) { entry = entries[i]; break; }
+    }
+    if (!entry || entry.version !== current.version) return false;
+    const textures = Array.isArray(entry.textures) ? entry.textures : [];
+    for (let i = 0; i < textures.length; i += 2) {
+      if (!textures[i] || textures[i].version !== textures[i + 1]) return false;
+    }
+  }
+  // Read live per object (a plain integer, no allocation): the collect loop yields across frames
+  // and a dispose can land mid-scan. Blunt by design: any proven resource disposed anywhere stales
+  // every proof (as the draw guard treats it), so a hidden body is rescanned rather than trusted
+  // after an eviction it never drew through.
+  return proof.epoch === leanProofEpoch();
+}
+
 function subjectRoots(subjects) {
   return Array.isArray(subjects) ? subjects : [subjects];
 }
@@ -215,7 +259,7 @@ export function* collectStartupAdmissionResourcesSteps(subjects, { includeTextur
   return yield* collectStartupResourcesSteps(subjects, sliceEvery, includeTextures, true);
 }
 
-function* collectStartupResourcesSteps(subjects, sliceEvery, includeTextures, includeGeometries) {
+function* collectStartupResourcesSteps(subjects, sliceEvery, includeTextures, includeGeometries, skipTextures = null) {
   const textures = includeTextures ? new Set() : null;
   const seenMaterials = includeTextures ? new Set() : null;
   const geometries = includeGeometries ? new Set() : null;
@@ -254,7 +298,7 @@ function* collectStartupResourcesSteps(subjects, sliceEvery, includeTextures, in
         // first stride yielded too (680 frame-long waits for no work in the 2026-10-13 warm launch).
         strideAt = clockNow();
       }
-      if (textures) {
+      if (textures && !(skipTextures && object.material && skipTextures(object))) {
         const material = object.material;
         if (Array.isArray(material)) {
           for (let i = 0; i < material.length; i++) {
@@ -1176,7 +1220,31 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
     scheduleTask: postTaskAtBackgroundPriorityBounded, paceQueue,
   });
   let textures;
-  if (typeof collectStartupTexturesSteps === 'function') {
+  // C2: opt-in. The in-flight admission prepare (renderer.js, lean presented flight only) passes
+  // skipLeanProven so a re-admission skips the material scan of objects whose C1 draw proof is
+  // still current. Loading-phase prepares never pass it: everything behind the veil is scanned as
+  // today. Never for a context restore (its stamps are gone) or an opening adoption
+  // (adoptCurrentTextureUploads: the opening's lease, stamp and detach pass must see every texture
+  // of its exact plan), even when asked.
+  const skipLeanProven = options.skipLeanProven === true
+    && options.ignoreResidentStamps !== true && !adoptCurrent;
+  let leanProvenSkipped = 0;
+  const skipProvenTextures = skipLeanProven
+    ? (object) => {
+      if (!leanResidencyProofCurrent(object, renderer)) return false;
+      leanProvenSkipped += 1;
+      return true;
+    }
+    : null;
+  if (skipProvenTextures) {
+    const collectIt = collectStartupResourcesSteps(subjects, 256, true, false, skipProvenTextures);
+    for (;;) {
+      const collectStep = collectIt.next();
+      if (collectStep.done) { textures = collectStep.value.textures; break; }
+      await yieldToMain();
+      assertCurrent();
+    }
+  } else if (typeof collectStartupTexturesSteps === 'function') {
     const collectIt = collectStartupTexturesSteps(subjects);
     for (;;) {
       const collectStep = collectIt.next();
@@ -1428,6 +1496,7 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
     uploads,
     residentTextures,
     geometryResidency,
+    ...(skipLeanProven ? { leanProvenSkipped } : {}),
   };
   } finally {
     // Keep exceptional exits and any payloads refilled during geometry under the original

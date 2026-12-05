@@ -158,7 +158,7 @@ export function makeThrusterRequest(entityId, tick, values = {}, options = {}) {
         tick: finiteInt(point && point.tick, tick),
       }))
     : EMPTY_TRAJECTORY;
-  return freezeWithFlag({
+  const request = {
     version: AI_CONTRACT_VERSION,
     entityId,
     tick,
@@ -174,7 +174,12 @@ export function makeThrusterRequest(entityId, tick, values = {}, options = {}) {
     horizonTicks: clamp(finiteInt(values.horizonTicks, 30), 1, 240),
     trajectory: freeze(trajectory),
     reason: String(values.reason || 'no_reason'),
-  }, NORMALIZED_THRUSTER_REQUEST_FLAG, freeze);
+  };
+  // LEAN-SIM A2: a plan's frozen steering goal rides its request (and every retick of it) to the
+  // maneuver port, where the steering motor flies it between plans. Only present under
+  // SF_SIM_LEAN; without one the request has exactly the shipped shape.
+  if (values.goal != null && typeof values.goal === 'object') request.goal = values.goal;
+  return freezeWithFlag(request, NORMALIZED_THRUSTER_REQUEST_FLAG, freeze);
 }
 
 export function stableId(value) {

@@ -26,6 +26,19 @@ import { ringLegendText } from './ringLegend.js';
 import { arsenalIcon } from './arsenalGlyphs.js';
 import { createVisorReadouts } from './visorInstruments.js';
 import { dpIcon } from '../deckplate/icons.js';
+import { isHudPresentationLean } from '../hudLeanInputs.js';
+
+// Lean presentation (track D): each cluster publishes whether any socket is live (cooldown,
+// held, firing, running, armed to detonate) so the HUD can skip the slow ordnance read while the
+// rail is settled. Keyed by the cluster's element; a dropped cluster drops its entry.
+const clusterLiveness = new WeakMap();
+const EMPTY_LIST = Object.freeze([]);
+
+/** True while any power socket on the cluster at `el` is animating or engaged. */
+export function flightClusterLive(el) {
+  const entry = el ? clusterLiveness.get(el) : null;
+  return entry ? entry.live === true : false;
+}
 
 // The colour phase is decided by the displayed reading (speedDial.js owns it; the contract is pinned here).
 export { speedPhase } from './speedDial.js';
@@ -343,6 +356,10 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
   injectStyle();
   const visor = layout === 'visor';
   const root = el('section', visor ? 'orr-cluster orr-cluster--visor' : 'orr-cluster');
+  // Resolved once per cluster: the legacy path never reads the lean bookkeeping below.
+  const lean = isHudPresentationLean();
+  const liveness = { live: false };
+  clusterLiveness.set(root, liveness);
   root.setAttribute('aria-label', 'Ship status');
   const s = svg('svg', { class: 'orr-svg', viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true' });
   root.appendChild(s);
@@ -677,7 +694,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
     k.appendChild(count);
     keyLayer.appendChild(k);
     const spring = createSpring({ value: 0, preset: 'settle', onUpdate: (v) => cd.setAttribute('stroke-dasharray', `${Math.max(0, Math.min(1, v))} 1`) });
-    return { el: k, armed, armedB, spring, count, label, tip, iconEl: ic, cdWipe, cdNum, shine, ringEl: activeRing, pressed: false, arsenalId: '', labelNode, shortLabelNode, keyNode, slot: slotRef, group: groupRef };
+    return { el: k, armed, armedB, spring, count, label, tip, iconEl: ic, cdWipe, cdNum, shine, ringEl: activeRing, pressed: false, arsenalId: '', labelNode, shortLabelNode, keyNode, slot: slotRef, group: groupRef, power };
   };
 
   const readyBeat = (sk) => {
@@ -790,7 +807,10 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
   function syncRigMirror() {
     if (!rigMirrorDirty) return;
     rigMirrorDirty = false;
-    const on = visor && !!root.querySelector('[data-power="rig"].is-active,[data-power="plow"].is-active');
+    // Lean: the same answer from the sockets' own painted state (a socket wears .is-active exactly
+    // when paintSocket last set sk.active), without a selector scan of the cluster.
+    const on = visor && (lean ? rigSocketActive()
+      : !!root.querySelector('[data-power="rig"].is-active,[data-power="plow"].is-active'));
     if (on === rigMirror) return;
     rigMirror = on;
     const body = typeof document !== 'undefined' ? document.body : null;
@@ -802,114 +822,49 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
   const last = {};
   const changed = (k, v) => { if (last[k] === v) return false; last[k] = v; return true; };
 
-  function update(d = {}, entity, dt, motionReduced, flashReduced) {
-    readouts?.updateCondition(entity, dt, motionReduced, flashReduced);
-    if (!d) return;
-    const frac = (v, m) => (Number(m) > 0 ? Math.max(0, Math.min(1, Number(v) / Number(m))) : 0);
-    if (!readouts) {
-      const hullF = frac(d.hull, d.hullMax);
-      if (changed('hull', Math.round(hullF * 1000))) {
-        hull.set(hullF);
-        hull.setTone(hullF < 0.3 ? 'threat' : 'phos');
-        hullRow.val.innerHTML = `${Math.round(hullF * 100)}<i>%</i>`;
-        hullRow.val.classList.toggle('is-critical', hullF < 0.3);
-        hullRow.lab.classList.toggle('is-critical', hullF < 0.3);
-      }
-      const shieldF = frac(d.shield, d.shieldMax);
-      if (changed('shield', Math.round(shieldF * 1000))) {
-        shield.set(shieldF);
-        shieldRow.val.textContent = String(Math.round(shieldF * 100));
-      }
+  function rigSocketActive() {
+    for (const sk of sockets) {
+      if ((sk.power === 'rig' || sk.power === 'plow') && sk.active === true) return true;
     }
-    const armorF = frac(d.armor, d.armorMax);
-    if (changed('armor', Math.round(armorF * 1000))) {
-      armor.set(armorF);
-      armorRow.val.textContent = String(Math.round(Number(d.armor) || 0));
+    return false;
+  }
+
+  // Lean change keys: compared without building a string or array on a settled frame.
+  const leanHeatSlotKeys = new Float64Array(heatSlotNodes.length + 1).fill(-1);
+  function heatSlotsMovedLean(slots) {
+    let moved = false;
+    const n = Math.min(slots.length, heatSlotNodes.length);
+    const count = slots.length > 1 ? n : 0;
+    if (leanHeatSlotKeys[0] !== count) { leanHeatSlotKeys[0] = count; moved = true; }
+    for (let i = 0; i < count; i++) {
+      const sl = slots[i] || {};
+      const key = (Number(sl.index) || 0) * 1000 + Math.round((sl.frac || 0) * 100) * 4
+        + (sl.locked ? 1 : sl.amber ? 2 : 3);
+      if (leanHeatSlotKeys[i + 1] !== key) { leanHeatSlotKeys[i + 1] = key; moved = true; }
     }
-    const energyF = frac(d.energy, d.energyMax);
-    if (changed('energy', Math.round(energyF * 1000))) {
-      energy.set(energyF);
-      energyVal.textContent = String(Math.round(Number(d.energy) || 0));
-    }
-    const heatF = Math.max(0, Math.min(1, Number(d.heat) || 0));
-    const heatLocked = d.heatLocked === true || d.heatOverheated === true;
-    const heatToneKey = heatLocked || heatF >= 0.99 ? 'threat' : (heatF >= HEAT_HOT_FRAC ? 'hand' : 'hi');
-    // The row names the gun that is hot or locked instead of a bare "Heat". A locked gun always
-    // names itself; a merely warm one only past the band the gauge turns amber at.
-    const heatGun = !heatLocked && heatF < HEAT_HOT_FRAC
-      ? ''
-      : (typeof d.heatWeaponName === 'string' ? d.heatWeaponName.trim() : '');
-    // The lock countdown must tick even while heat is pegged at 100%: tenths of the remaining
-    // lock join the change key, so (1.4s) counts down smoothly instead of freezing.
-    const heatLockTenths = heatLocked ? Math.ceil(Math.max(0, Number(d.heatLockRemainingS) || 0) * 10) : 0;
-    if (changed('heat', `${Math.round(heatF * 1000)}:${heatToneKey}:${heatGun}:${heatLockTenths}`)) {
-      heat.set(heatF);
-      heat.setTone(heatToneKey);
-      heatLabel.textContent = heatGun || 'Heat';
-      heatLabel.classList.toggle('is-naming-gun', !!heatGun);
-      const heatPct = Math.round(heatF * 100);
-      const heatLockSuffix = heatLocked && Number(d.heatLockRemainingS) > 0
-        ? ` (${Number(d.heatLockRemainingS).toFixed(1)}s)` : '';
-      if (heatRoll) heatRoll.set(heatPct, heatLockSuffix);
-      else heatVal.textContent = `${heatPct}%${heatLockSuffix}`;
-      readouts?.setHeat(heatF);
-    }
-    // Per-gun strip. Change detection covers pct + tone per slot so settled frames write nothing.
-    {
-      const slots = Array.isArray(d.heatSlots) ? d.heatSlots : [];
-      const shown = slots.length > 1;
-      const sig = shown ? slots.map((sl) => `${sl.index}:${Math.round((sl.frac || 0) * 100)}:${sl.locked ? 'L' : sl.amber ? 'A' : 'C'}`).join('|') : 'hidden';
-      if (changed('heatSlots', sig)) {
-        heatSlotsRow.style.display = shown ? '' : 'none';
-        if (shown) {
-          for (let i = 0; i < heatSlotNodes.length; i++) {
-            const node = heatSlotNodes[i];
-            const sl = slots[i];
-            if (!sl) { node.track.style.display = 'none'; continue; }
-            node.track.style.display = '';
-            const tone = sl.locked ? 'locked' : sl.amber ? 'amber' : 'cool';
-            node.track.dataset.tone = tone;
-            node.fill.style.width = `${Math.round((sl.frac || 0) * 100)}%`;
-          }
-        }
-      }
-    }
-    // speed and boost live in the Speed Dial; it keeps its own change detection, so a settled frame
-    // writes nothing. `speedMax` is the travel drive's ceiling (V-MAX), the dial's last blade.
-    dial.update({
-      speed: d.speed, ref: d.speedRef, max: d.speedMax, boost: d.boost, boosting: d.boosting === true, drive: d.driveActive === true,
-    });
-    if (Number.isFinite(d.drift) && changed('drift', Math.round(d.drift))) {
-      driftPip.setAttribute('transform', `rotate(${Math.max(-40, Math.min(40, d.drift))} ${P.x} ${P.y})`);
-    }
-    // S12 perk chips: mount the run's two-slot pick once; a fired trigger replays its pulse.
-    const perkList = Array.isArray(d.perks) ? d.perks.slice(0, 2) : [];
-    if (changed('perks', perkList.map((pk) => pk && pk.id).join(','))) {
-      perksWrap.textContent = '';
-      perkChips.clear();
-      for (const pk of perkList) {
-        if (!pk || !pk.id) continue;
-        const chip = el('span', 'orr-cluster__perk');
-        chip.title = pk.name || pk.id;
-        chip.innerHTML = dpIcon(pk.icon || 'spark', 15);
-        perksWrap.appendChild(chip);
-        perkChips.set(pk.id, { node: chip, pulse: 0, pulseCycle: '' });
-      }
-      // The caption makes room for the chips; the cluster says so itself (no :has()).
-      root.classList.toggle('has-perk', perkChips.size > 0);
-    }
-    const perkPulses = d.perkPulses && typeof d.perkPulses === 'object' ? d.perkPulses : {};
-    for (const [id, chip] of perkChips) {
-      const n = Number(perkPulses[id]) || 0;
-      if (n > chip.pulse) {
-        chip.pulseCycle = chip.pulseCycle === 'a' ? 'b' : 'a';
-        chip.node.dataset.perkPulse = chip.pulseCycle;
-      }
-      chip.pulse = n;
-    }
-    // ordnance: the Hand always points at the current choice. An engaged (armed) slot takes it; when
-    // nothing is engaged it stays on the last slot that was, and before any, on the rest slot. Its
-    // group is the one unfolded along the crescent.
+    return moved;
+  }
+  let leanPerkA = null;
+  let leanPerkB = null;
+  let leanPerkCount = -1;
+  function perksMovedLean(list) {
+    const n = Math.min(2, list.length);
+    const a = n > 0 && list[0] ? list[0].id : null;
+    const b = n > 1 && list[1] ? list[1].id : null;
+    if (n === leanPerkCount && a === leanPerkA && b === leanPerkB) return false;
+    leanPerkCount = n; leanPerkA = a; leanPerkB = b;
+    return true;
+  }
+  // The ordnance pass depends only on the ordnance model (rebuilt by the adapter on the slow clock
+  // and on every press, flash and hold), the More key and the power caption.
+  let leanOrdnance = null;
+  let leanMoreKey;
+  let leanPowerCaption;
+  let leanOrdnancePainted = false;
+
+  // The ordnance pass: socket keys, hidden groups, the Hand, every socket's paint and the rig
+  // mirror. Reads only `d.ordnance`, `d.moreKey` and `d.powerCaption`.
+  function paintOrdnance(d) {
     const slotStates = d.ordnance || {};
     const sid = (sl) => String(sl.id != null ? sl.id : sl.key);
     let keysChanged = false;
@@ -1097,6 +1052,135 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
       armPip.setAttribute('opacity', handArmed ? '1' : '.7');
     }
     syncRigMirror();
+    if (!lean) return;
+    // Liveness for the lean rail gate: any slot cooling down, engaged or animating.
+    let live = false;
+    for (const id in slotStates) {
+      const st = slotStates[id];
+      if (st && (st.state === 'cooldown' || st.active === true || st.firing === true || st.held === true
+        || st.running === true || st.detonate === true || st.live === true)) { live = true; break; }
+    }
+    liveness.live = live;
+    leanOrdnance = d.ordnance;
+    leanMoreKey = d.moreKey;
+    leanPowerCaption = d.powerCaption;
+    leanOrdnancePainted = true;
+  }
+
+  function update(d = {}, entity, dt, motionReduced, flashReduced) {
+    readouts?.updateCondition(entity, dt, motionReduced, flashReduced);
+    if (!d) return;
+    const frac = (v, m) => (Number(m) > 0 ? Math.max(0, Math.min(1, Number(v) / Number(m))) : 0);
+    if (!readouts) {
+      const hullF = frac(d.hull, d.hullMax);
+      if (changed('hull', Math.round(hullF * 1000))) {
+        hull.set(hullF);
+        hull.setTone(hullF < 0.3 ? 'threat' : 'phos');
+        hullRow.val.innerHTML = `${Math.round(hullF * 100)}<i>%</i>`;
+        hullRow.val.classList.toggle('is-critical', hullF < 0.3);
+        hullRow.lab.classList.toggle('is-critical', hullF < 0.3);
+      }
+      const shieldF = frac(d.shield, d.shieldMax);
+      if (changed('shield', Math.round(shieldF * 1000))) {
+        shield.set(shieldF);
+        shieldRow.val.textContent = String(Math.round(shieldF * 100));
+      }
+    }
+    const armorF = frac(d.armor, d.armorMax);
+    if (changed('armor', Math.round(armorF * 1000))) {
+      armor.set(armorF);
+      armorRow.val.textContent = String(Math.round(Number(d.armor) || 0));
+    }
+    const energyF = frac(d.energy, d.energyMax);
+    if (changed('energy', Math.round(energyF * 1000))) {
+      energy.set(energyF);
+      energyVal.textContent = String(Math.round(Number(d.energy) || 0));
+    }
+    const heatF = Math.max(0, Math.min(1, Number(d.heat) || 0));
+    const heatLocked = d.heatLocked === true || d.heatOverheated === true;
+    const heatToneKey = heatLocked || heatF >= 0.99 ? 'threat' : (heatF >= HEAT_HOT_FRAC ? 'hand' : 'hi');
+    // The row names the gun that is hot or locked instead of a bare "Heat". A locked gun always
+    // names itself; a merely warm one only past the band the gauge turns amber at.
+    const heatGun = !heatLocked && heatF < HEAT_HOT_FRAC
+      ? ''
+      : (typeof d.heatWeaponName === 'string' ? d.heatWeaponName.trim() : '');
+    // The lock countdown must tick even while heat is pegged at 100%: tenths of the remaining
+    // lock join the change key, so (1.4s) counts down smoothly instead of freezing.
+    const heatLockTenths = heatLocked ? Math.ceil(Math.max(0, Number(d.heatLockRemainingS) || 0) * 10) : 0;
+    if (changed('heat', `${Math.round(heatF * 1000)}:${heatToneKey}:${heatGun}:${heatLockTenths}`)) {
+      heat.set(heatF);
+      heat.setTone(heatToneKey);
+      heatLabel.textContent = heatGun || 'Heat';
+      heatLabel.classList.toggle('is-naming-gun', !!heatGun);
+      const heatPct = Math.round(heatF * 100);
+      const heatLockSuffix = heatLocked && Number(d.heatLockRemainingS) > 0
+        ? ` (${Number(d.heatLockRemainingS).toFixed(1)}s)` : '';
+      if (heatRoll) heatRoll.set(heatPct, heatLockSuffix);
+      else heatVal.textContent = `${heatPct}%${heatLockSuffix}`;
+      readouts?.setHeat(heatF);
+    }
+    // Per-gun strip. Change detection covers pct + tone per slot so settled frames write nothing.
+    const heatSlotList = Array.isArray(d.heatSlots) ? d.heatSlots : EMPTY_LIST;
+    if (!lean || heatSlotsMovedLean(heatSlotList)) {
+      const slots = heatSlotList;
+      const shown = slots.length > 1;
+      const sig = shown ? slots.map((sl) => `${sl.index}:${Math.round((sl.frac || 0) * 100)}:${sl.locked ? 'L' : sl.amber ? 'A' : 'C'}`).join('|') : 'hidden';
+      if (changed('heatSlots', sig)) {
+        heatSlotsRow.style.display = shown ? '' : 'none';
+        if (shown) {
+          for (let i = 0; i < heatSlotNodes.length; i++) {
+            const node = heatSlotNodes[i];
+            const sl = slots[i];
+            if (!sl) { node.track.style.display = 'none'; continue; }
+            node.track.style.display = '';
+            const tone = sl.locked ? 'locked' : sl.amber ? 'amber' : 'cool';
+            node.track.dataset.tone = tone;
+            node.fill.style.width = `${Math.round((sl.frac || 0) * 100)}%`;
+          }
+        }
+      }
+    }
+    // speed and boost live in the Speed Dial; it keeps its own change detection, so a settled frame
+    // writes nothing. `speedMax` is the travel drive's ceiling (V-MAX), the dial's last blade.
+    dial.update({
+      speed: d.speed, ref: d.speedRef, max: d.speedMax, boost: d.boost, boosting: d.boosting === true, drive: d.driveActive === true,
+    });
+    if (Number.isFinite(d.drift) && changed('drift', Math.round(d.drift))) {
+      driftPip.setAttribute('transform', `rotate(${Math.max(-40, Math.min(40, d.drift))} ${P.x} ${P.y})`);
+    }
+    // S12 perk chips: mount the run's two-slot pick once; a fired trigger replays its pulse.
+    const perkSource = Array.isArray(d.perks) ? d.perks : EMPTY_LIST;
+    const perkList = lean && !perksMovedLean(perkSource) ? null : perkSource.slice(0, 2);
+    if (perkList && changed('perks', perkList.map((pk) => pk && pk.id).join(','))) {
+      perksWrap.textContent = '';
+      perkChips.clear();
+      for (const pk of perkList) {
+        if (!pk || !pk.id) continue;
+        const chip = el('span', 'orr-cluster__perk');
+        chip.title = pk.name || pk.id;
+        chip.innerHTML = dpIcon(pk.icon || 'spark', 15);
+        perksWrap.appendChild(chip);
+        perkChips.set(pk.id, { node: chip, pulse: 0, pulseCycle: '' });
+      }
+      // The caption makes room for the chips; the cluster says so itself (no :has()).
+      root.classList.toggle('has-perk', perkChips.size > 0);
+    }
+    const perkPulses = d.perkPulses && typeof d.perkPulses === 'object' ? d.perkPulses : {};
+    for (const [id, chip] of perkChips) {
+      const n = Number(perkPulses[id]) || 0;
+      if (n > chip.pulse) {
+        chip.pulseCycle = chip.pulseCycle === 'a' ? 'b' : 'a';
+        chip.node.dataset.perkPulse = chip.pulseCycle;
+      }
+      chip.pulse = n;
+    }
+    // ordnance: the Hand always points at the current choice. An engaged (armed) slot takes it; when
+    // nothing is engaged it stays on the last slot that was, and before any, on the rest slot. Its
+    // group is the one unfolded along the crescent. Lean: the pass is skipped while the adapter
+    // hands back the same ordnance model, More key and caption (same objects, same paint).
+    const ordnanceSettled = lean && leanOrdnancePainted && d.ordnance === leanOrdnance
+      && d.moreKey === leanMoreKey && d.powerCaption === leanPowerCaption && !rigMirrorDirty;
+    if (!ordnanceSettled) paintOrdnance(d);
     // tether
     const t = d.tether || null;
     // Swarm hides the weight word. Adventure shows Light or Heavy — never tonnes or a strain percent.

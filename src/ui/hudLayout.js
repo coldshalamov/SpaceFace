@@ -145,6 +145,14 @@ export function applyHudPresentationFromSettings(settings, root) {
   if (el) {
     el.style.setProperty('--sf-hud-scale', String(hudScale));
     el.style.setProperty('--sf-hud-opacity', String(hudOpacity));
+    // The flight HUD's corner groups take a scale only while the player has sized the HUD (UI scale ×
+    // HUD scale away from 1); at 1 they carry no scale at all, so their stacking is untouched
+    // (visorHudSkin.js HUD_SIZE_CSS).
+    const uiScale = Number(settings && settings.uiScale) > 0 ? Number(settings.uiScale) : 1;
+    const sized = Math.abs(uiScale * hudScale - 1) > 1e-3;
+    if (typeof el.setAttribute === 'function' && typeof el.removeAttribute === 'function') {
+      if (sized) el.setAttribute('data-sf-hud-sized', '1'); else el.removeAttribute('data-sf-hud-sized');
+    }
   }
   return { hudScale, hudOpacity };
 }

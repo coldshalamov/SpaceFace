@@ -2,7 +2,7 @@
   "packageKey": "fin-crystalline",
   "packageSha256": "d848b844620acd977f96c49c35176ee3167bf31896c63181db9f7f57caffcac9",
   "status": "needs follow-up",
-  "reviewed": "Opened matched close and oblique images from the packaged material path. The grid on the metal panel and the three cyan light bars remain visually coherent at both angles.",
+  "reviewed": "Opened matched close and oblique images from the packaged material path. The grid on the metal panel and the three cyan light bars remain visually coherent at both angles. | Asset pass batch 1, 2026-12-05: fleet-look place/chase/side of the unchanged package. Textured crystal panel, but the three emissive Accent lines clip to flat saturated cyan (harsh glow, no falloff). Cost: 3 prims/540 tris/2 mats/365 KB; LOD present via package lods; no asset change made (shared part sources were being re-cooked by another writer; no waste removable without a visible change at these ~20-50 px sizes).",
   "changes": "Rebuilt the release and render package from the current authoring source. The panel uses the builder’s UV0 projection. The emitted shape, normals, maps, light geometry and socket metadata match the earlier package.",
   "evidence": [
     ".devshots/part-material-review-a/fin_crystalline_inspect.png",
@@ -11,9 +11,12 @@
     ".devshots/graphics-review-dec02/fin-pod-source-reconcile/runtime-surface-delta.json",
     ".devshots/graphics-review-dec02/fin-pod-source-reconcile/views/report.json",
     ".devshots/graphics-review-dec02/fin-pod-source-reconcile/views/fin-crystalline-after-close.png",
-    ".devshots/graphics-review-dec02/fin-pod-source-reconcile/views/fin-crystalline-after-inspect.png"
+    ".devshots/graphics-review-dec02/fin-pod-source-reconcile/views/fin-crystalline-after-inspect.png",
+    ".devshots/asset-pass/batch-1/zlook-fin-crystalline_place.png",
+    ".devshots/asset-pass/batch-1/zlook-fin-crystalline_chase.png",
+    ".devshots/asset-pass/batch-1/zlook-fin-crystalline_side.png"
   ],
-  "remaining": "The appearance has exact packaged evidence. Ordinary use as fitted modular equipment remains separate from the current whole-hull pilots.",
+  "remaining": "needs the Accent emissive strength cut (about half) and a re-cook once the in-flight fin part re-cook in the shared tree lands",
   "performance": "Three submissions at each matched camera and 540 indexed triangles in each package. The release GLB fell from 373,952 to 373,772 bytes. The render package changed from 374,476 to 374,480 bytes.",
   "previousVerifiedSha256": "df85d32a2b01a6d4c644a2cbbedf9dff00d21fe78344580554b125929338762a"
 }

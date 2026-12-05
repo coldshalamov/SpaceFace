@@ -474,12 +474,12 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.apron-shuttle",
-    "expectedContentHash": "51b181493de17f8a21dd9229fe169a069a6d21292c956c440cf4754577f3a940",
+    "expectedContentHash": "ee52e06ac33a6ce3be2ddd570dec82a76161c1bba4406ca0d46ab4b4f28d56ef",
     "key": "apron-shuttle",
     "metadataUrl": "assets/ships/release/render-packages/apron-shuttle/render-package.json",
     "runtimeAssetId": "SF_WHOLESHIP_APRON_SHUTTLE",
     "slot": "hull",
-    "sourceSha256": "b63e9d2050e16b4adf9224e8fe87aeab00cc65b8eea33fd410b17c0dc8bf6fc4",
+    "sourceSha256": "e1d6ac2d64b341ac947e5a95b186c17a3ef07f68d14a04b4e1e93ec65d82d334",
     "sourceUrl": "assets/ships/release/parts/wholeships/apron_shuttle.glb"
   },
   {
@@ -1908,12 +1908,12 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.kilnback",
-    "expectedContentHash": "bbd424962599b3ffc34401df37727c2051ac8e2b4b208b90c1261a8fdf9e8424",
+    "expectedContentHash": "9e29db85cf2703b06d1a5de9017712f210a565dd978a8a0aa113f5a5d20cbfa6",
     "key": "kilnback",
     "metadataUrl": "assets/ships/release/render-packages/kilnback/render-package.json",
     "runtimeAssetId": "SF_SHIP_KILNBACK",
     "slot": "hull",
-    "sourceSha256": "7c0b5a8d3cf6d26b3fb5dd8d96781e47f3cd0bd0868b506cff4bb42a51e4083e",
+    "sourceSha256": "69c5580902b0a2b1815c33049116c5af1ca53ef2bd948f71551fb45554758873",
     "sourceUrl": "assets/ships/release/parts/wholeships/kilnback.glb"
   },
   {
@@ -1958,12 +1958,12 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.kilnback-lod2",
-    "expectedContentHash": "437c6b453da4bd12f22ecb6b2e9a44dd253622a493915634db4233c068c6021b",
+    "expectedContentHash": "d7115eaebe37a00bb314547a3ba70503ec42e0d0db7a59e66c3b30b2129be176",
     "key": "kilnback-lod2",
     "metadataUrl": "assets/ships/release/render-packages/kilnback-lod2/render-package.json",
     "runtimeAssetId": "SF_SHIP_KILNBACK",
     "slot": "hull",
-    "sourceSha256": "dcb7a001128e68e6888f181510f9fdab78a231425a82e5e2efe302ea32907c7b",
+    "sourceSha256": "dfa4bd34c00043e2ac9a6fe2adafd1c1a2267a839682e89a2a20651a38d6a948",
     "sourceUrl": "assets/ships/release/parts/wholeships/kilnback_lod2.glb"
   },
   {
@@ -1998,32 +1998,32 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.leviathan-production-v1",
-    "expectedContentHash": "abf0657a4482d6fd392face709a9e9ff9b6d162e6ff40f7091c589411a4b3b8e",
+    "expectedContentHash": "4128495692a939e3d3672c3a2d0ea87d6cacfa424d34bde801e1a1085a2c41e4",
     "key": "leviathan-production-v1",
     "metadataUrl": "assets/ships/release/render-packages/leviathan-production-v1/render-package.json",
     "runtimeAssetId": "SF_LEVIATHAN_PRODUCTION_V1",
     "slot": "hull",
-    "sourceSha256": "9d7434ade1160602dba168d1c29dd07a1bc27a39fd91346724d3d9391e3a4ff7",
+    "sourceSha256": "730c56611f82a7094c4bb99b487be5900c17bff4980d17291a22ab6981d4eb5e",
     "sourceUrl": "assets/ships/release/parts/wholeships/leviathan_production_v1.glb"
   },
   {
     "assetId": "sf.render.leviathan-production-v1-lod1",
-    "expectedContentHash": "2a519255e2dd68d4ecffec375886bbea59b9c95d128539e6a5a99c08d5f69542",
+    "expectedContentHash": "2abae6276acdb5c7481b84f2307018d53b2f19d161cb53168b618f63e85ee949",
     "key": "leviathan-production-v1-lod1",
     "metadataUrl": "assets/ships/release/render-packages/leviathan-production-v1-lod1/render-package.json",
     "runtimeAssetId": "SF_LEVIATHAN_PRODUCTION_V1",
     "slot": "hull",
-    "sourceSha256": "ffdc10993cedfd60592658ccb75d54ec79e269cc14dc2dab96ea58407abfb8ea",
+    "sourceSha256": "e8e34d4a46e0ca4ab558430fc203d733923625390174ecaa636b3c106fb8820b",
     "sourceUrl": "assets/ships/release/parts/wholeships/leviathan_production_v1_lod1.glb"
   },
   {
     "assetId": "sf.render.leviathan-production-v1-lod2",
-    "expectedContentHash": "8d3a4205828b2bc799155e487bc02b64438bd0d2ec52c390e92d40dd383b2cb8",
+    "expectedContentHash": "63c1b3ffa7a01538390cfc7a60f68d668ecb0c3149640f4a3950d3b5cfc056ad",
     "key": "leviathan-production-v1-lod2",
     "metadataUrl": "assets/ships/release/render-packages/leviathan-production-v1-lod2/render-package.json",
     "runtimeAssetId": "SF_LEVIATHAN_PRODUCTION_V1",
     "slot": "hull",
-    "sourceSha256": "c3b9b4862a969f353b7745e3d97ab75aa230978987ce4627f2bb7742aaa963cd",
+    "sourceSha256": "99869fae8b490cf0e7984459a3837395e64246403ed5474600c8d222ba85bfbf",
     "sourceUrl": "assets/ships/release/parts/wholeships/leviathan_production_v1_lod2.glb"
   },
   {
@@ -2168,42 +2168,42 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.mothlight-lod2",
-    "expectedContentHash": "9572112ddbe5460118ebf2ec97a7492eec374f90d535dc47096b3caf64af607b",
+    "expectedContentHash": "42b00755a10ca6f0a1800f6eb2270cf195341f70b281a8176791f2aa71652bc6",
     "key": "mothlight-lod2",
     "metadataUrl": "assets/ships/release/render-packages/mothlight-lod2/render-package.json",
     "runtimeAssetId": "SF_SHIP_MOTHLIGHT_TENDER",
     "slot": "hull",
-    "sourceSha256": "8f71657a038569552910cfece4f28afaf057688666f64c5c2958655a4a6b6584",
+    "sourceSha256": "f90c08ed32cd17a9bb99e10441e8e2d48908b09312cdf6a89e62c29d3978844a",
     "sourceUrl": "assets/ships/release/parts/wholeships/mothlight_lod2.glb"
   },
   {
     "assetId": "sf.render.mule-production-v1",
-    "expectedContentHash": "3a44e1426ca9dffbd67792b161760da18f8f6540fc03dfad48ad79048fa01400",
+    "expectedContentHash": "d3aee22265e64c6a14e09a8e1c0518ec6578c8c648102b0d29e5288fedbf1d36",
     "key": "mule-production-v1",
     "metadataUrl": "assets/ships/release/render-packages/mule-production-v1/render-package.json",
     "runtimeAssetId": "SF_MULE_PRODUCTION_V1",
     "slot": "hull",
-    "sourceSha256": "252961fde9a6485a44cdf1449112229edf4d2986bbb8b93b76c0eeba725981d0",
+    "sourceSha256": "0918652fa0b421a2bd3d999955fb7560d44848e9340a11734cd5b3e7d9cc280c",
     "sourceUrl": "assets/ships/release/parts/wholeships/mule_production_v1.glb"
   },
   {
     "assetId": "sf.render.mule-production-v1-lod1",
-    "expectedContentHash": "063828a7ef655d95fe955753049e1bb44454df58ba119f322ec14e10efc9bf91",
+    "expectedContentHash": "4f657de70c1f2c6f1ee6288847db62cfa166b0ce8e5ddfc49699b1e38713bc8c",
     "key": "mule-production-v1-lod1",
     "metadataUrl": "assets/ships/release/render-packages/mule-production-v1-lod1/render-package.json",
     "runtimeAssetId": "SF_MULE_PRODUCTION_V1",
     "slot": "hull",
-    "sourceSha256": "bfc1854a9d52307146990a1f902e22c324f615f98be6e8b14795b888df302323",
+    "sourceSha256": "63694b0beb050d38528286512d76dd07b75a539f5ab68f20d2cff3e0ac7b6bca",
     "sourceUrl": "assets/ships/release/parts/wholeships/mule_production_v1_lod1.glb"
   },
   {
     "assetId": "sf.render.mule-production-v1-lod2",
-    "expectedContentHash": "00813632f6d8dfb8b8b9eca366c982f3fa0c03b9534577bb233dba21b2faed94",
+    "expectedContentHash": "a1662fc57d5e8653fccd03c131fcc51ceadb6cf4df6d1b75ee7bdd41556fb549",
     "key": "mule-production-v1-lod2",
     "metadataUrl": "assets/ships/release/render-packages/mule-production-v1-lod2/render-package.json",
     "runtimeAssetId": "SF_MULE_PRODUCTION_V1",
     "slot": "hull",
-    "sourceSha256": "8c4cc780b0c725e45c9c3db55b5114e918bdcfa6422b55edca6b136bf0f13f6e",
+    "sourceSha256": "c16f6aea997212abaa4507c883465584ec40182b7026484b89c47f8a6e2ef6dc",
     "sourceUrl": "assets/ships/release/parts/wholeships/mule_production_v1_lod2.glb"
   },
   {
@@ -2790,22 +2790,22 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.skid-quad",
-    "expectedContentHash": "34e8feebe81e6aac2b756c2f1ec435408c378333cbc410664ff1703184b6cc74",
+    "expectedContentHash": "afb03099973fda666cc95c28af995f079a0308f0c26cd011039acf8f9cc2a3f1",
     "key": "skid-quad",
     "metadataUrl": "assets/ships/release/render-packages/skid-quad/render-package.json",
     "runtimeAssetId": "SF_SKID_QUAD",
     "slot": "gear",
-    "sourceSha256": "cd31c20dff1022ff9001b58c2b6c61114779052a8a548d360e04d1dc23fca52e",
+    "sourceSha256": "be575ff54778aa527f78b5de5b9537d0425c15b51ef3627b96dec0c36f2f8a27",
     "sourceUrl": "assets/ships/release/parts/gear/skid_quad.glb"
   },
   {
     "assetId": "sf.render.skid-trio",
-    "expectedContentHash": "2e000d1ab0fdcd56dc9603543cddc3c18f4e8c511efabdbd11468c974ada0927",
+    "expectedContentHash": "e0f5e751fd2fc0e11f00b1e2306e0c0ab072f90916fbfe2aabba8122e8d76dd9",
     "key": "skid-trio",
     "metadataUrl": "assets/ships/release/render-packages/skid-trio/render-package.json",
     "runtimeAssetId": "SF_SKID_TRIO",
     "slot": "gear",
-    "sourceSha256": "2c13d127269701575ec397f12e152c9f2d31f8a5637fc754a4031d2fe37fea9a",
+    "sourceSha256": "24836c35829d0a53849eba81ad890fda338306aca16efdd41ba9676630b6d14b",
     "sourceUrl": "assets/ships/release/parts/gear/skid_trio.glb"
   },
   {
@@ -3930,22 +3930,22 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.mule-fulfillment-hauler",
-    "expectedContentHash": "d39a34d3fcd8d6a7c9561f0e0eca4a7744fea20a7eb994bbae4afb0f9e46043c",
+    "expectedContentHash": "ffd71800ee550dc6fa9415c25283cc045b5706743580c6700b2165e684fa1b1b",
     "key": "mule-fulfillment-hauler",
     "metadataUrl": "assets/ships/release/render-packages/mule-fulfillment-hauler/render-package.json",
     "runtimeAssetId": "SF_MULE_FULFILLMENT_HAULER",
     "slot": "hull",
-    "sourceSha256": "6e9e16f173f1b43b3a196005fedc5edc11fb15fe61f61875341f1cf71d7f2a8d",
+    "sourceSha256": "33b53ee35a01ab42865b30b88d1a5005e16e585ff59f108a7724cd78ad8f1fb1",
     "sourceUrl": "assets/ships/release/parts/wholeships/mule_fulfillment_hauler.glb"
   },
   {
     "assetId": "sf.render.mule-pitborn-junk",
-    "expectedContentHash": "3610145138287dd3f8dac48e8fe53385f11295b2ee946c026f7b39686affa47f",
+    "expectedContentHash": "289d13c8bef9d93d6e2522da287201dd82b9eadb07c30d18d8f67fdfadd7d8c2",
     "key": "mule-pitborn-junk",
     "metadataUrl": "assets/ships/release/render-packages/mule-pitborn-junk/render-package.json",
     "runtimeAssetId": "SF_MULE_PITBORN_JUNK",
     "slot": "hull",
-    "sourceSha256": "5db2242bc86a1d0de0f3d82dc8d5b7d78d5f03303839735a665d62aefb466286",
+    "sourceSha256": "a20c37a3556ee96eb1d2dd8d83a5b93e9e0afc265b00a52ef87084ec2c5c7ab5",
     "sourceUrl": "assets/ships/release/parts/wholeships/mule_pitborn_junk.glb"
   },
   {

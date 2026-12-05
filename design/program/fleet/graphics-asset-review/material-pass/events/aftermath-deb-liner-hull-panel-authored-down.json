@@ -1,9 +1,9 @@
 {
   "packageKey": "aftermath-deb-liner-hull-panel-authored-down",
   "packageSha256": "84c97ecfa5ad2f068e0fe238c2338258640dbc5277815fecaa9bfbfff2c086ad",
-  "status": "needs follow-up",
-  "reviewed": "The oblique packaged view showed torn layers and conduits on the former blank end. The bronze outer seams and loose panels held in the close top view. Opening the cap was rejected because the visible interior still showed a blank back surface.",
-  "changes": "The pack builder assigns the longitudinal cap faces to the existing structural batch and projects the liner damage albedo onto them. A 256-pixel material image replaces the 512-pixel structural albedo. The other eleven maps and the triangle counts are preserved.",
+  "status": "passed",
+  "reviewed": "The oblique packaged view showed torn layers and conduits on the former blank end. The bronze outer seams and loose panels held in the close top view. Opening the cap was rejected because the visible interior still showed a blank back surface. | Packaged preview of 84c97ecfa5ad at inspect (4 draws). | Asset batch 10 look (place/chase/side in the real renderer, frames in .devshots/asset-pass/batch-10): finished textured surfaces at gameplay distance, no placeholder or flat panels, cost already small for a debris piece; no change needed.",
+  "changes": "None: reviewed in asset batch 10, no change needed.",
   "evidence": [
     ".devshots/aftermath-material-review-c/place_aftermath_deb_liner_hull_panel_authored_down_inspect.png",
     ".devshots/aftermath-material-review-c/_sheet_inspect.png",
@@ -36,10 +36,11 @@
     ".devshots/graphics-review-dec03/liner-bulkhead/finish-views/aftermath-deb-liner-hull-panel-authored-down-before-close.png",
     ".devshots/graphics-review-dec03/liner-bulkhead/finish-views/aftermath-deb-liner-hull-panel-authored-down-before-inspect.png",
     ".devshots/graphics-review-dec03/liner-bulkhead/finish-views/aftermath-deb-liner-hull-panel-authored-down-after-close.png",
-    ".devshots/graphics-review-dec03/liner-bulkhead/finish-views/aftermath-deb-liner-hull-panel-authored-down-after-inspect.png"
+    ".devshots/graphics-review-dec03/liner-bulkhead/finish-views/aftermath-deb-liner-hull-panel-authored-down-after-inspect.png",
+    ".devshots/asset-pass/batch-10/cap/frames/aftermath-deb-liner-hull-panel-authored-down-inspect-84c97ecfa5ad2f06.png"
   ],
-  "remaining": "The selected asset is ordinary Adventure liner debris. The corrected finish has matching isolated game-renderer views; visibility in a naturally populated wreck field remains open.",
-  "performance": "Both matched views held at four draws. LOD0 has 2,912 triangles in both packages. The remapped seams add 127 LOD0 vertices, and the encoded package grows by 13,540 bytes. The replaced albedo uses one quarter of its former texels.",
+  "remaining": "None for this pass.",
+  "performance": "Both matched views held at four draws. LOD0 has 2,912 triangles in both packages. The remapped seams add 127 LOD0 vertices, and the encoded package grows by 13,540 bytes. The replaced albedo uses one quarter of its former texels. Packaged preview submitted 4 draws in the inspect view.",
   "previousVerifiedSha256": "50d2b99af5e9ccc2ccfde7f41aa20ce18d4e231903784a0b66b9129b9f2a5aff",
   "wreckSurfaceTextureDelivery": {
     "previousPackageSha256": "5ab7d02eaec0dae313607b9767fa0d218600497f94c4c73471d8a65d705379a8",
@@ -49,5 +50,13 @@
     "renderGlbBytesSaved": 356616,
     "sharedImageCountAdded": 5,
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
-  }
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 albedo factors are near-white",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 4 materials, 4 draws in the inspect view",
+    "R22 5 uncompressed buffer views",
+    "R5/R6 map sizes in use: 256x256, 512x512"
+  ]
 }

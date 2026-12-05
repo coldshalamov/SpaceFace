@@ -466,9 +466,9 @@ function parseHookGroup(name, mat) {
 }
 
 function isMicroMotionPivot(nodeName) {
-  // Bake tiny fighter articulation sub-pivots (Hornet canards/flaps/tippods, Wasp guns/winglets).
+  // Bake tiny articulation sub-pivots (Hornet canards/flaps/tippods, Wasp guns/winglets; Mothlight iris/hatch/stock pods, far LOD file only).
   // NEVER bake MOTION_HULL_CORE (whole-hull bob/kick) or Swarm Specialist gameplay pivots!
-  return /^MOTION_(HORNET|WASP)_/.test(nodeName || '');
+  return /^MOTION_(HORNET|WASP|MOTHLIGHT)_/.test(nodeName || "");
 }
 
 // ---------------------------------------------------------------------------

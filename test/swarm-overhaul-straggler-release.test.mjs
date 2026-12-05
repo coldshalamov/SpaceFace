@@ -130,3 +130,18 @@ test('the pack keeps its own doctrine while the clock runs or while many remain'
   assert.deepEqual(lastStand(3, 30), ['pack_pursuit', 'pack_pursuit', 'pack_pursuit']);
   assert.ok(lastStand(5, 90).every((d) => d === 'pack_pursuit'));
 });
+
+
+test('a carried survivor releases last stand with the old round hunt', () => {
+  const { sys, enemy } = wave({ x: 300, z: 0 });
+  enemy.data.ai.swarmHunt = true;
+  enemy.data.ai.swarmLastStand = true;
+  enemy.data.ai.nextEventAtT = 12;
+  enemy.data.nextEventAtT = 12;
+  sys._releaseHuntOrders();
+  assert.equal(enemy.data.ai.swarmHunt, false);
+  assert.equal(enemy.data.ai.swarmLastStand, false);
+  assert.equal(enemy.data.ai.nextEventAtT, undefined);
+  assert.equal(enemy.data.nextEventAtT, undefined);
+  assert.equal(enemy.data.ai.activity?.reason, 'survival_pursuit');
+});
