@@ -619,10 +619,12 @@ test('an Adventure exact opening does not wait on broad tail admissions', () => 
     assert.equal(runCase('survival'), false,
       'a broad tail admission still holds a non-Adventure opening inside its drain window');
     const source = readFileSync(new URL('../src/ui/loadingPresenter.js', import.meta.url), 'utf8');
-    assert.ok(source.includes('ring?.mounted && !exactAdventureOpening'),
+    assert.ok(source.includes('const finishMs = exactAdventureOpening ? 0'),
       'an exact Adventure opening also skips the fixed finish-instrument delay');
     assert.ok(source.includes('exactAdventureOpening || preroll.settled(now)'),
       'an exact Adventure opening does not wait for broad-tail frames to become smooth');
+    assert.ok(source.includes('exactAdventureOpening || admission.settled()'),
+      'an exact Adventure opening does not wait for broad-tail admissions');
   } finally {
     globalThis.requestAnimationFrame = prevRaf;
     globalThis.cancelAnimationFrame = prevCancel;
