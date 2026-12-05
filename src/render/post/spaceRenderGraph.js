@@ -11,6 +11,10 @@
 
 import * as THREE from 'three';
 import {
+  BLOOM_DOWNSAMPLE_FRAG,
+  BLOOM_PYRAMID_NORM,
+  BLOOM_UPSAMPLE_FRAG,
+  bloomChainWeights,
   DEFAULT_BLOOM_STRENGTH,
   DEFAULT_POST_PRESENTATION,
   POST_GRAIN_FPS,
@@ -193,49 +197,16 @@ const BILATERAL_FRAG = /* glsl */`
   }
 `;
 
-const BLOOM_DOWN_FRAG = /* glsl */`
-  precision highp float;
-  varying vec2 vUv;
-  uniform sampler2D tSource;
-  uniform vec2 uInvSource;
-  uniform float uThreshold;
-  uniform float uKnee;
-  uniform float uFirst;
-
-  vec3 sampleBox(vec2 uv) {
-    vec2 o = uInvSource * 0.75;
-    return (texture2D(tSource, uv + vec2(-o.x,-o.y)).rgb +
-            texture2D(tSource, uv + vec2( o.x,-o.y)).rgb +
-            texture2D(tSource, uv + vec2(-o.x, o.y)).rgb +
-            texture2D(tSource, uv + vec2( o.x, o.y)).rgb) * 0.25;
-  }
-
-  vec3 bright(vec3 c) {
-    float l = max(max(c.r, c.g), c.b);
-    float soft = clamp((l - uThreshold + uKnee) / max(2.0 * uKnee, 1e-5), 0.0, 1.0);
-    soft = soft * soft * (3.0 - 2.0 * soft);
-    float contribution = max(l - uThreshold, 0.0) + soft * uKnee;
-    return c * contribution / max(l, 1e-4);
-  }
-
-  void main() {
-    vec3 c = max(sampleBox(vUv), vec3(0.0));
-    gl_FragColor = vec4(mix(c, bright(c), uFirst), 1.0);
-  }
-`;
-
 const COMPOSITE_FRAG = /* glsl */`
   precision highp float;
   varying vec2 vUv;
   uniform sampler2D tScene;
   uniform sampler2D tAo;
   uniform sampler2D tBloom0;
-  uniform sampler2D tBloom1;
-  uniform sampler2D tBloom2;
-  uniform sampler2D tBloom3;
   uniform sampler2D tDistortion;
   uniform float uDistortion;
   uniform float uBloomStrength;
+  uniform float uBloomW0;
   uniform float uBloomNorm;
   uniform float uAoStrength;
   uniform float uExposure;
@@ -257,10 +228,8 @@ const COMPOSITE_FRAG = /* glsl */`
     vec2 uv = clamp(vUv + warp, vec2(0.0), vec2(1.0));
     vec3 scene = sampleSpaceIllustratedScene(tScene, uv);
     float ao = texture2D(tAo, vUv).r;
-    vec3 bloom = texture2D(tBloom0,vUv).rgb * 0.50 +
-                 texture2D(tBloom1,vUv).rgb * 0.28 +
-                 texture2D(tBloom2,vUv).rgb * 0.15 +
-                 texture2D(tBloom3,vUv).rgb * 0.07;
+    // The canonical chain has already tent-upsampled every level into tBloom0.
+    vec3 bloom = texture2D(tBloom0,vUv).rgb * uBloomW0;
     // AO modulates surfaces. Participating-media radiance is composed afterwards, in linear HDR,
     // so the surface-only approximation cannot darken light scattered in front of those surfaces.
     vec3 aoScene = composeNocturneAtmosphere(scene * mix(1.0, ao, uAoStrength), uv, uv);
@@ -285,7 +254,7 @@ export class SpaceRenderGraph {
       aoScale: clamp(finite(options.aoScale, 0.5), 0.25, 1),
       bloomStrength: post.bloomStrength,
       bloomThreshold: post.bloomThreshold,
-      bloomKnee: finite(options.bloomKnee, 0.18),
+      bloomKnee: finite(options.bloomKnee, 0.10),
       aoStrength: finite(options.aoStrength, 0.72),
       exposure: post.exposure,
       acesToneMapping: post.acesToneMapping,
@@ -320,14 +289,32 @@ export class SpaceRenderGraph {
       tAo: null, tDepth: null, uInvResolution: new THREE.Vector2(1,1),
       uDirection: new THREE.Vector2(1,0), uSharpness: 700,
     });
-    this.bloomMaterial = shaderMaterial(BLOOM_DOWN_FRAG, {
-      tSource: null, uInvSource: new THREE.Vector2(1,1),
-      uThreshold: this.options.bloomThreshold, uKnee: this.options.bloomKnee, uFirst: 1,
+    this.bloomDownsampleMaterial = shaderMaterial(BLOOM_DOWNSAMPLE_FRAG, {
+      tDiffuse: null,
+      uTexel: new THREE.Vector2(1, 1),
+      uUvScale: new THREE.Vector2(1, 1),
+      uUvOffset: new THREE.Vector2(0, 0),
+      uThreshold: this.options.bloomThreshold,
+      uKnee: this.options.bloomKnee,
+      uBright: 1,
     });
+    this.bloomUpsampleMaterial = shaderMaterial(BLOOM_UPSAMPLE_FRAG, {
+      tDiffuse: null,
+      uTexel: new THREE.Vector2(1, 1),
+      uUvScale: new THREE.Vector2(1, 1),
+      uScatter: 1,
+    });
+    this.bloomUpsampleMaterial.blending = THREE.CustomBlending;
+    this.bloomUpsampleMaterial.blendEquation = THREE.AddEquation;
+    this.bloomUpsampleMaterial.blendSrc = THREE.OneFactor;
+    this.bloomUpsampleMaterial.blendDst = THREE.OneFactor;
+    this.bloomUpsampleMaterial.blendSrcAlpha = THREE.ZeroFactor;
+    this.bloomUpsampleMaterial.blendDstAlpha = THREE.OneFactor;
+    this.bloomUpsampleMaterial.transparent = true;
     this.compositeMaterial = shaderMaterial(COMPOSITE_FRAG, {
-      tScene:null, tAo:null, tBloom0:null, tBloom1:null, tBloom2:null, tBloom3:null,
+      tScene:null, tAo:null, tBloom0:null,
       tDistortion: this.blackBloomTexture, uDistortion: 0,
-      uBloomStrength:this.options.bloomStrength, uBloomNorm:1.5, uAoStrength:this.options.aoStrength,
+      uBloomStrength:this.options.bloomStrength, uBloomW0:0, uBloomNorm:BLOOM_PYRAMID_NORM, uAoStrength:this.options.aoStrength,
       uExposure:this.options.exposure, uAces:this.options.acesToneMapping === false ? 0 : 1,
       uGrade:this.options.grade, uToe:this.options.toe,
       uVignette:this.options.vignette, uGrain:this.options.grain, uGrainFrame:0,
@@ -397,11 +384,12 @@ export class SpaceRenderGraph {
     u.uToe.value = finite(this.options.toe, 0);
     u.uVignette.value = finite(this.options.vignette, 0);
     u.uGrain.value = finite(this.options.grain, 0);
-    this.bloomMaterial.uniforms.uThreshold.value = finite(this.options.bloomThreshold, POST_DEFAULTS.bloomThreshold);
-    this.bloomMaterial.uniforms.uKnee.value = finite(this.options.bloomKnee, 0.18);
+    this.bloomDownsampleMaterial.uniforms.uThreshold.value = finite(this.options.bloomThreshold, POST_DEFAULTS.bloomThreshold);
+    this.bloomDownsampleMaterial.uniforms.uKnee.value = finite(this.options.bloomKnee, 0.10);
     // Strength zero disables the pass just like the hard toggle. Do not retain four
     // half-float targets for a pyramid that cannot contribute to the composite.
     const bloomActive = this._bloomActive();
+    this.compositeMaterial.uniforms.uBloomW0.value = bloomActive ? bloomChainWeights((this.bloomTargets && this.bloomTargets.length) || 4).composite : 0;
     if (!bloomActive && this.bloomTargets && this.bloomTargets.length > 0) {
       for (const target of this.bloomTargets) target.dispose();
       this.bloomTargets = [];
@@ -661,19 +649,19 @@ export class SpaceRenderGraph {
       grainFps: POST_GRAIN_FPS,
       bloomLevels: this.bloomTargets.length,
       fullFramePasses: 2 + (this.options.ao ? 1 : 0),
-      bloomPasses: this._bloomActive() ? this.bloomTargets.length : 0,
+      bloomPasses: this._bloomActive() ? (this.bloomTargets.length > 0 ? this.bloomTargets.length * 2 - 1 : 0) : 0,
       renderTargetCount: 1 + (this.options.ao ? 3 : 0) + this.bloomTargets.length + 1
         + (this.gradeTarget ? 1 : 0) + (atmosphere?.targets || 0),
       atmosphere,
       presentationComposite: true,
       presentationParity: 'canonical-base-ao-off-bloom-neutral',
-      bloomKernelParity: false,
+      bloomKernelParity: true,
       passFamilies: {
         scene: 1,
         normal: this.options.ao ? 1 : 0,
         ao: this.options.ao ? 3 : 0,
         atmosphere: this.atmosphere?.active ? 1 : 0,
-        bloom: this._bloomActive() ? this.bloomTargets.length : 0,
+        bloom: this._bloomActive() ? (this.bloomTargets.length > 0 ? this.bloomTargets.length * 2 - 1 : 0) : 0,
         distortion: this._distortionLive ? 1 : 0,
         composite: 1,
         photoGrade: this._photoFiltersActive() ? 1 : 0,
@@ -688,7 +676,7 @@ export class SpaceRenderGraph {
   openingProgramMaterials() {
     const materials = [this.compositeMaterial];
     if (this.options.ao) materials.push(this.normalMaterial, this.aoMaterial, this.blurMaterial);
-    if (this._bloomActive()) materials.push(this.bloomMaterial);
+    if (this._bloomActive()) materials.push(this.bloomDownsampleMaterial, this.bloomUpsampleMaterial);
     if (this._photoFiltersActive()) materials.push(this.gradeMaterial);
     if (this.atmosphere) materials.push(...this.atmosphere.openingProgramMaterials());
     return materials;
@@ -806,7 +794,8 @@ export class SpaceRenderGraph {
           onPreparationStep?.('compile-display-program', material.name);
           this.quad.mesh.material = material;
           renderer.compile(this.quad.scene, this.quad.camera);
-          screenPrograms.push(renderer.properties.get(material).currentProgram);
+          const program = renderer.properties?.get(material)?.currentProgram;
+          if (program) screenPrograms.push(program);
         }
       }
     } finally {
@@ -842,7 +831,8 @@ export class SpaceRenderGraph {
     this.normalMaterial.dispose();
     this.aoMaterial.dispose();
     this.blurMaterial.dispose();
-    this.bloomMaterial.dispose();
+    this.bloomDownsampleMaterial.dispose();
+    this.bloomUpsampleMaterial.dispose();
     this.compositeMaterial.dispose();
     if (this.gradeTarget) this.gradeTarget.dispose();
     this.gradeTarget = null;
@@ -876,20 +866,33 @@ export class SpaceRenderGraph {
 
   _renderBloom() {
     const renderer = this.renderer;
-    const u = this.bloomMaterial.uniforms;
+    const levels = this.bloomTargets.length;
+    const down = this.bloomDownsampleMaterial.uniforms;
     let source = this.sceneTarget.texture;
     let sourceW = this.sceneTarget.width;
     let sourceH = this.sceneTarget.height;
-    for (let i=0; i<this.bloomTargets.length; i++) {
+    for (let i = 0; i < levels; i++) {
       const target = this.bloomTargets[i];
-      u.tSource.value = source;
-      u.uInvSource.value.set(1/sourceW, 1/sourceH);
-      u.uFirst.value = i === 0 ? 1 : 0;
-      u.uThreshold.value = this.options.bloomThreshold;
-      if (!this.quad.render(renderer, this.bloomMaterial, target)) return false;
+      down.tDiffuse.value = source;
+      down.uTexel.value.set(1 / sourceW, 1 / sourceH);
+      down.uUvScale.value.set(1, 1);
+      down.uUvOffset.value.set(0, 0);
+      down.uThreshold.value = this.options.bloomThreshold;
+      down.uBright.value = i === 0 ? 1 : 0;
+      if (!this.quad.render(renderer, this.bloomDownsampleMaterial, target)) return false;
       source = target.texture;
       sourceW = target.width;
       sourceH = target.height;
+    }
+    const up = this.bloomUpsampleMaterial.uniforms;
+    const { scatter } = bloomChainWeights(levels);
+    for (let i = levels - 2; i >= 0; i--) {
+      const sourceTarget = this.bloomTargets[i + 1];
+      up.tDiffuse.value = sourceTarget.texture;
+      up.uTexel.value.set(1 / sourceTarget.width, 1 / sourceTarget.height);
+      up.uUvScale.value.set(1, 1);
+      up.uScatter.value = scatter[i];
+      if (!this.quad.render(renderer, this.bloomUpsampleMaterial, this.bloomTargets[i])) return false;
     }
     return true;
   }
@@ -908,9 +911,7 @@ export class SpaceRenderGraph {
     u.tAo.value = this.options.ao ? this.aoTarget.texture : this.neutralAoTexture;
     const bloomActive = this._bloomActive();
     u.tBloom0.value = bloomActive ? this.bloomTargets[0].texture : this.blackBloomTexture;
-    u.tBloom1.value = bloomActive ? this.bloomTargets[1].texture : this.blackBloomTexture;
-    u.tBloom2.value = bloomActive ? this.bloomTargets[2].texture : this.blackBloomTexture;
-    u.tBloom3.value = bloomActive ? this.bloomTargets[3].texture : this.blackBloomTexture;
+    u.uBloomW0.value = bloomActive ? bloomChainWeights((this.bloomTargets && this.bloomTargets.length) || 0).composite : 0;
     u.tDistortion.value = this._distortionLive && this.distortionTarget
       ? this.distortionTarget.texture
       : this.blackBloomTexture;

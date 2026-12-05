@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { PerspectiveCamera, Scene } from 'three';
+import { OneFactor, PerspectiveCamera, Scene } from 'three';
 import { RETRY_WORLD_DRAW, SpaceRenderGraph } from '../src/render/post/spaceRenderGraph.js';
+import { BLOOM_DOWNSAMPLE_FRAG, BLOOM_UPSAMPLE_FRAG } from '../src/render/bloom.js';
 
 function fixture({ ao, shadows, fail = false, capture = 'saved draw list' } = {}) {
   const events = [];
@@ -262,7 +263,7 @@ test('a world submission requires a fresh fullscreen result under both Three cou
         renderQuadPass(scene) {
           const material = scene.children[0].material;
           const name = material === graph.compositeMaterial ? 'composite'
-            : material === graph.bloomMaterial ? 'bloom' : 'ao';
+            : (material === graph.bloomDownsampleMaterial || material === graph.bloomUpsampleMaterial) ? 'bloom' : 'ao';
           passes.push(name);
           assert.equal(scene.userData.spacefaceFullscreenPass, true);
           if (name === 'composite' && refused === 'before-screen') return;
@@ -282,3 +283,24 @@ test('a world submission requires a fresh fullscreen result under both Three cou
   }
 });
 
+
+
+test('the render graph uses the canonical bloom kernel exports and one folded bloom read', () => {
+  const renderer = {
+    isWebGLRenderer: true,
+    capabilities: { isWebGL2: true },
+    getRenderTarget: () => null,
+    setRenderTarget() {},
+  };
+  const graph = new SpaceRenderGraph(renderer, { ao: false, bloom: true, bloomStrength: 1 });
+  try {
+    assert.equal(graph.bloomDownsampleMaterial.fragmentShader, BLOOM_DOWNSAMPLE_FRAG);
+    assert.equal(graph.bloomUpsampleMaterial.fragmentShader, BLOOM_UPSAMPLE_FRAG);
+    assert.equal(graph.bloomUpsampleMaterial.blendSrc, OneFactor, 'upsample adds wider light into the existing level');
+    assert.equal(graph.bloomUpsampleMaterial.blendDst, OneFactor);
+    assert.equal(graph.compositeMaterial.fragmentShader.includes('tBloom1'), false, 'no second composite chain');
+    assert.equal(graph.diagnostics().bloomKernelParity, true);
+  } finally {
+    graph.dispose();
+  }
+});
