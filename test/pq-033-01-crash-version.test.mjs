@@ -133,8 +133,19 @@ function installMiniDom() {
     }
     hasAttribute(name) { return this.attributes.has(name); }
     removeAttribute(name) { this.attributes.delete(name); }
-    addEventListener() {}
-    removeEventListener() {}
+    // Listeners are recorded (never fired on their own) so a test can play a hover or focus.
+    addEventListener(type, listener) {
+      if (!this._listeners) this._listeners = new Map();
+      if (!this._listeners.has(type)) this._listeners.set(type, new Set());
+      this._listeners.get(type).add(listener);
+    }
+    removeEventListener(type, listener) {
+      if (this._listeners && this._listeners.has(type)) this._listeners.get(type).delete(listener);
+    }
+    dispatch(type, init = {}) {
+      const listeners = this._listeners && this._listeners.get(type);
+      for (const listener of [...(listeners || [])]) listener({ type, target: this, ...init });
+    }
     focus() {}
     appendChild(child) { return this.append(child); }
     append(...nodes) {
@@ -694,8 +705,10 @@ test('packaged packaging metadata ships the updater, modules, and feed', async (
 
 // Packaged builds serve build/web and never copy package.json there. The version still comes from
 // bundled credits; the build hash comes from the release receipt at the web root when the Electron
-// bridge is absent (a statically served bundle) — and that is the only fetch the screen makes.
-test('version paints from bundled credits plus the release receipt on the packaged route', async () => {
+// bridge is absent (a statically served bundle). New rule (finding 14): the receipt is well over a
+// megabyte and the hash only lives in the line's hover title, so mounting a screen fetches nothing.
+// The receipt is read once, the first time a mouse hovers the line, revalidating instead of no-store.
+test('version paints from bundled credits; the release receipt waits for a hover on the packaged route', async () => {
   const { RELEASE_COPY_MAPPINGS } = await import('../scripts/lib/releasePackaging.mjs');
   const deliversPackageJson = RELEASE_COPY_MAPPINGS.some(
     (mapping) => mapping.source === 'package.json' || mapping.destination === 'package.json',
@@ -710,12 +723,17 @@ test('version paints from bundled credits plus the release receipt on the packag
 
   const dom = installMiniDom();
   try {
-    const fetchedUrls = [];
-    globalThis.fetch = async (url) => {
-      fetchedUrls.push(String(url));
-      return { ok: false, status: 404, async json() { throw new Error('404 Not Found'); } };
+    const digest = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+    const fetched = [];
+    globalThis.fetch = async (url, init) => {
+      fetched.push({ url: String(url), cache: init && init.cache });
+      return { ok: true, status: 200, async json() { return { output: { digest } }; } };
     };
     resetLeftoverVersionCache();
+    const settle = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    };
 
     const root = globalThis.document.createElement('div');
     const ctx = {
@@ -724,15 +742,37 @@ test('version paints from bundled credits plus the release receipt on the packag
       screenManager: { pushScreen() {}, popScreen() {}, hasScreen() { return true; } },
     };
     pauseScreen.mount(root, ctx);
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await settle();
 
     const versionNode = root.querySelector('[data-role="version"]');
     assert.ok(versionNode, 'pause still paints the version fine print');
     assert.equal(versionNode.textContent, leftoverDisplay);
-    assert.deepEqual(fetchedUrls, ['spaceface-release-build.json'],
-      'the only fetch is the build receipt at the web root — never /package.json');
-    console.log('PQ-033.01 packaged route: pause version = "' + versionNode.textContent + '"');
+    assert.deepEqual(fetched, [],
+      'mounting a screen downloads nothing: the release receipt is not fetched to paint the version line');
+
+    const line = versionNode.querySelector('span') || versionNode;
+    line.dispatch('pointerenter', { pointerType: 'touch' });
+    await settle();
+    assert.deepEqual(fetched, [], 'a tap never fetches the receipt: a finger cannot see a title tooltip');
+
+    line.dispatch('pointerenter', { pointerType: 'mouse' });
+    await settle();
+    assert.deepEqual(fetched.map((entry) => entry.url), ['spaceface-release-build.json'],
+      'the first mouse hover reads the build receipt at the web root — never /package.json');
+    assert.equal(fetched[0].cache, 'no-cache',
+      'the receipt revalidates (a 304 on a repeat visit) instead of a no-store full download');
+    assert.equal(line.title, leftoverVersionLabel({ version: leftoverVersion, build: '0123456789ab' }),
+      'the hover title gains the build hash');
+    assert.equal(versionNode.textContent, leftoverDisplay, 'the visible line never changes');
+
+    line.dispatch('pointerenter', { pointerType: 'mouse' });
+    const reopened = globalThis.document.createElement('span');
+    const painted = await paintLeftoverVersion(reopened);
+    await settle();
+    assert.equal(fetched.length, 1, 'the receipt is read once per session, not per hover or per screen');
+    assert.equal(painted, leftoverDisplay);
+    assert.equal(reopened.title, line.title, 'a later screen paints the known hash with no new fetch');
+    console.log('PQ-033.01 packaged route: pause version = "' + versionNode.textContent + '", hover title = "' + line.title + '"');
   } finally {
     dom.restore();
     resetLeftoverVersionCache();

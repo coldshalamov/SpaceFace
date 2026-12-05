@@ -21,28 +21,78 @@
 // Served path for the promoted runtime copy. Authored in-repo; see PROVENANCE.md.
 export const FOUNDRY_IBL_URL = '/assets/background/env/deep_space_2k.hdr';
 
-// Build-time product of the .hdr + the decode/normalize/neutralize chain below
-// (scripts/bake-foundry-ibl.mjs --source=deep_space_2k, schema spaceface.foundryIblBake.v1).
-// The runtime fast path wraps the shipped Float32 payload in the same DataTexture the decode
-// path produces — same pixels, ~120 ms of boot-window main-thread decode+transform skipped.
-export const FOUNDRY_IBL_BAKED_URL = '/assets/background/env/deep_space_2k.f32.bin';
-export const FOUNDRY_IBL_BAKED_MANIFEST_URL = '/assets/background/env/deep_space_2k.f32.json';
-export const FOUNDRY_IBL_BAKED_SCHEMA = 'spaceface.foundryIblBake.v1';
+// Build-time product of the .hdr + the decode/normalize/neutralize chain below, packed to half
+// floats (scripts/bake-foundry-ibl.mjs --source=deep_space_2k, schema spaceface.foundryIblBake.v2).
+// The runtime fast path wraps the shipped payload in the same DataTexture the decode path
+// produces — same pixels, ~120 ms of boot-window main-thread decode+transform skipped.
+//
+// Why half float (RGBA16F), never RGBA32F: this texture is sampled with linear filtering, and
+// 32-bit float textures are only filterable where OES_texture_float_linear exists. iPhone GPUs do
+// not filter RGBA32F (WebKit bugs 252359 and 282111); there a LINEAR-filtered float texture is
+// incomplete, samples black, and every metal hull lost its environment light. RGBA16F filters on
+// every WebGL2 device. It also halves every copy the phone holds — 16.7 MB fetched, hashed,
+// retained for GL rebuilds and uploaded instead of 33.5 MB, and the equirect-to-cube capture Three
+// makes during the bake inherits the half type too. The radiance range (about 0.009 to 240) sits
+// well inside half range and the PMREM output it feeds is half float already, so the lit picture
+// does not change.
+export const FOUNDRY_IBL_BAKED_URL = '/assets/background/env/deep_space_2k.f16.bin';
+export const FOUNDRY_IBL_BAKED_MANIFEST_URL = '/assets/background/env/deep_space_2k.f16.json';
+export const FOUNDRY_IBL_BAKED_SCHEMA = 'spaceface.foundryIblBake.v2';
+export const FOUNDRY_IBL_BAKED_PIXEL_FORMAT = 'float16-rgba';
 
 // The ordinary source owner retains these CPU pixels for later GL rebuilds.
 // A packet renderer in this realm may share the pixels without keeping an
 // owner alive or sharing the Texture/Source identity and its GPU lifecycle.
 let verifiedCanonicalPixels;
 
-function wrapVerifiedIblPixels(THREE, data, width, height, sha256) {
-  const texture = new THREE.DataTexture(data, width, height);
-  texture.type = THREE.FloatType;
+// The one RGBA16F texture shape for this IBL, shared by the baked path and the .hdr fallback so
+// the two can never disagree on type, filtering, orientation or mapping. flipY stays false on both:
+// that is the orientation the shipped baked path has always uploaded.
+function configureIblHalfFloatTexture(THREE, texture) {
+  texture.format = THREE.RGBAFormat;
+  texture.type = THREE.HalfFloatType;
   texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearFilter;
+  texture.generateMipmaps = false;
+  texture.flipY = false;
   texture.mapping = THREE.EquirectangularReflectionMapping;
-  texture.userData.foundryIblBaked = { verified: true, sha256 };
   texture.needsUpdate = true;
   return texture;
+}
+
+function wrapVerifiedIblPixels(THREE, data, width, height, sha256) {
+  const texture = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, THREE.HalfFloatType);
+  configureIblHalfFloatTexture(THREE, texture);
+  texture.userData.foundryIblBaked = { verified: true, sha256 };
+  return texture;
+}
+
+// The one float -> half packing for the IBL. The bake script, the .hdr fallback and the tests all
+// call it, so the shipped payload and the fallback's pixels stay byte-identical. Packs exactly
+// width*height*4 values (HDRLoader pads some flat-encoded sources by a few texels). Returns null
+// when the input is not float RGBA pixels of that size.
+export function packFoundryIblHalfFloat(THREE, data, width, height) {
+  const count = (width | 0) * (height | 0) * 4;
+  if (!THREE?.DataUtils || !(data instanceof Float32Array) || count <= 0 || data.length < count) return null;
+  const toHalf = THREE.DataUtils.toHalfFloat;
+  const out = new Uint16Array(count);
+  for (let i = 0; i < count; i++) out[i] = toHalf(data[i]);
+  return out;
+}
+
+// The .hdr fallback's whole transform chain on a decoded Float32 texture: normalize the mean
+// radiance, neutralize the green cast, then pack to the same half floats the bake ships. The
+// texture is converted in place to the baked path's RGBA16F shape and returned; null when the
+// loader output is not float RGBA pixels.
+export function finishFoundryIblFromHdr(THREE, texture) {
+  const image = texture && texture.image;
+  if (!image || !(image.data instanceof Float32Array)) return null;
+  if (!normalizeHdrMeanRadiance(texture, FOUNDRY_IBL_TARGET_MEAN_RADIANCE)) return null;
+  if (neutralizeHdrGreenCast(texture) == null) return null;
+  const half = packFoundryIblHalfFloat(THREE, image.data, image.width, image.height);
+  if (!half) return null;
+  image.data = half;
+  return configureIblHalfFloatTexture(THREE, texture);
 }
 
 function canonicalIblHref(path) {
@@ -53,7 +103,8 @@ export function reuseVerifiedFoundryIblTexture(THREE, url, manifestUrl) {
   const record = verifiedCanonicalPixels;
   const pixels = record?.pixels.deref();
   if (!pixels || record.owner.deref()?.data !== pixels || record.url !== url || record.manifestUrl !== manifestUrl
-      || pixels.byteLength !== record.width * record.height * 4 * Float32Array.BYTES_PER_ELEMENT) {
+      || !(pixels instanceof Uint16Array)
+      || pixels.byteLength !== record.width * record.height * 4 * Uint16Array.BYTES_PER_ELEMENT) {
     return null;
   }
   return wrapVerifiedIblPixels(THREE, pixels, record.width, record.height, record.sha256);
@@ -89,13 +140,13 @@ export function resolveIblSource({ foundryTexture = null, background = null } = 
   return IBL_SOURCE_REFLECTION_CARDS;
 }
 
-// Load + normalize the foundry HDRI. Prefers the baked f32 artifact (FOUNDRY_IBL_BAKED_URL):
-// its bytes ARE the decode + normalize + neutralize output, so the served texture is identical
-// and the ~120 ms of Float32 decode + two full-image passes never runs at boot. Any artifact
+// Load + normalize the foundry HDRI. Prefers the baked f16 artifact (FOUNDRY_IBL_BAKED_URL):
+// its bytes ARE the decode + normalize + neutralize + half-pack output, so the served texture is
+// identical and the ~120 ms of Float32 decode + full-image passes never runs at boot. Any artifact
 // that fails the manifest + sha256 check is rejected and the .hdr decode path below produces
-// the same pixels instead — the env is identical either way. Returns the DataTexture or null
-// when unavailable — the renderer treats it as an optional upgrade and keeps whichever env it
-// already has.
+// the same pixels instead — the env is identical either way, an RGBA16F linear-filtered
+// equirect. Returns the DataTexture or null when unavailable — the renderer treats it as an
+// optional upgrade and keeps whichever env it already has.
 export async function loadFoundryIblTexture(THREE, {
   url = FOUNDRY_IBL_URL,
   bakedUrl = FOUNDRY_IBL_BAKED_URL,
@@ -128,15 +179,17 @@ export async function loadFoundryIblTexture(THREE, {
   }
   try {
     const loader = new HDRLoader();
-    // Float data keeps the luminance normalization a plain multiply on Float32Array; the
-    // texture is the PMREM source only, so 33 MB resident is a one-time singleton cost.
+    // Decode to Float32 so the luminance normalization stays a plain multiply; the transient
+    // float pixels are then packed to the same half floats the bake ships and released, so the
+    // resident texture is the filterable RGBA16F one on this path too.
     loader.setDataType(THREE.FloatType);
     const texture = await loader.loadAsync(url);
-    texture.mapping = THREE.EquirectangularReflectionMapping;
-    normalizeHdrMeanRadiance(texture, FOUNDRY_IBL_TARGET_MEAN_RADIANCE);
-    neutralizeHdrGreenCast(texture);
-    texture.needsUpdate = true;
-    return texture;
+    const finished = finishFoundryIblFromHdr(THREE, texture);
+    if (!finished) {
+      try { texture.dispose(); } catch (_) { /* cleanup-only */ }
+      return null;
+    }
+    return finished;
   } catch (_) {
     return null;
   }
@@ -160,15 +213,15 @@ export async function loadBakedFoundryIblTexture(THREE, {
     const manifest = await manifestRes.json();
     const payload = await binRes.arrayBuffer();
     if (!manifest || manifest.schema !== FOUNDRY_IBL_BAKED_SCHEMA) return null;
-    if (manifest.pixelFormat !== 'float32-rgba' || manifest.channels !== 4) return null;
+    if (manifest.pixelFormat !== FOUNDRY_IBL_BAKED_PIXEL_FORMAT || manifest.channels !== 4) return null;
     const width = manifest.width | 0, height = manifest.height | 0;
     if (width <= 0 || height <= 0) return null;
-    if (payload.byteLength !== width * height * 4 * Float32Array.BYTES_PER_ELEMENT) return null;
+    if (payload.byteLength !== width * height * 4 * Uint16Array.BYTES_PER_ELEMENT) return null;
     if (typeof manifest.sha256 !== 'string' || !/^[0-9a-f]{64}$/i.test(manifest.sha256)) return null;
     const digest = await subtle.digest('SHA-256', payload);
     const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
     if (hex !== manifest.sha256.toLowerCase()) return null;
-    return wrapVerifiedIblPixels(THREE, new Float32Array(payload), width, height, manifest.sha256);
+    return wrapVerifiedIblPixels(THREE, new Uint16Array(payload), width, height, manifest.sha256);
   } catch (_) {
     return null;
   }

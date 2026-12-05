@@ -164,10 +164,18 @@ const RIBBON_VERT = /* glsl */`
 
   ${NOISE_GLSL}
 
-  // One texel of the lagged spine. LinearFilter interpolates between stations for free.
+  // The lagged spine at a fractional station. The spine is a full-precision RGBA32F texture, and
+  // 32-bit float textures do not filter on every WebGL2 device (iPhone GPUs lack
+  // OES_texture_float_linear), so it is NEAREST-filtered and the two neighbouring stations are
+  // read at their exact texel centres and blended here: the same result as a hardware linear
+  // filter, on every device, at full float precision.
   vec3 lagCenter(float station) {
-    float u = (clamp(station, 0.0, uCenterCount - 1.0) + 0.5) / uCenterCount;
-    return texture2D(uCenterTex, vec2(u, 0.5)).xyz;
+    float s = clamp(station, 0.0, uCenterCount - 1.0);
+    float i0 = floor(s);
+    float i1 = min(i0 + 1.0, uCenterCount - 1.0);
+    vec3 a = texture2D(uCenterTex, vec2((i0 + 0.5) / uCenterCount, 0.5)).xyz;
+    vec3 b = texture2D(uCenterTex, vec2((i1 + 0.5) / uCenterCount, 0.5)).xyz;
+    return mix(a, b, s - i0);
   }
 
   /**
