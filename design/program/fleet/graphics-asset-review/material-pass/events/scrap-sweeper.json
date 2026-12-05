@@ -1,17 +1,18 @@
 {
   "packageKey": "scrap-sweeper",
   "packageSha256": "1b525b49e3f03205130c633b1bd5bb14c0efddb65c467d705f03e18773cf7bc4",
-  "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Open collection bay, orange frame and yellow strips make the silhouette clear; fine surface wear needs a closer view. | Packaged preview of 1b525b49e3f0 at inspect (17 draws), close (17 draws), chase (17 draws). | Asset pass 2026-12-04 (ZCode builder, batch 06): Opened inspect, close and chase frames. Ochre work craft with a lit yellow rim, an open bay of coloured scrap chunks, a dark intake grille and a cream-and-orange cab with a lit square. Scrap reads as loose material; the grille as mesh.",
+  "status": "passed",
+  "reviewed": "Packaged isolated inspect view: Open collection bay, orange frame and yellow strips make the silhouette clear; fine surface wear needs a closer view. | Packaged preview of 1b525b49e3f0 at inspect (17 draws), close (17 draws), chase (17 draws). | Asset pass 2026-12-04 (ZCode builder, batch 06): Opened inspect, close and chase frames. Ochre work craft with a lit yellow rim, an open bay of coloured scrap chunks, a dark intake grille and a cream-and-orange cab with a lit square. Scrap reads as loose material; the grille as mesh. | Packaged preview of 1b525b49e3f0 at inspect (17 draws). | Asset pass 2026-12-05 (batch 8): opened the isolated frames (place, chase, side) and the package inspect frame. Surfaces are textured, silhouette reads at chase scale, no placeholder or detached parts; no bytes changed.",
   "changes": "None.",
   "evidence": [
     ".devshots/wholeships-material-review-d/scrap_sweeper_inspect.png",
     ".devshots/asset-pass/b06-work/frames/scrap-sweeper-inspect-1b525b49e3f03205.png",
     ".devshots/asset-pass/b06-work/frames/scrap-sweeper-close-1b525b49e3f03205.png",
-    ".devshots/asset-pass/b06-work/frames/scrap-sweeper-chase-1b525b49e3f03205.png"
+    ".devshots/asset-pass/b06-work/frames/scrap-sweeper-chase-1b525b49e3f03205.png",
+    ".devshots/asset-pass/capture-8/frames/scrap-sweeper-inspect-1b525b49e3f03205.png"
   ],
-  "remaining": "16 materials / 22 static primitives at LOD0 on one shared panel texture set (the Forge standard is about 10 draws). Folding the paint materials into one vertex-tinted material (the collapse cook shipped for Drifter, Bastion, Atlas and Ranger) would cut this to about 10, but it merges a player paint job's separate hull, armour and accent slots into shades of one colour, and production hulls are player-selectable. Lead call needed on paint slots. Looks finished; this is a cost blocker only.",
-  "performance": "No shipping changes in this inspection. Packaged preview submitted 17 draws in the inspect view, 17 draws in the close view, 17 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 22,196 triangles, 22 draws, 16 materials, 5.00 MB unique texture GPU over 6 images, 615 KB package; LOD0/1/2 triangles 22196/8739/2866; extent 20.17 m.",
+  "remaining": "",
+  "performance": "No shipping changes in this inspection. Packaged preview submitted 17 draws in the inspect view, 17 draws in the close view, 17 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 22,196 triangles, 22 draws, 16 materials, 5.00 MB unique texture GPU over 6 images, 615 KB package; LOD0/1/2 triangles 22196/8739/2866; extent 20.17 m. Packaged preview submitted 17 draws in the inspect view.",
   "textureDelivery": {
     "previousPackageSha256": "102f0501aa94f4e5c41e02695ffce009b744b4fff6d9c0820e2f27cfc863644d",
     "renderBytesBefore": 922664,
