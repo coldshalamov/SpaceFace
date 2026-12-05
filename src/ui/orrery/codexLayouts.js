@@ -187,6 +187,8 @@ ${CXF} .sf-tabbar .sf-tab { background:#1a1a1d !important; background-image:none
   border-radius:6px !important; clip-path:none !important; box-shadow:none !important; color:#f2f0ea !important; text-decoration:none !important;
   justify-content:flex-start !important; padding:0 12px !important; }
 ${CXF} .sf-tabbar .sf-tab::before, ${CXF} .sf-tabbar .sf-tab::after { content:none !important; display:none !important; }
+/* the section keys stand clear of the column's scale instead of running under its ticks */
+@media (min-height:520px) { ${CXF} > .k-hang > .sf-tabbar { padding-right:10px !important; } }
 ${CXF} .sf-tabbar .sf-tab:is(:hover, :focus-visible) { background:#26262a !important; color:#f2f0ea !important; }
 ${CXF} .sf-tabbar .sf-tab:is([aria-selected="true"], [aria-pressed="true"], [aria-current="true"], .is-active, .active) {
   background:rgb(242 185 80 / .14) !important; border-color:#f2b950 !important; color:#ffd98c !important; }
