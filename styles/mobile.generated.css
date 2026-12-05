@@ -349,7 +349,7 @@
 .sf-mobile-guide select { background:color-mix(in srgb, var(--dp-ink,#e8e2d4) 8%, transparent); color:var(--dp-ink,#e8e2d4); border:0; padding:0 10px; font-size:16px; }
 .sf-mobile-guide .mg-check { justify-content:flex-start; text-transform:none; letter-spacing:.02em; font-weight:500; font-size:14px; }
 .sf-mobile-guide .mg-check input { width:22px; height:22px; }
-.sf-mobile-guide .mg-ready { position:relative; isolation:isolate; display:flex; align-items:center; min-height:50px; margin:12px 0 0 auto; padding:0 28px 0 24px; border:0; background:none; color:#1c1406; font:800 15px/1 var(--dp-face-display,"Archivo",system-ui,sans-serif); font-stretch:125%; letter-spacing:.16em; text-transform:uppercase; }
+.sf-mobile-guide .mg-ready { position:sticky; bottom:0; z-index:2; isolation:isolate; display:flex; align-items:center; min-height:50px; margin:12px 0 0 auto; padding:0 28px 0 24px; border:0; background:none; color:#1c1406; font:800 15px/1 var(--dp-face-display,"Archivo",system-ui,sans-serif); font-stretch:125%; letter-spacing:.16em; text-transform:uppercase; }
 .sf-mobile-guide .mg-ready::before { content:''; position:absolute; inset:0; z-index:-1; background:var(--dp-hand,#f2b950); clip-path:polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%); }
 /* with the wheel open the key cluster and the power arc step back (still live under the other thumb) so the two do not
    fight for the eye; the panel already carries every arc power, and More stays lit as the key that closes it */
