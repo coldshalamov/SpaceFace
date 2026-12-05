@@ -27,6 +27,7 @@ import {
   writeAutoTargetVector,
   selectedWorldSiteTarget,
 } from '../core/inputShared.js';
+export { initialMouseToolLane } from '../core/pointerToolLane.js';
 export {
   activePlayerLine,
   bindFlightPointerSurface,
@@ -113,7 +114,7 @@ import { wrapAngle } from '../core/rng.js';
 import { massline2Flag, travelFlag } from '../data/featureFlags.js';
 import { TRAVEL_DRIVE_STATES } from '../core/flight/propulsionKernel.js';
 import { isThrowArmPayload, releaseAssistMode } from './masslineThrow.js';
-import { isBeamTargetEligible } from './miningBeamTargetingRead.js';
+import { isBeamTargetEligible } from '../core/miningBeamTargetingRead.js';
 import { interactionProfileForEntity } from '../data/entityInteractionProfiles.js';
 import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
 import { resolveSteeringView } from './racingSteer.js';
@@ -2531,27 +2532,6 @@ function entityLabel(e) {
 }
 
 
-function pointerBeamLane(state, entity) {
-  if (isBeamTargetEligible(entity, state)) return true;
-  if (!entity) return false;
-  const profile = interactionProfileForEntity(entity);
-  return !!(profile.beamExtractable === true
-    && !(entity.data && entity.data.opticMaterial));
-}
-
-function canAimAttachedThrow(state) {
-  return massline2Flag('throw') && isThrowArmPayload(state);
-}
-
-export function initialMouseToolLane(state, id) {
-  // The active line offers an aimed release regardless of the object at the aim point.
-  if (canAimAttachedThrow(state)) return 'sling';
-  if (id != null) {
-    const entity = resolveWorldPresentationEntity(state, id);
-    if (entity && pointerBeamLane(state, entity)) return 'beam';
-  }
-  return 'inspect';
-}
 
 /**
  * G9: compare shared (tick, sequence) activity stamps.

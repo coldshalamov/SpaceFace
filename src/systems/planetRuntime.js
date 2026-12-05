@@ -45,7 +45,7 @@ import { ORCHARD_GEOMETRY, orchardFrameBodySpec } from '../data/anvilOrchardBody
 import { createOrchardMotorState } from '../core/anvilOrchardNative.js';
 import { isOrchardFrame, isOrchardPod } from '../data/anvilOrchardIdentity.js';
 import { stableEntityKey } from '../data/interactionDescriptorCatalog.js';
-import { beamRangeFor, isBeamTargetEligible } from './miningBeamTargetingRead.js';
+import { beamRangeFor, isBeamTargetEligible } from '../core/miningBeamTargetingRead.js';
 
 const MAX_TRACKED_SHIPS = 8;   // bounded per-tick work: player + the nearest 7 ships in the bands
 const MAX_AFTERMATH = 4;       // bounded presentation memory of recent plunge terminations

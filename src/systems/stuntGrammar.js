@@ -10,7 +10,7 @@ import { serializeProjectileEvidence, restoreProjectileEvidence, pendingProjecti
 import { attributeTrickKill, bankIfQuiet, createComboState, recordKill, recordTrick, recordBridge, resetRound, settleCrash, trickPay } from './stuntCombo.js';
 import { awardContractCompletion, contractCompletionsFor, heldCargoPodLot, isCivilianEntity } from '../combat/stuntContracts.js';
 import { isSalvageRightsItem, makeSalvageRightsItem } from '../data/killRewards.js';
-import { arenaLawBountyFor } from '../data/survivalArenas.js';
+import { arenaLawBountyFor } from '../data/survivalArenaCatalog.js';
 export const STUNT_SYSTEM_SCHEMA_VERSION=2;
 export const MAX_RECENT_TRICKS=64;
 /** New saved narrative/provenance payload beyond the world's physical state: at most 512 KiB. */

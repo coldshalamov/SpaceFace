@@ -17,7 +17,8 @@
 // exactly like the other law arenas. The room's two field slots mean a phase carries
 // either the full grind pair or one flank plus the phase's own signature.
 
-export const MILL_ARENA_ID = 'asteroid_mill';
+import { MILL_ARENA_ID } from '../data/arenaIds.js';
+export { MILL_ARENA_ID } from '../data/arenaIds.js';
 
 /** Pickup stamp the shaken ore carries (kind read by collectors, ledger key for the room). */
 export const MILL_ORE_KIND = 'mill_ore';

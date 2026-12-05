@@ -24,7 +24,8 @@ import {
   orbitNodePose,
 } from '../combat/orbitNodes.js';
 
-export const STORM_ARENA_ID = 'storm_lattice';
+import { STORM_ARENA_ID } from '../data/arenaIds.js';
+export { STORM_ARENA_ID } from '../data/arenaIds.js';
 
 /** Wave-10 boss is a role over the existing dreadnought hull, not a new model. */
 export const STORM_BOSS_ROLE = Object.freeze({

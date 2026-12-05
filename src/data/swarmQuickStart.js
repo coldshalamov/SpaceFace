@@ -13,7 +13,7 @@
 // field, stake ladder, starter row — remains behind the ordinary CRUCIBLE verb.
 
 import { SWARM_RULESET } from './swarmMode.js';
-import { survivalArenaById } from './survivalArenas.js';
+import { survivalArenaById } from './survivalArenaCatalog.js';
 import { SWARM_STAKE_BY_ID, SWARM_DEFAULT_STAKE_ID } from './swarmStakes.js';
 import { COMBAT_LAB_STARTER_PACKAGES } from './combatLabSetups.js';
 

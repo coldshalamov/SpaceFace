@@ -7,7 +7,8 @@
 
 import { LAGRANGE_CORE, LAGRANGE_PLANET } from '../data/lagrangeLevel.js';
 
-export const LAGRANGE_ARENA_ID = 'lagrange_crucible';
+import { LAGRANGE_ARENA_ID, LAGRANGE_PYLON_SEP } from '../data/arenaIds.js';
+export { LAGRANGE_ARENA_ID, LAGRANGE_PYLON_SEP } from '../data/arenaIds.js';
 
 export const LAGRANGE_THROAT_RADIUS = 95;
 export const LAGRANGE_THROAT_STRENGTH = 780;
@@ -27,7 +28,6 @@ export const LAGRANGE_BOSS_ROLE = Object.freeze({
 });
 
 /** Distance from the fight anchor to each pylon. Overlap at the midpoint is the saddle. */
-export const LAGRANGE_PYLON_SEP = 180;
 /** Room-scale, gentler than a player Well (240 / 190). */
 export const LAGRANGE_WELL_RADIUS = 500;
 export const LAGRANGE_WELL_STRENGTH = 110;

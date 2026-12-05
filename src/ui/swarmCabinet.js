@@ -1,7 +1,7 @@
 // Cabinet presentation consumes copied poses and record metadata. It never steps a live run.
 import { cabinetBoardRows, loadCrucibleMeta, submitCabinetInitials, roundProgress,
   utcDateKeyNow, dailySeedForDateKey } from '../systems/survivalRecords.js';
-import { survivalArenaById } from '../data/survivalArenas.js';
+import { survivalArenaById } from '../data/survivalArenaCatalog.js';
 import { EQUIPMENT_FRAME, EQUIPMENT_GLYPHS, EQUIPMENT_LINE } from './orrery/equipmentGlyphs.js';
 import { requestUiFrame, cancelUiFrame } from './uiFrameClock.js';
 

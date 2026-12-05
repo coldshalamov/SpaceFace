@@ -11,7 +11,8 @@
 
 import { CINDER_SLUICE_CYCLES, CINDER_SLUICE_FIELD } from '../data/environmentalMachinery.js';
 
-export const CINDER_ARENA_ID = 'cinder_sluice';
+import { CINDER_ARENA_ID } from '../data/arenaIds.js';
+export { CINDER_ARENA_ID } from '../data/arenaIds.js';
 
 /** Wave-10 boss is a role over the existing dreadnought hull, not a new model. */
 export const CINDER_BOSS_ROLE = Object.freeze({

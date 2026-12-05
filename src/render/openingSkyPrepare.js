@@ -8,7 +8,7 @@
 // offered. Anything else (another arena, a Continue elsewhere) builds at entry exactly as before.
 import { SECTORS } from '../data/sectors.js';
 import { resolveSectorVisualProfile } from '../data/sectorVisualProfiles.js';
-import { FOUNDRY_ARENA_ID, survivalArenaById } from '../data/survivalArenas.js';
+import { FOUNDRY_ARENA_ID, survivalArenaById } from '../data/survivalArenaCatalog.js';
 import { foundryLookProfile } from './look.js';
 
 export function prepareOpeningSkyFields(spaceBg) {

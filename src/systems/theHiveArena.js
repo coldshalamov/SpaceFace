@@ -21,7 +21,8 @@
 
 import { mulberry32 } from '../core/rng.js';
 
-export const HIVE_ARENA_ID = 'the_hive';
+import { HIVE_ARENA_ID } from '../data/arenaIds.js';
+export { HIVE_ARENA_ID } from '../data/arenaIds.js';
 
 /** Entity-data tags the room stamps on its living geometry. */
 export const HIVE_WALL_TAG = 'hiveWall';

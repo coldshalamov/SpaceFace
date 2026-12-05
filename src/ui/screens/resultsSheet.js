@@ -2,7 +2,7 @@
 // readings are handed in already settled. This module never scores a stunt,
 // never ranks a kit, and never counts a streak.
 
-import { survivalArenaById } from '../../data/survivalArenas.js';
+import { survivalArenaById } from '../../data/survivalArenaCatalog.js';
 import { el } from '../kit/index.js';
 import { decrypt } from '../orrery/text.js';
 import { injectCrucibleResultsSheetLayout } from '../orrery/crucible-resultsLayouts.js';

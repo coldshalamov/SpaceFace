@@ -31,6 +31,8 @@ import { WHIP_IMPACT_SOLID, whipContactRadius } from './masslineImpacts.js';
 import { resolveThrowWhoosh } from '../audio/masslineInstrument.js';
 import { clearSwingTraceReleasePaint, paintSwingTraceRelease } from '../render/masslineSwingTrace.js';
 import { isHostileToPlayer } from './scannerReadModel.js';
+import { isThrowArmPayload } from '../core/throwReadModel.js';
+export { isThrowArmPayload } from '../core/throwReadModel.js';
 import { trainingWheelsOn } from '../onboarding/trainingWheels.js';
 
 // --- Dials (design doc §12) -----------------------------------------------------------------
@@ -89,34 +91,6 @@ const RELEASE_WINDOW_MIN_S = 0.20;
 const RELEASE_WINDOW_EXIT_MARGIN_WU = 12;
 
 const AIMABLE_TYPES = new Set(['ship', 'drone', 'asteroid', 'station', 'wreck', 'payload']);
-const THROW_ARM_COMBAT_ARCHETYPES = new Set([
-  'pirate', 'raider', 'marauder', 'corsair', 'outlaw', 'brawler', 'sniper', 'swarmer',
-  'hunter', 'mercenary', 'miniboss_capital',
-]);
-
-/** Hostile hulls, fractured chunks and tow payloads use the throw control. */
-export function isThrowArmPayload(state) {
-  const tether = state?.player?.tether;
-  if (!tether?.active || tether.targetId == null) return false;
-  const target = state.entities?.get(tether.targetId);
-  if (!target || target.alive === false) return false;
-  if (target.type === 'ship' || target.type === 'drone') {
-    const player = state.entities?.get(state.playerId);
-    if (player && isHostileToPlayer(target, player.team, state)) return true;
-    // A passive combat hull still carries throwable mass. Civilian and rescue
-    // hulls keep their weld and tow controls.
-    const data = target.data || {};
-    const ai = data.ai;
-    const archetype = String((ai && (ai.archetype || ai.doctrine || ai.role))
-      || data.role || data.scenarioRole || '').toLowerCase();
-    return THROW_ARM_COMBAT_ARCHETYPES.has(archetype);
-  }
-  // THROW-01: rocks are ammo - a loose room rock authored `throwable` throws like a chunk.
-  // THROW-02: a wreck-material debris body (the ballast room's rocks) throws the same way.
-  return target.type === 'payload'
-    || ((target.type === 'asteroid' || target.type === 'wreck')
-      && (!!target.data?.isChunk || target.data?.throwable === true));
-}
 
 // INF-016 — turning-target confidence. The intercept solver extrapolates the aim target
 // ballistically, so a target changing course invalidates the release read without invalidating

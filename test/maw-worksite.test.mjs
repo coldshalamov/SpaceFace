@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { syncMawWorksite, snapshotMawWorksite, restoreMawWorksite, parkMawWorksite,
   acceptMawImpact, loseMawBody, isMawWorksiteBody, mawWorksiteFocus } from '../src/missions/mawWorksite.js';
 import { masslineImpacts } from '../src/systems/masslineImpacts.js';
-import { isBeamTargetEligible } from '../src/systems/miningBeamTargetingRead.js';
+import { isBeamTargetEligible } from '../src/core/miningBeamTargetingRead.js';
 
 const globalPos = p => ({ x: p.x + 4096, z: p.z });
 function fixture() {

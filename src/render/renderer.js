@@ -398,7 +398,7 @@ import {
 } from '../runtime/adventureTrafficRecipes.js';
 import { representativeCombatActorRecipe, representativeCombatRecipeForEntity } from '../runtime/representativeCombatActors.js';
 import { planFoundryGeologyReserve, planFoundryVisualReserve } from '../runtime/foundryVisualReservePlan.js';
-import { FOUNDRY_ARENA_ID, survivalArenaById } from '../data/survivalArenas.js';
+import { FOUNDRY_ARENA_ID, survivalArenaById } from '../data/survivalArenaCatalog.js';
 import { planOrdinarySwarmRound } from '../runtime/survivalRoundPlan.js';
 import { circuitFor } from '../systems/survivalCircuit.js';
 import { combatCargoRecipeForEntity } from '../runtime/combatCargoRecipes.js';

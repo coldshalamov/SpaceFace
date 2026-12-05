@@ -93,8 +93,8 @@ import {
   isBeamTargetEligible,
   isOpticLatticeCellData,
   weldableHullForBeam,
-} from './miningBeamTargetingRead.js';
-export { BULK_HAUL_MIN_U, beamRangeFor, isBeamTargetEligible } from './miningBeamTargetingRead.js';
+} from '../core/miningBeamTargetingRead.js';
+export { BULK_HAUL_MIN_U, beamRangeFor, isBeamTargetEligible } from '../core/miningBeamTargetingRead.js';
 import {
   SMALL_PICKUP_MAGNET_RANGE_WU,
   isSmallMagnetPickup,

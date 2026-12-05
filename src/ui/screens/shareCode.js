@@ -25,7 +25,7 @@ import {
   roundProgress,
 } from '../../systems/survivalRecords.js';
 import { COMBAT_LAB_STARTER_PACKAGES } from '../../data/combatLabSetups.js';
-import { survivalArenaById } from '../../data/survivalArenas.js';
+import { survivalArenaById } from '../../data/survivalArenaCatalog.js';
 import { SHIPS } from '../../data/ships.js';
 import {
   CRUCIBLE_ARENA_ID,

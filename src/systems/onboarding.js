@@ -39,7 +39,7 @@ import { WHIP_IMPACT_SOLID } from './masslineImpacts.js';
 import { MODULES } from '../data/modules.js';
 import { DROP_KICK_CRUISE_SPEED } from './jettisonImpulse.js';
 import { readCadencePair, rateCadenceTechnique, STRAIN_GLOW_DANGER_THRESHOLD } from './masslineControlLaw.js';
-import { resolveActionLabel, MOUSE_ACTION_LABELS } from './input.js';
+import { resolveActionLabel, MOUSE_ACTION_LABELS } from '../core/inputShared.js';
 import { decoyAnswersLock } from './countermeasures.js';
 import { fitFeelRowFor, pickFitFelt } from '../onboarding/fitFeel.js';
 import { WEAPONS } from '../data/weapons.js';

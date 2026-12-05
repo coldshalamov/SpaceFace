@@ -30,7 +30,8 @@ import {
 } from '../data/cryoLevel.js';
 import { SURVIVAL_ARENA_PHASES } from '../data/survivalWaves.js';
 
-export const CRYO_ARENA_ID = 'cryo_drift';
+import { CRYO_ARENA_ID } from '../data/arenaIds.js';
+export { CRYO_ARENA_ID } from '../data/arenaIds.js';
 
 /** Wave-10 boss is a role over the existing dreadnought hull, not a new model. */
 export const CRYO_BOSS_ROLE = Object.freeze({

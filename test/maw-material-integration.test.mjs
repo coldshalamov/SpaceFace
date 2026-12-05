@@ -7,7 +7,7 @@ import { environmentMaterials } from '../src/systems/environmentMaterials.js';
 import { masslineImpacts } from '../src/systems/masslineImpacts.js';
 import { syncMawWorksite, restoreMawWorksite, isMawWorksiteBody } from '../src/missions/mawWorksite.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
-import { isBeamTargetEligible } from '../src/systems/miningBeamTargetingRead.js';
+import { isBeamTargetEligible } from '../src/core/miningBeamTargetingRead.js';
 import { DRONES } from '../src/data/automation.js';
 import { shipmentQty } from '../src/systems/cargoCustody.js';
 import { buildMawWorksiteVisual, createVisualFactory } from '../src/render/visualFactory.js';

@@ -36,8 +36,9 @@ import { contactThreatTier, contactStateWord, isHostileToPlayer, isWreckLike, wr
 import { LANE_GIMMICK_LABELS } from '../data/laneContacts.js';
 import { interactionClassLine, interactionDisplayName, interactionProfileForEntity, presentationStatusWord } from '../data/entityInteractionProfiles.js';
 import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
-import { isBeamTargetEligible, beamRangeFor } from '../systems/miningBeamTargetingRead.js';
-import { initialMouseToolLane, resolveActionLabel } from '../systems/input.js';
+import { isBeamTargetEligible, beamRangeFor } from '../core/miningBeamTargetingRead.js';
+import { resolveActionLabel } from '../core/inputShared.js';
+import { initialMouseToolLane } from '../core/pointerToolLane.js';
 import { formatDistance } from './units.js';
 import { throwActionCue } from './throwCue.js';
 import { finiteWholePickupAmount } from '../core/pickupAcceptance.js';

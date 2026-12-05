@@ -113,7 +113,7 @@ import {
   isSwarmBossWave,
 } from '../../data/swarmMode.js';
 import { kilnHostsArena } from '../../data/swarmJuice.js';
-import { survivalArenaById } from '../../data/survivalArenas.js';
+import { survivalArenaById } from '../../data/survivalArenaCatalog.js';
 import { SURVIVAL_RUN_WAVE_COUNT, BLOCK_RULESET } from '../../systems/survivalRun.js';
 import { CIRCUIT_TOTAL_ROUNDS } from '../../systems/survivalCircuit.js';
 import { decorateEntityNode, entityLabel, entitySpanHtml } from '../entityResolver.js';
