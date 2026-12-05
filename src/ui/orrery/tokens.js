@@ -12,6 +12,17 @@ import { injectConsoleStandard } from './consoleStandard.js';
 
 export const ORRERY_STYLE_ID = 'sf-orrery-style';
 
+/* The finish layer's two key families, named once (THE FINISH LAYER, at the end of ORRERY_CSS). Gold:
+   the screens' lit commit keys. Quiet: the dark keys beside them that were left as flat outlined boxes —
+   the Swarm foot keys, the bench's Fit/Strip/Sell, Codex's page keys, every Back, Save/Load's verbs,
+   Mission Log's map keys, the Manifest's stake keys, Fortify's close, and the chart's keys. */
+const FIN_GOLD = '.sf-play__go, .sf-runover__again, .orr-armory-purchase, .sf-fortify-build, .manifest-primary, .orr-crucible .k-word--primary';
+const FIN_GOLD_NOT = '.k-word--danger, .orr-lampkey';
+const FIN_QUIET = '.orr-crucible .k-foot .k-word, .sf-bench__sell, .sf-bench__act, .cx-reader__turn-key, .sf-back, .sf-save-verb, '
+  + '.sf-mlog-btn-map, .sf-mlog-btn-track, .sf-key--ghost, .sf-fortify-close, '
+  + '.gm-places-btn, .gm-scale-btn:not(.is-current, [aria-pressed="true"]), .gm-hint-btn, .gm-close, .gm-ins-btn';
+const FIN_QUIET_NOT = '.k-word--primary, .orr-lampkey, .sf-runover__again, [role="tab"]';
+
 export const ORRERY_CSS = `
 :root {
   --dp-void:#05070a;
@@ -201,7 +212,7 @@ html.sf-reduce-motion .orr-counter__digit > span { transition:none; }
    keeps only its size, padding and type. Paint only — never layout; no key cuts a corner, because a clip
    also cuts away the key's glow. The Lamp Key is built in lampKey.js. */
 @layer sf-finish {
-  :is(.sf-play__go, .sf-runover__again, .orr-armory-purchase, .sf-fortify-build, .manifest-primary, .orr-crucible .k-word--primary):not(.k-word--danger, .orr-lampkey) {
+  :is(${FIN_GOLD}):not(${FIN_GOLD_NOT}) {
     background:var(--dp-fin-lamp-face) !important;
     box-shadow:var(--dp-fin-lamp) !important;
     border:0 !important;
@@ -210,22 +221,22 @@ html.sf-reduce-motion .orr-counter__digit > span { transition:none; }
     clip-path:none !important;
     transition:transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)) !important;
   }
-  :is(.sf-play__go, .sf-runover__again, .orr-armory-purchase, .sf-fortify-build, .manifest-primary, .orr-crucible .k-word--primary):not(.k-word--danger, .orr-lampkey, :disabled, [aria-disabled="true"]):is(:hover, :focus-visible) {
+  :is(${FIN_GOLD}):not(${FIN_GOLD_NOT}, :disabled, [aria-disabled="true"]):is(:hover, :focus-visible) {
     background:var(--dp-fin-lamp-face-hot) !important;
     box-shadow:var(--dp-fin-lamp-hot) !important;
   }
-  :is(.sf-play__go, .sf-runover__again, .orr-armory-purchase, .sf-fortify-build, .manifest-primary, .orr-crucible .k-word--primary):not(.k-word--danger, .orr-lampkey, :disabled, [aria-disabled="true"]):active {
+  :is(${FIN_GOLD}):not(${FIN_GOLD_NOT}, :disabled, [aria-disabled="true"]):active {
     box-shadow:var(--dp-fin-lamp-down) !important;
     transform:scale(.985) !important;
   }
-  :is(.sf-play__go, .sf-runover__again, .orr-armory-purchase, .sf-fortify-build, .manifest-primary, .orr-crucible .k-word--primary):not(.k-word--danger, .orr-lampkey):is(:disabled, [aria-disabled="true"]) {
+  :is(${FIN_GOLD}):not(${FIN_GOLD_NOT}):is(:disabled, [aria-disabled="true"]) {
     background:var(--dp-fin-key-face), #1c1c20 !important;
     box-shadow:var(--dp-fin-key) !important;
     color:rgb(242 240 234 / .5) !important;
     transform:none !important;
   }
   /* the key hint (Enter, R, B) is a quiet tinted chip with a hairline edge, printed on the face */
-  :is(.sf-play__go, .sf-runover__again, .orr-armory-purchase, .sf-fortify-build, .manifest-primary, .orr-crucible .k-word--primary):not(.k-word--danger, .orr-lampkey, :disabled, [aria-disabled="true"])
+  :is(${FIN_GOLD}):not(${FIN_GOLD_NOT}, :disabled, [aria-disabled="true"])
     :is(kbd, .k-kbd, .sf-cru-kbd, .sf-runover__key, [class*="__kbd"], [class*="-kbd"]) {
     background:var(--dp-fin-lamp-chip) !important;
     box-shadow:var(--dp-fin-lamp-chip-edge) !important;
@@ -236,36 +247,30 @@ html.sf-reduce-motion .orr-counter__digit > span { transition:none; }
     letter-spacing:0 !important;
     text-shadow:none !important;
   }
-  /* The keys those screens left as flat outlined boxes: the Swarm foot keys, the bench's Fit/Strip/Sell,
-     Codex's page keys, every screen's Back, Save/Load's verbs, Mission Log's map keys, the Manifest's
-     stake keys, Fortify's close. Each keeps its own fill colour; its edge becomes the key's hairline. */
-  :is(.orr-crucible .k-foot .k-word, .sf-bench__sell, .sf-bench__act, .cx-reader__turn-key, .sf-back, .sf-save-verb,
-    .sf-mlog-btn-map, .sf-mlog-btn-track, .sf-key--ghost, .sf-fortify-close):not(.k-word--primary, .orr-lampkey, .sf-runover__again, [role="tab"]) {
+  /* The keys those screens left as flat outlined boxes take the smoked-glass key. Each keeps its own fill
+     colour; its edge becomes the key's hairline. The chart's current scale (System, say) keeps its own
+     lit paint. */
+  :is(${FIN_QUIET}):not(${FIN_QUIET_NOT}) {
     background-image:var(--dp-fin-key-face) !important;
     border-color:transparent !important;
     box-shadow:var(--dp-fin-key) !important;
     transition:transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)) !important;
   }
-  :is(.orr-crucible .k-foot .k-word, .sf-bench__sell, .sf-bench__act, .cx-reader__turn-key, .sf-back, .sf-save-verb,
-    .sf-mlog-btn-map, .sf-mlog-btn-track, .sf-key--ghost, .sf-fortify-close):not(.k-word--primary, .orr-lampkey, .sf-runover__again, [role="tab"], :disabled, [aria-disabled="true"]):is(:hover, :focus-visible) {
+  :is(${FIN_QUIET}):not(${FIN_QUIET_NOT}, :disabled, [aria-disabled="true"]):is(:hover, :focus-visible) {
     background-image:var(--dp-fin-key-face-hot) !important;
     box-shadow:var(--dp-fin-key-hot) !important;
   }
-  :is(.orr-crucible .k-foot .k-word, .sf-bench__sell, .sf-bench__act, .cx-reader__turn-key, .sf-back, .sf-save-verb,
-    .sf-mlog-btn-map, .sf-mlog-btn-track, .sf-key--ghost, .sf-fortify-close):not(.k-word--primary, .orr-lampkey, .sf-runover__again, [role="tab"], :disabled, [aria-disabled="true"]):active {
+  :is(${FIN_QUIET}):not(${FIN_QUIET_NOT}, :disabled, [aria-disabled="true"]):active {
     box-shadow:var(--dp-fin-key-down) !important;
     transform:scale(.985) !important;
   }
-  :is(.orr-crucible .k-foot .k-word, .sf-bench__sell, .sf-bench__act, .cx-reader__turn-key, .sf-back, .sf-save-verb,
-    .sf-mlog-btn-map, .sf-mlog-btn-track, .sf-key--ghost, .sf-fortify-close):not(.k-word--primary, .orr-lampkey, .sf-runover__again, [role="tab"]):is(:disabled, [aria-disabled="true"]) {
+  :is(${FIN_QUIET}):not(${FIN_QUIET_NOT}):is(:disabled, [aria-disabled="true"]) {
     background-image:none !important;
     box-shadow:inset 0 0 0 1px rgb(255 255 255 / .06) !important;
     transform:none !important;
   }
   /* every finished key wears the same focus ring: 2px of the key's light, clear of its edge */
-  :is(.sf-play__go, .sf-runover__again, .orr-armory-purchase, .sf-fortify-build, .manifest-primary, .orr-crucible .k-word--primary,
-    .orr-crucible .k-foot .k-word, .sf-bench__sell, .sf-bench__act, .cx-reader__turn-key, .sf-back, .sf-save-verb,
-    .sf-mlog-btn-map, .sf-mlog-btn-track, .sf-key--ghost, .sf-fortify-close):focus-visible {
+  :is(${FIN_GOLD}, ${FIN_QUIET}):focus-visible {
     outline:2px solid var(--dp-fin-focus) !important;
     outline-offset:3px !important;
   }
@@ -279,9 +284,7 @@ html.sf-reduce-motion .orr-counter__digit > span { transition:none; }
     html[data-sf-mobile="1"] [data-door-view="play"] .sf-play__go.sf-play__go.sf-play__go:active {
       box-shadow:var(--dp-fin-lamp-down), 0 0 0 12px #0c0c0d, 0 -16px 16px 4px #0c0c0d !important; }
   }
-  html.sf-reduce-motion :is(.sf-play__go, .sf-runover__again, .orr-armory-purchase, .sf-fortify-build, .manifest-primary, .orr-crucible .k-word--primary,
-    .orr-crucible .k-foot .k-word, .sf-bench__sell, .sf-bench__act, .cx-reader__turn-key, .sf-back, .sf-save-verb,
-    .sf-mlog-btn-map, .sf-mlog-btn-track, .sf-key--ghost, .sf-fortify-close) { transition:none !important; }
+  html.sf-reduce-motion :is(${FIN_GOLD}, ${FIN_QUIET}) { transition:none !important; }
 }
 `;
 
