@@ -22,6 +22,8 @@ const FIN_QUIET = '.orr-crucible .k-foot .k-word, .sf-bench__sell, .sf-bench__ac
   + '.sf-mlog-btn-map, .sf-mlog-btn-track, .sf-key--ghost, .sf-fortify-close, '
   + '.gm-places-btn, .gm-scale-btn:not(.is-current, [aria-pressed="true"]), .gm-hint-btn, .gm-close, .gm-ins-btn';
 const FIN_QUIET_NOT = '.k-word--primary, .orr-lampkey, .sf-runover__again, [role="tab"]';
+/* Tabs and list keys that live in scrolling strips: their focus ring stays inside them. */
+const FIN_TAB_FOCUS = '.sf-tabbar .sf-tab, .orr-help__tabs .sf-tab, .gm-tab, .gm-layer-btn, .gm-rail-sum, .con-filters .k-word';
 
 export const ORRERY_CSS = `
 :root {
@@ -270,9 +272,16 @@ html.sf-reduce-motion .orr-counter__digit > span { transition:none; }
     transform:none !important;
   }
   /* every finished key wears the same focus ring: 2px of the key's light, clear of its edge */
-  :is(${FIN_GOLD}, ${FIN_QUIET}):focus-visible {
+  :is(${FIN_GOLD}, ${FIN_QUIET}, .sx-tile):focus-visible {
     outline:2px solid var(--dp-fin-focus) !important;
     outline-offset:3px !important;
+  }
+  /* Tabs and list keys sit in strips that scroll and would clip a ring drawn outside them, so theirs
+     stays inside: a ring of pale light set in from the edge with a dark gap, so it still reads on a
+     selected key's gold edge — not the hard gold box each screen drew for itself on top of it. */
+  :is(${FIN_TAB_FOCUS}):focus-visible {
+    outline:2px solid rgb(255 238 210 / .82) !important;
+    outline-offset:-5px !important;
   }
   /* A sideways phone's Swarm door pins Launch over a dark band so the list scrolls under it; the band
      rides under the key's own finish. */

@@ -115,11 +115,11 @@ test('loadingPresenter hides the opening-screen loading veil when ui:screenLoadi
   assert.match(SRC, /activeStage\?\.id !== 'opening-screen'/);
 });
 
-test('a percent held 3 s becomes a moving bar; the next numeral change gives the number back', () => {
+test('a percent held 1.5 s becomes a moving bar; the next numeral change gives the number back', () => {
   // UI-VEIL-1: the printed percent sitting at 90% through the longest stage reads as a hung game.
   // The presenter marks the row data-stalled once one numeral has stood PCT_STALL_MS; the stylesheet
   // trades the numeral for a light along the filled bar. Bands and stage reports are untouched.
-  assert.equal(PCT_STALL_MS, 3000);
+  assert.equal(PCT_STALL_MS, 1500);
   let clock = 1000;
   const el = () => {
     const classes = new Set();
@@ -152,12 +152,12 @@ test('a percent held 3 s becomes a moving bar; the next numeral change gives the
 
     clock += 1500;
     bus.emit('game:loadingProgress', stage);
-    assert.equal('stalled' in row.dataset, false, '1.5 s on one numeral is still a live number');
+    assert.equal('stalled' in row.dataset, true, '1.5 s on one numeral marks the row stalled');
 
     clock += 1700;  // 3.2 s on 90%
     bus.emit('game:loadingProgress', stage);
     assert.equal(pct.textContent, '90%');
-    assert.equal('stalled' in row.dataset, true, 'the same numeral held 3.2 s marks the row stalled');
+    assert.equal('stalled' in row.dataset, true, 'the same numeral held longer keeps the row stalled');
     assert.equal(label.textContent.length > 0, true, 'the stage word stays');
 
     clock += 100;

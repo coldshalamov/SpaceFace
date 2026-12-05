@@ -103,6 +103,7 @@ jobs:
           route('src/ui/orrery/chartLayouts.js src/ui/galaxyMap.js',
                 'chart-local chart-galaxy chart-route')
           route('src/ui/orrery/rangeLayouts.js src/ui/screens/range.js', 'range')
+          route('src/ui/loadingPresenter.js', 'title')
           route('src/ui/orrery/popupsLayouts.js', 'popup-dossier popup-confirm-danger popup-find')
           route('src/ui/entityLinks.js', 'popup-dossier')
           route('src/ui/globalFind.js', 'popup-find popup-dossier')
