@@ -49,6 +49,20 @@ test('lane: the first throw and the first physics kill speak once; a gun kill st
   } finally { callout.destroy(); }
 });
 
+test('the centre word steps below overlapping helm guidance', async () => {
+  const { firstBeatTopPx } = await import('../src/ui/firstBeatCentre.js');
+  const base = { baseTopPx: 94, width: 180, height: 36, centreX: 640 };
+  assert.equal(firstBeatTopPx({ ...base, obstacles: [] }), 94, 'clear channel keeps the authored seat');
+  assert.equal(firstBeatTopPx({ ...base, obstacles: [{ left: 500, right: 780, top: 72, bottom: 112 }] }), 120,
+    'the word seats below the overlapping berth offer');
+  assert.equal(firstBeatTopPx({ ...base, obstacles: [{ left: 100, right: 300, top: 72, bottom: 112 }] }), 94,
+    'guidance away from the centre word does not move it');
+  assert.equal(firstBeatTopPx({ ...base, obstacles: [
+    { left: 500, right: 780, top: 72, bottom: 112 },
+    { left: 520, right: 760, top: 118, bottom: 148 },
+  ] }), 156, 'a second instruction in the stepped-down seat cascades once');
+});
+
 test('the centre presenter shows a first-beat word, claims the one voice, and hands back', async () => {
   const { ensureFirstBeatCentre, releaseFirstBeatCentre } = await import('../src/ui/firstBeatCentre.js');
   const { resetCalloutVoice, claimCalloutVoice } = await import('../src/ui/calloutVoice.js');
