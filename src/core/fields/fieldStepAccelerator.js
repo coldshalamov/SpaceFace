@@ -625,7 +625,11 @@ export function createFieldStepAccelerator() {
       && (dyn || anchoredPhys);
     const profileAnchored = anchoredPhys && (!livePbObj || livePbObj.anchorRecoil !== false);
     const hullMass = positive(livePbObj && livePbObj.mass, positive(eMass, 1));
-    const isEnvBody = isPhysicalMissionBody(entity) || !NON_ENV_BODY_TYPES.has(type);
+    // couplingScale reads the kernel PROFILE, not the entity. That profile carries type and
+    // radius but no mission-fx data, so even a physical mission fx follows the ordinary fx
+    // (non-environmental) mass class there. Keep the admission special-case above, but mirror
+    // the profile classification here exactly.
+    const isEnvBody = !NON_ENV_BODY_TYPES.has(type);
     const rNum = Number(eRadius);
     const envResponse = Math.max(0.55, Math.min(1.25, 16 / (Number.isFinite(rNum) && rNum > 0 ? rNum : 16)));
     let baseCouple;

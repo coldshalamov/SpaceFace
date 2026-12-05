@@ -4,12 +4,11 @@ import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
-import { normalizeField } from '../src/core/fields/fieldKernel.js';
+import { normalizeField, sampleFieldAcceleration } from '../src/core/fields/fieldKernel.js';
+import { fieldBodyProfile } from '../src/core/fields/fieldReadModel.js';
 import { createFieldStepAccelerator } from '../src/core/fields/fieldStepAccelerator.js';
 import { fields as fieldOwner } from '../src/systems/fields.js';
 import { FIELD_FLAGS } from '../src/data/fields.js';
-
-const SIM_DT = 1 / 60;
 
 function physicalBody(id, x, z = 0) {
   return {
@@ -175,6 +174,55 @@ test('wired overlapping wells batch spatial membership into one gather, one impu
       (fieldsSys.readAcceptedFieldOwnerIds(body) || []).sort(),
       ['owner-a', 'owner-b'],
     );
+  } finally {
+    FIELD_FLAGS.enabled = priorEnabled;
+  }
+});
+
+test('wired fast radial sampling matches the kernel profile for a physical mission fx body', () => {
+  const priorEnabled = FIELD_FLAGS.enabled;
+  FIELD_FLAGS.enabled = true;
+  try {
+    const sim = createSimulation({ seed: 'field-accelerator-fx-profile', bus: createBus(), systems: [fieldOwner] });
+    const state = sim.state;
+    const fieldsSys = sim.registry.get('fields');
+    state.mode = 'flight';
+    const body = sim.spawn({
+      type: 'fx',
+      pos: { x: 18, y: 0, z: 0 },
+      vel: { x: 0, y: 0, z: 0 },
+      radius: 3,
+      collides: true,
+      physicsBody: {
+        schemaVersion: 1,
+        dynamic: true,
+        mass: 40,
+        radius: 3,
+        inertiaY: 90,
+        revision: 0,
+      },
+      data: { mercyService: true },
+    });
+    fieldsSys.registerExternal({
+      id: 'fx-profile-well',
+      kind: 'well',
+      center: { x: 0, z: 0 },
+      radius: 100,
+      strength: 90,
+      ownerId: 'owner-a',
+    });
+
+    sim.step();
+
+    const field = fieldsSys.kernelList().find((row) => row.id === 'fx-profile-well');
+    const profile = fieldBodyProfile(body, state);
+    profile.primed = false;
+    const expected = { ax: 0, az: 0 };
+    sampleFieldAcceleration(body.pos, null, [field], state.simTime, profile, expected);
+    const accepted = fieldsSys.readAcceptedFieldAcceleration(body);
+    assert.ok(accepted, 'physical mission fx accepted the field impulse');
+    assert.equal(accepted.ax, expected.ax);
+    assert.equal(accepted.az, expected.az);
   } finally {
     FIELD_FLAGS.enabled = priorEnabled;
   }
