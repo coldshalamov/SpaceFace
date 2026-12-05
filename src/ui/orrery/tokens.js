@@ -24,6 +24,8 @@ const FIN_QUIET = '.orr-crucible .k-foot .k-word, .sf-bench__sell, .sf-bench__ac
 const FIN_QUIET_NOT = '.k-word--primary, .orr-lampkey, .sf-runover__again, [role="tab"]';
 /* Tabs and list keys that live in scrolling strips: their focus ring stays inside them. */
 const FIN_TAB_FOCUS = '.sf-tabbar .sf-tab, .orr-help__tabs .sf-tab, .gm-tab, .gm-layer-btn, .gm-rail-sum, .con-filters .k-word';
+const FIN_WORD_FOCUS = '.con-filters .k-word.k-word'; // one class more than the tab rule, so it wins
+const FIN_ROW_FOCUS = '.gm-rail-sum.gm-rail-sum, .gm-layer-btn.gm-layer-btn'; // doubled: must outrank the tab rule's two-class .sf-tabbar .sf-tab
 
 export const ORRERY_CSS = `
 :root {
@@ -282,6 +284,18 @@ html.sf-reduce-motion .orr-counter__digit > span { transition:none; }
   :is(${FIN_TAB_FOCUS}):focus-visible {
     outline:2px solid rgb(255 238 210 / .82) !important;
     outline-offset:-5px !important;
+  }
+  /* A bare-word key (no plate, its box no wider than the word) would have that inset ring cut
+     through its letters, so it wears the ring just outside, on softened corners. */
+  :is(${FIN_WORD_FOCUS}):focus-visible {
+    outline-offset:2px !important;
+    border-radius:4px !important;
+  }
+  /* The chart rail's rows lead with a dash or a coloured dot at their left edge; their ring runs on
+     the row's own edge so it frames that mark instead of crossing it. */
+  :is(${FIN_ROW_FOCUS}):focus-visible {
+    outline-offset:-1px !important;
+    border-radius:4px !important;
   }
   /* A sideways phone's Swarm door pins Launch over a dark band so the list scrolls under it; the band
      rides under the key's own finish. */
