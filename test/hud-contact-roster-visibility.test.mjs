@@ -551,6 +551,15 @@ test('selected bearing clears cached portrait touch controls without changing it
   assert.equal(unblocked.y, 250, 'a clear cue is not needlessly moved');
 });
 
+test('selected bearing clears the Swarm round brief card', () => {
+  const marker = { x: 40, y: 200, edge: 'left', angleRad: 2.8 };
+  const obstacles = [{ owner: 'swarm-callout', left: 0, right: 260, top: 150, bottom: 260 }];
+  hud.avoidSelectedTargetObstacles(marker, 'TARGET · Bruiser · 700 u', obstacles, 720);
+  assert.ok(marker.y - 10 >= 260, `chevron cleared the card, got y=${marker.y}`);
+  assert.equal(marker.edge, 'left');
+  assert.equal(marker.angleRad, 2.8);
+});
+
 function mountHudFixture({
   worldToScreen = () => ({ x: 960, y: 540, onScreen: true }),
   targetId = 'selected',

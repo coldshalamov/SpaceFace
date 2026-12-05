@@ -588,7 +588,7 @@ export function avoidSelectedTargetObstacles(marker, text, obstacles, height, ra
     let blocked = null;
     for (let i = 0; i <= touch.length + 1; i++) {
       const rect = i === 0 ? radar : i === 1 ? instruments : touch[i - 2];
-      if (!rect || (i >= 2 && rect.owner !== 'touch-control')) continue;
+      if (!rect || (i >= 2 && rect.owner !== 'touch-control' && rect.owner !== 'swarm-callout')) continue;
       if (left < rect.right && right > rect.left && y - above < rect.bottom && y + below > rect.top) {
         blocked = rect; break;
       }
