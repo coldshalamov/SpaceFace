@@ -987,6 +987,7 @@ try {
   let gateArmTried = false;
   let jumpArmed = false;
   let arrivalAt = 0;
+  let gateReachedAt = 0;
   let combatSince = 0;
   let manualAt = 0;
   let lastAimTarget = null;
@@ -1295,20 +1296,13 @@ try {
       }
       phase = 'gate-approach'; phaseAt = now;
     } else if (phase === 'gate-approach') {
-      // Combat interrupts travel by design: a lane intercept lets the route go. A pilot re-arms
-      // once the shooting pauses; the probe does the same instead of drifting dead to the timeout.
-      if (st.autopilot && st.autopilot.active !== true && now - actionAt > 6000) {
-        actionAt = now;
-        const rearmed = await armCeresGate();
-        if (rearmed) mark('gate-rearmed-in-approach', { sim: st.sim });
-      }
       if (now - lastGateRead > 900) {
         lastGateRead = now;
         gateRead = await TRAVEL_PUBLIC_HELPERS.readNearestGate(page, 'sector_ceres_belt').catch(() => null);
       }
       const gate = gateRead;
-      if ((gate?.inRange || (gate?.dist ?? Infinity) <= 150 || (st.waypoint?.d ?? Infinity) <= 160) && !arrivalAt) {
-        arrivalAt = now;
+      if ((gate?.inRange || (gate?.dist ?? Infinity) <= 150 || (st.waypoint?.d ?? Infinity) <= 160) && !gateReachedAt) {
+        gateReachedAt = now;
         await beat('gate-reached', { gateDistance: +(gate?.dist ?? st.waypoint?.d ?? 0).toFixed(1) });
         phase = 'jump'; phaseAt = now; actionAt = 0;
       }
