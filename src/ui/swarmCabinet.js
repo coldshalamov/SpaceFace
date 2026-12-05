@@ -201,9 +201,76 @@ export function createCabinetEntryBand({ doc, result, onSaved = () => {} }) {
   const input = node(doc, 'input', 'k-input'); input.type = 'text'; input.maxLength = 3;
   input.setAttribute('maxlength', '3'); input.setAttribute('aria-label', 'Your initials');
   input.value = entry.initials || ''; input.autocomplete = 'off'; label.appendChild(input); band.appendChild(label);
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+  const cellsWrap = node(doc, 'div', 'sf-cabinet-entry__cells');
+  cellsWrap.setAttribute('role', 'listbox'); cellsWrap.setAttribute('aria-label', 'Your initials');
+  cellsWrap.dataset.padOwnsArrows = 'true';
+  const cells = [];
+  const normalizeChar = (value, fallback = 'A') => {
+    const ch = String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    return letters.includes(ch[0] || '') ? ch[0] : fallback;
+  };
+  const syncCells = () => {
+    const value = (input.value || '').toUpperCase().padEnd(3, 'A').slice(0, 3);
+    cells.forEach((cell, index) => {
+      cell.textContent = value[index];
+      cell.setAttribute('aria-selected', doc.activeElement === cell ? 'true' : 'false');
+    });
+  };
+  for (let index = 0; index < 3; index += 1) {
+    const cell = node(doc, 'button', 'sf-cabinet-entry__cell', 'A');
+    cell.type = 'button'; cell.dataset.cellIndex = String(index); cell.tabIndex = -1; cell.hidden = true;
+    cell.setAttribute('role', 'option'); cell.setAttribute('aria-label', `Initial ${index + 1}`);
+    cell.addEventListener('focus', syncCells);
+    cells.push(cell); cellsWrap.appendChild(cell);
+  }
+  band.insertBefore(cellsWrap, label.nextSibling);
+  syncCells();
+  const padMode = () => doc.documentElement?.classList?.contains('sf-gamepad-focus') === true;
+  const syncEntryMode = () => {
+    const pad = padMode() && band.contains(doc.activeElement);
+    band.classList.toggle('is-pad-entry', pad);
+    input.hidden = pad;
+    input.tabIndex = pad ? -1 : 0;
+    cells.forEach((cell) => { cell.hidden = !pad; cell.tabIndex = pad ? 0 : -1; });
+    if (pad && (doc.activeElement === input || !band.contains(doc.activeElement))) cells[0].focus();
+  };
+  band.addEventListener('focusin', syncEntryMode);
+  band.addEventListener('focusout', () => setTimeout(syncEntryMode, 0));
+  input.addEventListener('input', syncCells);
+  const moveCellFocus = (from, delta) => cells[(from + delta + cells.length) % cells.length].focus();
+  cellsWrap.addEventListener('keydown', (event) => {
+    if (!band.classList.contains('is-pad-entry')) return;
+    const cell = event.target.closest?.('.sf-cabinet-entry__cell');
+    if (!cell) return;
+    const index = cells.indexOf(cell);
+    const value = (input.value || '').toUpperCase().padEnd(3, 'A').slice(0, 3);
+    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+      event.preventDefault(); event.stopPropagation();
+      const offset = event.key === 'ArrowUp' ? 1 : -1;
+      const at = letters.indexOf(normalizeChar(value[index]));
+      const next = letters[(at + offset + letters.length) % letters.length];
+      input.value = `${value.slice(0, index)}${next}${value.slice(index + 1)}`;
+      syncCells();
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      const delta = event.key === 'ArrowLeft' ? -1 : 1;
+      // The end cells hand the pad back to the plate (Right from the last cell reaches Save initials).
+      if (index + delta < 0 || index + delta >= cells.length) return;
+      event.preventDefault(); event.stopPropagation();
+      moveCellFocus(index, delta);
+    }
+  });
+  cellsWrap.addEventListener('click', (event) => {
+    const cell = event.target.closest?.('.sf-cabinet-entry__cell');
+    if (!cell) return;
+    if (band.classList.contains('is-pad-entry') && event.detail === 0) {
+      event.preventDefault(); event.stopPropagation(); save.click(); return;
+    }
+    cell.focus();
+  });
   const actions = node(doc, 'div', 'k-words k-words--row');
   const save = node(doc, 'button', 'k-word', 'Save initials'); save.type = 'button';
-  const skip = node(doc, 'button', 'k-word', 'Skip'); skip.type = 'button';
+  const skip = node(doc, 'button', 'k-word sf-cabinet-entry__skip', 'Skip'); skip.type = 'button';
   actions.appendChild(save); actions.appendChild(skip); band.appendChild(actions);
   const status = node(doc, 'p', 'k-t-fine'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
   band.appendChild(status);
