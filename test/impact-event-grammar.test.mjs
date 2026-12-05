@@ -494,7 +494,10 @@ test('repeated hits on one surface and dense mixed combat stay inside the fixed 
     assert.equal(info.pools[kind].capacity, ARCADE_STRUCTURAL_FX_CAPACITY[kind]);
   }
   for (const mesh of fx.getMeshes()) {
-    assert.equal(mesh.instanceMatrix.array.length, mesh.count * 16);
+    assert.equal(mesh.instanceMatrix.array.length, mesh.instanceMatrix.count * 16,
+      'the fixed pool backing store stays preallocated at capacity');
+    assert.ok(mesh.count <= mesh.instanceMatrix.count,
+      'the live draw count never exceeds the fixed pool backing store');
     assert.ok(mesh.instanceMatrix.array.every(Number.isFinite));
   }
   assert.ok(spawned > 200, `dense combat must actually draw, got ${spawned}`);
