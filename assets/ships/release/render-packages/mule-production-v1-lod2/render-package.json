@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "00813632f6d8dfb8b8b9eca366c982f3fa0c03b9534577bb233dba21b2faed94",
+  "contentHash": "a1662fc57d5e8653fccd03c131fcc51ceadb6cf4df6d1b75ee7bdd41556fb549",
   "dynamicGroups": [
     {
       "id": "sf.render.mule-production-v1-lod2.node.lod0-motion-hull-core-hook-armor-bumper-mechanical.dynamic",
@@ -2785,13 +2785,13 @@
       "sha256": "550f919b898e9378d4c84d02ec2af183e811f173e87a4746edfe78261a87ab94"
     },
     "sourceGlb": {
-      "bytes": 420956,
-      "sha256": "8c4cc780b0c725e45c9c3db55b5114e918bdcfa6422b55edca6b136bf0f13f6e",
+      "bytes": 420952,
+      "sha256": "c16f6aea997212abaa4507c883465584ec40182b7026484b89c47f8a6e2ef6dc",
       "uri": "mule_production_v1_lod2.glb"
     },
     "sourceManifest": {
       "bytes": 25309,
-      "sha256": "cfc840df2f4f01d48654a999663e979519f51f0d84201aa19510ce11aab11945",
+      "sha256": "63ccc026ad63db4d519a0bb2c537a6b4a04bad8d2d6b933c2f1fc69cfc913536",
       "uri": "assets/ships/render-packages/inputs/mule-production-v1-lod2.json"
     }
   },
@@ -4394,7 +4394,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/mule_production_v1_lod2.glb"
   },
-  "runtimeHash": "33c99c8934f149651813721464b61c0370fc9312da3390e581dc8214ac5c90f2",
+  "runtimeHash": "3bc6b8933472c1b1d28fc4f7b5cac77e4aa77e1d0979c48b836f840c0ecad1ef",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

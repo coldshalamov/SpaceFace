@@ -2,7 +2,7 @@
   "schema": "spaceface.rigidMotionBank.v1",
   "rigId": "kilnback_controls",
   "sourceAssetId": "SF_SHIP_KILNBACK",
-  "sourceGlbSha256": "eb09c9bc4c165b0aedf8fca3a0c81c75f6ca248f743d433cb7f46193af2e667c",
+  "sourceGlbSha256": "7a3f871132e5824682d7b99b4bce48c99283efa23e357a1c961f506fead7e1c6",
   "fps": 60,
   "bindings": [
     {

@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/mule-production-v1-lod2/render-package.json",
     "outputDir": "assets/ships/release/render-packages/mule-production-v1-lod2",
     "releaseAssetId": "wholeship_mule_production_v1_lod2",
-    "releaseBytes": 420956,
-    "releaseSha256": "8c4cc780b0c725e45c9c3db55b5114e918bdcfa6422b55edca6b136bf0f13f6e",
+    "releaseBytes": 420952,
+    "releaseSha256": "c16f6aea997212abaa4507c883465584ec40182b7026484b89c47f8a6e2ef6dc",
     "runtimeAssetId": "SF_MULE_PRODUCTION_V1",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -61,8 +61,8 @@
     "ktx2Textures": 6,
     "meshoptBufferViews": 60,
     "release": "assets/ships/release/parts/wholeships/mule_production_v1_lod2.glb",
-    "releaseBytes": 420956,
-    "releaseSha256": "8c4cc780b0c725e45c9c3db55b5114e918bdcfa6422b55edca6b136bf0f13f6e",
+    "releaseBytes": 420952,
+    "releaseSha256": "c16f6aea997212abaa4507c883465584ec40182b7026484b89c47f8a6e2ef6dc",
     "source": "assets/ships/parts/wholeships/mule_production_v1_lod2.glb",
     "sourceBytes": 533868,
     "sourceSha256": "19637749fc7a58cfe902054a4e9269454d0f1877632109ebbe33d7c7dbbdbb03",
@@ -581,8 +581,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 420956,
-    "sha256": "8c4cc780b0c725e45c9c3db55b5114e918bdcfa6422b55edca6b136bf0f13f6e",
+    "bytes": 420952,
+    "sha256": "c16f6aea997212abaa4507c883465584ec40182b7026484b89c47f8a6e2ef6dc",
     "uri": "assets/ships/release/parts/wholeships/mule_production_v1_lod2.glb"
   }
 }
