@@ -243,6 +243,15 @@ const POCKET_BEAT_RATE_HI = 1.08;
 const WRECK_COOL_THREAT_HOLD = 0.35;
 const PAN_SPAN = TABLE_HEARING_PAN_WU;  // wu — half-pan distance
 
+// --- autoplay unlock ---
+// Every input a browser may count as a user activation. A touch activates on pointerup/touchend,
+// not on pointerdown (HTML: pointerdown counts only for a mouse), and an iPhone has no keyboard, so
+// pointerdown + keydown alone can leave an iPhone silent. pointerdown stays so a mouse unlocks at
+// the earliest moment on desktop. Capture phase: a game control that stops propagation (touch
+// sticks, menu buttons) cannot swallow the unlock. Passive: the handler never cancels input.
+export const AUDIO_UNLOCK_EVENTS = Object.freeze(['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']);
+const AUDIO_UNLOCK_LISTENER_OPTIONS = Object.freeze({ capture: true, passive: true });
+
 // --- music ---
 const XFADE_S = 2.5;
 const XFADE_COMBAT_S = 1.0;
@@ -3026,13 +3035,7 @@ export const audio = {
     bus.on('scan:wreckRevealed', (p) => this._noteAnomalyCandidate(p));
 
     // --- lazy AudioContext on first user gesture (autoplay policy) ---
-    this._gestureHandler = () => {
-      if (!this._isMuted()) this._ensureContext();
-    };
-    if (typeof window !== 'undefined' && window.addEventListener) {
-      window.addEventListener('pointerdown', this._gestureHandler, { once: false });
-      window.addEventListener('keydown', this._gestureHandler, { once: false });
-    }
+    this._bindGestureUnlock();
     // Row 301: a headset plugged in or a speaker going away is not a gesture and not a settings change.
     this._bindOutputDeviceFollow();
 
@@ -3808,11 +3811,7 @@ export const audio = {
     this._stopFrameLoop();
     this._stopMusicSchedulers();
     this._unbindContextState();
-    if (typeof window !== 'undefined' && window.removeEventListener && this._gestureHandler) {
-      window.removeEventListener('pointerdown', this._gestureHandler);
-      window.removeEventListener('keydown', this._gestureHandler);
-    }
-    this._gestureHandler = null;
+    this._unbindGestureUnlock();
     rt._trailerScoreDispose?.();
     rt._ironKrakenAudioDispose?.();
     rt._ironKrakenAudioDispose = null;
@@ -3925,15 +3924,18 @@ export const audio = {
     rt._lifecycleSuspended = false;
     rt._lifecycleReason = reason;
     rt._lastWallTime = undefined;
+    // A return to the foreground is a fresh attempt: it re-issues resume() past any resume still
+    // parked from before the page hid (an iOS call or backgrounding leaves the context
+    // 'interrupted'), but only for a context lifecycle itself suspended (_resumeAfterLifecycle).
     if (rt._lifecycleSuspendPromise) {
       const ctx = rt.ctx;
       rt._lifecycleSuspendPromise.then(() => {
         if (this.rt !== rt || rt._destroyed || rt.ctx !== ctx) return;
-        if (!rt._lifecycleSuspended) this._resumeAudioContext(false);
+        if (!rt._lifecycleSuspended) this._resumeAudioContext(false, true);
       });
       return;
     }
-    this._resumeAudioContext(false);
+    this._resumeAudioContext(false, true);
   },
 
   _pauseMusicSchedulers() {
@@ -4085,11 +4087,27 @@ export const audio = {
     rt._lifecycleSuspendPromise = pending;
   },
 
-  _resumeAudioContext(allowAutoplayResume) {
+  // `reissue` marks a fresh attempt: a user activation (gesture unlock) or a return to the
+  // foreground. A pending resume normally owns the first post-resume transfer (see the statechange
+  // handler), so ordinary callers share it. A fresh attempt never waits on it: WebKit (and Chrome
+  // on a touch pointerdown) parks a resume() made outside a user activation, or during an iOS
+  // interruption, until the context runs, so that promise may never settle and sharing it would
+  // keep the game silent for the session. Not running: call resume() again (the spec makes repeat
+  // calls harmless and the identity checks below ignore the superseded promise). Running with the
+  // promise still pending: the transfer may be stale (a promise that never settled), so take it
+  // here; taking it early is idempotent and the promise's own transfer simply runs again.
+  _resumeAudioContext(allowAutoplayResume, reissue = false) {
     const rt = this.rt, ctx = rt && rt.ctx;
     if (!ctx || rt._destroyed || rt._lifecycleSuspended || ctx.state === 'closed') return null;
-    if (rt._resumePromise) return rt._resumePromise;
-    if (ctx.state === 'running') {
+    const running = ctx.state === 'running';
+    const resumable = ctx.state === 'suspended' || ctx.state === 'interrupted';
+    const mayResume = resumable && (allowAutoplayResume || rt._resumeAfterLifecycle)
+      && typeof ctx.resume === 'function';
+    if (rt._resumePromise) {
+      if (!reissue || !(running || mayResume)) return rt._resumePromise;
+      rt._resumePromise = null;
+    }
+    if (running) {
       rt._contextEverRan = true;
       rt._resumeAfterLifecycle = false;
       rt._lastWallTime = undefined;
@@ -4097,9 +4115,7 @@ export const audio = {
       this._startFrameLoop();
       return null;
     }
-    const resumable = ctx.state === 'suspended' || ctx.state === 'interrupted';
-    if (!resumable || (!allowAutoplayResume && !rt._resumeAfterLifecycle)
-      || typeof ctx.resume !== 'function') return null;
+    if (!mayResume) return null;
 
     // Install a guard before invoking resume(): some implementations expose `running` or dispatch
     // statechange synchronously while device acquisition is still pending.
@@ -4137,12 +4153,52 @@ export const audio = {
     return pending;
   },
 
+  // ---- autoplay unlock ----
+  // One window listener per AUDIO_UNLOCK_EVENTS type, bound once per init and removed on destroy.
+  // The target is remembered so teardown removes from the window it bound to.
+  _bindGestureUnlock() {
+    this._unbindGestureUnlock();
+    const target = typeof window !== 'undefined' ? window : null;
+    if (!target || typeof target.addEventListener !== 'function') return;
+    const handler = () => this._onUnlockGesture();
+    this._gestureHandler = handler;
+    this._gestureTarget = target;
+    for (const type of AUDIO_UNLOCK_EVENTS) {
+      target.addEventListener(type, handler, AUDIO_UNLOCK_LISTENER_OPTIONS);
+    }
+  },
+
+  _unbindGestureUnlock() {
+    const handler = this._gestureHandler;
+    const target = this._gestureTarget;
+    this._gestureHandler = null;
+    this._gestureTarget = null;
+    if (!handler || !target || typeof target.removeEventListener !== 'function') return;
+    for (const type of AUDIO_UNLOCK_EVENTS) {
+      try { target.removeEventListener(type, handler, { capture: true }); } catch (_) {}
+    }
+  },
+
+  // Runs on every listed input. Once the context is running with its frame loop alive this is one
+  // state read: touch sticks fire up to four of these per tap and must not reset the wall clock or
+  // re-arm the music schedulers each time. Otherwise (first gesture, autoplay-locked, or
+  // suspended/interrupted by the platform after an iOS call) the gesture creates or resumes the
+  // context, and _ensureContext re-issues resume() past any earlier resume still parked.
+  _onUnlockGesture() {
+    const rt = this.rt;
+    if (!rt || rt._destroyed) return;
+    const ctx = rt.ctx;
+    if (ctx && ctx.state === 'running' && rt._rafId) return;
+    if (this._isMuted()) return;
+    this._ensureContext();
+  },
+
   _ensureContext() {
     const rt = this.rt;
     if (!rt || rt._lifecycleSuspended || this._isMuted()) return null;
     if (rt.ctx) {
       if (!rt._contextStateChangeHandler) this._bindContextState(rt.ctx);
-      this._resumeAudioContext(true);
+      this._resumeAudioContext(true, true);
       return rt.ctx;
     }
     const AC = (typeof window !== 'undefined') && (window.AudioContext || window.webkitAudioContext);

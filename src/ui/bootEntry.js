@@ -128,6 +128,18 @@ async function start() {
   // proof: up to 9 s of dead time before main.js even began.
   bootMark('main-import-start');
   const mainModule = import('../main.js');
+  // BOOT-PARALLEL-1: the presentation registry graph (renderer, HUD and screen owners, the
+  // modules main.js does not import itself) used to start downloading only when boot() reached
+  // it, after the game graph had downloaded and evaluated and the opening data had arrived:
+  // three network phases in series, which a phone's high-latency link pays in full. Every lane
+  // needs it (main.js imports it on the worker lane; core/registry.js imports it statically on
+  // the in-process lane), so request it beside the game graph. The module map keeps one record
+  // per URL: main.js's own import('./runtime/presentationRegistry.js') joins this load instead
+  // of starting another, and a failure resurfaces there, inside boot()'s recovery path, as it
+  // did before. The refusal return above keeps a refused page from fetching either graph.
+  // Its modules may now evaluate before boot() has loaded the census, set the locale or read the
+  // saved settings, so none of them may read those at module scope (none does today).
+  import('../runtime/presentationRegistry.js').catch(() => { /* boot() re-imports and reports */ });
   void Promise.all([ring?.ready, artwork?.playbackReady ?? artwork?.ready])
     .then((proofs) => {
       bootMark('boot-media-proof', proofs?.[1]?.reason || proofs?.[1]?.status || 'settled');

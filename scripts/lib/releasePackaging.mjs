@@ -207,13 +207,18 @@ export const RELEASE_COPY_MAPPINGS = Object.freeze([
       'generated/help/hulls/ship_ranger.hero.webp',
     ]),
   }),
-  // The foundry fallback is deep_space_2k.hdr (foundryEnvironment.js). The industrial-workshop
-  // HDR/F32 pair is a retained input credited in src/data/credits.js but fetched by nothing.
-  // Prompt text files are authoring notes.
+  // The IBL ships as deep_space_2k.f16.bin/.f16.json with deep_space_2k.hdr as its fallback
+  // (foundryEnvironment.js). The deep_space_2k F32 pair is the superseded Float32 bake: it is
+  // fetched by nothing, since RGBA32F does not filter on iPhone and the half-float bake replaced
+  // it (delete these two lines if those files are deleted). The industrial-workshop HDR/F32 pair
+  // is a retained input credited in src/data/credits.js but fetched by nothing. Prompt text
+  // files are authoring notes.
   Object.freeze({
     source: 'assets/background',
     destination: 'assets/background',
     exclude: Object.freeze([
+      'env/deep_space_2k.f32.bin',
+      'env/deep_space_2k.f32.json',
       'env/industrial_workshop_foundry_2k.f32.bin',
       'env/industrial_workshop_foundry_2k.f32.json',
       'env/industrial_workshop_foundry_2k.hdr',
