@@ -507,6 +507,8 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     loadingSlot = null;
     destinationRoute = null;
     ordinaryAdventureLaunch = false;
+    const launchRender = renderOwner();
+    if (launchRender) launchRender.adventureOpeningControlWindow = false;
     const mark = Object.keys(SPECIALIZED_ROUTES).find((key) => opts[key] === true);
     if (mark) {
       // A Crucible launch names its ruleset, not just its route: both modes ride the same
@@ -531,10 +533,13 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     // the friendly generic slate.
     if (!looksLikeAdventureEmbark(opts)) { setDestination(null, UNKNOWN_DESTINATION); setScene('space'); return; }
     ordinaryAdventureLaunch = true;
+    if (launchRender) launchRender.adventureOpeningControlWindow = true;
     refreshOrdinaryDestination();
     setScene('adventure');
   }
   function beginRestore(payload = {}) {
+    const restoreRender = renderOwner();
+    if (restoreRender) restoreRender.adventureOpeningControlWindow = false;
     ordinarySectorName = '';
     ordinarySectorUnnamed = false;
     loadPending = true;
@@ -1010,7 +1015,12 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       if (disposed) return;
       const armoryPresented = (state?.mode === 'flight' || state?.mode === 'paused') && openingArmoryPresented();
       const paintAdvanced = windowFrameNow() > windowBaseline;
-      const firstDrawReady = paintAdvanced && firstDrawSubmitted();
+      // `firstPlayableFrameAt` is itself the renderer's receipt that a complete world canvas
+      // was submitted. The mode change can arrive after that frame, making the frame counter
+      // baseline equal to the opening paint; requiring a later counter here then holds the veil
+      // for frames that the held sim may never produce.
+      const firstDrawReady = firstDrawSubmitted()
+        && (paintAdvanced || Number.isFinite(render?.firstPlayableFrameAt));
       const sceneReady = firstDrawReady && admissionsSettled();
       const tScene = clockNow();
       const now = clockNow();

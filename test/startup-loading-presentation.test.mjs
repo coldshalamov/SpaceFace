@@ -537,6 +537,38 @@ test('flight reveal requires the first world draw even after its pre-roll cap', 
   }
 });
 
+test('the exact first-playable paint receipt does not require a later renderer frame', () => {
+  const rafQueue = new Map();
+  let nextRaf = 0;
+  const prevRaf = globalThis.requestAnimationFrame;
+  const prevCancel = globalThis.cancelAnimationFrame;
+  globalThis.requestAnimationFrame = (fn) => { rafQueue.set(++nextRaf, fn); return nextRaf; };
+  globalThis.cancelAnimationFrame = (id) => { rafQueue.delete(id); };
+  try {
+    const bus = createBus();
+    const overlay = fakeElement();
+    const document = { getElementById: () => overlay, querySelector: () => null };
+    const info = { render: { frame: 10 } };
+    const state = { mode: 'loading', render: { renderer: { info }, firstPlayableFrameAt: null, worldSubmittedFrames: 0 } };
+    const presenter = createLoadingPresenter({ document, bus, state });
+    bus.emit('game:loadingProgress', { id: 'entering-flight', progress: 0.96 });
+    state.mode = 'flight';
+    bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
+    state.render.firstPlayableFrameAt = 100;
+    for (let i = 0; i < PREROLL_SMOOTH_FRAMES + 1; i++) {
+      const current = [...rafQueue.values()];
+      rafQueue.clear();
+      for (const fn of current) fn(i * 16.7);
+    }
+    assert.equal(overlay.classList.contains('hidden'), true,
+      'the opening paint receipt is enough even when the mode handoff baselined that same frame');
+    presenter.destroy();
+  } finally {
+    globalThis.requestAnimationFrame = prevRaf;
+    globalThis.cancelAnimationFrame = prevCancel;
+  }
+});
+
 test('an Adventure exact opening does not wait on broad tail admissions', () => {
   const rafQueue = new Map();
   let nextRaf = 0;

@@ -10,6 +10,7 @@ import {
 } from '../src/runtime/representativeCombatActors.js';
 import {
   adventureJumpDeferredStockReady,
+  adventureOpeningControlWindowHoldsStreaming,
   adventureOpeningDeferredStockReady,
   waitForAdventureDeferredStockOpen,
 } from '../src/render/deferredAdventureStock.js';
@@ -52,7 +53,7 @@ test('Adventure traffic reserve keeps exact rows for starter-shift traffic when 
 function deferredState() {
   return {
     mode: 'flight',
-    input: { keys: {} },
+    input: { keys: {}, _activitySeq: 4 },
     world: { enterSerial: 7, currentSectorId: 'sector_helios_prime' },
     render: { sectorShellAdmission: false, openingGraphPublicationFrozen: false, flightVeilHoldsSim: false, firstPlayableFrameAt: 1000 },
   };
@@ -64,9 +65,10 @@ test('deferred Adventure stock waits for the real opening post-reveal state', ()
   assert.equal(adventureOpeningDeferredStockReady(state, 2999, 2000, entry), false);
   assert.equal(adventureOpeningDeferredStockReady(state, 3000, 2000, entry), false,
     'the optional stock waits for proof the pilot has control');
-  state.input.keys.KeyW = true;
+  state.input._activitySeq = 5;
   assert.equal(adventureOpeningDeferredStockReady(state, 3000, 2000, entry), false,
-    'the key frame itself still leaves the first input room to submit');
+    'the first activity frame still leaves the input room to submit');
+  state.input.keys.KeyW = true;
   assert.equal(adventureOpeningDeferredStockReady(state, 3599, 2000, entry), false);
   assert.equal(adventureOpeningDeferredStockReady(state, 3600, 2000, entry), true,
     'once helm input has had a beat to reach flight, the stock opens');
@@ -85,11 +87,31 @@ test('deferred Adventure stock waits for the real opening post-reveal state', ()
   state.render.flightVeilHoldsSim = false;
 });
 
+test('Adventure opening control window holds the mesh tail only until the helm proves out', () => {
+  const state = { ...deferredState(), run: { kind: 'adventure' } };
+  state.render.adventureOpeningControlWindow = true;
+  assert.equal(adventureOpeningControlWindowHoldsStreaming(state, 3000), true);
+  state.input.keys.KeyW = true;
+  assert.equal(adventureOpeningControlWindowHoldsStreaming(state, 3000), true,
+    'the input frame itself still leaves a beat for flight to receive it');
+  assert.equal(adventureOpeningControlWindowHoldsStreaming(state, 3599), true);
+  assert.equal(adventureOpeningControlWindowHoldsStreaming(state, 3600), false);
+  assert.equal(state.render.adventureOpeningControlWindow, false,
+    'the opening window is one-shot rather than rearming on later sector arrivals');
+
+  const idle = { ...deferredState(), run: { kind: 'adventure' } };
+  idle.render.adventureOpeningControlWindow = true;
+  assert.equal(adventureOpeningControlWindowHoldsStreaming(idle, 8999), true);
+  assert.equal(adventureOpeningControlWindowHoldsStreaming(idle, 9000), false,
+    'an idle pilot still releases the tail inside the bounded control window');
+});
+
 test('deferred Adventure stock does not start when its wait expires still closed', async () => {
   let clock = 0;
   let yields = 0;
   const open = await waitForAdventureDeferredStockOpen(() => false, async () => { clock += 10; yields++; }, {
     waitMs: 30,
+    pollMs: 1,
     now: () => clock,
   });
   assert.equal(open, false);
