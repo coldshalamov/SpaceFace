@@ -83,6 +83,8 @@ function nextPresentedFrame() {
   });
 }
 // Sliced residency passes: while one is in flight the service keeps a 30 Hz drain.
+/** LEAN PASSES C2: the most the loading shell waits on the load-proof ledger (lean only). */
+const LEAN_MANIFEST_PROOF_WAIT_MS = 4000;
 const RESIDENCY_SLICED_PASS_FIELDS = ['_reconcileIter', '_residencyPollIter', '_residentReattachIter',
   '_cacheLeaseIter', '_holdExemptWarmIter', '_holdExemptDegradeIter', '_arrivalReserveIter',
   '_holdExemptKickIter', '_protectedFirstFlightDrainIter', '_holdExemptEnqueueIter', '_arrivalRosterIter',
@@ -468,6 +470,7 @@ import {
 import {
   createLateCombatPipelineWarmupGroup,
   invalidatePrecompileState,
+  manifestProofContextFor,
   ensureOpeningGeneratedScenarioPropPackage,
   syncVisiblePointLightBudget,
   syncVisiblePointLightBudgetSteps,
@@ -557,7 +560,18 @@ import { tickLampBus } from './lampBus.js';
 import { SHIPS } from '../data/ships.js';
 import { WEAPONS } from '../data/weapons.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
-import { noteUnmanifestedFamily, swarmRunEnemyIds } from './contentManifest.js';
+import {
+  MANIFEST_BODY_FAMILY_FEEDER,
+  MANIFEST_PASS_OFFSCREEN,
+  MANIFEST_PASS_SCREEN,
+  contentManifestFor,
+  leanFlightAdmission,
+  manifestProofIdsForWarmedBody,
+  manifestProofLedger,
+  noteUnmanifestedFamily,
+  swarmRunEnemyIds,
+} from './contentManifest.js';
+import { leanPassesEnabled, LEAN_PASS_OFFSCREEN, LEAN_PASS_SCREEN } from './leanDrawProof.js';
 import { bodyAdmissionFamilyKey, bodyFamilyApplies, createBodyFamilyLedger } from './bodyAdmissionFamilies.js';
 import { isSpaceLevelArena } from '../data/swarmSpaceLevels.js';
 import { doorSwarmPreviewRun, doorSwarmRoundForecast } from '../data/swarmDoorRound.js';
@@ -603,6 +617,8 @@ import {
   collectUniqueCompileSubjects,
   compileSubjectsAcrossPresents,
   createBackgroundDrainDispatcher,
+  LEAN_LINKED_COMPILE_RESULT,
+  leanSubjectProgramsLinked,
   postTaskAtBackgroundPriorityBounded,
   revealSubjectForCompile,
   revealSubjectForCompileSteps,
@@ -743,6 +759,7 @@ import {
   currentResidencyContextGeneration,
   geometryGpuResident,
   invalidateResidencyContextGeneration,
+  leanResidencyServiceDue,
   RESIDENCY_HELD,
   RESIDENCY_LOOKAHEAD_S,
 } from './residencyManager.js';
@@ -13045,6 +13062,17 @@ export const render = {
       // links across presents, which raised hitch count. Opening and post-opening
       // each run one batched compileShadowDepthPipelines behind the loading shell.
       await stampSubjectEnvAsync(subject);
+      // LEAN PASSES C2 (lean presented flight only; the caller sets leanSkipLinkedKind): decided
+      // after the stamp, which can add an envMap and re-version a material. When every material
+      // of the subject already holds a live, ready program for this variant, the compile would
+      // only re-derive what three holds: skip it. Anything unlinked compiles exactly as today.
+      const leanKind = compileOptions && compileOptions.leanSkipLinkedKind;
+      if (leanKind != null && (typeof compileOptions.isActive !== 'function' || compileOptions.isActive())
+          && leanSubjectProgramsLinked(subject, renderer, leanKind)) {
+        this._leanLinkedCompileSkips = (this._leanLinkedCompileSkips | 0) + 1;
+        compileOptions.onIssueComplete?.();
+        return LEAN_LINKED_COMPILE_RESULT;
+      }
       return this._compilePostRoute(route, subject, cam.obj, scene, compileOptions);
     };
     const touchExactTargetSubject = (subject, programOptions) => {
@@ -13403,6 +13431,11 @@ export const render = {
             ? paceQueue.submit : null;
           const issued = [];
           const issueReceipts = [];
+          // LEAN PASSES C2: the pass variant a linked-program skip is checked against, or null
+          // (legacy, loading, menus, opening-required and menu-sliced admissions compile as today).
+          const leanLinkedKind = !menuSliced && !requiredDuringLoad && this._leanPresentedFlight?.() === true
+            ? (this._leanProofPass(route) === MANIFEST_PASS_SCREEN ? LEAN_PASS_SCREEN : LEAN_PASS_OFFSCREEN)
+            : null;
           try {
             await compileSubjectsAcrossPresents(
               sliced,
@@ -13422,6 +13455,10 @@ export const render = {
                   // The sliced subject is a child, but cancellation belongs to its root.
                   // _compilePostRoute checks this again after asynchronous environment stamping.
                   isActive: () => isRootActive(entry.root),
+                  // LEAN PASSES C2: in lean presented flight, a subject whose every material
+                  // already holds a live program for this route's variant skips only its colour
+                  // compile (after the environment stamp; see compileSubjectColorAndDepth).
+                  ...(leanLinkedKind !== null ? { leanSkipLinkedKind: leanLinkedKind } : {}),
                 });
                 let admission;
                 try {
@@ -13662,6 +13699,9 @@ export const render = {
           assertResidencyOwnerActive(subject, admissionOptions);
         },
         onBlockingSlice: recordAuthoredAdmissionBlockingSlice,
+        // LEAN PASSES C2: a re-admission in lean presented flight skips the texture scan of
+        // objects whose C1 draw proof is still current. Loading-phase admissions scan everything.
+        ...(this._leanPresentedFlight?.() === true ? { skipLeanProven: true } : {}),
       });
       return menuSliced ? admissionPaceYield().then(prepare) : prepare();
     });
@@ -28085,6 +28125,17 @@ export const render = {
     if (key == null) return;
     const ledger = this._bodyFamilies || (this._bodyFamilies = createBodyFamilyLedger());
     ledger.noteAdmitted(key, this._bodyFamilyEpoch());
+    // LEAN PASSES C2: the same claimed production admission is the content manifest's load proof
+    // for this exemplar's hull, for the variant the live post route draws, on this GPU context.
+    // Recorded in both paths (load-time, a few Set writes); only lean reads it in flight.
+    const proofIds = typeof this._leanProofPass === 'function' ? manifestProofIdsForWarmedBody(spec) : [];
+    if (proofIds.length > 0 && this.renderer) {
+      const context = manifestProofContextFor(this.renderer);
+      const manifestLedger = manifestProofLedger();
+      const passes = [this._leanProofPass()];
+      for (const [family, id] of proofIds) manifestLedger.noteProven(family, id, passes, context);
+      manifestLedger.noteFeeder(MANIFEST_BODY_FAMILY_FEEDER, { ok: true, context });
+    }
   },
 
   _foundryShipStockBuilding() {
@@ -28676,6 +28727,7 @@ export const render = {
     const refusals = refusalCounts.size
       ? [...refusalCounts].map(([reason, count]) => `${reason}:${count}`).join(',')
       : undefined;
+    await this._settleLeanManifestProof?.(isStale);
     recordOpeningCookStep(state.render, 'live.foundryFlightReserve', reserveStarted,
       done ? (result?.missing ? 'incomplete' : 'resolved') : 'timeout',
       result ? {
@@ -28690,6 +28742,47 @@ export const render = {
         refusals,
       } : { wave });
     return result;
+  },
+
+  /**
+   * LEAN PASSES C2: name this Swarm run's content manifest on the load-proof ledger and, under
+   * lean only, hold the loading shell (bounded, fail-open) until every hull family flight reads is
+   * proven for the live post route's variant, or the launch roster warm that feeds those proofs
+   * has nothing left in flight. Smooth play over fast load: a longer shell is acceptable, a link in
+   * a round is not. A family still unproven when the bound expires stays on today's guarded path
+   * and latches a miss when it first spawns. Legacy only names the manifest (no wait).
+   */
+  async _settleLeanManifestProof(isStale) {
+    const state = this.state;
+    if (!state || !state.render || !this.renderer) return null;
+    const run = state.run || {};
+    const player = state.entities?.get?.(state.playerId) || null;
+    const playerShipId = (player && player.data && typeof player.data.defId === 'string') ? player.data.defId : null;
+    const ledger = manifestProofLedger();
+    ledger.begin(contentManifestFor({ mode: 'swarm', arenaId: run.arenaId || null, playerShipId }), {
+      context: manifestProofContextFor(this.renderer),
+    });
+    const pass = this._leanProofPass();
+    if (!this._leanPassesOn()) return null;
+    const started = performance.now();
+    let receipt = ledger.receipt({ pass });
+    while (!receipt.complete && state.mode === 'loading' && !isStale()
+        && performance.now() - started < LEAN_MANIFEST_PROOF_WAIT_MS
+        && (this._rosterPrewarmPending?.size ?? 0) > 0) {
+      await yieldToBrowser();
+      receipt = ledger.receipt({ pass });
+    }
+    // Census for probes: what the shell proved, what it left to the guarded path.
+    state.render.leanManifestProof = {
+      pass,
+      entries: receipt.entries,
+      proven: receipt.proven,
+      complete: receipt.complete,
+      missing: receipt.missing.slice(0, 24),
+      missingCount: receipt.missing.length,
+      waitedMs: Math.round(performance.now() - started),
+    };
+    return receipt;
   },
 
   async _prepareFlightStockReserve(rows, isActive, wave = null, canFinishRetained = null, targetDepthForRow = null, stockHold = null, options = {}) {
@@ -32933,7 +33026,15 @@ export const render = {
             else {
               // Every family the manifest names is linked behind the loading shell, so landing
               // here for a manifest body means its warm failed; for any other body it is a gap.
-              noteUnmanifestedFamily(familyKey, e);
+              // LEAN PASSES C2: under lean the load-proof ledger decides and latches the miss
+              // that wakes the residency service; a body with no manifest family keeps the
+              // dev gap line (which latches its own miss under lean).
+              const leanDecision = this._leanPassesOn?.() === true
+                ? leanFlightAdmission(e, {
+                  lean: true, pass: this._leanProofPass(), context: manifestProofContextFor(this.renderer),
+                })
+                : null;
+              if (!leanDecision || leanDecision.reason === 'no-family') noteUnmanifestedFamily(familyKey, e);
               familyLedger.wait(familyKey, familyEpoch, subject);
             }
           }
@@ -36676,13 +36777,106 @@ export const render = {
       if (this.state.render) this.state.render.activityFrame = this._activityFrame;
     }, { hz: 10, priority: 2 });
     tasks.register('residency-service', (elapsedSeconds, nowMs) => {
+      // LEAN PASSES C2: in lean Swarm flight the idle body is skipped (everything the round can
+      // draw was built and compiled behind the shell); it still runs for owed work, a manifest
+      // miss and a 1 s heartbeat (residencyManager.leanResidencyServiceDue). Legacy: unchanged.
+      const lastRunMs = this._residencyServiceRunAtMs;
+      const sinceLastRunMs = Number.isFinite(lastRunMs) ? nowMs - lastRunMs : Infinity;
+      if (this._leanResidencyServiceDue?.(sinceLastRunMs) === false) {
+        this._residencyServiceLeanSkips = (this._residencyServiceLeanSkips | 0) + 1;
+        this._residencyManager?.noteLeanServiceSkip?.();
+        return;
+      }
+      // Skipped runs in between: the body's timers (poll, cache decay, census) advance by the
+      // real time since it last ran, bounded by the heartbeat.
+      const serviceDt = (this._residencyServiceLeanSkips | 0) > 0 && Number.isFinite(sinceLastRunMs)
+        ? Math.min(1, Math.max(0, sinceLastRunMs / 1000))
+        : Math.min(0.25, elapsedSeconds);
+      this._residencyServiceLeanSkips = 0;
       this._residencyServiceAtMs = nowMs;
+      this._residencyServiceRunAtMs = nowMs;
+      // Consume before the body: a miss raised inside its own mesh-build drain wakes the next run.
+      if (this._leanPassesOn?.() === true) manifestProofLedger().consumeMisses();
       tryPresentedCall(this, 'residency-service', () => {
-        serviceRenderMeshResidency(this, Math.min(0.25, elapsedSeconds));
+        serviceRenderMeshResidency(this, serviceDt);
       });
     }, { hz: 10, priority: 1 });
     this._frameTasks = tasks;
     return tasks;
+  },
+
+  /** LEAN PASSES C2: the lean pass path, resolved once per renderer (bloom's guard does the same). */
+  _leanPassesOn() {
+    if (this._leanPassesOnMemo === undefined) this._leanPassesOnMemo = leanPassesEnabled() === true;
+    return this._leanPassesOnMemo;
+  },
+
+  /** LEAN PASSES C2: lean, and the world is in presented flight (first playable frame reached). */
+  _leanPresentedFlight() {
+    const state = this.state;
+    return this._leanPassesOn() && !!state && state.mode === 'flight'
+      && Number.isFinite(state.render && state.render.firstPlayableFrameAt);
+  },
+
+  /**
+   * LEAN PASSES C2: the program variant the presented world draws on `route`: the straight route
+   * renders to the screen; bloom and the render graph draw the world into their render targets.
+   */
+  _leanProofPass(route = this._selectPostRoute()) {
+    return route === POST_PROCESS_ROUTE.NATIVE ? MANIFEST_PASS_SCREEN : MANIFEST_PASS_OFFSCREEN;
+  },
+
+  /**
+   * LEAN PASSES C2: service-body work that _residencyServiceUrgency does not count (it is drained
+   * every run, not frame-exact): rebuild bridges (a wreck's retirement fade), the warm-root
+   * dispose queue and the scene env-rebind queue. While any is pending the lean service runs.
+   */
+  _leanResidencyOwed() {
+    const bridges = this._rebuildBridges;
+    if (bridges && bridges.size > 0) return true;
+    const warm = this._warmDisposeQueue;
+    if (warm && (this._warmDisposeHead | 0) < warm.length) return true;
+    const env = this._envRebindQueue;
+    return !!(env && env.length > 0);
+  },
+
+  /**
+   * LEAN PASSES C2: the camera moved or zoomed out enough since the last distance poll that the
+   * service body would run its early poll (same thresholds as serviceRenderMeshResidency): the
+   * lean service then runs now instead of waiting for its heartbeat, so a body entering the
+   * runway is admitted on the same beat it is today.
+   */
+  _leanResidencyCameraMoved() {
+    if (!Number.isFinite(this._residencyPollZoom)) return false;
+    const state = this.state;
+    const camera = (state && state.camera) || {};
+    const focus = camera.focus || {};
+    const zoom = tablePrefetchZoomFromState(state);
+    if (zoom > this._residencyPollZoom + 12) return true;
+    const x = Number(focus.x) || 0;
+    const z = Number(focus.z) || 0;
+    return Math.hypot(x - this._residencyPollFocusX, z - this._residencyPollFocusZ) > 80;
+  },
+
+  /** LEAN PASSES C2: does the residency-service frame task run its body now? Legacy: always. */
+  _leanResidencyServiceDue(sinceLastRunMs) {
+    if (!this._leanPassesOn()) return true;
+    const state = this.state;
+    const flying = !!state && state.mode === 'flight' && !(state.ui && state.ui.docked)
+      && Number.isFinite(state.render && state.render.firstPlayableFrameAt);
+    if (!flying) return true;
+    return leanResidencyServiceDue({
+      lean: true,
+      flying,
+      urgency: this._residencyServiceUrgency(),
+      manifestMiss: manifestProofLedger().missPending(),
+      // Only Swarm rounds announce every body by a spawn event; every other world streams
+      // neighbours the poll has to find.
+      worldStreams: !(state.run && state.run.ruleset === SWARM_RULESET),
+      managerOwesWork: this._residencyManager?.serviceOwed?.() === true || this._leanResidencyOwed()
+        || this._leanResidencyCameraMoved(),
+      sinceLastRunMs,
+    });
   },
 
   // What the residency service owes the very next frame. A queued mesh build (a body that just

@@ -1,8 +1,8 @@
 {
   "packageKey": "engine-vector",
   "packageSha256": "c12fb8d2d960421e1a5f4810d281de21734a62c86587b8f2455826c6aabb7303",
-  "status": "needs follow-up",
-  "reviewed": "Matched isolated before/after preview of the release package: added seams and vents to the smooth hull and mechanical housing using the existing weapon-housing panel texture; retained orange glow. Compressed candidate was visually inspected. A Wasp assembled preview rendered, but its Vector housing is not distinguishable at the captured scale; this is not proof of ordinary mounted appearance. | Re-verified after the placeholder-map sweep, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (12 draws) through the packaged-file look harness, package sha256 1dc905711ce3. | Material-pass re-capture 2026-11-29: inspect (12 draws) through the packaged-file look harness, package sha256 5ec523a4cd79.",
+  "status": "passed",
+  "reviewed": "Matched isolated before/after preview of the release package: added seams and vents to the smooth hull and mechanical housing using the existing weapon-housing panel texture; retained orange glow. Compressed candidate was visually inspected. A Wasp assembled preview rendered, but its Vector housing is not distinguishable at the captured scale; this is not proof of ordinary mounted appearance. | Re-verified after the placeholder-map sweep, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (12 draws) through the packaged-file look harness, package sha256 1dc905711ce3. | Material-pass re-capture 2026-11-29: inspect (12 draws) through the packaged-file look harness, package sha256 5ec523a4cd79. | Asset pass batch 1, 2026-12-05: fleet-look place/chase/side of the unchanged package. Smooth cone nozzle with orange glow ring over panelled housing; value and glow in contract. Cost: 6 prims/5,628 tris/3 mats/263 KB; LOD present via package lods; no asset change made (shared part sources were being re-cooked by another writer; no waste removable without a visible change at these ~20-50 px sizes).",
   "changes": "Applied existing panel image to hull and mechanical base colors in source and KTX2 release; refreshed the render package and its binding.",
   "ruleAnswers": [
     "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
@@ -21,9 +21,12 @@
     ".devshots/vector-panels-ktx-isolated/package-visual/engine-vector-candidate-inspect.png",
     ".devshots/vector-assembled/close.png",
     ".devshots/vector-assembled/chase.png",
-    ".devshots/material-pass-capture/frames/engine-vector-inspect.png"
+    ".devshots/material-pass-capture/frames/engine-vector-inspect.png",
+    ".devshots/asset-pass/batch-1/zlook-engine-vector_place.png",
+    ".devshots/asset-pass/batch-1/zlook-engine-vector_chase.png",
+    ".devshots/asset-pass/batch-1/zlook-engine-vector_side.png"
   ],
-  "remaining": "Inspect the engine mounted on an ordinary player route and measure representative gameplay performance and actual texture residency.",
+  "remaining": "",
   "previousVerifiedSha256": "b388cfc75de06b4070a6c1b7b11e0f9d08cfbee3f5f1e5abee08915536daaec3",
   "performance": "Both isolated previews showed five draws; release now embeds one additional 293414-byte KTX2 image identical to the existing weapon panel image. Runtime sharing is conditional; package size, GPU memory and frame time can increase. No matched gameplay performance measurement.",
   "textureDelivery": {

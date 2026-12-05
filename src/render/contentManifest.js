@@ -329,34 +329,39 @@ export const MANIFEST_PASSES = Object.freeze([MANIFEST_PASS_SCREEN, MANIFEST_PAS
  * Who proves each family the in-flight decision reads (BODY_FAMILY_ROUTES below), at load. The
  * PRIMARY feeder; any owner may also call noteProven. A routed family with no feeder would read
  * "unproven" forever and send every body of it down the miss path.
- *   renderer.run-manifest       renderer.js load-time cooks: the Swarm launch warm
- *                               (swarmRosterShipExemplarSpecs over swarmRunEnemyIds, the player
- *                               hull exemplar; its _swarmWarmCoveredEnemyIds rows), the Adventure
- *                               roster prewarm (traffic and sector hulls), and
- *                               buildRunContentManifest's bounded-cook exemplars
- *                               (combatSpawnableExemplarSpecs: the pickups). precompile.js
+ *   renderer.body-family-warm   renderer.js _noteBodyFamilyWarmed: every exemplar whose production
+ *                               admission (decode, compose, program link on the live post route,
+ *                               upload) settled with a claimed outcome. Fed by the Swarm launch
+ *                               roster warm (swarmRosterShipExemplarSpecs over swarmRunEnemyIds,
+ *                               plus the player hull exemplar), the flight-stock reserve (Swarm
+ *                               rounds and the Adventure deferred reserve: traffic and sector
+ *                               hulls). The proof is recorded for the pass variant that route
+ *                               draws (manifestProofIdsForWarmedBody names the entry). precompile.js
  *                               feedManifestProofFromPrecompile adds per-hull proofs too whenever
  *                               precompilePipelines links the screen and off-screen variants.
  * Only routed families are listed: a proof for a family flight never reads would vouch for
  * nothing (MANIFEST_OWN_LANE_FAMILIES below).
  */
+export const MANIFEST_BODY_FAMILY_FEEDER = 'renderer.body-family-warm';
 export const MANIFEST_FAMILY_FEEDERS = Object.freeze({
-  'enemy-hull': 'renderer.run-manifest',
-  'traffic-hull': 'renderer.run-manifest',
-  'player-hull': 'renderer.run-manifest',
-  'pickup': 'renderer.run-manifest',
+  'enemy-hull': MANIFEST_BODY_FAMILY_FEEDER,
+  'traffic-hull': MANIFEST_BODY_FAMILY_FEEDER,
+  'player-hull': MANIFEST_BODY_FAMILY_FEEDER,
 });
 
 /**
  * Families a manifest names that the in-flight decision never reads: each has its own admission
- * lane and no live data field that names its manifest id. Projectiles are pooled (the manifest
- * names only hostile weapons, so a per-weapon route would make every player shot a miss); rocks
- * draw through the rock instance pool; wrecks through the hulk/wreck cook; debris bodies, arena
- * props and the set through the arena set. Their bodies read 'no-family' and keep today's path;
- * the proof receipt lists them apart instead of counting them proven or missing.
+ * lane, or no per-id completion point a load proof could be fed from. Projectiles are pooled (the
+ * manifest names only hostile weapons, so a per-weapon route would make every player shot a miss);
+ * rocks draw through the rock instance pool; wrecks through the hulk/wreck cook; debris bodies,
+ * arena props and the set through the arena set; Swarm drops (pickup) are cooked together in the
+ * launch warm's spawnable batch, which reports no per-drop outcome. Their bodies read 'no-family'
+ * and keep today's path (the per-subject linked-program check still spares a drop whose programs
+ * are already linked its compile); the proof receipt lists them apart, never proven or missing.
  */
 export const MANIFEST_OWN_LANE_FAMILIES = Object.freeze([
   'weapon-projectile', 'debris-rock', 'enemy-wreck', 'wreck-class', 'debris-body', 'arena-prop', 'arena-set',
+  'pickup',
 ]);
 
 /** Families a feeder proves, inverted from the table above. */
@@ -397,7 +402,6 @@ const BODY_FAMILY_ROUTES = Object.freeze({
     ['defId', 'player-hull'], ['defId', 'traffic-hull'],
   ]),
   drone: Object.freeze([['lootTableId', 'enemy-hull'], ['enemyId', 'enemy-hull']]),
-  pickup: Object.freeze([['dropId', 'pickup']]),
   // Every other manifest family is an own-lane family (MANIFEST_OWN_LANE_FAMILIES): its bodies
   // read 'no-family' and keep today's path until that lane reports per id.
 });
@@ -424,6 +428,22 @@ export function manifestEntryIdsForBody(entity) {
     out.push(manifestEntryId(family, value));
   }
   return out;
+}
+
+/**
+ * The single manifest entry a WARMED exemplar proves, as [family, id] pairs (0 or 1). Narrower
+ * than manifestEntryIdsForBody on purpose: an enemy exemplar proves its own enemy hull only (never
+ * the traffic hull that shares its ship id: the silhouette makes a different program family), the
+ * player exemplar (spec.isPlayer) its player hull, any other ship its traffic hull.
+ */
+export function manifestProofIdsForWarmedBody(spec) {
+  const data = spec && spec.data;
+  if (!data || (spec.type !== 'ship' && spec.type !== 'drone')) return [];
+  const enemy = typeof data.lootTableId === 'string' && data.lootTableId ? data.lootTableId
+    : typeof data.enemyId === 'string' && data.enemyId ? data.enemyId : null;
+  if (enemy) return [['enemy-hull', enemy]];
+  if (spec.type !== 'ship' || typeof data.defId !== 'string' || data.defId === '') return [];
+  return [[spec.isPlayer === true || data.isPlayer === true ? 'player-hull' : 'traffic-hull', data.defId]];
 }
 
 /**

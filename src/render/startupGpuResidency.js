@@ -29,7 +29,7 @@ import {
   stampGeometryGpuResident,
   stampInstanceResidency,
 } from './residencyManager.js';
-import { leanPassesEnabled, readLeanPassStats } from './leanDrawProof.js';
+import { leanProofEpoch } from './leanDrawProof.js';
 
 const STARTUP_GEOMETRY_BATCH_DRAWABLES = 4;
 const STARTUP_GEOMETRY_BATCH_BYTES = 8 * 1024 * 1024;
@@ -189,11 +189,11 @@ export function leanResidencyProofCurrent(object, renderer) {
       if (!textures[i] || textures[i].version !== textures[i + 1]) return false;
     }
   }
-  // Last, so only an object that would be skipped pays the read. Read live per object: the
-  // collect loop yields across frames and a dispose can land mid-scan. Blunt by design: any proven
-  // resource disposed anywhere stales every proof (as the draw guard treats it), so a hidden body
-  // is rescanned rather than trusted after an eviction it never drew through.
-  return proof.epoch === readLeanPassStats().epoch;
+  // Read live per object (a plain integer, no allocation): the collect loop yields across frames
+  // and a dispose can land mid-scan. Blunt by design: any proven resource disposed anywhere stales
+  // every proof (as the draw guard treats it), so a hidden body is rescanned rather than trusted
+  // after an eviction it never drew through.
+  return proof.epoch === leanProofEpoch();
 }
 
 function subjectRoots(subjects) {
@@ -1220,13 +1220,14 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
     scheduleTask: postTaskAtBackgroundPriorityBounded, paceQueue,
   });
   let textures;
-  // C2: in lean, an in-flight (re-)admission skips the material scan of objects whose C1 draw
-  // proof is still current. Never by default for a context restore (its stamps are gone) or an
-  // opening adoption (adoptCurrentTextureUploads: a same-sector restart keeps its proofs, but the
-  // opening's lease, stamp and detach pass must see every texture of its exact plan).
+  // C2: opt-in. The in-flight admission prepare (renderer.js, lean presented flight only) passes
+  // skipLeanProven so a re-admission skips the material scan of objects whose C1 draw proof is
+  // still current. Loading-phase prepares never pass it: everything behind the veil is scanned as
+  // today. Never for a context restore (its stamps are gone) or an opening adoption
+  // (adoptCurrentTextureUploads: the opening's lease, stamp and detach pass must see every texture
+  // of its exact plan), even when asked.
   const skipLeanProven = options.skipLeanProven === true
-    || (options.skipLeanProven !== false && options.ignoreResidentStamps !== true && !adoptCurrent
-      && leanPassesEnabled());
+    && options.ignoreResidentStamps !== true && !adoptCurrent;
   let leanProvenSkipped = 0;
   const skipProvenTextures = skipLeanProven
     ? (object) => {

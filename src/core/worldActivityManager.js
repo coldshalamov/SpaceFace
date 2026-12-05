@@ -13,14 +13,37 @@ export {
   registerActivityPresentationMirror,
 } from '../world/activityRuntime.js';
 
-import { ensureActivityClassified as classify } from '../world/activityRuntime.js';
+import {
+  ensureActivityClassified as classify,
+  isActivityPresentationMirror,
+  maintainPresentationActivity,
+} from '../world/activityRuntime.js';
+import { leanEnabled } from '../runtime/renderPath.js';
+// Track D's one default (src/ui/hudLeanInputs.js imports only renderPath, so this stays pure).
+import { PRESENTATION_LEAN_DEFAULT } from '../ui/hudLeanInputs.js';
+
+export { getLeanPresentationActivityStats, maintainPresentationActivity } from '../world/activityRuntime.js';
+
+/**
+ * Lean presentation, step D2 (SF_RENDER_PATH): the render lane's activity frame is maintained
+ * on change (spawn, despawn, state change, a 64 wu cell crossing, a spent validity margin) instead
+ * of rescanning the mirrored world. Only the main lane's mirror takes it; the authoritative sim
+ * always runs ensureActivityClassified, so simulation behaviour cannot move.
+ */
+export function activityPresentationLean(state) {
+  return isActivityPresentationMirror(state) && leanEnabled(PRESENTATION_LEAN_DEFAULT);
+}
+
+function classifyFor(state) {
+  return activityPresentationLean(state) ? maintainPresentationActivity(state) : classify(state);
+}
 
 export function publishActivityFrame(state) {
-  return classify(state);
+  return classifyFor(state);
 }
 
 export function getActivityFrame(state) {
-  const runtime = classify(state);
+  const runtime = classifyFor(state);
   if (!runtime) return null;
   const frame = runtime.frame || (runtime.frame = {
     exactIds: runtime.exactIds,

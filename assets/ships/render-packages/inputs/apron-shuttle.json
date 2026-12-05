@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/apron-shuttle/render-package.json",
     "outputDir": "assets/ships/release/render-packages/apron-shuttle",
     "releaseAssetId": "wholeship_apron_shuttle",
-    "releaseBytes": 933912,
-    "releaseSha256": "b63e9d2050e16b4adf9224e8fe87aeab00cc65b8eea33fd410b17c0dc8bf6fc4",
+    "releaseBytes": 947476,
+    "releaseSha256": "e1d6ac2d64b341ac947e5a95b186c17a3ef07f68d14a04b4e1e93ec65d82d334",
     "runtimeAssetId": "SF_WHOLESHIP_APRON_SHUTTLE",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -61,8 +61,8 @@
     "ktx2Textures": 6,
     "meshoptBufferViews": 120,
     "release": "assets/ships/release/parts/wholeships/apron_shuttle.glb",
-    "releaseBytes": 933912,
-    "releaseSha256": "b63e9d2050e16b4adf9224e8fe87aeab00cc65b8eea33fd410b17c0dc8bf6fc4",
+    "releaseBytes": 947476,
+    "releaseSha256": "e1d6ac2d64b341ac947e5a95b186c17a3ef07f68d14a04b4e1e93ec65d82d334",
     "source": "assets/ships/parts/wholeships/apron_shuttle.glb",
     "sourceBytes": 2491232,
     "sourceSha256": "7ab1271a71f6f06409ab525a4ba7a6eb0b20275da20eb10646a0211dff4b3416",
@@ -855,8 +855,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 933912,
-    "sha256": "b63e9d2050e16b4adf9224e8fe87aeab00cc65b8eea33fd410b17c0dc8bf6fc4",
+    "bytes": 947476,
+    "sha256": "e1d6ac2d64b341ac947e5a95b186c17a3ef07f68d14a04b4e1e93ec65d82d334",
     "uri": "assets/ships/release/parts/wholeships/apron_shuttle.glb"
   }
 }

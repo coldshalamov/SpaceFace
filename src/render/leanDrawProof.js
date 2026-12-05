@@ -108,6 +108,15 @@ function watchDispose(resource) {
   resource.addEventListener('dispose', onProvenResourceDispose);
 }
 
+/**
+ * The live proof epoch as a plain integer (no allocation): a proof whose `epoch` differs was made
+ * before some proven resource was disposed or before invalidateLeanProofs, and no longer holds.
+ * Per-object readers (startupGpuResidency's lean texture-scan skip) read this, not the stats copy.
+ */
+export function leanProofEpoch() {
+  return proofEpoch;
+}
+
 /** Invalidate every lean proof (lights rebuilt, context restored, a pass reconfigured). */
 export function invalidateLeanProofs() {
   proofEpoch += 1;

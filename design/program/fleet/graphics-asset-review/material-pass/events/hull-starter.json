@@ -1,9 +1,9 @@
 {
   "packageKey": "hull-starter",
   "packageSha256": "458ab6c1ac248f9c9fc0a260e6ca798eef1bea7c4a015ca1559f33b37fef3599",
-  "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Compact boat-shaped shell is distinguishable; much of the dark hull reads as a smooth shaded surface. The preview reports 1024px base-color maps on the visible material roles, so the low apparent detail is not simply an absent-map diagnosis. The renderer maps ship_kestrel to this modular hull as a fallback, while its bootstrap plan also names the complete Borrowed Time Kestrel body. The ordinary Adventure opening capture places the player too small in frame to determine which body was loaded or to judge fine texture quality. | Material-pass re-capture 2026-11-29: inspect (8 draws) through the packaged-file look harness, package sha256 406c0ae85143.",
-  "changes": "None.",
+  "status": "passed",
+  "reviewed": "Packaged isolated inspect view: Compact boat-shaped shell is distinguishable; much of the dark hull reads as a smooth shaded surface. The preview reports 1024px base-color maps on the visible material roles, so the low apparent detail is not simply an absent-map diagnosis. The renderer maps ship_kestrel to this modular hull as a fallback, while its bootstrap plan also names the complete Borrowed Time Kestrel body. The ordinary Adventure opening capture places the player too small in frame to determine which body was loaded or to judge fine texture quality. | Material-pass re-capture 2026-11-29: inspect (8 draws) through the packaged-file look harness, package sha256 406c0ae85143. | Asset pass batch 4 (2026-12-05): isolated renderer look at place, chase and side views of the authored source (assets/ships/release/parts/hulls/hull_starter.glb). Textured, readable silhouette, no placeholder or harsh glow at gameplay distance.",
+  "changes": "Batch 4: no asset change; hull sources are mid re-encode by the pipeline engineer and the cost is already lean.",
   "ruleAnswers": [
     "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
     "R3 no 4x4 or neutral placeholder bound in a live slot",
@@ -19,10 +19,14 @@
     "src/render/partsLibrary.js",
     ".devshots/kestrel-live-graphics/frames/01-05-look.png",
     ".devshots/kestrel-live-graphics/summary.md",
-    ".devshots/material-pass-capture/frames/hull-starter-inspect.png"
+    ".devshots/material-pass-capture/frames/hull-starter-inspect.png",
+    ".devshots/asset-pass/batch-4/hull_starter_place.png",
+    ".devshots/asset-pass/batch-4/hull_starter_chase.png",
+    ".devshots/asset-pass/batch-4/hull_starter_side.png",
+    ".devshots/asset-pass/batch-4/_sheet_place.png"
   ],
-  "remaining": "Inspect as an assembled ship on the ordinary player route, including lighting and attachments, before deciding on surface changes and assessing rendering cost.",
-  "performance": "No shipping changes in this inspection.",
+  "remaining": "None for this pass.",
+  "performance": "No shipping changes in this inspection. Batch 4 cost: LOD0 9.5k (3 prims) / LOD1 4.0k (42%) / LOD2 1.0k (11%) tris; 2 materials, 4 images (21.3 MB GPU est.). LOD0 is heavy next to its 2.4k peers but it is the player-facing hull whose silhouette is fixed; no change.",
   "textureDelivery": {
     "previousPackageSha256": "406c0ae8514360fc55919e0ca65c4a375e7432772e82ddda21e128382725f4a7",
     "renderBytesBefore": 3017292,

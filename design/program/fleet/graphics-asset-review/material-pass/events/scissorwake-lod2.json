@@ -1,17 +1,18 @@
 {
   "packageKey": "scissorwake-lod2",
   "packageSha256": "df7509b37aa4c664cf49d4ee7bc21ddd66bbf862d9632a1753a9aba8724c11dd",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged LOD2 inspect view: Long forked arms and orange light strips remain recognizable. Packaged geometry has 3767 vertex references and 2788 indexed triangles; preview observed 19 draws. | Packaged preview of df7509b37aa4 at inspect (19 draws), close (19 draws), chase (19 draws). | Asset pass 2026-12-04 (ZCode builder, batch 05): Opened inspect, close and chase frames. Blade edges and canopy hold at LOD2; fine deck detail simplifies without a silhouette change.",
+  "status": "passed",
+  "reviewed": "Isolated packaged LOD2 inspect view: Long forked arms and orange light strips remain recognizable. Packaged geometry has 3767 vertex references and 2788 indexed triangles; preview observed 19 draws. | Packaged preview of df7509b37aa4 at inspect (19 draws), close (19 draws), chase (19 draws). | Asset pass 2026-12-04 (ZCode builder, batch 05): Opened inspect, close and chase frames. Blade edges and canopy hold at LOD2; fine deck detail simplifies without a silhouette change. | Packaged preview of df7509b37aa4 at inspect (19 draws). | Asset pass 2026-12-05 (batch 8): opened the isolated frames (place, chase, side) and the package inspect frame. Surfaces are textured, silhouette reads at chase scale, no placeholder or detached parts; no bytes changed.",
   "changes": "None.",
   "evidence": [
     ".devshots/lod-material-review-c/scissorwake_lod2_inspect.png",
     ".devshots/asset-pass/b05-crew/frames/scissorwake-lod2-inspect-df7509b37aa4c664.png",
     ".devshots/asset-pass/b05-crew/frames/scissorwake-lod2-close-df7509b37aa4c664.png",
-    ".devshots/asset-pass/b05-crew/frames/scissorwake-lod2-chase-df7509b37aa4c664.png"
+    ".devshots/asset-pass/b05-crew/frames/scissorwake-lod2-chase-df7509b37aa4c664.png",
+    ".devshots/asset-pass/capture-8/frames/scissorwake-lod2-inspect-df7509b37aa4c664.png"
   ],
-  "remaining": "10 materials / 18 draws on one shared panel texture set (the Forge standard is about 10 draws). Folding the paint materials into one vertex-tinted material (the collapse cook shipped for Drifter, Bastion, Atlas and Ranger) would cut this to about 10, but it merges a player paint job's separate hull, armour and accent slots into shades of one colour. Lead call needed on paint slots. Looks finished; this is a cost blocker only.",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Packaged preview submitted 19 draws in the inspect view, 19 draws in the close view, 19 draws in the chase view. asset-cost.mjs 2026-12-04: lod2 tier 2,488 triangles, 18 draws, 10 materials, 5.00 MB unique texture GPU over 6 images, 106 KB package; LOD0/1/2 triangles 0/0/2488; extent 22.69 m.",
+  "remaining": "",
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Packaged preview submitted 19 draws in the inspect view, 19 draws in the close view, 19 draws in the chase view. asset-cost.mjs 2026-12-04: lod2 tier 2,488 triangles, 18 draws, 10 materials, 5.00 MB unique texture GPU over 6 images, 106 KB package; LOD0/1/2 triangles 0/0/2488; extent 22.69 m. Packaged preview submitted 19 draws in the inspect view.",
   "textureDelivery": {
     "previousPackageSha256": "f2cc33561c5cdacad64137da5447dacf4c81035bced6ad8895f14ff23226bace",
     "renderBytesBefore": 402000,

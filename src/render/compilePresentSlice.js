@@ -61,23 +61,57 @@ export function collectUniqueCompileSubjects(root, keyFor) {
 
 export const COMPILE_PRESENT_SLICE_MS = 4;
 
-/** The result a load-proven subject reports instead of compiling (frozen, shared). */
-export const LEAN_PROVEN_COMPILE_RESULT = Object.freeze({ skipped: true, reason: 'lean-proven-at-load' });
+/**
+ * The receipt a subject reports when its colour compile was not needed because every program it
+ * draws is already linked (frozen). A complete admission, not a skip: appearance-admission
+ * receipts (assertCompleteAppearanceAdmission) treat `skipped` as incomplete, and a linked body
+ * must release its pending latch exactly as a compiled one does.
+ */
+export const LEAN_LINKED_COMPILE_RESULT = Object.freeze({ ok: true, linked: true, reason: 'lean-programs-linked' });
 
 /**
- * LEAN PASSES C2: the subjects that still need an in-flight compile. Proven subjects are dropped
- * before any slicing decision, so a batch of only proven subjects never opens a slice at all (an
- * empty list), and a batch with a miss keeps today's sliced path for that miss alone; slicing is
- * never turned off (a whole-batch compile in one frame would be the hitch this file prevents).
+ * LEAN PASSES C2: true when every material `subject` draws (its whole subtree) already has a live,
+ * ready program for the `kind` pass variant (leanDrawProof LEAN_PASS_SCREEN = 0 / OFFSCREEN = 1)
+ * on this renderer, at the material's current version. Such a subject's colour compile would only
+ * re-derive programs three already holds, so an in-flight admission may skip just that compile.
+ *
+ * Exact per subject, never per family: a fresh material instance (a new clone, a swapped look, a
+ * material re-versioned by the environment stamp) has no linked program of its own and reads
+ * false, so it compiles as today. Callers decide AFTER their environment stamp (the stamp can add
+ * an envMap and re-version the material) and keep every other per-subject step (environment
+ * stamping, shadow-depth admission); only the colour program compile is skipped. The draw guard
+ * still checks every draw of a body that has no C1 draw proof yet.
+ *
+ * Needs the guard's variant resolver (bloom.js installs renderer.__sfLeanResolveVariant); without
+ * it nothing is proven.
  */
-export function leanUnprovenCompileSubjects(subjects, isProven) {
-  const list = Array.isArray(subjects) ? subjects : [];
-  if (typeof isProven !== 'function') return list.slice();
-  const out = [];
-  for (const subject of list) {
-    if (subject && isProven(subject) !== true) out.push(subject);
-  }
-  return out;
+export function leanSubjectProgramsLinked(subject, renderer, kind) {
+  const resolve = renderer && renderer.__sfLeanResolveVariant;
+  const properties = renderer && renderer.properties;
+  if (!subject || typeof resolve !== 'function' || !properties || typeof properties.get !== 'function') return false;
+  let materials = 0;
+  let linked = true;
+  const visit = (node) => {
+    if (!linked || !node) return;
+    const material = node.material;
+    if (!material) return;
+    const count = Array.isArray(material) ? material.length : 1;
+    for (let i = 0; i < count; i++) {
+      const current = Array.isArray(material) ? material[i] : material;
+      if (!current || current.isMaterial !== true) continue;
+      let rec = null;
+      try { rec = properties.get(current); } catch (_) { rec = null; }
+      if (!rec || !rec.currentProgram
+          || rec.__version === undefined || rec.__version !== current.version) { linked = false; return; }
+      let variant = null;
+      try { variant = resolve(rec, current, node, kind); } catch (_) { variant = null; }
+      if (!variant) { linked = false; return; }
+      materials += 1;
+    }
+  };
+  if (typeof subject.traverse === 'function') subject.traverse(visit);
+  else visit(subject);
+  return linked && materials > 0;
 }
 
 export async function compileSubjectsAcrossPresents(subjects, compileOne, yieldFn, options = {}) {
@@ -99,20 +133,11 @@ export async function compileSubjectsAcrossPresents(subjects, compileOne, yieldF
   // min-1 progress is preserved verbatim.
   const shouldYield = typeof options.shouldYield === 'function' ? options.shouldYield : null;
   const debit = typeof options.debit === 'function' ? options.debit : null;
-  // LEAN PASSES C2: in lean flight the caller passes the load proof (contentManifest's
-  // leanFlightAdmission, or a C1 draw proof) as isProven. A proven subject was compiled for
-  // every pass variant behind the loading shell, so it issues no compile and takes no slice: the
-  // slicer only ever runs for misses. Default (no isProven): every subject compiles, as today.
-  const isProven = typeof options.isProven === 'function' ? options.isProven : null;
   const results = [];
   let sliceStarted = now();
   let lastDebitAt = sliceStarted;
   for (let i = 0; i < list.length; i++) {
     if (!list[i]) continue;
-    if (isProven && isProven(list[i]) === true) {
-      results.push(LEAN_PROVEN_COMPILE_RESULT);
-      continue;
-    }
     results.push(await compileOne(list[i]));
     const spent = now() - sliceStarted;
     if (i < list.length - 1 && typeof yieldFn === 'function'

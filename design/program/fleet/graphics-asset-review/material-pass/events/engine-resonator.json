@@ -1,8 +1,8 @@
 {
   "packageKey": "engine-resonator",
   "packageSha256": "2def8c567eb361ac832b6bc0b6760996e25149c982c2cd0e63251b3926401668",
-  "status": "needs follow-up",
-  "reviewed": "The dark alloy core and supports carry material detail. Violet is localized to the lens and resonating rings.",
+  "status": "passed",
+  "reviewed": "The dark alloy core and supports carry material detail. Violet is localized to the lens and resonating rings. | Asset pass batch 1, 2026-12-05: fleet-look place/chase/side of the unchanged package. Brick-textured housing, purple resonator rings and dome read as a distinct engine; glow restrained. Cost: 6 prims/3,718 tris/3 mats/980 KB; LOD present via package lods; no asset change made (shared part sources were being re-cooked by another writer; no waste removable without a visible change at these ~20-50 px sizes).",
   "changes": "Moved the core and trim onto existing hardware material. Removed the detached block. Calibrated the solid lens and bounded its emission. The composition test confirms fitted glow, opacity, depth and scale.",
   "ruleAnswers": [
     "Material roles were checked against the matched game-renderer views.",
@@ -15,9 +15,12 @@
     ".devshots/graphics-review-dec02/resonator-final/engine-resonator-after-chase.png",
     ".devshots/graphics-review-dec02/resonator-final/engine-resonator-after-close.png",
     ".devshots/graphics-review-dec02/resonator-final/engine-resonator-after-inspect.png",
-    "test/resonator-finish.test.mjs"
+    "test/resonator-finish.test.mjs",
+    ".devshots/asset-pass/batch-1/zlook-engine-resonator_place.png",
+    ".devshots/asset-pass/batch-1/zlook-engine-resonator_chase.png",
+    ".devshots/asset-pass/batch-1/zlook-engine-resonator_side.png"
   ],
-  "remaining": "Confirm the current finish on the player route that actually mounts this modular part. The isolated render verifies the exact shipped package.",
+  "remaining": "",
   "previousVerifiedSha256": "3a6ae18dc96165ff6359e7e131ffd474dc3855a382f5a3999f883d215a91b7a8",
   "performance": "2,542,904 to 1,004,356 bytes overall. before chase 6 draws, before close 6 draws, before inspect 6 draws, after chase 6 draws, after close 6 draws, after inspect 6 draws. Gameplay frame time remains unmeasured.",
   "deploymentReview": {

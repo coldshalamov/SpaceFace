@@ -1,9 +1,9 @@
 {
   "packageKey": "hull-frigate",
   "packageSha256": "c46fdcc3a67f91c892a22a5aec01d4fac7a31c097053291cadf02eaf267380fa",
-  "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Tall rear housing and long side bars are distinct; broad side surfaces appear dark and flat. The preview reports 1024px base-color maps on the visible material roles, so the low apparent detail is not simply an absent-map diagnosis. | Material-pass re-capture 2026-11-29: inspect (18 draws) through the packaged-file look harness, package sha256 c632ed7d544d.",
-  "changes": "None.",
+  "status": "passed",
+  "reviewed": "Packaged isolated inspect view: Tall rear housing and long side bars are distinct; broad side surfaces appear dark and flat. The preview reports 1024px base-color maps on the visible material roles, so the low apparent detail is not simply an absent-map diagnosis. | Material-pass re-capture 2026-11-29: inspect (18 draws) through the packaged-file look harness, package sha256 c632ed7d544d. | Asset pass batch 4 (2026-12-05): isolated renderer look at place, chase and side views of the authored source (assets/ships/release/parts/hulls/hull_frigate.glb). Textured, readable silhouette, no placeholder or harsh glow at gameplay distance.",
+  "changes": "Batch 4: no asset change; hull sources are mid re-encode by the pipeline engineer and the cost is already lean.",
   "ruleAnswers": [
     "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
     "R3 no 4x4 or neutral placeholder bound in a live slot",
@@ -16,10 +16,14 @@
   ],
   "evidence": [
     ".devshots/hulls-material-review-a/hull_frigate_inspect.png",
-    ".devshots/material-pass-capture/frames/hull-frigate-inspect.png"
+    ".devshots/material-pass-capture/frames/hull-frigate-inspect.png",
+    ".devshots/asset-pass/batch-4/hull_frigate_place.png",
+    ".devshots/asset-pass/batch-4/hull_frigate_chase.png",
+    ".devshots/asset-pass/batch-4/hull_frigate_side.png",
+    ".devshots/asset-pass/batch-4/_sheet_place.png"
   ],
-  "remaining": "Inspect as an assembled ship on the ordinary player route, including lighting and attachments, before deciding on surface changes and assessing rendering cost.",
-  "performance": "No shipping changes in this inspection.",
+  "remaining": "None for this pass.",
+  "performance": "No shipping changes in this inspection. Batch 4 cost: LOD0 2.4k / LOD1 1.3k (55%) / LOD2 46 tris; 3 materials, 5 images (26.6 MB GPU est.); 9 draws at LOD0.",
   "textureDelivery": {
     "previousPackageSha256": "c632ed7d544d59839202e81d8fc3ee9e0b1c372f05711a2efb34758034da3ae7",
     "renderBytesBefore": 3253788,

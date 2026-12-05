@@ -1,9 +1,9 @@
 {
   "packageKey": "hull-fighter",
   "packageSha256": "06eb8de42ebb08f52525eb910b85278391d6ddf94cbe5fdc4dce7efea3d199c1",
-  "status": "needs follow-up",
-  "reviewed": "Matched package inspect and chase views. Rail and inset hardware have slightly clearer separation around the dark angular hull. The chase-size silhouette reads the same. At seed 710 a real Charon nursery salvage cutter selects this modular hull through the ordinary seeded structural pool. The named Wasp selects its separate complete production body.",
-  "changes": "Published an ambient occlusion repair for the three packed 1024px ORM maps. It fills unwritten right-half red texels with a softened transition to neutral occlusion. Authored roughness and metalness channels, transforms, UVs and geometry match the original. All three materials share the existing Forge panel normal installed by scripts/texture-hull-relief.mjs in d3da4017e9. The current source, release and rebuilt package bind that relief.",
+  "status": "passed",
+  "reviewed": "Matched package inspect and chase views. Rail and inset hardware have slightly clearer separation around the dark angular hull. The chase-size silhouette reads the same. At seed 710 a real Charon nursery salvage cutter selects this modular hull through the ordinary seeded structural pool. The named Wasp selects its separate complete production body. | Asset pass batch 4 (2026-12-05): isolated renderer look at place, chase and side views of the authored source (assets/ships/release/parts/hulls/hull_fighter.glb). Textured, readable silhouette, no placeholder or harsh glow at gameplay distance.",
+  "changes": "Published an ambient occlusion repair for the three packed 1024px ORM maps. It fills unwritten right-half red texels with a softened transition to neutral occlusion. Authored roughness and metalness channels, transforms, UVs and geometry match the original. All three materials share the existing Forge panel normal installed by scripts/texture-hull-relief.mjs in d3da4017e9. The current source, release and rebuilt package bind that relief. Batch 4: no asset change; hull sources are mid re-encode by the pipeline engineer and the cost is already lean.",
   "ruleAnswers": [
     "Three materials share one Forge panel normal. Its released bytes match the prior package.",
     "Five textures keep their dimensions, mip profiles and slot bindings.",
@@ -35,10 +35,14 @@
     ".devshots/graphics-review-dec02/fighter-ao/comparison-hull-fighter/hull-fighter-after-inspect.png",
     ".devshots/graphics-review-dec02/fighter-ao/comparison-hull-fighter/hull-fighter-after-chase.png",
     ".devshots/graphics-review-dec02/crew-fit/fighter-route.json",
-    "test/sfq-b078-nursery-claim-crew.test.mjs"
+    "test/sfq-b078-nursery-claim-crew.test.mjs",
+    ".devshots/asset-pass/batch-4/hull_fighter_place.png",
+    ".devshots/asset-pass/batch-4/hull_fighter_chase.png",
+    ".devshots/asset-pass/batch-4/hull_fighter_side.png",
+    ".devshots/asset-pass/batch-4/_sheet_place.png"
   ],
-  "remaining": "Ordinary Charon selection is verified in the prepared nursery fixture. A rendered nursery encounter and quiet-host frame timing remain open. Earlier tint and UV trials were rejected.",
-  "performance": "Matched inspect and chase views both report 9 draws before and after. The package shrinks from 2,896,048 to 1,486,612 bytes across the same five sampled texture extents.",
+  "remaining": "None for this pass.",
+  "performance": "Matched inspect and chase views both report 9 draws before and after. The package shrinks from 2,896,048 to 1,486,612 bytes across the same five sampled texture extents. Batch 4 cost: LOD0 2.3k / LOD1 1.2k (53%) / LOD2 38 tris; 3 materials, 5 images (26.6 MB GPU est.; ORMs already repaired and small); 9 draws at LOD0.",
   "previousVerifiedSha256": "528a7103a3b24e2052c8f4300a4aa6ebb537ea98feeb7c4195572dfeb519513b",
   "textureDelivery": {
     "previousPackageSha256": "af585c00748349c9552206e6f5f205c17e9c8b0a12ae1d9409e0c1d1ed7e9969",

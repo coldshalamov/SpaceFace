@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/leviathan-production-v1-lod2/render-package.json",
     "outputDir": "assets/ships/release/render-packages/leviathan-production-v1-lod2",
     "releaseAssetId": "wholeship_leviathan_production_v1_lod2",
-    "releaseBytes": 566364,
-    "releaseSha256": "c3b9b4862a969f353b7745e3d97ab75aa230978987ce4627f2bb7742aaa963cd",
+    "releaseBytes": 514708,
+    "releaseSha256": "99869fae8b490cf0e7984459a3837395e64246403ed5474600c8d222ba85bfbf",
     "rootNode": "LEVIATHAN_LOD2_ROOT",
     "runtimeAssetId": "SF_LEVIATHAN_PRODUCTION_V1",
     "sharedKtx2Hashes": [
@@ -55,25 +55,25 @@
     "sourceUrl": "assets/ships/release/parts/wholeships/leviathan_production_v1_lod2.glb"
   },
   "releaseRow": {
-    "contractNodeCount": 34,
+    "contractNodeCount": 22,
     "id": "wholeship_leviathan_production_v1_lod2",
     "kind": "part:wholeships",
-    "ktx2Textures": 6,
-    "meshoptBufferViews": 86,
+    "ktx2Textures": 7,
+    "meshoptBufferViews": 43,
     "release": "assets/ships/release/parts/wholeships/leviathan_production_v1_lod2.glb",
-    "releaseBytes": 566364,
-    "releaseSha256": "c3b9b4862a969f353b7745e3d97ab75aa230978987ce4627f2bb7742aaa963cd",
+    "releaseBytes": 514708,
+    "releaseSha256": "99869fae8b490cf0e7984459a3837395e64246403ed5474600c8d222ba85bfbf",
     "source": "assets/ships/parts/wholeships/leviathan_production_v1_lod2.glb",
-    "sourceBytes": 991560,
-    "sourceSha256": "b45a05f66c419c0c05109a578993a888b29b2c27c6df550ba5ddc4b285b91c4c",
-    "textures": 6
+    "sourceBytes": 1087512,
+    "sourceSha256": "8392411dd9a2d44ed653f89a1111636f782a12f70931c15ad3aeeb9d55c5a3e9",
+    "textures": 7
   },
   "runtime": {
     "assetId": "SF_LEVIATHAN_PRODUCTION_V1",
     "motionBank": {
       "bytes": 7255,
       "rigId": "hull",
-      "sha256": "f669f9213ca546f3c64b2ef1793710279d9c015f3da851bae9c3ec7e2f302be7",
+      "sha256": "e89a0882839d1a95d97750a54ebf5d8ebd26c8f0026e552185b01be13d28a9ef",
       "uri": "assets/ships/motions/leviathan-production-v1.motion.json"
     },
     "slot": "hull",
@@ -165,11 +165,6 @@
     ],
     "dynamicGroups": [
       {
-        "id": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-hook-armor-port-hull.dynamic",
-        "kind": "dynamic-surface",
-        "nodeId": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-hook-armor-port-hull"
-      },
-      {
         "id": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-hook-drive-core.dynamic",
         "kind": "dynamic-surface",
         "nodeId": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-hook-drive-core"
@@ -185,44 +180,9 @@
         "nodeId": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-hook-nav-starboard"
       },
       {
-        "id": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-turret-armor.dynamic",
-        "kind": "dynamic-surface",
-        "nodeId": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-turret-armor"
-      },
-      {
-        "id": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-turret-lights-cyan.dynamic",
-        "kind": "dynamic-surface",
-        "nodeId": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-turret-lights-cyan"
-      },
-      {
-        "id": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-turret-livery.dynamic",
-        "kind": "dynamic-surface",
-        "nodeId": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-turret-livery"
-      },
-      {
-        "id": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-turret-mechanical.dynamic",
-        "kind": "dynamic-surface",
-        "nodeId": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-turret-mechanical"
-      },
-      {
-        "id": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-turret-mechanicaldark.dynamic",
-        "kind": "dynamic-surface",
-        "nodeId": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-turret-mechanicaldark"
-      },
-      {
-        "id": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-hook-sensor-spire-armor.dynamic",
-        "kind": "dynamic-surface",
-        "nodeId": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-hook-sensor-spire-armor"
-      },
-      {
         "id": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-hook-sensor-spire-glow-red.dynamic",
         "kind": "dynamic-surface",
         "nodeId": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-hook-sensor-spire-glow-red"
-      },
-      {
-        "id": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-hook-sensor-spire-mechanical.dynamic",
-        "kind": "dynamic-surface",
-        "nodeId": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-hook-sensor-spire-mechanical"
       }
     ],
     "hlods": [],
@@ -245,10 +205,10 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-armor",
+        "id": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-accent",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Armor",
-        "node": "LOD0_MOTION_HULL_CORE_Armor",
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Accent",
+        "node": "LOD0_MOTION_HULL_CORE_Accent",
         "parentId": "sf.render.leviathan-production-v1-lod2.root",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -257,10 +217,10 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-beacon-amber",
+        "id": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-armor",
         "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Beacon_Amber",
-        "node": "LOD0_MOTION_HULL_CORE_Beacon_Amber",
+        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Armor",
+        "node": "LOD0_MOTION_HULL_CORE_Armor",
         "parentId": "sf.render.leviathan-production-v1-lod2.root",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -278,18 +238,6 @@
         "role": "immutable",
         "spatialClusterId": "sf.render.leviathan-production-v1-lod2.body",
         "transparency": "blend"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-hook-armor-port-hull",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_ARMOR_PORT_Hull",
-        "node": "LOD0_MOTION_HULL_CORE_HOOK_ARMOR_PORT_Hull",
-        "parentId": "sf.render.leviathan-production-v1-lod2.root",
-        "pipelineKey": "opaque",
-        "role": "dynamic",
-        "spatialClusterId": "sf.render.leviathan-production-v1-lod2.body",
-        "transparency": "opaque"
       },
       {
         "cullingGroup": "asset",
@@ -329,94 +277,10 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-turret-armor",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Armor",
-        "node": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Armor",
-        "parentId": "sf.render.leviathan-production-v1-lod2.root",
-        "pipelineKey": "opaque",
-        "role": "dynamic",
-        "spatialClusterId": "sf.render.leviathan-production-v1-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-turret-lights-cyan",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Lights_Cyan",
-        "node": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Lights_Cyan",
-        "parentId": "sf.render.leviathan-production-v1-lod2.root",
-        "pipelineKey": "opaque",
-        "role": "dynamic",
-        "spatialClusterId": "sf.render.leviathan-production-v1-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-turret-livery",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Livery",
-        "node": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Livery",
-        "parentId": "sf.render.leviathan-production-v1-lod2.root",
-        "pipelineKey": "opaque",
-        "role": "dynamic",
-        "spatialClusterId": "sf.render.leviathan-production-v1-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-turret-mechanical",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Mechanical",
-        "node": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_Mechanical",
-        "parentId": "sf.render.leviathan-production-v1-lod2.root",
-        "pipelineKey": "opaque",
-        "role": "dynamic",
-        "spatialClusterId": "sf.render.leviathan-production-v1-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-hook-secondary-turret-mechanicaldark",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_MechanicalDark",
-        "node": "LOD0_MOTION_HULL_CORE_HOOK_SECONDARY_TURRET_MechanicalDark",
-        "parentId": "sf.render.leviathan-production-v1-lod2.root",
-        "pipelineKey": "opaque",
-        "role": "dynamic",
-        "spatialClusterId": "sf.render.leviathan-production-v1-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-hook-sensor-spire-armor",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_SPIRE_Armor",
-        "node": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_SPIRE_Armor",
-        "parentId": "sf.render.leviathan-production-v1-lod2.root",
-        "pipelineKey": "opaque",
-        "role": "dynamic",
-        "spatialClusterId": "sf.render.leviathan-production-v1-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
         "id": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-hook-sensor-spire-glow-red",
         "independentlyCulled": false,
         "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_SPIRE_glow_red",
         "node": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_SPIRE_glow_red",
-        "parentId": "sf.render.leviathan-production-v1-lod2.root",
-        "pipelineKey": "opaque",
-        "role": "dynamic",
-        "spatialClusterId": "sf.render.leviathan-production-v1-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-hook-sensor-spire-mechanical",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_SPIRE_Mechanical",
-        "node": "LOD0_MOTION_HULL_CORE_HOOK_SENSOR_SPIRE_Mechanical",
         "parentId": "sf.render.leviathan-production-v1-lod2.root",
         "pipelineKey": "opaque",
         "role": "dynamic",
@@ -449,58 +313,10 @@
       },
       {
         "cullingGroup": "asset",
-        "id": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-lights-cyan-gold",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Lights_Cyan_gold",
-        "node": "LOD0_MOTION_HULL_CORE_Lights_Cyan_gold",
-        "parentId": "sf.render.leviathan-production-v1-lod2.root",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.leviathan-production-v1-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-lights-warm",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Lights_Warm",
-        "node": "LOD0_MOTION_HULL_CORE_Lights_Warm",
-        "parentId": "sf.render.leviathan-production-v1-lod2.root",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.leviathan-production-v1-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-livery",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_Livery",
-        "node": "LOD0_MOTION_HULL_CORE_Livery",
-        "parentId": "sf.render.leviathan-production-v1-lod2.root",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.leviathan-production-v1-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
         "id": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-mechanical",
         "independentlyCulled": false,
         "mergeBoundary": "LOD0_MOTION_HULL_CORE_Mechanical",
         "node": "LOD0_MOTION_HULL_CORE_Mechanical",
-        "parentId": "sf.render.leviathan-production-v1-lod2.root",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.leviathan-production-v1-lod2.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.leviathan-production-v1-lod2.mesh.lod0-motion-hull-core-mechanicaldark",
-        "independentlyCulled": false,
-        "mergeBoundary": "LOD0_MOTION_HULL_CORE_MechanicalDark",
-        "node": "LOD0_MOTION_HULL_CORE_MechanicalDark",
         "parentId": "sf.render.leviathan-production-v1-lod2.root",
         "pipelineKey": "opaque",
         "role": "immutable",
@@ -534,8 +350,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 566364,
-    "sha256": "c3b9b4862a969f353b7745e3d97ab75aa230978987ce4627f2bb7742aaa963cd",
+    "bytes": 514708,
+    "sha256": "99869fae8b490cf0e7984459a3837395e64246403ed5474600c8d222ba85bfbf",
     "uri": "assets/ships/release/parts/wholeships/leviathan_production_v1_lod2.glb"
   }
 }

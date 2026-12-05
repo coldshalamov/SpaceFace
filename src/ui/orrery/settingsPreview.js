@@ -26,7 +26,7 @@ import { createSpring, reducedMotion } from './motion.js';
 import { injectOrrery } from './tokens.js';
 import { createCounter } from './text.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
-import { VISOR_TOKENS } from './visorHudSkin.js';
+import { VISOR_TOKENS, effectiveHudSize } from './visorHudSkin.js';
 
 const STYLE_ID = 'sf-orrery-settings-preview';
 const BONE = '236 230 216';
@@ -111,6 +111,8 @@ export function settingEffect(label, value = '', settings = {}) {
     'motion effects': 'Camera shake, FOV punch and hit-stop — or none of them.',
     'screen shake': 'How hard the camera kicks on a hit.',
     'ui scale': 'The size of every HUD instrument and menu.',
+    'hud scale': 'The flight HUD alone, on top of UI scale. The preview shows the size this window draws it at.',
+    'hud opacity': 'How solid the flight HUD reads over the fight.',
     difficulty: 'How hard the sector fights back.',
     'stunt moments': 'A big throw slows time for a beat, or play runs on.',
     'flight model': 'Assisted settles to rest; Drift carries on; Newtonian keeps every push.',
@@ -261,8 +263,9 @@ const CSS = `
 .orr-set-hud__foot { position:absolute; pointer-events:none; opacity:0; transition:opacity .2s linear; }
 .orr-set-hud__foot.is-on { opacity:1; }
 .orr-set-hud__foot::before, .orr-set-hud__foot::after { content:""; position:absolute; width:16px; height:16px; border-color:rgb(${BONE} / .6); border-style:solid; }
-/* the whole 1.00x box, faint: around the HUD when the scale is under 1, across it when over */
-.orr-set-hud__foot { outline:1px dashed rgb(${BONE} / .34); outline-offset:-1px; }
+/* the whole 1.00x box, faint, while it stands around a HUD drawn smaller; over a larger HUD only its two
+   corners stand, so no rule strikes through the vitals */
+.orr-set-hud__foot.is-under { outline:1px dashed rgb(${BONE} / .34); outline-offset:-1px; }
 .orr-set-hud__foot::before { right:0; top:0; border-width:2px 2px 0 0; }
 .orr-set-hud__foot::after { left:0; top:0; border-width:2px 0 0 2px; }
 .orr-set-hud__scale { position:absolute; left:0; top:-30px; display:inline-flex; align-items:baseline; gap:8px; pointer-events:none; opacity:0; transition:opacity .2s linear; }
@@ -684,7 +687,7 @@ const HUD_TARGET = Object.freeze({
   // a setting of the whole HUD drops onto the ship's nose in the middle of the HUD, clear of the dial (and of
   // the UI scale reading over its left end)
   bloom: 'port', 'bloom strength': 'port', 'motion effects': 'port', 'screen shake': 'port',
-  'ui scale': 'scale',
+  'ui scale': 'scale', 'hud scale': 'scale', 'hud opacity': 'port',
   'damage numbers': 'dmg', 'tutorial hints': 'hint',
   'gameplay captions': 'cap', 'caption size': 'cap', 'solid caption backing': 'cap',
   // the two that restyle the HUD's words drop onto the vitals they change (HULL, SHIELD, Heat)
@@ -704,7 +707,7 @@ function buildHud(doc) {
   scaleRead.className = 'orr-set-hud__scale';
   const scaleNum = doc.createElement('b');
   const scaleLab = doc.createElement('i');
-  scaleLab.textContent = 'UI scale';
+  scaleLab.textContent = 'HUD size';
   scaleRead.append(scaleNum, scaleLab);
   const dmg = doc.createElement('span');
   dmg.className = 'orr-set-hud__dmg';
@@ -747,6 +750,8 @@ function buildHud(doc) {
   let box = { w: 0, h: 0 };
   let nat = { ...NAT_FALLBACK };
   let uiScale = 1;
+  let hudScale = 1;
+  let shownPct = -1;
   let still = false;
   let fovDeg = 60;
   let tabNow = '';
@@ -756,6 +761,12 @@ function buildHud(doc) {
   let sNow = 1;
 
   const compact = () => box.w > 0 && box.w < 620;
+  // The size flight draws the HUD at: UI scale x HUD scale, held to what this window has room for
+  // (visorHudSkin.js effectiveHudSize, the same steps the flight CSS is built from).
+  const hudSize = () => {
+    const view = host.ownerDocument && host.ownerDocument.defaultView;
+    return effectiveHudSize(uiScale, hudScale, view ? view.innerWidth : 1920, view ? view.innerHeight : 1080);
+  };
   // The visor at this window size, in its own (unscaled) pixels. Read only on a relayout.
   const measure = () => {
     const n = cluster && cluster.el;
@@ -770,7 +781,10 @@ function buildHud(doc) {
     const h = nat.h * s;
     // the 1.00x footprint shares the HUD's bottom-left corner (the live HUD grows from it), so the two
     // are placed as one: whichever is larger sets the span
-    const unit = s / Math.max(0.1, uiScale);
+    const size = hudSize();
+    const pct = Math.round(size * 100);
+    if (pct !== shownPct) { shownPct = pct; scaleCounter.set(pct); }
+    const unit = s / Math.max(0.1, size);
     const spanW = nat.w * Math.max(s, unit);
     const spanH = nat.h * Math.max(s, unit);
     const left = Math.max(0, (box.w - spanW) / 2);
@@ -794,9 +808,11 @@ function buildHud(doc) {
     foot.style.top = `${f1(ft)}px`;
     foot.style.width = `${f1(nat.w * unit)}px`;
     foot.style.height = `${f1(nat.h * unit)}px`;
-    // the 1.00x box and the reading stand on the tabs that carry the UI scale row, or while it is worked
-    const scaled = Math.abs(uiScale - 1) > 0.01 && (tabNow === 'Access' || tabNow === 'Video');
-    foot.classList.toggle('is-on', scaled || focusScale);
+    foot.classList.toggle('is-under', size < 0.995);
+    // the 1.00x box and the reading stand on the tabs that carry the UI and HUD scale rows, or while one is worked
+    const scaled = Math.abs(size - 1) > 0.01 && (tabNow === 'Access' || tabNow === 'Video');
+    // the box marks a size that is not 1; at 1 it would only trace the HUD's own corners
+    foot.classList.toggle('is-on', scaled || (focusScale && Math.abs(size - 1) > 0.01));
     scaleRead.classList.toggle('is-on', scaled || focusScale);
     // the reading stands over the taller of the two boxes, right of the 1.00x bracket the beam lands on from the left
     scaleRead.style.left = `${f1(left + 22)}px`;
@@ -839,10 +855,10 @@ function buildHud(doc) {
     return 6;
   }
   function reserveCap() { return tabNow === 'Access' ? RESERVE.cap : 6; }
-  // UI scale 1.10 fills the stage; 1.00 is 91 % of it; above 1.10 the HUD holds the stage and the
+  // HUD size 1.10 fills the stage; 1.00 is 91 % of it; above 1.10 the HUD holds the stage and the
   // 1.00x footprint shrinks instead, so the relation stays true without the miniature leaving its box
   // (at its largest it still keeps STAGE_SIDE off the stage edges)
-  const target = () => Math.min(fit() * Math.min(1, uiScale / 1.1), Math.max(0.2, (box.w - 2 * STAGE_SIDE) / nat.w));
+  const target = () => Math.min(fit() * Math.min(1, hudSize() / 1.1), Math.max(0.2, (box.w - 2 * STAGE_SIDE) / nat.w));
   // Key names cut short ("P…") or keys printing on each other: the names go, then the key row (CSS above).
   const keysCrowded = () => {
     for (const n of frame.querySelectorAll('.orr-cluster__keyword')) if (n.offsetWidth && n.scrollWidth > n.clientWidth + 1) return true;
@@ -909,10 +925,12 @@ function buildHud(doc) {
       const pref = ac.motionPreference || (vd.motionReduce ? 'reduce' : 'full');
       still = pref === 'reduce' || reducedMotion();
       host.classList.toggle('is-still', still);
-      const nextScale = Number(settings.uiScale) > 0 ? Number(settings.uiScale) : 1;
-      const scaleChanged = Math.abs(nextScale - uiScale) > 1e-4;
-      uiScale = nextScale;
-      scaleCounter.set(Math.round(uiScale * 100));
+      const before = hudSize();
+      uiScale = Number(settings.uiScale) > 0 ? Number(settings.uiScale) : 1;
+      hudScale = Number(vd.hudScale) > 0 ? Number(vd.hudScale) : 1;
+      const scaleChanged = Math.abs(hudSize() - before) > 1e-4;
+      // HUD opacity is the flight HUD layer's own (styles/ui.css #hud); the miniature wears the same
+      frame.style.opacity = String(Number.isFinite(Number(vd.hudOpacity)) ? Math.max(0.3, Math.min(1, Number(vd.hudOpacity))) : 1);
       const bloomOn = vd.bloom !== false;
       const strength = vd.bloomStrength != null ? Math.max(0, Math.min(1, vd.bloomStrength > 1 ? vd.bloomStrength * 0.5 : vd.bloomStrength)) : 0.5;
       host.classList.toggle('is-bloomless', !bloomOn);
@@ -942,9 +960,9 @@ function buildHud(doc) {
       if (scaleChanged) relayout(false); else relayout(true);
       host.classList.toggle('is-video', tab === 'Video');
     },
-    /** The row being worked: the UI scale reading stands only for its own row (or a scale that is not 1). */
+    /** The row being worked: the HUD size reading stands only for the UI and HUD scale rows (or a size that is not 1). */
     focusLabel(label) {
-      const next = /^ui scale$/i.test(String(label || '').trim());
+      const next = /^(ui|hud) scale$/i.test(String(label || '').trim());
       if (next === focusScale) return;
       focusScale = next;
       relayout(true);

@@ -237,37 +237,54 @@ function nowMs() {
 }
 
 /**
+ * C2: the lean residency service's heartbeat in idle Swarm flight (ms). The distance poll it
+ * carries admits bodies RESIDENCY_LOOKAHEAD_S (2 s) before they reach the glass; half a second
+ * keeps 1.5 s of that runway for the build, compile and upload.
+ */
+export const LEAN_RESIDENCY_HEARTBEAT_MS = 500;
+
+/**
  * LEAN PASSES C2: does the renderer's residency-service frame task have work this frame?
  *
- * Under lean every family the run's content manifest names was compiled and made resident behind
- * the loading shell (contentManifest's proof ledger), so in steady Swarm flight the service's
- * slow self-healing poll finds nothing. It runs only when
+ * Under lean, Swarm flight draws only what was built and compiled behind the loading shell (the
+ * run's flight stock and the launch roster warm, recorded on contentManifest's proof ledger), so
+ * the service's 10 Hz self-healing poll finds nothing in steady flight. It runs only when
  *   - lean is off, or the world is not in presented flight (loading, menus, docked): today;
  *   - the service owes frame-exact or sliced work (urgency >= 1: a queued mesh build, a corpse to
- *     dispose, a seam or first-flight hold, a reconcile or sliced pass in flight). Spawns and
- *     despawns never wait on this predicate;
- *   - a body missed the manifest proof and the service has not run for it yet (contentManifest
- *     ledger.missPending(); the service calls ledger.consumeMisses() when it runs, so a miss raised
- *     inside its own mesh-build drain wakes the next run instead of being cleared unread);
- *   - the world streams neighbours that announce no spawn event (Adventure sectors: the poll is
+ *     dispose, a seam or first-flight hold, a reconcile, poll or cache sweep in flight). Spawns
+ *     and despawns never wait on this predicate;
+ *   - a body missed the load proof and the service has not run for it yet (contentManifest
+ *     ledger.missPending(); the renderer calls ledger.consumeMisses() when the service runs, so a
+ *     miss raised inside its own mesh-build drain wakes the next run instead of being cleared
+ *     unread);
+ *   - the world streams neighbours that announce no spawn event (every mode but Swarm: the poll is
  *     how a neighbour-sector body flown toward is found, so it keeps running there);
- *   - the residency manager itself still owes uploads (managerOwesWork).
- * Otherwise the idle poll is skipped. Pure: the renderer passes every input.
+ *   - the residency manager itself still owes uploads (managerOwesWork);
+ *   - the heartbeat is due (sinceLastRunMs >= heartbeatMs): the idle body still runs twice a
+ *     second, so its catch-all lanes (the distance poll, cache-lease decay, the census) keep
+ *     working at a fifth of today's rate instead of starving; the renderer also counts a camera
+ *     move or zoom that would trigger the poll's early run as owed work.
+ * Otherwise the run is skipped. Pure: the renderer passes every input.
  *
  * @param {object} input
  * @param {boolean} input.lean            leanPassesEnabled()
  * @param {boolean} input.flying          presented flight (first playable frame reached)
  * @param {number}  input.urgency         renderer._residencyServiceUrgency(): 0 idle, 1 sliced, 2 exact
  * @param {boolean} [input.manifestMiss]  contentManifest ledger.missPending()
- * @param {boolean} [input.worldStreams]  the world streams spawn-less neighbours (Adventure)
+ * @param {boolean} [input.worldStreams]  the world streams spawn-less neighbours (not Swarm)
  * @param {boolean} [input.managerOwesWork] residencyManager.serviceOwed()
+ * @param {number}  [input.sinceLastRunMs] wall ms since the service body last ran (Infinity: never)
+ * @param {number}  [input.heartbeatMs]   heartbeat period (LEAN_RESIDENCY_HEARTBEAT_MS)
  */
 export function leanResidencyServiceDue({
   lean = false, flying = false, urgency = 0, manifestMiss = false, worldStreams = false, managerOwesWork = false,
+  sinceLastRunMs = Infinity, heartbeatMs = LEAN_RESIDENCY_HEARTBEAT_MS,
 } = {}) {
   if (lean !== true || flying !== true) return true;
   if ((Number(urgency) || 0) >= 1) return true;
-  return manifestMiss === true || worldStreams === true || managerOwesWork === true;
+  if (manifestMiss === true || worldStreams === true || managerOwesWork === true) return true;
+  const since = Number(sinceLastRunMs);
+  return !(since < (Number(heartbeatMs) || LEAN_RESIDENCY_HEARTBEAT_MS));
 }
 
 /**

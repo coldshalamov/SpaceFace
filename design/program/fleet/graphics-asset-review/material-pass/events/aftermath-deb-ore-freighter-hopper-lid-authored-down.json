@@ -1,15 +1,16 @@
 {
   "packageKey": "aftermath-deb-ore-freighter-hopper-lid-authored-down",
   "packageSha256": "c595e30a67ba0fb5c2c10b1bd83acf048cff093568dc55ad9297a1afd44625cf",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Broken contents and striped lid are visible, with dark small fragments.",
-  "changes": "None.",
+  "status": "passed",
+  "reviewed": "Isolated packaged inspect view. Broken contents and striped lid are visible, with dark small fragments. | Packaged preview of c595e30a67ba at inspect (1 draws). | Asset batch 10 look (place/chase/side in the real renderer, frames in .devshots/asset-pass/batch-10): finished textured surfaces at gameplay distance, no placeholder or flat panels, cost already small for a debris piece; no change needed.",
+  "changes": "None: reviewed in asset batch 10, no change needed.",
   "evidence": [
     ".devshots/aftermath-material-review-c/place_aftermath_deb_ore_freighter_hopper_lid_authored_down_inspect.png",
-    ".devshots/aftermath-material-review-c/_sheet_inspect.png"
+    ".devshots/aftermath-material-review-c/_sheet_inspect.png",
+    ".devshots/asset-pass/batch-10/cap/frames/aftermath-deb-ore-freighter-hopper-lid-authored-down-inspect-c595e30a67ba0fb5.png"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection.",
+  "remaining": "None for this pass.",
+  "performance": "No shipping changes in this inspection. Packaged preview submitted 1 draws in the inspect view.",
   "wreckSurfaceTextureDelivery": {
     "previousPackageSha256": "faed2284a55aa37976c7dabad6cb99fb1f9d08b3a7ad11224869447372581713",
     "currentPackageSha256": "c595e30a67ba0fb5c2c10b1bd83acf048cff093568dc55ad9297a1afd44625cf",
@@ -18,5 +19,13 @@
     "renderGlbBytesSaved": 78732,
     "sharedImageCountAdded": 1,
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
-  }
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 albedo factors are near-white",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 1 materials, 1 draws in the inspect view",
+    "R22 2 uncompressed buffer views",
+    "R5/R6 map sizes in use: 256x256"
+  ]
 }

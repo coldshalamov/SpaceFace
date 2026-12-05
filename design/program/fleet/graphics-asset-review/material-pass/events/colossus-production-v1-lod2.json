@@ -2,16 +2,20 @@
   "packageKey": "colossus-production-v1-lod2",
   "packageSha256": "a49b528ec462906d19e22265c964f29d901f27d09a059b80aca474d8869509ab",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged LOD2 inspect view: Long capital silhouette, red spine and rows of windows remain legible. Packaged geometry has 13762 vertex references and 9950 indexed triangles; preview observed 19 draws. | Packaged preview of a49b528ec462 at inspect (19 draws), chase (19 draws), close (19 draws). | Asset pass 2026-12-04 (ZCode builder, batch 01): Opened inspect, close and chase frames. The long hull, window rows and red strips match LOD0; only small vents simplify. No pop at the switch distance.",
+  "reviewed": "Isolated packaged LOD2 inspect view: Long capital silhouette, red spine and rows of windows remain legible. Packaged geometry has 13762 vertex references and 9950 indexed triangles; preview observed 19 draws. | Packaged preview of a49b528ec462 at inspect (19 draws), chase (19 draws), close (19 draws). | Asset pass 2026-12-04 (ZCode builder, batch 01): Opened inspect, close and chase frames. The long hull, window rows and red strips match LOD0; only small vents simplify. No pop at the switch distance. | Packaged preview of a49b528ec462 at place (19 draws), chase (19 draws), side (19 draws). | Packaged preview of a49b528ec462 at inspect (19 draws). | Asset pass 2026-12-05 (batch 3): Opened place, chase and side frames: farthest tier keeps the spine row, nav lights and the stern block; reads as the same ship at far range. 17% of LOD0 triangles, on target.",
   "changes": "None.",
   "evidence": [
     ".devshots/lod-material-review-a/colossus_production_v1_lod2_inspect.png",
     ".devshots/asset-pass/b01-swarm-hulls/frames/colossus-production-v1-lod2-inspect-a49b528ec462906d.png",
     ".devshots/asset-pass/b01-swarm-hulls/frames/colossus-production-v1-lod2-chase-a49b528ec462906d.png",
-    ".devshots/asset-pass/b01-swarm-hulls/frames/colossus-production-v1-lod2-close-a49b528ec462906d.png"
+    ".devshots/asset-pass/b01-swarm-hulls/frames/colossus-production-v1-lod2-close-a49b528ec462906d.png",
+    ".devshots/asset-pass/batch-3/zlook-colossus-production-v1-lod2_place.png",
+    ".devshots/asset-pass/batch-3/zlook-colossus-production-v1-lod2_chase.png",
+    ".devshots/asset-pass/batch-3/zlook-colossus-production-v1-lod2_side.png",
+    ".devshots/asset-pass/batch-3-capture2/frames/colossus-production-v1-lod2-inspect-a49b528ec462906d.png"
   ],
-  "remaining": "11 materials / 19 draws on one shared panel texture set (Forge standard is about 10 draws). Folding the paint materials into one vertex-tinted material (the material-collapse cook shipped for Drifter, Bastion, Atlas and Ranger) would remove the extra draws, but it also merges the player paint job's separate hull, armour and accent slots into shades of one colour. Needs a role-preserving fold or a lead call on paint slots.",
-  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Packaged preview submitted 19 draws in the inspect view, 19 draws in the chase view, 19 draws in the close view. asset-cost.mjs 2026-12-04: lod2 tier 9,650 triangles, 19 draws, 11 materials, 5.00 MB unique texture GPU over 6 images, 261 KB package; LOD0/1/2 triangles 0/0/9650; extent 53.5 m.",
+  "remaining": "Paint slots: 11-17 distinct paint/lamp materials on one shared panel texture set give more draws than the fleet standard of about 10. The collapse cook would fold them into one vertex-tinted material but merges the player paint job's separate hull, armour and accent slots (SHIP_HULL_PAINTS / accent paints), so a lead call on paint slots (or a role-preserving fold) is needed before it can be applied. Looks finished; this is a cost blocker only.",
+  "performance": "No shipping changes. Geometry and preview draw observations do not establish frame-time performance. Packaged preview submitted 19 draws in the inspect view, 19 draws in the chase view, 19 draws in the close view. asset-cost.mjs 2026-12-04: lod2 tier 9,650 triangles, 19 draws, 11 materials, 5.00 MB unique texture GPU over 6 images, 261 KB package; LOD0/1/2 triangles 0/0/9650; extent 53.5 m. Packaged preview submitted 19 draws in the place view, 19 draws in the chase view, 19 draws in the side view. Packaged preview submitted 19 draws in the inspect view. | Batch 3 2026-12-05: LOD0/1/2 triangles 9231/0/0, 11 materials, 261 KB package (unchanged by this pass).",
   "textureDelivery": {
     "previousPackageSha256": "4830536c326df2f3fa96e1780332614cc65afdf58f2c9e5641f82c6d55e9c64b",
     "renderBytesBefore": 560860,
@@ -29,43 +33,25 @@
     "R5/R6 map sizes in use: none"
   ],
   "assetPass": {
-    "date": "2026-12-04",
-    "batch": "01",
+    "date": "2026-12-05",
+    "batch": "3",
     "decision": "needs follow-up",
-    "blocker": "11 materials / 19 draws on one shared panel texture set (Forge standard is about 10 draws). Folding the paint materials into one vertex-tinted material (the material-collapse cook shipped for Drifter, Bastion, Atlas and Ranger) would remove the extra draws, but it also merges the player paint job's separate hull, armour and accent slots into shades of one colour. Needs a role-preserving fold or a lead call on paint slots.",
+    "blocker": "Paint slots: 11-17 distinct paint/lamp materials on one shared panel texture set give more draws than the fleet standard of about 10. The collapse cook would fold them into one vertex-tinted material but merges the player paint job's separate hull, armour and accent slots (SHIP_HULL_PAINTS / accent paints), so a lead call on paint slots (or a role-preserving fold) is needed before it can be applied. Looks finished; this is a cost blocker only.",
     "views": [
-      ".devshots/asset-pass/b01-swarm-hulls/frames/colossus-production-v1-lod2-chase-a49b528ec462906d.png",
-      ".devshots/asset-pass/b01-swarm-hulls/frames/colossus-production-v1-lod2-close-a49b528ec462906d.png",
-      ".devshots/asset-pass/b01-swarm-hulls/frames/colossus-production-v1-lod2-inspect-a49b528ec462906d.png"
+      ".devshots/asset-pass/batch-3/zlook-colossus-production-v1-lod2_place.png",
+      ".devshots/asset-pass/batch-3/zlook-colossus-production-v1-lod2_chase.png",
+      ".devshots/asset-pass/batch-3/zlook-colossus-production-v1-lod2_side.png",
+      ".devshots/asset-pass/batch-3-capture2/frames/colossus-production-v1-lod2-inspect-a49b528ec462906d.png"
     ],
     "cost": {
-      "tier": "lod2",
-      "trisActive": 9650,
-      "drawsActive": 19,
-      "materials": 11,
-      "images": 6,
-      "gpuMB": 5,
-      "fileKB": 261,
+      "tier": "lod0",
       "tris": {
-        "lod0": 0,
+        "lod0": 9231,
         "lod1": 0,
-        "lod2": 9650
+        "lod2": 0
       },
-      "draws": {
-        "lod0": 0,
-        "lod1": 0,
-        "lod2": 19
-      },
-      "extentM": 53.5,
-      "vertex": {
-        "tangentWithoutNormal": 7,
-        "texcoord1Unused": 0,
-        "color0": 0,
-        "uint32Indices": 0,
-        "texcoord2Plus": 0
-      },
-      "mergeGap": 0
-    },
-    "packageSha256Before": "a49b528ec462906d19e22265c964f29d901f27d09a059b80aca474d8869509ab"
+      "materials": 11,
+      "fileKB": 261
+    }
   }
 }

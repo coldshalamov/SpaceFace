@@ -9,10 +9,15 @@ import { SECTORS } from '../src/data/sectors.js';
 import { resetRenderPathForTests } from '../src/runtime/renderPath.js';
 import { createUnreadyDrawableGuard } from '../src/render/bloom.js';
 import {
+  LEAN_PASS_OFFSCREEN,
+  LEAN_PASS_SCREEN,
   invalidateLeanProofs,
+  leanProofEpoch,
   proveDrawable,
+  readLeanPassStats,
 } from '../src/render/leanDrawProof.js';
 import {
+  MANIFEST_BODY_FAMILY_FEEDER,
   MANIFEST_FAMILY_FEEDERS,
   MANIFEST_OWN_LANE_FAMILIES,
   MANIFEST_PASS_OFFSCREEN,
@@ -24,6 +29,7 @@ import {
   manifestEntryIdsForBody,
   manifestFamiliesForFeeder,
   manifestFamiliesWithoutFeeder,
+  manifestProofIdsForWarmedBody,
   manifestProofLedger,
   manifestRoutedFamilies,
   manifestStrict,
@@ -39,16 +45,18 @@ import {
   manifestProofPassesFor,
 } from '../src/render/precompile.js';
 import {
+  LEAN_RESIDENCY_HEARTBEAT_MS,
   createResidencyManager,
   invalidateResidencyContextGeneration,
   leanResidencyServiceDue,
   stampGeometryGpuResident,
 } from '../src/render/residencyManager.js';
 import {
-  LEAN_PROVEN_COMPILE_RESULT,
+  LEAN_LINKED_COMPILE_RESULT,
   compileSubjectsAcrossPresents,
-  leanUnprovenCompileSubjects,
+  leanSubjectProgramsLinked,
 } from '../src/render/compilePresentSlice.js';
+import { assertCompleteAppearanceAdmission } from '../src/render/appearanceAdmissionReceipt.js';
 import {
   leanResidencyProofCurrent,
   prepareStartupGpuResidency,
@@ -121,7 +129,10 @@ test('ledger: proofs are per context and per variant, misses latch until consume
   assert.equal(receipt.entries, routed.length, 'only the entries flight reads are counted');
   assert.equal(receipt.proven, 1);
   assert.equal(receipt.complete, false);
-  assert.ok(receipt.missing.includes(manifestEntryId('pickup', swarm.entries.find((e) => e.family === 'pickup').id)));
+  const otherHull = swarm.entries.filter((entry) => entry.family === 'enemy-hull')[1];
+  assert.ok(receipt.missing.includes(manifestEntryId('enemy-hull', otherHull.id)));
+  assert.ok(receipt.ownLaneFamilies.includes('pickup'), 'drops have no per-id load completion: own lane');
+  assert.ok(!receipt.missing.some((entryId) => entryId.startsWith('pickup|')), 'a drop is never reported missing');
   assert.ok(receipt.ownLaneFamilies.includes('weapon-projectile'), 'own-lane families are listed apart');
   assert.ok(!receipt.missing.some((entryId) => entryId.startsWith('weapon-projectile|')), 'never reported missing');
   assert.equal(ledger.receipt({ pass: MANIFEST_PASS_OFFSCREEN }).proven, 0, 'the screen-only proof is not the flight variant');
@@ -186,18 +197,19 @@ test('lean in-flight decision: proven owes nothing, a miss is recorded, legacy i
     });
   }
 
-  // Swarm drops: the kind is generic, the drop id names the manifest entry. Both coverage checks
-  // agree, so strict mode never throws on a real drop.
+  // Swarm drops: the kind is generic, the drop id names the manifest entry for coverage, so
+  // strict mode never throws on a real drop. Drops are an own lane (no per-drop load outcome):
+  // the lean decision leaves them on today's path without a miss.
   const drop = { type: 'pickup', data: { kind: 'swarm_drop', dropId: swarm.entries.find((e) => e.family === 'pickup').id } };
   withStrict(false, () => {
     assert.equal(noteUnmanifestedFamily('pickup|swarm_drop', drop, () => { throw new Error('warned'); }), false);
   });
+  ledger.consumeMisses();
   withStrict(true, () => {
-    assert.equal(leanFlightAdmission(drop, { lean: true, ledger }).reason, 'unproven');
+    assert.equal(leanFlightAdmission(drop, { lean: true, ledger }).reason, 'no-family');
     assert.equal(noteUnmanifestedFamily('pickup|swarm_drop', drop), false);
   });
-  ledger.noteProven('pickup', drop.data.dropId, undefined, 'c');
-  assert.equal(leanFlightAdmission(drop, { lean: true, ledger }).owed, false);
+  assert.equal(ledger.missPending(), false, 'a drop never latches a miss');
 
   // Projectiles have no per-weapon route (the manifest names only hostile weapons): a player
   // shot never reads as a miss, per shot.
@@ -211,8 +223,7 @@ test('lean in-flight decision: proven owes nothing, a miss is recorded, legacy i
 
   // The enemy's own hull decides, never a traffic hull sharing its ship id.
   assert.deepEqual(manifestEntryIdsForBody(enemy(first)).slice(0, 1), [manifestEntryId('enemy-hull', first)]);
-  assert.deepEqual(manifestEntryIdsForBody({ type: 'pickup', data: { kind: 'swarm_drop', dropId: 'magnet' } }),
-    [manifestEntryId('pickup', 'magnet')]);
+  assert.deepEqual(manifestEntryIdsForBody({ type: 'pickup', data: { kind: 'swarm_drop', dropId: 'magnet' } }), []);
 });
 
 test('strict manifest: an unmanifested family in flight is a test failure, never paced in', () => {
@@ -263,7 +274,7 @@ test('precompile proves every manifest hull family on its context, and no own-la
     `enemy hulls left unproven by precompile: ${receipt.missing.filter((id) => id.startsWith('enemy-hull')).join(', ')}`);
   // What is still open belongs only to the renderer's run-manifest cook.
   for (const family of unprovenFamilies) {
-    assert.equal(MANIFEST_FAMILY_FEEDERS[family], 'renderer.run-manifest', `${family} is unproven but not renderer-fed`);
+    assert.equal(MANIFEST_FAMILY_FEEDERS[family], MANIFEST_BODY_FAMILY_FEEDER, `${family} is unproven but not renderer-fed`);
   }
   for (const id of swarm.enemyIds) {
     assert.equal(leanFlightAdmission(enemy(id), { lean: true, ledger }).owed, false, `${id} owes flight work`);
@@ -309,13 +320,18 @@ test('precompile invalidation clears the realm ledger', () => {
 test('lean residency service: idle poll skipped in Swarm flight, everything with work still runs', () => {
   assert.equal(leanResidencyServiceDue({ lean: false, flying: true, urgency: 0 }), true, 'legacy: always today');
   assert.equal(leanResidencyServiceDue({ lean: true, flying: false, urgency: 0 }), true, 'loading/menus: today');
-  assert.equal(leanResidencyServiceDue({ lean: true, flying: true, urgency: 0 }), false, 'idle poll skipped');
-  assert.equal(leanResidencyServiceDue({ lean: true, flying: true, urgency: 1 }), true, 'sliced pass in flight');
-  assert.equal(leanResidencyServiceDue({ lean: true, flying: true, urgency: 2 }), true, 'spawn/despawn work');
-  assert.equal(leanResidencyServiceDue({ lean: true, flying: true, urgency: 0, manifestMiss: true }), true, 'a miss');
-  assert.equal(leanResidencyServiceDue({ lean: true, flying: true, urgency: 0, worldStreams: true }), true,
+  assert.equal(leanResidencyServiceDue({ lean: true, flying: true, urgency: 0 }), true, 'never ran: run once');
+  assert.equal(leanResidencyServiceDue({ lean: true, flying: true, urgency: 0, sinceLastRunMs: 100 }), false,
+    'idle poll skipped between heartbeats');
+  assert.equal(leanResidencyServiceDue({ lean: true, flying: true, urgency: 0, sinceLastRunMs: LEAN_RESIDENCY_HEARTBEAT_MS }),
+    true, 'the heartbeat keeps the catch-all lanes (distance poll, cache decay) alive at ~2 Hz');
+  assert.ok(LEAN_RESIDENCY_HEARTBEAT_MS <= 500, 'the poll keeps most of its 2 s lookahead runway');
+  assert.equal(leanResidencyServiceDue({ lean: true, flying: true, urgency: 1, sinceLastRunMs: 1 }), true, 'sliced pass in flight');
+  assert.equal(leanResidencyServiceDue({ lean: true, flying: true, urgency: 2, sinceLastRunMs: 1 }), true, 'spawn/despawn work');
+  assert.equal(leanResidencyServiceDue({ lean: true, flying: true, urgency: 0, manifestMiss: true, sinceLastRunMs: 1 }), true, 'a miss');
+  assert.equal(leanResidencyServiceDue({ lean: true, flying: true, urgency: 0, worldStreams: true, sinceLastRunMs: 1 }), true,
     'Adventure keeps the neighbour-sector poll');
-  assert.equal(leanResidencyServiceDue({ lean: true, flying: true, urgency: 0, managerOwesWork: true }), true);
+  assert.equal(leanResidencyServiceDue({ lean: true, flying: true, urgency: 0, managerOwesWork: true, sinceLastRunMs: 1 }), true);
 
   const manager = createResidencyManager({ requestRoots: () => Promise.resolve() });
   assert.equal(manager.serviceOwed(), false);
@@ -328,30 +344,13 @@ test('lean residency service: idle poll skipped in Swarm flight, everything with
   assert.equal(manager.serviceOwed(), false);
 });
 
-test('the compile slicer issues nothing for proven subjects and keeps slicing the misses', async () => {
+test('the compile slicer has no skip option: every subject it is given runs its whole per-subject work', async () => {
   const subjects = ['a', 'b', 'c', 'd'];
-  const proven = new Set(['a', 'c']);
-  assert.deepEqual(leanUnprovenCompileSubjects(subjects, (s) => proven.has(s)), ['b', 'd']);
-  assert.deepEqual(leanUnprovenCompileSubjects(subjects), subjects);
-
   const compiled = [];
-  let yields = 0;
-  let clock = 0;
-  const results = await compileSubjectsAcrossPresents(subjects, async (s) => { compiled.push(s); clock += 10; return s; },
-    async () => { yields += 1; }, { isProven: (s) => proven.has(s), now: () => clock, budgetMs: 4 });
-  assert.deepEqual(compiled, ['b', 'd']);
-  assert.equal(results.filter((r) => r === LEAN_PROVEN_COMPILE_RESULT).length, 2);
-  assert.ok(yields >= 1, 'misses still slice across presents');
-
-  compiled.length = 0; yields = 0;
-  await compileSubjectsAcrossPresents(['a', 'c'], async (s) => { compiled.push(s); clock += 10; }, async () => { yields += 1; },
-    { isProven: (s) => proven.has(s), now: () => clock, budgetMs: 4 });
-  assert.deepEqual(compiled, []);
-  assert.equal(yields, 0, 'an all-proven batch opens no slice');
-
-  compiled.length = 0;
-  await compileSubjectsAcrossPresents(subjects, async (s) => { compiled.push(s); }, null);
-  assert.deepEqual(compiled, subjects, 'no isProven: every subject compiles, as today');
+  await compileSubjectsAcrossPresents(subjects, async (s) => { compiled.push(s); }, null,
+    { isProven: () => true });
+  assert.deepEqual(compiled, subjects,
+    'environment stamping and shadow admission live in compileOne: the slicer never drops a subject');
 });
 
 // A renderer the C1 proof accepts (stable properties records, like three's WebGLProperties) that
@@ -482,4 +481,83 @@ test('invalidateLeanProofs (lights rebuilt, context restored, pass reconfigured)
   // A fresh proof under the new epoch is current again.
   assert.equal(proveDrawable(mesh, { renderer }).proven, true);
   assert.equal(leanResidencyProofCurrent(mesh, renderer), true);
+});
+
+test('linked-program check: only a subject whose every material holds a live program for the variant skips its compile', () => {
+  const { renderer, residentTexture, provenMesh } = proofRenderer();
+  const linked = provenMesh(residentTexture());
+  assert.equal(leanSubjectProgramsLinked(linked, renderer, LEAN_PASS_SCREEN), true);
+  assert.equal(leanSubjectProgramsLinked(linked, renderer, LEAN_PASS_OFFSCREEN), false,
+    'linked for the screen variant only: the linear off-screen variant is not, so it compiles');
+
+  // A fresh material instance (a clone a new body carries) has no program: it compiles as today.
+  const fresh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  assert.equal(leanSubjectProgramsLinked(fresh, renderer, LEAN_PASS_SCREEN), false);
+  const group = new THREE.Group();
+  group.add(linked, fresh);
+  assert.equal(leanSubjectProgramsLinked(group, renderer, LEAN_PASS_SCREEN), false, 'one unlinked material compiles the subject');
+
+  // The environment stamp (or any edit) re-versions the material: the bound program is stale.
+  linked.material.version += 1;
+  assert.equal(leanSubjectProgramsLinked(linked, renderer, LEAN_PASS_SCREEN), false);
+  linked.material.version -= 1;
+  assert.equal(leanSubjectProgramsLinked(linked, renderer, LEAN_PASS_SCREEN), true);
+
+  // A linked subject's receipt is a complete admission (its pending latch releases as compiled).
+  assert.doesNotThrow(() => assertCompleteAppearanceAdmission([LEAN_LINKED_COMPILE_RESULT, [LEAN_LINKED_COMPILE_RESULT]]));
+
+  // No guard installed (no variant resolver), no materials, or nothing: never proven.
+  assert.equal(leanSubjectProgramsLinked(linked, { properties: renderer.properties }, LEAN_PASS_SCREEN), false);
+  assert.equal(leanSubjectProgramsLinked(new THREE.Group(), renderer, LEAN_PASS_SCREEN), false);
+  assert.equal(leanSubjectProgramsLinked(null, renderer, LEAN_PASS_SCREEN), false);
+});
+
+test('a loading-phase residency prepare scans everything even with lean on (the skip is opt-in for flight)', async () => {
+  await withRenderPath('lean', async () => {
+    const { renderer, residentTexture, provenMesh } = proofRenderer();
+    const proven = provenMesh(residentTexture());
+    const cold = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial({ map: new THREE.Texture() }));
+    const root = new THREE.Group();
+    root.add(proven, cold);
+    assert.equal(leanResidencyProofCurrent(proven, renderer), true);
+    const loading = await prepareStartupGpuResidency(renderer, root, { ...prepareOptions });
+    assert.equal(loading.leanProvenSkipped, undefined, 'no skip unless the in-flight caller asks');
+    assert.equal(loading.textures, 2);
+    const adoption = await prepareStartupGpuResidency(renderer, root, {
+      ...prepareOptions, skipLeanProven: true, ignoreResidentStamps: true,
+    });
+    assert.equal(adoption.leanProvenSkipped, undefined, 'a context restore never skips, even when asked');
+  });
+});
+
+test('the proof epoch reads as a plain integer without allocating a stats copy', () => {
+  const before = leanProofEpoch();
+  assert.equal(typeof before, 'number');
+  assert.equal(readLeanPassStats().epoch, before);
+  invalidateLeanProofs();
+  assert.equal(leanProofEpoch(), before + 1);
+});
+
+test('a warmed exemplar proves exactly its own hull entry', () => {
+  const [first] = swarm.enemyIds;
+  const shipId = ENEMY_TYPES.find((e) => e.id === first)?.shipId;
+  assert.deepEqual(manifestProofIdsForWarmedBody(enemy(first)), [['enemy-hull', first]],
+    'an enemy exemplar never vouches for the traffic hull that shares its ship id');
+  assert.deepEqual(manifestProofIdsForWarmedBody({ type: 'ship', isPlayer: true, data: { defId: 'ship_wasp' } }),
+    [['player-hull', 'ship_wasp']]);
+  assert.deepEqual(manifestProofIdsForWarmedBody({ type: 'ship', data: { defId: 'ship_mule', trafficRole: 'hauler' } }),
+    [['traffic-hull', 'ship_mule']]);
+  assert.deepEqual(manifestProofIdsForWarmedBody({ type: 'pickup', data: { dropId: 'magnet' } }), []);
+  assert.deepEqual(manifestProofIdsForWarmedBody(null), []);
+
+  // Fed for the off-screen variant on a context, the flight decision reads it as proven.
+  const ledger = createManifestProofLedger();
+  ledger.begin(swarmContentManifest({ playerShipId: 'ship_wasp' }), { context: 'ctx' });
+  for (const [family, id] of manifestProofIdsForWarmedBody(enemy(first))) {
+    ledger.noteProven(family, id, [MANIFEST_PASS_OFFSCREEN], 'ctx');
+  }
+  ledger.noteFeeder(MANIFEST_BODY_FAMILY_FEEDER, { ok: true, context: 'ctx' });
+  assert.equal(leanFlightAdmission(enemy(first), { lean: true, ledger, context: 'ctx' }).owed, false);
+  assert.equal(ledger.missPending(), false);
+  void shipId;
 });

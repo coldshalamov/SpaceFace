@@ -160,15 +160,16 @@ ${S} #hud .sf-news-ticker { font-family:var(--dp-face-read, "Instrument Sans", s
 
 /* ---- the radar: its frame is ORRERY light drawn outside the canvas, so the wrap must not clip ---- */
 /* Budget space above the bottom-anchored radar in screen pixels. The compact desktop
-   scale is applied after flex layout, so convert the budget to the dock's layout units. */
+   scale and the player's HUD size (visorHudSkin.js) are applied after flex layout, so convert
+   the budget to the dock's layout units. */
 :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-rightdock {
-  max-height:calc((100dvh - 76px - var(--sf-safe-inset-top, 0px) - var(--sf-hud-edge, 12px)) / var(--sf-hud-edge-fit, 1));
+  max-height:calc((100dvh - 76px - var(--sf-safe-inset-top, 0px) - var(--sf-hud-edge, 12px)) / (var(--sf-hud-edge-fit, 1) * var(--sf-hud-size, 1)));
 }
 :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-rightdock > .sf-overview {
   flex:0 1 auto; min-height:0; overflow-y:auto !important; overflow-x:hidden !important;
 }
 :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-rightdock > .sf-target {
-  max-height:calc(35dvh / var(--sf-hud-edge-fit, 1)); overflow-y:auto;
+  max-height:calc(35dvh / (var(--sf-hud-edge-fit, 1) * var(--sf-hud-size, 1))); overflow-y:auto;
 }
 ${S} #hud .sf-target:not([hidden]):not(:empty),
 ${S} #hud #sf-sector-law:not([hidden]):not(:empty) {

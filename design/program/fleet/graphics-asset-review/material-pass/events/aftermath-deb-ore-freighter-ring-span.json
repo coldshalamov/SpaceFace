@@ -1,9 +1,9 @@
 {
   "packageKey": "aftermath-deb-ore-freighter-ring-span",
   "packageSha256": "c9ba907b5b57ae745942031ee2b2f0c0ae6a754259b58954f90af0eba7643cfb",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Curved structural span is largely dark and plain at this view; inspect its other side in context. Reused the damaged-bulkhead image on the separate frame material. Matched isolated previews show subtle surface wear on the curved ring while the attached plate stays unchanged; the ring is still dark at this angle. The exporter helper reproduced the candidate texture and material. | Material-pass re-capture 2026-11-29: inspect (2 draws) through the packaged-file look harness, package sha256 c3b0589be2f6.",
-  "changes": "Replaced the frame base-color image with the generated damage surface, removed its mismatched normal map, and wired the treatment into the Blender exporter.",
+  "status": "passed",
+  "reviewed": "Isolated packaged inspect view. Curved structural span is largely dark and plain at this view; inspect its other side in context. Reused the damaged-bulkhead image on the separate frame material. Matched isolated previews show subtle surface wear on the curved ring while the attached plate stays unchanged; the ring is still dark at this angle. The exporter helper reproduced the candidate texture and material. | Material-pass re-capture 2026-11-29: inspect (2 draws) through the packaged-file look harness, package sha256 c3b0589be2f6. | Packaged preview of c9ba907b5b57 at inspect (2 draws). | Asset batch 10 look (place/chase/side in the real renderer, frames in .devshots/asset-pass/batch-10): finished textured surfaces at gameplay distance, no placeholder or flat panels, cost already small for a debris piece; no change needed.",
+  "changes": "None: reviewed in asset batch 10, no change needed.",
   "ruleAnswers": [
     "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
     "R3 no 4x4 or neutral placeholder bound in a live slot",
@@ -21,10 +21,11 @@
     ".devshots/ore-ring-damage-isolated/package-visual/aftermath-deb-ore-freighter-ring-span-candidate-inspect.png",
     ".devshots/verify-ore-ring-geometry.mjs",
     "scripts/texture-ore-ring-damage.mjs",
-    ".devshots/material-pass-capture/frames/aftermath-deb-ore-freighter-ring-span-inspect.png"
+    ".devshots/material-pass-capture/frames/aftermath-deb-ore-freighter-ring-span-inspect.png",
+    ".devshots/asset-pass/batch-10/cap/frames/aftermath-deb-ore-freighter-ring-span-inspect-c9ba907b5b57ae74.png"
   ],
-  "remaining": "Inspect the opposite side and ordinary player route; assess whether the subtle detail is legible at gameplay scale and measure gameplay cost.",
-  "performance": "Both isolated views use two draws. Release texture count falls from six to five; release GLB grows from 129040 to 142436 bytes. Positions, normals and transforms match the originals. GPU residency and frame time are unmeasured.",
+  "remaining": "None for this pass.",
+  "performance": "Both isolated views use two draws. Release texture count falls from six to five; release GLB grows from 129040 to 142436 bytes. Positions, normals and transforms match the originals. GPU residency and frame time are unmeasured. Packaged preview submitted 2 draws in the inspect view.",
   "textureDelivery": {
     "previousPackageSha256": "c3b0589be2f63ef68df536f3a0e43e6d1780e5496b7014ef7d01a3380e76d9d0",
     "renderBytesBefore": 385612,

@@ -2,7 +2,7 @@
   "packageKey": "cockpit-recessed",
   "packageSha256": "ccfc76b349b8c801aa1639fd2f4f67a489a22c277c5630c980af30a4b14d396a",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view of modular component. Tinted panel and dark frame read separately; check apparent offset features when mounted. | Material-pass re-capture 2026-11-29: inspect (14 draws) through the packaged-file look harness, package sha256 903f36d7a142. | December 2 material pass. Smoke-blue sealed sensor glazing replaces the wide cyan glint. The obsolete illuminated wear strip sat beyond the deck and was removed. The fitted frigate preview keeps the sensor panel readable alongside the surrounding armor.",
+  "reviewed": "Isolated inspect view of modular component. Tinted panel and dark frame read separately; check apparent offset features when mounted. | Material-pass re-capture 2026-11-29: inspect (14 draws) through the packaged-file look harness, package sha256 903f36d7a142. | December 2 material pass. Smoke-blue sealed sensor glazing replaces the wide cyan glint. The obsolete illuminated wear strip sat beyond the deck and was removed. The fitted frigate preview keeps the sensor panel readable alongside the surrounding armor. | Asset pass batch 1, 2026-12-05: fleet-look place/chase/side of the unchanged package. Textured hull, but the recessed deck shows a large flat green plate that reads as a placeholder panel rather than a display. Cost: 6 prims/1,776 tris/4 mats/78 KB; LOD present via package lods; no asset change made (shared part sources were being re-cooked by another writer; no waste removable without a visible change at these ~20-50 px sizes).",
   "changes": "None. Rebuilt current authored GLB and exact render package for the material correction.",
   "ruleAnswers": [
     "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
@@ -20,9 +20,12 @@
     ".devshots/material-pass-capture/frames/cockpit-recessed-inspect.png",
     "design/program/fleet/graphics-asset-review/material-pass/systems/crew-hull-and-cockpit-materials.json",
     ".devshots/graphics-review-dec02/crew-fit/comparison-cockpit-recessed/report.json",
-    ".devshots/graphics-review-dec02/crew-fit/mounted-cockpits/report.json"
+    ".devshots/graphics-review-dec02/crew-fit/mounted-cockpits/report.json",
+    ".devshots/asset-pass/batch-1/zlook-cockpit-recessed_place.png",
+    ".devshots/asset-pass/batch-1/zlook-cockpit-recessed_chase.png",
+    ".devshots/asset-pass/batch-1/zlook-cockpit-recessed_side.png"
   ],
-  "remaining": "Inspect normal mounted appearance, additional sides and practical rendering cost; investigate smooth surfaces where noted.",
+  "remaining": "needs a new authored cockpit display/console texture for the flat green recessed panel",
   "performance": "Encoded package 121212 to 116508 bytes. Draw observation 14 / 6. Gameplay frame time is unmeasured.",
   "textureDelivery": {
     "previousPackageSha256": "ece349054885173f735f9579751314ac42992e7e55320e8eb087f6b6ca0d8457",

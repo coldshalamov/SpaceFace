@@ -1,13 +1,22 @@
 {
   "packageKey": "aftermath-aft-weapon-spar",
   "packageSha256": "9b8a3501107c37752123d967b2b21ea2d0323ed4c75cca99158c3c0d12f5cb10",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Weapon mount and long spars are visible; their dark surfaces need a closer view.",
-  "changes": "None.",
+  "status": "passed",
+  "reviewed": "Isolated packaged inspect view. Weapon mount and long spars are visible; their dark surfaces need a closer view. | Packaged preview of 9b8a3501107c at inspect (8 draws). | Asset batch 10 look (place/chase/side in the real renderer, frames in .devshots/asset-pass/batch-10): finished textured surfaces at gameplay distance, no placeholder or flat panels, cost already small for a debris piece; no change needed.",
+  "changes": "None: reviewed in asset batch 10, no change needed.",
   "evidence": [
     ".devshots/aftermath-material-review-a/place_aftermath_aft_weapon_spar_inspect.png",
-    ".devshots/aftermath-material-review-a/_sheet_inspect.png"
+    ".devshots/aftermath-material-review-a/_sheet_inspect.png",
+    ".devshots/asset-pass/batch-10/cap/frames/aftermath-aft-weapon-spar-inspect-9b8a3501107c3775.png"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection."
+  "remaining": "None for this pass.",
+  "performance": "No shipping changes in this inspection. Packaged preview submitted 8 draws in the inspect view.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Forge_bastion_wk_frame 0.05/0.05/0.06, Forge_bastion_wk_torn 0.27/0.29/0.31, Forge_bastion_paint2 0.01/0.01/0.01, Forge_bastion_gunmetal 0.07/0.08/0.10, Forge_bastion_dark 0.01/0.01/0.01, Forge_bastion_paint.upper 0.04/0.06/0.08, Forge_bastion_paint 0.02/0.02/0.04, Forge_bastion_stripe 0.19/0.02/0.01",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 8 materials, 8 draws in the inspect view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ]
 }

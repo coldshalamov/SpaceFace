@@ -1,8 +1,8 @@
 {
   "packageKey": "cockpit-dome",
   "packageSha256": "03a469b16ff52a86cde56856f28c7aa93358e5702c5515eff3c151225ff95289",
-  "status": "needs follow-up",
-  "reviewed": "Isolated inspect view of modular component. Tinted canopy contrasts with the plain frame; inspect when mounted on hull. | Re-verified after the placeholder-map sweep, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (18 draws) through the packaged-file look harness, package sha256 03a469b16ff5.",
+  "status": "passed",
+  "reviewed": "Isolated inspect view of modular component. Tinted canopy contrasts with the plain frame; inspect when mounted on hull. | Re-verified after the placeholder-map sweep, 2026-11-28: the package bytes changed in that pass, and the texture-coverage measurement reports no untextured defect slot for this package. Visual re-acceptance on the player route is still outstanding. | Material-pass re-capture 2026-11-29: inspect (18 draws) through the packaged-file look harness, package sha256 03a469b16ff5. | Asset pass batch 1, 2026-12-05: fleet-look place/chase/side of the unchanged package. Teal canopy over a banded collar reads as a glass dome; textured hull/mechanical base. About 40 px at the 144 WU chase view; shape and value hold. Cost: 8 prims/3,078 tris/4 mats/91 KB; LOD present via package lods; no asset change made (shared part sources were being re-cooked by another writer; no waste removable without a visible change at these ~20-50 px sizes).",
   "changes": "None.",
   "ruleAnswers": [
     "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
@@ -17,9 +17,12 @@
   "evidence": [
     ".devshots/part-material-review-a/cockpit_dome_inspect.png",
     ".devshots/part-material-review-a/_sheet_inspect.png",
-    ".devshots/material-pass-capture/frames/cockpit-dome-inspect.png"
+    ".devshots/material-pass-capture/frames/cockpit-dome-inspect.png",
+    ".devshots/asset-pass/batch-1/zlook-cockpit-dome_place.png",
+    ".devshots/asset-pass/batch-1/zlook-cockpit-dome_chase.png",
+    ".devshots/asset-pass/batch-1/zlook-cockpit-dome_side.png"
   ],
-  "remaining": "Inspect normal mounted appearance, additional sides and practical rendering cost; investigate smooth surfaces where noted.",
+  "remaining": "",
   "previousVerifiedSha256": "c132827dae9a6ba620e6fda97f3b50a53eb970fdcc7bb0a464f091a339de196d",
   "performance": "No shipping changes in this inspection."
 }

@@ -1,63 +1,65 @@
 {
   "packageKey": "mule-fulfillment-hauler",
-  "packageSha256": "9391a1714b1a604abbdc49ea862e83f20b2d046e27b07267d17d94e8be94d1dd",
+  "packageSha256": "3b0905a4f65fc8c78a9c07327438aac58032c891dcd9df4dcdd7394caef2a53d",
   "status": "needs follow-up",
-  "reviewed": "Packaged isolated inspect view: Cargo blocks show repeated panel divisions and light spine; inspect fine detail close up. | Packaged preview of 9391a1714b1a at inspect (25 draws), close (25 draws), chase (25 draws). | Asset pass 2026-12-04 (ZCode builder, batch 02): Opened inspect, close and chase frames. Mule plan in faction finishes: the Fulfillment hauler in cream with red hazard corners and a white spine light; the Pitborn junk in patched orange and cream plating over a rust frame with mismatched panels and a gold spine light. The patchwork is structurally believable and each panel is seated. | Asset pass 2026-12-04 (ZCode builder, batch 02): Opened inspect, close and chase frames. Mule plan in faction finishes: the Fulfillment hauler in cream with red hazard corners and a white spine light; the Pitborn junk in patched orange and cream plating over a rust frame with mismatched panels and a gold spine light. The patchwork is structurally believable and each panel is seated.",
+  "reviewed": "Packaged isolated inspect view: Cargo blocks show repeated panel divisions and light spine; inspect fine detail close up. | Packaged preview of 9391a1714b1a at inspect (25 draws), close (25 draws), chase (25 draws). | Asset pass 2026-12-04 (ZCode builder, batch 02): Opened inspect, close and chase frames. Mule plan in faction finishes: the Fulfillment hauler in cream with red hazard corners and a white spine light; the Pitborn junk in patched orange and cream plating over a rust frame with mismatched panels and a gold spine light. The patchwork is structurally believable and each panel is seated. | Asset pass 2026-12-04 (ZCode builder, batch 02): Opened inspect, close and chase frames. Mule plan in faction finishes: the Fulfillment hauler in cream with red hazard corners and a white spine light; the Pitborn junk in patched orange and cream plating over a rust frame with mismatched panels and a gold spine light. The patchwork is structurally believable and each panel is seated. | Packaged preview of 3b0905a4f65f at inspect (21 draws), chase (21 draws).",
   "changes": "None.",
   "evidence": [
     ".devshots/wholeships-material-review-c/mule_fulfillment_hauler_inspect.png",
     ".devshots/asset-pass/b02-hull-variants/frames/mule-fulfillment-hauler-inspect-9391a1714b1a604a.png",
     ".devshots/asset-pass/b02-hull-variants/frames/mule-fulfillment-hauler-close-9391a1714b1a604a.png",
-    ".devshots/asset-pass/b02-hull-variants/frames/mule-fulfillment-hauler-chase-9391a1714b1a604a.png"
+    ".devshots/asset-pass/b02-hull-variants/frames/mule-fulfillment-hauler-chase-9391a1714b1a604a.png",
+    ".devshots/asset-pass/capture-6/frames/mule-fulfillment-hauler-inspect-3b0905a4f65fc8c7.png",
+    ".devshots/asset-pass/capture-6/frames/mule-fulfillment-hauler-chase-3b0905a4f65fc8c7.png"
   ],
   "remaining": "14 materials / 42 draws on one shared panel texture set (the Forge standard is about 10 draws). The paint materials (hull, armour, stripe, hazard, dark) all sample the same Forge panel maps; folding them into one vertex-tinted material, the collapse cook that Drifter, Bastion, Atlas and Ranger already ship with, would take this hull to about 10 draws. It would also merge the player paint job's separate hull, armour and accent slots into shades of one colour, and this hull is player-selectable. Lead call needed on paint slots (or a mask-based paint) before the fold can be applied. Looks finished; this is a cost blocker only.",
-  "performance": "No shipping changes in this inspection. Packaged preview submitted 25 draws in the inspect view, 25 draws in the close view, 25 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 41,796 triangles, 42 draws, 14 materials, 5.00 MB unique texture GPU over 6 images, 1042 KB package; LOD0/1/2 triangles 41796/14334/6132; extent 16.15 m. asset-cost.mjs 2026-12-04: lod0 tier 41,796 triangles, 42 draws, 14 materials, 5.00 MB unique texture GPU over 6 images, 1042 KB package; LOD0/1/2 triangles 41796/14334/6132; extent 16.15 m.",
+  "performance": "No shipping changes in this inspection. Packaged preview submitted 25 draws in the inspect view, 25 draws in the close view, 25 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 41,796 triangles, 42 draws, 14 materials, 5.00 MB unique texture GPU over 6 images, 1042 KB package; LOD0/1/2 triangles 41796/14334/6132; extent 16.15 m. asset-cost.mjs 2026-12-04: lod0 tier 41,796 triangles, 42 draws, 14 materials, 5.00 MB unique texture GPU over 6 images, 1042 KB package; LOD0/1/2 triangles 41796/14334/6132; extent 16.15 m. Packaged preview submitted 21 draws in the inspect view, 21 draws in the chase view.",
   "ruleAnswers": [
     "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
-    "R4 tinted albedo on Material_MechanicalDark 0.01/0.01/0.01, Material_Warning 0.35/0.04/0.02, Material_Armor 0.27/0.27/0.22, Material_Mechanical 0.07/0.08/0.10, Material_Hull 0.19/0.18/0.14, Material_Accent 0.32/0.30/0.25",
+    "R4 tinted albedo on Material_Warning 0.35/0.04/0.02, Material_Armor 0.27/0.27/0.22, Material_Mechanical 0.07/0.08/0.10, Material_Hull 0.19/0.18/0.14, Material_Accent 0.32/0.30/0.25",
     "R13 emissive materials bind no albedo or normal",
-    "R14/15 14 materials, 25 draws in the inspect view, 25 draws in the close view, 25 draws in the chase view",
-    "R22 every buffer view is meshopt-compressed",
-    "R5/R6 map sizes in use: none"
+    "R14/15 11 materials, 21 draws in the inspect view, 21 draws in the chase view",
+    "R22 1 uncompressed buffer views",
+    "R5/R6 map sizes in use: 32x8"
   ],
   "assetPass": {
-    "date": "2026-12-04",
-    "batch": "02",
+    "date": "2026-12-05",
+    "batch": "06",
     "decision": "needs follow-up",
-    "blocker": "14 materials / 42 draws on one shared panel texture set (the Forge standard is about 10 draws). The paint materials (hull, armour, stripe, hazard, dark) all sample the same Forge panel maps; folding them into one vertex-tinted material, the collapse cook that Drifter, Bastion, Atlas and Ranger already ship with, would take this hull to about 10 draws. It would also merge the player paint job's separate hull, armour and accent slots into shades of one colour, and this hull is player-selectable. Lead call needed on paint slots (or a mask-based paint) before the fold can be applied. Looks finished; this is a cost blocker only.",
+    "blocker": "32 draws remain: Hull/Armor/Accent kept separate for player paint plus one draw per damage-shedding HOOK group; collapsing them needs a lead call on paint slots and hook groups.",
+    "changed": "Folded same-texture work materials (Mechanical, MechanicalDark, Warning, Ceramic, steady emissives into one palette) into vertex-tinted materials with scripts/cook-collapse-materials.mjs --preserve-materials=Material_Hull,Material_Armor,Material_Accent so the player paint slots stay separate; geometry and triangles unchanged. Draws 42 to 32.",
     "views": [
-      ".devshots/asset-pass/b02-hull-variants/frames/mule-fulfillment-hauler-chase-9391a1714b1a604a.png",
-      ".devshots/asset-pass/b02-hull-variants/frames/mule-fulfillment-hauler-close-9391a1714b1a604a.png",
-      ".devshots/asset-pass/b02-hull-variants/frames/mule-fulfillment-hauler-inspect-9391a1714b1a604a.png"
+      ".devshots/asset-pass/capture-6/frames/mule-fulfillment-hauler-inspect-3b0905a4f65fc8c7.png",
+      ".devshots/asset-pass/capture-6/frames/mule-fulfillment-hauler-chase-3b0905a4f65fc8c7.png",
+      ".devshots/asset-pass/batch-6/_sheet_place.png",
+      ".devshots/asset-pass/batch-6b/_sheet_place.png",
+      ".devshots/asset-pass/batch-6/_sheet_chase.png",
+      ".devshots/asset-pass/batch-6b/_sheet_chase.png"
     ],
     "cost": {
-      "tier": "lod0",
-      "trisActive": 41796,
-      "drawsActive": 42,
-      "materials": 14,
-      "images": 6,
-      "gpuMB": 5,
-      "fileKB": 1042,
-      "tris": {
-        "lod0": 41796,
-        "lod1": 14334,
-        "lod2": 6132
+      "before": {
+        "drawsActive": 42,
+        "draws": {
+          "lod0": 42,
+          "lod1": 12,
+          "lod2": 11
+        },
+        "materials": 14,
+        "trisActive": 41796,
+        "gpuMB": 4.999998092651367
       },
-      "draws": {
-        "lod0": 42,
-        "lod1": 12,
-        "lod2": 11
-      },
-      "extentM": 16.15,
-      "vertex": {
-        "tangentWithoutNormal": 25,
-        "texcoord1Unused": 0,
-        "color0": 0,
-        "uint32Indices": 0,
-        "texcoord2Plus": 0
-      },
-      "mergeGap": 0
-    },
-    "packageSha256Before": "9391a1714b1a604abbdc49ea862e83f20b2d046e27b07267d17d94e8be94d1dd"
-  }
+      "after": {
+        "drawsActive": 32,
+        "draws": {
+          "lod0": 32,
+          "lod1": 10,
+          "lod2": 9
+        },
+        "materials": 11,
+        "trisActive": 41370,
+        "gpuMB": 5.000323295593262
+      }
+    }
+  },
+  "previousVerifiedSha256": "9391a1714b1a604abbdc49ea862e83f20b2d046e27b07267d17d94e8be94d1dd"
 }

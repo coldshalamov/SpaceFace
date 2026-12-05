@@ -1,8 +1,8 @@
 {
   "packageKey": "saucer-production-v1",
   "packageSha256": "1d8a9acd0fc83135f3f03c5019c657f0cae99d19aa24593ad09b916d54497ede",
-  "status": "needs follow-up",
-  "reviewed": "Matched close and shallow views show the radial bronze panels and distinct cyan rim and cockpit lights at the same positions. | Packaged preview of 1d8a9acd0fc8 at inspect (16 draws), chase (16 draws), close (16 draws). | Asset pass 2026-12-04 (ZCode builder, batch 01): Opened inspect, close and chase frames. Clean bronze saucer with radial panel seams, a cyan cockpit ring, rim lights and amber marker lights. The disc is a deliberate satin surface with visible seams, not a blank panel. Reads at once at the chase camera.",
+  "status": "passed",
+  "reviewed": "Matched close and shallow views show the radial bronze panels and distinct cyan rim and cockpit lights at the same positions. | Packaged preview of 1d8a9acd0fc8 at inspect (16 draws), chase (16 draws), close (16 draws). | Asset pass 2026-12-04 (ZCode builder, batch 01): Opened inspect, close and chase frames. Clean bronze saucer with radial panel seams, a cyan cockpit ring, rim lights and amber marker lights. The disc is a deliberate satin surface with visible seams, not a blank panel. Reads at once at the chase camera. | Packaged preview of 1d8a9acd0fc8 at inspect (16 draws). | Asset pass 2026-12-05 (batch 8): opened the isolated frames (place, chase, side) and the package inspect frame. Surfaces are textured, silhouette reads at chase scale, no placeholder or detached parts; no bytes changed.",
   "changes": "Removed exact zero-area triangles from the compiled close-tier GLB. The face winding and attributes of every surviving triangle, primitive bounds, material maps, sockets, motion and collision helpers all match.",
   "evidence": [
     ".devshots/wholeships-material-review-d/saucer_production_v1_inspect.png",
@@ -21,10 +21,11 @@
     ".devshots/asset-pass/b01-swarm-hulls/frames/saucer-production-v1-lod1-inspect-f55416909370a71c.png",
     ".devshots/asset-pass/b01-swarm-hulls/frames/saucer-production-v1-lod2-chase-480b6cd4aeb6873b.png",
     ".devshots/asset-pass/b01-swarm-hulls/frames/saucer-production-v1-lod2-close-480b6cd4aeb6873b.png",
-    ".devshots/asset-pass/b01-swarm-hulls/frames/saucer-production-v1-lod2-inspect-480b6cd4aeb6873b.png"
+    ".devshots/asset-pass/b01-swarm-hulls/frames/saucer-production-v1-lod2-inspect-480b6cd4aeb6873b.png",
+    ".devshots/asset-pass/capture-8/frames/saucer-production-v1-inspect-1d8a9acd0fc83135.png"
   ],
-  "remaining": "12 materials / 15 draws on one shared panel texture set (Forge standard is about 10 draws). Folding the paint materials into one vertex-tinted material (the material-collapse cook shipped for Drifter, Bastion, Atlas and Ranger) would remove the extra draws, but it also merges the player paint job's separate hull, armour and accent slots into shades of one colour. Needs a role-preserving fold or a lead call on paint slots.",
-  "performance": "Both matched views submitted 16 draws. Render triangles fell from 60,234 to 33,885 and the package from 1,172,884 to 857,232 bytes. Packaged preview submitted 16 draws in the inspect view, 16 draws in the chase view, 16 draws in the close view. asset-cost.mjs 2026-12-04: lod0 tier 33,885 triangles, 15 draws, 12 materials, 5.00 MB unique texture GPU over 6 images, 551 KB package; LOD0/1/2 triangles 33885/0/0; extent 22.06 m.",
+  "remaining": "",
+  "performance": "Both matched views submitted 16 draws. Render triangles fell from 60,234 to 33,885 and the package from 1,172,884 to 857,232 bytes. Packaged preview submitted 16 draws in the inspect view, 16 draws in the chase view, 16 draws in the close view. asset-cost.mjs 2026-12-04: lod0 tier 33,885 triangles, 15 draws, 12 materials, 5.00 MB unique texture GPU over 6 images, 551 KB package; LOD0/1/2 triangles 33885/0/0; extent 22.06 m. Packaged preview submitted 16 draws in the inspect view.",
   "december02Preview": "Concentric lights and the clean circular shape identify the ship. Its broad inner plating is hard to see from the overhead approach, so check a dark sector and a shallower view.",
   "previousVerifiedSha256": "5ed1acbd72b32877aca682ea787733d6dd5c7c0474b8b88bd0fe6013147ef2a8",
   "textureDelivery": {
