@@ -368,7 +368,11 @@ export function createToasts(ctx) {
     if (!data) return false;
     // hudJob can be massline/mining while the attention owner has already resolved a fight;
     // using it here let market and lane receipts speak exactly when the pilot was throwing.
-    if (data.hudAttention) return data.hudAttention === 'fight';
+    // A live Swarm/survival round always resolves attention 'fight'; its own glass filter owns what
+    // draws there, so pad buys, pickups and drop lines keep the older job test.
+    if (data.hudAttention && !(ctx.state && ctx.state.run && ctx.state.run.kind === 'survival')) {
+      return data.hudAttention === 'fight';
+    }
     return data.sfHudJob === 'fight' || data.sfHudJob === 'hurt';
   }
 
