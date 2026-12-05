@@ -583,6 +583,16 @@ ${RO} .sf-runover__summary-rematch { margin:0; color:var(--dp-ink-dim, #b4b5ba);
   /* Keep the first-tap action in view while the report scrolls in its original reading order. */
   ${PHONE_RO} .sf-runover__foot { position:sticky; bottom:0; z-index:1; flex-shrink:0;
     padding:8px; background:rgb(12 12 13); border-top:1px solid rgb(255 255 255 / .14); }
+  /* the three figures read whole above that band: the report ran ~20px past it on a sideways phone, so the
+     band covered their Round / Kills / Best chain words (bench 844x390, an early end with its unranked note) */
+  ${PHONE_RO} .sf-runover__title { font-size:38px; line-height:1.05; }
+  ${PHONE_RO} .sf-runover__quote { font-size:17px; }
+  ${PHONE_RO} .sf-runover__note { margin-top:4px; }
+  ${PHONE_RO} .sf-runover__rows { margin-top:10px; }
+  ${PHONE_RO} .sf-runover__figures { margin-top:10px; }
+  ${PHONE_RO} .sf-runover__figure { padding:6px 10px; }
+  ${PHONE_RO} .sf-runover__n { font-size:28px; }
+  ${PHONE_RO} .sf-runover__again { height:46px; }
 }
 @media (prefers-reduced-motion:reduce) {
   ${RO} :is(.sf-runover__again, .sf-runover__quiet, .sf-runover__build) { transition:none; }
