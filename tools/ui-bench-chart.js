@@ -9,6 +9,7 @@
 // Every other shot is left exactly as it was: unseedChartShot() takes all of it back out.
 
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
+import { collisionProxyIdForStation } from '../src/data/collisionProxyManifests.js';
 
 const SECTOR = 'sector_helios_prime';
 const BENCH_TAG = 'benchChart';
@@ -59,6 +60,13 @@ function contactsFor(sectorId) {
       data: { ...home, name: 'Reaver Corsair', callsign: 'REAVER', defId: 'ship_raider', ai: { huntPlayer: true } },
     },
   ];
+  // Stations wear the outline the game stamps on them at spawn (catalogStationSpawnSpec.js), so the
+  // chart's console traces the same hull the game flies against, docking corridor facing home.
+  for (const row of rows) {
+    if (row.type !== 'station') continue;
+    row.data.collisionProxy = collisionProxyIdForStation(row.data.stationId) || 'station_ring_hub';
+    row.data.corridorBearingDeg = Math.atan2(-row.pos.z, -row.pos.x) * (180 / Math.PI);
+  }
   for (const rock of seamRocks()) {
     rows.push({
       type: 'asteroid', team: 0, radius: rock.size, pos: { x: rock.x, z: rock.z }, factionId: null,

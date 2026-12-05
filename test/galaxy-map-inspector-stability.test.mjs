@@ -394,14 +394,21 @@ async function testScheduledRefreshCadence(screen, screenCtx, persistentButton) 
     // paint is still required: a settled zoom must not leave the old selection on a blank map.
     step(16);
     assert.deepEqual({ resizeCount, drawCount, inspectorCount }, { resizeCount: 1, drawCount: 1, inspectorCount: 1 },
-      'a newly opened static chart paints its content and current inspector once');
-    assert.equal(uiFrameClockBusy(), false, 'a static chart must leave no animation callback running');
+      'a newly opened chart paints its content and current inspector on its first frame');
+    // The console's hologram sweeps out from the ship for about a second after the chart opens (its
+    // bodies' shapes read a slice a frame); then a static chart sleeps.
+    let t = 16;
+    while (uiFrameClockBusy() && t < 3000) { t += 16; now = t; pumpUiFrame(t); }
+    assert.equal(uiFrameClockBusy(), false, 'a static chart must leave no animation callback running once its sweep has run out');
+    assert(t < 1600, `the console sweep settles in well under two seconds (took ${t}ms)`);
+    assert.equal(inspectorCount, 1, 'the sweep repaints the chart, never the inspector');
+    const settled = drawCount;
 
     screen.refresh();
-    assert.deepEqual({ drawCount, inspectorCount }, { drawCount: 2, inspectorCount: 2 },
+    assert.deepEqual({ drawCount, inspectorCount }, { drawCount: settled + 1, inspectorCount: 2 },
       'an explicit state-change refresh still updates the picture and inspector immediately');
-    step(32);
-    assert.deepEqual({ drawCount, inspectorCount }, { drawCount: 2, inspectorCount: 2 },
+    step(t + 16);
+    assert.deepEqual({ drawCount, inspectorCount }, { drawCount: settled + 1, inspectorCount: 2 },
       'waking after a completed static refresh does not paint the same data again');
     assert.equal(uiFrameClockBusy(), false, 'the chart returns to sleep after the change');
 
@@ -411,11 +418,11 @@ async function testScheduledRefreshCadence(screen, screenCtx, persistentButton) 
     screen._targetZoom = 3.2;
     screen._localLiveContacts = 1;
     screen._wake();
-    step(48);
-    assert.equal(drawCount, 3, 'live contact animation keeps painting every frame');
+    step(t + 32);
+    assert.equal(drawCount, settled + 2, 'live contact animation keeps painting every frame');
     assert.equal(inspectorCount, 2, 'live contact animation does not rebuild the inspector each frame');
-    step(64);
-    assert.equal(drawCount, 4, 'continuous contact animation remains frame-driven');
+    step(t + 48);
+    assert.equal(drawCount, settled + 3, 'continuous contact animation remains frame-driven');
     assert.equal(inspectorCount, 2, 'continuous contact animation keeps inspector work off the draw cadence');
 
     assert.equal(persistentButton.listenerCount('click'), 1,
