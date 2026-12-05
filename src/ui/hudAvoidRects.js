@@ -26,6 +26,7 @@ const HUD_AVOID_SELECTORS = [
   // Dial labels can extend outside the instrument box.
   '#hud .orr-speeddial__lab',
   '#hud .orr-cluster',
+  '#hud .orr-cluster__legend',
   '#hud .sf-radar-wrap',
   // The Swarm teaching card (round brief) in the left margin: world labels seat clear of it.
   '#sf-teach-lane > *',
