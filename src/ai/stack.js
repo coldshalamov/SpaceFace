@@ -96,6 +96,30 @@ export class TacticalAIStack {
     // The flag is re-read inside update() rather than baked here, so a flag change between
     // boots (the bench --ab lane) actually picks the schedule it names.
     this.thinkPeriodTicks = normalizePositiveInt(runtimeConfig.decisionIntervalTicks, 1);
+    // LEAN-SIM (SF_SIM_LEAN, default off): the per-hull refresh slot follows the think interval
+    // (id % 6 at the production 6-tick interval: 10 Hz decisions, steering still every step), and
+    // the non-doctrine member batch spreads over the same period. A stack pinned at or below the
+    // legacy 3-tick slot keeps it. Flag off: the shipped id % 3 slot and the configured spread.
+    // Read once per stack: the bench --ab lane builds a fresh system per arm.
+    this.leanSchedule = simCoreFlag('simLean');
+    this.refreshPeriodTicks = this.leanSchedule
+      ? Math.max(DOCTRINE_REFRESH_TICKS, this.thinkPeriodTicks)
+      : DOCTRINE_REFRESH_TICKS;
+    if (this.leanSchedule && this.memberBatchSpreadTicks > 1) {
+      this.memberBatchSpreadTicks = Math.max(this.memberBatchSpreadTicks, this.refreshPeriodTicks);
+    }
+    // The three call-paced thinkers keep the legacy 3-tick period under lean, so the flag changes
+    // how often each hull decides and never the fight's tempo in seconds:
+    // - the encounter director steps phaseTick, its cooldowns, the pressure ramp and the breather
+    //   counters once per call against call-count windows (buildMinTicks 180, peakMaxTicks 420,
+    //   reinforcementCooldownTicks 240...); at 6 every window would take twice as long;
+    // - the squad commander slews formationHeading by formationTurnPerTick once per call;
+    // - the enemy mind caps its utility thinks at maxThinksPerUpdate per call and checks reflexes
+    //   once per call.
+    // Flag off it is the think interval, as shipped.
+    this.pacedPeriodTicks = this.leanSchedule
+      ? Math.min(this.thinkPeriodTicks, DOCTRINE_REFRESH_TICKS)
+      : this.thinkPeriodTicks;
     // The director paces in calls (phaseTick++, cooldowns--), so it stays on the think interval
     // even when the stack is called every tick; between its updates the last result stands.
     this.lastDirectorTick = -Infinity;
@@ -178,7 +202,7 @@ export class TacticalAIStack {
       for (let index = 0; index < orderedMembers.length; index++) {
         const member = orderedMembers[index];
         const refresh = !this.memberBatchEnabled || !this.perceptionCache.get(member.id)
-          || memberRefreshDue(member, tick, activeMembers, farOrigin, this.refreshFromTick);
+          || memberRefreshDue(member, tick, activeMembers, farOrigin, this.refreshFromTick, this.refreshPeriodTicks);
         batchRefresh[index] = refresh;
         if (refresh) refreshIds.push(member.id);
       }
@@ -193,7 +217,7 @@ export class TacticalAIStack {
       let perception = this.memberBatchEnabled ? this.perceptionCache.get(member.id) : null;
       // The synchronous batch already selected this exact roster's fresh observations.
       const refresh = batchRefresh ? batchRefresh[index] : !this.memberBatchEnabled || !perception
-        || memberRefreshDue(member, tick, activeMembers, farOrigin, this.refreshFromTick);
+        || memberRefreshDue(member, tick, activeMembers, farOrigin, this.refreshFromTick, this.refreshPeriodTicks);
       if (refresh) {
         const frame = liveFrames && liveFrames.has(member.id)
           ? liveFrames.get(member.id)
@@ -213,8 +237,9 @@ export class TacticalAIStack {
     const freeze = this.freezeResults ? Object.freeze : identity;
     // Director + its telemetry input stay on the think interval even when the stack is called
     // every tick: both pace in calls, not ticks. With the legacy call cadence (one update per
-    // interval) the gate is always open, so this is the same schedule in both modes.
-    if (this.lastDirectorResult == null || tick - this.lastDirectorTick >= this.thinkPeriodTicks) {
+    // interval) the gate is always open, so this is the same schedule in both modes. Under lean
+    // the director keeps the legacy 3-tick period (pacedPeriodTicks) so its tempo holds.
+    if (this.lastDirectorResult == null || tick - this.lastDirectorTick >= this.pacedPeriodTicks) {
       this.lastTelemetry = aggregatePerceivedTelemetry(perceptionsByEntity.values(), freeze);
       this.lastDirectorResult = this.director.update(tick, this.lastTelemetry, authoredEncounter || {});
       this.lastDirectorTick = tick;
@@ -230,13 +255,13 @@ export class TacticalAIStack {
     // The commander paces in calls like the director and mind, so it advances on the think
     // interval only; on the ticks between, each squad's last record stands — the same
     // directives the legacy inter-think cadence replayed.
-    const commanderDue = tick - this.lastCommanderTick >= this.thinkPeriodTicks;
+    const commanderDue = tick - this.lastCommanderTick >= this.pacedPeriodTicks;
     if (commanderDue) this.lastCommanderTick = tick;
     // Freeze the command/perception boundary before any pilot acts. Enemy Mind exchanges only
     // delayed self-reports; it never receives the director, action port or authoritative world.
     let preparedSquads = null;
     let mindPlans = this.lastMindPlans;
-    if (this.enemyMind && tick - this.lastMindTick >= this.thinkPeriodTicks) {
+    if (this.enemyMind && tick - this.lastMindTick >= this.pacedPeriodTicks) {
       preparedSquads = new Map();
       const directivesByEntity = new Map();
       for (const squadDef of roster) {
@@ -270,7 +295,7 @@ export class TacticalAIStack {
       for (const member of squadDef.members) {
         let priorDecision = this.lastDecisionByEntity.get(member.id);
         let due = this.memberBatchEnabled
-          ? memberRefreshDue(member, tick, activeMembers, farOrigin, this.refreshFromTick)
+          ? memberRefreshDue(member, tick, activeMembers, farOrigin, this.refreshFromTick, this.refreshPeriodTicks)
           : true;
         // Phased schedule: an off-slot member keeps its last decision — selection, doctrine and
         // squad orders wait for the member's own slot, the cadence the old shared think tick
@@ -479,7 +504,14 @@ export class TacticalAIStack {
     const player = this.ports && this.ports.world && typeof this.ports.world.player === 'function'
       ? this.ports.world.player()
       : null;
-    return player && player.pos && Number.isFinite(player.pos.x) && Number.isFinite(player.pos.z) ? player.pos : null;
+    if (player && player.pos && Number.isFinite(player.pos.x) && Number.isFinite(player.pos.z)) return player.pos;
+    // Lean: production has no world port, so the far rule reads the pilot's position through
+    // the system's farOrigin port (installed only under SF_SIM_LEAN).
+    if (this.leanSchedule && this.ports && typeof this.ports.farOrigin === 'function') {
+      const pos = this.ports.farOrigin();
+      return pos && Number.isFinite(pos.x) && Number.isFinite(pos.z) ? pos : null;
+    }
+    return null;
   }
 
   _activeDecisionMembers(orderedMembers, tick) {
@@ -500,7 +532,16 @@ export class TacticalAIStack {
       const from = this.refreshFromTick < tick ? Math.max(this.refreshFromTick, tick - spread + 1) : tick;
       for (let t = from; t <= tick; t++) {
         const phase = t % spread;
-        if (phase < batchSize) selected.add(orderedMembers[(this.memberCursor + phase) % count].id);
+        if (this.leanSchedule) {
+          // Lean: the window's batch is spread evenly over its phases (member k on phase
+          // floor(k * spread / batchSize): one every second tick at 3 over 6), so the load stays
+          // flat instead of piling onto the window's first phases.
+          for (let k = 0; k < batchSize; k++) {
+            if (Math.floor((k * spread) / batchSize) === phase) {
+              selected.add(orderedMembers[(this.memberCursor + k) % count].id);
+            }
+          }
+        } else if (phase < batchSize) selected.add(orderedMembers[(this.memberCursor + phase) % count].id);
         if (phase === spread - 1) {
           this.memberCursor = (this.memberCursor + batchSize) % count;
         }
@@ -773,12 +814,12 @@ function clearCachedDoctrineEdges(doctrine) {
 const FAR_DOCTRINE_WU = 1200;
 const FAR_DOCTRINE_WU_SQ = FAR_DOCTRINE_WU * FAR_DOCTRINE_WU;
 
-function doctrineRefreshDue(member, tick, farOrigin = null, fromTick = tick) {
+function doctrineRefreshDue(member, tick, farOrigin = null, fromTick = tick, period = DOCTRINE_REFRESH_TICKS) {
   if (!member || normalizeCombatDoctrineId(member.combatDoctrineId) == null) return false;
   const id = member.id;
   let bucket = 0;
   if (typeof id === 'number' && Number.isFinite(id)) {
-    bucket = Math.abs(Math.floor(id)) % DOCTRINE_REFRESH_TICKS;
+    bucket = Math.abs(Math.floor(id)) % period;
   } else {
     const text = stableId(id);
     let hash = 2166136261;
@@ -786,7 +827,7 @@ function doctrineRefreshDue(member, tick, farOrigin = null, fromTick = tick) {
       hash ^= text.charCodeAt(index);
       hash = Math.imul(hash, 16777619) >>> 0;
     }
-    bucket = hash % DOCTRINE_REFRESH_TICKS;
+    bucket = hash % period;
   }
   let far = false;
   if (farOrigin) {
@@ -796,20 +837,21 @@ function doctrineRefreshDue(member, tick, farOrigin = null, fromTick = tick) {
       far = dx * dx + dz * dz > FAR_DOCTRINE_WU_SQ;
     }
   }
-  // Due when this hull's slot tick (tick % 3 === bucket, and for a far hull only on alternate
-  // six-tick windows) fell anywhere in (last think, this think]. A stack that thinks every tick
-  // sees a one-tick window, which is exactly the original per-tick test.
-  const from = Number.isFinite(fromTick) && fromTick < tick ? Math.max(fromTick, tick - DOCTRINE_REFRESH_TICKS * 2 + 1) : tick;
+  // Due when this hull's slot tick (tick % period === bucket, and for a far hull only on
+  // alternate two-period windows) fell anywhere in (last think, this think]. A stack that thinks
+  // every tick sees a one-tick window, which is exactly the original per-tick test. The period
+  // is 3 as shipped, and the lean think interval (6) under SF_SIM_LEAN.
+  const from = Number.isFinite(fromTick) && fromTick < tick ? Math.max(fromTick, tick - period * 2 + 1) : tick;
   for (let t = from; t <= tick; t++) {
-    if (bucket !== t % DOCTRINE_REFRESH_TICKS) continue;
-    if (!far || (Math.floor(t / (DOCTRINE_REFRESH_TICKS * 2)) & 1) === (bucket & 1)) return true;
+    if (bucket !== t % period) continue;
+    if (!far || (Math.floor(t / (period * 2)) & 1) === (bucket & 1)) return true;
   }
   return false;
 }
 
-function memberRefreshDue(member, tick, activeMembers, farOrigin = null, fromTick = tick) {
+function memberRefreshDue(member, tick, activeMembers, farOrigin = null, fromTick = tick, period = DOCTRINE_REFRESH_TICKS) {
   return normalizeCombatDoctrineId(member && member.combatDoctrineId) != null
-    ? doctrineRefreshDue(member, tick, farOrigin, fromTick)
+    ? doctrineRefreshDue(member, tick, farOrigin, fromTick, period)
     : activeMembers.has(member.id);
 }
 

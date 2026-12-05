@@ -93,6 +93,8 @@ export {
 // Longest the flight reveal waits on the opening first draw before lifting the veil anyway.
 export const FIRST_DRAW_REVEAL_CAP_MS = 20000;
 export const FIRST_DRAW_STAGE_LABEL_MS = 3000;
+// UI-VEIL-1: how long one printed percent may stand before the row trades it for a moving light.
+export const PCT_STALL_MS = 3000;
 export const ADMISSION_QUIET_MS = 400;
 export const ADMISSION_DRAIN_CAP_MS = 3000;
 export const SWARM_ADMISSION_DRAIN_CAP_MS = 500;
@@ -220,7 +222,8 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   const detail = document.querySelector?.('[data-loading-detail]');
   const progress = document.querySelector?.('[data-loading-progress]');
   const pctEl = document.querySelector?.('[data-loading-pct]');
-  const host = document.defaultView || globalThis;
+  const progressRow = pctEl?.closest?.('.boot-progress-row') || pctEl?.parentNode || null;
+  const host =document.defaultView || globalThis;
   const raf = host.requestAnimationFrame?.bind(host);
   const cancelRaf = host.cancelAnimationFrame?.bind(host);
   const now = () => host.performance?.now?.() ?? Date.now();
@@ -234,6 +237,8 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   overlay.setAttribute('aria-live', 'off');
   label?.setAttribute?.('role', 'status'); label?.setAttribute?.('aria-live', 'polite');
   let terminalArt = null, retainWorkerArt = false, retainedCanvas = null;
+  // The film was stopped under a place: a cold-boot stage that follows without a hide restarts it.
+  let artPausedUnderPlace = false;
   let retainedPointerMove = null, needsPointerBridge = false;
   let hideTimer = null, activeStage = null, revealRaf = null, revealPollTimer = null, revealDeadlineTimer = null, revealCapTimer = null, revealStageTimer = null;
   let workTimer = null, pendingWork = null, pendingWorkReceipt = null, accumulator = null, disposed = false;
@@ -359,6 +364,14 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     flightCardPainted = painted;
     while (flightCardList.firstChild) flightCardList.removeChild(flightCardList.firstChild);
     for (const row of rows) {
+      if (row.lead) {
+        // UI-VEIL-1: the Line leads the card as one sentence; the live key stays its own span.
+        const lead = make('li', 'boot-flt__row boot-flt__row--lead');
+        lead.appendChild(make('span', 'boot-flt__keys', row.keys));
+        lead.appendChild(make('span', 'boot-flt__lead-words', `: ${row.note}`));
+        flightCardList.appendChild(lead);
+        continue;
+      }
       const li = make('li', 'boot-flt__row');
       li.appendChild(make('span', 'boot-flt__verb', row.verb));
       li.appendChild(make('span', 'boot-flt__dash', '—'));
@@ -605,10 +618,27 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     if (revealStageTimer !== null) clearTimeout(revealStageTimer);
     revealStageTimer = null;
   }
+  // UI-VEIL-1: a numeral that has stood still for PCT_STALL_MS reads as a hung game. The row is
+  // marked data-stalled; the stylesheet then hides the numeral and runs a light along the filled
+  // bar (none under reduced motion, where the numeral stays). The next numeral change clears it.
+  // The bands and the stage reports are untouched: this only changes how a held value is shown.
+  let pctShown = null, pctSince = 0;
+  function markStalled(on) {
+    if (!progressRow || !progressRow.dataset) return;
+    if (on) { if (progressRow.dataset.stalled == null) progressRow.dataset.stalled = ''; }
+    else if (progressRow.dataset.stalled != null) delete progressRow.dataset.stalled;
+  }
+  function resetStall() { pctShown = null; pctSince = 0; markStalled(false); }
+  function trackStall(formatted) {
+    const t = now();
+    if (formatted !== pctShown) { pctShown = formatted; pctSince = t; markStalled(false); return; }
+    if (t - pctSince >= PCT_STALL_MS) markStalled(true);
+  }
   function paint(fraction, formatted) {
     if (!visible() || disposed || startupFailure) return;
     if (progress) progress.style.width = raf ? `${(fraction * 100).toFixed(2)}%` : `${Math.round(fraction * 100)}%`;
     if (pctEl && pctEl.textContent !== formatted) pctEl.textContent = formatted;
+    trackStall(formatted);
     (terminalArt || NO_ART).updateProgress({ id: activeStage?.id || 'loading', progress: fraction });
   }
   const unsubscribePaint = ring?.subscribe(paint) || (() => {});
@@ -660,6 +690,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     const fresh = wasHidden || stage.reset === true;
     const changed = !activeStage || activeStage.id !== stage.id || fresh;
     if (changed) { session++; clearWork(); accumulator = createBootWorkAccumulator(stage); }
+    if (fresh) resetStall();
     activeStage = stage;
     // A launch that starts a new veil gives the HUD and the screens back to the shell (bootEntry
     // mirrors this into body.sf-boot-open); the pre-roll raises it again for flight.
@@ -684,8 +715,8 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       setDestination(null, openingScreenStage ? (stage.destination || '') : BOOT_DESTINATION);
       scene = null; sceneArt = ''; sceneLine = '';
     }
-    // Keep the in-memory loading video playing across every loading screen (cold boot, launches,
-    // and screen-open waits); the place art stays wired as fallback when video is not live.
+    // LOADING-02 / UI-VEIL-1 (08_INTERFACE section 2): a launch with a known place shows its lit
+    // picture; the boot film belongs to the cold boot (and the opening-screen wait) only.
     const placeShown = !bootStage && !openingScreenStage && !!scene;
     applyScene(placeShown);
     ring?.report(stage, { reset: fresh }); ring?.start();
@@ -693,7 +724,16 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       const amount = Math.max(0, Math.min(.997, Number(stage.progress) || 0));
       paint(amount, `${Math.min(99, Math.floor(amount * 100))}%`);
     }
-    const needsStart = wasHidden || !terminalArt;
+    if (placeShown) {
+      // The film stays paused under a place; its owner is kept for the next cold boot. The entry
+      // shell starts the shared film before this presenter adopts it, so a launch that is the
+      // presenter's first show adopts the owner here rather than leaving it decoding unseen.
+      const film = artwork();
+      if (film !== NO_ART) { film.stop(); detachPointer(); artPausedUnderPlace = true; }
+      return;
+    }
+    const needsStart = wasHidden || !terminalArt || artPausedUnderPlace;
+    artPausedUnderPlace = false;
     const art = artwork(); if (needsStart) art.start(); attachPointer();
     const shown = Number(ring?.snapshot().shown);
     const staged = Number(stage.progress);
@@ -775,6 +815,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     const tClass = now();
     ring?.stop();
     const retiring = terminalArt || NO_ART; retiring.stop(); detachPointer();
+    artPausedUnderPlace = false; resetStall();
     const tArt = now();
     if (retiring === terminalArt && !retainWorkerArt) {
       retiring.destroy(); terminalArt = null; retainedCanvas = null;
@@ -1052,6 +1093,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     if (hideTimer !== null) clearTimeout(hideTimer);
     hideTimer = null;
     startupFailure = startupFailureCopy(payload);
+    resetStall();
     activeStage = null;
     delete overlay.dataset.firstPlayableFrameAt;
     // Row 473: a failed launch has no destination to promise.

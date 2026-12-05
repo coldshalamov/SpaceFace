@@ -5,7 +5,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 
-import { LOADING_SCENE_ART, LOADING_SCENE_LINE, swarmSceneLine } from '../src/ui/loadingPresenter.js';
+import { createBus } from '../src/core/eventBus.js';
+import {
+  LOADING_SCENE_ART, LOADING_SCENE_LINE, PCT_STALL_MS, createLoadingPresenter, swarmSceneLine,
+} from '../src/ui/loadingPresenter.js';
 import {
   FLIGHT_CARD_FOOTER, FLIGHT_CARD_TITLE, flightCardRows, flightCardRowText,
 } from '../src/ui/loadingFlightCard.js';
@@ -25,16 +28,25 @@ test('every launch picture is a file that ships', () => {
 // phantom. The cold boot and every launch share this one card.
 const STRANGER_STATE = { settings: { controls: {}, gameplay: { controlScheme: 'helm-assist' } } };
 
-test('the loading card says exactly the five things a stranger needs', () => {
+test('the loading card leads with the Line, then says the five things a stranger needs', () => {
   const rows = flightCardRows(STRANGER_STATE);
   const byVerb = Object.fromEntries(rows.map((row) => [row.verb, row]));
+  // UI-VEIL-1: the Line is the game's verb, so it is the first and largest row, one sentence.
+  assert.equal(rows[0].verb, 'The Line', 'the Line leads the card');
+  assert.equal(rows[0].lead, true);
+  assert.equal(flightCardRowText(rows[0]), 'Right mouse or F: rope something. Tap again to throw it.');
+  assert.deepEqual(rows.slice(1).map((row) => row.verb), ['Fly', 'Aim', 'Fire', 'Powers', 'Boost', 'Pause'],
+    'the other rows keep their order under it');
+  const markup = readFileSync(new URL('index.html', ROOT), 'utf8');
+  assert.match(markup, /<ul class="boot-flt__list">\s*<li class="boot-flt__row boot-flt__row--lead"><span class="boot-flt__keys">Right mouse or F<\/span><span class="boot-flt__lead-words">: rope something\. Tap again to throw it\.<\/span><\/li>\s*<li class="boot-flt__row"><span class="boot-flt__verb">Fly<\/span>/,
+    'the parse-time card matches the painted one, the Line first');
+  assert.match(CSS, /\.boot-flt__row--lead \{ display:block; grid-column:1 \/ -1;[^}]*font:700 16px\/1\.3 var\(--dp-face-display/,
+    'the Line row spans the card in the display face at 1.25x the 13 px rows');
   assert.equal(FLIGHT_CARD_TITLE, 'Flight controls');
   assert.equal(FLIGHT_CARD_FOOTER, 'Best with mouse and keyboard, full screen.');
   assert.equal(byVerb.Fly.keys, 'W A S D');
   assert.equal(byVerb.Aim.keys, 'Mouse');
   assert.equal(byVerb.Fire.keys, 'Left mouse');
-  assert.equal(flightCardRowText(byVerb['The Line']),
-    'The Line — Right mouse or F · tap to latch, tap to throw, hold to reel');
   assert.equal(flightCardRowText(byVerb.Powers), 'Powers — 1 Pull · 2 Shove · 3 Pin · 4 Bomb · 5 Plow');
   assert.equal(byVerb.Boost.keys, 'Shift');
   assert.equal(byVerb.Pause.keys, 'Esc');
@@ -75,12 +87,14 @@ test('a Swarm launch names the room it is entering; a Gauntlet names itself', ()
   }
 });
 
-test('a launch keeps the in-memory loading video playing with place art as fallback when video is not live', () => {
-  assert.match(SRC, /const art = artwork\(\); if \(needsStart\) art\.start\(\);/);
-  assert.doesNotMatch(SRC, /if \(placeShown\) \{\s*\/\/ The film stays paused/);
-  assert.match(CSS, /\[data-loading-scene\]\.boot-video-live \.boot-dest \{ background:transparent; \}/);
-  assert.match(CSS, /\[data-loading-scene\]\.boot-video-live \.boot-dest__art \{ display:none; \}/);
-  assert.match(CSS, /\[data-loading-scene\] :is\(\.boot-meta, \.boot-instrument, \.boot-wordmark\) \{ display:none !important; \}/);
+test('a launch shows the place picture; the film belongs to the cold boot', () => {
+  const why = 'a launch shows the place picture; the film belongs to the cold boot (08_INTERFACE section 2, reversing e02ee47)';
+  assert.match(SRC, /if \(placeShown\) \{\s*\/\/ The film stays paused under a place[^]*?const film = artwork\(\);\s*if \(film !== NO_ART\) \{ film\.stop\(\); detachPointer\(\);[^}]*\}\s*return;/, why);
+  assert.match(CSS, /\[data-loading-scene\] :is\(\.boot-video, \.boot-canvas, \.boot-meta, \.boot-instrument, \.boot-wordmark, \.boot-scrim\) \{ display:none !important; \}/, why);
+  assert.doesNotMatch(CSS, /\[data-loading-scene\]\.boot-video-live/, why);
+  // The place plate keeps its slow push-in and its shade.
+  assert.match(CSS, /\.boot-dest__art\.is-ready \{ opacity:1; animation:boot-dest-drift 30s/, why);
+  assert.match(CSS, /\.boot-dest__shade \{/, why);
   // A Continue before its sector is named reads as the verb the player pressed.
   assert.match(SRC, /const RESTORE_DESTINATION = 'Continue';/);
 });
@@ -99,4 +113,58 @@ test('screenManager pushScreen aborts cleanly when mount throws instead of stran
 test('loadingPresenter hides the opening-screen loading veil when ui:screenLoadingDone arrives', () => {
   assert.match(SRC, /bus\.on\('ui:screenLoadingDone'/);
   assert.match(SRC, /activeStage\?\.id !== 'opening-screen'/);
+});
+
+test('a percent held 3 s becomes a moving bar; the next numeral change gives the number back', () => {
+  // UI-VEIL-1: the printed percent sitting at 90% through the longest stage reads as a hung game.
+  // The presenter marks the row data-stalled once one numeral has stood PCT_STALL_MS; the stylesheet
+  // trades the numeral for a light along the filled bar. Bands and stage reports are untouched.
+  assert.equal(PCT_STALL_MS, 3000);
+  let clock = 1000;
+  const el = () => {
+    const classes = new Set();
+    return {
+      textContent: '', style: {}, dataset: {}, attributes: new Map(), parentNode: null,
+      classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c) },
+      setAttribute(name, value) { this.attributes.set(name, String(value)); },
+    };
+  };
+  const overlay = el(), label = el(), detail = el(), bar = el(), pct = el(), row = el();
+  pct.parentNode = row;
+  overlay.classList.add('hidden');
+  overlay.style.display = 'none';
+  const nodes = new Map([
+    ['[data-loading-label]', label], ['[data-loading-detail]', detail],
+    ['[data-loading-progress]', bar], ['[data-loading-pct]', pct],
+  ]);
+  const document = {
+    defaultView: { performance: { now: () => clock } },
+    getElementById: (id) => (id === 'boot-overlay' ? overlay : null),
+    querySelector: (selector) => nodes.get(selector) || null,
+  };
+  const bus = createBus();
+  const presenter = createLoadingPresenter({ document, bus });
+  try {
+    const stage = { id: 'authored-visuals', progress: 0.9, label: 'Building the opening scene' };
+    bus.emit('game:loadingProgress', stage);
+    assert.equal(pct.textContent, '90%');
+    assert.equal('stalled' in row.dataset, false, 'a fresh numeral is not stalled');
+
+    clock += 1500;
+    bus.emit('game:loadingProgress', stage);
+    assert.equal('stalled' in row.dataset, false, '1.5 s on one numeral is still a live number');
+
+    clock += 1700;  // 3.2 s on 90%
+    bus.emit('game:loadingProgress', stage);
+    assert.equal(pct.textContent, '90%');
+    assert.equal('stalled' in row.dataset, true, 'the same numeral held 3.2 s marks the row stalled');
+    assert.equal(label.textContent.length > 0, true, 'the stage word stays');
+
+    clock += 100;
+    bus.emit('game:loadingProgress', { ...stage, progress: 0.95 });
+    assert.equal(pct.textContent, '95%');
+    assert.equal('stalled' in row.dataset, false, 'the next numeral change clears the stall');
+  } finally {
+    presenter.destroy();
+  }
 });

@@ -413,6 +413,7 @@ export function createTacticalAISystem({
   // heaviest fixed-step decision cost. Injected-port fixtures retain their historical every-tick
   // cadence unless they explicitly opt into another interval.
   const productionPortDefaults = sensors == null && roster == null && maneuver == null;
+  const leanSchedule = simCoreFlag('simLean');
   const defaultRuntime = ('memberBatchSize' in runtime || 'memberBatchTargetTicks' in runtime || 'memberBatchSpreadTicks' in runtime)
     ? {}
     : { memberBatchSize: 3, memberBatchSpreadTicks: 3 };
@@ -421,8 +422,9 @@ export function createTacticalAISystem({
     runtime: {
       ...defaultRuntime,
       // ENGINE job 6: 20 Hz decisions on a fixed tick cadence (never load-dependent); the last
-      // maneuver is replayed on every other tick so thrust stays continuous.
-      decisionIntervalTicks: productionPortDefaults ? 3 : 1,
+      // maneuver is replayed on every other tick so thrust stays continuous. LEAN-SIM
+      // (SF_SIM_LEAN, default off): 10 Hz decisions per hull, steering still every step.
+      decisionIntervalTicks: productionPortDefaults ? (leanSchedule ? 6 : 3) : 1,
       ...runtime,
     },
     trace: config.trace === undefined ? defaultTraceConfig() : config.trace,
@@ -516,6 +518,14 @@ export function createTacticalAISystem({
     };
     // Injected-port fixtures keep their legacy behavior unless explicitly enabled. Production
     // opts in; config.enemyMind.enabled=false is an exact no-RNG-draw rollback switch.
+    // LEAN-SIM: the stack's far rule (hulls beyond 1200 WU of the pilot decide at 5 Hz) reads
+    // the pilot's position through this port. Flag off it is not installed and the rule stays
+    // exactly as shipped.
+    if (leanSchedule) ports.farOrigin = () => {
+      const live = ctxRef && ctxRef.state;
+      const player = live && live.entities && live.playerId != null ? live.entities.get(live.playerId) : null;
+      return player && player.alive !== false ? player.pos : null;
+    };
     const mindConfig = { enabled: productionPortDefaults, ...(config.enemyMind || {}) };
     if (mindConfig.enabled) ports.enemyMind = createEnemyMindPort({
       stateProvider: () => ctxRef && ctxRef.state,

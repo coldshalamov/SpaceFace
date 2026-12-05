@@ -546,14 +546,14 @@ html.sf-reduce-motion .boot-ring__emblem { animation:none; }
   .boot-ring__emblem { display:none; }
 }
 
-/* -- LOADING-02: a launch keeps the in-memory loading video running with destination name, progress
-   line, and controls card over the contrast shade; place art serves as fallback when video is not live
-   (reduced motion or unavailable media). */
+/* -- LOADING-02 / UI-VEIL-1: a launch shows its place (design/overhaul/08_INTERFACE.md section 2) ----
+   New Game, Continue and a Swarm launch cover the load with a real picture of where the player is
+   going (the lit Foundry room, the Helios harbour), its name, one progress line and one controls card.
+   The boot film, its ring, its clock and its scrim belong to the cold boot only (the presenter sets
+   data-loading-scene for a launch, clears it for boot stages, and keeps the film paused under it). */
 #boot-overlay .boot-dest, #boot-overlay .boot-dest__line { display:none; }
 #boot-overlay#boot-overlay[data-loading-scene] .boot-dest { display:block; position:absolute; inset:0; z-index:0; pointer-events:none; background:var(--bg); }
-#boot-overlay#boot-overlay[data-loading-scene].boot-video-live .boot-dest { background:transparent; }
-#boot-overlay#boot-overlay[data-loading-scene].boot-video-live .boot-dest__art { display:none; }
-#boot-overlay#boot-overlay[data-loading-scene] :is(.boot-meta, .boot-instrument, .boot-wordmark) { display:none !important; }
+#boot-overlay#boot-overlay[data-loading-scene] :is(.boot-video, .boot-canvas, .boot-meta, .boot-instrument, .boot-wordmark, .boot-scrim) { display:none !important; }
 .boot-dest__art { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:0; transform:scale(1.05); transform-origin:60% 45%;
   transition:opacity .45s cubic-bezier(.16, 1, .3, 1); }
 .boot-dest__art.is-ready { opacity:1; animation:boot-dest-drift 30s cubic-bezier(.16, 1, .3, 1) forwards; }
@@ -596,6 +596,21 @@ html.sf-reduce-motion .boot-dest__art.is-ready { animation:none; transform:none;
 #boot-overlay#boot-overlay[data-loading-scene] .boot-progress-pct {
   display:block; position:static; inset:auto; transform:none; min-width:40px; text-align:right; font:600 13px/1 "Instrument Sans", system-ui, sans-serif;
   font-variant-numeric:tabular-nums; letter-spacing:.02em; color:rgb(236 230 216 / .86); text-shadow:none; }
+/* UI-VEIL-1: a percent that has stood still for 3 s (the presenter sets data-stalled on the row)
+   reads as a hung game. The numeral steps aside (its space kept), the filled part dims, and a 2 px
+   light runs along it; the stage word stays. Transform only. Under reduced motion there is no
+   light and the numeral stays. The cold boot's ring layout hides the bar and centres the numeral,
+   so it is left out: its numeral is its only readout. */
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.sf-reduce-motion) :is(#boot-overlay#boot-overlay[data-loading-scene], #boot-overlay:not(.boot-overlay--orrery)) .boot-progress-row[data-stalled] .boot-progress-pct { visibility:hidden; }
+  html:not(.sf-reduce-motion) :is(#boot-overlay#boot-overlay[data-loading-scene], #boot-overlay:not(.boot-overlay--orrery)) .boot-progress-row[data-stalled] .boot-progress > span { position:relative; overflow:hidden;
+    background-image:linear-gradient(rgb(10 12 16 / .55), rgb(10 12 16 / .55)); }
+  html:not(.sf-reduce-motion) :is(#boot-overlay#boot-overlay[data-loading-scene], #boot-overlay:not(.boot-overlay--orrery)) .boot-progress-row[data-stalled] .boot-progress > span::after {
+    content:""; position:absolute; top:0; left:0; width:40%; height:2px; pointer-events:none;
+    background:linear-gradient(90deg, rgb(255 248 230 / 0), rgb(255 248 230 / .95), rgb(255 248 230 / 0));
+    transform:translateX(-100%); animation:boot-progress-sweep 1.6s cubic-bezier(.45, 0, .55, 1) infinite; will-change:transform; }
+}
+@keyframes boot-progress-sweep { from { transform:translateX(-100%); } to { transform:translateX(250%); } }
 /* The one teaching card: every loading screen (cold boot and launch), lower right. Its words and
    live keys are WEB-FIRST-RUN-1's card; the shell only seats it away from the name and progress. */
 .boot-flt {
@@ -610,10 +625,21 @@ html.sf-reduce-motion .boot-dest__art.is-ready { animation:none; transform:none;
 .boot-flt__verb { font:500 13px/1.35 "Instrument Sans", system-ui, sans-serif; color:rgb(236 230 216 / .92); white-space:nowrap; }
 .boot-flt__dash { font:500 13px/1.35 "Instrument Sans", system-ui, sans-serif; color:rgb(236 230 216 / .45); }
 .boot-flt__keys { font:500 13px/1.35 "Spline Sans Mono", ui-monospace, monospace; color:rgb(248 244 234); overflow-wrap:anywhere; }
+/* UI-VEIL-1: the Line leads the card. It is the game's verb, so it reads as one sentence in the display
+   face at 1.25x the rows, spanning the card, with its live key in the hand colour. */
+.boot-flt__row--lead { display:block; grid-column:1 / -1; margin:0 0 6px;
+  font:700 16px/1.3 var(--dp-face-display, "Archivo"), "Instrument Sans", system-ui, sans-serif; letter-spacing:.005em; color:rgb(248 244 234); }
+.boot-flt__row--lead .boot-flt__keys { font:inherit; color:var(--dp-hand, #f2b950); overflow-wrap:normal; }
+.boot-flt__lead-words { font:inherit; color:inherit; }
 .boot-flt__foot { margin:12px 0 0; padding-top:10px; border-top:1px solid rgb(236 230 216 / .12);
   font:500 12px/1.4 "Instrument Sans", system-ui, sans-serif; color:rgb(236 230 216 / .6); }
 /* a touch phone has its own controls, and a narrow screen has no room for the card beside the name */
 :root[data-sf-mobile="1"] .boot-flt { display:none; }
+/* UI-VEIL-1: beside the card, the name and the progress line stop short of it, so on a 1024 px
+   screen the bar and its percent never run underneath the card. */
+@media (min-width:821px) {
+  :root:not([data-sf-mobile="1"]) #boot-overlay#boot-overlay[data-loading-scene] .boot-lockup { width:min(560px, calc(100vw - 566px)); }
+}
 @media (max-width:820px) {
   .boot-flt { display:none; }
   #boot-overlay#boot-overlay[data-loading-scene] .boot-lockup { left:24px; width:calc(100vw - 48px); bottom:40px; }

@@ -40,6 +40,16 @@ import { canonicalizeObjectSurfaceProgramKeys } from './illustratedSurface.js';
 import { isRetiredRigidOpaqueBatch } from './rigidOpaqueBatch.js';
 import { materialTextureFault } from './textureReadiness.js';
 import { currentResidencyContextGeneration } from './residencyManager.js';
+import {
+  LEAN_PASS_OFFSCREEN,
+  leanDrawProven,
+  leanPassKind,
+  leanPassesEnabled,
+  noteGuardedDraw,
+  noteLeanDraw,
+  noteLeanPass,
+  proveAfterCleanDraw,
+} from './leanDrawProof.js';
 import { postTaskAtBackgroundPriorityBounded, revealSubjectWithAncestors } from './compilePresentSlice.js';
 import { makeGpuQueuePacer } from './gpuQueuePace.js';
 import { CAS_FRAG, CAS_SHARPNESS, applyCasSetup, casSupportsScaling, createCasUniforms, resolveCasSharpenActive } from './cas.js';
@@ -1690,11 +1700,18 @@ function hasPresentedColorDraw(object) {
     && !!(object.__sfPresentedMaterial || object.__sfPresentedGroupMaterials);
 }
 
+// Stand-in for "some off-screen target" when a lean proof resolves the variant three will select
+// there: linkedDrawProgramVariant only reads whether a target exists and whether it is XR.
+const LEAN_OFFSCREEN_TARGET = Object.freeze({ isXRRenderTarget: false, texture: null });
+
 function installUnreadyDrawGuard(renderer) {
   if (!renderer || renderer.__sfUnreadyDrawGuardWrapped === true) return;
   if (typeof renderer.renderBufferDirect !== 'function') return;
   renderer.__sfUnreadyDrawGuardDepth = 0;
   const inner = renderer.renderBufferDirect;
+  // LEAN PASSES (C1): an object proven drawable once (leanDrawProof.js) skips the per-draw
+  // readiness work below. Resolved once per guard; SF_RENDER_PATH decides, default legacy.
+  const leanOn = leanPassesEnabled();
   let drawGuardGl;
   let drawGuardCtxRecord;
   const bindContext = () => {
@@ -1771,6 +1788,51 @@ function installUnreadyDrawGuard(renderer) {
     }
     return previous;
   }
+  // The proof's program question, asked with the guard's own variant rules: the exact wrapper
+  // three will select for this material on a screen or off-screen target, live and linked.
+  renderer.__sfLeanResolveVariant = (rec, material, object, kind) => {
+    let variant = null;
+    try {
+      variant = linkedDrawProgramVariant(renderer, rec, material, object,
+        kind === LEAN_PASS_OFFSCREEN ? LEAN_OFFSCREEN_TARGET : null);
+    } catch (_) { return null; }
+    if (!variant || programWrapperDead(drawGuardGl, variant)) return null;
+    if (typeof variant.isReady === 'function') {
+      try { if (variant.isReady() !== true) return null; } catch (_) { return null; }
+    }
+    return variant;
+  };
+  // First submitted lean draw of one proven entry in one pass kind: the residency proof and loose
+  // image release the guard would have done, once. What they record cannot change while the proof
+  // holds, so later lean draws skip them.
+  function bookLeanEntry(entry, kind, geometry, material, object) {
+    entry.booked[kind] = true;
+    const residency = renderer.__sfResidencyManager;
+    if (residency && typeof residency.noteDrawn === 'function') residency.noteDrawn(object, geometry, material);
+    detachStaticImageTexturesForMaterial(renderer, material);
+  }
+  // Every submitted lean colour draw: the presented-material record (what the body falls back to if
+  // a later material is not ready) must name the look actually on screen. A body that swaps
+  // A -> B -> A (hit flash, state swap) draws A plainly again; an identity compare keeps the record
+  // on A so an unready C later falls back to A, not B.
+  function recordLeanPresentedMaterial(scene, geometry, material, object, group) {
+    if (!scene || scene.overrideMaterial || scene.userData?.spacefaceFullscreenPass === true
+        || renderer.__sfGraphNormalPass === true) return;
+    if (object.__sfPresentedMaterialGeometry !== geometry) {
+      object.__sfPresentedMaterialGeometry = geometry;
+      object.__sfPresentedMaterial = null;
+      object.__sfPresentedGroupMaterials = null;
+    }
+    if (group) {
+      const groups = (object.__sfPresentedGroupMaterials ??= new WeakMap());
+      if (groups.get(group) !== material) groups.set(group, material);
+    } else if (object.__sfPresentedMaterial !== material) {
+      object.__sfPresentedMaterial = material;
+      if (object.parent?.userData?.asteroidInstanceBody === object) {
+        object.__sfPresentedMaterialContext = currentResidencyContextGeneration();
+      }
+    }
+  }
   function authoredDrawBody(object) {
     for (let node = object; node; node = node.parent) {
       const data = node.userData;
@@ -1803,6 +1865,31 @@ function installUnreadyDrawGuard(renderer) {
     // later presented draw safe (and the boot route depends on it). Upload *safety* below
     // (detached payloads) still applies to every draw.
     const presented = renderer.__sfPresentedPass === true;
+    // LEAN PASSES: a proven object draws plainly. No residency admission, presented-draw
+    // texture-slot checks, texture-fault reads, fallback bookkeeping or noteDrawn: the proof
+    // answered all of them once and its stamp is still exact for this draw.
+    let leanClean = false;
+    if (leanOn && presented && object && material && !renderer.__sfExactTargetTouch
+        && !(canSelectPresentedProgram && globalThis.__sfRfx?.exactPresentedProgramSelection === true)) {
+      if (object.__sfLeanProven) {
+        const kind = leanPassKind(renderer);
+        const entry = leanDrawProven(renderer, object, geometry, material, kind);
+        if (entry && !retiredProgramWrappers.has(entry.variants[kind])) {
+          noteLeanDraw();
+          const leanResult = admitExactTouchProgram
+            ? inner.call(this, camera, scene, geometry, material, object, group, admitExactTouchProgram)
+            : inner.call(this, camera, scene, geometry, material, object, group);
+          // Like the guard: only a draw that was actually submitted records presentation.
+          if (leanResult !== false) {
+            if (entry.booked[kind] !== true) bookLeanEntry(entry, kind, geometry, material, object);
+            recordLeanPresentedMaterial(scene, geometry, material, object, group);
+          }
+          return leanResult;
+        }
+      }
+      noteGuardedDraw();
+      leanClean = true;
+    }
     const presentedColor = presented && !!scene && !scene.overrideMaterial && scene.userData?.spacefaceFullscreenPass !== true
       && renderer.__sfGraphNormalPass !== true && !renderer.__sfExactTargetTouch;
     const residency = renderer.__sfResidencyManager;
@@ -1821,6 +1908,7 @@ function installUnreadyDrawGuard(renderer) {
     // fresh upload or orientation hold waits for real bytes before three binds them.
     const uploadBlocked = preparePresentedDraw(renderer, geometry, material);
     if (uploadBlocked) {
+      leanClean = false;
       queuePresentedDetachRehydrate(renderer, { geometry, material });
       if (!presentedColor || !object || !material) {
         if (presented) residency?.noteRefusedDraw?.(object, 'presented-detach');
@@ -1876,6 +1964,7 @@ function installUnreadyDrawGuard(renderer) {
         object?.__sfTextureRefusals?.delete(material);
       }
       if (textureFault) {
+        leanClean = false;
         const fallback = presentedFallbackMaterial(object, geometry, group, material, textureProps);
         const fallbackDrawable = fallback
           && !materialTextureFault(fallback, renderer)
@@ -1984,6 +2073,7 @@ function installUnreadyDrawGuard(renderer) {
         }
       } catch (_) { /* draw as today */ }
       if (!compiled) {
+        leanClean = false;
         renderer.__sfMarkCaptureDrawUnready?.();
         if (drawGuardGl && typeof drawGuardGl.isContextLost === 'function' && drawGuardGl.isContextLost()) {
           return undefined;
@@ -2052,6 +2142,10 @@ function installUnreadyDrawGuard(renderer) {
     // The draw just uploaded any missing buffers; record the residency proof so the next
     // frame takes the cheap path and the held-drawable counters see the body as ready.
     if (gated && result !== false) residency.noteDrawn(object, geometry, material);
+    // A clean guarded colour draw of the flight world (or of a pooled effect / opted-in owner
+    // object) proves the body, or extends its proof to this material/pass, so its next draw takes
+    // the plain path.
+    if (leanClean && result !== false) proveAfterCleanDraw(renderer, object, material, scene);
     return result;
   }
   renderer.__sfUnreadyDrawGuardInner = inner;
@@ -2096,6 +2190,10 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
   // mount/release/hold re-wraps it. Default off so the guard's wrapped contract stays absolute
   // for call sites that never asked for the swap.
   const disarmOnSettle = options.disarmOnSettle === true;
+  const leanPassesOn = leanPassesEnabled();
+  // The scene each open presented pass was opened for (nested passes restore the outer one). Only
+  // the flight world's post routes open a presented pass, so this is what the lean proof keys on.
+  const leanSceneStack = [];
   const unreadySceneScratch = new Array(UNREADY_SCENE_CAP);
   const unreadySceneLayerMasks = new Array(UNREADY_SCENE_CAP);
   let unreadySceneCount = 0;
@@ -2199,6 +2297,11 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
       // count before its first draw.
       renderer.__sfPresentedPass = true;
       renderer.__sfDrawGuardPassSettled = false;
+      if (leanPassesOn) {
+        noteLeanPass();
+        leanSceneStack.push(renderer.__sfLeanPresentedScene ?? null);
+        renderer.__sfLeanPresentedScene = scene ?? null;
+      }
       // Arm for the pass. `restore` disarms again when the pass settled, so between frames
       // the raw draw path is still the installed one (M2's measured win).
       if (disarmOnSettle) rearmPresentedDrawGuard(renderer);
@@ -2479,6 +2582,7 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
     if (renderer) {
       renderer.__sfUnreadyDrawGuardDepth = Math.max(0, (renderer.__sfUnreadyDrawGuardDepth || 0) - 1);
       if (renderer.__sfUnreadyDrawGuardDepth === 0) renderer.__sfPresentedPass = false;
+      if (leanPassesOn && leanSceneStack.length) renderer.__sfLeanPresentedScene = leanSceneStack.pop();
       // A settled pass hands the hot draw path back to three (M2); a pass with pending work
       // or a live detach release keeps the wrapper installed for the next pass.
       if (renderer.__sfUnreadyDrawGuardDepth === 0 && disarmOnSettle
