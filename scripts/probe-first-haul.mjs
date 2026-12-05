@@ -1004,6 +1004,10 @@ try {
   let lastGateRead = 0;
   let lastPromptDismiss = 0;
   let gateRead = null;
+  let serviceDoors = null;
+  let serviceIndex = 0;
+  let ceresJobState = 'closed';
+  let ceresMissionBase = null;
   const wallCap = Date.now() + MAX_MIN * 60_000;
   const beatTimes = {};
   const beat = async (key, extra = {}) => {
@@ -1043,14 +1047,14 @@ try {
     }
 
     // one frame per second while the ship is flying the road or fighting
-    if (st.mode === 'flight' && !st.docked && now - lastFrameShotAt >= 1000 && ['road', 'engage', 'resume', 'gate-approach', 'jump'].includes(phase)) {
+    if (st.mode === 'flight' && !st.docked && now - lastFrameShotAt >= 1000 && ['road', 'engage', 'resume', 'gate-approach', 'jump', 'second-leg'].includes(phase)) {
       lastFrameShotAt = now;
       await shot(`t${String(Math.round((now - wallCap) / 1000 + MAX_MIN * 60)).padStart(4, '0')}`, { sim: st.sim, phase });
     }
 
     // A side decision (the Empty Seat recovery on the same road) must not hold the ambush's
     // screen. Declining it is a public choice and leaves the first haul beat clean.
-    if (['road', 'engage', 'resume', 'gate-approach'].includes(phase) && now - lastPromptDismiss > 2500) {
+    if (['road', 'engage', 'resume', 'gate-approach', 'second-leg'].includes(phase) && now - lastPromptDismiss > 2500) {
       lastPromptDismiss = now;
       const dismissed = await dismissOptionalPrompt();
       if (dismissed) mark('prompt-dismissed', { prompt: dismissed, sim: st.sim });
@@ -1291,6 +1295,13 @@ try {
       }
       phase = 'gate-approach'; phaseAt = now;
     } else if (phase === 'gate-approach') {
+      // Combat interrupts travel by design: a lane intercept lets the route go. A pilot re-arms
+      // once the shooting pauses; the probe does the same instead of drifting dead to the timeout.
+      if (st.autopilot && st.autopilot.active !== true && now - actionAt > 6000) {
+        actionAt = now;
+        const rearmed = await armCeresGate();
+        if (rearmed) mark('gate-rearmed-in-approach', { sim: st.sim });
+      }
       if (now - lastGateRead > 900) {
         lastGateRead = now;
         gateRead = await TRAVEL_PUBLIC_HELPERS.readNearestGate(page, 'sector_ceres_belt').catch(() => null);
@@ -1301,7 +1312,7 @@ try {
         await beat('gate-reached', { gateDistance: +(gate?.dist ?? st.waypoint?.d ?? 0).toFixed(1) });
         phase = 'jump'; phaseAt = now; actionAt = 0;
       }
-      if (now - phaseAt > 150_000) { report.notes.push('did not reach the Ceres gate after the fight'); phase = 'ended'; break; }
+      if (now - phaseAt > 480_000) { report.notes.push('did not reach the Ceres gate after the fight'); phase = 'ended'; break; }
     } else if (phase === 'jump') {
       if (!jumpArmed) {
         hand.releaseAll();
@@ -1319,9 +1330,105 @@ try {
       if (st.sectorId === 'sector_ceres_belt' && !arrivalAt) {
         arrivalAt = now;
         await beat('arrival', { sectorId: st.sectorId });
-        phase = 'ended'; break;
+        phase = 'ceres-berth'; phaseAt = now; dockAt = 0;
       }
-      if (now - phaseAt > 90_000) { report.notes.push('the first jump did not arrive at Ceres within 90 s'); phase = 'ended'; break; }
+      if (now - phaseAt > 150_000) { report.notes.push('the first jump did not arrive at Ceres within 150 s'); phase = 'ended'; break; }
+    } else if (phase === 'ceres-berth') {
+      if (st.docked || st.mode === 'station') {
+        hand.releaseAll();
+        await beat('ceres-docked', { dockPresses });
+        phase = 'ceres-services'; phaseAt = now; actionAt = 0;
+      } else {
+        if (st.nav && Number.isFinite(st.nav.x) && Number.isFinite(st.nav.y)) aimGoal.x = st.nav.x, aimGoal.y = st.nav.y;
+        const dist = Number.isFinite(st.waypoint?.d) ? st.waypoint.d : null;
+        const speed = Number(st.speed) || 0;
+        if (dist != null && dist < 520) {
+          hand.up('KeyW');
+          if (speed > 26) hand.down('KeyX'); else hand.up('KeyX');
+        } else {
+          hand.up('KeyX'); hand.down('KeyW');
+        }
+        const gap = st.dockInRange ? 1200 : 2500;
+        if (now - dockAt > gap) { await hand.tap('KeyE'); dockPresses += 1; dockAt = now; }
+        if (now - phaseAt > 240_000) { report.notes.push('did not dock at Ceres within 240 s of arrival'); phase = 'ended'; break; }
+      }
+    } else if (phase === 'ceres-services') {
+      // Walk the concourse doors a stranger would open, one capture each, then take the next job.
+      if (serviceDoors === null) {
+        await shot('ceres-concourse', { sim: st.sim });
+        serviceDoors = await page.$$eval('[data-cc-door]', (els) => els.map((e) => e.dataset.ccDoor).filter(Boolean)).catch(() => []);
+        if (!serviceDoors.length && now - phaseAt < 12000) { serviceDoors = null; await sleep(900); continue; }
+        mark('ceres-doors', { doors: serviceDoors });
+        if (!serviceDoors.length) { serviceDoors = []; mark('ceres-no-doors-found', {}); }
+      }
+      if (serviceIndex < serviceDoors.length) {
+        const door = serviceDoors[serviceIndex];
+        const opened = await clickPublic(`[data-cc-door="${door}"]`);
+        if (opened) {
+          await sleep(1400);
+          await shot(`ceres-service-${door}`, { sim: st.sim, door });
+          await page.keyboard.press('Escape').catch(() => {});
+          await sleep(700);
+        } else {
+          mark('ceres-door-unopenable', { door });
+        }
+        serviceIndex += 1;
+      } else if (ceresJobState === 'closed') {
+        const opened = await clickPublic('[data-cc-handoff="contracts"], [data-cc-door="contracts"]');
+        if (opened) { ceresJobState = 'opening'; actionAt = now; }
+        else if (!actionAt) actionAt = now;
+        else if (now - actionAt > 12000) { mark('ceres-contracts-door-missing', {}); ceresJobState = 'done'; }
+      } else if (ceresJobState === 'opening') {
+        if (st.jobs?.mounted) { ceresJobState = 'pick'; actionAt = now; }
+        else if (now - actionAt > 8000) { mark('ceres-contracts-never-mounted', {}); ceresJobState = 'done'; }
+      } else if (ceresJobState === 'pick') {
+        if (!actionAt) actionAt = now;
+        await shot('ceres-jobs-board', { sim: st.sim, rows: st.jobs?.rows ?? null });
+        if (ceresMissionBase == null) ceresMissionBase = st.missions?.activeCount ?? 0;
+        if ((st.jobs?.rows ?? 0) > 0) {
+          await clickPublic('.sx-ct-row.is-pick[data-mid], .sx-ct-row[data-mid]');
+          ceresJobState = 'accept'; actionAt = now;
+        } else if (now - actionAt > 8000) {
+          report.notes.push('the Ceres jobs board had no rows: no second job to take');
+          mark('ceres-no-second-job', { rows: st.jobs?.rows ?? null });
+          ceresJobState = 'done';
+        }
+      } else if (ceresJobState === 'accept') {
+        if (st.jobs?.acceptVisible) {
+          await clickPublic('.sx-ct-commit[data-accept]:not(:disabled)');
+          ceresJobState = 'accepted-wait'; actionAt = now;
+        } else if (now - actionAt > 8000) { mark('ceres-accept-never-visible', {}); ceresJobState = 'done'; }
+      } else if (ceresJobState === 'accepted-wait') {
+        if ((st.missions?.activeCount ?? 0) > (ceresMissionBase ?? 0)) {
+          await beat('second-job-accepted', { activeIds: st.missions.activeIds });
+          ceresJobState = 'done';
+        } else if (now - actionAt > 8000) { mark('ceres-second-job-not-active', {}); ceresJobState = 'done'; }
+      } else {
+        // done with services: leave the station
+        phase = 'ceres-undock'; phaseAt = now; actionAt = 0;
+      }
+      if (now - phaseAt > 150_000 && phase === 'ceres-services') { report.notes.push('Ceres services walk did not finish in 150 s'); phase = 'ended'; break; }
+    } else if (phase === 'ceres-undock') {
+      if (!st.docked && st.mode === 'flight') {
+        await beat('ceres-undocked');
+        phase = 'second-leg'; phaseAt = now; actionAt = 0;
+      } else if (now - actionAt > 1600) {
+        const confirmed = await clickPublic('.sx-pop--dep [data-pop-launch]');
+        if (!confirmed) await hand.tap('KeyE');
+        actionAt = now;
+      }
+      if (now - phaseAt > 40_000 && phase === 'ceres-undock') { report.notes.push('Ceres undock did not return to flight within 40 s'); phase = 'ended'; break; }
+    } else if (phase === 'second-leg') {
+      // Fly the painted objective by hand until the wall budget ends; capture is the point.
+      if (st.nav && Number.isFinite(st.nav.x) && Number.isFinite(st.nav.y)) aimGoal.x = st.nav.x, aimGoal.y = st.nav.y;
+      const dist = Number.isFinite(st.waypoint?.d) ? st.waypoint.d : null;
+      const speed = Number(st.speed) || 0;
+      if (dist != null && dist < 300) {
+        hand.up('KeyW');
+        if (speed > 20) hand.down('KeyX'); else hand.up('KeyX');
+      } else {
+        hand.up('KeyX'); hand.down('KeyW');
+      }
     } else if (phase === 'ended') break;
 
     await sleep(140);

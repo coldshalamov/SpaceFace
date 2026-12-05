@@ -971,6 +971,9 @@ export const routeFollower = {
     const target = payload && (payload.targetId ?? payload.entityId ?? payload.id);
     if (target == null || String(target) !== String(playerId)) return;
     this.interrupt('combat');
+    // A shield can absorb the whole hit: hullDamage stays 0, _onHullStrike never fires, and without
+    // this line the route let go in silence — the pilot drifts dead in the lane with no idea why.
+    this._emit('toast', { text: 'Under fire — the route let go', kind: 'warn', ttl: 2.4 });
   },
 
   /** A hull breach lets go of an engaged route. A shield graze does not. */
