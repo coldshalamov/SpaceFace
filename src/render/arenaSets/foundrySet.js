@@ -1261,7 +1261,13 @@ function* createFoundrySetSteps(scene, {
   const ready = Promise.all([propsReady, deckReady, bakeReady]).then(([, , bake]) => {
     if (!bake || !active()) return;
     storedLight = createFoundryStoredLight(bake, own);
-    lightBakeStats = { width: bake.width, height: bake.height, bakeMs: bake.bakeMs, cacheHit: bake.cacheHit === true };
+    lightBakeStats = {
+      width: bake.width, height: bake.height, bakeMs: bake.bakeMs, cacheHit: bake.cacheHit === true,
+      // Where the hall's light came from, so a cold-launch receipt can prove the shipped bake
+      // landed instead of assuming it: 'shipped' the prebaked file, 'cache' a prior IndexedDB
+      // copy, 'worker' the runtime fallback the row exists to make rare.
+      source: bake.shipped === true ? 'shipped' : bake.cacheHit === true ? 'cache' : 'worker',
+    };
     syncStoredLightSpace();
     lightDirectionField = createFoundryStoredLightDirection(bake);
     // Keep the steel's ambient value and shaped pools. Soften the broad reflection

@@ -297,7 +297,7 @@ async function captureScreen(name) {
     record('SCREEN_CAPTURE', false, `${name}: ${String(error?.message || error).split('\n')[0]}`);
     return null;
   }
-  if (name === '04c-again-controlled.png') {
+  if (name === '04c-again-controlled.png' || name === '02-swarm-reveal.png') {
     resolutionEvidence.captures[name].foundryLighting = await withPlaywrightDeadline(T(2000),
       () => new Error('Foundry lighting observation did not respond'),
       () => page.evaluate(readFoundryLightingReceipt))
@@ -1258,6 +1258,10 @@ try {
     const file = '02-swarm-reveal.png';
     await capture(file);
     const picture = resolutionEvidence.captures[file];
+    picture.foundryLighting = await withPlaywrightDeadline(T(2000),
+      () => new Error('Foundry lighting observation did not respond'),
+      () => page.evaluate(readFoundryLightingReceipt))
+      .catch(error => ({ status: 'unavailable', reason: String(error?.message || error).slice(0, 160) }));
     if (coldLaunch) picture.capturedAfterControlWitness = swarmLaunchEvidence?.status === 'submitted';
     if (coldLaunch && chromiumHardware) {
       const gpu = picture?.gpu;
