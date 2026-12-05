@@ -1625,3 +1625,82 @@ test('an Again press before the launch setup is remembered is acted on when the 
     else globalThis.matchMedia = previousMatch;
   }
 });
+
+/* --- R45-RUNOVER-BOSS: dying to the champion says how close you were -------------------------- */
+
+const ROUND_5_MAW_DEATH = Object.freeze({
+  ...WAVE_6_DEATH, ruleset: 'swarm', wave: 5, deepestWave: 5, wavesCleared: 4,
+  headline: 'Reaver Corsair killed you on round 5 with its Heavy Autocannon M, through the hull.',
+  boss: { name: 'Iron Maw', frac: 0.18 },
+});
+
+test('a round-5 death to a nearly dead Iron Maw says how much it had left, and Kiln says one more bite', () => {
+  const { lines } = mountResults(ROUND_5_MAW_DEATH);
+  const text = lines.join('\n');
+  const detail = lines.find((line) => line.includes('% left'));
+  assert.ok(detail, text);
+  assert.ok(detail.includes('Iron Maw · 18% left'), detail);
+  assert.ok(lines.includes('“One more bite, darling. One more.”'), text);
+  // The layout is unchanged: one Killed-by row, Best moment, and Again are all still there.
+  assert.equal(lines.filter((line) => line === 'Killed by').length, 1, text);
+  assert.ok(lines.includes('Best moment'), text);
+  assert.ok(findButtons(mountResults(ROUND_5_MAW_DEATH).root).some((b) => b.dataset.action === 'again'));
+});
+
+test('Kiln splits the boss line on how much hull the champion had left', async () => {
+  const { kilnRunOverLine, runOverKiller } = await import('../src/ui/screens/crucible.js');
+  const at = (frac) => kilnRunOverLine({ ...ROUND_5_MAW_DEATH, boss: frac == null ? undefined : { name: 'Iron Maw', frac } });
+  assert.equal(at(0.2), 'One more bite, darling. One more.');
+  assert.equal(at(0.001), 'One more bite, darling. One more.');
+  assert.equal(at(0.21), 'Half fed. It wanted seconds.');
+  assert.equal(at(0.5), 'Half fed. It wanted seconds.');
+  assert.equal(at(0.51), 'The boss sends its regards.');
+  assert.equal(at(null), 'The boss sends its regards.', 'no champion on record keeps the old line');
+  assert.equal(at(0), 'The boss sends its regards.', 'a champion at zero is not standing');
+  // A sliver of hull never rounds to "0% left".
+  assert.match(runOverKiller({ ...ROUND_5_MAW_DEATH, boss: { name: 'Iron Maw', frac: 0.001 } }).detail, /Iron Maw · 1% left$/);
+  // The champion that did the killing is not named twice.
+  const byMaw = runOverKiller({ ...ROUND_5_MAW_DEATH, defeat: { ...ROUND_5_MAW_DEATH.defeat, attacker: 'Iron Maw' } });
+  assert.equal(byMaw.name, 'Iron Maw');
+  assert.match(byMaw.detail, /(^| · )18% left$/);
+  assert.doesNotMatch(byMaw.detail, /Iron Maw/);
+  // No boss on the result: the row reads exactly as before.
+  const plain = runOverKiller({ ...ROUND_5_MAW_DEATH, boss: undefined });
+  assert.doesNotMatch(plain.detail, /left/);
+});
+
+test('survivalResults stamps the standing champion on a Swarm defeat and forgets it when it goes down', () => {
+  {
+    const h = boot();
+    try {
+      beginActive(h, 'swarm');
+      h.state.run.wave = 5;
+      h.bus.emit('swarm:bossHp', { frac: 0.6, alive: 1, total: 1, name: 'Iron Maw', wave: 5 });
+      h.bus.emit('swarm:bossHp', { frac: 0.18, alive: 1, total: 1, name: 'Iron Maw', wave: 5 });
+      h.bus.emit('player:death', DEFEAT_RECEIPT);
+      assert.deepEqual(survivalResults.lastResult().boss, { name: 'Iron Maw', frac: 0.18 });
+
+      // A new run starts clean.
+      h.bus.emit('run:started', {});
+      assert.equal(survivalResults._bossLast, null);
+    } finally { survivalResults.destroy(); runSession.destroy(); }
+
+    const down = boot();
+    try {
+      beginActive(down, 'swarm');
+      down.state.run.wave = 5;
+      down.bus.emit('swarm:bossHp', { frac: 0.18, alive: 1, total: 1, name: 'Iron Maw', wave: 5 });
+      down.bus.emit('swarm:bossDown', { name: 'Iron Maw', wave: 5 });
+      down.bus.emit('player:death', DEFEAT_RECEIPT);
+      assert.equal(survivalResults.lastResult().boss, undefined, 'a dead champion is not close');
+    } finally { survivalResults.destroy(); runSession.destroy(); }
+
+    const gauntlet = boot();
+    try {
+      beginActive(gauntlet, 'scored');
+      gauntlet.bus.emit('swarm:bossHp', { frac: 0.18, alive: 1, total: 1, name: 'Iron Maw', wave: 5 });
+      gauntlet.bus.emit('player:death', DEFEAT_RECEIPT);
+      assert.equal(survivalResults.lastResult().boss, undefined, 'only a Swarm defeat carries the champion');
+    } finally { survivalResults.destroy(); runSession.destroy(); }
+  }
+});

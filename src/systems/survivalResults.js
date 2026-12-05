@@ -639,6 +639,10 @@ export const survivalResults = {
     this._unsubs.push(this.bus.on('run:transitioned', (p) => this._onTransitioned(p)));
     this._unsubs.push(this.bus.on('run:ended', (p) => this._onRunEnded(p)));
     this._unsubs.push(this.bus.on('run:swarmDeepContinued', () => this._onSwarmDeepContinued()));
+    // R45-RUNOVER-BOSS: the champion's last hull read, so a death to it can say how close it was.
+    // A champion that went down is not alive to be close to; run:started clears it via _reset.
+    this._unsubs.push(this.bus.on('swarm:bossHp', (p) => this._onBossHp(p)));
+    this._unsubs.push(this.bus.on('swarm:bossDown', () => { this._bossLast = null; }));
   },
 
   destroy() {
@@ -703,6 +707,15 @@ export const survivalResults = {
     this._breathsBought = 0;
     this._lastCollisionTick = -1;
     this._lastCollisionOther = null;
+    this._bossLast = null;
+  },
+
+  _onBossHp(payload) {
+    const frac = payload ? Number(payload.frac) : NaN;
+    if (!Number.isFinite(frac)) return;
+    const name = payload && typeof payload.name === 'string' && payload.name.trim()
+      ? payload.name.trim() : 'CHAMPION';
+    this._bossLast = { name, frac: Math.max(0, Math.min(1, frac)) };
   },
 
   _simNow() {
@@ -1332,6 +1345,12 @@ export const survivalResults = {
         attacker: receipt.attacker || (receipt.source && receipt.source.label) || null,
         weapon: receipt.weapon || null,
       };
+    }
+    // R45-RUNOVER-BOSS: a Swarm death with the champion still standing carries its name and the
+    // hull it had left, so Run Over can say how close the pilot came.
+    if (outcome === 'defeat' && challenge.ruleset === SWARM_RULESET
+      && this._bossLast && this._bossLast.frac > 0) {
+      result.boss = { name: this._bossLast.name, frac: this._bossLast.frac };
     }
     // Keep invalid Circuit identity visible even when there is no valid summary to publish.
     result.recordRules = recordRulesFor(result, run);
