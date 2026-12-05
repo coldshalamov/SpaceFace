@@ -226,7 +226,7 @@ export function createStaticServer(root) {
         // vercel.json's isolation pair: the retail entry is gated on crossOriginIsolated, so a
         // local server without these headers is not the route a player gets.
         'Cross-Origin-Opener-Policy': 'same-origin',
-        'Cross-Origin-Embedder-Policy': 'credentialless',
+        'Cross-Origin-Embedder-Policy': 'require-corp',
       };
       const range = parseRange(req.headers.range, size);
       if (range === 'bad') {

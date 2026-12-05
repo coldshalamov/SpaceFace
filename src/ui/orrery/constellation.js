@@ -442,10 +442,17 @@ export function layoutConstellation(nodes, branches, { width: W, height: H, labe
     }
   }
   // the discs take the room the layout left them, a 3 px seam between the nearest two (24-36 px where it allows)
+  // and each star keeps its own nearest distance (`near`), so its collar and glow can fill the room it has
   const all = Object.values(stars);
   let gap = Infinity;
+  for (const s of all) s.near = Infinity;
   for (let i = 0; i < all.length; i += 1) {
-    for (let j = i + 1; j < all.length; j += 1) gap = Math.min(gap, Math.hypot(all[i].x - all[j].x, all[i].y - all[j].y));
+    for (let j = i + 1; j < all.length; j += 1) {
+      const d = Math.hypot(all[i].x - all[j].x, all[i].y - all[j].y);
+      if (d < gap) gap = d;
+      if (d < all[i].near) all[i].near = d;
+      if (d < all[j].near) all[j].near = d;
+    }
   }
   const bodyR = Math.max(5, Math.min(body0, Number.isFinite(gap) ? (gap - 3) / 2 : body0));
   return { W, H, cx, cy, R, radii, maxDepth, sectors, stars, depth, bodyR, gap };
@@ -1339,14 +1346,20 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
       const g = delayed(svg('g', { class: 'con-star', 'data-node': n.id, transform: `translate(${f(s.x)} ${f(s.y)})` }), 200 + s.depth * 60);
       const art = data.art && data.art[s.branch];
       // the produced star: its spikes stand out past the body when open, and it is the whole star once researched.
-      // Its spikes reach ~70% of the sprite's half-width, so on a crowded dial (the Pilot Tree's 76 stars at
-      // 960 wide sit 14 px apart) the sprite and its halo keep to the star's own cell — half-way to the
-      // nearest star — instead of running together into one glowing cloud; a roomy dial is unchanged.
-      const A = Math.min(bodyR * 5.2, Math.max(bodyR * 2.6, starGap * 1.55));
-      g.appendChild(svg('circle', { r: f(Math.min(bodyR * 2.4, Math.max(bodyR * 1.3, starGap * 0.62))), class: 'con-star__halo', fill: 'url(#con-glow)' }));
+      // Its spikes reach ~70% of the sprite's half-width. Every star's marks fit the room it has to its own
+      // nearest star (the Pilot Tree packs 76: 6-14 px apart in its tight wedges on a phone or at 960 wide,
+      // 26 px and up at 1440): the halo keeps to about half-way, so halos no longer pool into one haze; the
+      // sprite keeps its spikes short of the neighbour's core (2x the room), so an owned skill is still the
+      // brightest, largest mark; a star with room keeps the full glow.
+      const room = Number.isFinite(s.near) ? s.near : starGap;
+      const A = Math.min(bodyR * 5.2, Math.max(bodyR * 2.6, room * 2));
+      g.appendChild(svg('circle', { r: f(Math.min(bodyR * 2.4, Math.max(bodyR * 1.3, room * 0.62))), class: 'con-star__halo', fill: 'url(#con-glow)' }));
       if (art) g.appendChild(svg('image', { class: 'con-star__art', href: art, x: f(-A / 2), y: f(-A / 2), width: f(A), height: f(A), preserveAspectRatio: 'xMidYMid meet' }));
       g.appendChild(svg('circle', { r: f(bodyR + 5), class: 'con-star__need' }));
-      g.appendChild(svg('circle', { r: f(bodyR), class: 'con-star__rim' }));
+      // a locked star's soft collar (10 px of stroke where it has room) stops short of the neighbour's: at a
+      // fixed 10 px, a phone's 10 px stars 6-12 px apart wore 20 px collars that piled into grey clusters
+      const collar = Math.max(2, Math.min(10, room - 2 * bodyR - 1));
+      g.appendChild(svg('circle', { r: f(bodyR), class: 'con-star__rim', style: `stroke-width:${f(collar)}px` }));
       g.appendChild(svg('circle', { r: f(bodyR), class: 'con-star__disc' }));
       const glyph = data.glyphs && data.glyphs[n.id];
       if (glyph) {

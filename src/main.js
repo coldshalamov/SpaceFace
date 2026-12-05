@@ -62,6 +62,7 @@ import { authoredVisualBudgetMs, openingGateBudgetMs } from './render/startupPac
 import { releaseUiStage } from './render/uiStage.js';
 import { SCENARIO_47A_CONTRACT_PATH } from './data/scenarios/47aLiveScene.js';
 import { loadModelTruthCensus } from './data/modelTruth.js';
+import { fetchBootText } from './runtime/bootFetch.js';
 import { ensureLocaleReady, setGameLocale, startupLocale } from './localization/sourceText.js';
 import { runtimeAssetUrl } from './core/runtimeAssetUrl.js';
 
@@ -1833,12 +1834,17 @@ function showBootError(err) {
 }
 
 async function loadScenarioContract(url, path) {
-  // This await sits at main.js:108, upstream of startLoop and hideBootOverlay. With no timeout, a
-  // response that never settles freezes the loading screen forever and prints nothing. Failing
-  // loudly after 15s is strictly better than hanging silently: the caller already handles a throw.
-  const response = await fetch(url, { cache: 'no-cache', signal: AbortSignal.timeout(15000) });
-  if (!response.ok) throw new Error(`Unable to load scenario contract ${path}: HTTP ${response.status}`);
-  const document = await response.json();
+  // This await sits upstream of startLoop and hideBootOverlay. The boot download watchdog times
+  // silence, not total time, so a phone still compiling its first modules is not read as a dead
+  // network, while a request that truly stalls is retried and then fails loudly.
+  let text;
+  try {
+    text = await fetchBootText(url, { init: { cache: 'no-cache' }, label: `scenario contract ${path}` });
+  } catch (error) {
+    if (Number.isInteger(error?.status)) throw new Error(`Unable to load scenario contract ${path}: HTTP ${error.status}`, { cause: error });
+    throw error;
+  }
+  const document = JSON.parse(text);
   return {
     document,
     path,
