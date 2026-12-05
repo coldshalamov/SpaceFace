@@ -93,7 +93,10 @@ export const WARM_CARGO_CONTRACT = Object.freeze({
   destStationId: 'station_ceres',
   destSectorId: 'sector_ceres_belt',
   distance: 8900,
-  boardText: 'Ice Volatiles for Ceres Refinery. Knock it harder than {limit} and you spoil the load. What lands whole gets paid in full.',
+  /** UI-JOB-1: the one-line board row and waypoint label; the brief keeps the full sentence. */
+  boardTitle: 'Ice Volatiles for Ceres Refinery',
+  /** The full text names the limit's unit. */
+  boardText: 'Ice Volatiles for Ceres Refinery. Hard stops spoil it: anything over {limit} m/s of sudden speed change. What lands whole gets paid in full.',
 });
 
 // ── C11 — heat × contracts (THE WORLD ANSWERS): the deniable job ─────────────────────────────

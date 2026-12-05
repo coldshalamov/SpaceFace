@@ -79,6 +79,8 @@ import {
   runBarkMode,
 } from '../data/barkPolicy.js';
 import { barkSpeakerFor } from '../data/barkSpeakers.js';
+import { ENEMY_TYPES } from '../data/enemies.js';
+import { isOpeningSettling } from '../onboarding/opportunityAdmission.js';
 
 /** Earshot for the thrown-wreck witness line — the same combat-radio reach as the rake bark. */
 const THROWN_WRECK_BARK_RANGE = TUMBLE_RAKE_BARK_RANGE;
@@ -94,6 +96,24 @@ const VOICE_TTL_S = BARK_VOICE_TTL_S;
 const CARGO_NAME_BY_ID = new Map([...COMMODITIES, ...ORES].map((entry) => [entry.id, entry.name]));
 const FACTION_SHORT_BY_ID = new Map(FACTION_META.map((entry) => [entry.id, entry.short || entry.name]));
 const PLAYER_TEAM = 0;
+
+// ADVENTURE-3: the counter hint is an order to fight. It must never point a new pilot at the law
+// or at the lesson's own cast: the passive Helios Claims Cutter witnessing the claimed cargo, the
+// roster-prewarm exemplars, any lawful patrol hull, or anything that spawns while the opening is
+// still settling. The caller returns before the hint key is written, so a real sighting later
+// still teaches once.
+const LAWFUL_ENEMY_IDS = new Set(ENEMY_TYPES.filter((def) => def && def.factionLawful).map((def) => def.id));
+function counterHintMustStayQuiet(state, entity, enemyId) {
+  const data = entity.data || {};
+  if (data.onboarding === true) return true;
+  const ai = data.ai;
+  if (ai && (ai.passive === true || ai.lawful === true)) return true;
+  if (LAWFUL_ENEMY_IDS.has(enemyId)) return true;
+  if (data.rosterPrewarm != null && data.rosterPrewarm !== false) return true;
+  if (typeof entity.id === 'string' && entity.id.startsWith('onboarding_warm_')) return true;
+  return isOpeningSettling(state);
+}
+
 export const POST_COMBAT_SILENCE_S = 8.0;
 // A kill while other hostiles still press the player inside this reach is a confirmation, not
 // the end of the fight: the room's aftermath breath waits for the last one.
@@ -1680,6 +1700,7 @@ export const barkDirector = {
     if (!player) return false;
     if (state.settings && state.settings.gameplay
       && state.settings.gameplay.tutorialHints === false) return false;
+    if (counterHintMustStayQuiet(state, entity, enemyId)) return false;
     if (!player.hints) player.hints = {};
     const key = `counterHint_${enemyId}`;
     if (player.hints[key]) return false;

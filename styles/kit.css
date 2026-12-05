@@ -1155,6 +1155,22 @@ html.sf-reduce-motion .sf-find__row, html.sf-reduce-motion .sf-find__row::before
 .sf-postcard__voice { max-width: 56ch; margin: 2px 0 4px; font-style: italic; color: var(--dp-ink-dim, #b7b4a6); }
 @media (prefers-reduced-motion: reduce) { #sf-sector-postcard, #sf-sector-postcard::before, #sf-sector-postcard::after { animation: none; } }
 html.sf-reduce-motion #sf-sector-postcard, html.sf-reduce-motion #sf-sector-postcard::before, html.sf-reduce-motion #sf-sector-postcard::after { animation: none; }
+/* On a phone the card is an arrival banner: the name, the place's own greeting and its faction line. The full
+   card stood 356px tall in a sideways phone's 390px, ran off the bottom and lay under the touch deck's power
+   keys; the ledger rows (way of life, trades, contract, rumour) wait for the chart and the station. Sideways
+   with the deck up it is two lines, the name and its allegiance: the HUD seats the alert lane it rides in
+   into a ~220x158 safe slot, and the greeting wrapped past it. With no alert up the lane spans the top, and
+   the banner takes the clear block left of the power fan instead of the screen's centre. */
+html[data-sf-mobile="1"] #sf-sector-postcard { padding: 8px 22px 10px; gap: 1px; font-size: 13px; line-height: 1.35; }
+html[data-sf-mobile="1"] #sf-sector-postcard .sf-postcard__name { font-size: 22px; }
+html[data-sf-mobile="1"] #sf-sector-postcard .sf-postcard__tag { margin: 2px 0 0; letter-spacing: .12em; }
+html[data-sf-mobile="1"] #sf-sector-postcard :is(.sf-postcard__way, .sf-postcard__dim, .sf-postcard__rumor) { display: none; }
+@media (orientation: landscape) {
+  html[data-sf-mobile="1"] #sf-sector-postcard { max-width: min(42ch, 40vw); }
+  html[data-sf-mobile="1"][data-sf-mobile-flight="1"] #sf-sector-postcard .sf-postcard__voice { display: none; }
+  html[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-stage__flow:has(> .sf-stage__item > #sf-sector-postcard) { align-self: stretch; }
+  html[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-stage__item:has(> #sf-sector-postcard) { align-self: flex-start; margin-left: 3vw; }
+}
 
 /* No paragraph ends on one orphaned word ("…the run you are flying / now."): the browser moves a word
    down from the line before. Browsers without it wrap as they always did. (frontend pass, 2026-11-26) */
