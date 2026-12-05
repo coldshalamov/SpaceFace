@@ -58,6 +58,7 @@ import { activeFrontForFaction } from '../data/conflictZones.js';
 import { hash32 } from '../core/rng.js';
 import { normalizeFactionBehaviorProfile } from '../ai/factionBehavior.js';
 import { makeEnemySpawnSpec } from './combat.js';
+import { firstHaulProtectionActive } from './firstHaulProtection.js';
 
 export const ACE_MEMORY_VERSION = 2;
 
@@ -1421,6 +1422,12 @@ export const aceMemory = {
     const budget = this.helpers && this.helpers.spawnBudget;
     const stance = stanceForRecord(rec);
     rec.stance = stance.stance;
+    // The first delivery's only fight is its scripted lane ambush. Friendly work offers are not
+    // fights, but every hunting or fear-driven return wing waits until that contract is delivered.
+    if (stance.stance !== 'offers_work' && firstHaulProtectionActive(this.state)) {
+      rec.nextReturnAttemptAt = now + 10;
+      return;
+    }
     // A promoted pilot whose spared-debt already answered through the authored moral-return
     // encounter does not spawn a second return — the ledger counts the debt as settled.
     if (rec.promoted === true && moralDebtRevealed(this.state, rec.id)) {

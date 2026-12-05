@@ -142,6 +142,7 @@ export function updateAmbientPredation(state, ctx = {}) {
   const now = simNow(state);
   if (now < ambient.nextEvalAt) return;
   ambient.nextEvalAt = now + AMBIENT_PREDATION.evalPeriodS;
+  if (ctx.firstHaulProtectionActive === true) return;
   evaluateAmbientPairing(state, ambient, ctx);
 }
 

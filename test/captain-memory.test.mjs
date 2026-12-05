@@ -30,6 +30,7 @@ import {
   escalationForConflict,
 } from '../src/data/conflictZones.js';
 import { planConflictPresence } from '../src/data/factionPresence.js';
+import { FIRST_TRADE_CONTRACT_SOURCE } from '../src/data/economyContractTemplates.js';
 
 const PAIR = 'faction_reach:faction_scn';
 const FRONT = 'sector_helios_prime';
@@ -249,6 +250,27 @@ test('a crossed captain returns faster, heavier, and speaking the grudge', () =>
       || (row.situation === 'style-taunt' && /gunned|flung|threw/.test(row.text))),
     'the return line references the actual history (grudge ledger or kill-style count)',
   );
+});
+
+test('the first haul holds back a hunting ace return wing until delivery', () => {
+  const t = boot(4242);
+  t.state.missions = { active: [{ id: 'first_trade', source: FIRST_TRADE_CONTRACT_SOURCE }] };
+  const sys = t.sim.registry.get('aceMemory');
+  const ace = aceById('ace_yara_no_cut');
+  const rec = {
+    id: ace.id, encountered: true, fled: true, grudge: ACE_GRUDGE_HUNT_AT,
+    returnScheduled: true, returnAt: 10, returnTier: 1,
+  };
+
+  sys._spawnReturn(ace, rec, 10);
+  assert.equal(rec.returned, undefined, 'the hunter wing never materializes during the first haul');
+  assert.equal(rec.nextReturnAttemptAt, 20, 'the same job-state gate is rechecked without a separate timer');
+  assert.equal([...t.state.entities.values()].filter((entity) => entity.data && entity.data.aceMemory).length, 0);
+
+  t.state.missions.active.length = 0;
+  sys._spawnReturn(ace, rec, 20);
+  assert.equal(rec.returned, true, 'the owed return still arrives after delivery');
+  assert.ok([...t.state.entities.values()].filter((entity) => entity.data && entity.data.aceMemory).length >= 3);
 });
 
 test('ace memory normalizes old saves and round-trips the new ledger', () => {
