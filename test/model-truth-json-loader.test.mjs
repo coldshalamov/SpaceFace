@@ -23,7 +23,10 @@ test('model truth census loading is memoized and keeps the synchronous getter ob
   assert.equal(loaded, modelTruthCensus());
 });
 
-test('browser census loading retries a stalled download once and allows a later explicit Retry', async (t) => {
+// New rule (12-05): the census download times silence, not total time (src/runtime/bootFetch.js).
+// A slow body that keeps arriving completes; a silent request is retried up to three times; three
+// silent attempts fail as "timed out" and leave the explicit Retry path open.
+test('browser census loading waits out a slow body, retries silence three times, then allows Retry', async (t) => {
   const nodeProcess = globalThis.process;
   let browserCensus;
   try {
@@ -32,53 +35,45 @@ test('browser census loading retries a stalled download once and allows a later 
   } finally {
     globalThis.process = nodeProcess;
   }
-
-  const deadlines = [];
-  t.mock.method(AbortSignal, 'timeout', (ms) => {
-    assert.equal(ms, 15_000);
-    const controller = new AbortController();
-    deadlines.push(controller);
-    return controller.signal;
-  });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
   const assetUrl = 'https://game.example/modelTruthCensus.json';
   let requests = 0;
-  const bodyStarted = [null, null, Promise.withResolvers(), Promise.withResolvers()];
+  let slowBody = null;
   t.mock.method(globalThis, 'fetch', (url, { signal } = {}) => {
     assert.equal(url, assetUrl);
-    assert.equal(signal, deadlines.at(-1)?.signal);
     const request = ++requests;
-    const stall = () => new Promise((_, reject) => {
-      signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
-    });
-    if (request === 1) return stall();
-    if (bodyStarted[request]) return Promise.resolve({
-      ok: true,
-      text() {
-        bodyStarted[request].resolve();
-        return stall();
-      },
-    });
-    return Promise.resolve({ ok: true, text: async () => '{"rows":[{"id":"test_body"}]}' });
+    if (request <= 3) {
+      return new Promise((_, reject) => signal?.addEventListener('abort', () => reject(signal.reason), { once: true }));
+    }
+    let controller;
+    const body = new ReadableStream({ start(c) { controller = c; } });
+    slowBody = controller;
+    return Promise.resolve(new Response(body, { status: 200 }));
   });
-  const expire = (controller) => controller.abort(new DOMException('Deadline elapsed', 'TimeoutError'));
 
   const first = browserCensus.loadModelTruthCensus(assetUrl);
-  const timedOut = assert.rejects(first, /Model truth census download timed out .* on both attempts/);
-  assert.equal(browserCensus.loadModelTruthCensus(assetUrl), first);
-  assert.equal(requests, 1);
-  assert.equal(deadlines.length, 1);
-  expire(deadlines[0]);
-  await bodyStarted[2].promise;
-  assert.equal(browserCensus.loadModelTruthCensus(assetUrl), first, 'both attempts share one in-flight load');
-  expire(deadlines[1]);
+  const timedOut = assert.rejects(first, /Model truth census download timed out \(nothing for 30000 ms on 3 attempts\)/);
+  assert.equal(browserCensus.loadModelTruthCensus(assetUrl), first, 'the attempts share one in-flight load');
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    await settle();
+    assert.equal(requests, attempt);
+    t.mock.timers.tick(30_000);
+  }
   await timedOut;
-  assert.equal(requests, 2, 'two timeouts leave the Retry path available');
+  assert.equal(requests, 3, 'three silent attempts, then the boot may offer Retry');
   assert.equal(browserCensus.isModelTruthCensusLoaded(), false);
 
   const retry = browserCensus.loadModelTruthCensus(assetUrl);
-  await bodyStarted[3].promise;
-  expire(deadlines[2]);
-  assert.equal(await retry, browserCensus.modelTruthCensus());
+  await settle();
+  const encode = (text) => new TextEncoder().encode(text);
+  for (const part of ['{"rows":[', '{"id":"test_body"}', ']}']) {
+    t.mock.timers.tick(25_000);
+    slowBody.enqueue(encode(part));
+    await settle();
+  }
+  slowBody.close();
+  assert.equal(await retry, browserCensus.modelTruthCensus(), 'a 75 s body with no 30 s silence completes');
   assert.equal(browserCensus.modelTruthRow('test_body')?.id, 'test_body');
   assert.equal(browserCensus.loadModelTruthCensus(assetUrl), retry);
   assert.equal(requests, 4);

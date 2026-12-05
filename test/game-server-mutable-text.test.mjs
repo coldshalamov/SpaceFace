@@ -177,7 +177,7 @@ test('stable mutable text keeps its MIME and isolation headers and still honors 
     assert.equal(response.status, 200, name);
     assert.ok((response.headers.get('content-type') || '').startsWith(type), name);
     assert.equal(response.headers.get('cross-origin-opener-policy'), 'same-origin', name);
-    assert.equal(response.headers.get('cross-origin-embedder-policy'), 'credentialless', name);
+    assert.equal(response.headers.get('cross-origin-embedder-policy'), 'require-corp', name);
     assert.equal(response.headers.get('cache-control'), 'no-cache', name);
     assert.equal(response.headers.get('content-length'), null,
       `${name}: mutable text must not pin a stale-able byte length`);
