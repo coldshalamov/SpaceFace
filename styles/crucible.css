@@ -1735,3 +1735,139 @@ html body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench
     min-height: 0 !important;
   }
 }
+
+/* Sideways phone (844x390). The desktop bench's three columns (380 + 300 + 360px) ran 250px past the
+   screen: the inspector and its Sell key stood off the right edge, unreachable, and the foot's three keys
+   wrapped to two rows with their notes, leaving the slot list a 97px strip (bench crucible-refit-swarm).
+   Here the bench is two columns — the slots, then the open slot's part with Sell beside its title — and
+   the ship card steps aside (its fitting tags are on the slot row itself). The three keys share one row
+   and keep their consequences in two lines. :root lifts these over the triple-class desktop rules. */
+@media (orientation: landscape) and (max-height: 500px) {
+  html:root body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench {
+    gap: 6px !important;
+    padding: 8px 20px !important;
+    grid-template-rows: auto minmax(0, 1fr) auto !important;
+  }
+  html:root body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench > .k-title :is(h1, .k-t-title) {
+    font-size: 24px !important;
+    line-height: 1 !important;
+  }
+  html:root body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__head-left {
+    flex-direction: row !important;
+    align-items: baseline !important;
+    gap: 10px !important;
+  }
+  html:root body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__head-meta .sf-bench__pill {
+    height: 30px !important;
+    min-height: 0 !important;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+  }
+  html:root body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench > .k-title .sf-cru-preview {
+    display: -webkit-box !important;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+    overflow: hidden !important;
+    margin-top: 2px !important;
+    font-size: 12px !important;
+  }
+  /* The owner's word on a fit or a refusal takes the preview's line while it speaks, so the bench does
+     not jump a line down and back each time a part goes on. */
+  html:root body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench > .k-title .sf-cru-note:not(:empty) {
+    margin-top: 2px !important;
+    font-size: 12px !important;
+    line-height: 1.35 !important;
+  }
+  html:root body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench > .k-title .sf-cru-note:not(:empty) ~ .sf-cru-preview {
+    display: none !important;
+  }
+  html:root body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench > .sf-cru-stage {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) !important;
+    grid-template-rows: minmax(0, 1fr) !important;
+    gap: 12px !important;
+  }
+  html:root body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench > .sf-cru-stage > .sf-cru-rows {
+    grid-column: 1 !important;
+    grid-row: 1 !important;
+    min-height: 0 !important;
+    max-height: 100% !important;
+  }
+  html:root body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__ship-card {
+    display: none !important;
+  }
+  html:root body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__inspector {
+    grid-column: 2 !important;
+    grid-row: 1 !important;
+    min-height: 0 !important;
+    height: auto !important;
+    max-height: 100% !important;
+    overflow-y: auto !important;
+    align-self: stretch !important;
+    gap: 6px !important;
+    flex-flow: row wrap !important;
+    align-content: flex-start !important;
+  }
+  html:root body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__inspector > * {
+    flex: 1 0 100% !important;
+    min-width: 0 !important;
+    order: 2 !important;
+  }
+  html:root body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__inspector > .sf-bench__insp-head {
+    order: 0 !important;
+    flex: 1 1 0 !important;
+    align-self: center !important;
+  }
+  html:root body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__inspector > .sf-bench__insp-foot {
+    order: 1 !important;
+    flex: 0 0 auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: none !important;
+  }
+  html:root body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__inspector > .sf-bench__insp-traits {
+    display: none !important;
+  }
+  html:root body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__insp-part-text {
+    gap: 2px !important;
+  }
+  html:root body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__insp-figures {
+    font-size: 13px !important;
+  }
+  html:root body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__insp-desc {
+    font-size: 12px !important;
+    line-height: 1.35 !important;
+  }
+  html:root body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__compare {
+    gap: 4px !important;
+    padding-top: 4px !important;
+    padding-bottom: 4px !important;
+  }
+  html:root body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__compare-bars {
+    flex-direction: row !important;
+    gap: 14px !important;
+  }
+  html:root body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .sf-bench__compare-bars > .sf-bench__bar-row {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+  }
+  html:root body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench > .k-foot {
+    padding-top: 6px !important;
+  }
+  html:root body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .k-foot .k-words {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 4px 10px !important;
+  }
+  html:root body #screens > .k-screen.orr-crucible.sf-crucible-refit.orr-refit.sf-bench.sf-bench.sf-bench .k-foot .sf-cru-keynote {
+    margin-top: 3px !important;
+    font-size: 11px !important;
+    line-height: 1.3 !important;
+    display: -webkit-box !important;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden !important;
+  }
+}
