@@ -363,7 +363,7 @@ ${S} > .k-foot .sf-back { all:unset !important; box-sizing:border-box !important
     background-color var(--dp-d-press, 80ms) ease-out, transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
 ${S} > .k-foot .sf-back::before { content:"‹" !important; margin-right:10px; font-size:15px; color:rgb(${BONE} / .65); }
 ${S} > .k-foot .sf-back::after { all:unset !important; content:"ESC" / "" !important; display:inline-block !important; margin-left:12px !important; padding:3px 7px 3px !important;
-  font-family:var(--dp-face-code, "Spline Sans Mono", monospace) !important; font-weight:600 !important; font-size:12px !important; letter-spacing:.08em !important; line-height:1 !important;
+  font-family:var(--dp-face-code, "Spline Sans Mono", monospace) !important; font-weight:600 !important; font-size:12px !important; letter-spacing:.06em !important; line-height:1 !important;
   color:rgb(${BONE} / .88) !important;
   background:var(--dp-fin-well-bg) !important; border:1px solid rgb(255 255 255 / .16) !important; border-radius:4px !important;
   box-shadow:var(--dp-fin-well) !important; vertical-align:middle !important; }

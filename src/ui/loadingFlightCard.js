@@ -8,7 +8,8 @@ import { formatBindingCode, resolveActionCodes, resolveActionLabel } from '../sy
 
 export const FLIGHT_CARD_TITLE = 'Flight controls';
 export const FLIGHT_CARD_FOOTER = 'Best with mouse and keyboard, full screen.';
-export const FLIGHT_CARD_LINE_GRAMMAR = 'tap to latch, tap to throw, hold to reel';
+// UI-VEIL-1: the Line is the game's verb, so it leads the card as one sentence in the display face.
+export const FLIGHT_CARD_LINE_LEAD = 'rope something. Tap again to throw it.';
 
 const POWER_ROWS = Object.freeze([
   Object.freeze({ action: 'pull', name: 'Pull' }),
@@ -38,7 +39,8 @@ function powerKeys(state) {
   return parts.join(' · ');
 }
 
-/** Rows in the order a first minute needs them: `verb` is the action, `keys` the live binding(s). */
+/** Rows in the order a first minute needs them: `verb` is the action, `keys` the live binding(s).
+ *  The first row is the Line (`lead`): it reads as one sentence, `<keys>: rope something...`. */
 export function flightCardRows(state) {
   // One key per direction: the primary seat, not every arrow alias. The card teaches the letter
   // cluster a stranger's hands already know; Help still lists the arrows beside it.
@@ -49,10 +51,10 @@ export function flightCardRows(state) {
     })
     .filter(Boolean);
   return [
+    { verb: 'The Line', keys: lineKeys(state), note: FLIGHT_CARD_LINE_LEAD, lead: true },
     { verb: 'Fly', keys: moves.length ? moves.join(' ') : 'W A S D' },
     { verb: 'Aim', keys: 'Mouse' },
     { verb: 'Fire', keys: 'Left mouse' },
-    { verb: 'The Line', keys: lineKeys(state), note: FLIGHT_CARD_LINE_GRAMMAR },
     { verb: 'Powers', keys: powerKeys(state) },
     { verb: 'Boost', keys: resolveActionLabel(state, 'boost') || 'Shift' },
     { verb: 'Pause', keys: 'Esc' },
@@ -61,6 +63,7 @@ export function flightCardRows(state) {
 
 /** One row's complete player-visible text, in the card's `action — key` shape. */
 export function flightCardRowText(row) {
+  if (row.lead) return `${row.keys}: ${row.note}`;
   const keys = row.note ? `${row.keys} · ${row.note}` : row.keys;
   return `${row.verb} — ${keys}`;
 }
