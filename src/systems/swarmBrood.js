@@ -53,9 +53,8 @@ import { PHYSICS_MATERIALS } from '../data/physicsMaterials.js';
 import { readPlayerAssistChain, readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { indexedShipLikeScan, indexedTypeScan, entityIndexLaneVersion } from '../world/livingWorldViews.js';
-import { validateRunStateForTick } from '../core/runState.js';
+import { liveSwarmRun } from '../core/runState.js';
 import { SWARM_FORTIFY_SCHEMA_VERSION } from '../data/swarmFortify.js';
-import { isSwarmRuleset } from './survivalSwarm.js';
 import { dominoDeltaVelocity } from './swarmLegendaries.js';
 import { playerTowedLure } from '../ai/towedLure.js';
 import { gateBearing } from './waveMaterialization.js';
@@ -232,17 +231,6 @@ export function broodStreamSeed(seed, wave) {
     h = Math.imul(h ^ label.charCodeAt(i), 0x01000193);
   }
   return (h >>> 0) || 1;
-}
-
-function liveSwarmRun(state) {
-  if (!state) return null;
-  const run = state.run;
-  if (!run || typeof run !== 'object' || Array.isArray(run)) return null;
-  if (run.kind !== 'survival') return null;
-  if (run.phase === 'inactive') return null;
-  if (!isSwarmRuleset(run.ruleset)) return null;
-  if (!validateRunStateForTick(run, state.tick).ok) return null;
-  return run;
 }
 
 function finite(value, fallback = 0) {

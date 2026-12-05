@@ -35,9 +35,8 @@
 import { isPlayerCreditedKill } from '../combat/impulseKernel.js';
 import { isThrownMassTag } from '../combat/killCausality.js';
 import { runOwnsReward } from '../combat/rewardEligibility.js';
-import { validateRunStateForTick } from '../core/runState.js';
+import { liveSwarmRunUntilEnded as liveSwarmRun } from '../core/runState.js';
 import { styleCauseFromKill } from './survivalStyle.js';
-import { isSwarmRuleset } from './survivalSwarm.js';
 import { ownedSwarmLegendaryIds, swarmPassiveFireRateScale } from '../data/swarmDraft.js';
 import { createRewardDeathLedger } from '../combat/rewardEligibility.js';
 
@@ -166,17 +165,6 @@ export function swarmChainMilestone(chain, previous) {
     if (chain >= mark && previous < mark) hit = mark;
   }
   return hit;
-}
-
-function liveSwarmRun(state) {
-  if (!state) return null;
-  const run = state.run;
-  if (!run || typeof run !== 'object' || Array.isArray(run)) return null;
-  if (run.kind !== 'survival') return null;
-  if (run.phase === 'inactive' || run.phase === 'ended') return null;
-  if (!isSwarmRuleset(run.ruleset)) return null;
-  if (!validateRunStateForTick(run, state.tick).ok) return null;
-  return run;
 }
 
 function simTimeOf(state) {

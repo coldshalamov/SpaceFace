@@ -20,11 +20,10 @@
 
 import { mulberry32 } from '../core/rng.js';
 import { WEAPONS } from '../data/weapons.js';
-import { validateRunStateForTick } from '../core/runState.js';
+import { liveSwarmRun } from '../core/runState.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { HEAVY_AS_TERRAIN_MASS, isPlayerCreditedKill } from '../combat/impulseKernel.js';
 import { runOwnsReward, createRewardDeathLedger } from '../combat/rewardEligibility.js';
-import { isSwarmRuleset } from './survivalSwarm.js';
 import { isHostileToPlayer } from './scanner.js';
 import { addCargo } from './cargo.js';
 import {
@@ -57,17 +56,6 @@ function restoreHeavyHands(w) {
   if (saved.own) w.impulsePerHit = saved.value;
   else delete w.impulsePerHit;
   delete w._heavyHandsSaved;
-}
-
-function liveSwarmRun(state) {
-  if (!state) return null;
-  const run = state.run;
-  if (!run || typeof run !== 'object' || Array.isArray(run)) return null;
-  if (run.kind !== 'survival') return null;
-  if (run.phase === 'inactive') return null;
-  if (!isSwarmRuleset(run.ruleset)) return null;
-  if (!validateRunStateForTick(run, state.tick).ok) return null;
-  return run;
 }
 
 function simNow(state) {
