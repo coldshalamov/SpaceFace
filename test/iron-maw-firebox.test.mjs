@@ -69,15 +69,17 @@ test('Iron Maw firebox parks one hot core and one ground cookie at the open mout
   assert.equal(fx.alpha, 1);
   assert.equal(fx.core.visible, true);
   assert.equal(fx.ground.visible, true);
-  assert.equal(fx.core.position.x, 120, 'mouth x is frame-local');
+  assert.equal(fx.core.position.x, 126, 'mouth x is frame-local plus the bow-lip offset');
   assert.equal(fx.core.position.z, 225, 'mouth z is frame-local');
-  assert.ok(fx.core.scale.x >= 73.6 && fx.core.scale.x <= 92.1, `core diameter ${fx.core.scale.x}`);
+  assert.ok(fx.core.scale.x >= 57 && fx.core.scale.x <= 73, `core diameter ${fx.core.scale.x}`);
+  assert.equal(fx.core.scale.y, fx.core.scale.x, 'the hot core fills the round aperture');
   assert.equal(fx.ground.position.x, 175, 'cookie reaches ahead along the bow heading');
   assert.equal(fx.ground.position.z, 225);
   assert.ok(Math.abs(fx.ground.rotation.y) < 1e-12);
   assert.equal(fx.ground.material.blending, THREE.AdditiveBlending);
   assert.equal(fx.ground.material.depthTest, true);
   assert.equal(fx.core.material.depthTest, false, 'the core glows in the jaw over the bow hull, not hidden under it');
+  assert.equal(fx.core.material.blending, THREE.NormalBlending, 'the core stays visible over the lamp-lit deck');
   assert.equal(fx.core.position.y, 0, 'the core sits at the height the bow flies');
   assert.equal(scene.children.length, 2, 'one persistent core plus one persistent ground quad');
 

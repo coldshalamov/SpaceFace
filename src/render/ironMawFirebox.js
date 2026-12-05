@@ -20,8 +20,9 @@ function radialTexture(inner, outer) {
   const ctx = canvas.getContext('2d');
   const gradient = ctx.createRadialGradient(64, 64, 2, 64, 64, 63);
   gradient.addColorStop(0, inner);
-  gradient.addColorStop(0.34, inner);
-  gradient.addColorStop(0.68, outer);
+  gradient.addColorStop(0.2, inner);
+  gradient.addColorStop(0.48, outer);
+  gradient.addColorStop(0.76, 'rgba(255,64,8,0.34)');
   gradient.addColorStop(1, 'rgba(255,80,0,0)');
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, 128, 128);
@@ -49,7 +50,8 @@ function buildFirebox(scene) {
     opacity: 0,
     depthTest: false,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
+    // Additive fire vanishes over the lamp-lit cream deck; the jaw core alpha-blends instead.
+    blending: THREE.NormalBlending,
   }));
   core.name = 'IronMawFireboxCore';
   core.visible = false;
@@ -98,15 +100,15 @@ export function updateIronMawFirebox(owner, dt = 0.016) {
   if (membrane && typeof membrane.toLocal === 'function') membrane.toLocal(mouth, _local);
   else { _local.x = mouth.x; _local.z = mouth.z; }
   const pulse = ironMawFirePulse(fx.time);
-  const radius = mouth.radius * 1.15 * pulse;
-  fx.core.position.set(_local.x, CORE_FLIGHT_Y, _local.z);
+  const radius = mouth.radius * 0.9 * pulse;
+  fx.core.position.set(_local.x + mouth.forwardX * 6, CORE_FLIGHT_Y, _local.z + mouth.forwardZ * 6);
   fx.core.scale.set(radius * 2, radius * 2, 1);
-  fx.core.material.opacity = 0.9 * fx.alpha;
+  fx.core.material.opacity = 0.88 * fx.alpha;
 
   const gx = _local.x + mouth.forwardX * GROUND_LEAD_WU;
   const gz = _local.z + mouth.forwardZ * GROUND_LEAD_WU;
   fx.ground.position.set(gx, FOUNDRY_DECK_Y + 0.18, gz);
   fx.ground.rotation.y = -Math.atan2(mouth.forwardZ, mouth.forwardX);
-  fx.ground.material.opacity = 0.55 * fx.alpha;
+  fx.ground.material.opacity = 0.65 * fx.alpha;
   return true;
 }
