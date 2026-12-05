@@ -1,0 +1,95 @@
+// R13-2 — round one's ammo stands between the pilot and the gatehouse door.
+//
+// Round one says "Rope it and throw it", but the four court pebbles used to be 8-9 WU dots on the
+// far side of the start from the Wasps. Now six pebbles (12-13 WU) are laid out: five flank the
+// start-to-door lane without sitting in it, one stays on the far side. Pure layout data plus the
+// live admission path; no game boot.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  FOUNDRY_GATEHOUSE, FOUNDRY_GATE_FACE_X, FOUNDRY_HALL_START, foundryHallFieldSpot, planFoundryHall,
+} from '../src/data/foundryHall.js';
+import { asteroidColliderRadius } from '../src/data/asteroidColliders.js';
+import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
+import { SHIPS } from '../src/data/ships.js';
+import { swarmArenaDebrisLayout, swarmArenaTierForRun } from '../src/data/swarmArenaLadder.js';
+import { planSwarmOpeningTerrain, swarmOpeningTerrainStage } from '../src/data/swarmOpeningTerrain.js';
+import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
+import { survivalArena } from '../src/systems/survivalArena.js';
+import { rockSizeClassForRadius, swarmArena } from '../src/systems/swarmArena.js';
+
+const AT = { x: 720, z: -980 };
+
+const local = (hall, spot) => ({ x: spot.x - hall.at.x, z: spot.z - hall.at.z, r: spot.radiusWu });
+
+/** Edge-to-edge gap between a disc and an axis-aligned box (hall-local). */
+function boxGap(spot, box) {
+  const dx = Math.max(Math.abs(spot.x - box.x) - box.hx, 0);
+  const dz = Math.max(Math.abs(spot.z - box.z) - box.hz, 0);
+  return Math.hypot(dx, dz) - spot.r;
+}
+
+test('round one: six pebbles (not the old four 8-9 WU dots) flank the start-to-door lane, clear of the start solids', () => {
+  const hall = planFoundryHall({ at: AT });
+  const spots = hall.openingRocks.map(spot => local(hall, spot));
+  assert.deepEqual(spots.map(({ x, z, r }) => [x, z, r]), [
+    [-30, 175, 13], [-215, 165, 12], [-60, 345, 12], [-110, 365, 13], [-200, 360, 12], [192, 180, 12],
+  ]);
+  const g = FOUNDRY_GATEHOUSE;
+  // The lane the gatehouse pack pours down: from the door face to the start, door-wide.
+  const lane = { x0: FOUNDRY_GATE_FACE_X, x1: FOUNDRY_HALL_START.x, z0: g.z - g.doorHalfWidth, z1: g.z + g.doorHalfWidth };
+  const named = [
+    { id: 'foundry_start_ingots_5', x: -110, z: 150, hx: 30, hz: 24 },
+    { id: 'foundry_start_press', x: 0, z: 430, hx: 62, hz: 38 },
+    { id: 'gatehouse', x: g.x, z: g.z, hx: g.hx, hz: g.hz },
+  ];
+  for (const spot of spots) {
+    assert.equal(rockSizeClassForRadius(spot.r), 'pebble', `${spot.x},${spot.z} keeps the pebble mass band`);
+    const inLane = spot.x + spot.r > lane.x0 && spot.x - spot.r < lane.x1
+      && spot.z + spot.r > lane.z0 && spot.z - spot.r < lane.z1;
+    assert.equal(inLane, false, `${spot.x},${spot.z} sits in the door lane, where the pack would plough it`);
+    for (const box of named) {
+      const gap = boxGap(spot, box);
+      assert.ok(gap >= 25, `${spot.x},${spot.z} is ${gap.toFixed(1)} WU from ${box.id} (needs 25)`);
+    }
+  }
+  // Five of the six are round the lane (west of the start), one on the far side.
+  assert.equal(spots.filter(spot => spot.x < FOUNDRY_HALL_START.x).length, 5);
+  for (const spot of hall.openingRocks) {
+    const radius = asteroidColliderRadius('ast_common_rock', spot.radiusWu);
+    assert.ok(foundryHallFieldSpot(hall, spot.x, spot.z, radius), `${spot.x},${spot.z} is open field`);
+    for (const solid of hall.solids) {
+      assert.ok(Math.hypot(solid.pos.x - spot.x, solid.pos.z - spot.z) >= solid.radius + radius + 8,
+        `${spot.x},${spot.z} overlaps ${solid.id} as the live admission sees it`);
+    }
+  }
+});
+
+test('round one: the live admission path seats all six beside the fuse and banks', () => {
+  const run = { kind: 'survival', phase: 'active', ruleset: 'swarm', arenaId: FOUNDRY_ARENA_ID, seed: 4242 };
+  const hornet = SHIPS.find(ship => ship.id === 'ship_hornet');
+  const pilot = { id: 1, type: 'ship', pos: { ...FOUNDRY_HALL_START }, radius: hornet.collisionRadius };
+  const state = { run, playerId: pilot.id, entities: new Map([[pilot.id, pilot]]), entityList: [pilot] };
+  const helpers = {
+    spawnEntity(spec) {
+      const entity = { ...spec, id: state.entities.size + 1 };
+      state.entities.set(entity.id, entity);
+      state.entityList.push(entity);
+      return entity;
+    },
+  };
+  const hall = ensureFoundryHall(state);
+  Object.assign(Object.create(survivalArena), { state, ctx: { helpers } })._materializeHall(hall);
+  const debris = Object.assign(Object.create(swarmArena), { state, helpers, _ids: [] });
+  debris._syncOpticLattice(run);
+  const stage = swarmOpeningTerrainStage({ arenaId: run.arenaId, wave: 1, lineTier: 0 });
+  const layout = swarmArenaDebrisLayout(swarmArenaTierForRun({ wave: 1, ratingT: 0 }));
+  for (const bank of planSwarmOpeningTerrain({ stage, anchor: hall.start, layout, want: stage.count })) {
+    helpers.spawnEntity({ type: 'asteroid', pos: { x: bank.x, z: bank.z }, radius: asteroidColliderRadius('ast_metallic', bank.radius) });
+  }
+  debris._installOpeningPocket(run);
+  const rocks = state.entityList.filter(entity => entity.data?.openingPocket);
+  assert.equal(rocks.length, 6, 'every round-one rock is admitted; none is silently dropped');
+  assert.ok(rocks.every(rock => rock.data.throwable));
+  assert.deepEqual(rocks.map(rock => rock.pos), hall.openingRocks.map(({ x, z }) => ({ x, z })));
+});

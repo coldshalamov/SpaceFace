@@ -357,8 +357,15 @@ const START_COURT_OBSTACLES = [
   ['foundry_start_ingots_4', 'ingots', 130, 370],
   ['foundry_start_ingots_5', 'ingots', -110, 150],
 ];
+// R13-2: round one says "Rope it and throw it", so the ammo stands between the pilot and the
+// gatehouse door, big enough to read at first control. Five rocks flank the start-to-door lane
+// (door z 188-332) without sitting in it, so the pack pouring out does not plough them and the
+// calm Wasps are not bumped awake; one stays on the far side. Radii stay under 14 WU: still
+// 'pebble' to rockSizeClassForRadius, same mass band. Two spots are nudged off the authored ones
+// so the live admission keeps them: (-200, 175) to (-215, 165), clear of the opening bank at
+// (-180, 180); the far-side (220, 180), which lay on foundry_start_ingots_1, to (192, 180).
 const START_COURT_ROCKS = [
-  [194, 184, 9], [279, 151, 8], [354, 267, 9], [248, 416, 8],
+  [-30, 175, 13], [-215, 165, 12], [-60, 345, 12], [-110, 365, 13], [-200, 360, 12], [192, 180, 12],
 ];
 
 // Bay stamps: [kind, dx, dz, yawQuarterTurns] about the bay centre. Each fits a 650 x 460 cell.

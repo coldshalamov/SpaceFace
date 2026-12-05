@@ -14,10 +14,6 @@
 const DEFAULTS = Object.freeze({
   /** R13-1: a Line-thrown hull strikes a hull under the terrain crumple law a thrown rock uses. */
   bowlingKills: false,
-  /** R13-2: round-1 ammo between the start and the door, big enough to see. */
-  roundOneAmmo: false,
-  /** R13-3: Swarm Easy uses the Line's Easy help; an Easy press waits for the next window. */
-  swarmEasyThrow: false,
   /** R13-6: the start press bites a hostile or a throw that enters its bed. */
   pressTrap: false,
   /** R45-MAW-CREDIT: the Maw pays full only for what the player fed it. */

@@ -49,15 +49,24 @@ const CURSOR_AIM_GRACE = 48;        // wu of surface miss that still soft-snaps 
 // Easy (the game's Casual profile) widens them; Hard and above stay Standard. One table so the
 // pair cannot drift apart in a later tuning pass. The 2026-12-03 bot panel measured 7.7 % on
 // Swarm at both Easy and Standard (1 hit in 13 qualified releases), so Easy pays the wider pair.
+// R13-3: pressPromiseS is how far ahead of the next release window a press is held as a promise
+// instead of throwing at once along the current tangent. Easy holds it up to 1.2 s; the rest keep
+// THROW-01's 350 ms buffer.
 export const THROW_ASSIST_BY_DIFFICULTY = Object.freeze({
-  casual: Object.freeze({ snapWindowMs: 140, aimTargetGraceWu: 72 }),
-  standard: Object.freeze({ snapWindowMs: SNAP_WINDOW_MS, aimTargetGraceWu: CURSOR_AIM_GRACE }),
-  veteran: Object.freeze({ snapWindowMs: SNAP_WINDOW_MS, aimTargetGraceWu: CURSOR_AIM_GRACE }),
-  ironman: Object.freeze({ snapWindowMs: SNAP_WINDOW_MS, aimTargetGraceWu: CURSOR_AIM_GRACE }),
+  casual: Object.freeze({ snapWindowMs: 140, aimTargetGraceWu: 72, pressPromiseS: 1.2 }),
+  standard: Object.freeze({ snapWindowMs: SNAP_WINDOW_MS, aimTargetGraceWu: CURSOR_AIM_GRACE, pressPromiseS: SNAP_BUFFER_MS / 1000 }),
+  veteran: Object.freeze({ snapWindowMs: SNAP_WINDOW_MS, aimTargetGraceWu: CURSOR_AIM_GRACE, pressPromiseS: SNAP_BUFFER_MS / 1000 }),
+  ironman: Object.freeze({ snapWindowMs: SNAP_WINDOW_MS, aimTargetGraceWu: CURSOR_AIM_GRACE, pressPromiseS: SNAP_BUFFER_MS / 1000 }),
 });
 const DEFAULT_THROW_ASSIST = THROW_ASSIST_BY_DIFFICULTY.standard;
 // A plan reading calls the entry tier "Easy"; the save and Settings call it "Casual".
+// R13-3: inside Swarm the stake is the difficulty the player picked at the door — Exhibition is
+// Easy, every other stake is Standard. Outside Swarm the Settings difficulty still rules.
 export function throwAssistFor(state) {
+  const stake = state && state.run && state.run.telemetry && state.run.telemetry.swarmStake;
+  if (stake) {
+    return stake === 'exhibition' ? THROW_ASSIST_BY_DIFFICULTY.casual : THROW_ASSIST_BY_DIFFICULTY.standard;
+  }
   const raw = state && state.settings && state.settings.gameplay
     && state.settings.gameplay.difficulty;
   const id = raw === 'easy' ? 'casual' : raw;
@@ -402,6 +411,9 @@ export const masslineThrow = {
     if (this._pendingSnap) {
       if (onNow || state.tick >= this._pendingSnap.deadlineTick) {
         this._executeThrow(state, player, payload, aim, solution, onNow ? 'snap' : 'snap-manual');
+      } else if (pressed) {
+        // R13-3: a second press while the promise waits cuts the line now.
+        this._executeThrow(state, player, payload, aim, solution, 'snap-manual');
       }
       return;
     }
@@ -410,10 +422,9 @@ export const masslineThrow = {
       this._executeThrow(state, player, payload, aim, solution, onNow ? 'snap' : 'snap-manual');
       return;
     }
-    // THROW-01's 350 ms input buffer already outruns the 90 ms base window, so the difficulty pair
-    // rides as a delta on top of the shipped buffer: Standard stays at 350 ms, Easy gets 400 ms.
-    const bufferMs = SNAP_BUFFER_MS + Math.max(0, throwWindows.snapWindowMs - SNAP_WINDOW_MS);
-    const bufferS = trainingWheelsOn(state, payload) ? Infinity : bufferMs / 1000;
+    // R13-3: the difficulty row's press promise is how long an early press waits for the window:
+    // Standard keeps THROW-01's 350 ms buffer, Easy waits up to 1.2 s.
+    const bufferS = trainingWheelsOn(state, payload) ? Infinity : throwWindows.pressPromiseS;
     if (window.reliable && window.enterS > 0 && window.enterS <= bufferS) {
       this._pendingSnap = { identity, attachmentId: tether.attachmentId, touch: flickPressed,
         lineActionReceipt: !flickPressed ? this._readTapReceipt(state) : null,

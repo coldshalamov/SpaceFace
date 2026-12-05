@@ -78,11 +78,17 @@ test('the first screen puts loose ammunition beside five pallets around the gate
   assert.deepEqual(pallets.map(piece => piece.local), [
     { x: 250, z: 200 }, { x: 300, z: 290 }, { x: 240, z: 360 }, { x: 130, z: 370 }, { x: -110, z: 150 },
   ]);
-  assert.equal(hall.openingRocks.length, 4);
+  // R13-2: round one's six rocks stand between the pilot and the gatehouse door (five west of the
+  // start, flanking the door lane) with one left on the far side among the pallets.
+  assert.equal(hall.openingRocks.length, 6, 'round one lays six rocks, not the old four');
+  assert.equal(hall.openingRocks.filter(spot => spot.x < hall.start.x).length, 5, 'five rocks sit toward the door');
   for (const spot of hall.openingRocks) {
     const radius = asteroidColliderRadius('ast_common_rock', spot.radiusWu);
-    assert.ok(spot.x > hall.start.x && Math.hypot(spot.x - hall.start.x, spot.z - hall.start.z) <= 360);
-    assert.ok(pallets.some(pallet => Math.hypot(pallet.pos.x - spot.x, pallet.pos.z - spot.z) <= 60));
+    assert.ok(Math.hypot(spot.x - hall.start.x, spot.z - hall.start.z) <= 360, 'every rock is on the first screen');
+    if (spot.x > hall.start.x) {
+      assert.ok(pallets.some(pallet => Math.hypot(pallet.pos.x - spot.x, pallet.pos.z - spot.z) <= 70),
+        'the far-side rock stays beside the pallets');
+    }
     assert.ok(foundryHallFieldSpot(hall, spot.x, spot.z, radius));
     assert.ok(hall.solids.every(solid => Math.hypot(solid.pos.x - spot.x, solid.pos.z - spot.z)
       >= solid.radius + radius + 8), 'the physical rock and clearance fit beside the machinery');
@@ -153,7 +159,7 @@ test('the live admission paths can seat the Foundry fuse, banks and opening rock
 
   debris._installOpeningPocket(run);
   const rocks = state.entityList.filter(entity => entity.data?.openingPocket);
-  assert.equal(rocks.length, 4);
+  assert.equal(rocks.length, 6, 'all six round-one rocks (R13-2) are admitted');
   assert.ok(rocks.every(rock => rock.data.throwable && rock.data.terrainAnchor));
   assert.deepEqual(rocks.map(rock => rock.pos), hall.openingRocks.map(({ x, z }) => ({ x, z })));
 });
