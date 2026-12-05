@@ -58,6 +58,9 @@ _recovery/
 # Fun-loop frame strips are capture evidence (hundreds of MB of PNG); they live in .devshots/fun-loop/ like every other capture.
 design/program/roadmap/receipts/fun-loop/strips/
 
+# world-stills reference captures are generated render evidence, re-derivable by scripts/engine/world-stills.mjs.
+design/program/engine/stills/
+
 # Agent iteration evidence: capture media are disposable (owner ruling 2026-09-08);
 # verdict reports (.md/.json) in evidence/ dirs stay trackable.
 assets/**/evidence/*.png
