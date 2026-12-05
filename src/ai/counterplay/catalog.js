@@ -5,7 +5,6 @@
 
 import { CombatDoctrineId } from '../combatDoctrine.js';
 
-export const TELEGRAPH_TICKS = 30;
 export const REACTION_DELAY_TICKS = 12;
 
 export const COUNTERPLAY_DOCTRINES = Object.freeze([

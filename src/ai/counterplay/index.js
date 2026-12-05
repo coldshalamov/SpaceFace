@@ -1,7 +1,6 @@
 export {
   COUNTERPLAY_DOCTRINES,
   COUNTERPLAY_DOCTRINE_IDS,
-  TELEGRAPH_TICKS,
   REACTION_DELAY_TICKS,
   counterplayDoctrineById,
   isCounterplayDoctrineId,
