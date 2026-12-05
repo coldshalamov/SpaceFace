@@ -69,7 +69,8 @@ import { PROJECTILE_FIELD_PROMOTION_LIMIT, promoteAsteroidFieldRock, queryAstero
 import { promoteFarActor, queryFarActors } from '../world/farActorTable.js';
 import { dressingStaticLayerFor } from '../world/solidDressing.js';
 import { getDressingRow } from '../world/dressingTable.js';
-import { flyProjectiles, initProjectileFlightCore } from './projectileFlight.js';
+import { flyProjectiles } from './projectileFlight.js';
+import { preloadLaneTransforms } from './crowdCore/coreTransformTable.js';
 const _projectileFlightCtx = {
   steps: 1, substeps: 6, h: 0, ox: 0, oz: 0, fly: null,
   consumeCommand: consumePhysicsCommand,
@@ -888,7 +889,8 @@ export const physics = {
   },
 
   async prepareBackend(state, options = {}) {
-    await initProjectileFlightCore();
+    // The lane's crowd core (bullet flight columns, and the transform table the next reset adopts).
+    await preloadLaneTransforms();
     const reset = options.reset === true;
     if (!usesSg02DynamicAuthority(state)) {
       if (reset) this._disableSg02DynamicAuthority();

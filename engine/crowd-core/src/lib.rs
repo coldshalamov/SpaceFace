@@ -13,6 +13,11 @@
 //! * Everything is allocated in `cc_init`; step/add/remove never allocate, so linear memory
 //!   never grows during play and JS typed-array views never detach. Overflow is an `assert!`
 //!   (a trap in wasm, since panic = abort). `cc_init` may be called once.
+//! * In the game there is ONE instance per lane (src/core/crowdCore/loader.js preloadLaneCore,
+//!   LANE_CORE_CONFIG sized for ENTITY_TRANSFORM_CAPACITY): its transform table IS state.transforms
+//!   (coreTransformTable.js), so slot choice, spawn order and the f64 columns must stay exactly
+//!   TransformTable's. A JS table taking the slots over rebuilds the allocator from `high` and
+//!   `live` alone (every non-live slot below `high` is free, the next fresh slot is `high`).
 //!
 //! Family tables (ships, rocks, bullets, pickups) hold a transform slot index plus family
 //! columns, and iterate in the family's own spawn order (same Order rule as the transform table).

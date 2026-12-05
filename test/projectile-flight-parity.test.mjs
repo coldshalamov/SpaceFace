@@ -4,8 +4,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { flyBatch, flyProjectiles, initProjectileFlightCore, projectileFlightBackend, quantizedYaw } from '../src/core/projectileFlight.js';
-import { loadCrowdCore } from '../src/core/crowdCore/loader.js';
+import { flyBatch, flyProjectiles, projectileFlightBackend, quantizedYaw } from '../src/core/projectileFlight.js';
+import { loadCrowdCore, preloadLaneCore } from '../src/core/crowdCore/loader.js';
 
 const fr = Math.fround;
 const H = fr(fr(1 / 60) / 6);
@@ -57,7 +57,7 @@ test('flyProjectiles gives the same answer on the wasm backend as on the JS refe
   const js = mk();
   for (let t = 0; t < 60; t++) flyProjectiles(js, ctx());
   assert.equal(projectileFlightBackend(), 'js');
-  assert.equal(await initProjectileFlightCore(), true);
+  assert.ok(await preloadLaneCore()); // the lane core: one instance, its flight columns
   assert.equal(projectileFlightBackend(), 'wasm');
   const wasm = mk();
   for (let t = 0; t < 60; t++) flyProjectiles(wasm, ctx());

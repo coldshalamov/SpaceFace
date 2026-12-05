@@ -177,3 +177,56 @@ fn fly_batch_is_f32_substeps() {
     assert_eq!(c.fly[0][0], -2324.8779296875);
     assert_eq!(c.fly[1][0], -2198.4443359375);
 }
+
+/// The lane instance (src/core/crowdCore/loader.js LANE_CORE_CONFIG) owns state.transforms. A run
+/// reset must leave it indistinguishable from a fresh core, and a JS table taking its slots over
+/// (coreTransformTable.js evict) rebuilds the allocator from `high` + `live` alone: every slot
+/// below `high` that is not live is free, and the next fresh slot is `high`.
+#[test]
+fn lane_table_reset_equals_fresh_and_high_live_rebuild_the_allocator() {
+    let lane = Config { max_xf: 16384, max_ships: 1024, max_rocks: 4096, max_bullets: 8192, max_pickups: 2048,
+        max_hits: 8192, max_cell_entries: 131072, origin_x: -16384.0, origin_z: -16384.0, cell: 128.0, cols: 256, rows: 256 };
+    let mut c = Core::new(&lane);
+    assert_eq!(c.xf.cap, 16384);
+    assert_eq!(c.fly[0].len(), 8192);
+    let mut r = Rng(99);
+    let mut live: Vec<usize> = Vec::new();
+    for i in 0..30000 {
+        if live.is_empty() || (live.len() < 5000 && r.u(100) < 55) {
+            let s = c.xf_alloc(i as f64);
+            c.xf.set(0, s, r.f(-5000.0, 5000.0));
+            c.xf.set(8, s, r.f(-300.0, 300.0));
+            live.push(s);
+        } else {
+            let s = live.remove(r.u(live.len()));
+            assert!(c.xf_free(s));
+        }
+    }
+    for _ in 0..400 {
+        let s = live.remove(r.u(live.len()));
+        assert!(c.xf_free(s));
+    }
+    // the allocator a JS table rebuilds from high + live picks the same slots as the core
+    let high = c.xf.order.high;
+    let free: Vec<usize> = (0..high).filter(|&s| c.xf.order.live[s] == 0).collect();
+    assert!(free.len() > 100, "scenario too dense: {} free", free.len());
+    for want in free.iter().copied().chain(high..high + 10) {
+        let got = c.xf_alloc(-1.0);
+        assert_eq!(got, want);
+        assert_eq!(c.xf.col(0, got), 0.0);
+        assert_eq!(c.xf.id(got), -1.0);
+    }
+    c.reset();
+    let fresh = Core::new(&lane);
+    assert_eq!(c.xf.order.count, 0);
+    assert_eq!(c.xf.order.head, -1);
+    assert_eq!(c.xf.order.high, 0);
+    assert!(c.xf.cols.iter().all(|&v| v == 0.0 && v.is_sign_positive()));
+    assert_eq!(c.xf.cols.len(), fresh.xf.cols.len());
+    let mut f2 = fresh;
+    for i in 0..64 {
+        assert_eq!(c.xf_alloc(i as f64), f2.xf_alloc(i as f64));
+    }
+    assert_eq!(c.xf.order.slots(), f2.xf.order.slots());
+    assert_eq!(c.xf.seq[..64], f2.xf.seq[..64]);
+}
