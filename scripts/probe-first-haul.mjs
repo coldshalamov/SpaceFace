@@ -1126,7 +1126,6 @@ try {
         await beat('docked', { dockPresses });
         phase = 'station'; phaseAt = now;
       } else {
-        if (st.nav && Number.isFinite(st.nav.x) && Number.isFinite(st.nav.y)) aimGoal.x = st.nav.x, aimGoal.y = st.nav.y;
         const dist = Number.isFinite(st.waypoint?.d) ? st.waypoint.d : null;
         const speed = Number(st.speed) || 0;
         if (dist != null && dist < 520) {
@@ -1367,17 +1366,17 @@ try {
         await beat('ceres-docked', { dockPresses });
         phase = 'ceres-services'; phaseAt = now; actionAt = 0;
       } else {
-        if (st.nav && Number.isFinite(st.nav.x) && Number.isFinite(st.nav.y)) aimGoal.x = st.nav.x, aimGoal.y = st.nav.y;
-        const dist = Number.isFinite(st.waypoint?.d) ? st.waypoint.d : null;
-        const speed = Number(st.speed) || 0;
-        if (dist != null && dist < 520) {
-          hand.up('KeyW');
-          if (speed > 26) hand.down('KeyX'); else hand.up('KeyX');
-        } else {
-          hand.up('KeyX'); hand.down('KeyW');
+        // The player-real path: E on the berth chip hands the approach to the berth autopilot,
+        // and the probe then keeps its hands OFF — every manual thrust cancels the computer, which
+        // is exactly how boot2 burned 240 s thrusting blind (aimGoal was fed st.nav.y, a field
+        // that has never existed; nav carries world x/z). E again only when the computer is down.
+        const apActive = st.autopilot && st.autopilot.active === true;
+        if (st.dockInRange) {
+          hand.releaseAll();
+          if (now - dockAt > 1200) { await hand.tap('KeyE'); dockPresses += 1; dockAt = now; }
+        } else if (!apActive) {
+          if (now - dockAt > 3000) { await hand.tap('KeyE'); dockPresses += 1; dockAt = now; }
         }
-        const gap = st.dockInRange ? 1200 : 2500;
-        if (now - dockAt > gap) { await hand.tap('KeyE'); dockPresses += 1; dockAt = now; }
         if (now - phaseAt > 240_000) { report.notes.push('did not dock at Ceres within 240 s of arrival'); phase = 'ended'; break; }
       }
     } else if (phase === 'ceres-services') {
@@ -1448,7 +1447,16 @@ try {
       if (now - phaseAt > 40_000 && phase === 'ceres-undock') { report.notes.push('Ceres undock did not return to flight within 40 s'); phase = 'ended'; break; }
     } else if (phase === 'second-leg') {
       // Fly the painted objective by hand until the wall budget ends; capture is the point.
-      if (st.nav && Number.isFinite(st.nav.x) && Number.isFinite(st.nav.y)) aimGoal.x = st.nav.x, aimGoal.y = st.nav.y;
+      // Steering is by real nose-error bearings — st.nav is a world position, not screen pixels.
+      if (st.nav && Number.isFinite(st.nav.x) && Number.isFinite(st.nav.z)
+        && Number.isFinite(st.player?.rot) && st.player?.pos) {
+        const dx = st.nav.x - st.player.pos.x;
+        const dz = st.nav.z - st.player.pos.z;
+        const err = Math.atan2(Math.sin(Math.atan2(dz, dx) - st.player.rot), Math.cos(Math.atan2(dz, dx) - st.player.rot));
+        if (err > 0.12) { hand.down('KeyD'); hand.up('KeyA'); }
+        else if (err < -0.12) { hand.down('KeyA'); hand.up('KeyD'); }
+        else { hand.up('KeyA'); hand.up('KeyD'); }
+      }
       const dist = Number.isFinite(st.waypoint?.d) ? st.waypoint.d : null;
       const speed = Number(st.speed) || 0;
       if (dist != null && dist < 300) {
