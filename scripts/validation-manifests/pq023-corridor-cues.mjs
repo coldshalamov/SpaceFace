@@ -51,7 +51,7 @@ export function createPq023CorridorCuesManifest(overrides = {}) {
       'src/systems/presentationAdapters.js',
       'src/systems/presentationOrchestrator.js',
       'src/systems/world.js',
-      'src/systems/worldSiteKernel.js',
+      'src/core/worldSiteKernel.js',
       'src/systems/worldSiteRuntime.js',
     ],
     harnessSourcePaths: [

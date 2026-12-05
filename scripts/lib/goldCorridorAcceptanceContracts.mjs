@@ -221,10 +221,10 @@ export const SEMANTIC_OUTCOME_MAP = deepFreeze([
   {
     outcome: 'cathedral.outcome',
     owner: 'worldSiteKernel',
-    module: 'src/systems/worldSiteKernel.js',
+    module: 'src/core/worldSiteKernel.js',
     symbol: 'projectWorldSite(manifest, record)',
     evidenceKind: 'projection',
-    rawRef: 'src/systems/worldSiteKernel.js:732',
+    rawRef: 'src/core/worldSiteKernel.js:732',
     confidence: 'verified',
     note: 'Cathedral is a world-site instance (SHIP_LEDGER_EVIDENCE_SITE_ID=world_site_wreck_cathedral, shipLedger.js:32). Receipts arrive through the generic host event above; the per-site stage/receipt view is this projection.',
   },

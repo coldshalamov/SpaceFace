@@ -16,7 +16,7 @@
 // PURE and TOTAL: reads state, writes nothing, draws no rng, never throws. Presentation lives in
 // ui/hud.js (the contact marks) and ui/targetPanel.js (the selected-hostile readout); this file only
 // answers the questions they ask.
-import { isHostileToPlayer, isWreckLike } from '../systems/scanner.js';
+import { isHostileToPlayer, isWreckLike } from '../core/scannerReadModel.js';
 import { LIFECYCLE, lifecycleOf } from './lifecycle.js';
 import { concealedFromPlayer } from './targetIdentity.js';
 import { compileAttackSpec, mergeWeaponView } from './attackSpec.js';

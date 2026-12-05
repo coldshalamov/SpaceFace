@@ -51,7 +51,7 @@ import {
   PQ017_RELEASED_LAUNCH_READY_SPEED,
 } from '../scripts/lib/pq017WorldSitePublicRoute.mjs';
 import { worldSiteManifestById } from '../src/data/worldSiteManifests.js';
-import { createWorldSiteRecord } from '../src/systems/worldSiteKernel.js';
+import { createWorldSiteRecord } from '../src/core/worldSiteKernel.js';
 import {
   PQ017_FAR_SIDE_TIME_BUDGET_CAPTURE,
 } from './fixtures/pq017-far-side-time-budget-capture.mjs';

@@ -9,7 +9,7 @@
 import { stepMulberry32 } from '../../core/rng.js';
 import { normalizeCombatDoctrineId, DOCTRINE_TELEGRAPH_TICKS } from '../../ai/combatDoctrine.js';
 import { isPlayerWanted, THRESHOLD as WANTED_THRESHOLD } from '../../systems/heat.js';
-import { contactStateWord, isHostileToPlayer } from '../../systems/scanner.js';
+import { contactStateWord, isHostileToPlayer } from '../../core/scannerReadModel.js';
 import {
   HUNTER_FORBIDDEN_MARK_WORDS,
   HUNTER_LEGAL_MARK_WORDS,

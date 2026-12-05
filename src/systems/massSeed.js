@@ -27,6 +27,7 @@ import { Masks } from '../core/entity.js';
 import { isDynamicPhysicsBodyEntity, queuePhysicsImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { pilotPowerCooldownScale, pilotPowerDepthScale, pilotPowerReachScale } from '../data/powerVerbs.js';
 import { powersPhysicsV2Enabled } from '../data/fields.js';
+import { isMassSeedTetherEligible as readMassSeedTetherEligible } from '../data/massSeedReadModel.js';
 
 const TRAVEL_MATERIAL = 'projectile'; // ghost collider family: zero solver contacts in flight
 const ANCHOR_MATERIAL = 'rock';       // solid fixed body once frame-locked
@@ -868,11 +869,7 @@ export const massSeed = {
 
 // Test/consumer seam: is this entity currently a legal Massline latch target? Kept as a pure
 // export so tetherGameplay's attachable gate and the focused tests share one truth.
-export function isMassSeedTetherEligible(entity) {
-  if (!entity || entity.type !== 'massSeed' || entity.alive === false) return false;
-  const seedState = entity.data && entity.data.massSeedState;
-  return !!(seedState && seedState.tetherEligible === true);
-}
+export const isMassSeedTetherEligible = readMassSeedTetherEligible;
 
 // The latch preview names the seed as the anchor and whether it will hold.
 // Eligibility is the flag isMassSeedTetherEligible already publishes. Locking stays ineligible.

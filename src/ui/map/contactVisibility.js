@@ -1,4 +1,4 @@
-import { playerSensorBlock } from '../../systems/scanner.js';
+import { playerSensorBlock } from '../../core/scannerReadModel.js';
 
 /* Inside a nebula the scanner really does wash out (hazardLanguage: "sensors wash out"). Presentation
    only - detection, AI sensors and targeting are untouched. Contacts inside 45 % of the radar range

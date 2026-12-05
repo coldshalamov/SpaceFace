@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CERES_SHIPBREAK_MANIFEST as manifest } from '../src/data/ceresShipbreak.js';
 import { worldSiteManifestById } from '../src/data/worldSiteManifests.js';
-import { createWorldSiteRecord } from '../src/systems/worldSiteKernel.js';
+import { createWorldSiteRecord } from '../src/core/worldSiteKernel.js';
 import { authoredSiteRosterDetail, objectInfoLine, targetDisplayName, targetInteractionClass } from '../src/ui/targetPanel.js';
 
 function fixture() {

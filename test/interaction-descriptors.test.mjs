@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { describeEntity, listComponents, describeComponent, listSelectableComponents,
-  nextComponentSelection, resolveComponentForVerb, isWreckLikeEntity } from '../src/systems/interactionDescriptors.js';
+  nextComponentSelection, resolveComponentForVerb, isWreckLikeEntity } from '../src/core/interactionDescriptors.js';
 import { stableEntityKey, capabilityFlagsForEntity, DENIAL, verbAcceptsType } from '../src/data/interactionDescriptorCatalog.js';
 
 function state() {

@@ -43,8 +43,8 @@ import { createLineStrainReadout } from './lineStrainReadout.js';
 // the law's own protected definition and the release geometry's advisory corridor. Read
 // only on both sides — the cue never touches release authority.
 import { isLawProtectedBody } from '../law/protectedBodies.js';
-import { isWreckLike } from '../systems/scanner.js';
-import { isThrowArmPayload } from '../systems/masslineThrow.js';
+import { isWreckLike } from '../core/scannerReadModel.js';
+import { isThrowArmPayload } from '../core/throwReadModel.js';
 import { targetDisplayName } from './targetPanel.js';
 import { isMassSeedTetherEligible, massSeedLatchPreview } from '../systems/massSeed.js';
 import { resolveThrowCollateral, resolveThrowOwnRouteRisk } from '../combat/masslineReleaseGeometry.js';

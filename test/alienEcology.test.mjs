@@ -17,7 +17,7 @@ import { FAUNA_SPECIES, faunaSpeciesById } from '../src/data/alienFauna.js';
 import { createAlienEcologyState, ensureAlienEcologyState } from '../src/data/alienEcologyState.js';
 import { mulberry32, hash32 } from '../src/core/rng.js';
 import { worldSiteManifestById } from '../src/data/worldSiteManifests.js';
-import { validateWorldSiteManifest } from '../src/systems/worldSiteKernel.js';
+import { validateWorldSiteManifest } from '../src/core/worldSiteKernel.js';
 import { zonesForSector } from '../src/data/sectorZones.js';
 import {
   deserializeAlienEcologyState,
@@ -310,7 +310,7 @@ test('spawned fauna names obey the reveal ladder, not the taxonomy table', () =>
 
 test('released payload depletion persists: remainingPool survives normalize + narrows the plan', async () => {
   const { normalizeWorldSiteRecord, planWorldSiteMaterialization, createWorldSiteRecord, applyWorldSiteOperation }
-    = await import('../src/systems/worldSiteKernel.js');
+    = await import('../src/core/worldSiteKernel.js');
   const manifest = worldSiteManifestById('world_site_charon_cinder_nursery');
   let record = createWorldSiteRecord(manifest, { tick: 0 });
   // Drive the authored chain: power → unseal releases the flight recorder pod.

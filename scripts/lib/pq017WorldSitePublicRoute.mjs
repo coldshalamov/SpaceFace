@@ -26,7 +26,7 @@ import {
 } from './pq017PublicControlTrajectory.mjs';
 import { ATTACHMENT_DEFS } from '../../src/data/combatDefs.js';
 import { worldSiteManifestById } from '../../src/data/worldSiteManifests.js';
-import { worldSiteOperationReadiness } from '../../src/systems/worldSiteKernel.js';
+import { worldSiteOperationReadiness } from '../../src/core/worldSiteKernel.js';
 
 export const PQ017_ROUTE_SCHEMA = 'spaceface.pq017WorldSitePublicRoute.v3';
 export const PQ017_SITE_ID = 'world_site_helios_relay';

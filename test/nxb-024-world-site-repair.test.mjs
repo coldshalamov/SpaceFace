@@ -5,9 +5,9 @@ import { worldSiteManifestById } from '../src/data/worldSiteManifests.js';
 import {
   createWorldSiteRecord, normalizeWorldSiteRecord, applyWorldSiteOperation,
   applyWorldSiteFailure, projectWorldSite,
-} from '../src/systems/worldSiteKernel.js';
+} from '../src/core/worldSiteKernel.js';
 import { worldSiteHistoryPresentation } from '../src/ui/worldSiteMapLayer.js';
-import { listComponents } from '../src/systems/interactionDescriptors.js';
+import { listComponents } from '../src/core/interactionDescriptors.js';
 
 const SITE_ID = 'world_site_helios_relay';
 const manifest = () => worldSiteManifestById(SITE_ID);

@@ -108,7 +108,7 @@ const PRODUCTION_PATHS = Object.freeze([
   'src/systems/ships.js',
   'src/systems/traffic.js',
   'src/systems/world.js',
-  'src/systems/worldSiteKernel.js',
+  'src/core/worldSiteKernel.js',
   'src/ui/galaxyMap.js',
   'src/ui/hud.js',
   'src/ui/input.js',

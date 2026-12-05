@@ -61,7 +61,7 @@ test('the manifest pins the paths that can invalidate a route receipt', () => {
     'src/ui/station/screens/ledger.js',
     'src/ui/screens/codex.js',
     'src/data/wreckCathedralEvidenceCatalog.js',
-    'src/systems/worldSiteKernel.js',
+    'src/core/worldSiteKernel.js',
     'src/ui/bindings.js',
     'styles/station.css',
   ]) {

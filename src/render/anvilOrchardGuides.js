@@ -5,7 +5,7 @@ import { ANVIL_ORCHARD } from '../data/anvilOrchard.js';
 import { ORCHARD_GEOMETRY as G } from '../data/anvilOrchardBody.js';
 import { isOrchardPod } from '../data/anvilOrchardIdentity.js';
 import { stableEntityKey } from '../data/interactionDescriptorCatalog.js';
-import { projectOrchardSockets, readAuthoredSiteComponentBinding } from '../systems/orchardSocketProjection.js';
+import { projectOrchardSockets, readAuthoredSiteComponentBinding } from '../core/orchardSocketProjection.js';
 
 const COMPONENT_IDS = Object.freeze(['orchard_socket_0', 'orchard_socket_1', 'orchard_socket_2']);
 

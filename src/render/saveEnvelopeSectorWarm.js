@@ -9,7 +9,7 @@ import { LAST_SHIFT } from '../data/lastShift.js';
 // — overlapping menu dwell instead of the restore's authored-visuals gate.
 
 import { SECTORS, SECTOR_PALETTE_CLASSES, dangerIndex } from '../data/sectors.js';
-import { isPlayerWanted } from '../systems/heat.js';
+import { isPlayerWanted } from '../data/heatReadModel.js';
 import { ASTEROIDS } from '../data/mining.js';
 import {
   EVERYDAY_SPACE_KIT_SALT,

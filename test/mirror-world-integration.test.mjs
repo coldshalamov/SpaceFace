@@ -8,7 +8,7 @@ import { applyDomainPathUpdate, applySpawnInfos, createDomainMirroringProfile } 
 import { PLANET_SITE } from '../src/data/planets.js';
 import { planetHud } from '../src/ui/planetHud.js';
 import { resolveRigTarget } from '../src/data/powerVerbs.js';
-import { describeComponent } from '../src/systems/interactionDescriptors.js';
+import { describeComponent } from '../src/core/interactionDescriptors.js';
 import { orchardLotId } from '../src/data/anvilOrchard.js';
 
 function applyReply(state, reply) {

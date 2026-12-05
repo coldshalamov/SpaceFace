@@ -7,7 +7,7 @@ import { canLaunderSalvageAtStation } from '../data/salvageLegality.js';
 import { leftoverMechanicCard } from '../story/mechanicVoice.js';
 import { leftoverLedgerCard } from '../story/storyLedger.js';
 import { COMMODITIES } from '../data/commodities.js';
-import { isPlayerWanted } from '../systems/heat.js';
+import { isPlayerWanted } from '../data/heatReadModel.js';
 import { cardsForStation } from './marketNews.js';
 import { formatOfflineReceiptLine, isOfflineReceiptShowable } from './automationPayoff.js';
 import { CHRONICLER_DIGEST_WEEK_S, chroniclerDigestWeek, selectWeeklyDigest } from '../systems/chronicler.js';

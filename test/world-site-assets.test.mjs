@@ -10,7 +10,7 @@ import {
   createWorldSiteRecord,
   planWorldSiteMaterialization,
   validateWorldSiteManifest,
-} from '../src/systems/worldSiteKernel.js';
+} from '../src/core/worldSiteKernel.js';
 
 const JSON_CHUNK = 0x4e4f534a;
 const SITE_ID = 'world_site_helios_relay';

@@ -70,7 +70,7 @@ import { createFlightHelm, noteUndockForBerthOffer } from './flightHelm.js';
 import { createCargoBag } from './cargoBag.js';
 import { crackerRunEntryGuidance } from './crackerRunGuidance.js';
 import { objectiveIsOffSector } from './objectiveSector.js';
-import { contactThreatTier, contactStateWord, isHostileToPlayer, isWreckLike, wreckScanned } from '../systems/scanner.js';
+import { contactThreatTier, contactStateWord, isHostileToPlayer, isWreckLike, wreckScanned } from '../core/scannerReadModel.js';
 import { livingWorkStatusText } from '../data/contactHail.js';
 import { fuelReserveWarning } from './fuelReserveWarning.js';
 import { holdLeanChips } from './cargoConscience.js';
@@ -157,7 +157,7 @@ import {
   isHudPresentationLean, createHudLeanInputs, createHudLeanView, captureHudLeanInputs,
   HUD_FAMILY, HUD_SLOT, HUD_QUANTA, HUD_MISSING, quantiseHudInput,
 } from './hudLeanInputs.js';
-import { heldPower } from '../systems/powerVerbs.js';
+import { heldPower } from '../data/powerVerbs.js';
 import { flightClusterLive } from './orrery/flightCluster.js';
 
 

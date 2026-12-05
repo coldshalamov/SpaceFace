@@ -261,7 +261,7 @@ export async function measureWorldSiteAssetChain(root, row, measurement = author
       ...measureWorldSiteTriangles(triangles, measurement, passages) });
   }
   const provenancePaths = [authorPath, 'src/data/ceresShipbreak.js', 'src/data/ceresShipbreakCollision.js',
-    'src/data/worldSiteAssetBindings.js', 'src/systems/worldSiteKernel.js', 'src/systems/worldSiteRuntime.js',
+    'src/data/worldSiteAssetBindings.js', 'src/core/worldSiteKernel.js', 'src/systems/worldSiteRuntime.js',
     'scripts/model-truth-census.mjs', 'scripts/lib/modelTruthWorldSite.mjs', 'scripts/lib/modelTruthAuthoredCompound.mjs',
     'src/render/ceresShipbreakVisuals.js', 'src/render/partsLibrary.js',
     'assets/ships/parts/parts_manifest.json', releasePath, pilotsPath, pilot.metadataUrl];

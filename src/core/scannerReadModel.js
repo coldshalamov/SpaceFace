@@ -1,6 +1,7 @@
 import { authoritativeAssignmentTargetId } from '../data/authoritativeAssignments.js';
 import { CONTACT_HAIL_RANGE } from '../data/contactHailConstants.js';
 import { isPlayerWanted } from '../data/heatReadModel.js';
+import { ionStormBlackout } from '../data/environmentalMachinery.js';
 
 export const SCANNER_CONTACT_RANGE = CONTACT_HAIL_RANGE;
 
@@ -137,4 +138,84 @@ export function contactThreatTier(e, hostile) {
   for (let i = 0; i < THREAT_MASS_TIERS.length; i++) if (m >= THREAT_MASS_TIERS[i]) tier = i + 1;
   if (hostile && tier < 1) tier = 1;
   return tier;
+}
+
+
+export function isWreckLike(entity) {
+  const data = entity && entity.data || {};
+  return entity && (
+    entity.type === 'wreck' ||
+    data.poiType === 'wreck' ||
+    data.kind === 'wreck' ||
+    data.kind === 'derelict' ||
+    data.salvage === true
+  );
+}
+
+export function playerSensorBlock(state, player) {
+  if (ionStormBlackout(state, player)) return 'jammed';
+  const book = state && state.combat && state.combat.entities;
+  if (!book || !player || player.id == null) return null;
+  const runtime = book[String(player.id)];
+  if (!runtime) return null;
+  const sensor = runtime.subsystems && runtime.subsystems.subsystem_sensor;
+  if (sensor && sensor.effectiveDisabled === true) return 'out';
+  if (runtime.capabilities && runtime.capabilities.sensor === false) return 'jammed';
+  return null;
+}
+
+export function contactStateWord(e, playerTeam, state) {
+  const data = (e && e.data) || {};
+  if (data.poiType === 'cache' || data.kind === 'cache') return 'CACHE';
+  if (isWreckLike(e)) return 'DERELICT';
+  if (e && e.data && e.data.echoOfPlayer === true) return 'ECHO';
+  if (data.foldAberrant) {
+    const role = data.foldAberrant.role;
+    if (role === 'scar') return 'SCAR';
+    if (role === 'plate') return 'PLATE';
+    if (role === 'corner') return 'CORNER';
+    const classified = !!(data.combat && state && state.playerId != null
+      && data.combat.targetId === state.playerId);
+    return classified ? 'FOLD' : 'QUIET';
+  }
+  const playerId = state && state.playerId;
+  if (e.team === 0 && e.id !== playerId) return (e.data && e.data.isWingman) ? 'WINGMAN' : 'ALLY';
+  const ai = data.ai;
+  const combat = data.combat;
+  const targetsPlayer = !!(combat && playerId != null && combat.targetId === playerId);
+  const attacking = !!(ai && (ai.fsm === 'attack' || ai.fsm === 'pursue' || ai.fsm === 'strafe'));
+  if ((attacking || targetsPlayer) && isHostileToPlayer(e, playerTeam, state)) return 'HOSTILE';
+
+  const trafficRole = String(data.trafficRole || data.role || (ai && ai.encounterRole) || '').toLowerCase();
+  if (trafficRole === 'patrol' || trafficRole === 'escort') return trafficRole === 'escort' ? 'ESCORT' : 'PATROL';
+  if (trafficRole === 'miner' || trafficRole === 'mining' || trafficRole === 'mining_barge') return 'MINER';
+  if (trafficRole === 'courier') return 'COURIER';
+  if (trafficRole === 'hauler' || trafficRole === 'freighter') return 'HAULER';
+  if (trafficRole === 'smuggler') return 'SMUGGLER';
+  if (trafficRole === 'rescue') return 'RESCUE';
+  if (trafficRole === 'surveyor') return 'SURVEY';
+  if (trafficRole === 'salvor') return 'SALVOR';
+  if (trafficRole === 'tender') return 'TENDER';
+  if (trafficRole === 'ore_carrier') return 'BARGE';
+  if (trafficRole === 'express') return 'LINER';
+  if (trafficRole === 'pirate' || trafficRole === 'raider') {
+    return isHostileToPlayer(e, playerTeam, state) ? 'HOSTILE' : 'RAIDER';
+  }
+  if (data.wreckEcologyRole === 'scavenger') return 'SCAVENGER';
+  if (ai) {
+    if (ai.lawful) return 'PATROL';
+    const ctx = String(ai.spawnContext || ai.context || '');
+    if (ctx === 'patrol') return 'PATROL';
+    if (ctx === 'convoy_civilian') return 'HAULER';
+    if (ai.passive) return 'TRADER';
+    const arch = String(ai.archetype || '');
+    if (arch.includes('min')) return 'MINER';
+    if (arch.includes('trad')) return 'TRADER';
+  }
+  if (isHostileToPlayer(e, playerTeam, state)) return 'HOSTILE';
+  return 'NEUTRAL';
+}
+
+export function wreckScanned(e) {
+  return !!(e && e.data && e.data.scanned);
 }

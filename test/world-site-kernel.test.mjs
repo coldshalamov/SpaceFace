@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { worldSiteManifestById } from '../src/data/worldSiteManifests.js';
 
-const kernelPromise = import('../src/systems/worldSiteKernel.js').catch((error) => ({ __loadError: error }));
+const kernelPromise = import('../src/core/worldSiteKernel.js').catch((error) => ({ __loadError: error }));
 const SITE_ID = 'world_site_helios_relay';
 
 async function kernel() {

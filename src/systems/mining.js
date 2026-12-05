@@ -54,7 +54,7 @@ import {
 import { pickupCustodyIdentity } from '../core/pickupCustody.js';
 import { presentationAllowsPlayerFacingAction } from '../core/presentationAdmission.js';
 import { verbAcceptsType } from '../data/interactionDescriptorCatalog.js';
-import { describeEntity } from './interactionDescriptors.js';
+import { describeEntity } from '../core/interactionDescriptors.js';
 import { isHostileToPlayer, isWreckLike, wreckScanned } from './scanner.js';
 import { SECTOR_IMPULSE_DANGER_CAP } from './sectorSim.js';
 import { resolveBeamVerb, spawnPayloadEntity, BEAM_CUE_IDS } from '../combat/industrialBeam.js';

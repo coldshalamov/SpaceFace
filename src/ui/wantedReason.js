@@ -10,7 +10,7 @@ import {
   heatLevelFor,
   WANTED_TIER,
   wantedTierFor,
-} from '../systems/heat.js';
+} from '../data/heatReadModel.js';
 import { SECTORS } from '../data/sectors.js';
 
 export const WANTED_KIND_LABELS = Object.freeze({

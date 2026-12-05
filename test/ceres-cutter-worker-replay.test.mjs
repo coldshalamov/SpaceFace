@@ -10,7 +10,7 @@ import { CERES_WORKFLEET_CONTRACT as C, ceresWorkfleetPose } from '../src/data/c
 import { CERES_SHIPBREAK_MANIFEST as manifest } from '../src/data/ceresShipbreak.js';
 import { ceresWorkfleetHardwareSpec, ceresWorkfleetWorldPose, reconcileCeresWorkfleetPresentation,
   validateCeresWorkfleetOperation, CERES_WORKFLEET_JOB_ID } from '../src/systems/ceresWorkfleet.js';
-import { createWorldSiteRecord, applyWorldSiteOperation } from '../src/systems/worldSiteKernel.js';
+import { createWorldSiteRecord, applyWorldSiteOperation } from '../src/core/worldSiteKernel.js';
 
 const scenarioContract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
 function sectionSpec() {

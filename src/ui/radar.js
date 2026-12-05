@@ -19,8 +19,8 @@
 import { semanticColor, semanticShape, getFlashReduced } from './accessibility.js';
 import { canvasFont } from './canvasFonts.js';
 import { solveIntercept } from '../core/flight/flightTelemetry.js';
-import { isHostileToPlayer } from '../systems/scanner.js';
-import { heatZoneInCurrentSector } from '../systems/heat.js';
+import { isHostileToPlayer } from '../core/scannerReadModel.js';
+import { heatZoneInCurrentSector } from '../data/heatReadModel.js';
 import { resolveWaypointPresentationEntity, resolveWaypointPresentationPosition, resolveObjectiveGatePresentation } from './navigationWaypoint.js';
 import { objectiveIsOffSector } from './objectiveSector.js';
 import { isSwarmGlass } from './swarmGlass.js';

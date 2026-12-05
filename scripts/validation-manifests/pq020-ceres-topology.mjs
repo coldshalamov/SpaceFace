@@ -66,7 +66,7 @@ export function createPq020CeresTopologyManifest(overrides = {}) {
       'src/systems/asteroidSites.js',
       'src/systems/flightV3.js',
       'src/systems/world.js',
-      'src/systems/worldSiteKernel.js',
+      'src/core/worldSiteKernel.js',
       'src/systems/worldSiteRuntime.js',
       'src/ui/galaxyMap.js',
       'src/ui/input.js',

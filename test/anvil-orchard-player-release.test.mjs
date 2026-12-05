@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { ORCHARD_GEOMETRY as G } from '../src/data/anvilOrchardBody.js';
-import { describeEntity, listComponents } from '../src/systems/interactionDescriptors.js';
+import { describeEntity, listComponents } from '../src/core/interactionDescriptors.js';
 import { mining as miningDefinition } from '../src/systems/mining.js';
 import { ANVIL_ORCHARD } from '../src/data/anvilOrchard.js';
 import { setup } from './fixtures/anvil-orchard-custody-source.mjs';

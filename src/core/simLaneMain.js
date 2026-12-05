@@ -75,7 +75,6 @@ import { flattenEventPayload, resolveEventEntityRef } from '../../scripts/lib/si
 import { MAIN_TO_SIM_BUS_EVENTS, KNOWN_UNFORWARDED_BUS_EVENTS } from './mainToSimEventSurface.js';
 import { runtimeWorkerUrl } from '../render/runtimeWorkers.js';
 import { getLatestSnapshotFence } from '../render/snapshotFence.js';
-import { createLaneTouchSurface } from '../systems/mobile/laneTouchSurface.js';
 import { normalizePadSensitivity, sampleGamepadFrame } from '../systems/gamepad.js';
 import { getPromptDevice, getGamepadCaptureHandler } from '../ui/bindings.js';
 import { applySharedPlayerStoreCapability, collectLocalSharedStoreKeys, isSharedPlayerStoreKey } from '../save/sharedPlayerStore.js';
@@ -4277,14 +4276,36 @@ export function createSimLaneRuntime({
     });
 
     // The mobile touch deck is DOM — it runs here and ships resolved gesture
-    // frames as touchFrame descriptors to the worker's input reducer.
-    const laneTouch = createLaneTouchSurface({ state: st, bus, helpers });
+    // frames as touchFrame descriptors to the worker's input reducer. It is a
+    // flight deck, not title chrome: evaluate its module only once a run is
+    // starting so the title never pays for the touch stack.
+    let laneTouch = null;
+    let laneTouchDisposed = false;
+    let laneTouchModulePromise = null;
+    const ensureLaneTouch = () => {
+      if (laneTouchDisposed || laneTouch || laneTouchModulePromise) return;
+      laneTouchModulePromise = import('../systems/mobile/laneTouchSurface.js').then(({ createLaneTouchSurface }) => {
+        if (laneTouchDisposed) return;
+        laneTouch = createLaneTouchSurface({ state: st, bus, helpers });
+      }).catch((error) => {
+        try { console.warn('[simLane] mobile touch surface failed to load:', (error && error.message) || error); } catch (_) {}
+      });
+    };
+    const offLaneTouchArming = [
+      bus.on('game:new', ensureLaneTouch),
+      bus.on('game:load', ensureLaneTouch),
+      bus.on('game:retryStart', ensureLaneTouch),
+      bus.on('mode:changed', ({ mode } = {}) => { if (mode === 'flight') ensureLaneTouch(); }),
+    ];
+    if (st.mode === 'flight') ensureLaneTouch();
 
     return {
-      releaseHeldControls: () => laneTouch.releaseHeldControls?.(),
+      releaseHeldControls: () => laneTouch?.releaseHeldControls?.(),
       dispose() {
+        laneTouchDisposed = true;
+        for (const off of offLaneTouchArming) off();
         disposePointerSurface();
-        try { laneTouch.dispose(); } catch (_) {}
+        try { laneTouch?.dispose(); } catch (_) {}
         for (const { target, type, fn, options } of bindings) {
           try { target.removeEventListener(type, fn, options); } catch (_) { /* host teardown */ }
         }

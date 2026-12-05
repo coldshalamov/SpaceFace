@@ -19,7 +19,7 @@ import { createCombatCatalog } from '../src/combat/runtime.js';
 import { actionForWreck } from '../src/data/salvageActions.js';
 import { dockDenyReason } from '../src/data/dockDeny.js';
 import { VERB_TYPE_MEMBERSHIP, verbAcceptsType } from '../src/data/interactionDescriptorCatalog.js';
-import { interactionEligibility, isWreckLikeEntity } from '../src/systems/interactionDescriptors.js';
+import { interactionEligibility, isWreckLikeEntity } from '../src/core/interactionDescriptors.js';
 import { masslineOwnsGuns } from '../src/combat/tetherFireControl.js';
 
 // ---- fixtures -------------------------------------------------------------------------------
@@ -107,7 +107,7 @@ test('characterize: tether isAttachable is a physical denylist + massSeed phase 
 // KNOWN RED — this is a live divergence, not a stale expectation. Do not relax it.
 //
 // interactionEligibility() gates every verb on VERB_TYPE_MEMBERSHIP first
-// (src/systems/interactionDescriptors.js:155-158). For 'tether' that set is the pre-4d00867e
+// (src/core/interactionDescriptors.js:155-158). For 'tether' that set is the pre-4d00867e
 // transcription (src/data/interactionDescriptorCatalog.js:56) and it is missing 'mine', so the
 // descriptor answers WRONG_TYPE for a body the live latch will happily attach to. The catalog
 // itself names the gate as the owner of this verb (VERB_OWNERS.tether =

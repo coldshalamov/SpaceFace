@@ -5,11 +5,11 @@ import {
   describeEntity,
   listComponents,
   resolveComponentForVerb,
-} from '../src/systems/interactionDescriptors.js';
+} from '../src/core/interactionDescriptors.js';
 import {
   operationForWorldSiteComponent,
   worldSiteOperationReadiness,
-} from '../src/systems/worldSiteKernel.js';
+} from '../src/core/worldSiteKernel.js';
 import { mining } from '../src/systems/mining.js';
 
 const SITE_ID = 'world_site_helios_relay';

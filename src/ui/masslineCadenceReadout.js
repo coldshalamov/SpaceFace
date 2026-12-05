@@ -1,4 +1,4 @@
-import { isWreckLike } from '../systems/scanner.js';
+import { isWreckLike } from '../core/scannerReadModel.js';
 import { targetDisplayName } from './targetPanel.js';
 import { flightHudFocusShortcut } from './bindings.js';
 

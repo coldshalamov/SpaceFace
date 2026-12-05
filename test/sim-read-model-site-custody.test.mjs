@@ -4,7 +4,7 @@ import { createDomainDiffer, applyDomainPathUpdate, configureDomainMirroring } f
 import { projectCargoCustody } from '../src/ui/sim/custodyProjection.js';
 import { worldSiteMapMarkers } from '../src/ui/worldSiteMapLayer.js';
 import { worldSiteManifestById } from '../src/data/worldSiteManifests.js';
-import { createWorldSiteRecord } from '../src/systems/worldSiteKernel.js';
+import { createWorldSiteRecord } from '../src/core/worldSiteKernel.js';
 
 function transport() {
   configureDomainMirroring({});

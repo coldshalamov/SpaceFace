@@ -877,7 +877,7 @@ import {
 } from './tabletopPolicy.js';
 import { PRESENTATION_TIER, entityPresenceRadius } from '../world/activityClassification.js';
 import { getActivityFrame } from '../core/worldActivityManager.js';
-import { heatLevelFor, isPlayerWanted } from '../systems/heat.js';
+import { heatLevelFor, isPlayerWanted } from '../data/heatReadModel.js';
 import { planGateScene } from '../data/gateControl.js';
 import {
   planAuthoredEncounterItem,

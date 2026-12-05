@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { resolveBeamVerb, spawnPayloadEntity, handlePayloadSectorTransition, BEAM_CUE_IDS } from '../src/combat/industrialBeam.js';
 import { allocateEntityId } from '../src/core/entity.js';
-import { describeEntity } from '../src/systems/interactionDescriptors.js';
+import { describeEntity } from '../src/core/interactionDescriptors.js';
 import { addCargo, removeCargo } from '../src/systems/cargo.js';
 import { salvageActions } from '../src/systems/salvageActions.js';
 

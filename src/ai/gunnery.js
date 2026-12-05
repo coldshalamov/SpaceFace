@@ -12,7 +12,7 @@
 import { solveLeadAngle } from '../combat/leadAngle.js';
 import { WEAPONS } from '../data/weapons.js';
 import { combatFlag } from '../data/featureFlags.js';
-import { isHostileToPlayer as defaultIsHostileToPlayer } from '../systems/scanner.js';
+import { isHostileToPlayer as defaultIsHostileToPlayer } from '../core/scannerReadModel.js';
 
 const LEAD_PIP_MIN_SEP_PX = 7;
 const LEAD_PIP_ON_SOLUTION_RAD = 0.05;

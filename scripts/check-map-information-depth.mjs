@@ -31,7 +31,7 @@ import { sectorGlobalOrigin } from '../src/data/sectorCoordinates.js';
 import { worldSiteManifestById } from '../src/data/worldSiteManifests.js';
 import {
   applyWorldSiteFailure, applyWorldSiteOperation, createWorldSiteRecord,
-} from '../src/systems/worldSiteKernel.js';
+} from '../src/core/worldSiteKernel.js';
 
 const HELIOS = 'sector_helios_prime';
 const TETHYS = 'sector_tethys_junction';

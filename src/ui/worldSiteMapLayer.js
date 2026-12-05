@@ -7,7 +7,7 @@ import {
   cinderSluicePhase,
 } from '../data/environmentalMachinery.js';
 import { globalToSectorLocalForSector } from '../data/sectorCoordinates.js';
-import { projectWorldSite } from '../systems/worldSiteKernel.js';
+import { projectWorldSite } from '../core/worldSiteKernel.js';
 
 export function worldSiteHistoryRows(ledger) {
   const receipts = ledger && Array.isArray(ledger.recentReceipts) ? ledger.recentReceipts.slice(-5) : [];

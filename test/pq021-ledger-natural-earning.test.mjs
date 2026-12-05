@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs';
 
 import { asteroidSites } from '../src/systems/asteroidSites.js';
 import { buildShipLedger } from '../src/systems/shipLedger.js';
-import { normalizeWorldSiteRecord } from '../src/systems/worldSiteKernel.js';
+import { normalizeWorldSiteRecord } from '../src/core/worldSiteKernel.js';
 import { worldSiteManifestById } from '../src/data/worldSiteManifests.js';
 import {
   WRECK_CATHEDRAL_EVIDENCE_CATALOG,

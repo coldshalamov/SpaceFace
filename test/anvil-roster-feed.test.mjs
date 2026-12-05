@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './fixtures/anvil-orchard-custody-source.mjs';
 import { ANVIL_ORCHARD } from '../src/data/anvilOrchard.js';
-import { listSelectableComponents } from '../src/systems/interactionDescriptors.js';
+import { listSelectableComponents } from '../src/core/interactionDescriptors.js';
 import { objectInfoLine, authoredSiteRosterDetail } from '../src/ui/targetPanel.js';
 import { planetRuntime } from '../src/systems/planetRuntime.js';
 import { PLANET_SITE } from '../src/data/planets.js';
 import { stableEntityKey } from '../src/data/interactionDescriptorCatalog.js';
 import { worldSiteManifestById } from '../src/data/worldSiteManifests.js';
-import { createWorldSiteRecord } from '../src/systems/worldSiteKernel.js';
+import { createWorldSiteRecord } from '../src/core/worldSiteKernel.js';
 
 test('real player feed and worker pod give distinct, rebound socket guidance', async () => {
   const h=await setup();

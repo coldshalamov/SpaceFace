@@ -12,7 +12,7 @@ import { occupantGenerationOf } from '../core/entity.js';
 import { isBeamTargetEligible, beamRangeFor } from '../core/miningBeamTargetingRead.js';
 import { initialMouseToolLane } from '../core/pointerToolLane.js';
 import { interactionClassLine, interactionDisplayName, presentationStatusWord } from '../data/entityInteractionProfiles.js';
-import { isHostileToPlayer } from '../systems/scanner.js';
+import { isHostileToPlayer } from '../core/scannerReadModel.js';
 import { DENIAL, denialText, intentDenial } from '../combat/contactClassifier.js';
 import { isConfirmOpen } from './confirm.js';
 import { targetDisplayName } from './targetPanel.js';

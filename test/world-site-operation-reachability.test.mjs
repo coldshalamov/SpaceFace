@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import {
   validateWorldSiteManifest,
   createWorldSiteRecord,
-} from '../src/systems/worldSiteKernel.js';
+} from '../src/core/worldSiteKernel.js';
 import { WORLD_SITE_MANIFESTS } from '../src/data/worldSiteManifests.js';
 
 const codes = (result) => result.errors.map((entry) => entry.code);

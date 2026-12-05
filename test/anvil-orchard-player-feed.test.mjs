@@ -4,7 +4,7 @@ import { setup } from './fixtures/anvil-orchard-custody-source.mjs';
 import { planetRuntime, readPlayerOrchardFeed } from '../src/systems/planetRuntime.js';
 import { mining as miningDefinition } from '../src/systems/mining.js';
 import { input as inputDefinition } from '../src/systems/input.js';
-import { describeEntity } from '../src/systems/interactionDescriptors.js';
+import { describeEntity } from '../src/core/interactionDescriptors.js';
 import { PLANET_SITE } from '../src/data/planets.js';
 import { createOrchardHarvestEncounter } from '../src/world/anvilOrchardHarvestEncounter.js';
 import { cargo as cargoDefinition } from '../src/systems/cargo.js';

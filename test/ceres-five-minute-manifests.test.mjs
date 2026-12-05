@@ -178,7 +178,7 @@ test('paired runtimes share exact route, source, scenario, regression, productio
     'src/systems/npcJobsRuntime.js',
     'src/systems/encounterDirector.js',
     'src/systems/encounterScripts.js',
-    'src/systems/worldSiteKernel.js',
+    'src/core/worldSiteKernel.js',
     'src/ui/galaxyMap.js',
     'src/ui/screens/mainMenu.js',
     'src/ui/screens/sandbox.js',

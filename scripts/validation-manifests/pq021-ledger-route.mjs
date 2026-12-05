@@ -51,7 +51,7 @@ export function createPq021LedgerRouteManifest(overrides = {}) {
       'src/ui/screens/codex.js',
       'src/data/wreckCathedralEvidenceCatalog.js',
       'src/data/worldSiteManifests.js',
-      'src/systems/worldSiteKernel.js',
+      'src/core/worldSiteKernel.js',
       'src/systems/asteroidSites.js',
       'src/save/saveSystem.js',
       'src/ui/bindings.js',

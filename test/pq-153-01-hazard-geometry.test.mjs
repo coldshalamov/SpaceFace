@@ -39,7 +39,7 @@ import { environmentalMachinery } from '../src/systems/environmentalMachinery.js
 import { fields } from '../src/systems/fields.js';
 import { planetRuntime } from '../src/systems/planetRuntime.js';
 import { terrainAnchors } from '../src/systems/terrainAnchors.js';
-import { createWorldSiteRecord } from '../src/systems/worldSiteKernel.js';
+import { createWorldSiteRecord } from '../src/core/worldSiteKernel.js';
 
 const LONG = { timeout: 180_000 };
 const SEED = 15310;

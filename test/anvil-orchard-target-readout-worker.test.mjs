@@ -9,7 +9,7 @@ import {
 import { ANVIL_ORCHARD, normalizeOrchardRecord } from '../src/data/anvilOrchard.js';
 import { isOrchardFrame, isOrchardPod } from '../src/data/anvilOrchardIdentity.js';
 import { stableEntityKey } from '../src/data/interactionDescriptorCatalog.js';
-import { listSelectableComponents } from '../src/systems/interactionDescriptors.js';
+import { listSelectableComponents } from '../src/core/interactionDescriptors.js';
 import { objectInfoLine } from '../src/ui/targetPanel.js';
 
 const DT = 1 / 60;

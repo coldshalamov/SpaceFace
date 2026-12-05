@@ -5,7 +5,7 @@ import { audio } from '../src/audio/audioSystem.js';
 import { resolveSampleBinding, SAMPLE_MANIFEST } from '../src/audio/sampleLibrary.js';
 import { CERES_WORKFLEET_CONTRACT as C } from '../src/data/ceresWorkfleet.js';
 import { CERES_SHIPBREAK_MANIFEST as manifest } from '../src/data/ceresShipbreak.js';
-import { createWorldSiteRecord, applyWorldSiteOperation } from '../src/systems/worldSiteKernel.js';
+import { createWorldSiteRecord, applyWorldSiteOperation } from '../src/core/worldSiteKernel.js';
 
 const stream = 'ceres-second-measure-cutter';
 function boot() {

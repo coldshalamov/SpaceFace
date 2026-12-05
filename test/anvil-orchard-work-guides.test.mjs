@@ -9,7 +9,7 @@ import { ORCHARD_FRAME_FILE } from '../src/data/anvilOrchardIdentity.js';
 import { registerOrchardPoseReader } from '../src/core/orchardPoseReader.js';
 import { stableEntityKey } from '../src/data/interactionDescriptorCatalog.js';
 import { WORLD_SITE_MANIFESTS } from '../src/data/worldSiteManifests.js';
-import { listSelectableComponents } from '../src/systems/interactionDescriptors.js';
+import { listSelectableComponents } from '../src/core/interactionDescriptors.js';
 
 function fixture() {
   const scene = new THREE.Scene(), root = new THREE.Group(); scene.add(root);

@@ -33,7 +33,7 @@ import { world } from '../../src/systems/world.js';
 import {
   createWorldSiteRecord,
   planWorldSiteMaterialization,
-} from '../../src/systems/worldSiteKernel.js';
+} from '../../src/core/worldSiteKernel.js';
 import { syncWorldSiteMaterialization } from '../../src/systems/worldSiteRuntime.js';
 import {
   buildSystemModel,

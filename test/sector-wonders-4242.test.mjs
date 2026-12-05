@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { SECTOR_WONDER_MANIFESTS } from '../src/data/sectorWonders.js';
 import { worldSiteManifestById } from '../src/data/worldSiteManifests.js';
-import { validateWorldSiteManifest } from '../src/systems/worldSiteKernel.js';
+import { validateWorldSiteManifest } from '../src/core/worldSiteKernel.js';
 import { asteroidSites } from '../src/systems/asteroidSites.js';
 import { mining } from '../src/systems/mining.js';
 import { environmentalMachinery } from '../src/systems/environmentalMachinery.js';

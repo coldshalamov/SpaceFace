@@ -24,7 +24,7 @@ import {
   planWorldSiteMaterialization,
   projectWorldSite,
   validateWorldSiteManifest,
-} from '../src/systems/worldSiteKernel.js';
+} from '../src/core/worldSiteKernel.js';
 import { asteroidSites } from '../src/systems/asteroidSites.js';
 import { world } from '../src/systems/world.js';
 import {

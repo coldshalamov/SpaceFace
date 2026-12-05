@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 import { liveSolidGlbCatalog } from '../src/render/partsLibrary.js';
 import { ceresShipbreakCollisionAuthority } from '../src/data/ceresShipbreakCollision.js';
 import { CERES_SHIPBREAK_MANIFEST as manifest } from '../src/data/ceresShipbreak.js';
-import { createWorldSiteRecord } from '../src/systems/worldSiteKernel.js';
+import { createWorldSiteRecord } from '../src/core/worldSiteKernel.js';
 import { syncWorldSiteMaterialization } from '../src/systems/worldSiteRuntime.js';
 import { expandProxyPrimitives, resolveCollisionProxyManifest, proxyScaleFor } from '../src/data/collisionProxyManifests.js';
 import { authoredWorldSiteMeasurement, verifyWorldSiteCertificate, triangleOutsideNativeArea,

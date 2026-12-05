@@ -29,7 +29,7 @@ import {
   normalizeWorldSiteRecord,
   planWorldSiteMaterialization,
   validateWorldSiteManifest,
-} from '../src/systems/worldSiteKernel.js';
+} from '../src/core/worldSiteKernel.js';
 import { fieldHud } from '../src/ui/fieldHud.js';
 
 function apply(manifest, record, operationId, sequence, tick, extra = {}) {

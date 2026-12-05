@@ -183,7 +183,7 @@ test('selected-owner brace cycle follows production flight-before-jobs order',as
   }finally{h.sim.dispose();}
 });
 
-import { createWorldSiteRecord, applyWorldSiteOperation, normalizeWorldSiteRecord } from '../src/systems/worldSiteKernel.js';
+import { createWorldSiteRecord, applyWorldSiteOperation, normalizeWorldSiteRecord } from '../src/core/worldSiteKernel.js';
 import { CERES_SHIPBREAK_MANIFEST as manifest } from '../src/data/ceresShipbreak.js';
 import { captureEntityRecord, spawnSpecFromRecord } from '../src/world/worldRecords.js';
 import { authorizeCeresBreakerControl, consumeCeresBreakerControl, validateCeresWorkfleetOperation,

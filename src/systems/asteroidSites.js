@@ -67,7 +67,7 @@ import { WORLD_SITE_MANIFESTS, worldSiteManifestById } from '../data/worldSiteMa
 import {
   createWorldSiteRecord, normalizeWorldSiteRecord, applyWorldSiteOperation,
   applyWorldSiteFailure, operationForWorldSiteComponent, projectWorldSite, retainCeresWorkfleetPayload,
-} from './worldSiteKernel.js';
+} from '../core/worldSiteKernel.js';
 import {
   syncWorldSiteMaterialization, removeWorldSiteMaterialization, captureWorldSitePayloadState,
   reconcileWorldSiteResidency, stepExteriorRadiators,

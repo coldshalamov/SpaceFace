@@ -3,7 +3,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import { worldSiteManifestById } from '../src/data/worldSiteManifests.js';
-import { createWorldSiteRecord, planWorldSiteMaterialization } from '../src/systems/worldSiteKernel.js';
+import { createWorldSiteRecord, planWorldSiteMaterialization } from '../src/core/worldSiteKernel.js';
 import { installWorldSitePresentation } from '../src/render/worldSitePresentation.js';
 
 const SITE_ID = 'world_site_helios_relay';

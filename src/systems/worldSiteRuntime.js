@@ -16,7 +16,7 @@ export { solveRadiatorThermal, radiatorSignature };
 import { RADIATOR_FIN, RADIATOR_SHEARED, radiatorFinIntact } from './radiatorFins.js';
 // PQ-017 — imported materialization helper. asteroidSites remains the sole registered owner.
 
-import { planWorldSiteMaterialization } from './worldSiteKernel.js';
+import { planWorldSiteMaterialization } from '../core/worldSiteKernel.js';
 import {
   PRESENTATION_OWNER_ADMISSION,
   presentationOwnerAdmissionForWorldRecord,

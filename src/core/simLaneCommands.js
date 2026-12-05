@@ -15,7 +15,7 @@ import { bindSelection } from '../combat/targetIdentity.js';
 import { occupantGenerationOf } from './entity.js';
 import { simCommandSink as _sink } from './simLaneSharedCommands.js';
 import { stableEntityKey } from '../data/interactionDescriptorCatalog.js';
-import { describeComponent } from '../systems/interactionDescriptors.js';
+import { describeComponent } from './interactionDescriptors.js';
 
 export {
   applyLaneSetting, installSimCommandSink, laneCameraFramePayload, laneCommandSink,

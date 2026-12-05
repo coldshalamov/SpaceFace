@@ -1,7 +1,7 @@
 // §22 F8 — the WANTED search is the radius heat already owns, read for a world ring.
 // This module does not write heat.
 
-import { heatRadiusForLevel, heatZoneInCurrentSector } from '../systems/heat.js';
+import { heatRadiusForLevel, heatZoneInCurrentSector } from '../data/heatReadModel.js';
 
 export function readWantedSearchVolume(state, out = null) {
   const zone = heatZoneInCurrentSector(state);

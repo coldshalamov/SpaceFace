@@ -81,7 +81,7 @@ const ROUTE_SOURCES = Object.freeze([
   'src/systems/masslineInputGrammar.js',
   'src/systems/ships.js',
   'src/systems/tetherGameplay.js',
-  'src/systems/worldSiteKernel.js',
+  'src/core/worldSiteKernel.js',
   // J2: lab surface so lab changes invalidate stale PQ evidence
   'src/testing/lab/runScenario.js',
   'src/testing/lab/oracleEngine.js',

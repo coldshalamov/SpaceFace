@@ -21,7 +21,7 @@ import {
   createWorldSiteRecord,
   planWorldSiteMaterialization,
   projectWorldSite,
-} from '../src/systems/worldSiteKernel.js';
+} from '../src/core/worldSiteKernel.js';
 import { asteroidSites } from '../src/systems/asteroidSites.js';
 import { resolveAutopilotArrivalRadius } from '../src/systems/flightV3.js';
 import { traffic } from '../src/systems/traffic.js';

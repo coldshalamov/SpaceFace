@@ -3,7 +3,7 @@ import { mountMobileView } from './view.js';
 import { ALL_POWERS } from './catalog.js';
 import { resolveSteeringView } from '../racingSteer.js';
 import { racingTouchDrive } from '../racingGeometry.js';
-import { isThrowArmPayload } from '../masslineThrow.js';
+import { isThrowArmPayload } from '../../core/throwReadModel.js';
 import { massline2Flag } from '../../data/featureFlags.js';
 
 const NEUTRAL = () => ({ flight: { active:false, magnitude:0, boost:false, brake:false }, actions:{}, aim:null });

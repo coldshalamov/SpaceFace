@@ -9,7 +9,7 @@ import { sellableCargoQuantity, slotFitFor } from '../systems/cargo.js';
 import { cargoPodMassForContents } from '../systems/lootShards.js';
 import { towClassMassFor } from '../systems/shipCapabilities.js';
 import { isAttachable } from '../systems/tetherGameplay.js';
-import { describeEntity, interactionEligibility } from '../systems/interactionDescriptors.js';
+import { describeEntity, interactionEligibility } from '../core/interactionDescriptors.js';
 import { resolveBeamVerb } from '../combat/industrialBeam.js';
 import { nearestMiningResourceFace } from './starterWorkday.js';
 

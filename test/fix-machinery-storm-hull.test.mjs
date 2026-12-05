@@ -20,7 +20,7 @@ import {
   killMachineHazardZones,
 } from '../src/data/environmentalMachinery.js';
 import { worldSiteManifestById } from '../src/data/worldSiteManifests.js';
-import { createWorldSiteRecord } from '../src/systems/worldSiteKernel.js';
+import { createWorldSiteRecord } from '../src/core/worldSiteKernel.js';
 import { environmentalMachinery } from '../src/systems/environmentalMachinery.js';
 import { resolveStormCrossingBeat } from '../src/render/hazardStormRead.js';
 import { resolveStormDepartureBeat } from '../src/render/stormDepartureRead.js';
