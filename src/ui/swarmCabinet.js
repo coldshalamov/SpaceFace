@@ -218,5 +218,11 @@ export function createCabinetEntryBand({ doc, result, onSaved = () => {} }) {
     band.removeChild(board); board = replacement; band.appendChild(board); onSaved(saved.initials);
   });
   skip.addEventListener('click', () => { status.textContent = 'Skipped. Retry or return whenever you are ready.'; });
+  // Enter in the field saves, the way a cabinet takes initials. The plate's Enter-for-Again key
+  // handler skips text fields, so without this the press would do nothing.
+  input.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault(); e.stopPropagation(); save.click();
+  });
   return band;
 }

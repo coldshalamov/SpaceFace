@@ -106,6 +106,28 @@ function heldFieldFixture(hasVisibleRock) {
   return { sim, owner, visible, outside };
 }
 
+test('Adventure opening control window pre-empts the first-flight mesh tail', () => {
+  const { sim, owner } = heldFieldFixture(true);
+  try {
+    const now = performance.now();
+    owner.state.render.firstPlayableFrameAt = now - 100;
+    owner.state.render.adventureOpeningControlWindow = true;
+    owner.state.input = { keys: {}, _activitySeq: 1 };
+    owner.state.render.firstPlayableFrameAt = Number.NaN;
+    assert.notEqual(serviceRenderMeshResidency(owner, 1 / 60), 'held-opening-control',
+      'the control window must not block the exact opening cooks before first paint');
+    owner.state.render.adventureOpeningControlWindow = true;
+    owner.state.render.firstPlayableFrameAt = now - 100;
+    assert.equal(serviceRenderMeshResidency(owner, 1 / 60), 'held-opening-control');
+    assert.equal(owner._meshBuildQueue.length, 0, 'the control window does not even collect the tail');
+    owner.state.render.adventureOpeningFirstHelmInputAt = now - 600;
+    assert.equal(serviceRenderMeshResidency(owner, 1 / 60), 'held-first-flight');
+    assert.equal(owner.state.render.adventureOpeningControlWindow, false);
+  } finally {
+    sim.dispose();
+  }
+});
+
 test('first-flight hold services only visible dormant rocks between beats when the paced budget has room', (t) => {
   let now = performance.now();
   t.mock.method(performance, 'now', () => now);

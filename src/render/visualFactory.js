@@ -4249,12 +4249,12 @@ function buildPowerChargeCell(e) {
 
 // ---------------------------------------------------------------------------------------------
 // Swarm drops (src/systems/swarmDrops.js): eight rare pickups that fall out of enemies. Each has
-// its own hue and none of them is the chip's gold, the repair cell's mint or an ore tint: a
-// bright pulsing faceted crystal (no orbiting rings — owner 2026-11-23), the hue keyed by drop id.
+// its own hue and none of them is the chip's gold, the repair cell's mint or an ore tint: a dark
+// metal cartridge with one lit recessed lens (no orbiting rings — owner 2026-11-23).
 // ---------------------------------------------------------------------------------------------
 const SWARM_DROP_HUES = Object.freeze({
   full_rack: '#ffd24a', heavy_hands: '#ff5a3d', dead_weight: '#a98bff', magnet: '#4fc3ff',
-  big_bang: '#ff4fa0', double_scrap: '#e8ff5a', loose_cannon: '#ff9a2a', free_forge: '#ffffff',
+  big_bang: '#ff4fa0', double_scrap: '#e8ff5a', loose_cannon: '#ff9a2a', free_forge: '#9fe8ff',
 });
 
 function isSwarmDropEntity(e) {
@@ -4262,22 +4262,38 @@ function isSwarmDropEntity(e) {
   return d.kind === 'swarm_drop' || d.swarmDrop === true;
 }
 
+function swarmDropCartridgeGeometry() {
+  const slab = new THREE.CylinderGeometry(0.62, 0.7, 0.5, 6, 1, false);
+  const lens = new THREE.CylinderGeometry(0.42, 0.42, 0.08, 18, 1, false).translate(0, 0.22, 0);
+  const clampL = new THREE.BoxGeometry(0.16, 0.34, 0.62).translate(-0.61, 0, 0);
+  const clampR = new THREE.BoxGeometry(0.16, 0.34, 0.62).translate(0.61, 0, 0);
+  return mergeGeometries([slab, lens, clampL, clampR], true);
+}
+
 function buildSwarmDrop(e) {
   const R = Math.max(1.8, Number(e && e.radius) || 2.6);
-  const hue = SWARM_DROP_HUES[e && e.data && e.data.dropId] || '#ffffff';
+  const hue = SWARM_DROP_HUES[e && e.data && e.data.dropId] || '#9fe8ff';
   const g = new THREE.Group();
   g.name = 'SF_SwarmDrop';
-  const crystal = getMaterial(`swarmdrop:crystal:${hue}`, () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: new THREE.Color(hue).multiplyScalar(0.35), emissive: new THREE.Color(hue), emissiveIntensity: 2.6,
-    metalness: 0.2, roughness: 0.25, flatShading: true,
+  const shell = getMaterial('swarmdrop:shell', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+    color: 0x3a3530, emissive: 0x000000, emissiveIntensity: 0,
+    metalness: 0.8, roughness: 0.35, flatShading: true,
+  }), SHARED_MATERIAL_ROLE.HULL));
+  const lens = getMaterial(`swarmdrop:lens:${hue}`, () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+    color: new THREE.Color(hue).multiplyScalar(0.18), emissive: new THREE.Color(hue), emissiveIntensity: 1.8,
+    metalness: 0.15, roughness: 0.22, flatShading: true,
   }), SHARED_MATERIAL_ROLE.HULL)).clone();
-  const body = new THREE.Mesh(getGeometry('swarmdrop:crystal', () => new THREE.OctahedronGeometry(0.85, 0).scale(0.8, 1.35, 0.8)), crystal);
-  body.name = 'SwarmDropCrystal';
-  body.scale.setScalar(R);
+  const body = new THREE.Mesh(
+    getGeometry('swarmdrop:cartridge:v1', swarmDropCartridgeGeometry),
+    [shell, lens, shell, shell],
+  );
+  body.name = 'SwarmDropCartridge';
+  body.scale.setScalar(R * 1.4);
   g.add(body);
   g.userData.kind = 'pickup';
   g.userData.interactionKind = 'pickup';
   g.userData.gem = body;
+  g.userData.lensMaterial = lens;
   g.userData.pickupHalo = null;
   g.userData.pickupShape = 'swarm_drop';
   g.userData.pickupVisual = 'swarm_drop';
@@ -4286,7 +4302,9 @@ function buildSwarmDrop(e) {
   const ph = (hashId(e && e.id) % 100) / 100 * Math.PI * 2;
   body.onBeforeRender = () => {
     const t = nowSec();
-    crystal.emissiveIntensity = g.userData.pickupFlashReduced === true ? 2.4 : 2.6 * (1 + 0.45 * Math.sin(t * 3.1 + ph));
+    lens.emissiveIntensity = g.userData.pickupFlashReduced === true
+      ? 1.8
+      : 1.8 * (1 + 0.3 * Math.sin(t * 3.1 + ph));
     // The pickup tracker owns the frozen pose under reduced motion; do not overwrite it at draw.
     if (g.userData.swarmDropMotionReduced === true) return;
     body.rotation.y = t * 1.6 + ph;

@@ -177,6 +177,26 @@ test('the empty-seat invitation yields to live first freight while deliberate sc
   }
 });
 
+test('the empty-seat invitation holds while a hostile is on the pilot', () => {
+  const f = fixture();
+  f.state.player.targetId = null;
+  f.state.entities.set(9, { id: 9, alive: true, type: 'ship', pos: { x: 120, z: 0 }, vel: { x: 0, z: 0 }, team: 1,
+    data: { ai: { state: 'attack', targetId: 1, huntPlayer: true } } });
+  const prompt = createBlackFlagPrompt(f, { deck: () => f.deck });
+  const frame = () => { for (let i = 0; i < 8; i++) prompt.frame(); };
+  try {
+    f.bus.emit('shipjack:opportunity', { entityId: f.target.id, vesselId: f.target.data.vesselId, encounterId: 'black_flag_empty_seat' });
+    frame();
+    assert.equal(f.offers.has('black-flag:opportunity'), false,
+      'a recovery decision must not open over the first ambush');
+
+    f.state.entities.delete(9);
+    frame();
+    assert.ok(f.offers.get('black-flag:opportunity'),
+      'the same signal can open once the fight has passed');
+  } finally { prompt.dispose(); }
+});
+
 test('the empty-seat invitation also yields during the opening settle window after any first berth job', () => {
   const f = fixture();
   f.state.player.targetId = null;

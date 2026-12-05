@@ -509,10 +509,11 @@ ${RO} .sf-runover__quiet:active { transform:translateY(1px); box-shadow:var(--dp
 ${RO} .sf-runover__quiet[hidden] { display:none !important; }
 /* Arcade initials are part of the plate, not a floating dialog: title and helper at the
    secondary-key size, the two actions as quiet plate keys, and a bare three-character rule. */
-${RO} .sf-cabinet-entry { margin-top:18px; padding-top:12px; border-top:1px solid rgb(255 255 255 / .16); }
-${RO} .sf-cabinet-entry h2 { margin:0 0 8px; font:600 12px/1.2 var(--dp-face-read, "Instrument Sans", sans-serif) !important;
+${RO} .sf-cabinet-entry { margin-top:18px; padding-top:12px; border-top:1px solid rgb(255 255 255 / .16);
+  display:flex; flex-wrap:wrap; align-items:center; column-gap:8px; }
+${RO} .sf-cabinet-entry h2 { flex:0 0 100%; margin:0 0 8px; font:600 12px/1.2 var(--dp-face-read, "Instrument Sans", sans-serif) !important;
   letter-spacing:0 !important; text-transform:none !important; color:var(--dp-ink-mute, #aeafb4) !important; }
-${RO} .sf-cabinet-entry label { display:flex; align-items:center; gap:10px; margin:0 0 8px;
+${RO} .sf-cabinet-entry label { flex:1 1 auto; display:flex; align-items:center; gap:10px; margin:0;
   font:400 13px/1.3 var(--dp-face-read, "Instrument Sans", sans-serif) !important; letter-spacing:0 !important;
   text-transform:none !important; color:var(--dp-ink-dim, #b4b5ba) !important; }
 ${RO} .sf-cabinet-entry .k-input { width:3.6em; height:32px; box-sizing:border-box; padding:0 7px;
@@ -521,7 +522,8 @@ ${RO} .sf-cabinet-entry .k-input { width:3.6em; height:32px; box-sizing:border-b
   font:700 16px/1 var(--dp-face-code, "Spline Sans Mono", ui-monospace, monospace) !important;
   letter-spacing:.18em !important; text-transform:uppercase !important; text-align:center; }
 ${RO} .sf-cabinet-entry .k-input:focus-visible { border-color:var(--dp-lamp, #f2b950) !important; box-shadow:0 0 0 2px rgb(242 185 80 / .18) !important; }
-${RO} .sf-cabinet-entry .k-words { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 6px; }
+${RO} .sf-cabinet-entry .k-words { flex:0 0 auto; display:flex; flex-wrap:wrap; gap:8px; margin:0; }
+${RO} .sf-cabinet-entry :is(.k-t-fine[role="status"], .sf-cabinet-board) { flex:0 0 100%; }
 ${RO} .sf-cabinet-entry .k-word { min-height:32px; margin:0; padding:0 13px; display:inline-flex; align-items:center;
   border:1px solid rgb(255 255 255 / .18) !important; border-radius:8px !important;
   background:rgb(17 17 18 / .86) !important; box-shadow:none !important; cursor:pointer;

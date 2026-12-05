@@ -361,6 +361,21 @@ export function createToasts(ctx) {
 
   // Returns true when the receipt was drawn (or folded into a live card) and false when it was
   // refused, so a once-only notice sent through the presenter can tell it was never seen.
+  function receiptCombatQuiet() {
+    const data = typeof document !== 'undefined' && document.body && document.body.dataset
+      ? document.body.dataset
+      : null;
+    if (!data) return false;
+    // hudJob can be massline/mining while the attention owner has already resolved a fight;
+    // using it here let market and lane receipts speak exactly when the pilot was throwing.
+    // A live Swarm/survival round always resolves attention 'fight'; its own glass filter owns what
+    // draws there, so pad buys, pickups and drop lines keep the older job test.
+    if (data.hudAttention && !(ctx.state && ctx.state.run && ctx.state.run.kind === 'survival')) {
+      return data.hudAttention === 'fight';
+    }
+    return data.sfHudJob === 'fight' || data.sfHudJob === 'hurt';
+  }
+
   function pushNow({ text = '', kind = 'info', ttl = 4, _fromVoice = false, channel = '', action = null, charonApproach = null, quip = false, _replay = false } = {}) {
     if (!root || !text) return false;
     // Phone Swarm: the stunt-name receipt ("Tidy.") is a second card in the lane; the centre-lane
@@ -378,10 +393,7 @@ export function createToasts(ctx) {
     // floatingText and legacy bridges may still emit these; the floor already speaks them once.
     // Long tutorial lines and transaction ACKs are not in the owned set and still render.
     if (isVoiceOwnedAlertToast(text)) return false;
-    const job = typeof document !== 'undefined' && document.body && document.body.dataset
-      ? document.body.dataset.sfHudJob
-      : '';
-    const decision = admitReceipt({ text, kind, channel, _fromVoice, charonApproach, state: ctx.state, combat: job === 'fight' || job === 'hurt' });
+    const decision = admitReceipt({ text, kind, channel, _fromVoice, charonApproach, state: ctx.state, combat: receiptCombatQuiet() });
     if (!decision.admit) return false;
     const now = performance.now();
     // A kill line that comes back inside the burst window is the same receipt with a count.
@@ -513,7 +525,7 @@ export function createToasts(ctx) {
     // The card enters through the Stage feed door: bare — its own .sf-toast chrome is the frame —
     // with its kind as the severity so a hot receipt can take a seat from a cold one. A queued
     // card's element stays unmounted until the queue promotes it.
-    const rec = { el, _node: node, born: now, ttl: normalizeTtlMs(ttl), text, kind,
+    const rec = { el, _node: node, born: now, ttl: normalizeTtlMs(ttl), text, kind, channel, charonApproach,
       count: kind === 'kill' ? killCount : 1, action: act, stageHandle: null };
     // The count badge mounts with the card (not on a later repeat) so a coalesced kill burst is
     // accurate from its first frame.
@@ -637,6 +649,19 @@ export function createToasts(ctx) {
     drainSwarmWait();
     if (!live.length) return;
     const now = performance.now();
+    // A receipt admitted in the calm seconds before contact is no longer owed its full TTL once
+    // the fight starts. Re-run the same admission rule against the live card and yield anything
+    // combat would have refused; errors, kills, massline feedback and mechanical receipts stay.
+    if (receiptCombatQuiet()) {
+      for (let i = live.length - 1; i >= 0; i--) {
+        const rec = live[i];
+        if (!admitReceipt({ text: rec.text, kind: rec.kind, channel: rec.channel,
+          charonApproach: rec.charonApproach, state: ctx.state, combat: true }).admit) {
+          dismiss(rec);
+        }
+      }
+      if (!live.length) return;
+    }
     if (feedYielded()) {
       for (let i = 0; i < live.length; i++) holdReceiptClock(live[i], now);
       return;
