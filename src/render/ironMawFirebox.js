@@ -7,9 +7,19 @@ const FIRE_OUT_S = 0.4;
 const GROUND_LENGTH_WU = 150;
 const GROUND_WIDTH_WU = 90;
 const GROUND_LEAD_WU = 55;
-// The hot core glows in the open jaw at the height the bow flies (the flight plane), and draws over
-// the bow hull: a core parked under the hull at deck height was hidden by the boss it belongs to.
+// The hot core glows in the open jaw at the height the bow flies (the flight plane). Draw order, not
+// depth, layers it: boss hull, then the fire, then the player's ship. A depth-tested core is hidden by
+// the Maw's own hull (it stands above the flight plane at the mouth); a core drawn over everything
+// swallows a fighter that flies into the jaw.
 const CORE_FLIGHT_Y = 0;
+// Opaque-pass draw order: the scene's opaque bodies (the Maw's hull among them) are at 0.
+const CORE_RENDER_ORDER = 1;
+const PLAYER_OVER_FIRE_ORDER = 2;
+// The player's ship can swap meshes under the same root (LOD, a late hull load), so the lift re-runs.
+const PLAYER_LIFT_REFRESH_S = 0.5;
+const _isTransparent = (material) => (Array.isArray(material)
+  ? material.some((m) => m && m.transparent)
+  : !!(material && material.transparent));
 const _mouth = {};
 const _local = { x: 0, z: 0 };
 
@@ -46,16 +56,20 @@ function buildFirebox(scene) {
   const groundTexture = radialTexture('rgba(255,190,95,0.8)', 'rgba(255,110,25,0.28)');
   const core = new THREE.Sprite(new THREE.SpriteMaterial({
     map: coreTexture,
-    transparent: true,
+    // In the opaque pass, so render order can seat it between the boss hull and the player's ship.
+    transparent: false,
     opacity: 0,
     depthTest: false,
     depthWrite: false,
-    // Additive fire vanishes over the lamp-lit cream deck; the jaw core alpha-blends instead.
-    blending: THREE.NormalBlending,
+    // Additive fire vanishes over the lamp-lit cream deck, so the jaw core alpha-blends. An opaque-pass
+    // material ignores NormalBlending (and three.js would force its alpha to 1), so the blend is explicit.
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.SrcAlphaFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
   }));
   core.name = 'IronMawFireboxCore';
   core.visible = false;
-  core.renderOrder = 8;
+  core.renderOrder = CORE_RENDER_ORDER;
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(GROUND_LENGTH_WU, GROUND_WIDTH_WU).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({
@@ -73,7 +87,27 @@ function buildFirebox(scene) {
   ground.renderOrder = 3;
   scene.add(ground);
   scene.add(core);
-  return { core, ground, alpha: 0, time: 0 };
+  return { core, ground, alpha: 0, time: 0, liftedPlayerRoot: null, liftAge: 0 };
+}
+
+/**
+ * Draw the player's opaque ship meshes after the jaw fire. Only object render order changes (no
+ * material edit, so nothing recompiles); depth testing still applies to the ship as before.
+ */
+function liftPlayerOverFire(owner, fx, step) {
+  const meshes = owner._meshes;
+  const root = meshes && typeof meshes.get === 'function' && owner.state.playerId != null
+    ? meshes.get(owner.state.playerId) : null;
+  if (!root || typeof root.traverse !== 'function') return;
+  fx.liftAge += step;
+  if (fx.liftedPlayerRoot === root && fx.liftAge < PLAYER_LIFT_REFRESH_S) return;
+  fx.liftedPlayerRoot = root;
+  fx.liftAge = 0;
+  root.traverse((m) => {
+    if (m.isMesh && !_isTransparent(m.material) && m.renderOrder < PLAYER_OVER_FIRE_ORDER) {
+      m.renderOrder = PLAYER_OVER_FIRE_ORDER;
+    }
+  });
 }
 
 /**
@@ -95,6 +129,7 @@ export function updateIronMawFirebox(owner, dt = 0.016) {
   fx.ground.visible = visible;
   if (!visible) return false;
   if (!active || !mouth) return true;
+  liftPlayerOverFire(owner, fx, step);
 
   const membrane = owner._frameMembrane;
   if (membrane && typeof membrane.toLocal === 'function') membrane.toLocal(mouth, _local);

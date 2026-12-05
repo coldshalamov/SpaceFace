@@ -79,7 +79,10 @@ test('Iron Maw firebox parks one hot core and one ground cookie at the open mout
   assert.equal(fx.ground.material.blending, THREE.AdditiveBlending);
   assert.equal(fx.ground.material.depthTest, true);
   assert.equal(fx.core.material.depthTest, false, 'the core glows in the jaw over the bow hull, not hidden under it');
-  assert.equal(fx.core.material.blending, THREE.NormalBlending, 'the core stays visible over the lamp-lit deck');
+  assert.equal(fx.core.material.transparent, false, 'the core draws in the opaque pass so draw order can layer it');
+  assert.equal(fx.core.material.blending, THREE.CustomBlending, 'the core alpha-blends over the lamp-lit deck');
+  assert.equal(fx.core.material.blendSrc, THREE.SrcAlphaFactor);
+  assert.equal(fx.core.material.blendDst, THREE.OneMinusSrcAlphaFactor);
   assert.equal(fx.core.position.y, 0, 'the core sits at the height the bow flies');
   assert.equal(scene.children.length, 2, 'one persistent core plus one persistent ground quad');
 
@@ -101,4 +104,25 @@ test('a paused Iron Maw fight keeps its fire lit and still', () => {
   assert.equal(fx.alpha, 1, 'pause does not put the fire out');
   assert.equal(fx.core.visible, true);
   assert.equal(fx.core.scale.x, scale, 'a held world does not pulse the fire');
+});
+
+test('the jaw fire reads over the Maw hull and under the player ship', () => {
+  mockCanvas();
+  const state = mawState();
+  state.playerId = 7;
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true }));
+  const player = new THREE.Group();
+  player.add(hull);
+  player.add(glow);
+  const owner = { scene: new THREE.Scene(), state, _meshes: new Map([[7, player]]) };
+  for (let i = 0; i < 13; i++) updateIronMawFirebox(owner, 1 / 60);
+  const fx = owner._ironMawFirebox;
+  assert.equal(fx.core.renderOrder, 1, 'the core draws after the opaque scene, boss hull included');
+  assert.ok(fx.core.renderOrder < hull.renderOrder, 'the player ship draws after the fire');
+  assert.equal(glow.renderOrder, 0, 'the ship\'s transparent glows keep their own order');
+  const lateHull = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+  player.add(lateHull);
+  for (let i = 0; i < 40; i++) updateIronMawFirebox(owner, 1 / 60);
+  assert.ok(fx.core.renderOrder < lateHull.renderOrder, 'a hull mesh swapped in later is lifted too');
 });
