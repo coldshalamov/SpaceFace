@@ -149,7 +149,7 @@ import { verbChipKey } from './controlPrompts.js';
 import { taughtLatchKey } from '../onboarding/verbSpeech.js';
 import { openingQuiet } from '../onboarding/openingQuiet.js';
 import { requestUiFrame } from './uiFrameClock.js';
-import { createMarkerCanvas, drawFlightMarkers } from './markerCanvas.js';
+import { createMarkerCanvas, drawFlightMarkers, masslineMarkRecord } from './markerCanvas.js';
 import {
   isHudPresentationLean, createHudLeanInputs, createHudLeanView, captureHudLeanInputs,
   HUD_FAMILY, HUD_SLOT, HUD_QUANTA, HUD_MISSING, quantiseHudInput,
@@ -3617,7 +3617,12 @@ export function createHud(ctx, alerts) {
   };
   const CONTACT_MARK_RANGE_SQ = 900 * 900;
   const contactMarkEls = [];
-  for (let i = 0; i < CONTACT_MARK_POOL; i++) {
+  // Lean (D3): the marks are plain records the marker canvas paints from; no detached element
+  // takes an attribute, class or transform write. Legacy keeps the element pool below.
+  const contactMarkRecs = hudLean
+    ? Array.from({ length: CONTACT_MARK_POOL }, () => ({ x: 0, y: 0, relation: 'neutral', shape: 'square', variant: '' }))
+    : null;
+  for (let i = 0; i < (contactMarkRecs ? 0 : CONTACT_MARK_POOL); i++) {
     const el = document.createElement('div');
     el.className = 'sf-cmark';
     el.setAttribute('aria-hidden', 'true');
@@ -3648,7 +3653,9 @@ export function createHud(ctx, alerts) {
   // Shared hidden verdict: computeLeadPipOverlay is only called with a live target; the
   // no-target path below runs every frame and never mutates the verdict (visible/x/y reads).
   const leadPipHidden = Object.freeze({ visible: false });
-  const threatHalo = createThreatHalo(root, ctx.bus);
+  const threatHalo = hudLean
+    ? createThreatHalo(root, { bus: ctx.bus, lean: true })
+    : createThreatHalo(root, ctx.bus);
   const flightMarkerSource = {
     root,
     threatArcs,
@@ -3677,6 +3684,13 @@ export function createHud(ctx, alerts) {
     lineTargetText,
     contactMarkEls,
     reducedMotion: false,
+    // Lean (D3) record families, all null on the legacy path so the canvas reads the elements.
+    contactMarkRecs,
+    contactMarkCount: 0,
+    threatHalo: hudLean && threatHalo.leanRecords ? threatHalo.leanRecords : null,
+    floorPads: hudLean && floatingText.floorPadDots ? floatingText.floorPadDots : null,
+    massline: hudLean ? masslineMarkRecord : null,
+    worldToScreen: hudLean ? (world, out) => helpers.worldToScreen(world, out) : null,
   };
 
   // ---- death / respawn feedback banner ----
@@ -5845,7 +5859,18 @@ export function createHud(ctx, alerts) {
   // Combat HUD update — lock ring + target lock diamond
   // ---------------------------------------------------------------------------
   function hideContactMarks(from = 0) {
+    // Lean: the records past `from` simply stop being painted.
+    if (contactMarkRecs) { flightMarkerSource.contactMarkCount = from; return; }
     for (let j = from; j < contactMarkEls.length; j++) setClass(contactMarkEls[j], 'visible', false);
+  }
+  // One lean contact mark: plain values at the 0.1 px the element path stored, read by the canvas.
+  function writeContactMarkRec(i, mark, x, y) {
+    const rec = contactMarkRecs[i];
+    rec.x = Math.round(x * 10) / 10;
+    rec.y = Math.round(y * 10) / 10;
+    rec.relation = mark.relation || 'neutral';
+    rec.shape = mark.shape || 'square';
+    rec.variant = mark.variant || '';
   }
 
   // The Swarm round panel, resolved once and re-looked-up at most every 250 ms while absent
@@ -5969,6 +5994,7 @@ export function createHud(ctx, alerts) {
       if (pointInHudPanels(markX, markY, markClipRects, 14) || pointInHudPanels(c.x, c.y, markClipRects, 8)) continue;
       const mark = contactMark(contactMarkClass, px);
       if (!mark) continue;
+      if (contactMarkRecs) { writeContactMarkRec(used++, mark, markX, markY); continue; }
       const el = contactMarkEls[used++];
       const markPath = CONTACT_MARK_PATH[mark.shape] || CONTACT_MARK_PATH.square;
       setAttr(el._sfShapePath, 'd', markPath);
@@ -6063,6 +6089,7 @@ export function createHud(ctx, alerts) {
       if (pointInHudPanels(markX, markY, markClipRects, 14) || pointInHudPanels(c.x, c.y, markClipRects, 8)) continue;
       const mark = contactMark(spec.cls, px);
       if (!mark) continue;
+      if (contactMarkRecs) { writeContactMarkRec(used++, mark, markX, markY); continue; }
       const el = contactMarkEls[used++];
       const markPath = CONTACT_MARK_PATH[mark.shape] || CONTACT_MARK_PATH.square;
       setAttr(el._sfShapePath, 'd', markPath);

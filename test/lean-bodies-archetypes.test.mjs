@@ -649,7 +649,7 @@ test('lifecycle: twins and fallbacks are torn down at once, registered exemplars
   assert.ok(disposed.includes(built[0]), 'the registered exemplar is held until dispose');
   assert.equal(geometriesDisposed.size, meshes.length, 'every per-key wrapper geometry is freed');
   for (const m of meshes) {
-    assert.deepEqual(Object.keys(m.geometry.attributes), ['aInstParams'], 'shared attributes are stripped before dispose');
+    assert.deepEqual(Object.keys(m.geometry.attributes), ['aInstParams', 'aInstParams2'], 'shared attributes are stripped before dispose; the layer-owned per-instance pair stays to be freed');
   }
   assert.equal(materialsDisposed.size, new Set(meshes.map((m) => m.material)).size, 'every cloned material is freed');
   for (const m of meshes) assert.notEqual(m.material, MAT_HULL, 'only clones are disposed, never the shared source');

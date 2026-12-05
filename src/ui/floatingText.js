@@ -20,6 +20,7 @@ import { swarmTapModById } from '../data/swarmMods.js';
 import { isAdventureFlight } from './attentionGlass.js';
 import { nearestSwarmFloorPad } from '../data/swarmFloor.js';
 import { getPromptDevice, promptLabel } from './bindings.js';
+import { isHudPresentationLean } from './hudLeanInputs.js';
 
 const POOL = 56;
 
@@ -184,6 +185,29 @@ export function formatFloorPadLabel(rec) {
   return { title: raw, sub: '' };
 }
 
+// Lean (D3): the pad words only change when the sim rewrites the pad record, so the formatted
+// title/sub (a toLocaleString and a few regexes per pad per frame on the DOM path) are cached by
+// the four fields formatFloorPadLabel reads. The price is quantised to the whole credit it prints.
+const PAD_LABEL_CACHE_LIMIT = 64;
+const padLabelCache = new Map();
+export function formatFloorPadLabelCached(rec) {
+  if (!rec || typeof rec !== 'object') return formatFloorPadLabel(rec);
+  const price = Number.isFinite(rec.price) ? Math.round(rec.price) : '';
+  const key = `${rec.kind ?? ''}|${rec.modId ?? ''}|${price}|${typeof rec.label === 'string' ? rec.label : ''}`;
+  let hit = padLabelCache.get(key);
+  if (!hit) {
+    hit = formatFloorPadLabel(Number.isFinite(rec.price) && rec.price !== price ? { ...rec, price } : rec);
+    if (padLabelCache.size >= PAD_LABEL_CACHE_LIMIT) padLabelCache.clear();
+    padLabelCache.set(key, hit);
+  }
+  return hit;
+}
+
+/** Lean: true when a label last written at (_lwx, _lwy) must move to (x, y) — half a pixel or more. */
+export function labelMoved(node, x, y) {
+  return !(Math.abs(x - node._lwx) < 0.5 && Math.abs(y - node._lwy) < 0.5);
+}
+
 export const FLOOR_PAD_UNDER_FIRE_WINDOW_S = 2.5;
 export const FLOOR_PAD_UNDER_FIRE_HOSTILE_WU = 210;
 
@@ -321,6 +345,11 @@ export function createFloatingText(ctx) {
     if (typeof unsubscribe === 'function') unsubscribers.push(unsubscribe);
     return unsubscribe;
   };
+  // Lean presentation (track D, step D3): far floor-pad dots draw on the HUD's marker canvas,
+  // pad cards and floating words write their transform only when they moved half a pixel, and
+  // pad words come from the quantised format cache. Legacy is unchanged.
+  const lean = isHudPresentationLean();
+  const floorPadDots = lean ? { count: 0, dots: [] } : null;
   injectStyle();
   const layer = document.createElement('div');
   layer.id = 'sf-floattext';
@@ -435,8 +464,28 @@ export function createFloatingText(ctx) {
   on('dock:committed', () => { dockPromptInRange = false; });
   on('dock:docked', () => { dockPromptInRange = false; });
 
+  function pushPadDot(node) {
+    let dot = floorPadDots.dots[floorPadDots.count];
+    if (!dot) dot = floorPadDots.dots[floorPadDots.count] = { x: 0, y: 0, denied: false };
+    dot.x = node.x;
+    dot.y = node.y;
+    dot.denied = !!node.denied;
+    floorPadDots.count += 1;
+  }
+  // Lean card/label placement: the rounded transform the DOM path wrote, now only on a 0.5 px move.
+  function placePadNode(node, x, y) {
+    if (lean) {
+      if (node.transform && !labelMoved(node, x, y)) return;
+      node._lwx = x;
+      node._lwy = y;
+    }
+    const transform = `translate3d(${Math.round(x)}px,${Math.round(y)}px,0) translate(-50%,-50%)`;
+    if (node.transform !== transform) { node.transform = transform; node.el.style.transform = transform; }
+  }
+
   function syncPadLabels() {
     padLabelRects.length = 0;
+    if (floorPadDots) floorPadDots.count = 0;
     // The loading shell covers the HUD: the pad pass under it only restyles elements nobody sees.
     if (loadingShellVisible(document)) return;
     if (!helpers.worldToScreen || typeof state.entities?.values !== 'function') return;
@@ -510,7 +559,7 @@ export function createFloatingText(ctx) {
         padNodes.set(e.id, node);
       }
       node.seen = true;
-      const formatted = formatFloorPadLabel(rec);
+      const formatted = lean ? formatFloorPadLabelCached(rec) : formatFloorPadLabel(rec);
       const text = formatted.title || (typeof rec.label === 'string' ? rec.label : '');
       const selected = e === selectedPad;
       const armed = Number.isFinite(rec.armedUntil) && rec.armedUntil > now;
@@ -560,7 +609,8 @@ export function createFloatingText(ctx) {
         if (termsVisible) node.el.setAttribute?.('data-floor-quote', String(e.id));
         else node.el.removeAttribute?.('data-floor-quote');
       }
-      const nextDisplay = show ? 'block' : 'none';
+      // Lean: a far pad's dot is canvas paint, so its element stays out of the layout entirely.
+      const nextDisplay = show && !(lean && far) ? 'block' : 'none';
       if (node.el.style.display !== nextDisplay) node.el.style.display = nextDisplay;
       if (show) {
         node.x = s.x;
@@ -608,6 +658,7 @@ export function createFloatingText(ctx) {
           if (node.el.style.display !== 'none') node.el.style.display = 'none';
           continue;
         }
+        if (lean) { pushPadDot(node); continue; }
         const transform = `translate3d(${Math.round(node.x)}px,${Math.round(node.y)}px,0) translate(-50%,-50%)`;
         if (node.transform !== transform) { node.transform = transform; node.el.style.transform = transform; }
         if (node.op !== '') { node.op = ''; node.el.style.opacity = ''; }
@@ -634,8 +685,7 @@ export function createFloatingText(ctx) {
         node.seat.h = node.h;
         padObstacles.push(node.seat);
         padLabelRects.push(node.seat);
-        const transform = `translate3d(${Math.round(seat.x)}px,${Math.round(seat.y)}px,0) translate(-50%,-50%)`;
-        if (node.transform !== transform) { node.transform = transform; node.el.style.transform = transform; }
+        placePadNode(node, seat.x, seat.y);
         if (node.op !== '') { node.op = ''; node.el.style.opacity = ''; }
         continue;
       }
@@ -660,8 +710,7 @@ export function createFloatingText(ctx) {
         padObstacles.push(node.seat);
         if (phoneDeck ? fade === 1 : fade > 0) padLabelRects.push(node.seat);
       }
-      const transform = `translate3d(${Math.round(px)}px,${Math.round(py)}px,0) translate(-50%,-50%)`;
-      if (node.transform !== transform) { node.transform = transform; node.el.style.transform = transform; }
+      placePadNode(node, px, py);
       const opacity = fade < 1 ? (phoneDeck ? '0' : String(fade)) : '';
       if (node.op !== opacity) { node.op = opacity; node.el.style.opacity = opacity; }
     }
@@ -757,6 +806,8 @@ export function createFloatingText(ctx) {
     n.el.style.transform = 'translate3d(0,0,0) translate(-50%,-50%)';
     n._sfHudTransform = 'translate3d(0,0,0) translate(-50%,-50%)';
     n._sfOpacity = n.el.style.opacity;
+    // The element sits at the origin again: the half-pixel gate must not hold a previous life's seat.
+    n._lwx = NaN; n._lwy = NaN; n._lws = NaN;
     n.x = 0; n.y = 0;
     return n;
   }
@@ -1031,10 +1082,23 @@ export function createFloatingText(ctx) {
         const seat = seatOutOfRects({ x: px - n.w / 2, y: py - n.h / 2, w: n.w, h: n.h }, avoid.get(), { w: vw, h: vh });
         px = seat.x + n.w / 2; py = seat.y + n.h / 2; seatFade = seat.fade;
       }
-      const nextTransform = `translate3d(${px}px,${py}px,0) translate(-50%,-50%) scale(${sc})`;
-      if (n._sfHudTransform !== nextTransform) {
-        n._sfHudTransform = nextTransform;
-        n.el.style.transform = nextTransform;
+      if (lean) {
+        // Written only after a half-pixel move or a visible scale step; the string is built then.
+        const qs = Math.round(sc * 200) / 200;
+        if (!n._sfHudTransform || labelMoved(n, px, py) || qs !== n._lws) {
+          n._lwx = px; n._lwy = py; n._lws = qs;
+          const nextTransform = `translate3d(${Math.round(px * 10) / 10}px,${Math.round(py * 10) / 10}px,0) translate(-50%,-50%) scale(${qs})`;
+          if (n._sfHudTransform !== nextTransform) {
+            n._sfHudTransform = nextTransform;
+            n.el.style.transform = nextTransform;
+          }
+        }
+      } else {
+        const nextTransform = `translate3d(${px}px,${py}px,0) translate(-50%,-50%) scale(${sc})`;
+        if (n._sfHudTransform !== nextTransform) {
+          n._sfHudTransform = nextTransform;
+          n.el.style.transform = nextTransform;
+        }
       }
       if (n.worldReceipt && n.w > 0 && n.h > 0 && s.onScreen) {
         const left = px - n.w / 2;
@@ -1076,6 +1140,8 @@ export function createFloatingText(ctx) {
         nextOpacity = String(over >= 1 ? 0 : (1 - t * t) * (1 - over) * seatFade);
       }
       if (sizing) nextOpacity = '0';
+      // Lean: opacity to the hundredth a pixel can show, so a fading word is not a new string a frame.
+      if (lean && nextOpacity !== '0') nextOpacity = String(Math.round(Number(nextOpacity) * 100) / 100);
       if (n._sfOpacity !== nextOpacity) {
         n._sfOpacity = nextOpacity;
         n.el.style.opacity = nextOpacity;
@@ -1086,6 +1152,8 @@ export function createFloatingText(ctx) {
   return {
     update,
     getFloorPadLabelRects: () => padLabelRects,
+    /** Lean: far floor-pad dots for the marker canvas ({ count, dots }); null on the DOM path. */
+    floorPadDots,
     _activeCount() { return activeCount; },
     destroy() {
       for (const unsubscribe of unsubscribers.splice(0)) {
