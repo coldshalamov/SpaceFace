@@ -397,7 +397,8 @@ export const missionBoardOps = {
       time_limit_s: 1200, duration_s: 1200, preloadedCargo: true,
       params: { cmdtyId: lot.cmdtyId, qty: lot.qty, handlingLimit: lot.handlingLimit,
         cargoValue: lot.qty, fValue: 1, taskTime: 20, passengers: 0 },
-      title: text, brief: text, summary: text,
+      // UI-JOB-1: one-line board row / waypoint label; the brief keeps the full sentence.
+      title: lot.boardTitle, brief: text, summary: text,
       cause: { tag: lot.key, axis: 'handling', line: text },
       expiresAtEpoch: this._epoch() + 1, storyTag: null,
     });

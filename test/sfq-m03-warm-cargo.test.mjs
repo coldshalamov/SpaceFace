@@ -168,8 +168,8 @@ test('M03 seed 4242: the board names the handling limit, and a gentle run pays t
   assert.ok(card, 'the preflight card readout names the lot');
   assert.equal(card.text, row.title);
   assert.match(card.text, /Ice Volatiles/);
-  // 485b7cb47d's plain-words pass says the limit the way the dock says it; the number is named.
-  assert.match(card.text, new RegExp(`harder than ${LIMIT}`));
+  // UI-JOB-1: the card names the limit with its unit (m/s of sudden speed change).
+  assert.match(card.text, new RegExp(`over ${LIMIT} m/s`), 'the handling limit names its unit');
   assert.doesNotMatch(card.text, /cmdty_|volatile_lot|snake/);
   assert.equal(WARM_CARGO_CONTRACT.handlingLimit, LIMIT, 'the card limit is the fragile handling constant');
   assert.equal(row.reward_cr, WARM_CARGO_CONTRACT.paysCr);
@@ -223,4 +223,27 @@ test('M03 seed 4242: delivery settles once when the destination is re-entered', 
   assert.equal(grants(h).length, 1);
   assert.equal(h.state.missions.active.some((m) => m && m.cause && m.cause.tag === WARM_CARGO_CONTRACT.key), false);
   assert.equal(h.state.player.credits, 5000 + WARM_CARGO_CONTRACT.paysCr);
+});
+
+// UI-JOB-1: the first Helios job is a one-line row on the board and the waypoint label; the
+// full sentence (with the limit's unit) stays in the brief.
+function syncedWarmOffer(h) {
+  const board = { slots: [] };
+  assert.equal(h.missions._syncWarmCargoOffer({ id: WARM_CARGO_CONTRACT.stationId }, board), true,
+    'the Helios board syncs the volatile lot');
+  const offer = board.slots.find((slot) => slot && slot.source === WARM_CARGO_CONTRACT.source);
+  assert.ok(offer, 'the synced board carries the lot');
+  return offer;
+}
+
+test('UI-JOB-1: the synced title is one short line and the brief names m/s', () => {
+  const offer = syncedWarmOffer(boot());
+  assert.ok(offer.title.length <= 40, `title fits one board line: "${offer.title}"`);
+  assert.doesNotMatch(offer.title, /\./, 'the title is one sentence with no full stop');
+  assert.match(offer.title, /Ice Volatiles for Ceres Refinery/);
+  assert.match(offer.brief, /m\/s/, 'the handling limit names its unit');
+  assert.match(offer.brief, new RegExp(`over ${LIMIT} m/s`));
+  assert.equal(offer.summary, offer.brief);
+  assert.equal(offer.cause.line, offer.brief, 'the cause line keeps the full sentence');
+  assert.notEqual(offer.title, offer.brief);
 });
