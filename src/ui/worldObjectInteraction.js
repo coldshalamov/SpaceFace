@@ -741,8 +741,10 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     // instruction, so it steps aside while that tag is painted — matching the copy was too fragile
     // (a key-label refresh could leave both "THROW" tags on one rock).
     const throwShown = !!(throwCue && throwCue.style.display !== 'none');
-    // The throw tag sits where this card would, so the card steps aside while it is painted.
-    if (throwShown) { tag.el.hidden = true; return; }
+    // The held body's throw tag sits where this card would, so that card steps aside entirely while
+    // the tag is painted. The body the throw is aimed at keeps its name, range and vitals; only its
+    // own THROW hint goes (below), because the tag already names that press.
+    if (throwShown && heldHere) { tag.el.hidden = true; return; }
     const disabledRaider = entity.data?.onboardingRaid === true && entity.data?.ai?.passive === true;
     const desktopVisor = isAdventureFlight(state) && document.body?.dataset?.hudSkin === 'orrery'
       && document.documentElement?.dataset?.sfMobileFlight !== '1';
@@ -754,7 +756,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
         || sameLinePressChip(latchCue.textContent, rawHint.text)
         || latchCue.classList.contains('ml2-visor-latch') && !rawHint.beam);
     // A bracket that already names the rope verb keeps only the work-tool guidance on the hover tag.
-    const hint = relation === 'You' || heldThrowShown ? { sling: false, beam: false, text: '' }
+    const hint = relation === 'You' || throwShown ? { sling: false, beam: false, text: '' }
       : duplicateLatch ? (rawHint.beam && rawHint.wheelText ? { ...rawHint, text: rawHint.wheelText } : { sling: false, beam: false, text: '' })
       : rawHint;
     // In a Swarm round the glass keeps only the name and the verb on the object (rule 2); the
