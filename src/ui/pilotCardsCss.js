@@ -210,9 +210,12 @@ html.sf-reduce-motion .pc__key2:is(:hover, :active), .sf-reduce-motion .pc__key2
   .pc__head { flex:0 0 auto; gap:2px; }
   .pc__kicker, .pc__sub { display:none; }
   .pc__title { font-size:24px; line-height:1.05; }
-  .pc__hand { flex:1 1 auto; min-height:0; flex-direction:row; align-items:flex-start; justify-content:center; gap:12px;
-    max-width:1200px; padding:0 2px 6px; overflow:hidden; }
-  .pc__card { flex:1 1 0; max-width:none; min-width:0; align-self:flex-start; }
+  /* one row whose height is the tallest card's: every card stands that tall, so the Take keys line up (a capstone
+     card's extra "Power bend" chip left its Take 28px below its neighbours'), and the row never stretches the
+     cards down to the purse bar */
+  .pc__hand { flex:1 1 auto; min-height:0; display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0, 1fr);
+    align-items:stretch; align-content:start; gap:12px; max-width:1200px; padding:0 2px 6px; overflow:hidden; }
+  .pc__card { max-width:none; min-width:0; align-self:stretch; }
   .pc__status:empty { display:none; }
   .pc__top { min-height:40px; padding:8px 10px 6px; gap:8px; }
   .pc__icon { width:28px; height:28px; }
