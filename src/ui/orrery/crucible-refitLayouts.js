@@ -441,6 +441,9 @@ ${RF} > .k-title .sf-cru-preview {
     font-size:12px !important; line-height:1.35 !important;
     white-space:normal !important; overflow-wrap:anywhere;
   }
+  /* On a phone each hardpoint is a framed card (the lit one gold), and the short-screen rows above set
+     them no side padding: "01 Gun 1", the spare's name and its stats sat on the card's own edge. */
+  ${RF} > .sf-cru-stage:not(.orr-hull--on) .sf-cru-row { padding-left:12px !important; padding-right:12px !important; }
 }
 
 /* —— Laptop height (first-hour pass, 561-800 tall): the same scrollport the short band uses, with the
