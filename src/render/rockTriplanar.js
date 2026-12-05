@@ -241,6 +241,7 @@ uniform float sfTpFloor;
 uniform float sfTpLimb;
 uniform vec3 sfTpRim;
 uniform vec3 sfTpTint;
+uniform vec3 sfTpEmberColor;
 uniform vec3 sfTpFlatColor;
 uniform mat3 normalMatrix;
 `;
@@ -332,7 +333,7 @@ if (sfTpOn > 0.5) {
   float sfTpGrazing = clamp(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0);
   totalEmissiveRadiance += sfTpRim * pow(sfTpGrazing, 3.4) * (0.45 + 0.55 * sfTpCavity);
   if (sfTpEmber > 0.0) {
-    totalEmissiveRadiance += vec3(1.0, 0.32, 0.06) * (sfTpEmber * sfTpEmberMask);
+    totalEmissiveRadiance += sfTpEmberColor * (sfTpEmber * sfTpEmberMask);
   }
 }
 if (sfTpLimb > 0.5) {
@@ -347,6 +348,34 @@ if (sfTpOn > 0.5) {
   normal = normalize(normalMatrix * sfTpNormalOut);
 }
 `;
+
+/**
+ * Swarm pebble ammunition variant: the same instanced rock surface, but with the crack mask
+ * lifted into the Foundry sodium family and the stone brightened enough to separate from the deck.
+ * The shared material cache decides reuse; this only rewrites the material's compile-time uniform feed.
+ */
+export function installSwarmPebbleHotSlag(material) {
+  const assetId = material?.userData?.forgeShip || material?.userData?.spacefaceAssetId || material?.userData?.spacefacePartUrl || '';
+  const family = material?.userData?.spacefaceTriplanarRock || rockTriplanarFamilyForAsset(assetId);
+  if (!family) return false;
+  if (!material.userData?.spacefaceTriplanarRock && !installTriplanarRock(material, family)) return false;
+  const previousHook = material.onBeforeCompile;
+  function swarmPebbleHotSlagShader(shader, renderer) {
+    previousHook?.call(this, shader, renderer);
+    shader.uniforms.sfTpEmber = { value: 0.6 };
+    shader.uniforms.sfTpEmberColor = { value: new THREE.Vector3(1.0, 0.69, 0.38) }; // Foundry sodium #ffb061
+    shader.uniforms.sfTpTint = { value: new THREE.Vector3(2.0, 1.05, 0.45) };
+    shader.uniforms.sfTpFloor = { value: 0.14 };
+    shader.uniforms.sfTpRim = { value: new THREE.Vector3(0.45, 0.16, 0.035) };
+  }
+  Object.assign(swarmPebbleHotSlagShader, previousHook);
+  material.onBeforeCompile = swarmPebbleHotSlagShader;
+  // Same shader, different uniform values: keep the base triplanar program key so the variant
+  // reuses the already-warmed instanced program instead of linking a duplicate inside the fight.
+  material.userData = { ...(material.userData || {}), spacefaceSwarmPebbleHotSlag: true };
+  material.needsUpdate = true;
+  return true;
+}
 
 /**
  * Install the triplanar surface on a UV-less rock material. Chain order matters: call this BEFORE
@@ -378,6 +407,7 @@ export function installTriplanarRock(material, family, options = {}) {
     sfTpSat: { value: spec.sat }, sfTpContrast: { value: spec.contrast }, sfTpRough: { value: spec.rough },
     sfTpAo: { value: spec.ao }, sfTpEmber: { value: spec.ember }, sfTpFrost: { value: spec.frost },
     sfTpFloor: { value: spec.floor || 0 }, sfTpRim: { value: new THREE.Vector3(...(spec.rim || [0, 0, 0])) },
+    sfTpEmberColor: { value: new THREE.Vector3(1.0, 0.32, 0.06) },
   };
   // The decoded set owns the color multiplier. Keep the original pigment for the maps-off branch.
   material.color.setRGB(1, 1, 1);
