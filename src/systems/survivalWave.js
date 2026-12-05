@@ -2113,6 +2113,24 @@ export const survivalWave = {
       if (member.strayTicks >= SWARM_STRAGGLER_GRACE_TICKS && data.ai && data.ai.swarmLastStand !== true) {
         data.ai.combatDoctrineId = SWARM_LAST_STAND_DOCTRINE;
         data.ai.swarmLastStand = true;
+        data.ai.swarmHunt = true;
+        // The doctrine flag alone cannot close a hull parked behind the hall: it may have no
+        // sensor contact with the pilot at all. Give the straggler the same authoritative
+        // attack order the tail hunt uses so aiPorts injects the pilot as a reported track and
+        // the posture cadence cannot park it in a stand-off orbit.
+        const wakeAt = Number.isFinite(state.simTime) ? state.simTime : Math.max(0, this._cursor / 60);
+        data.ai.nextEventAtT = wakeAt;
+        data.nextEventAtT = wakeAt;
+        setEntityDoctrine(entity, {
+          activity: {
+            kind: 'attack_run',
+            reason: `${SWARM_HUNT_REASON_PREFIX}${this._wave}`,
+            targetId: state.playerId,
+            anchor: null,
+            startedTick: this._cursor,
+          },
+        });
+        requestActivityReclassify(state, entity);
       }
     }
   },
