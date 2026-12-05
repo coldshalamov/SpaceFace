@@ -80,7 +80,7 @@ function describe(carrier) {
   }
 }
 
-function place(el, x, y, preferAbove, anchorRect = null) {
+function placement(el, x, y, preferAbove, anchorRect = null) {
   const pad = 14;
   const gap = 10;
   const edge = 10;
@@ -114,8 +114,28 @@ function place(el, x, y, preferAbove, anchorRect = null) {
     else if (preferAbove && top < edge && y + pad + h <= vh - edge) top = y + pad;
     top = Math.max(edge, Math.min(top, vh - h - edge));
   }
-  el.style.left = Math.round(left) + 'px';
-  el.style.top = Math.round(top) + 'px';
+  return { left: Math.round(left), top: Math.round(top), width: w, height: h };
+}
+
+function place(el, x, y, preferAbove, anchorRect = null) {
+  const seat = placement(el, x, y, preferAbove, anchorRect);
+  el.style.left = seat.left + 'px';
+  el.style.top = seat.top + 'px';
+}
+
+function visibleReserveRect(panel) {
+  // Inverse-scaled HUD lines can project outside the panel's measured box; marked lines keep their lane.
+  const node = panel && typeof panel.querySelector === 'function'
+    ? panel.querySelector('[data-why-reserve]')
+    : null;
+  if (!node || node.hidden === true) return null;
+  if (typeof node.getAttribute === 'function' && node.getAttribute('hidden') !== null) return null;
+  return typeof node.getBoundingClientRect === 'function' ? node.getBoundingClientRect() : null;
+}
+
+function overlaps(a, b) {
+  return !!(a && b && a.left < b.right && a.left + a.width > b.left
+    && a.top < b.bottom && a.top + a.height > b.top);
 }
 
 function show(text, x, y, owner, anchorEl) {
@@ -137,7 +157,12 @@ function show(text, x, y, owner, anchorEl) {
       const bounds = panel.getBoundingClientRect();
       const centered = rect.left + (rect.width - el.offsetWidth) / 2;
       const left = Math.max(bounds.left, Math.min(centered, bounds.right - el.offsetWidth));
-      place(el, left - 14, bounds.top + 5, true);
+      const x = left - 14;
+      const y = bounds.top + 5;
+      const reserve = visibleReserveRect(panel);
+      const first = placement(el, x, y, true);
+      if (reserve && overlaps(first, reserve)) place(el, x, reserve.top + 5, true);
+      else place(el, x, y, true);
     }
     else {
       const vh = (typeof window !== 'undefined' && window.innerHeight) || 720;

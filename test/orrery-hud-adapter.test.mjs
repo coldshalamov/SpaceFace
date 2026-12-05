@@ -189,6 +189,7 @@ test('the Cluster writes each tip to a hoverable, focusable socket (the tier-2 s
   assert.match(src, /k\.setAttribute\(node \? 'data-group' : 'data-slot', id\)/, 'a socket names its verb');
   assert.match(src, /if \(tip\) k\.setAttribute\('data-why', tip\)/, 'the bank phrase rides the socket');
   assert.match(src, /if \(tip\) sk\.el\.setAttribute\('data-why', tip\)/, 'the live state line moves with the model');
+  assert.match(src, /nextEl\.setAttribute\('data-why-reserve', ''\)/, 'the next-decision warning reserves its lane from power tips');
   assert.match(src, /pointer-events:auto/, 'a verb key answers the cursor so the reveal can fire');
 });
 

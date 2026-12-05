@@ -31,6 +31,7 @@ class FakeElement {
     this._id = '';
     this.offsetWidth = 280;
     this.offsetHeight = 40;
+    this.rect = null;
     this.listeners = [];
   }
   get id() { return this._id; }
@@ -73,7 +74,17 @@ class FakeElement {
     for (let el = node; el; el = el.parentNode) if (el === this) return true;
     return false;
   }
-  getBoundingClientRect() { return { left: 40, top: 100, right: 200, bottom: 140, width: 160, height: 40 }; }
+  querySelector(selector) {
+    for (const child of this.children) {
+      if (child.matches(selector)) return child;
+      const nested = child.querySelector(selector);
+      if (nested) return nested;
+    }
+    return null;
+  }
+  getBoundingClientRect() {
+    return this.rect || { left: 40, top: 100, right: 200, bottom: 140, width: 160, height: 40 };
+  }
   addEventListener(type, fn) { this.listeners.push({ type, fn }); }
   removeEventListener(type, fn) {
     this.listeners = this.listeners.filter((l) => !(l.type === type && l.fn === fn));
@@ -271,6 +282,33 @@ function carrier(doc, text, tag = 'div') {
   assert.equal(doc.getElementById('sf-why-tip').style.display, 'none', 'ledger retracts its own tip');
   handle.destroy();
   console.log('ok   ownership guard — one element, many writers, each retracts only its own tip');
+}
+
+// ── 6c. a reserved HUD line keeps its lane: power tips lift clear instead of printing through ──
+{
+  const doc = installDom();
+  const handle = mountWhyReveal();
+  const panel = doc.createElement('div');
+  panel.setAttribute('data-why-above', '');
+  panel.rect = { left: 20, top: 470, right: 620, bottom: 720, width: 600, height: 250 };
+  const reserve = doc.createElement('p');
+  reserve.setAttribute('data-why-reserve', '');
+  reserve.rect = { left: 30, top: 438, right: 260, bottom: 460, width: 230, height: 22 };
+  panel.appendChild(reserve);
+  const el = doc.createElement('div');
+  el.setAttribute('data-why', 'Pin — Nails a ship, or a point in space, in place (3)');
+  el.rect = { left: 190, top: 620, right: 230, bottom: 660, width: 40, height: 40 };
+  panel.appendChild(el);
+  doc.body.appendChild(panel);
+
+  fire(doc, 'focusin', el);
+  const tip = doc.getElementById('sf-why-tip');
+  assert.ok(tip && tip.style.display === 'block', 'power tip visible on focus');
+  const top = Number.parseInt(tip.style.top, 10);
+  assert.ok(top + tip.offsetHeight <= reserve.rect.top - 8,
+    `tip bottom ${top + tip.offsetHeight} clears the reserved warning top ${reserve.rect.top}`);
+  handle.destroy();
+  console.log('ok   reserved lane — power tips lift clear of the next-decision warning');
 }
 
 // ── 7. the banks are enumerated: footprint standings and contract clauses ─────────────────────
