@@ -23620,6 +23620,19 @@ export const render = {
     // The speculative Continue prepare resolves during menu dwell — warm the same runway
     // early; decode-task dedupe makes the click-time envelopePrepared emit nearly free.
     onBus('save:envelopeSpecPrepared', (p) => this._prefetchSaveEnvelopeVisuals(p));
+    onBus('ui:titleContinueSave', (payload) => {
+      if (this.state !== state || state.mode !== 'menu') return;
+      if (payload && payload.hasSave === true) {
+        // The save's speculative envelope already enumerates and decodes its own sector;
+        // the fixed opening warm is the wrong working set for that click.
+        this._discardMenuAdventureOpeningWarm();
+        return;
+      }
+      // A begin already waiting on the Swarm stock lead (LOAD-2) starts the warm itself once the
+      // lead is ready and rechecks the save then; beginning again here would skip that wait.
+      if (this._menuAdventureWarmDeferredForStock === true) return;
+      this._beginMenuAdventureOpeningWarm();
+    });
     // New-game embark dwell — the form's committed sector/starter (plus its seed once one is
     // decided) enumerate the whole first-sector authored cast, so Launch lands on warmed
     // files instead of paying every decode inside the loading window.
@@ -26456,6 +26469,9 @@ export const render = {
       this._menuAdventureOpeningWarm = null;
     }
     if (!scene || !state || state.mode !== 'menu' || this._menuAdventureOpeningWarm) return;
+    // A Continue save already has its own envelope-driven sector warm. The fixed harbour
+    // opening cast is the wrong working set for that click and only competes with it.
+    if (state.menuContinueSavePresent === true) return;
     if (titleSwarmWarmEnabled() && this._titleStockWarmOffered && this._menuAdventureWarmDeferredForStock !== true
         && !this._titleStockLeadReady()) {
       this._menuAdventureWarmDeferredForStock = true;
