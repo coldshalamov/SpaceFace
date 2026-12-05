@@ -26,6 +26,7 @@ import { createSpring, reducedMotion } from './motion.js';
 import { injectOrrery } from './tokens.js';
 import { createCounter } from './text.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
+import { VISOR_TOKENS } from './visorHudSkin.js';
 
 const STYLE_ID = 'sf-orrery-settings-preview';
 const BONE = '236 230 216';
@@ -214,23 +215,54 @@ const CSS = `
 .orr-set-mixer__outlab { ${LABEL} font-size: 12px; letter-spacing:.2em; color:rgb(${BONE} / .7); white-space:nowrap; }
 /* the miniature HUD */
 .orr-set-hud { --dp-hand:rgb(${BONE}); --dp-hand-hot:rgb(248 244 234); --dp-lamp:rgb(${BONE}); --dp-lamp-hot:rgb(248 244 234); overflow:visible; }
-.orr-set-hud__frame { position:absolute; left:0; top:0; width:760px; height:540px; transform-origin:0 0; }
+/* the visor's ink, type and glass, as the flight skin sets them (no flight skin is set on a menu) */
+.orr-set-hud {${VISOR_TOKENS}}
+.orr-set-hud__frame { position:absolute; left:0; top:0; width:680px; height:220px; transform-origin:0 0; }
 .orr-set-hud__frame > .orr-cluster { position:absolute !important; left:0; bottom:0; }
+/* the visor's smoked seat, drawn in to the stage: the live one reaches 104px past the vitals into the fight */
+.orr-set-hud .orr-cluster--visor::before { inset:-18px -28px -12px -18px;
+  /* on the stage no screen edge meets its left side, so that side feathers too */
+  -webkit-mask-image:linear-gradient(180deg, transparent 0, rgb(0 0 0 / .55) 12%, #000 30%, #000 88%, transparent 100%), linear-gradient(90deg, transparent 0, #000 7%, #000 88%, transparent 100%);
+  mask-image:linear-gradient(180deg, transparent 0, rgb(0 0 0 / .55) 12%, #000 30%, #000 88%, transparent 100%), linear-gradient(90deg, transparent 0, #000 7%, #000 88%, transparent 100%); }
+/* a picture of the HUD, not a control: the keys answer no hover */
+.orr-set-hud .orr-cluster--visor { pointer-events:none; }
+/* In miniature the visor's words would fall to 9px. At UI scale 1.00 every word stands at 12px or more on
+   the stage: --orr-set-k is the stage's scale for UI scale 1.00, so the type keeps its place in the HUD as the
+   UI scale setting grows or shrinks the whole picture. */
+.orr-set-hud .orr-cluster.orr-cluster--visor {
+  --visor-type:max(clamp(12px, .97vw, 16px), calc(12.5px / var(--orr-set-k, 1)));
+  --visor-value-type:max(clamp(14px, 1.2vw, 20px), calc(14px / var(--orr-set-k, 1)));
+}
+.orr-set-hud .orr-visor__integrity.sf-integrity :is(.sf-integrity__label, .sf-integrity__shield-label, .sf-integrity__hull-value, .sf-integrity__shield-value) { font-size:max(15px, calc(13px / var(--orr-set-k, 1))); }
+.orr-set-hud .orr-visor__readouts .orr-speeddial__tag { font-size:max(16px, calc(12px / var(--orr-set-k, 1) / var(--visor-dial-scale, 1))); }
+.orr-set-hud .orr-cluster--visor .orr-cluster__key .orr-cluster__keytag { font-size:max(clamp(12px, .95vw, 15px), calc(12px / var(--orr-set-k, 1))); }
+.orr-set-hud .orr-cluster--visor .orr-visor__more { font-size:max(clamp(12px, .95vw, 14px), calc(12px / var(--orr-set-k, 1))); }
+.orr-set-hud .orr-cluster--visor .orr-cluster__count { font-size:max(12px, calc(12px / var(--orr-set-k, 1))); }
+/* A stage too narrow for the key names at that size drops them, as the HUD does on a phone: the caps and
+   the marks stay. A stage too narrow even for the caps (a 960 window gives it 244px) shows the instruments
+   alone, the dial and the vitals every setting here acts on, rather than seven keys printed on each other. */
+.orr-set-hud.is-capsonly .orr-cluster--visor .orr-cluster__key .orr-cluster__keyword { display:none !important; }
+.orr-set-hud.is-keytight .orr-cluster--visor .orr-cluster__keys { display:none !important; }
 .orr-set-hud.is-bloomless .orr-bloom { opacity:0 !important; }
 .orr-set-hud { --dp-bloom-a:var(--orr-set-bloom, .22); }
 /* in miniature the Cluster's strokes scale down with it: its rest light rises so no line goes to a hairline */
 .orr-set-hud.is-small { --dp-line:rgb(${BONE} / .5); --dp-line-faint:rgb(${BONE} / .28); --dp-line-hi:rgb(${BONE} / .86); }
-/* a narrow stage keeps the ring stack large and lets the verb names go (the keys stay) */
-.orr-set-hud.is-compact .orr-cluster__keytag { display:none !important; }
 .orr-set-hud.is-hc { --dp-line:rgb(${BONE} / .6); --dp-line-faint:rgb(${BONE} / .34); --dp-line-hi:rgb(${BONE} / .92); --dp-ink-dim:rgb(248 244 234); }
 .orr-set-hud.is-hc .orr-label { color:rgb(248 244 234) !important; }
-.orr-set-hud.is-readable .orr-label, .orr-set-hud.is-readable .orr-value, .orr-set-hud.is-readable .orr-set-hud__cap, .orr-set-hud.is-readable .orr-set-hud__hint {
+/* as the live HUD: the hull block on solid black with a paper edge, its muted words near white */
+.orr-set-hud.is-hc .sf-schematic.sf-integrity { background:#000; border:1px solid var(--si-paper); --si-muted:#eff8ff; --si-edge:#b3c7d8; }
+.orr-set-hud.is-hc .orr-cluster--visor { --visor-smoke:0 0 0; }
+.orr-set-hud.is-readable .orr-cluster--visor { --visor-font:"OpenDyslexic", "Atkinson Hyperlegible", "Verdana", system-ui, sans-serif; }
+.orr-set-hud.is-readable .orr-label, .orr-set-hud.is-readable .orr-value, .orr-set-hud.is-readable .orr-set-hud__cap, .orr-set-hud.is-readable .orr-set-hud__hint,
+.orr-set-hud.is-readable .sf-integrity :is(.sf-integrity__label, .sf-integrity__shield-label, .sf-integrity__hull-value, .sf-integrity__shield-value), .orr-set-hud.is-readable .orr-visor__line {
   font-family:"OpenDyslexic", "Atkinson Hyperlegible", "Verdana", system-ui, sans-serif !important; letter-spacing:.04em; }
 .orr-set-hud.is-still *, .orr-set-hud.is-still *::before, .orr-set-hud.is-still *::after { animation:none !important; }
 /* the 1.00x footprint when the scale is not 1: two cut corners and the scale that rolls */
 .orr-set-hud__foot { position:absolute; pointer-events:none; opacity:0; transition:opacity .2s linear; }
 .orr-set-hud__foot.is-on { opacity:1; }
 .orr-set-hud__foot::before, .orr-set-hud__foot::after { content:""; position:absolute; width:16px; height:16px; border-color:rgb(${BONE} / .6); border-style:solid; }
+/* the whole 1.00x box, faint: around the HUD when the scale is under 1, across it when over */
+.orr-set-hud__foot { outline:1px dashed rgb(${BONE} / .34); outline-offset:-1px; }
 .orr-set-hud__foot::before { right:0; top:0; border-width:2px 2px 0 0; }
 .orr-set-hud__foot::after { left:0; top:0; border-width:2px 0 0 2px; }
 .orr-set-hud__scale { position:absolute; left:0; top:-30px; display:inline-flex; align-items:baseline; gap:8px; pointer-events:none; opacity:0; transition:opacity .2s linear; }
@@ -256,12 +288,14 @@ const CSS = `
 .orr-set-hud__cap.is-small { font-size:13px; }
 .orr-set-hud__cap.is-large { font-size:19px; }
 .orr-set-hud__cap b { ${LABEL} font-size:max(12px, .78em); letter-spacing:.18em; margin-right:10px; color:rgb(${BONE} / .8); }
-.orr-set-hud__fov { position:absolute; right:0; top:0; width:200px; height:150px; overflow:visible; opacity:0; transition:opacity .2s linear; }
+/* the fan's tick ring spills 14% past its box on each side: it stands in from the right so the ring stays on
+   the stage and clear of the stage's corner mark */
+.orr-set-hud__fov { position:absolute; right:44px; top:0; width:200px; height:150px; overflow:visible; opacity:0; transition:opacity .2s linear; }
 .orr-set-hud__fov.is-on { opacity:1; }
-.orr-set-hud__fovread { position:absolute; right:0; top:156px; width:200px; display:flex; justify-content:center; align-items:baseline; gap:8px; opacity:0; transition:opacity .2s linear; }
+.orr-set-hud__fovread { position:absolute; right:44px; top:156px; width:200px; display:flex; justify-content:center; align-items:baseline; gap:8px; opacity:0; transition:opacity .2s linear; }
 .orr-set-hud__fovread.is-on { opacity:1; }
-/* a narrow stage: the fan tucks into the top-right corner, over the keys */
-.orr-set-hud.is-compact .orr-set-hud__fov { width:112px; height:84px; }
+/* a narrow stage: the fan tucks into the top-right corner, above the HUD */
+.orr-set-hud.is-compact .orr-set-hud__fov { width:112px; height:84px; right:34px; }
 .orr-set-hud.is-compact .orr-set-hud__fovread { top:54px; right:118px; width:auto; }
 .orr-set-hud.is-compact .orr-set-hud__fovread b { font-size:22px; }
 .orr-set-hud.is-compact .orr-set-hud__fovread.is-stacked { flex-direction:column; align-items:center; gap:3px; }
@@ -601,12 +635,22 @@ function buildDial(doc) {
 }
 
 // ---- the miniature HUD ---------------------------------------------------------------------------
-const CL = Object.freeze({ W: 760, H: 540, compactW: 560 });
-// Cluster units: the Speed Dial's right edge with its tick ring and labels (face 244 + the 34 the beam
-// also keeps clear of), and the top of the first ability key. The compact fan is 112px wide (CSS).
-const DIAL_EDGE = 278;
-const KEYS_TOP = 108;
+// The flight HUD a player meets is the visor (hudAdapter mounts the Cluster with layout 'visor'): the
+// Speed Dial, the hull schematic and its vitals, and the power keys along the foot. Its width follows
+// the window (min(47vw, ..., 760px)) and its height its contents, so the miniature is measured from the
+// mounted Cluster at this window size; NAT_FALLBACK only stands in until it has mounted.
+const NAT_FALLBACK = Object.freeze({ w: 680, h: 220 });
+// The HUD rides low on its stage as it rides low on the screen. Of the free height, this share sits
+// above it, where the hint, the damage number and the FOV fan are drawn.
+const STAGE_LOW = 0.72;
+// the stage's side margin: at its largest the HUD never touches the stage edge
+const STAGE_SIDE = 8;
+// The FOV fan's corner over the HUD: the fan (CSS: 150px tall on a wide stage, 84px on a compact one)
+// and, on a wide stage, the reading under it.
+const FAN_ROOM = Object.freeze({ wide: 196, compact: 94 });
 const FAN_COMPACT_W = 112;
+const FAN_COMPACT_RIGHT = 34;
+const FAN_COMPACT_SPILL = 16;   // the tick ring past the fan box (14% of 112)
 const DEMO = Object.freeze({
   hull: 86, hullMax: 100, shield: 64, shieldMax: 100, armor: 20, armorMax: 30,
   energy: 80, energyMax: 100, heat: 0.22, speed: 149, speedRef: 180, boost: 0.7, drift: 0,
@@ -621,36 +665,35 @@ const DEMO_GROUPS = Object.freeze([
   demoPower('2', 'Shove', 'repel', 'shove'),
   demoPower('3', 'Pin', 'seed', 'pin'),
   demoPower('4', 'Bomb', 'munitions', 'bomb'),
-  demoPower('5', 'Rig', 'cone', 'rig'),
-  demoPower('6', 'Line', 'line', 'line', 'Space'),
+  demoPower('5', 'Plow', 'cone', 'plow'),
+  demoPower('6', 'Line', 'line', 'line', 'RMB / F'),
 ]);
+// the ship the visor's hull block reads (updateShipCondition): the same hull and shield as DEMO
+const DEMO_SHIP = Object.freeze({ id: 'settings-preview', hull: DEMO.hull, hullMax: DEMO.hullMax, shield: DEMO.shield, shieldMax: DEMO.shieldMax });
 const DEMO_ORDNANCE = Object.freeze({
   1: { state: 'ready' }, 2: { state: 'cooldown', cooldown: 0.55 }, 3: { state: 'ready' },
   4: { state: 'ready', count: 3 }, 5: { state: 'ready' }, 6: { state: 'ready' },
 });
-const DRIFT_BY_MODEL = Object.freeze({ assisted: 0, drift: 18, newtonian: 32 });
-// the room kept over and under the Cluster for the hint and the caption
-const RESERVE = Object.freeze({ hint: 26, cap: 40 });
-// which part of the HUD each row drives: a point in the Cluster's own coordinates, or a named overlay
+// The room kept over the HUD for the hint and the damage number (Gameplay), for the UI scale reading
+// (Video, Access), and under it for the caption (Access).
+const RESERVE = Object.freeze({ hint: 66, scale: 36, cap: 40 });
+// Which part of the HUD each row drives. Flight model has no mark on the visor (the live HUD draws no
+// drift), so its row carries no beam and the legend says what it does.
 const HUD_TARGET = Object.freeze({
   fov: 'fov',
-  // a setting of the whole HUD lands on the port above the ring stack, pointing in (never across the arcs)
+  // a setting of the whole HUD lands on the top of the Speed Dial, dropping onto it from above
   bloom: 'port', 'bloom strength': 'port', 'motion effects': 'port', 'screen shake': 'port',
   'ui scale': 'scale',
   'damage numbers': 'dmg', 'tutorial hints': 'hint',
   'gameplay captions': 'cap', 'caption size': 'cap', 'solid caption backing': 'cap',
   'high contrast': 'speedfoot', 'readable font': 'speedfoot',
-  'flight model': 'drift',
 });
-// the port: just outside the heading track's chevron, where the beam meets the ring stack radially (Cluster units)
-const PORT_R = 178;
-const LANE_Y = 146;
 function buildHud(doc) {
   const host = doc.createElement('div');
   host.className = 'orr-set-hud';
   const hint = doc.createElement('p');
   hint.className = 'orr-set-hud__hint';
-  hint.innerHTML = '› Hold <b>Space</b> to latch the Massline';
+  hint.innerHTML = '› Tap <b>RMB</b> to latch the Line';
   const frame = doc.createElement('div');
   frame.className = 'orr-set-hud__frame';
   const foot = doc.createElement('div');
@@ -700,60 +743,71 @@ function buildHud(doc) {
   let loading = null;
   let scaleSpring = null;
   let box = { w: 0, h: 0 };
+  let nat = { ...NAT_FALLBACK };
   let uiScale = 1;
   let still = false;
-  let flightModel = 'assisted';
   let fovDeg = 60;
   let tabNow = '';
   let focusScale = false;
   let footCorner = { x: 0, y: 0 };
+  let dmgAt = { x: 0, y: 0 };
+  let sNow = 1;
 
   const compact = () => box.w > 0 && box.w < 620;
+  // The visor at this window size, in its own (unscaled) pixels. Read only on a relayout.
+  const measure = () => {
+    const n = cluster && cluster.el;
+    if (!n || !n.offsetWidth || !n.offsetHeight) return;
+    nat = { w: n.offsetWidth, h: n.offsetHeight };
+  };
   const layout = (s) => {
-    // the Cluster is set in the stage the way the HUD sets it on the screen; the hint rides above it,
-    // the caption across the bottom
+    sNow = s;
     const capH = reserveCap();
-    const hintH = reserveHint();
-    const effW = compact() ? CL.compactW : CL.W;
-    const w = CL.W * s;
-    const h = CL.H * s;
-    const left = Math.max(0, (box.w - effW * s) / 2);
-    const top = Math.max(hintH, hintH + (box.h - capH - hintH - h) / 2);
-    frame.style.transform = `translate(${f1(left)}px, ${f1(top)}px)`;
-    frame.style.width = `${f1(w)}px`;
-    frame.style.height = `${f1(h)}px`;
-    frame.style.setProperty('--orr-cluster-scale', String(Math.round(s * 1000) / 1000));
+    const topH = reserveTop();
+    const w = nat.w * s;
+    const h = nat.h * s;
+    // the 1.00x footprint shares the HUD's bottom-left corner (the live HUD grows from it), so the two
+    // are placed as one: whichever is larger sets the span
+    const unit = s / Math.max(0.1, uiScale);
+    const spanW = nat.w * Math.max(s, unit);
+    const spanH = nat.h * Math.max(s, unit);
+    const left = Math.max(0, (box.w - spanW) / 2);
+    const spanTop = topH + Math.max(0, box.h - capH - topH - spanH) * STAGE_LOW;
+    const top = spanTop + spanH - h;
+    frame.style.width = `${f1(nat.w)}px`;
+    frame.style.height = `${f1(nat.h)}px`;
+    frame.style.transform = `translate(${f1(left)}px, ${f1(top)}px) scale(${Math.round(s * 10000) / 10000})`;
+    host.style.setProperty('--orr-set-k', String(Math.round((fit() / 1.1) * 1000) / 1000));
     host.classList.toggle('is-small', s < 0.72);
     host.classList.toggle('is-compact', compact());
-    hint.style.top = `${f1(Math.max(0, top - hintH))}px`;
-    hint.style.left = `${f1(left + 22 * s)}px`;
+    // the hint rides over the HUD's left edge; the damage number pops over the hull schematic below it
+    hint.style.top = `${f1(Math.max(0, top - RESERVE.hint))}px`;
+    hint.style.left = `${f1(left)}px`;
     hint.style.right = 'auto';
-    dmg.style.left = `${f1(left + 300 * s)}px`;
-    dmg.style.top = `${f1(top + (LANE_Y - 14) * s)}px`;
-    // the 1.00x footprint: the Cluster's size at scale 1 on this stage
-    const unit = s / Math.max(0.1, uiScale);
-    const fl = left;
-    const ft = top + h - CL.H * unit;
-    foot.style.left = `${f1(fl)}px`;
+    dmgAt = { x: left + w * 0.42, y: top - 18 };
+    dmg.style.left = `${f1(dmgAt.x)}px`;
+    dmg.style.top = `${f1(dmgAt.y - 14)}px`;
+    const ft = top + h - nat.h * unit;
+    foot.style.left = `${f1(left)}px`;
     foot.style.top = `${f1(ft)}px`;
-    foot.style.width = `${f1(effW * unit)}px`;
-    foot.style.height = `${f1(CL.H * unit)}px`;
-    const scaled = Math.abs(uiScale - 1) > 0.01;
+    foot.style.width = `${f1(nat.w * unit)}px`;
+    foot.style.height = `${f1(nat.h * unit)}px`;
+    // the 1.00x box and the reading stand on the tabs that carry the UI scale row, or while it is worked
+    const scaled = Math.abs(uiScale - 1) > 0.01 && (tabNow === 'Access' || tabNow === 'Video');
     foot.classList.toggle('is-on', scaled || focusScale);
     scaleRead.classList.toggle('is-on', scaled || focusScale);
-    // the reading stands left of the 1.00x corner, over the beam that lands there, clear of the numeral
-    scaleRead.style.left = `${f1(fl - 14)}px`;
-    scaleRead.style.transform = 'translateX(-100%)';
-    scaleRead.style.top = `${f1(ft - 40)}px`;
-    footCorner = { x: fl, y: ft };
-    placeFovRead(left, top, s, h);
+    // the reading stands over the taller of the two boxes, right of the 1.00x bracket the beam lands on from the left
+    scaleRead.style.left = `${f1(left + 22)}px`;
+    scaleRead.style.transform = 'none';
+    scaleRead.style.top = `${f1(Math.max(0, Math.min(ft, top) - 32))}px`;   // over whichever box is taller
+    footCorner = { x: left, y: ft };
+    placeFovRead(top);
   };
-  // A narrow stage tucks the fan into the top-right corner. The FOV reading used to sit at a fixed
-  // offset left of it, which at 1280 put "50°" inside the Speed Dial's tick ring and its label on
-  // the first ability key. It now stands, stacked (degrees over FOV), in the gap between the dial's
-  // ring and the fan, above the keys. A stage too narrow for that gap sets it as one line under the
-  // Cluster instead. A wide stage keeps the CSS placement under the fan.
-  const placeFovRead = (left, top, s, h) => {
+  // A narrow stage tucks the fan into the top-right corner with its reading stacked (degrees over FOV)
+  // beside it; the HUD sits below the fan's corner (reserveTop keeps that room), so the two never meet.
+  // A stage too narrow for the reading beside the fan sets it as one line over the HUD instead. A wide
+  // stage keeps the CSS placement under the fan.
+  const placeFovRead = (top) => {
     const st = fovRead.style;
     if (!compact()) {
       fovRead.classList.remove('is-stacked');
@@ -764,26 +818,56 @@ function buildHud(doc) {
     st.right = 'auto';
     const rw = fovRead.offsetWidth || 44;
     const rh = fovRead.offsetHeight || 42;
-    const from = left + DIAL_EDGE * s + 8;
-    const to = box.w - FAN_COMPACT_W - 8;
-    if (to - from >= rw) {
+    const to = box.w - FAN_COMPACT_RIGHT - FAN_COMPACT_W - FAN_COMPACT_SPILL - 6;
+    if (to - rw >= 8) {
       st.left = `${f1(to - rw)}px`;   // beside the fan it reads
-      st.top = `${f1(Math.max(4, top + KEYS_TOP * s - rh - 8))}px`;
+      st.top = `${f1(Math.max(4, 42 - rh / 2))}px`;
       return;
     }
     fovRead.classList.remove('is-stacked');
-    st.left = `${f1(left)}px`;
-    st.top = `${f1(Math.min(box.h - (fovRead.offsetHeight || 26), top + h + 6))}px`;
+    st.left = '0px';
+    st.top = `${f1(Math.max(0, top - (fovRead.offsetHeight || 26) - 8))}px`;
   };
-  const fit = () => Math.max(0.2, Math.min(box.w / (compact() ? CL.compactW : CL.W), (box.h - reserveCap() - reserveHint()) / CL.H));
-  // room over and under the Cluster only on the tab that draws the hint (Gameplay) or the caption (Access)
-  function reserveHint() { return tabNow === 'Gameplay' ? RESERVE.hint : 6; }
+  const fit = () => Math.max(0.2, Math.min(box.w / nat.w, (box.h - reserveCap() - reserveTop()) / nat.h, 1.15));
+  // room over and under the HUD only for what this tab draws there
+  function reserveTop() {
+    if (tabNow === 'Gameplay') return RESERVE.hint;
+    if (tabNow === 'Video') return Math.max(RESERVE.scale, compact() ? FAN_ROOM.compact : FAN_ROOM.wide);
+    if (tabNow === 'Access') return RESERVE.scale;
+    return 6;
+  }
   function reserveCap() { return tabNow === 'Access' ? RESERVE.cap : 6; }
-  // UI scale 1.10 fills the stage; 1.00 is 91 % of it; above 1.10 the Cluster holds the stage and the
+  // UI scale 1.10 fills the stage; 1.00 is 91 % of it; above 1.10 the HUD holds the stage and the
   // 1.00x footprint shrinks instead, so the relation stays true without the miniature leaving its box
-  const target = () => fit() * Math.min(1, uiScale / 1.1);
+  // (at its largest it still keeps STAGE_SIDE off the stage edges)
+  const target = () => Math.min(fit() * Math.min(1, uiScale / 1.1), Math.max(0.2, (box.w - 2 * STAGE_SIDE) / nat.w));
+  // Key names cut short ("P…") or keys printing on each other: the names go, then the key row (CSS above).
+  const keysCrowded = () => {
+    for (const n of frame.querySelectorAll('.orr-cluster__keyword')) if (n.offsetWidth && n.scrollWidth > n.clientWidth + 1) return true;
+    // a key's printed extent is its cap and its name (the tag's own box is pinned to the key and never grows)
+    const spans = [];
+    for (const k of frame.querySelectorAll('.orr-cluster__key, .orr-visor__more')) {
+      let l = Infinity; let r = -Infinity;
+      for (const n of k.matches('.orr-visor__more') ? [k] : k.querySelectorAll('.orr-cluster__keytag b, .orr-cluster__keyword')) {
+        const b = n.getBoundingClientRect();
+        if (b.width) { l = Math.min(l, b.left); r = Math.max(r, b.right); }
+      }
+      if (r > l) spans.push({ l, r });
+    }
+    for (let i = 1; i < spans.length; i += 1) if (spans[i].l < spans[i - 1].r - 1) return true;
+    return false;
+  };
+  const fitKeys = () => {
+    if (!cluster) return;
+    host.classList.remove('is-capsonly', 'is-keytight');
+    if (keysCrowded()) host.classList.add('is-capsonly');
+    if (keysCrowded()) host.classList.add('is-keytight');
+  };
   const relayout = (instant = false) => {
     if (!box.w || !box.h) return;
+    host.style.setProperty('--orr-set-k', String(Math.round((fit() / 1.1) * 1000) / 1000));
+    fitKeys();
+    measure();
     if (!scaleSpring) scaleSpring = createSpring({ value: target(), preset: 'settle', onUpdate: layout });
     scaleSpring.set(target(), { instant: instant || still });
   };
@@ -792,17 +876,19 @@ function buildHud(doc) {
     if (cluster || clusterFailed || loading) return;
     loading = import('./flightCluster.js').then((mod) => {
       if (!mod || typeof mod.createFlightCluster !== 'function') throw new Error('no cluster');
-      cluster = mod.createFlightCluster({ shipId: 'ship_kestrel', name: 'Hitch', classLine: 'Kestrel class · starter', groups: DEMO_GROUPS, restSlot: '1' });
+      cluster = mod.createFlightCluster({ shipId: 'ship_kestrel', name: 'Hitch', classLine: 'Kestrel class · starter', groups: DEMO_GROUPS, restSlot: '6', layout: 'visor' });
+      cluster.el.setAttribute('aria-hidden', 'true');
+      cluster.el.setAttribute('inert', '');
       frame.appendChild(cluster.el);
-      cluster.update({ ...DEMO, drift: DRIFT_BY_MODEL[flightModel] || 0, ordnance: DEMO_ORDNANCE });
+      cluster.update({ ...DEMO, ordnance: DEMO_ORDNANCE }, DEMO_SHIP, 0, true, false);
       relayout(true);
     }).catch((error) => { clusterFailed = true; console.warn('[settings preview] the Cluster is unavailable', error); });
   };
 
-  const clusterPoint = (x, y) => {
-    const r = frame.getBoundingClientRect();
-    if (!r.width) return null;
-    return { x: r.left + (x / CL.W) * r.width, y: r.top + (y / CL.H) * r.height };
+  const rectOf = (sel) => {
+    const n = sel ? frame.querySelector(sel) : null;
+    const r = n && n.getBoundingClientRect ? n.getBoundingClientRect() : null;
+    return r && r.width && r.height ? r : null;
   };
   const leftMid = (node) => {
     const r = node && node.getBoundingClientRect ? node.getBoundingClientRect() : null;
@@ -818,7 +904,6 @@ function buildHud(doc) {
       const vd = settings.video || {};
       const ac = settings.accessibility || {};
       const g = settings.gameplay || {};
-      const ctl = settings.controls || {};
       const pref = ac.motionPreference || (vd.motionReduce ? 'reduce' : 'full');
       still = pref === 'reduce' || reducedMotion();
       host.classList.toggle('is-still', still);
@@ -839,8 +924,6 @@ function buildHud(doc) {
       cap.classList.toggle('is-backed', ac.captionBackground !== false);
       cap.classList.toggle('is-small', ac.captionSize === 'small');
       cap.classList.toggle('is-large', ac.captionSize === 'large');
-      flightModel = ctl.flightMode || 'assisted';
-      if (cluster) cluster.update({ ...DEMO, drift: DRIFT_BY_MODEL[flightModel] || 0, ordnance: DEMO_ORDNANCE });
       // FOV fan (video only: a camera fact, not a HUD element)
       fovDeg = Math.max(20, Math.min(120, Number(vd.fov) || 60));
       const half = Math.min(70, fovDeg / 2);
@@ -882,54 +965,44 @@ function buildHud(doc) {
     terminus(label) {
       const t = HUD_TARGET[String(label || '').toLowerCase().trim()];
       if (!t) return null;
-      if (t === 'port' || t === 'drift') {
-        if (!cluster) return null;
-        const a = t === 'drift' ? Math.max(-40, Math.min(40, DRIFT_BY_MODEL[flightModel] || 0)) : 0;
-        const [px, py] = polar(250, 350, PORT_R, a);
-        // arrive radially from outside, down onto the port
-        const p = clusterPoint(px, py);
-        const rad = (a * Math.PI) / 180;
-        return p ? { ...p, dir: { x: Math.sin(rad), y: -Math.cos(rad) }, chevron: true } : null;
+      // a stage point (host pixels, before any zoom on the preview) in client pixels
+      const hostPoint = (x, y) => {
+        const r = host.getBoundingClientRect();
+        const z = host.offsetWidth ? r.width / host.offsetWidth : 1;
+        return { x: r.left + x * z, y: r.top + y * z };
+      };
+      if (t === 'port') {
+        // the top of the Speed Dial's ring, dropped onto from above
+        const fb = cluster ? rectOf('.orr-speeddial__face') : null;
+        return fb ? { x: fb.left + fb.width / 2, y: fb.top - 2, dir: { x: 0, y: -1 }, chevron: true } : null;
       }
       if (t === 'fov') {
         const half = Math.min(70, fovDeg / 2);
         const [x, y] = polar(FX, FY, FR, -half);
         return svgPointToClient(fov, x, y);
       }
-      if (t === 'scale') {
-        const r = host.getBoundingClientRect();
-        const z = host.offsetWidth ? r.width / host.offsetWidth : 1;
-        return { x: r.left + footCorner.x * z, y: r.top + footCorner.y * z, dir: { x: -1, y: 0 }, chevron: true };
-      }
-      if (t === 'dmg') return dmg.classList.contains('is-on') ? leftMid(dmg) : (cluster ? clusterPoint(300, LANE_Y) : null);
+      if (t === 'scale') return { ...hostPoint(footCorner.x, footCorner.y), dir: { x: -1, y: 0 }, chevron: true };
+      if (t === 'dmg') return dmg.classList.contains('is-on') ? leftMid(dmg) : (cluster ? hostPoint(dmgAt.x, dmgAt.y) : null);
       if (t === 'hint') return hint.classList.contains('is-on') ? leftMid(hint) : null;
       if (t === 'cap') return cap.classList.contains('is-on') ? leftMid(capSpan) : null;
-      if (t === 'speedfoot') return leftMid(frame.querySelector('.orr-cluster__speedfoot')) || (cluster ? clusterPoint(22, 118) : null);
+      if (t === 'speedfoot') return leftMid(frame.querySelector('.orr-cluster__speedfoot')) || leftMid(frame.querySelector('.orr-cluster__speed .orr-numeral'));
       return null;
     },
-    /** What the beam must not cross on this stage: the speed numeral, the reads, the overlays not aimed at. */
+    /** What the beam must not cross on this stage: the speed numeral, the vitals, the keys, the overlays not aimed at. */
     obstacles() {
       const boxes = [];
       const add = (n) => { const r = n && n.getBoundingClientRect ? n.getBoundingClientRect() : null; if (r && r.width && r.height) boxes.push(r); };
-      for (const n of frame.querySelectorAll('.orr-cluster__speed .orr-numeral, .orr-cluster__speedfoot, .orr-cluster__read, .orr-cluster__legend, .orr-cluster__key, .orr-cluster__keytag, .orr-cluster__payload')) {
+      for (const n of frame.querySelectorAll('.orr-cluster__speed .orr-numeral, .orr-cluster__speedfoot, .sf-integrity__geometry, .sf-integrity__compact-readouts > *, .orr-cluster__key, .orr-cluster__keytag, .orr-visor__more')) {
         if (n.closest && n.closest('[style*="visibility: hidden"]')) continue;
         add(n);
       }
       for (const n of [scaleRead, fovRead, dmg, hint]) if (n.classList.contains('is-on')) add(n);
       if (fov.classList.contains('is-on')) add(fov);
       const circles = [];
-      if (cluster) {
-        const fr = frame.getBoundingClientRect();
-        const k = fr.width / CL.W;
-        const c0 = clusterPoint(250, 350);
-        // outside the speed scale's ticks and the heading track's chevron
-        if (c0 && k) circles.push({ x: c0.x, y: c0.y, r: 192 * k });
-        // the Speed Dial is a circle too, read from its own rendered face: a box would be dropped whenever the
-        // aim point (the ring stack's top) sits within its padding, which it does
-        const face = frame.querySelector('.orr-speeddial__face');
-        const fb = face && face.getBoundingClientRect ? face.getBoundingClientRect() : null;
-        if (fb && fb.width) circles.push({ x: fb.left + fb.width / 2, y: fb.top + fb.height / 2, r: fb.width / 2 + 34 * k });   // out to the REF and ceiling labels
-      }
+      // the Speed Dial is a circle, read from its own rendered face: a box would be dropped whenever the
+      // aim point (the ring's top) sits within its padding, which it does
+      const fb = cluster ? rectOf('.orr-speeddial__face') : null;
+      if (fb) circles.push({ x: fb.left + fb.width / 2, y: fb.top + fb.height / 2, r: fb.width / 2 + 4 * sNow });
       return { boxes, circles };
     },
     dispose() { scaleSpring?.stop(); cluster?.dispose?.(); },

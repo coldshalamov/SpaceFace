@@ -2,8 +2,10 @@ const S = 'body[data-hud-skin="orrery"]';
 const CARGO_MARK = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 42'%3E%3Cpath d='M18 2 34 10V32L18 40 2 32V10ZM2 10l16 8 16-8M18 18v22M10 6l16 8' fill='none' stroke='%23000' stroke-width='2.1' stroke-linejoin='round'/%3E%3Cpath d='M6 15v15l9 5V20zm15 5v15l9-5V15z' fill='%23000'/%3E%3C/svg%3E";
 const PLACE_MARK = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 24'%3E%3Cpath d='M10 24C9 21 1 13 1 9a9 9 0 1 1 18 0c0 4-8 12-9 15ZM10 5a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z' fill='%23000' fill-rule='evenodd'/%3E%3C/svg%3E";
 
-export const VISOR_HUD_CSS = `
-${S} {
+// The visor's base tokens: its ink, its type and its one smoked-glass material. The flight HUD wears them on
+// body[data-hud-skin="orrery"]; the settings screen's miniature of the HUD wears them on its own stage
+// (settingsPreview.js), where no flight skin is set.
+export const VISOR_TOKENS = `
   --visor-rule:rgb(211 232 235 / .72);
   --visor-ice:#a9edf4;
   --visor-copy:#f0f5f8;
@@ -26,7 +28,11 @@ ${S} {
     linear-gradient(180deg, rgb(var(--visor-smoke) / .72), rgb(var(--visor-smoke) / .8));
   --visor-flight-glass-rim:rgb(214 234 244 / .16);
   --visor-glass-lift:inset 0 1px 0 rgb(255 255 255 / .08), 0 0 0 1px rgb(0 0 0 / .22), 0 6px 18px rgb(0 0 0 / .24);
-  --visor-flight-fade:linear-gradient(90deg, rgb(var(--visor-smoke) / .66), rgb(var(--visor-smoke) / .38) 72%, transparent);
+`;
+
+export const VISOR_HUD_CSS = `
+${S} {
+${VISOR_TOKENS}  --visor-flight-fade:linear-gradient(90deg, rgb(var(--visor-smoke) / .66), rgb(var(--visor-smoke) / .38) 72%, transparent);
   --visor-cut:polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px);
   --visor-panel-cut:polygon(14px 0,calc(100% - 14px) 0,100% 14px,100% calc(100% - 14px),calc(100% - 14px) 100%,14px 100%,0 calc(100% - 14px),0 14px);
   --visor-panel-rim:polygon(evenodd,14px 0,calc(100% - 14px) 0,100% 14px,100% calc(100% - 14px),
