@@ -356,7 +356,10 @@ async function boot() {
       // generation here, a New Game attempt that ended 'pending'/'rejected' stamps a record
       // whose generation never advances, and waitForOpeningGpuResources' owned-run bareStamp
       // short-circuits to false → the save throws unreachable until another New Game.
-      if (state.render) state.render.admissionRunGeneration = token.generation;
+      if (state.render) {
+        state.render.admissionRunGeneration = token.generation;
+        state.render.continueRestoreLoadingGeneration = token.generation;
+      }
       return token;
     };
     helpers.reserveWorkerContinueTransition = () => {

@@ -436,12 +436,13 @@ async function verify() {
       await page.evaluate(() => {
         const events = [];
         window.__sfRuntimeContinueEvents = events;
-        for (const name of ['game:load', 'save:restoring', 'save:restoreCommitted', 'save:loaded', 'save:error']) {
+        for (const name of ['game:load', 'save:restoring', 'save:restoreCommitted', 'save:loaded', 'save:error', 'game:loadingProgress']) {
           window.SF.bus.on(name, payload => {
-            if (events.length < 24) events.push({ name, payload: {
+            if (events.length < 48) events.push({ name, atMs: performance.now(), payload: {
               slot: payload?.slot ?? null, reason: payload?.reason ?? null,
               visualGatePending: payload?.visualGatePending ?? null,
               restoredMotion: payload?.restoredMotion ?? null, restoredEconomy: payload?.restoredEconomy ?? null,
+              progress: payload?.progress ?? null, detail: payload?.detail ?? null,
             } });
           });
         }
@@ -1182,6 +1183,16 @@ async function readStatus(page) {
       } : null,
       readiness: readiness ? { ready: readiness.ready, pipelineReady: readiness.pipelineReady,
         blockers: blockers(readiness.flightReadyBlockers), pending: blockers(readiness.openingGatePending), windowRoots } : null,
+      openingTrace: {
+        ledger: render?.openingCookLedger?.slice(-40) ?? null,
+        firstPicturePhase: render?.openingFirstPicturePhase ?? null,
+        firstPlayableFrameAt: render?.firstPlayableFrameAt ?? null,
+        veilLiftAt: render?.veilLiftAt ?? null,
+        veilLiftReason: render?.veilLiftReason ?? null,
+        flightVeilHoldsSim: render?.flightVeilHoldsSim ?? null,
+        pendingPipelineAdmissions: typeof render?.pendingPipelineAdmissions === 'function' ? render.pendingPipelineAdmissions() : null,
+        meshBuilds: render?.meshBuildQueueLength ?? null,
+      },
       openingGpu: terminal || visualFail ? {
         recovery: render?.contextRecovery,
         ledger: render?.openingCookLedger?.slice(-32),

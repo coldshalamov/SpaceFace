@@ -13514,6 +13514,8 @@ export const render = {
         firstPlayableFrameAt: state.render && state.render.firstPlayableFrameAt,
         mode: state.mode,
         simTime: Number(state.simTime) || 0,
+        continueRestore: Number.isSafeInteger(state.render?.continueRestoreLoadingGeneration)
+          && state.render.continueRestoreLoadingGeneration === state.render.admissionRunGeneration,
       })),
       onBlockingSlice: recordAuthoredAdmissionBlockingSlice,
       getLastPresentDtMs: () => state.render && state.render.lastPresentDtMs,
