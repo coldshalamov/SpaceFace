@@ -25430,8 +25430,20 @@ export const render = {
       lean.attach(scene);
       if (globalThis.__verbose) {
         try {
-          console.log(`[lean-bodies] archetypes ${JSON.stringify({ ...lean.stats, audit: lean.audit() })}`);
-          console.log(`[lean-bodies] fallback ${JSON.stringify([...lean.fallbackKeys.entries()])}`);
+          // Short lines (capture tools clip console text): the proof first, then reasons by count.
+          const s = lean.stats;
+          const a = lean.audit();
+          console.log(`[lean-bodies] registered ${s.registered}/${s.keys} parts ${s.parts} driven ${s.drivenParts} merged ${s.mergedGroups} mergeRejected ${s.mergeRejected} exemplarsInScene ${a.exemplarsWithParent} flashCloneParts ${a.flashCloneParts} authored ${JSON.stringify(a.authoredStates)}`);
+          console.log(`[lean-bodies] walk ${Math.round(s.buildMs)}ms maxSlice ${Math.round(s.maxSliceMs)}ms maxSpec ${Math.round(s.maxSpecMs)}ms drawKeys ${lean.layer.drawKeyCount()}`);
+          const byType = {};
+          for (const record of lean.archetypes.values()) byType[record.type] = (byType[record.type] || 0) + 1;
+          console.log(`[lean-bodies] registeredByType ${JSON.stringify(byType)}`);
+          const reasons = {};
+          for (const [key, why] of lean.fallbackKeys) {
+            const r = `${String(key).split('|')[0]}:${String(why).slice(0, 48)}`;
+            reasons[r] = (reasons[r] || 0) + 1;
+          }
+          for (const [r, n] of Object.entries(reasons)) console.log(`[lean-bodies] fallback ${n}x ${r}`);
         } catch (_) { /* diagnostics only */ }
       }
       return lean;
