@@ -20,6 +20,7 @@ import { swarmCastFor } from '../data/swarmCourseCast.js';
 import { validateRunStateForTick } from '../core/runState.js';
 import {
   SWARM_SPAWN_RETRY_TICKS,
+  findSwarmArrival,
   noteSwarmPilotAction,
   swarmPilotHasActed,
   swarmPilotIsActing,
@@ -69,6 +70,7 @@ import {
 import { SWARM_THREAT_MARK_SCALE } from '../data/swarmThreatMark.js';
 import { turretLossCount } from '../combat/turretSubsystems.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
+import { foundryHallContains, foundryHallOnFreightStrip, foundryHallOnPartition } from '../data/foundryHall.js';
 import { setEntityDoctrine } from '../ai/doctrine.js';
 import { requestActivityReclassify } from '../world/activityRuntime.js';
 
@@ -190,6 +192,10 @@ export function collectContentCatalogIssues(opts = {}) {
 // readable; the per-hull preferred-range read below tightens them to the fight the hull owns.
 const SWARM_STRAGGLER_LEASH_WU = 800;
 const SWARM_STRAGGLER_GRACE_TICKS = 8 * 60;
+// The order gets two seconds to bite. If the hull is still outside its fight — the measured
+// round-six failure was a straight-line hunt pinned behind the Foundry partitions — the wave
+// re-admits the body inside the arena rather than making the pilot walk the room.
+const SWARM_STRAGGLER_PULL_TICKS = 2 * 60;
 // FOUNDRY-HALL-1: the Foundry is a closed level 5200 x 4000 WU across. A stand-off hull parked
 // across it (or behind a partition) is a hunt a stranger never finishes, so inside the level the
 // leash is about one screen: past it with no contact for the grace window, the hull commits.
@@ -203,8 +209,7 @@ const SWARM_LAST_STAND_DOCTRINE = 'brawler_commit';
 // 1.8-2.4 km out behind a partition and turn the end of a round into a 20-40 s walk. When the
 // round is down to three non-boss hulls and none has been inside this range for six seconds of
 // sim time, they receive a real hunt order: close to their own engagement range at boost speed,
-// then fight. The boss is exempt (BOSS-UNSTICK-1 owns it). This is aggression, not a rubber
-// band — nothing is moved, only ordered.
+// then fight. The boss is exempt (BOSS-UNSTICK-1 owns it).
 const SWARM_HUNT_MAX = 3;
 const SWARM_HUNT_RANGE_WU = 360;
 const SWARM_HUNT_QUIET_TICKS = 6 * 60;
@@ -214,6 +219,53 @@ function swarmStragglerLeashFor(entity, structuralLeash) {
   const activity = entity && entity.data && entity.data.ai && entity.data.ai.activity;
   const preferred = Number.isFinite(activity && activity.preferredRange) ? activity.preferredRange : 240;
   return Math.min(structuralLeash, Math.max(320, preferred + 120));
+}
+
+function findSwarmStragglerPullSeat(state, entity, player, leash) {
+  if (!entity || !entity.pos || !player || !player.pos) return null;
+  const radius = Number.isFinite(entity.radius) ? entity.radius : 10;
+  const hall = activeFoundryHall(state);
+  const dx = entity.pos.x - player.pos.x;
+  const dz = entity.pos.z - player.pos.z;
+  const base = Math.abs(dx) + Math.abs(dz) > 1e-6 ? Math.atan2(dz, dx)
+    : (Number(entity.id) || 0) * 2.399963229728653;
+  const ring = Math.max(260, leash * 0.8);
+  const require = hall
+    ? (pos) => foundryHallContains(hall, pos.x, pos.z, radius, 4)
+      && !foundryHallOnFreightStrip(hall, pos.z, radius)
+      && !foundryHallOnPartition(hall, pos.x, pos.z, radius + 4)
+    : null;
+  for (const offset of [0, Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2,
+    Math.PI * 3 / 4, -Math.PI * 3 / 4, Math.PI]) {
+    const angle = base + offset;
+    const proposed = {
+      x: player.pos.x + Math.cos(angle) * ring,
+      z: player.pos.z + Math.sin(angle) * ring,
+    };
+    const seat = findSwarmArrival(state, proposed, radius, {
+      anchor: player.pos,
+      clearance: 12,
+      skipHallPieces: hall != null,
+      ...(require ? { require } : {}),
+    });
+    if (seat) return seat;
+  }
+  return null;
+}
+
+function relocateSwarmStraggler(entity, seat) {
+  entity.pos.x = seat.x;
+  entity.pos.z = seat.z;
+  entity.pos.y = 0;
+  if (entity.prevPos && typeof entity.prevPos.copy === 'function') entity.prevPos.copy(entity.pos);
+  else entity.prevPos = { x: seat.x, y: 0, z: seat.z };
+  entity.vel = entity.vel || { x: 0, y: 0, z: 0 };
+  entity.vel.x = 0;
+  entity.vel.y = 0;
+  entity.vel.z = 0;
+  entity.angVel = 0;
+  entity.flags = entity.flags || {};
+  entity.flags.noInterp = true;
 }
 
 function playerIsAlive(state) {
@@ -2065,7 +2117,6 @@ export const survivalWave = {
           },
         });
         requestActivityReclassify(state, entity);
-        if (member) member.strayTicks = 0;
       }
       ids.push(id);
     }
@@ -2139,6 +2190,22 @@ export const survivalWave = {
           },
         });
         requestActivityReclassify(state, entity);
+      }
+      if (member.strayTicks >= SWARM_STRAGGLER_GRACE_TICKS + SWARM_STRAGGLER_PULL_TICKS
+        && data.ai && data.ai.swarmHunt === true) {
+        const seat = findSwarmStragglerPullSeat(state, entity, player, leash);
+        if (seat) {
+          const from = { x: entity.pos.x, z: entity.pos.z };
+          relocateSwarmStraggler(entity, seat);
+          const native = this.ctx && this.ctx.registry && typeof this.ctx.registry.get === 'function'
+            ? this.ctx.registry.get('physics')?._sg02 : null;
+          if (native && typeof native.resyncEntityPose === 'function') native.resyncEntityPose(entity);
+          member.strayTicks = 0;
+          this._emit('swarm:stragglerPulled', {
+            wave: this._wave, id, tick: this._cursor,
+            from: { x: from.x, z: from.z }, to: { x: seat.x, z: seat.z },
+          });
+        }
       }
     }
   },
