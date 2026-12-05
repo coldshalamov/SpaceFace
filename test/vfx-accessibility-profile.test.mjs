@@ -554,3 +554,57 @@ test('the alternate Massline ribbon applies reduced-flash HDR and reduced-motion
   assert.equal(full.time, 12);
   assert.ok(full.pulse > 1);
 });
+
+// Track E (SF_RENDER_PATH=lean): the GPU-aged effects pool keeps the accessibility profile and the
+// particle-quality preset, because both act at spawn time and the pool only replaces the ageing.
+test('lean effects keep reduced motion and particle-quality scaling identical to the legacy pool', async () => {
+  const { resetRenderPathForTests } = await import('../src/runtime/renderPath.js');
+  const saved = globalThis.__sfRfx;
+  const run = (path, video) => {
+    globalThis.__sfRfx = { renderPath: path };
+    resetRenderPathForTests();
+    const player = {
+      id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 }, vel: { x: 190, z: 0 }, rot: 0,
+      radius: 6, maxSpeed: 200, hull: 100, hullMax: 100, flags: {},
+    };
+    const state = {
+      playerId: 1,
+      entities: new Map([[1, player]]),
+      entityList: [player],
+      mode: 'flight',
+      simTime: 1,
+      settings: { video: { engineTrails: true, ...video }, accessibility: {} },
+      render: { scene: new THREE.Scene(), sectorPalette: { dust: 0x8a7a66 } },
+    };
+    const system = Object.create(vfx);
+    system.init({ state, bus: createBus(), helpers: { player: () => player } });
+    for (let k = 0; k < 8; k++) {
+      state.simTime += 0.25;
+      system._hullDustWakeLastStep = null;
+      system._updateHullDustWake();
+    }
+    const spawned = path === 'lean' ? system._leanEffects.families.shard.spawned : system._liveCount;
+    const capacity = path === 'lean' ? system._leanEffects.families.shard.capacity : system._cap;
+    return { spawned, capacity, burst: system._burst };
+  };
+  try {
+    for (const video of [
+      { particleQuality: 'high', motionReduce: false },
+      { particleQuality: 'low', motionReduce: false },
+      { particleQuality: 'high', motionReduce: true },
+    ]) {
+      const legacy = run('legacy', video);
+      const lean = run('lean', video);
+      assert.ok(legacy.spawned > 0, `${JSON.stringify(video)}: the wake spawns`);
+      assert.equal(lean.spawned, legacy.spawned, `${JSON.stringify(video)}: same grain count`);
+      assert.equal(lean.capacity, legacy.capacity, `${JSON.stringify(video)}: same pool capacity`);
+      assert.equal(lean.burst, legacy.burst, `${JSON.stringify(video)}: same burst scale`);
+    }
+    const low = run('lean', { particleQuality: 'low' });
+    const high = run('lean', { particleQuality: 'high' });
+    assert.ok(low.capacity < high.capacity, 'the quality preset scales the GPU pool');
+  } finally {
+    globalThis.__sfRfx = saved;
+    resetRenderPathForTests();
+  }
+});

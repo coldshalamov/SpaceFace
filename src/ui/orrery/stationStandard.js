@@ -1933,6 +1933,17 @@ ${PM} .sxb-ops.sxb-ops.dp-frame__foot .sxb-launch-seat > .sxb-launch { width:100
 ${PM}[data-operation="concourse"] header.sxb-berth.sxb-berth { display:none !important; }
 ${PM}[data-operation="concourse"] .sxb-ops.sxb-ops.dp-frame__foot > .of-facility-rail { display:none !important; }
 ${PM}[data-operation="concourse"] .sxb-ops.sxb-ops.dp-frame__foot .sxb-launch-seat { grid-row:1 !important; grid-column:1 / -1 !important; }
+/* A phone held sideways: the foot is one row (Back, the four places, Undock), 56px instead of two rows
+   and 125px, a third of a 390px screen, which buried the Market's amount and price under it. Each
+   place's mark stands beside its word. */
+@media (orientation:landscape) and (max-height:520px) {
+  ${PM} .sxb-ops.sxb-ops.dp-frame__foot { grid-template-columns:auto repeat(4, minmax(min-content, 1fr)) minmax(min-content, 1.4fr) !important;
+    grid-template-rows:auto !important; gap:6px !important; padding:6px 12px calc(6px + env(safe-area-inset-bottom, 0px)) !important; }
+  ${PM} .sxb-ops.sxb-ops.dp-frame__foot .sx-dock__back { grid-row:1 !important; grid-column:1 !important; padding:0 12px !important; }
+  ${PM} .sxb-ops.sxb-ops.dp-frame__foot .sx-dock__group--nav > li > .sx-tile.sx-tile { min-height:44px !important; flex-direction:row !important; padding:0 6px !important; }
+  ${PM} .sxb-ops.sxb-ops.dp-frame__foot .sx-tile .sx-tile__label { flex-direction:row !important; gap:6px !important; }
+  ${PM} .sxb-ops.sxb-ops.dp-frame__foot .sxb-launch-seat { grid-row:1 !important; grid-column:6 !important; }
+}
 
 /* ==== A RECEIPT IS A TOAST (2026-11-23) ======================================================
    "Job taken", "Part fitted", "Hull repaired": the receipt used to take its own row at the head of

@@ -1199,7 +1199,7 @@ ${W}:is(.orr-sw--jig, .sx-sw--buying) .sx-sw__main:has(.sx-sw-verbs--unseated) {
 @media (max-width:1100px) and (max-height:640px) and (hover:hover) {
   ${W} .sx-sw__nameplate .sx-sw__crestLine { flex-wrap:nowrap !important; gap:0 10px !important; }
   ${W} .sx-sw__nameplate .sx-sw__nameEdit { font-size:12px !important; line-height:16px !important; padding:1px 0 2px !important; }
-  ${W} .sx-sw__stage.is-live > .sx-sw__camera { left:auto !important; right:0 !important; bottom:auto !important; top:calc(100% - 2px) !important; z-index:7 !important; }
+  ${W} .sx-sw__stage.is-live:not(.has-salering) > .sx-sw__camera { left:auto !important; right:0 !important; bottom:auto !important; top:calc(100% - 2px) !important; z-index:7 !important; }
   /* Starter / N systems fitted: station-orbital ≤1200 drops the side column so the plate wraps
      under the stage; orr-sw--jig { overflow:hidden } then clips it entirely at 960×540. Clear the
      phantom third track, keep the fleet rail stretched, pin a one-line identity beside DOCKED
@@ -1324,7 +1324,7 @@ ${W}:is(.orr-sw--jig, .sx-sw--buying) .sx-sw__main:has(.sx-sw-verbs--unseated) {
 /* a very short desktop (844×390): the berth scrolls and gives this tab a 230px cell; LEFT · CENTER ·
    RIGHT get their own line at the stage's foot instead of sharing the verb row with PAINT */
 @media (min-width:651px) and (max-width:1100px) and (max-height:460px) and (hover:hover) {
-  ${W} .sx-sw__stage.is-live > .sx-sw__camera { top:calc(100% + 2px) !important; bottom:auto !important; right:0 !important; left:auto !important; }
+  ${W} .sx-sw__stage.is-live:not(.has-salering) > .sx-sw__camera { top:calc(100% + 2px) !important; bottom:auto !important; right:0 !important; left:auto !important; }
   /* the identity (STARTER · 6/7 systems fitted · 17 t modules) sat at a fixed x beside the
      nameplate and ran into a live condition (SOUND 100%): it rides one line over the nameplate as a
      kicker and the stage starts under it, as at 651-800 */
@@ -1451,7 +1451,7 @@ html body #screens > .sx-berth.orr-station .sx-sw.orr-sw--jig .sx-sw__rail .sx-s
   ${D}.orr-sw--jig .sx-sw__nameplate .sx-sw__crestLine { flex-wrap:nowrap !important; }
   ${D}.orr-sw--jig .sx-sw__nameplate .sx-sw__blurb { display:none !important; }
   /* the camera words take the foot's left end under the stage, clear of the right-set verbs */
-  ${D} .sx-sw__stage.is-live > .sx-sw__camera { left:8px !important; right:auto !important; top:calc(100% + 2px) !important; bottom:auto !important; }
+  ${D} .sx-sw__stage.is-live:not(.has-salering) > .sx-sw__camera { left:8px !important; right:auto !important; top:calc(100% + 2px) !important; bottom:auto !important; }
 }
 @media (min-width:651px) and (max-width:699px) and (max-height:460px) and (hover:hover) {
   ${W} .sx-sw__stage.is-live > .sx-sw__camera { column-gap:10px !important; }

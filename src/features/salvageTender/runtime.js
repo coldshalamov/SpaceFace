@@ -8,6 +8,7 @@ import { tenderCostQuote, payTenderCost, tenderServiceQuote, bookTenderService,
 import { installSalvageTenderSaveAdapter } from './saveAdapter.js';
 import { getSalvageTenderReadModel } from './readModel.js';
 import { openingQuiet } from '../../onboarding/openingQuiet.js';
+import { playerInHostileFight } from '../../systems/playerFight.js';
 
 const owners = new WeakMap();
 const distance = (a, b) => a && b ? Math.hypot(a.x - b.x, a.z - b.z) : Infinity;
@@ -32,7 +33,8 @@ export const salvageTender = {
     this._subs = []; this._busy = false; this._restoring = false;
     this._inside = false; this._insideCrateId = null; this._dismissed = false; this._page = 'home';
     this._packingTarget = null;
-    this._shown = false; this._readyToSecure = false; this._lastPromptAt = -Infinity;
+    this._shown = false; this._readyToSecure = false; this._lastPromptAt = -Infinity; this._heldForFight = false;
+    this._fightCheckAt = -Infinity; this._fightActive = false;
     this._offer = null; this.state.salvageTenderOffer = null;
     this._nextDiscoveryAt = 90;
     owners.set(this.state, this);
@@ -176,7 +178,28 @@ export const salvageTender = {
       service.job.type === 'refuel' ? 'The pump knocks twice. Your next departure is fueled.' : 'The tool falls quiet. That patch came from something you brought back.');
     const nearbyCrate = this._nearbyCrate();
     const inside = d <= C.offerRange;
-    if (!inside && !nearbyCrate) { this._dismissed = false; if (this._inside || this._insideCrateId) this._hide(); }
+    const fightNow = this.state.simTime || 0;
+    // Continue and New Game rewind simTime; a check time left in the old run's future must not
+    // freeze the last answer (a held card for as long as the earlier session ran).
+    if (fightNow >= this._fightCheckAt || this._fightCheckAt - fightNow > 0.25) {
+      this._fightActive = playerInHostileFight(this.state);
+      this._fightCheckAt = fightNow + 0.25;
+    }
+    if (this._fightActive) {
+      // A service menu is a safe-stop conversation, not a combat input. Keep the physical
+      // tender moving, but hold the card and bring the same context back after the fight.
+      if (this._shown) this._hide();
+      if (!this._dismissed && (inside || nearbyCrate)) this._heldForFight = true;
+      return;
+    }
+    if (this._heldForFight) {
+      this._heldForFight = false;
+      if (!this._dismissed && !this.state.ui?.docked) {
+        if (inside && this.state.simTime >= row.nextOfferAt) this.inspect(this._page);
+        else if (nearbyCrate) this.inspect('cargo');
+      }
+    }
+    if (!inside && !nearbyCrate) { this._dismissed = false; this._heldForFight = false; if (this._inside || this._insideCrateId) this._hide(); }
     if (inside && !this._inside && this.state.simTime >= row.nextOfferAt && !this.state.ui?.docked) this.inspect('home');
     if (nearbyCrate && nearbyCrate.id !== this._insideCrateId && !this.state.ui?.docked
       && (!inside || this._page === 'cargo')) this.inspect('cargo');
@@ -552,17 +575,17 @@ export const salvageTender = {
   serialize() { this.physical.capture(this._row); return normalizeSalvageTender(this._row); },
   deserialize(raw) {
     this._row = normalizeSalvageTender(raw); this.state.salvageTender = this._row;
-    this._restoring = true; this._inside = false; this._insideCrateId = null; this._packingTarget = null; this._readyToSecure = false; this._dismissed = false; this._hide();
+    this._restoring = true; this._inside = false; this._insideCrateId = null; this._packingTarget = null; this._readyToSecure = false; this._dismissed = false; this._heldForFight = false; this._fightCheckAt = -Infinity; this._fightActive = false; this._hide();
   },
   afterContinue() {
     this._restoring = false; this.physical.afterRestore(this._row);
-    rebindTenderService(this.ctx, this._row); this._inside = false; this._insideCrateId = null; this._readyToSecure = false; this._dismissed = false;
+    rebindTenderService(this.ctx, this._row); this._inside = false; this._insideCrateId = null; this._readyToSecure = false; this._dismissed = false; this._heldForFight = false; this._fightCheckAt = -Infinity; this._fightActive = false;
   },
   newGame() {
     this.bus.emit('salvageTender:reset', { reason: 'new-game' });
     this.physical.destroy(this._row); this._row = freshSalvageTender(); this.state.salvageTender = this._row;
     this._nextDiscoveryAt = 90;
-    this._restoring = false; this._inside = false; this._insideCrateId = null; this._packingTarget = null; this._readyToSecure = false; this._dismissed = false; this._page = 'home'; this._hide();
+    this._restoring = false; this._inside = false; this._insideCrateId = null; this._packingTarget = null; this._readyToSecure = false; this._dismissed = false; this._heldForFight = false; this._fightCheckAt = -Infinity; this._fightActive = false; this._page = 'home'; this._hide();
   },
   destroy() {
     this.bus.emit('salvageTender:reset', { reason: 'destroy' });

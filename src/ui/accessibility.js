@@ -22,6 +22,7 @@
 
 import { currentGameLocale, isLocaleReady, setGameLocale } from '../localization/sourceText.js';
 import { applyHudPresentationFromSettings } from './hudLayout.js';
+import { syncTextScaleOwner } from './textScaleOwner.js';
 
 // ---------------------------------------------------------------------------------------------------
 // Runtime-readable state (other systems poll these every frame; keep them plain module-scope booleans).
@@ -427,6 +428,8 @@ export function applyTextScaleFromSettings(settings, fallbackRoot) {
   if (!el) el = fallbackRoot;
   if (!el || !el.style || typeof el.style.setProperty !== 'function') return scale;
   el.style.setProperty('--sf-text-scale', String(scale));
+  // the screens' own fixed sizes follow the same variable (one owner; nothing runs at 100%)
+  syncTextScaleOwner(scale, el.ownerDocument || (typeof document !== 'undefined' ? document : null));
   return scale;
 }
 

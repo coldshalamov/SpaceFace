@@ -92,6 +92,16 @@ function flipBucketList(buckets) {
   return f ? [f.fire, f.smoke, f.ring, f.spark, f.wisp] : [];
 }
 
+/**
+ * The authored sheet a flipbook family's bucket samples, or null when flipbooks are off. The
+ * GPU-aged effects pool (vfx/gpuParticlePool.js) draws its smoke family from this same resident
+ * texture, so the lean and legacy paths never load or upload a second copy of a sheet.
+ */
+export function flipbookSheetTexture(buckets, family) {
+  const bucket = buckets && buckets.flip && buckets.flip[family];
+  return bucket && bucket.texture && bucket.texture.isTexture === true ? bucket.texture : null;
+}
+
 export function resetInstancedSpriteBuckets(buckets) {
   if (!buckets) return;
   assertDynamicBufferOwnerWritable(buckets.glow.dynamicBufferOwner);
@@ -196,17 +206,7 @@ export function writeInstancedSpriteFields(
       if (effScaleY > maxS) effScaleY = maxS;
     }
     if (bucket.id !== 'flipWisp') {
-      const cam = buckets.lodCam;
-      let area = 0.025;
-      if (cam && cam.k > 0) {
-        const dx = (Number.isFinite(x) ? x : 0) - cam.x;
-        const dy = (Number.isFinite(y) ? y : 0) - cam.y;
-        const dz = (Number.isFinite(z) ? z : 0) - cam.z;
-        const dist = Math.sqrt(dx * dx + dy * dy + dz * dz) + 1e-3;
-        const extent = Math.max(effScale, effScaleX, effScaleY);
-        const frac = Math.min(1.5, (extent * cam.k) / dist);
-        area = frac * frac;
-      }
+      const area = spriteOverdrawArea(buckets.lodCam, x, y, z, Math.max(effScale, effScaleX, effScaleY));
       if (index >= 4 && buckets.overdrawArea + area > VFX_BUDGET.spriteMaxOverdrawArea) {
         buckets.budgetDropped++;
         return false;
@@ -232,6 +232,22 @@ export function writeInstancedSpriteFields(
   markDynamicBufferItems(bucket.dynamicBufferOwner, SPRITE_PHASE, index);
   markDynamicBufferItems(bucket.dynamicBufferOwner, SPRITE_AXIS, index);
   return true;
+}
+
+/**
+ * One sprite's charge against VFX_BUDGET.spriteMaxOverdrawArea: its projected extent as a fraction
+ * of the view height, squared (capped at 1.5 per axis). `cam` is the {x, y, z, k} LOD camera,
+ * k = 1 / (2 tan(fov / 2)); without one every sprite costs a flat 0.025. The GPU-aged puff family
+ * (vfx/gpuParticlePool.js) charges its smoke with this same rule.
+ */
+export function spriteOverdrawArea(cam, x, y, z, extent) {
+  if (!cam || !(cam.k > 0)) return 0.025;
+  const dx = (Number.isFinite(x) ? x : 0) - cam.x;
+  const dy = (Number.isFinite(y) ? y : 0) - cam.y;
+  const dz = (Number.isFinite(z) ? z : 0) - cam.z;
+  const dist = Math.sqrt(dx * dx + dy * dy + dz * dz) + 1e-3;
+  const frac = Math.min(1.5, (extent * cam.k) / dist);
+  return frac * frac;
 }
 
 export function commitInstancedSpriteBuckets(buckets) {

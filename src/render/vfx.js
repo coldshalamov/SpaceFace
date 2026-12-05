@@ -325,7 +325,14 @@ import {
 import { markKindForMaterial } from './weapons/contactMarks.js';
 import { ArcadeStructuralFx } from './combat/arcadeStructuralFx.js';
 import { createGasSystem } from './combat/gas/gasVolumeField.js';
-import { isVfxBudgetActive } from './vfx/vfxBudget.js';
+import { isVfxBudgetActive, VFX_BUDGET } from './vfx/vfxBudget.js';
+import {
+  createGpuParticlePool,
+  effectsLeanEnabled,
+  particleLifeAlpha,
+  particleLifeSize,
+  spritePuffGrowth,
+} from './vfx/gpuParticlePool.js';
 import { GAS_VOLUME_PAYLOAD_READY } from './combat/gas/gasVolumeData.js';
 import { DENSITY_VOLUME_PAYLOAD_READY } from './combat/densityVolumeData.js';
 import { ExplosionRupture, explosionSourceMaterial } from './combat/explosionRupture.js';
@@ -335,6 +342,7 @@ import { NpcCableFx } from './combat/npcCableFx.js';
 import {
   commitInstancedSpriteBuckets,
   createInstancedSpriteBuckets,
+  flipbookSheetTexture,
   resetInstancedSpriteBuckets,
   writeInstancedSprite,
   writeInstancedSpriteFields,
@@ -2102,6 +2110,10 @@ export const vfx = {
       releaseVfxDynamicBufferOwner(bucket && bucket.dynamicBufferOwner);
     }
     releaseVfxDynamicBufferOwner(this._seamMarkers && this._seamMarkers.dynamicBufferOwner);
+    // The lean pool's families (vfx-gpu-pool-shard/streak/puff) are dynamic upload owners too.
+    for (const family of this._leanEffects ? this._leanEffects.familyList() : []) {
+      if (family && releaseVfxDynamicBufferOwner(family.owner)) family.owner = null;
+    }
     invokeVfxDisposer(this._fieldGeom, 'field force surfaces');
     invokeVfxDisposer(this._statusMatterVfx, 'attached status matter');
     this._statusMatterVfx = null;
@@ -2163,6 +2175,13 @@ export const vfx = {
 
     const disposeState = createVfxDisposeState(this._vfxTextures);
     disposeVfxRoot(this._shardMesh, disposeState);
+    for (const mesh of this._leanEffects ? this._leanEffects.meshes() : []) {
+      disposeVfxRoot(mesh, disposeState);
+    }
+    // The root walk freed geometry, material and non-shared textures; the pool's own dispose frees
+    // each InstancedMesh's instance buffer and retries any owner whose release failed above.
+    invokeVfxDisposer(this._leanEffects, 'lean effects pool');
+    this._leanEffects = null;
     disposeVfxRoot(this._trailStreakPool && this._trailStreakPool.mesh, disposeState);
     for (const bucket of spriteBucketValues(this._spriteBatches)) {
       disposeVfxRoot(bucket && bucket.mesh, disposeState);
@@ -2375,6 +2394,7 @@ export const vfx = {
       roots.push(object);
     };
     add(this._shardMesh);
+    for (const mesh of this._leanEffects ? this._leanEffects.meshes() : []) add(mesh);
     add(this._powerFx && this._powerFx.sparks.mesh);
     add(this._powerFx && this._powerFx.shells.mesh);
     add(this._powerFx?.sheets?.root);
@@ -2600,7 +2620,15 @@ export const vfx = {
       sceneAttached: !!this._scene,
       particleCap: this._cap || 0,
       particleBurst: this._burst || 0,
-      liveParticles: this._liveCount || 0,
+      liveParticles: (this._liveCount || 0)
+        + (this._leanEffects ? this._leanEffects.liveCount('shard') : 0),
+      leanEffects: this._leanEffects ? {
+        liveShards: this._leanEffects.liveCount('shard'),
+        liveStreaks: this._leanEffects.liveCount('streak'),
+        livePuffs: this._leanEffects.liveCount('puff'),
+        spawns: this._leanEffects.stats.spawns,
+        dropped: this._leanEffects.stats.dropped,
+      } : null,
       liveSprites: this._liveSpriteCount || 0,
       activeLights: this._activeLightCount || 0,
       presentation: {
@@ -2829,6 +2857,7 @@ export const vfx = {
     // After the first quiet reset+commit(0) across 4 sprite buckets, skip
     // re-assert/re-commit while liveSpriteCount===0. Soft-GPU fps not claimed.
     this._spritesPublishedIdle = false;
+    this._initLeanEffects(scene, cap);
 
     // Tier-1 pool-capacity events: initial pool construction is the baseline "active capacity".
     const tier1Init = state.perfRuntime && state.perfRuntime.tier1;
@@ -2869,6 +2898,7 @@ export const vfx = {
     const nextCap = PARTICLE_CAP[quality] || PARTICLE_CAP.high;
     this._burst = QUALITY_BURST[quality] || 1.0;
     if (!this._scene || !this._shardMesh || !this._pGeo || nextCap === this._cap) return false;
+    this._leanEffects?.resize('shard', nextCap);
 
     const oldCap = this._cap || 0;
     const oldLiveCount = this._liveCount || 0;
@@ -3342,6 +3372,8 @@ export const vfx = {
       if (this._gas) this._gas.reproject(ox, oz);
       if (this._explosionRupture) this._explosionRupture.reproject(ox, oz);
       this._ironKrakenDebris?.reproject(ox, oz);
+      // GPU-aged records (lean effects): one shift uniform carries every live record.
+      this._leanEffects?.reproject(ox, oz);
       // Particles
       if (this._px && this._pz && this._alive) {
         const n = this._cap || 0;
@@ -3518,6 +3550,12 @@ export const vfx = {
   ) {
     if (this.state?.render?.openingVfxFrozen === true) return null;
     if (!this._scene) return;
+    if (this._leanEffects) {
+      return this._spawnLeanParticle(
+        x, z, vx, vz, life, size0, size1, c0, c1, drag, y, vy, trailAxis, trailStretch,
+        admissionPriority,
+      );
+    }
     assertDynamicBufferOwnerWritable(this._particleDynamicBufferOwner);
     const cap = this._cap;
     const priority = normalizeVfxAdmissionPriority(
@@ -3563,6 +3601,151 @@ export const vfx = {
     return i;
   },
 
+  // -------------------------------------------------------------------------
+  // Lean effects (Track E, SF_RENDER_PATH): the GPU-aged pool. Spawn helpers keep their legacy
+  // contracts (counts, colours, sizes, lifetimes, admission priority, frame-local coordinates);
+  // the records then age in the vertex stage, so no per-particle CPU work runs after spawn.
+  // -------------------------------------------------------------------------
+  _initLeanEffects(scene, cap) {
+    this._leanEffects?.dispose();
+    this._leanEffects = null;
+    if (!effectsLeanEnabled() || !scene) return null;
+    // Smoke puffs move only when the authored smoke sheet is resident; the volume-smoke fallback
+    // (flipbooks off) keeps its CPU depth-sorted path.
+    const smokeSheet = flipbookSheetTexture(this._spriteBatches, 'smoke');
+    this._leanEffects = createGpuParticlePool(scene, {
+      shardCapacity: cap,
+      streakCapacity: TRAIL_STREAK_CAP,
+      puffCapacity: smokeSheet ? SPRITE_CAP : 0,
+      smokeSheet,
+    });
+    if (!this._leanReceipt) this._leanReceipt = { lean: true, slot: -1, life: 0, size0: 0, size1: 0, op0: 0 };
+    return this._leanEffects;
+  },
+
+  _leanSpawnReceipt(slot, life, size0, size1, op0) {
+    const receipt = this._leanReceipt
+      || (this._leanReceipt = { lean: true, slot: -1, life: 0, size0: 0, size1: 0, op0: 0 });
+    receipt.slot = slot;
+    receipt.life = life;
+    receipt.size0 = size0;
+    receipt.size1 = size1;
+    receipt.op0 = op0;
+    return receipt;
+  },
+
+  _spawnLeanParticle(
+    x, z, vx, vz, life, size0, size1, c0, c1, drag, y, vy, trailAxis, trailStretch,
+    admissionPriority,
+  ) {
+    const priority = normalizeVfxAdmissionPriority(admissionPriority, this._spawnAdmissionPriority);
+    const local = this._toLocalXZ(x, z, this._spawnLocalXZ);
+    const serial = this._admissionSerial++;
+    let seed = (serial * 0.618033988749895) % 1;
+    if (seed < 0) seed += 1;
+    const spawnSpeed = Math.hypot(vx, vz);
+    const axis = Number.isFinite(trailAxis) ? trailAxis
+      : (spawnSpeed > 1e-4 ? Math.atan2(vz, vx) : 0);
+    const stretch = Number.isFinite(trailStretch) ? trailStretch
+      : (size0 || 1) * (1.6 + Math.min(spawnSpeed * 0.045, 3.2));
+    const slot = this._leanEffects.spawnShard(
+      local.x, y || 0, local.z, vx, vy || 0, vz, life, size0, size1,
+      c0.r, c0.g, c0.b, c1.r, c1.g, c1.b, drag, axis, stretch, seed, priority,
+    );
+    if (slot < 0) return null;
+    if (this._tier1Spawn) this._tier1Spawn.countVfxEmissions(1, 'particle');
+    return slot;
+  },
+
+  _spawnLeanPuff(x, y, z, life, size0, size1, op0, op1, color, vx, vz, aspect, roll, admissionPriority) {
+    const priority = normalizeVfxAdmissionPriority(admissionPriority, this._spawnAdmissionPriority);
+    const local = this._toLocalXZ(x, z, this._spawnLocalXZ);
+    const serial = this._admissionSerial++;
+    const seed = (serial * 0.618033988749895) % 1;
+    const spin = Number.isFinite(roll) ? roll : Math.random() * Math.PI * 2;
+    this._ctmp.set(color);
+    const slot = this._leanEffects.spawnPuff(
+      local.x, y || 0, local.z, vx || 0, vz || 0, life, size0, size1, op0, op1,
+      this._ctmp.r, this._ctmp.g, this._ctmp.b, spin, seed,
+      Math.max(0.35, Math.min(3.5, Number(aspect) || 1)), priority,
+    );
+    if (slot < 0) return null;
+    if (this._tier1Spawn) this._tier1Spawn.countVfxEmissions(1, 'sprite');
+    return this._leanSpawnReceipt(slot, life, size0, size1, op0);
+  },
+
+  _spawnLeanStreak(x, y, z, life, width, length, op0, color, vx, vz, axisX, axisZ, admissionPriority) {
+    const priority = normalizeVfxAdmissionPriority(admissionPriority, this._spawnAdmissionPriority);
+    const w = Math.max(0.04, width);
+    const len = Math.max(0.5, length);
+    const baseSize = w / 0.42;
+    const local = this._toLocalXZ(x, z, this._spawnLocalXZ);
+    const svx = vx || 0;
+    const svz = vz || 0;
+    let ax = Number.isFinite(axisX) ? axisX : svx;
+    let az = Number.isFinite(axisZ) ? axisZ : svz;
+    if (Math.hypot(ax, az) < 1e-6) { ax = 1; az = 0; }
+    this._trailStreakColor.set(color);
+    // The legacy instance writer placed an unset height at 0.4 (updateTrailStreakInstance).
+    const slot = this._leanEffects.spawnStreak(
+      local.x, (y || 0) || 0.4, local.z, svx, svz, life, baseSize, len / baseSize, Math.atan2(az, ax),
+      this._trailStreakColor.r, this._trailStreakColor.g, this._trailStreakColor.b, op0, priority,
+    );
+    if (slot < 0) return null;
+    // Legacy streaks were published the moment they spawned; keep that first-frame read.
+    this._leanEffects.setTrailUniforms(this._t || 0, ((this._t || 0) * 0.35) % 1);
+    this._leanEffects.commitFamily('streak');
+    return this._leanSpawnReceipt(slot, life, baseSize, baseSize, op0);
+  },
+
+  _commitLeanEffects(budgetActive, spriteChargeFresh = false) {
+    const pool = this._leanEffects;
+    if (!pool) return;
+    pool.setTrailUniforms(this._t || 0, ((this._t || 0) * 0.35) % 1);
+    if (pool.hasPuffFamily()) {
+      const puffsLive = pool.families.puff.highWater > 0;
+      if (puffsLive) {
+        // VFX-02 protected-hull census, fresh for this frame (the sprite pass rebuilds its own).
+        this._smokeProtectedFrame = false;
+        pool.setSmokeProtection(this._smokeProtectedHulls(),
+          budgetActive ? VFX_BUDGET.spriteMaxSmokeScale : Infinity);
+        this._smokeProtectedFrame = false;
+      }
+      if (budgetActive && puffsLive) {
+        // Integrated-GPU budget: the sprite bucket cap and the shared overdraw area limit which
+        // puffs DRAW this frame (smoke is charged last, after flashes, rings and combustion, as
+        // the legacy smoke pass was); every puff stays alive for its full life.
+        const batches = this._spriteBatches;
+        const budget = this._leanPuffBudget || (this._leanPuffBudget = {
+          cam: { x: 0, y: 0, z: 0, k: 0 }, cap: 0, maxArea: 0, maxSmokeScale: 0, index: 0, area: 0,
+        });
+        const cam0 = this.state && this.state.render && this.state.render.camera;
+        if (cam0 && cam0.position && Number.isFinite(cam0.fov)) {
+          budget.cam.x = cam0.position.x;
+          budget.cam.y = cam0.position.y;
+          budget.cam.z = cam0.position.z;
+          budget.cam.k = 1 / (2 * Math.tan(cam0.fov * Math.PI / 360));
+        } else {
+          budget.cam.x = 0; budget.cam.y = 0; budget.cam.z = 0; budget.cam.k = 0;
+        }
+        budget.cap = VFX_BUDGET.spriteBucketCaps.flipSmoke;
+        budget.maxArea = VFX_BUDGET.spriteMaxOverdrawArea;
+        budget.maxSmokeScale = VFX_BUDGET.spriteMaxSmokeScale;
+        const fresh = spriteChargeFresh && batches;
+        budget.area = fresh ? batches.overdrawArea || 0 : 0;
+        budget.index = fresh && batches.flip && batches.flip.smoke ? batches.flip.smoke.writeCount || 0 : 0;
+        const charged = pool.applyPuffDrawBudget(budget);
+        if (batches) {
+          batches.overdrawArea = charged.area;
+          batches.budgetDropped = (fresh ? batches.budgetDropped || 0 : 0) + charged.hidden;
+        }
+      } else {
+        pool.applyPuffDrawBudget(null);
+      }
+    }
+    pool.commit();
+  },
+
   _spawnSprite(
     kind, x, y, z, life, size0, size1, op0, op1, color, vx, vz, aspect = 1, roll = null,
     admissionPriority,
@@ -3606,6 +3789,10 @@ export const vfx = {
       life = authored.life;
       size0 = authored.size0;
       size1 = authored.size1;
+    }
+    if (kind === SPR_PUFF && this._leanEffects && this._leanEffects.hasPuffFamily()) {
+      return this._spawnLeanPuff(x, y, z, life, size0, size1, op0, op1, color, vx, vz, aspect, roll,
+        admissionPriority);
     }
     const priority = normalizeVfxAdmissionPriority(
       admissionPriority,
@@ -3686,6 +3873,12 @@ export const vfx = {
     if (this.state?.render?.openingVfxFrozen === true) return null;
     if (!richEngineTrailsEnabled(this.state && this.state.settings && this.state.settings.video)) return null;
     if (!this._scene || !this._trailStreakPool) return null;
+    if (this._leanEffects) {
+      const receipt = this._spawnLeanStreak(x, y, z, life, size0, size1, op0, color, vx, vz,
+        null, null, admissionPriority);
+      if (receipt && this._tier1Spawn) this._tier1Spawn.countVfxEmissions(1, 'trail-streak');
+      return receipt;
+    }
     const i = this._claimTrailStreak(admissionPriority);
     if (i < 0) return null;
     const st = this._ts[i];
@@ -3728,6 +3921,10 @@ export const vfx = {
   ) {
     if (this.state?.render?.openingVfxFrozen === true) return null;
     if (!this._scene || !this._trailStreakPool) return null;
+    if (this._leanEffects) {
+      return this._spawnLeanStreak(x, y, z, life, width, length, op0, color, vx, vz,
+        axisX, axisZ, admissionPriority);
+    }
     const i = this._claimTrailStreak(admissionPriority);
     if (i < 0) return null;
     const st = this._ts[i];
@@ -3788,6 +3985,7 @@ export const vfx = {
   },
 
   _clearTrailStreaks() {
+    this._leanEffects?.clear(['streak']);
     if (!this._ts || !this._activeTrailStreaks) return false;
     while (this._liveTrailStreakCount > 0) {
       this._retireTrailStreak(this._activeTrailStreaks[this._liveTrailStreakCount - 1]);
@@ -3818,6 +4016,7 @@ export const vfx = {
       this._spritesPublishedIdle = false;
       this._integrateSprites(0);
     }
+    this._leanEffects?.clear();
     this._gas?.clear();
     this._gasAblationAt?.clear();
     this._gasQuietEmpty = true;
@@ -12461,11 +12660,24 @@ export const vfx = {
       this._integrateParticles(dt);
       sub.particles = 0;
     }
+    if (this._leanEffects) {
+      // Lean effects age on the GPU: the clock advances by the same step the CPU integrators
+      // apply (at the point the legacy particle step ran), and only this frame's new records upload.
+      this._leanEffects.advance(dt);
+    }
+    // The full sprite pass resets and recharges the overdraw budget; an idle one leaves it stale.
+    const spriteChargeFresh = this._liveSpriteCount > 0 || this._tetherWispLive;
     if (this._liveSpriteCount > 0 || this._tetherWispLive || this._tetherWispPublished) {
       this._integrateSprites(dt);
       sub.sprites = 1;
     } else {
       sub.sprites = 0;
+    }
+    if (this._leanEffects) {
+      // After the sprite pass: lean smoke is charged last against the overdraw budget, as the
+      // legacy smoke pass was.
+      this._commitLeanEffects(vfxBudgetOn, spriteChargeFresh);
+      if (this._leanEffects.families.shard.highWater > 0) sub.particles = 1;
     }
     if (this._liveTrailStreakCount > 0) {
       this._integrateTrailStreaks(dt);
@@ -17762,6 +17974,24 @@ export function createVfxPrecompileSalvo({ vfxTextures } = {}) {
   });
   commitInstancedSpriteBuckets(spriteBatches);
 
+  // Lean effects (SF_RENDER_PATH): the GPU-aged shard / streak / smoke families are their own
+  // program keys. One record each, drawn mid-life, links them behind the loading veil.
+  if (effectsLeanEnabled()) {
+    const smokeSheet = flipbookSheetTexture(spriteBatches, 'smoke');
+    const leanWarm = createGpuParticlePool(group, {
+      shardCapacity: 4, streakCapacity: 2, puffCapacity: smokeSheet ? 2 : 0, smokeSheet,
+    });
+    leanWarm.spawnShard(-4, 1.2, -12, 6, 0, 2, 1, 2.5, 0.6, 1, 0.8, 0.3, 0.6, 0.2, 0.1,
+      1.4, 0.3, 4, 0.37, 0);
+    leanWarm.spawnStreak(0, 1, -12, 0, 0, 1, 1.2, 4, 0.5, 1, 0.9, 0.6, 0.7, 0);
+    if (leanWarm.hasPuffFamily()) {
+      leanWarm.spawnPuff(4, 1, -12, 0, 0, 1, 3, 6, 0.4, 0, 0.3, 0.3, 0.32, 0.2, 0.61, 1, 0);
+    }
+    leanWarm.advance(0.25);
+    leanWarm.commit();
+    for (const mesh of leanWarm.meshes()) mesh.name = `SF_Precompile_${mesh.name}`;
+  }
+
   // A GL program links on first DRAW, and the gas pool is empty until something explodes - so
   // without a staged draw here the first burst in flight would link a raymarch program mid-frame.
   // One body per family, because the family index selects different uniform-array branches.
@@ -18165,35 +18395,8 @@ function smoothstep01(x) {
   return t * t * (3 - 2 * t);
 }
 
-// Pooled-particle lifecycle: ignition is instant (a hit has no spool-up), radiance holds
-// while the fragment is compact and hot, then material erodes to nothing exactly at the
-// retirement plane. The stable per-element seed staggers hold and cooling rate, so a burst
-// thins out as fragments run out at different moments instead of blinking off together.
-function particleLifeAlpha(t, seed) {
-  const hold = 0.08 + 0.14 * seed;
-  if (t <= hold) return 1;
-  const u = (t - hold) / (1 - hold);
-  return u >= 1 ? 0 : Math.pow(1 - u, 1.5 + 1.4 * seed);
-}
-
-// Matter rhythm follows what the fragment is: dispersing matter (smoke, dust) billows out
-// fast then settles into its residual volume; a cooling fragment holds its size while hot,
-// then collapses late. Authored size0->size1 direction selects the curve.
-function particleLifeSize(size0, size1, t) {
-  if (size1 > size0) {
-    const g = 1 - (1 - t) * (1 - t);
-    return size0 + (size1 - size0) * g;
-  }
-  if (size1 < size0) {
-    const s = Math.pow(1 - t, 1.8);
-    return size1 + (size0 - size1) * s;
-  }
-  return size0;
-}
-
-// Smoke/dust billow shared by both sprite publish passes: fast early dilation, settling
-// tail, with per-seed rate so simultaneous puffs never dilate in lockstep.
-function spritePuffGrowth(t, seed) { return 1 - Math.pow(1 - t, 1.6 + seed); }
+// particleLifeAlpha / particleLifeSize / spritePuffGrowth live in ./vfx/gpuParticlePool.js: the
+// CPU integrators here and the GPU-aged pool's vertex stages share that one definition.
 
 function budgetInt(value) {
   const n = Number(value);
