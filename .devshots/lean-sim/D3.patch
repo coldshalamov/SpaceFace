@@ -1,0 +1,840 @@
+diff --git a/src/systems/plants/heistNinthMouthDoor.js b/src/systems/plants/heistNinthMouthDoor.js
+index 21212519e95..1779b154dd1 100644
+--- a/src/systems/plants/heistNinthMouthDoor.js
++++ b/src/systems/plants/heistNinthMouthDoor.js
+@@ -28,6 +28,8 @@ function playerLineClass(state) {
+ export const heistNinthMouthDoor = {
+   modes: ['flight'],
+   name: 'heistNinthMouthDoor',
++  // update() opens with a pure guard on this same sector.
++  sectors: Object.freeze([J13_NINTH_TUNING.sector]),
+ 
+   init(ctx) {
+     this.destroy();
+diff --git a/src/systems/plants/heistVanesOwnHull.js b/src/systems/plants/heistVanesOwnHull.js
+index a19885a5e0b..8434274b10e 100644
+--- a/src/systems/plants/heistVanesOwnHull.js
++++ b/src/systems/plants/heistVanesOwnHull.js
+@@ -31,6 +31,8 @@ function playerLineClass(state) {
+ export const heistVanesOwnHull = {
+   modes: ['flight'],
+   name: 'heistVanesOwnHull',
++  // update() opens with a pure guard on this same sector.
++  sectors: Object.freeze([J13_VANES_HULL_TUNING.sector]),
+ 
+   init(ctx) {
+     this.destroy();
+diff --git a/src/systems/plants/heistWarshipPourPlate.js b/src/systems/plants/heistWarshipPourPlate.js
+index 3d996b11cca..e61726ab336 100644
+--- a/src/systems/plants/heistWarshipPourPlate.js
++++ b/src/systems/plants/heistWarshipPourPlate.js
+@@ -26,6 +26,8 @@ function playerLineClass(state) {
+ export const heistWarshipPourPlate = {
+   modes: ['flight'],
+   name: 'heistWarshipPourPlate',
++  // update() opens with a pure guard on this same sector.
++  sectors: Object.freeze([J13_WARSHIP_TUNING.sector]),
+ 
+   init(ctx) {
+     this.destroy();
+diff --git a/src/systems/plants/heistWholeString.js b/src/systems/plants/heistWholeString.js
+index 1922f0efc8a..681462ab7af 100644
+--- a/src/systems/plants/heistWholeString.js
++++ b/src/systems/plants/heistWholeString.js
+@@ -30,6 +30,8 @@ function playerLineClass(state) {
+ export const heistWholeString = {
+   modes: ['flight'],
+   name: 'heistWholeString',
++  // update() opens with a pure guard on this same sector.
++  sectors: Object.freeze([J13_STRING_TUNING.sector]),
+ 
+   init(ctx) {
+     this.destroy();
+diff --git a/src/systems/plants/jobBellLoad.js b/src/systems/plants/jobBellLoad.js
+index 286dceb345c..7cf7e54d7e2 100644
+--- a/src/systems/plants/jobBellLoad.js
++++ b/src/systems/plants/jobBellLoad.js
+@@ -32,6 +32,8 @@ function speed(e) {
+ export const jobBellLoad = {
+   modes: ['flight'],
+   name: 'jobBellLoad',
++  // update() opens with a pure guard on this same sector.
++  sectors: Object.freeze([J13_BELL_TUNING.sector]),
+ 
+   init(ctx) {
+     this.destroy();
+diff --git a/src/systems/plants/jobBorrowedAccordingToYou.js b/src/systems/plants/jobBorrowedAccordingToYou.js
+index 4352dfecbfd..00a98e8352c 100644
+--- a/src/systems/plants/jobBorrowedAccordingToYou.js
++++ b/src/systems/plants/jobBorrowedAccordingToYou.js
+@@ -29,6 +29,8 @@ function dist(a, b) {
+ export const jobBorrowedAccordingToYou = {
+   modes: ['flight'],
+   name: 'jobBorrowedAccordingToYou',
++  // update() opens with a pure guard on this same sector.
++  sectors: Object.freeze([J13_BORROWED_TUNING.sector]),
+ 
+   init(ctx) {
+     this.destroy();
+diff --git a/src/systems/plants/jobColdSideFurnace.js b/src/systems/plants/jobColdSideFurnace.js
+index 0c3ad1da7ce..8939a657120 100644
+--- a/src/systems/plants/jobColdSideFurnace.js
++++ b/src/systems/plants/jobColdSideFurnace.js
+@@ -31,6 +31,8 @@ function speed(e) {
+ export const jobColdSideFurnace = {
+   modes: ['flight'],
+   name: 'jobColdSideFurnace',
++  // update() opens with a pure guard on this same sector.
++  sectors: Object.freeze([J13_TRENCH_TUNING.sector]),
+ 
+   init(ctx) {
+     this.destroy();
+diff --git a/src/systems/plants/jobFiveMinutesLate.js b/src/systems/plants/jobFiveMinutesLate.js
+index 390955968e3..b02231c2193 100644
+--- a/src/systems/plants/jobFiveMinutesLate.js
++++ b/src/systems/plants/jobFiveMinutesLate.js
+@@ -27,6 +27,8 @@ function dist(a, b) {
+ export const jobFiveMinutesLate = {
+   modes: ['flight'],
+   name: 'jobFiveMinutesLate',
++  // update() opens with a pure guard on this same sector.
++  sectors: Object.freeze([J13_LATE_TUNING.sector]),
+ 
+   init(ctx) {
+     this.destroy();
+diff --git a/src/systems/plants/jobFreeLunch.js b/src/systems/plants/jobFreeLunch.js
+index e42c6414870..392675d615d 100644
+--- a/src/systems/plants/jobFreeLunch.js
++++ b/src/systems/plants/jobFreeLunch.js
+@@ -29,6 +29,8 @@ function dist(a, b) {
+ export const jobFreeLunch = {
+   modes: ['flight'],
+   name: 'jobFreeLunch',
++  // update() opens with a pure guard on this same sector.
++  sectors: Object.freeze([J13_LUNCH_TUNING.sector]),
+ 
+   init(ctx) {
+     this.destroy();
+diff --git a/src/systems/plants/jobPlateWithYourName.js b/src/systems/plants/jobPlateWithYourName.js
+index 1eeaae83f6c..d1c8df1c6ab 100644
+--- a/src/systems/plants/jobPlateWithYourName.js
++++ b/src/systems/plants/jobPlateWithYourName.js
+@@ -33,6 +33,8 @@ export function coolantSprayActive(simTime) {
+ export const jobPlateWithYourName = {
+   modes: ['flight'],
+   name: 'jobPlateWithYourName',
++  // update() opens with a pure guard on this same sector.
++  sectors: Object.freeze([J13_PLATE_TUNING.sector]),
+ 
+   init(ctx) {
+     this.destroy();
+diff --git a/src/systems/plants/jobSecondOwnerHull.js b/src/systems/plants/jobSecondOwnerHull.js
+index 5d46828de78..46dcd47f1f5 100644
+--- a/src/systems/plants/jobSecondOwnerHull.js
++++ b/src/systems/plants/jobSecondOwnerHull.js
+@@ -24,6 +24,8 @@ function dist(a, b) {
+ export const jobSecondOwnerHull = {
+   modes: ['flight'],
+   name: 'jobSecondOwnerHull',
++  // update() opens with a pure guard on this same sector.
++  sectors: Object.freeze([J13_OWNER_TUNING.sector]),
+ 
+   init(ctx) {
+     this.destroy();
+diff --git a/src/systems/plants/jobWrongAddress.js b/src/systems/plants/jobWrongAddress.js
+index bf7a0950a3b..28b471961ce 100644
+--- a/src/systems/plants/jobWrongAddress.js
++++ b/src/systems/plants/jobWrongAddress.js
+@@ -30,6 +30,8 @@ function dist(a, b) {
+ export const jobWrongAddress = {
+   modes: ['flight'],
+   name: 'jobWrongAddress',
++  // update() opens with a pure guard on this same sector.
++  sectors: Object.freeze([J13_WRONG_TUNING.sector]),
+ 
+   init(ctx) {
+     this.destroy();
+diff --git a/src/systems/plants/pl16TwelvePointFour.js b/src/systems/plants/pl16TwelvePointFour.js
+index 0b5891f8aeb..1f25d0df562 100644
+--- a/src/systems/plants/pl16TwelvePointFour.js
++++ b/src/systems/plants/pl16TwelvePointFour.js
+@@ -24,6 +24,8 @@ export const PL16_TUNING = Object.freeze({
+ export const pl16TwelvePointFour = {
+   modes: ['flight'],
+   name: 'plants16',
++  // update() opens with a pure guard: it returns unless PL16_MARKS holds a mark for the sector.
++  sectors: Object.freeze(Object.keys(PL16_MARKS)),
+ 
+   init(ctx) {
+     this.destroy();
+diff --git a/src/systems/plants/pl20JC.js b/src/systems/plants/pl20JC.js
+index baeea2a451b..72e2aa2ea1e 100644
+--- a/src/systems/plants/pl20JC.js
++++ b/src/systems/plants/pl20JC.js
+@@ -29,6 +29,8 @@ function payloadMentionsJuno(p) {
+ export const pl20JC = {
+   modes: ['flight'],
+   name: 'plants20',
++  // update() opens with a pure guard: it returns unless PL20_MARKS holds a mark for the sector.
++  sectors: Object.freeze(Object.keys(PL20_MARKS)),
+ 
+   init(ctx) {
+     this.destroy();
+diff --git a/src/systems/plants/pl21Lamplighter.js b/src/systems/plants/pl21Lamplighter.js
+index 744e44a4b24..cbef1a08c01 100644
+--- a/src/systems/plants/pl21Lamplighter.js
++++ b/src/systems/plants/pl21Lamplighter.js
+@@ -18,8 +18,13 @@ export const PL21_TUNING = Object.freeze({
+   litIntervalS: 6,
+ });
+ 
++// The one sector this scene plays in: update()'s opening guard and the runtime's sector
++// activation list both read it.
++const PL21_SECTOR = 'sector_helios_prime';
++
+ export const pl21Lamplighter = {
+   modes: ['flight'],
++  sectors: Object.freeze([PL21_SECTOR]),
+   name: 'plants21',
+ 
+   init(ctx) {
+@@ -39,7 +44,7 @@ export const pl21Lamplighter = {
+   update(dt, state) {
+     if (!state || state.mode !== 'flight') return;
+     if (state.run && state.run.kind === 'survival') return;
+-    if ((state.world && state.world.currentSectorId) !== 'sector_helios_prime') return;
++    if ((state.world && state.world.currentSectorId) !== PL21_SECTOR) return;
+     const player = state.entities && state.entities.get(state.playerId);
+     if (!player || !player.pos) return;
+     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
+diff --git a/src/systems/plants/pl22SlipwayKids.js b/src/systems/plants/pl22SlipwayKids.js
+index 60d04575365..fb13454842f 100644
+--- a/src/systems/plants/pl22SlipwayKids.js
++++ b/src/systems/plants/pl22SlipwayKids.js
+@@ -18,8 +18,13 @@ export const PL22_TUNING = Object.freeze({
+   settleRangeWu: 420,
+ });
+ 
++// The one sector this scene plays in: update()'s opening guard and the runtime's sector
++// activation list both read it.
++const PL22_SECTOR = 'sector_helios_prime';
++
+ export const pl22SlipwayKids = {
+   modes: ['flight'],
++  sectors: Object.freeze([PL22_SECTOR]),
+   name: 'plants22',
+ 
+   init(ctx) {
+@@ -38,7 +43,7 @@ export const pl22SlipwayKids = {
+   update(dt, state) {
+     if (!state || state.mode !== 'flight') return;
+     if (state.run && state.run.kind === 'survival') return;
+-    if ((state.world && state.world.currentSectorId) !== 'sector_helios_prime') return;
++    if ((state.world && state.world.currentSectorId) !== PL22_SECTOR) return;
+     const player = state.entities && state.entities.get(state.playerId);
+     if (!player || !player.pos || !player.vel) return;
+     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
+diff --git a/src/systems/plants/pl40TailInRock.js b/src/systems/plants/pl40TailInRock.js
+index e2210bcc7c6..f772f0393b0 100644
+--- a/src/systems/plants/pl40TailInRock.js
++++ b/src/systems/plants/pl40TailInRock.js
+@@ -11,8 +11,13 @@ export const PL40_TUNING = Object.freeze({
+   rewardCr: 1100,
+ });
+ 
++// The one sector this scene plays in: update()'s opening guard and the runtime's sector
++// activation list both read it.
++const PL40_SECTOR = 'sector_pallas_drift';
++
+ export const pl40TailInRock = {
+   modes: ['flight'],
++  sectors: Object.freeze([PL40_SECTOR]),
+   name: 'plants40',
+ 
+   init(ctx) {
+@@ -37,7 +42,7 @@ export const pl40TailInRock = {
+   update(dt, state) {
+     if (!state || state.mode !== 'flight') return;
+     if (state.run && state.run.kind === 'survival') return;
+-    if ((state.world && state.world.currentSectorId) !== 'sector_pallas_drift') return;
++    if ((state.world && state.world.currentSectorId) !== PL40_SECTOR) return;
+     const player = state.entities && state.entities.get(state.playerId);
+     if (!player || !player.pos) return;
+     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
+diff --git a/src/systems/plants/pl41GateRacer.js b/src/systems/plants/pl41GateRacer.js
+index 9c66371d886..dd069a0446c 100644
+--- a/src/systems/plants/pl41GateRacer.js
++++ b/src/systems/plants/pl41GateRacer.js
+@@ -18,8 +18,13 @@ export const PL41_TUNING = Object.freeze({
+   rewardCr: 600,
+ });
+ 
++// The one sector this scene plays in: update()'s opening guard and the runtime's sector
++// activation list both read it.
++const PL41_SECTOR = 'sector_dione_lane';
++
+ export const pl41GateRacer = {
+   modes: ['flight'],
++  sectors: Object.freeze([PL41_SECTOR]),
+   name: 'plants41',
+ 
+   init(ctx) {
+@@ -36,7 +41,7 @@ export const pl41GateRacer = {
+   update(dt, state) {
+     if (!state || state.mode !== 'flight') return;
+     if (state.run && state.run.kind === 'survival') return;
+-    if ((state.world && state.world.currentSectorId) !== 'sector_dione_lane') return;
++    if ((state.world && state.world.currentSectorId) !== PL41_SECTOR) return;
+     const player = state.entities && state.entities.get(state.playerId);
+     if (!player || !player.pos) return;
+     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
+diff --git a/src/systems/plants/pl44HeavyTrapPod.js b/src/systems/plants/pl44HeavyTrapPod.js
+index 27ea7b91da6..407a05a5f05 100644
+--- a/src/systems/plants/pl44HeavyTrapPod.js
++++ b/src/systems/plants/pl44HeavyTrapPod.js
+@@ -15,8 +15,13 @@ export const PL44_TUNING = Object.freeze({
+   rewardCr: 950,
+ });
+ 
++// The one sector this scene plays in: update()'s opening guard and the runtime's sector
++// activation list both read it.
++const PL44_SECTOR = 'sector_sker_haven';
++
+ export const pl44HeavyTrapPod = {
+   modes: ['flight'],
++  sectors: Object.freeze([PL44_SECTOR]),
+   name: 'plants44',
+ 
+   init(ctx) {
+@@ -33,7 +38,7 @@ export const pl44HeavyTrapPod = {
+   update(dt, state) {
+     if (!state || state.mode !== 'flight') return;
+     if (state.run && state.run.kind === 'survival') return;
+-    if ((state.world && state.world.currentSectorId) !== 'sector_sker_haven') return;
++    if ((state.world && state.world.currentSectorId) !== PL44_SECTOR) return;
+     const player = state.entities && state.entities.get(state.playerId);
+     if (!player || !player.pos) return;
+     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
+diff --git a/src/systems/plants/pl45LooseWasps.js b/src/systems/plants/pl45LooseWasps.js
+index 45f7a254165..75ac246e936 100644
+--- a/src/systems/plants/pl45LooseWasps.js
++++ b/src/systems/plants/pl45LooseWasps.js
+@@ -13,8 +13,13 @@ export const PL45_TUNING = Object.freeze({
+   rewardCr: 1200,
+ });
+ 
++// The one sector this scene plays in: update()'s opening guard and the runtime's sector
++// activation list both read it.
++const PL45_SECTOR = 'sector_tethys_junction';
++
+ export const pl45LooseWasps = {
+   modes: ['flight'],
++  sectors: Object.freeze([PL45_SECTOR]),
+   name: 'plants45',
+ 
+   init(ctx) {
+@@ -36,7 +41,7 @@ export const pl45LooseWasps = {
+   update(dt, state) {
+     if (!state || state.mode !== 'flight') return;
+     if (state.run && state.run.kind === 'survival') return;
+-    if ((state.world && state.world.currentSectorId) !== 'sector_tethys_junction') return;
++    if ((state.world && state.world.currentSectorId) !== PL45_SECTOR) return;
+     const player = state.entities && state.entities.get(state.playerId);
+     if (!player || !player.pos) return;
+     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
+diff --git a/src/systems/plants/pl47HotContainer.js b/src/systems/plants/pl47HotContainer.js
+index 548110a856b..a5d27b95759 100644
+--- a/src/systems/plants/pl47HotContainer.js
++++ b/src/systems/plants/pl47HotContainer.js
+@@ -13,8 +13,13 @@ export const PL47_TUNING = Object.freeze({
+   impulseRangeWu: 160,
+ });
+ 
++// The one sector this scene plays in: update()'s opening guard and the runtime's sector
++// activation list both read it.
++const PL47_SECTOR = 'sector_vesta_forge';
++
+ export const pl47HotContainer = {
+   modes: ['flight'],
++  sectors: Object.freeze([PL47_SECTOR]),
+   name: 'plants47',
+ 
+   init(ctx) {
+@@ -42,7 +47,7 @@ export const pl47HotContainer = {
+   update(dt, state) {
+     if (!state || state.mode !== 'flight') return;
+     if (state.run && state.run.kind === 'survival') return;
+-    if ((state.world && state.world.currentSectorId) !== 'sector_vesta_forge') return;
++    if ((state.world && state.world.currentSectorId) !== PL47_SECTOR) return;
+     const player = state.entities && state.entities.get(state.playerId);
+     if (!player || !player.pos) return;
+     const T = PL47_TUNING;
+diff --git a/src/systems/plants/pl48RockShower.js b/src/systems/plants/pl48RockShower.js
+index 2b829c09954..a784b76cdbb 100644
+--- a/src/systems/plants/pl48RockShower.js
++++ b/src/systems/plants/pl48RockShower.js
+@@ -16,8 +16,13 @@ export const PL48_TUNING = Object.freeze({
+   rockMaxAge: 16,
+ });
+ 
++// The one sector this scene plays in: update()'s opening guard and the runtime's sector
++// activation list both read it.
++const PL48_SECTOR = 'sector_pallas_drift';
++
+ export const pl48RockShower = {
+   modes: ['flight'],
++  sectors: Object.freeze([PL48_SECTOR]),
+   name: 'plants48',
+ 
+   init(ctx) {
+@@ -35,7 +40,7 @@ export const pl48RockShower = {
+   update(dt, state) {
+     if (!state || state.mode !== 'flight') return;
+     if (state.run && state.run.kind === 'survival') return;
+-    if ((state.world && state.world.currentSectorId) !== 'sector_pallas_drift') return;
++    if ((state.world && state.world.currentSectorId) !== PL48_SECTOR) return;
+     const player = state.entities && state.entities.get(state.playerId);
+     if (!player || !player.pos) return;
+     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
+diff --git a/src/systems/plants/pl49WeddingConvoy.js b/src/systems/plants/pl49WeddingConvoy.js
+index ab5341f5cf0..0ffdb878d22 100644
+--- a/src/systems/plants/pl49WeddingConvoy.js
++++ b/src/systems/plants/pl49WeddingConvoy.js
+@@ -16,8 +16,13 @@ export const PL49_TUNING = Object.freeze({
+   boostSpeedWuS: 60,
+ });
+ 
++// The one sector this scene plays in: update()'s opening guard and the runtime's sector
++// activation list both read it.
++const PL49_SECTOR = 'sector_helios_prime';
++
+ export const pl49WeddingConvoy = {
+   modes: ['flight'],
++  sectors: Object.freeze([PL49_SECTOR]),
+   name: 'plants49',
+ 
+   init(ctx) {
+@@ -33,7 +38,7 @@ export const pl49WeddingConvoy = {
+   update(dt, state) {
+     if (!state || state.mode !== 'flight') return;
+     if (state.run && state.run.kind === 'survival') return;
+-    if ((state.world && state.world.currentSectorId) !== 'sector_helios_prime') return;
++    if ((state.world && state.world.currentSectorId) !== PL49_SECTOR) return;
+     const player = state.entities && state.entities.get(state.playerId);
+     if (!player || !player.pos || !player.vel) return;
+     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
+diff --git a/src/systems/plants/pl71StalledCadet.js b/src/systems/plants/pl71StalledCadet.js
+index b7170031900..3350f67e435 100644
+--- a/src/systems/plants/pl71StalledCadet.js
++++ b/src/systems/plants/pl71StalledCadet.js
+@@ -16,8 +16,13 @@ export const PL71_TUNING = Object.freeze({
+   rewardCr: 350,
+ });
+ 
++// The one sector this scene plays in: update()'s opening guard and the runtime's sector
++// activation list both read it.
++const PL71_SECTOR = 'sector_dione_lane';
++
+ export const pl71StalledCadet = {
+   modes: ['flight'],
++  sectors: Object.freeze([PL71_SECTOR]),
+   name: 'plants71',
+ 
+   init(ctx) {
+@@ -42,7 +47,7 @@ export const pl71StalledCadet = {
+   update(dt, state) {
+     if (!state || state.mode !== 'flight') return;
+     if (state.run && state.run.kind === 'survival') return;
+-    if ((state.world && state.world.currentSectorId) !== 'sector_dione_lane') return;
++    if ((state.world && state.world.currentSectorId) !== PL71_SECTOR) return;
+     const player = state.entities && state.entities.get(state.playerId);
+     if (!player || !player.pos) return;
+     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
+diff --git a/src/systems/plants/pl72RangeDrone.js b/src/systems/plants/pl72RangeDrone.js
+index 9c29c256cf4..1924d96d84e 100644
+--- a/src/systems/plants/pl72RangeDrone.js
++++ b/src/systems/plants/pl72RangeDrone.js
+@@ -12,8 +12,13 @@ export const PL72_TUNING = Object.freeze({
+   rewardCr: 400,
+ });
+ 
++// The one sector this scene plays in: update()'s opening guard and the runtime's sector
++// activation list both read it.
++const PL72_SECTOR = 'sector_dione_lane';
++
+ export const pl72RangeDrone = {
+   modes: ['flight'],
++  sectors: Object.freeze([PL72_SECTOR]),
+   name: 'plants72',
+ 
+   init(ctx) {
+@@ -36,7 +41,7 @@ export const pl72RangeDrone = {
+   update(dt, state) {
+     if (!state || state.mode !== 'flight') return;
+     if (state.run && state.run.kind === 'survival') return;
+-    if ((state.world && state.world.currentSectorId) !== 'sector_dione_lane') return;
++    if ((state.world && state.world.currentSectorId) !== PL72_SECTOR) return;
+     const player = state.entities && state.entities.get(state.playerId);
+     if (!player || !player.pos) return;
+     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
+diff --git a/src/systems/plants/pl73RibStreetBall.js b/src/systems/plants/pl73RibStreetBall.js
+index 28591c3895e..97e523b8d20 100644
+--- a/src/systems/plants/pl73RibStreetBall.js
++++ b/src/systems/plants/pl73RibStreetBall.js
+@@ -11,8 +11,13 @@ export const PL73_TUNING = Object.freeze({
+   bounceSpeedWuS: 26,
+ });
+ 
++// The one sector this scene plays in: update()'s opening guard and the runtime's sector
++// activation list both read it.
++const PL73_SECTOR = 'sector_pallas_drift';
++
+ export const pl73RibStreetBall = {
+   modes: ['flight'],
++  sectors: Object.freeze([PL73_SECTOR]),
+   name: 'plants73',
+ 
+   init(ctx) {
+@@ -35,7 +40,7 @@ export const pl73RibStreetBall = {
+   update(dt, state) {
+     if (!state || state.mode !== 'flight') return;
+     if (state.run && state.run.kind === 'survival') return;
+-    if ((state.world && state.world.currentSectorId) !== 'sector_pallas_drift') return;
++    if ((state.world && state.world.currentSectorId) !== PL73_SECTOR) return;
+     const player = state.entities && state.entities.get(state.playerId);
+     if (!player || !player.pos) return;
+     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
+diff --git a/src/systems/plants/pl76LighthouseBeam.js b/src/systems/plants/pl76LighthouseBeam.js
+index 902f5451588..95db1da753a 100644
+--- a/src/systems/plants/pl76LighthouseBeam.js
++++ b/src/systems/plants/pl76LighthouseBeam.js
+@@ -19,8 +19,13 @@ function angleDiff(a, b) {
+   return d;
+ }
+ 
++// The one sector this scene plays in: update()'s opening guard and the runtime's sector
++// activation list both read it.
++const PL76_SECTOR = 'sector_veil_nebula';
++
+ export const pl76LighthouseBeam = {
+   modes: ['flight'],
++  sectors: Object.freeze([PL76_SECTOR]),
+   name: 'plants76',
+ 
+   init(ctx) {
+@@ -38,7 +43,7 @@ export const pl76LighthouseBeam = {
+   update(dt, state) {
+     if (!state || state.mode !== 'flight') return;
+     if (state.run && state.run.kind === 'survival') return;
+-    if ((state.world && state.world.currentSectorId) !== 'sector_veil_nebula') return;
++    if ((state.world && state.world.currentSectorId) !== PL76_SECTOR) return;
+     const player = state.entities && state.entities.get(state.playerId);
+     if (!player || !player.pos) return;
+     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
+diff --git a/src/systems/plants/pl77ScarKite.js b/src/systems/plants/pl77ScarKite.js
+index 38297b53924..d431ed1ddc4 100644
+--- a/src/systems/plants/pl77ScarKite.js
++++ b/src/systems/plants/pl77ScarKite.js
+@@ -15,8 +15,13 @@ export const PL77_TUNING = Object.freeze({
+   darkWindowS: 180,
+ });
+ 
++// The one sector this scene plays in: update()'s opening guard and the runtime's sector
++// activation list both read it.
++const PL77_SECTOR = 'sector_ashfall_reach';
++
+ export const pl77ScarKite = {
+   modes: ['flight'],
++  sectors: Object.freeze([PL77_SECTOR]),
+   name: 'plants77',
+ 
+   init(ctx) {
+@@ -32,7 +37,7 @@ export const pl77ScarKite = {
+   update(dt, state) {
+     if (!state || state.mode !== 'flight') return;
+     if (state.run && state.run.kind === 'survival') return;
+-    if ((state.world && state.world.currentSectorId) !== 'sector_ashfall_reach') return;
++    if ((state.world && state.world.currentSectorId) !== PL77_SECTOR) return;
+     const player = state.entities && state.entities.get(state.playerId);
+     if (!player || !player.pos || !player.vel) return;
+     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
+diff --git a/src/systems/plants/pl78FoldingStall.js b/src/systems/plants/pl78FoldingStall.js
+index b82d5ed98cf..675cf310fa5 100644
+--- a/src/systems/plants/pl78FoldingStall.js
++++ b/src/systems/plants/pl78FoldingStall.js
+@@ -14,8 +14,13 @@ export const PL78_TUNING = Object.freeze({
+   rewardCr: 550,
+ });
+ 
++// The one sector this scene plays in: update()'s opening guard and the runtime's sector
++// activation list both read it.
++const PL78_SECTOR = 'sector_kepler_scar';
++
+ export const pl78FoldingStall = {
+   modes: ['flight'],
++  sectors: Object.freeze([PL78_SECTOR]),
+   name: 'plants78',
+ 
+   init(ctx) {
+@@ -34,7 +39,7 @@ export const pl78FoldingStall = {
+   update(dt, state) {
+     if (!state || state.mode !== 'flight') return;
+     if (state.run && state.run.kind === 'survival') return;
+-    if ((state.world && state.world.currentSectorId) !== 'sector_kepler_scar') return;
++    if ((state.world && state.world.currentSectorId) !== PL78_SECTOR) return;
+     const player = state.entities && state.entities.get(state.playerId);
+     if (!player || !player.pos) return;
+     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
+diff --git a/src/systems/plants/pl79SwingingLoad.js b/src/systems/plants/pl79SwingingLoad.js
+index 44853733875..f1e3f272193 100644
+--- a/src/systems/plants/pl79SwingingLoad.js
++++ b/src/systems/plants/pl79SwingingLoad.js
+@@ -16,8 +16,13 @@ export const PL79_TUNING = Object.freeze({
+   rewardCr: 600,
+ });
+ 
++// The one sector this scene plays in: update()'s opening guard and the runtime's sector
++// activation list both read it.
++const PL79_SECTOR = 'sector_hyperion_cut';
++
+ export const pl79SwingingLoad = {
+   modes: ['flight'],
++  sectors: Object.freeze([PL79_SECTOR]),
+   name: 'plants79',
+ 
+   init(ctx) {
+@@ -37,7 +42,7 @@ export const pl79SwingingLoad = {
+   update(dt, state) {
+     if (!state || state.mode !== 'flight') return;
+     if (state.run && state.run.kind === 'survival') return;
+-    if ((state.world && state.world.currentSectorId) !== 'sector_hyperion_cut') return;
++    if ((state.world && state.world.currentSectorId) !== PL79_SECTOR) return;
+     const player = state.entities && state.entities.get(state.playerId);
+     if (!player || !player.pos) return;
+     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
+diff --git a/src/systems/plants/pl80ScaleCheater.js b/src/systems/plants/pl80ScaleCheater.js
+index 56afb509f0e..8ba3219c6c1 100644
+--- a/src/systems/plants/pl80ScaleCheater.js
++++ b/src/systems/plants/pl80ScaleCheater.js
+@@ -11,8 +11,13 @@ export const PL80_TUNING = Object.freeze({
+   rewardCr: 450,
+ });
+ 
++// The one sector this scene plays in: update()'s opening guard and the runtime's sector
++// activation list both read it.
++const PL80_SECTOR = 'sector_nereid_shoal';
++
+ export const pl80ScaleCheater = {
+   modes: ['flight'],
++  sectors: Object.freeze([PL80_SECTOR]),
+   name: 'plants80',
+ 
+   init(ctx) {
+@@ -35,7 +40,7 @@ export const pl80ScaleCheater = {
+   update(dt, state) {
+     if (!state || state.mode !== 'flight') return;
+     if (state.run && state.run.kind === 'survival') return;
+-    if ((state.world && state.world.currentSectorId) !== 'sector_nereid_shoal') return;
++    if ((state.world && state.world.currentSectorId) !== PL80_SECTOR) return;
+     const player = state.entities && state.entities.get(state.playerId);
+     if (!player || !player.pos) return;
+     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
+diff --git a/src/systems/plants/pl81WarmBuoy.js b/src/systems/plants/pl81WarmBuoy.js
+index b10c815b21d..abcf77da8f4 100644
+--- a/src/systems/plants/pl81WarmBuoy.js
++++ b/src/systems/plants/pl81WarmBuoy.js
+@@ -14,8 +14,13 @@ export const PL81_TUNING = Object.freeze({
+   rewardCr: 700,
+ });
+ 
++// The one sector this scene plays in: update()'s opening guard and the runtime's sector
++// activation list both read it.
++const PL81_SECTOR = 'sector_sedna_dark';
++
+ export const pl81WarmBuoy = {
+   modes: ['flight'],
++  sectors: Object.freeze([PL81_SECTOR]),
+   name: 'plants81',
+ 
+   init(ctx) {
+@@ -33,7 +38,7 @@ export const pl81WarmBuoy = {
+   update(dt, state) {
+     if (!state || state.mode !== 'flight') return;
+     if (state.run && state.run.kind === 'survival') return;
+-    if ((state.world && state.world.currentSectorId) !== 'sector_sedna_dark') return;
++    if ((state.world && state.world.currentSectorId) !== PL81_SECTOR) return;
+     const player = state.entities && state.entities.get(state.playerId);
+     if (!player || !player.pos) return;
+     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
+diff --git a/src/systems/plants/pl82VigilLight.js b/src/systems/plants/pl82VigilLight.js
+index ac8d94aac8c..5930ccf7792 100644
+--- a/src/systems/plants/pl82VigilLight.js
++++ b/src/systems/plants/pl82VigilLight.js
+@@ -14,8 +14,13 @@ export const PL82_TUNING = Object.freeze({
+   relightRangeWu: 80,
+ });
+ 
++// The one sector this scene plays in: update()'s opening guard and the runtime's sector
++// activation list both read it.
++const PL82_SECTOR = 'sector_eunomia_gulf';
++
+ export const pl82VigilLight = {
+   modes: ['flight'],
++  sectors: Object.freeze([PL82_SECTOR]),
+   name: 'plants82',
+ 
+   init(ctx) {
+@@ -33,7 +38,7 @@ export const pl82VigilLight = {
+   update(dt, state) {
+     if (!state || state.mode !== 'flight') return;
+     if (state.run && state.run.kind === 'survival') return;
+-    if ((state.world && state.world.currentSectorId) !== 'sector_eunomia_gulf') return;
++    if ((state.world && state.world.currentSectorId) !== PL82_SECTOR) return;
+     const player = state.entities && state.entities.get(state.playerId);
+     if (!player || !player.pos || !player.vel) return;
+     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
+diff --git a/src/systems/plants/pl96SomethingBig.js b/src/systems/plants/pl96SomethingBig.js
+index 7c7017d00b9..a55169a9b38 100644
+--- a/src/systems/plants/pl96SomethingBig.js
++++ b/src/systems/plants/pl96SomethingBig.js
+@@ -16,6 +16,8 @@ export const PL96_TUNING = Object.freeze({
+ export const pl96SomethingBig = {
+   modes: ['flight'],
+   name: 'plants96',
++  // update() opens with a pure guard on this same sector.
++  sectors: Object.freeze([PL96_TUNING.sector]),
+ 
+   init(ctx) {
+     this.destroy();
+diff --git a/src/systems/plants/pl97HonestScale.js b/src/systems/plants/pl97HonestScale.js
+index 45e38b123ed..a376caf4d00 100644
+--- a/src/systems/plants/pl97HonestScale.js
++++ b/src/systems/plants/pl97HonestScale.js
+@@ -27,6 +27,8 @@ function playerCarriesStoryCargo(state) {
+ export const pl97HonestScale = {
+   modes: ['flight'],
+   name: 'plants97',
++  // update() opens with a pure guard on this same sector.
++  sectors: Object.freeze([PL97_TUNING.sector]),
+ 
+   init(ctx) {
+     this.destroy();
+diff --git a/src/systems/plants/pl98MirrorRock.js b/src/systems/plants/pl98MirrorRock.js
+index f220188cfe3..824c6c8c840 100644
+--- a/src/systems/plants/pl98MirrorRock.js
++++ b/src/systems/plants/pl98MirrorRock.js
+@@ -15,6 +15,8 @@ export const PL98_TUNING = Object.freeze({
+ export const pl98MirrorRock = {
+   modes: ['flight'],
+   name: 'plants98',
++  // update() opens with a pure guard on this same sector.
++  sectors: Object.freeze([PL98_TUNING.sector]),
+ 
+   init(ctx) {
+     this.destroy();
+diff --git a/src/systems/plants/pl99BackInFive.js b/src/systems/plants/pl99BackInFive.js
+index 0387dbaffea..53eb8dcb367 100644
+--- a/src/systems/plants/pl99BackInFive.js
++++ b/src/systems/plants/pl99BackInFive.js
+@@ -22,6 +22,8 @@ function hasAnyEnding(state) {
+ export const pl99BackInFive = {
+   modes: ['flight'],
+   name: 'plants99',
++  // update() opens with a pure guard on this same sector.
++  sectors: Object.freeze([PL99_TUNING.sector]),
+ 
+   init(ctx) {
+     this.destroy();
+diff --git a/src/systems/plants/tumblerVaultHeist.js b/src/systems/plants/tumblerVaultHeist.js
+index 23e5e06efaa..d3f20a255c9 100644
+--- a/src/systems/plants/tumblerVaultHeist.js
++++ b/src/systems/plants/tumblerVaultHeist.js
+@@ -40,6 +40,8 @@ function playerStealthy(state, player) {
+ export const tumblerVaultHeistPlant = {
+   modes: ['flight'],
+   name: 'tumblerVaultHeist',
++  // update() opens with a pure guard on this same sector.
++  sectors: Object.freeze([TUMBLER_VAULT_TUNING.sector]),
+ 
+   init(ctx) {
+     this.destroy();
+diff --git a/test/plants-activation.test.mjs b/test/plants-activation.test.mjs
+index fdd15aa6341..18726ed0a05 100644
+--- a/test/plants-activation.test.mjs
++++ b/test/plants-activation.test.mjs
+@@ -9,6 +9,10 @@
+ //   2. for random sector sequences the runtime's call sequence equals the door list filtered by
+ //      those declarations (so, by 1, the old full list filtered by each plant's own guard),
+ //      including a sector change in the middle of the pass.
++// A probe on a fresh plant cannot see an off-sector branch that cleans up (`{ this._drop();
++// return; }`, `{ this._racerId = null; return; }`): there is nothing to clean yet. So 1b also
++// reads each declared plant's update() source up to its sector return and refuses anything but
++// const reads and bare `if (...) return;` lines there.
+ // The anchor-station plants answer their per-tick station lookup from a cached stations-lane
+ // query; 3. pins that answer to the old full scan through random lane histories.
+ 
+@@ -116,7 +120,8 @@ test('every sectors declaration equals its plant\'s own opening guard', () => {
+   try {
+     const flight = rt._plantsByDoor.flight;
+     const declared = declaredOf(flight);
+-    assert.ok(declared.length >= 30, `batch 1 declares at least 30 plants (found ${declared.length})`);
++    // Batch 1 declared 30, batch 2 (D3) the remaining 38 whose sector guard is a bare return.
++    assert.ok(declared.length >= 68, `batches 1 and 2 declare at least 68 plants (found ${declared.length})`);
+     assert.equal(declaredOf(rt._plantsByDoor.swarm).length, 0, 'no Swarm-door plant declares sectors');
+     const universe = sectorUniverse([flight]);
+     for (const plant of declared) {
+@@ -151,6 +156,54 @@ test('every sectors declaration equals its plant\'s own opening guard', () => {
+   }
+ });
+ 
++// The update() source from its opening brace through the statement that returns on the sector
++// test: the whole stretch a skipped call would have run.
++function guardHead(plant) {
++  const src = String(plant.update);
++  const at = src.indexOf('currentSectorId');
++  if (at < 0) return null;
++  const ret = src.indexOf('return', at);
++  return src.slice(src.indexOf('{') + 1, src.indexOf(';', ret) + 1)
++    .split('\n').map((line) => line.trim()).filter((line) => line && !line.startsWith('//'));
++}
++
++const PURE_GUARD_LINE = [
++  /^if \(.+\) return;$/,                              // a bare early return
++  /^const \w+ = [\w.]+;$/,                            // const T = SOME_TUNING;
++  /^const \w+ = state \|\| this\.state;$/,
++  /^const \w+ = state\.world && state\.world\.currentSectorId;$/,
++  /^const \w+ = [A-Z0-9_]+\[\w+\];$/,                  // const pos = PL16_MARKS[sectorId];
++  /^const \w+ = this\._now\(\);$/,                     // a clock read
++];
++
++const BATCH_2 = ['plants16', 'plants20', 'plants21', 'plants22', 'plants40', 'plants41', 'plants44',
++  'plants45', 'plants47', 'plants48', 'plants49', 'plants71', 'plants72', 'plants73', 'plants76',
++  'plants77', 'plants78', 'plants79', 'plants80', 'plants81', 'plants82', 'plants96', 'plants97',
++  'plants98', 'plants99', 'tumblerVaultHeist', 'jobFiveMinutesLate', 'jobBorrowedAccordingToYou',
++  'jobWrongAddress', 'jobFreeLunch', 'heistWholeString', 'jobBellLoad', 'heistNinthMouthDoor',
++  'jobPlateWithYourName', 'jobColdSideFurnace', 'heistWarshipPourPlate', 'jobSecondOwnerHull',
++  'heistVanesOwnHull'];
++
++test('every declared plant\'s update() reaches its sector return through pure lines only', () => {
++  const { rt } = bootRuntime();
++  try {
++    const declared = declaredOf(rt._plantsByDoor.flight);
++    const names = new Set(declared.map((p) => p.name));
++    for (const name of BATCH_2) assert.ok(names.has(name), `batch 2 declares ${name}`);
++    for (const plant of declared) {
++      const head = guardHead(plant);
++      assert.ok(head && head.length > 0, `${plant.name}: update() tests world.currentSectorId`);
++      for (const line of head) {
++        assert.ok(PURE_GUARD_LINE.some((re) => re.test(line)),
++          `${plant.name}: '${line}' runs before the sector return; a cleanup there needs a leave call, not a skip`);
++      }
++      assert.match(head[head.length - 1], /return;$/, `${plant.name}: the stretch ends at the sector return`);
++    }
++  } finally {
++    rt.destroy();
++  }
++});
++
+ test('the runtime walks the door list filtered by sector, in order, through random sector sequences', () => {
+   const { rt, state } = bootRuntime();
+   const flight = rt._plantsByDoor.flight;
