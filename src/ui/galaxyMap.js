@@ -14,6 +14,7 @@ import { MAP_WORKBENCH_CSS } from './map/mapWorkbenchCss.js';
 import { chartContactRead } from './map/contactVisibility.js';
 import { createAtlasRelief } from './map/atlasRelief.js';
 import { createRockFieldPainter } from './map/rockFieldRegion.js';
+import { createHoloField } from './map/holoField.js';
 import { sectorTradeRead } from './map/chartTradeRead.js';
 import { CONTACT_JOB_PALETTE, TACTICAL_MAP_PALETTE, classifyContactRole, drawRoleGlyph, isBossContact } from './map/tacticalMapGrammar.js';
 import { injectChartLayouts } from './orrery/chartLayouts.js';
@@ -5598,8 +5599,32 @@ export const galaxyMapScreen = {
     this._domRefreshPending = true;
     this._syncPublicIdentity();
     this._syncScaleButtons();
+    // The console's hologram sweeps out from the ship each time the chart opens.
+    this._holoSync(state, { fresh: true });
     if (this._hub) this._hub.refresh();
     this._wake();
+  },
+
+  /**
+   * Keep the console's hologram taken round the ship: a fresh sweep on open or after a jump, a
+   * quiet re-gather (no second sweep) once the ship has flown a good way from where it was taken.
+   */
+  _holoSync(state, { fresh = false } = {}) {
+    if (!state) return;
+    const player = playerEntity(state);
+    if (!player || !player.pos) return;
+    if (!this._holo) this._holo = createHoloField();
+    const holo = this._holo;
+    const rangeWU = Number(state.ui && state.ui.radarRange) > 0 ? Number(state.ui.radarRange) : 4000;
+    const at = holo.center();
+    const sectorNow = String(state.world?.currentSectorId || '');
+    if (fresh || !at || holo.sectorKey() !== sectorNow) {
+      holo.begin(state, player.pos, this._nowMs(), { rangeWU });
+      return;
+    }
+    if (Math.hypot(player.pos.x - at.x, player.pos.z - at.z) > rangeWU * 0.15 || holo.range() !== rangeWU) {
+      holo.begin(state, player.pos, this._nowMs(), { rangeWU, keepSweep: true });
+    }
   },
 
   onHide() {
@@ -5954,6 +5979,7 @@ _syncReduceMotion() {
 
 _animationActive(now = this._nowMs()) {
     if (this._wheelZoom || this._labelFading) return true;
+    if (this._holo && levelForZoom(this._zoom) !== 'galaxy' && this._holo.busy(now, this._reduceMotion)) return true;
     if (Math.abs(this._zoom - this._targetZoom) > 0.0005) return true;
     if (this._scanRings && this._scanRings.length > 0) return true;
     if (this._iris) return true;
@@ -6036,6 +6062,15 @@ _stepAnimation(now) {
     if (localLevel && (liveContacts || (!this._reduceMotion && now < (this._scanSweepUntil || 0)))) {
       this._scanPhase = (this._scanPhase || 0) + (dtSec * (liveContacts ? 0.65 : 1.25));
       changed = true;
+    }
+    // The console's hologram: a couple of milliseconds of shape-reading a frame, nearest bodies
+    // first, while its sweep runs out from the ship — never the whole sector on one frame.
+    if (this._holo && levelForZoom(this._zoom) !== 'galaxy') {
+      this._holoSync(this._ctx && this._ctx.state);
+      if (this._holo.busy(now, this._reduceMotion)) {
+        this._holo.prepare();
+        changed = true;
+      }
     }
     // Ambient life (packets on the lanes, the fix breathing) paints every frame, like the minimap:
     // a redraw costs a few ms now, and at 30 a second the packets visibly stepped.
@@ -11372,6 +11407,20 @@ _drawSystem(g, state, w, h) {
       }
     }
 
+    // The console's hologram at sector scale: the same shapes round the ship, smaller, inside a dashed
+    // ring that says how far the console sees. Rocks too small to read are left to the field shading.
+    const holoSys = this._holo && this._holo.center() ? this._holo : null;
+    if (holoSys && model.player && model.player.drawPos
+      && String(model.sectorId) === String(state.world?.currentSectorId || model.sectorId)) {
+      const holoOrigin = sectorGlobalOrigin(model.sectorId) || { x: 0, z: 0 };
+      holoSys.paint(g, {
+        view: { cx: viewport.x + w / 2, cy: viewport.y + h / 2, refX: cam.cx + holoOrigin.x, refZ: cam.cy + holoOrigin.z, scale: pxPerWU, axis: MAP_SCREEN_AXIS },
+        ship: { x: model.player.drawPos.x + holoOrigin.x, z: model.player.drawPos.z + holoOrigin.z },
+        nowMs: this._nowMs(), reduced, clip: field, ring: true, rockMinPx: 1.2,
+        dpr: this._dpr || 1, doc: typeof document !== 'undefined' ? document : null,
+      });
+    }
+
     // THE HAND at system scale: the course from the ship to its waypoint, drawn in, a packet running it.
     // Both ends are the converted pair (model.player, wpDraw) — raw globals ran off to the lattice corner.
     const wpKey = wpDraw ? `${Math.round(wpDraw.x)},${Math.round(wpDraw.z)}` : null;
@@ -12009,6 +12058,19 @@ _drawLocal(g, state, w, h) {
     g.rect(field.x - 8, field.y - 8, field.width + 16, field.height + 16);
     g.clip();
     this._drawLocalSurvey(g, state, model, { sx, sz, localScale, field, origin, focus, shipX, shipY, reduced, labelCandidates });
+    // The console's hologram: the real shapes round the ship out to its sensor ring (drawn by the
+    // survey), the same ice-blue bodies the minimap shows. Past the ring, the chart's marks only.
+    const holo = this._holo && this._holo.center() ? this._holo : null;
+    const holoNow = this._nowMs();
+    if (holo) {
+      holo.paint(g, {
+        view: { cx: fieldCx, cy: fieldCy, refX: focus.x, refZ: focus.z, scale: localScale, axis: MAP_SCREEN_AXIS },
+        ship: { x: px, z: pz }, nowMs: holoNow, reduced, clip: field, ring: false,
+        dpr: this._dpr || 1, doc: typeof document !== 'undefined' ? document : null,
+      });
+    }
+    const holoCenter = holo ? holo.center() : null;
+    const holoReach = holo ? holo.reachWU(holoNow, reduced) : 0;
 
     if (this._layers.discovery) {
       for (const site of model.circuitSites || []) {
@@ -12246,8 +12308,13 @@ _drawLocal(g, state, w, h) {
       }
 
       const contactMark = chartMarkSizes(c, localScale);
+      // A station the hologram has traced is as big as its outline: click anywhere on it, and its
+      // name stands clear of the hull rather than on it.
+      const holoOuterPx = holo && c.kind === 'station' && holoCenter
+        && Math.hypot(c.x - holoCenter.x, c.z - holoCenter.z) < holoReach
+        ? holo.outerRadius(resolveEntityById(state, c.id)) * localScale : 0;
       this._clickTargets.push({
-        sx: x, sy: y, radiusPx: Math.max(contactMark.pipPx, c.kind === 'asteroid' ? 6 : 11), kind: c.kind, id: c.id, x: c.x, z: c.z,
+        sx: x, sy: y, radiusPx: Math.max(contactMark.pipPx, c.kind === 'asteroid' ? 6 : 11, Math.min(holoOuterPx * 0.75, 90)), kind: c.kind, id: c.id, x: c.x, z: c.z,
         entityId: c.entityId, stationId: c.stationId, stable: c.stable || null, name: displayName, factionId: c.factionId,
         hostile: c.hostile,
         closed: c.closed === true,
@@ -12264,7 +12331,8 @@ _drawLocal(g, state, w, h) {
       if (foreignFade) { g.save(); g.globalAlpha = 0.42; }
 
       if (c.kind === 'asteroid') {
-        drawAsteroidMark(g, x, y, c.id);
+        const inHolo = holoCenter && Math.hypot(c.x - holoCenter.x, c.z - holoCenter.z) < holoReach;
+        if (!inHolo || reached || scanned) drawAsteroidMark(g, x, y, c.id);
         if (c.scanHighlightUntil > nowS) {
           // A scanned rock: an ice assay ring (a reading) and its ore above.
           drawBandRing(g, x, y, 7, { rgb: '143,203,255', band: 4, bandA: 0.2, edge: 1.4, edgeA: 0.9 });
@@ -12332,7 +12400,7 @@ _drawLocal(g, state, w, h) {
           lines: context ? [displayName, context] : [displayName],
           x,
           y,
-          anchorRadius: Math.max(contactMark.nameplatePx, c.kind === 'station' || c.kind === 'gate' ? 16 : 11),
+          anchorRadius: Math.max(contactMark.nameplatePx, c.kind === 'station' || c.kind === 'gate' ? 16 : 11, Math.min(holoOuterPx + 4, 160)),
           color: c.hostile ? INK.red : c.kind === 'station' || c.kind === 'gate' ? CHART_INK.lit(0.97) : CHART_INK.lit(0.9),
           hostile: c.hostile,
           named: c.named,
