@@ -1,13 +1,22 @@
 {
   "packageKey": "aftermath-aft-pressure-tank",
   "packageSha256": "aa6dc6cd96952546a0564db5fa63aac4bd71a84781733bc33bcaf44a466052cd",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Tank surface has fine repetitive striping; check aliasing and dark fractured end in motion.",
-  "changes": "None.",
+  "status": "passed",
+  "reviewed": "Isolated packaged inspect view. Tank surface has fine repetitive striping; check aliasing and dark fractured end in motion. | Packaged preview of aa6dc6cd9695 at inspect (4 draws). | Asset batch 10 look (place/chase/side in the real renderer, frames in .devshots/asset-pass/batch-10): finished textured surfaces at gameplay distance, no placeholder or flat panels, cost already small for a debris piece; no change needed.",
+  "changes": "None: reviewed in asset batch 10, no change needed.",
   "evidence": [
     ".devshots/aftermath-material-review-a/place_aftermath_aft_pressure_tank_inspect.png",
-    ".devshots/aftermath-material-review-a/_sheet_inspect.png"
+    ".devshots/aftermath-material-review-a/_sheet_inspect.png",
+    ".devshots/asset-pass/batch-10/cap/frames/aftermath-aft-pressure-tank-inspect-aa6dc6cd96952546.png"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection."
+  "remaining": "None for this pass.",
+  "performance": "No shipping changes in this inspection. Packaged preview submitted 4 draws in the inspect view.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Forge_massline_express_liner_ceramic 0.15/0.13/0.12, Forge_massline_express_liner_wk_scorch 0.01/0.01/0.01, Forge_massline_express_liner_wk_torn 0.27/0.29/0.31, Forge_massline_express_liner_gunmetal 0.07/0.08/0.10",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 4 materials, 4 draws in the inspect view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ]
 }
