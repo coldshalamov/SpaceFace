@@ -7,7 +7,7 @@ import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { applyDomainPathUpdate, applySpawnInfos, createDomainMirroringProfile } from '../scripts/lib/simReadModel.mjs';
 import { PLANET_SITE } from '../src/data/planets.js';
 import { planetHud } from '../src/ui/planetHud.js';
-import { resolveRigTarget } from '../src/systems/powerVerbs.js';
+import { resolveRigTarget } from '../src/data/powerVerbs.js';
 import { describeComponent } from '../src/systems/interactionDescriptors.js';
 import { orchardLotId } from '../src/data/anvilOrchard.js';
 

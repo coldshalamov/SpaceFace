@@ -3,7 +3,7 @@
 
 import { createAuthoritativeRuntime } from '../../runtime/createAuthoritativeRuntime.js';
 import { runNewGameSimBoot } from '../../core/newGameBoot.js';
-import { flightKeyDownDescriptor } from '../../systems/input.js';
+import { flightKeyDownDescriptor } from '../../core/inputShared.js';
 import { applySandboxSetup } from '../../ui/sandbox/sandboxSetup.js';
 import { createBotWorldSnapshot, createPilotBot } from './pilotBot.js';
 

@@ -12,7 +12,7 @@ import { FIELD_FLAGS } from '../src/data/fields.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { createGamepad } from '../src/systems/gamepad.js';
 import { createLaneTouchReducer } from '../src/systems/mobile/laneTouchReducer.js';
-import { heldPower, powerUsesReleasePreview } from '../src/systems/powerVerbs.js';
+import { heldPower, powerUsesReleasePreview } from '../src/data/powerVerbs.js';
 import { powerHeld } from '../src/data/powerPreview.js';
 import { readOrdnanceModel } from '../src/ui/orrery/hudAdapter.js';
 

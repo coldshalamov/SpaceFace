@@ -17,7 +17,7 @@ import {
   whipStoredEnergy,
   whipStrainGlow,
 } from '../../systems/tetherGameplay.js';
-import { formatBindingCode, resolveActionCodes, resolveActionLabel } from '../../systems/input.js';
+import { formatBindingCode, resolveActionCodes, resolveActionLabel } from '../../core/inputShared.js';
 import { FIELD_DEFS } from '../../data/fields.js';
 import { MASS_SEED_DEF } from '../../data/massSeed.js';
 import { stopDistanceEstimate } from '../panels/massDelta.js';

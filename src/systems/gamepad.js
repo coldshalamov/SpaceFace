@@ -7,7 +7,7 @@ import {
   worldFeelHaptic,
   worldFeelTick,
 } from '../audio/worldFeelSeams.js';
-import { POWER_VERBS, POWER_VERB_ALIASES, savedCodesForPower } from './powerVerbs.js';
+import { POWER_VERBS, POWER_VERB_ALIASES, savedCodesForPower } from '../data/powerVerbs.js';
 // CONTROLLER-1: the throw-kill rumble uses the same "you threw what hit them" tag set the law
 // card reads, so a Line kill is never guessed from a second vocabulary.
 import { isThrownMassTag } from '../combat/killCausality.js';

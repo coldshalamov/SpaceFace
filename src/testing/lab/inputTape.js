@@ -1,7 +1,7 @@
 // Tick-indexed input tape → real flight key transitions + Massline input grammar.
 // Reuses transitionFlightKeyState and createMasslineInputGrammar — no fake controllers.
 
-import { transitionFlightKeyState } from '../../systems/input.js';
+import { transitionFlightKeyState } from '../../core/inputShared.js';
 import { createMasslineInputGrammar } from '../../systems/masslineInputGrammar.js';
 
 /**

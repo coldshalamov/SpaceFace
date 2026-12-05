@@ -3,7 +3,7 @@
 import { staticVerbSentence } from '../../data/arsenalWords.js';
 const power = (id, label, symbol, description, kind = 'pulse') => Object.freeze({ id, label, symbol, description, kind });
 export const POWER_PAGES = Object.freeze([
-  // The five powers (owner 2026-10-22, src/systems/powerVerbs.js): one page, one job each.
+  // The five powers (owner 2026-10-22, src/data/powerVerbs.js): one page, one job each.
   { name: 'Powers', powers: [
     power('pull', 'PULL', 'well', staticVerbSentence('pull')),
     power('shove', 'SHOVE', 'repel', staticVerbSentence('shove')),

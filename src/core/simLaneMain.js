@@ -104,7 +104,7 @@ import {
   flightKeyUpDescriptor,
   flightMouseDownDescriptor,
   isUiCommandTarget,
-} from '../systems/input.js';
+} from '../core/inputShared.js';
 import {
   advanceFixedTimestep,
   LOOP_FIXED_DT,

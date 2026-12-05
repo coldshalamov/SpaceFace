@@ -38,7 +38,7 @@ import { bombDropPlan, ordnanceClassVerdict, proximityTriggerEligible } from '..
 import { FURNACE_MITE_KEYS, localFurnaceWorksite } from '../missions/furnaceWorksite.js';
 import {
   POWER_VERBS, bombUsesCharge, heldPower, playerImpulseCharges, powerUsesReleasePreview, resolveRigTarget,
-} from '../systems/powerVerbs.js';
+} from '../data/powerVerbs.js';
 import { indexedShipLikeScan, indexedTypeScan } from '../world/livingWorldViews.js';
 import { readRailModel } from '../ui/powerRail.js';
 import { resolveEntitySelection } from '../ui/sim/stableSelection.js';

@@ -7,7 +7,7 @@ import {
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { WORLD_ONE_OFFS } from '../data/worldOneOffs.js';
 import { stableRecordId } from '../world/worldRecords.js';
-import { resolveActionLabel } from '../systems/input.js';
+import { resolveActionLabel } from '../core/inputShared.js';
 
 const mouthDefinition = VX_FREE_DRIVE_STRUCTURES.find(row => row.id === VX_FREE_DRIVE_ENTRY_GUIDANCE.mouthId);
 const finitePos = pos => Number.isFinite(pos?.x) && Number.isFinite(pos?.z);

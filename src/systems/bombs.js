@@ -9,7 +9,7 @@ import { addEnvironmentHeat } from './environmentMaterials.js';
 // This system owns rack/stock/cooldown state and serializes it; credits stay inside the
 // economy owner's transaction seam (economy:chargeCredits / economy:grantCredits emits).
 import { BOMB_CHARGE_CHOICE, BOMB_DEFS, BOMB_DRIFT, BOMB_RACK, BOMB_STARTER_KIT, bombDef, resolvedBombDef } from '../data/bombs.js';
-import { playerImpulseCharges } from './powerVerbs.js';
+import { playerImpulseCharges } from '../data/powerVerbs.js';
 import { shipworksStationAccess } from './ships.js';
 import { swarmFieldCooldownScale, swarmFieldRadiusScale } from './playerModifiers.js';
 import {
@@ -19,7 +19,7 @@ import {
   pilotPowerCooldownScale,
   pilotPowerDepthScale,
   pilotPowerReachScale,
-} from './powerVerbs.js';
+} from '../data/powerVerbs.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { publishHitstunImpulse, recordImpulseProvenance, signedHitSide } from '../combat/impulseKernel.js';
 import {

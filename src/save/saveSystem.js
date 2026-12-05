@@ -95,7 +95,7 @@ import { COORDINATE_SCHEMA, applyFrameOrigin, deriveFrameOrigin } from '../core/
 import { isCatchupPresentationSkip } from '../core/catchupPolicy.js';
 import { shouldSkipFullTickSystems } from '../core/presentationFreeze.js';
 import { ORBIT_ASSIST_STRENGTH } from '../core/flight/orbitAssist.js';
-import { HOLD_TO_TOGGLE_ACTIONS } from '../systems/input.js';
+import { HOLD_TO_TOGGLE_ACTIONS } from '../core/inputShared.js';
 import {
   SAVE_JOURNAL_EVENT,
   acknowledgeSaveSnapshotBoundary,

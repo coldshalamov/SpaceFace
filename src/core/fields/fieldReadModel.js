@@ -6,7 +6,7 @@ import { isDynamicPhysicsBodyEntity } from '../physicsAuthority.js';
 import { indexedTypeScan } from '../../world/livingWorldViews.js';
 import { isHostileToPlayer } from '../../systems/scannerReadModel.js';
 import { maxFittedModuleMod } from '../fittedModules.js';
-import { pilotPowerReachScale } from '../../systems/powerVerbs.js';
+import { pilotPowerReachScale } from '../../data/powerVerbs.js';
 import { pilotHas } from '../../data/pilotTree.js';
 
 export const FIELD_EMITTER_TYPE = 'fieldEmitter';

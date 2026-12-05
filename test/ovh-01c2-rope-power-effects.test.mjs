@@ -35,7 +35,7 @@ import {
   pilotPowerCooldownScale,
   pilotPowerDepthScale,
   pilotPowerReachScale,
-} from '../src/systems/powerVerbs.js';
+} from '../src/data/powerVerbs.js';
 import {
   createInputCommandSnapshotQueue,
   createInputCommandSnapshotRecord,

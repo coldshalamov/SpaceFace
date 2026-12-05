@@ -48,7 +48,7 @@ import {
   pilotPowerCooldownScale,
   pilotPowerDepthScale,
   pilotPowerReachScale,
-} from './powerVerbs.js';
+} from '../data/powerVerbs.js';
 import {
   activePlayerFittings, BOMB_PROPULSION_DIALS, bombPropulsionAvailable, chargeThrowPlan,
   repulsionTrapFitted, resolveImpulseChargeCapacity,

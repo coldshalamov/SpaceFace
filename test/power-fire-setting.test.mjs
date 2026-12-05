@@ -9,7 +9,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { PROFILE_SETTINGS_KEY, bootstrapProfileSettingsBeforeRegistry } from '../src/core/graphicsProfileBootstrap.js';
 import { save } from '../src/save/saveSystem.js';
-import { powersFireOnPress } from '../src/systems/powerVerbs.js';
+import { powersFireOnPress } from '../src/data/powerVerbs.js';
 import { settingsPageResetPlan, settingsScreen } from '../src/ui/screens/settings.js';
 
 const local = () => {

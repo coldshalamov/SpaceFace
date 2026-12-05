@@ -20,7 +20,7 @@ import { COMMODITIES } from '../../data/commodities.js';
 import { entitySpanHtml, decorateEntityNode } from '../entityResolver.js';
 import { escapeHtml } from '../comms.js';
 import { prefersReducedMotion } from '../effects/effectRuntime.js';
-import { formatBindingCode, resolveActionCodes } from '../../systems/input.js';
+import { formatBindingCode, resolveActionCodes } from '../../core/inputShared.js';
 import { injectOrrery } from '../orrery/tokens.js';
 import { stagger, reducedMotion } from '../orrery/motion.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';

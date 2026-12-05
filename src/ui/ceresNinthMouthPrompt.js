@@ -1,7 +1,7 @@
 // Prompt Deck owns all input and accessible, mute-friendly text presentation.
 // This adapter only reads offers and emits intents; the runtime owns rescue outcomes.
 import { getPromptDeck } from './promptDeck.js';
-import { resolveActionLabel } from '../systems/input.js';
+import { resolveActionLabel } from '../core/inputShared.js';
 import { getPromptDevice, gamepadGlyphForAction } from './bindings.js';
 const ID = 'ceres-ninth-mouth';
 export function ninthMouthControlHint(state, guidance, device = getPromptDevice()) {

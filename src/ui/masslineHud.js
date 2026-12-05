@@ -23,7 +23,7 @@
 // nothing but its own DOM. Runs late in UPDATE_ORDER; every update exits immediately when the
 // master flag is off or the DOM is absent (headless-safe by construction).
 import { createSelectorRects } from './hudAvoidRects.js';
-import { displayedPlayerLine } from '../systems/input.js';
+import { displayedPlayerLine } from '../core/inputShared.js';
 import { representativeActorForId, representativePlayer, structuralActorIsSuperseded } from '../render/representativeCombatActors.js';
 import { massline2Flag } from '../data/featureFlags.js';
 import {

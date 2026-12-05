@@ -16,7 +16,7 @@ import {
   DEFAULTS as INPUT_DEFAULTS,
   formatBindingCode,
   resolveActionCodes,
-} from '../../systems/input.js';
+} from '../../core/inputShared.js';
 import {
   findGamepadBindConflict,
   gamepadButtonLabels,
@@ -26,7 +26,7 @@ import { massline2Flag } from '../../data/featureFlags.js';
 import { reelRebindText } from '../../systems/masslineInputGrammar.js';
 import { listUserMods, userContentDirLabel } from '../../data/userContent.js';
 import { MASSLINE_BINDING_PROFILE_SPACE } from '../../core/graphicsProfileBootstrap.js';
-import { POWER_LEGACY_ACTIONS } from '../../systems/powerVerbs.js';
+import { POWER_LEGACY_ACTIONS } from '../../data/powerVerbs.js';
 import { DEFAULT_BLOOM_STRENGTH } from '../../render/bloom.js';
 import { normalizeWorldResolution } from '../../render/worldResolution.js';
 import { ADAPTIVE_PACE_ACCESSIBILITY_KEY, ADAPTIVE_PACE_DEFAULT, createGameState } from '../../core/gameState.js';
@@ -245,7 +245,7 @@ const DEFAULT_BINDINGS = INPUT_DEFAULTS.BINDINGS;
 // Flight actions the player may rebind. The Line defaults to F and overflow verbs use the wheel.
 export const REBINDABLE = ['forward', 'reverse', 'yawLeft', 'yawRight', 'strafeLeft', 'strafeRight', 'boost', 'autoFire',
   'brake', 'siteBeam', 'tether', 'contextWheel',
-  // The five powers (owner 2026-10-22, src/systems/powerVerbs.js), in number-row order.
+  // The five powers (owner 2026-10-22, src/data/powerVerbs.js), in number-row order.
   'pull', 'shove', 'pin', 'bomb', 'rig', 'cycleBomb',
   'scanPulse', 'cruise', 'reelIn', 'reelOut', 'bulletTime', 'cloak', 'travelBurn',
   // The rest of the live bound verbs: rebindable in data (input.js VERB_BINDINGS; countermeasure

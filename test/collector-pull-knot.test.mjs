@@ -22,7 +22,7 @@ import { ONE_FEEL } from '../src/data/swarmFeelProfile.js';
 import { GYRE_SNARE as G } from '../src/data/gyreSnare.js';
 import { MATTER_REFUSAL } from '../src/matter/aggregateMass.js';
 import { powerPreviewPlan, powerHeld } from '../src/data/powerPreview.js';
-import { setHeldPower } from '../src/systems/powerVerbs.js';
+import { setHeldPower } from '../src/data/powerVerbs.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 
 async function boot({ seed = 61, fitted = true, cap = 100 } = {}) {

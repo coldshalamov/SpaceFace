@@ -18,7 +18,7 @@
 // src/ui/deckplate/): the flight glass face, the etched legend voice, and the warm lamp as the
 // one accent (storm is the lamp lit; reentry is the lamp driven red; the heat reading stays ink).
 
-import { resolveActionLabel } from '../systems/input.js';
+import { resolveActionLabel } from '../core/inputShared.js';
 import {
   PLANET_LANE_BASE,
   LANE_PRIORITY,

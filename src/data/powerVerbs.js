@@ -1,4 +1,4 @@
-// src/systems/powerVerbs.js — the five powers (owner 2026-10-22).
+// src/data/powerVerbs.js — the five powers (owner 2026-10-22).
 //
 // Eight overlapping verbs used to sit on the number row: Charge, Blast, Seed, Well, Repel, Cone,
 // Skim and Bomb. The owner merged them into five, one job each

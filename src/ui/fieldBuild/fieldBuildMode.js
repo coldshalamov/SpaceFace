@@ -10,7 +10,7 @@ import {
   BELT_DOCTRINES,
 } from '../../data/beltEmpireData.js';
 import { readFrameOrigin } from '../../render/frameCoordinates.js';
-import { resolveActionLabel } from '../../systems/input.js';
+import { resolveActionLabel } from '../../core/inputShared.js';
 import { counted } from '../../core/numberFormat.js';
 import { laneInputWrite } from '../../core/simLaneCommands.js';
 import { commodityDisplayName } from '../commodityNames.js';

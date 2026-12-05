@@ -9,7 +9,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
 import { advanceFixedTimestep } from '../src/core/simulationRunner.js';
 import { input, applyFlightKeyEvent } from '../src/systems/input.js';
-import { heldPower, powersFireOnPress } from '../src/systems/powerVerbs.js';
+import { heldPower, powersFireOnPress } from '../src/data/powerVerbs.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 
 const POWER_FLAGS = ['deployWell', 'deployRepulsor', 'chargeDetonate', 'deployMassSeed', 'dropBomb', 'chargeThrow', 'toggleClearingCone', 'toggleSkimCollector'];

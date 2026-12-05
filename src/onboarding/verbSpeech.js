@@ -11,7 +11,7 @@
 // Pure data + resolvers. No DOM, no Three.js, no wall clock — device and bindings are read
 // from the live state/binding maps so a rebind re-speaks nothing yet is never stale.
 
-import { resolveActionLabel } from '../systems/input.js';
+import { resolveActionLabel } from '../core/inputShared.js';
 import {
   GAMEPAD_VERB_ALIASES,
   gamepadButtonLabels,

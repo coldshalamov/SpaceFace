@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
 import { input, applyFlightKeyEvent, setLaneModalActive } from '../src/systems/input.js';
-import { heldPower } from '../src/systems/powerVerbs.js';
+import { heldPower } from '../src/data/powerVerbs.js';
 import { createLaneTouchReducer } from '../src/systems/mobile/laneTouchReducer.js';
 import { enhanceMobileTouch } from '../src/systems/mobile/bridge.js';
 import { ALL_POWERS } from '../src/systems/mobile/catalog.js';

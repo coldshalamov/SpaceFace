@@ -3,7 +3,7 @@
 import { ANVIL_ORCHARD, normalizeOrchardRecord, orchardPhase } from '../data/anvilOrchard.js';
 import { isOrchardFrame, isOrchardPod } from '../data/anvilOrchardIdentity.js';
 import { stableEntityKey } from '../data/interactionDescriptorCatalog.js';
-import { resolveActionLabel } from '../systems/input.js';
+import { resolveActionLabel } from '../core/inputShared.js';
 import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
 import { COMMODITIES } from '../data/commodities.js';
 import { hasBodyAttachment, orchardTowLease } from './anvilOrchardTowAssist.js';

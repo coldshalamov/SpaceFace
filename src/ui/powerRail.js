@@ -1,6 +1,6 @@
 // src/ui/powerRail.js — J06 The Power Rail (build_map §11.12).
 //
-// THE FIVE POWERS (owner 2026-10-22, src/systems/powerVerbs.js). Eight overlapping verbs (Charge,
+// THE FIVE POWERS (owner 2026-10-22, src/data/powerVerbs.js). Eight overlapping verbs (Charge,
 // Blast, Seed, Well, Repel, Cone, Skim, Bomb) became five, one job each, and the rank shows exactly
 // those five on the number row, plus the Line and the travel-drive lamp:
 //   1 PULL   a gravity well at the aim point; it grips the locked target three times as hard.
@@ -51,7 +51,7 @@ import { repulsionTrapFitted, resolveImpulseChargeCapacity } from '../data/impul
 import { cruiseChargeProgress, isCharging, isCruising } from '../systems/cruise.js';
 import { isSwarmRuleset } from '../systems/survivalSwarm.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
-import { bombUsesCharge, playerImpulseCharges } from '../systems/powerVerbs.js';
+import { bombUsesCharge, playerImpulseCharges } from '../data/powerVerbs.js';
 import { injectPowerRailLayouts } from './orrery/power-railLayouts.js';
 
 // The rail's composition sheet rides the model's import path: every surface that renders the rail

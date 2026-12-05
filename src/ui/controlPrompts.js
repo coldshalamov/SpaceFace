@@ -5,7 +5,7 @@ import {
   resolveActionCodes,
   resolveActionLabel,
   MOUSE_ACTION_LABELS,
-} from '../systems/input.js';
+} from '../core/inputShared.js';
 
 function defaultPromptState(scheme) {
   return {

@@ -7,7 +7,7 @@ import { impulseCharges } from '../systems/impulseCharges.js';
 import { bombs } from '../systems/bombs.js';
 import { tumbleStates } from '../systems/tumbleStates.js';
 import { tetherGameplay } from '../systems/tetherGameplay.js';
-import { POWER_LEGACY_ACTIONS, bombUsesCharge } from '../systems/powerVerbs.js';
+import { POWER_LEGACY_ACTIONS, bombUsesCharge } from '../data/powerVerbs.js';
 import { ENEMY_TYPES } from '../data/enemies.js';
 import { addCargo } from '../systems/cargo.js';
 

@@ -20,7 +20,7 @@ import {
   setGamepadGlyphSet,
   getGamepadCaptureHandler,
 } from './bindings.js';
-import { resolveActionLabel, selectedWorldSiteTarget } from '../systems/input.js';
+import { resolveActionLabel, selectedWorldSiteTarget } from '../core/inputShared.js';
 import { resolveGamepadBindings } from '../systems/gamepad.js';
 import { MAP_FOCUS, openGalaxyMap, isMapScreenId } from './mapAuthority.js';
 import { targetDisplayName } from './targetPanel.js';

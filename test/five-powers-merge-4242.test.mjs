@@ -1,4 +1,4 @@
-// The five powers (owner 2026-10-22, src/systems/powerVerbs.js; build_map §33 row 493 + §34 row
+// The five powers (owner 2026-10-22, src/data/powerVerbs.js; build_map §33 row 493 + §34 row
 // 550). Eight overlapping verbs became five on the number row — 1 PULL · 2 SHOVE · 3 PIN ·
 // 4 BOMB · 5 RIG — each driving an owner that already existed through its old internal flag.
 // This suite proves the merge end to end on seed 4242:
@@ -19,7 +19,7 @@ import { input, applyFlightKeyEvent, resolveActionCodes, DEFAULTS, TAUGHT_FLIGHT
 import { GAMEPAD_DEFAULT_BINDINGS, resolveGamepadBindings } from '../src/systems/gamepad.js';
 import {
   POWER_VERBS, POWER_VERB_ALIASES, bombUsesCharge, resolveRigTarget, savedCodesForPower,
-} from '../src/systems/powerVerbs.js';
+} from '../src/data/powerVerbs.js';
 import { bombs } from '../src/systems/bombs.js';
 import { BOMB_CHARGE_CHOICE, BOMB_DEFS, BOMB_STARTER_KIT } from '../src/data/bombs.js';
 import { actions } from '../src/systems/actions.js';

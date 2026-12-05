@@ -15,7 +15,7 @@ import { SIM_DT } from '../../core/sim.js';
 import { createTimeEffects } from '../../core/timeEffects.js';
 import { buildDeterministicSurface } from './deterministicSurface.js';
 import { createInputTapeDriver } from './inputTape.js';
-import { transitionFlightKeyState } from '../../systems/input.js';
+import { transitionFlightKeyState } from '../../core/inputShared.js';
 
 /** Dedicated time-effects source for lab pause — never write timeScale directly. */
 export const LAB_LIVE_ROUTE_TIME_SOURCE = 'lab:live-route';

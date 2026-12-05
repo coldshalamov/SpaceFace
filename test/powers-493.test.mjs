@@ -25,7 +25,7 @@ import { getAsteroidFieldRock, insertAsteroidFieldRock } from '../src/world/aste
 import * as THREE from '../vendor/three.module.js';
 import { createPowerPreview } from '../src/render/powerPreview.js';
 import { captureEntitySelection } from '../src/ui/sim/stableSelection.js';
-import { POWER_VERBS, setHeldPower } from '../src/systems/powerVerbs.js';
+import { POWER_VERBS, setHeldPower } from '../src/data/powerVerbs.js';
 import {
   POWER_PREVIEW_RANGE, POWER_PREVIEW_TINT, powerHeld, powerPreviewPlan,
 } from '../src/data/powerPreview.js';

@@ -15,7 +15,7 @@
 import { contextActionAllowed } from '../data/inputContexts.js';
 import { PLANET_REGION_RANK } from '../data/planets.js';
 import { isSwarmControls } from '../data/swarmControls.js';
-import { selectedWorldSiteTarget } from '../systems/input.js';
+import { selectedWorldSiteTarget } from '../core/inputShared.js';
 import { injectFlightRadialsLayouts, syncRadialOwnsFrame } from './orrery/flight-radialsLayouts.js';
 import { injectContextWheelLayouts } from './orrery/contextWheelLayouts.js';
 import { laneDomEvent } from '../core/simLaneCommands.js';

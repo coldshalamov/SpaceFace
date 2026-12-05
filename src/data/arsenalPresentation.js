@@ -33,9 +33,9 @@ import {
 } from './arsenalWords.js';
 import {
   bombUsesCharge, playerImpulseCharges, resolveRigTarget, swarmBombSelection, powersFireOnPress, powerUsesReleasePreview,
-} from '../systems/powerVerbs.js';
+} from '../data/powerVerbs.js';
 import { cloakTimeS, fittedCloakModule } from '../systems/cloak.js';
-import { resolveActionCodes, formatBindingCode } from '../systems/input.js';
+import { resolveActionCodes, formatBindingCode } from '../core/inputShared.js';
 import { collectAttackModifiers } from '../combat/adventureAttackReaders.js';
 import { compileAttackSpec, describeAttackMetrics } from '../combat/attackSpec.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';

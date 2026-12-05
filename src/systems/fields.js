@@ -80,7 +80,7 @@ import {
   pilotHas,
   pilotPowerCooldownScale,
   pilotPowerDepthScale,
-} from './powerVerbs.js';
+} from '../data/powerVerbs.js';
 import { syncRookReceivingBrake, noteRookPadSpawned, resetRookPadIndex, resolveRookPadEntity } from './rookReceivingBrake.js';
 import { syncKesslerDeckDamping } from './kesslerDeckDamping.js';
 import { ensurePlow, launchPlow, tickPlow } from './plow.js';

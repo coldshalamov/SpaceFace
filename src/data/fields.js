@@ -361,7 +361,7 @@ export const FIELD_END_REASONS = Object.freeze({
 
 // PQ-147.00 — the five field verbs. Fitting-screen `sentence` answers "what can I do now?"
 // `railSlot` is the rail index of the power key that fires each one since the five powers
-// (owner 2026-10-22, src/systems/powerVerbs.js): seed → PIN 3, well → PULL 1, repulsor → SHOVE 2,
+// (owner 2026-10-22, src/data/powerVerbs.js): seed → PIN 3, well → PULL 1, repulsor → SHOVE 2,
 // cone and skim → RIG 5. `action` stays the internal flag the owner consumes. Volume is never a
 // sphere.
 export const POWER_ROSTER = Object.freeze([

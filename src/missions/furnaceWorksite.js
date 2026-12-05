@@ -1,7 +1,7 @@
 // CR-FEED owns these three disposal lots; ordinary rock remains valid furnace fuel.
 import { FURNACE_INTAKE } from '../data/furnace.js';
 import { sectorLocalToGlobalForSector, sectorMembershipAtGlobal } from '../data/sectorCoordinates.js';
-import { powerUsesReleasePreview } from '../systems/powerVerbs.js';
+import { powerUsesReleasePreview } from '../data/powerVerbs.js';
 
 export const FURNACE_LOT_VERSION = 1;
 export function furnaceMouthGlobal() {

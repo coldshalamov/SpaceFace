@@ -19,14 +19,14 @@ test('P2: all ten power presets extend the eight existing fixtures', () => {
 
 test('P2: the lab imports the real force and presentation owners', () => {
   const source = readFileSync(new URL('../src/render/statusLab.js', import.meta.url), 'utf8');
-  for (const specifier of ['../systems/powerVerbs.js', '../systems/plow.js', '../systems/fields.js',
+  for (const specifier of ['../data/powerVerbs.js', '../systems/plow.js', '../systems/fields.js',
     '../testing/powersScenario.js', './vfx/kit/powerFx.js', './weapons/presenter.js',
     './foundryEnvironment.js', './partsLibrary.js']) {
     assert.ok(source.includes(`import('${specifier}')`), `missing real owner ${specifier}`);
   }
   const fixture = readFileSync(new URL('../src/testing/powersScenario.js', import.meta.url), 'utf8');
   for (const specifier of ['../../scripts/lib/bench/realPath.mjs', '../systems/fields.js',
-    '../systems/massSeed.js', '../systems/impulseCharges.js', '../systems/powerVerbs.js']) {
+    '../systems/massSeed.js', '../systems/impulseCharges.js', '../data/powerVerbs.js']) {
     assert.ok(fixture.includes(`from '${specifier}'`), `missing simulation owner ${specifier}`);
   }
 });

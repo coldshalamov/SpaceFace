@@ -108,7 +108,7 @@ export async function bootStatusLab() {
     import('./thruster/systems/continuousPlume.js'), import('./thruster/recipes/registry.js'), import('./vfx/kit/powerPinBomb.js'),
   ]);
   // These are the same input and force owners used by the shared simulation fixture.
-  await Promise.all([import('../systems/powerVerbs.js'), import('../systems/plow.js'), import('../systems/fields.js')]);
+  await Promise.all([import('../data/powerVerbs.js'), import('../systems/plow.js'), import('../systems/fields.js')]);
   const canvas = document.getElementById('status-lab-canvas');
   const loading = document.getElementById('lab-loading');
   const select = document.getElementById('lab-preset');

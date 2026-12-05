@@ -18,7 +18,7 @@ import {
   playerFieldSpec, PILOT_VORTEX_RADIUS, PILOT_VORTEX_STRENGTH, PILOT_VORTEX_DURATION,
   PILOT_SHOVE_WAVE_RADIUS, PILOT_SHOVE_WAVE_STRENGTH,
 } from '../src/core/fields/fieldReadModel.js';
-import { pilotPowerCooldownScale } from '../src/systems/powerVerbs.js';
+import { pilotPowerCooldownScale } from '../src/data/powerVerbs.js';
 import { shouldAutoDozerPlow } from '../src/systems/plow.js';
 import {
   purseBonusFor, brokerMultiplier, magnetMultiplier, migrateHangar,
