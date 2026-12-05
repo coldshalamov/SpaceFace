@@ -112,7 +112,8 @@ export function readFoundryLightingReceipt(browser = window) {
     status: 'observed',
     gateOpen: finite(set.gateOpen),
     bake: bake ? { width: finite(bake.width), height: finite(bake.height),
-      bakeMs: finite(bake.bakeMs), cacheHit: bake.cacheHit === true } : null,
+      bakeMs: finite(bake.bakeMs), cacheHit: bake.cacheHit === true,
+      source: typeof bake.source === 'string' ? bake.source : null } : null,
     deck: {
       name: deck.name,
       materialType: material.type ?? null,
