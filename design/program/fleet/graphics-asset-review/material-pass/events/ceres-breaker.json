@@ -2,7 +2,7 @@
   "packageKey": "ceres-breaker",
   "packageSha256": "5781d1b40723a6ec80a1bc575e5c0b3423057e7cd969365225a90376b50cd86e",
   "status": "needs follow-up",
-  "reviewed": "Isolated inspect view. Large truss and hull show structural panel detail; several dark mechanical primitives lack mapped UVs and need targeted assessment. The missing-UV warning was traced to packaged COLLISION_* nodes explicitly marked nonRender; it does not identify a visible unmapped material. | Packaged preview of 5781d1b40723 at inspect (36 draws), close (36 draws), chase (36 draws). | Asset pass 2026-12-04 (ZCode builder, batch 06): Opened inspect, close and chase frames. 90 m yellow-ochre gantry with orange top rails, ribbed truss sides, grey machinery blocks with copper coils and a dark floor grille. Reads as a shipbreaker yard at chase size; the fine rail texture resolves only close.",
+  "reviewed": "Isolated inspect view. Large truss and hull show structural panel detail; several dark mechanical primitives lack mapped UVs and need targeted assessment. The missing-UV warning was traced to packaged COLLISION_* nodes explicitly marked nonRender; it does not identify a visible unmapped material. | Packaged preview of 5781d1b40723 at inspect (36 draws), close (36 draws), chase (36 draws). | Asset pass 2026-12-04 (ZCode builder, batch 06): Opened inspect, close and chase frames. 90 m yellow-ochre gantry with orange top rails, ribbed truss sides, grey machinery blocks with copper coils and a dark floor grille. Reads as a shipbreaker yard at chase size; the fine rail texture resolves only close. | Packaged preview of 5781d1b40723 at place (36 draws), chase (36 draws), side (36 draws). | Packaged preview of 5781d1b40723 at inspect (36 draws). | Asset pass 2026-12-05 (batch 3): Opened place, chase and side frames: a U-shaped orange breaker frame with truss arms, cab block and dark machinery; reads as a work machine, panels textured, nothing detached. Collision-proxy meshes carry no tangents by design.",
   "changes": "None.",
   "evidence": [
     ".devshots/material-review-ceres-weapons/ceres_breaker_inspect.png",
@@ -13,10 +13,14 @@
     ".devshots/graphics-review-dec02/fleet-next-hardware/ceres_breaker_close.png",
     ".devshots/asset-pass/b06-work/frames/ceres-breaker-inspect-5781d1b40723a6ec.png",
     ".devshots/asset-pass/b06-work/frames/ceres-breaker-close-5781d1b40723a6ec.png",
-    ".devshots/asset-pass/b06-work/frames/ceres-breaker-chase-5781d1b40723a6ec.png"
+    ".devshots/asset-pass/b06-work/frames/ceres-breaker-chase-5781d1b40723a6ec.png",
+    ".devshots/asset-pass/batch-3/zlook-ceres-breaker_place.png",
+    ".devshots/asset-pass/batch-3/zlook-ceres-breaker_chase.png",
+    ".devshots/asset-pass/batch-3/zlook-ceres-breaker_side.png",
+    ".devshots/asset-pass/batch-3-capture/frames/ceres-breaker-inspect-5781d1b40723a6ec.png"
   ],
-  "remaining": "12 materials but 87 static primitives at LOD0: the two shoes, four rams and the main thruster hooks each ride their own MOTION pivot or attach hook with a mesh per material. Baking the micro-motion sub-parts into the static hull would cut this sharply, but those parts then stop moving in flight. Lead call needed on micro-motion. Looks finished; this is a cost blocker only.",
-  "performance": "chase 36 draws, close 36 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 36 draws in the inspect view, 36 draws in the close view, 36 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 49,610 triangles, 87 draws, 12 materials, 5.00 MB unique texture GPU over 6 images, 1347 KB package; LOD0/1/2 triangles 49610/16352/8554; extent 90 m.",
+  "remaining": "Micro-motion: Ceres Breaker keeps 35 package primitives at every geometry level because each motion pivot, thruster hook and damage hook owns its own mesh per material; baking them would halve the draws but stop those parts flexing. Needs a lead call on whether the arms and thruster hooks keep moving.",
+  "performance": "chase 36 draws, close 36 draws. These are isolated previews. Gameplay frame time remains unmeasured. Packaged preview submitted 36 draws in the inspect view, 36 draws in the close view, 36 draws in the chase view. asset-cost.mjs 2026-12-04: lod0 tier 49,610 triangles, 87 draws, 12 materials, 5.00 MB unique texture GPU over 6 images, 1347 KB package; LOD0/1/2 triangles 49610/16352/8554; extent 90 m. Packaged preview submitted 36 draws in the place view, 36 draws in the chase view, 36 draws in the side view. Packaged preview submitted 36 draws in the inspect view. | Batch 3 2026-12-05: LOD0/1/2 triangles 37074/16352/8554, 12 materials, 1347 KB package (unchanged by this pass).",
   "december02Preview": "Open-sided yellow gantry and fine rail detail give it an appropriate yard scale. The chase crop cuts off the arms. Use the larger-ship framing for that view.",
   "textureDelivery": {
     "previousPackageSha256": "59e7e910672430e8158e2da846450c8560a4e2e2f6aa9782d498016c0404299a",
@@ -35,43 +39,25 @@
     "R5/R6 map sizes in use: none"
   ],
   "assetPass": {
-    "date": "2026-12-04",
-    "batch": "06",
+    "date": "2026-12-05",
+    "batch": "3",
     "decision": "needs follow-up",
-    "blocker": "12 materials but 87 static primitives at LOD0: the two shoes, four rams and the main thruster hooks each ride their own MOTION pivot or attach hook with a mesh per material. Baking the micro-motion sub-parts into the static hull would cut this sharply, but those parts then stop moving in flight. Lead call needed on micro-motion. Looks finished; this is a cost blocker only.",
+    "blocker": "Micro-motion: Ceres Breaker keeps 35 package primitives at every geometry level because each motion pivot, thruster hook and damage hook owns its own mesh per material; baking them would halve the draws but stop those parts flexing. Needs a lead call on whether the arms and thruster hooks keep moving.",
     "views": [
-      ".devshots/asset-pass/b06-work/frames/ceres-breaker-chase-5781d1b40723a6ec.png",
-      ".devshots/asset-pass/b06-work/frames/ceres-breaker-close-5781d1b40723a6ec.png",
-      ".devshots/asset-pass/b06-work/frames/ceres-breaker-inspect-5781d1b40723a6ec.png"
+      ".devshots/asset-pass/batch-3/zlook-ceres-breaker_place.png",
+      ".devshots/asset-pass/batch-3/zlook-ceres-breaker_chase.png",
+      ".devshots/asset-pass/batch-3/zlook-ceres-breaker_side.png",
+      ".devshots/asset-pass/batch-3-capture/frames/ceres-breaker-inspect-5781d1b40723a6ec.png"
     ],
     "cost": {
       "tier": "lod0",
-      "trisActive": 49610,
-      "drawsActive": 87,
-      "materials": 12,
-      "images": 6,
-      "gpuMB": 5,
-      "fileKB": 1347,
       "tris": {
-        "lod0": 49610,
+        "lod0": 37074,
         "lod1": 16352,
         "lod2": 8554
       },
-      "draws": {
-        "lod0": 87,
-        "lod1": 9,
-        "lod2": 9
-      },
-      "extentM": 90,
-      "vertex": {
-        "tangentWithoutNormal": 45,
-        "texcoord1Unused": 0,
-        "color0": 0,
-        "uint32Indices": 0,
-        "texcoord2Plus": 0
-      },
-      "mergeGap": 0
-    },
-    "packageSha256Before": "5781d1b40723a6ec80a1bc575e5c0b3423057e7cd969365225a90376b50cd86e"
+      "materials": 12,
+      "fileKB": 1347
+    }
   }
 }
