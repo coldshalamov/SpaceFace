@@ -271,3 +271,24 @@ test('two hostiles at 2.4 km hunted by the idle pilot close inside 900 WU in 10 
     sim.dispose();
   }
 });
+
+test('a marked straggler keeps its brawler attack through the recovery beat', () => {
+  const entity = {
+    data: {
+      ai: {
+        passive: false,
+        roe: 'weapons_free',
+        swarmLastStand: true,
+        activity: {
+          kind: 'attack_run', reason: 'survival_pursuit', targetId: 1,
+          preferredRange: 180, startedTick: 0,
+        },
+      },
+    },
+  };
+  applyEngagementPosture(entity, {
+    doctrineId: 'brawler_commit', phase: 'breakaway', preferredRange: 320,
+  }, { tick: 500 });
+  assert.equal(entity.data.ai.activity.kind, 'attack_run');
+  assert.equal(entity.data.ai.activity.reason, 'survival_pursuit');
+});

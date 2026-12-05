@@ -1420,7 +1420,8 @@ export function applyEngagementPosture(entity, doctrine, state) {
   if (current.kind === 'attack_run' && current.targetId != null
     && (String(current.reason || '').startsWith('security_response:')
       || String(current.reason || '').startsWith('wanted_warrant:')
-      || String(current.reason || '').startsWith('swarm_hunt:'))) return;
+      || String(current.reason || '').startsWith('swarm_hunt:')
+      || entity.data?.ai?.swarmLastStand === true)) return;
   if (String(current.reason || '').startsWith(POSTURE_REASON_PREFIX)) return;
   // A break is already in flight but another writer replaced the activity with a non-posture
   // reason: do not stash the interloper — re-commit must hand back the ORIGINAL authored
