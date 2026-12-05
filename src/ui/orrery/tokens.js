@@ -48,7 +48,9 @@ export const ORRERY_CSS = `
        recessed well  background:var(--dp-fin-well-bg); box-shadow:var(--dp-fin-well);
        lit fill       background-image:var(--dp-fin-lit), <colour>;  leading edge var(--dp-fin-lead)
        keycap         background:var(--dp-fin-key-face); box-shadow:var(--dp-fin-key);
-                      pressed: transform:translateY(1px); box-shadow:var(--dp-fin-key-down);
+                      hot: --dp-fin-key-face-hot / --dp-fin-key-hot; pressed: scale(.985), --dp-fin-key-down
+       lit key        background:var(--dp-fin-lamp-face); box-shadow:var(--dp-fin-lamp);
+                      hot: --dp-fin-lamp-face-hot / --dp-fin-lamp-hot; pressed: scale(.985), --dp-fin-lamp-down
        ink over art   text-shadow:var(--dp-fin-ink-drop); */
   --dp-fin-edge:rgb(0 0 0 / .45);
   --dp-fin-hair:rgb(255 255 255 / .07);
@@ -63,9 +65,34 @@ export const ORRERY_CSS = `
   --dp-fin-well:inset 0 1px 2px rgb(0 0 0 / .5), 0 1px 0 rgb(255 255 255 / .07);
   --dp-fin-lit:linear-gradient(180deg, rgb(255 255 255 / .30), rgb(255 255 255 / 0) 55%, rgb(0 0 0 / .16));
   --dp-fin-lead:rgb(255 255 255 / .85);
-  --dp-fin-key-face:linear-gradient(180deg, rgb(255 255 255 / .17), rgb(255 255 255 / .05));
-  --dp-fin-key:inset 0 1px 0 rgb(255 255 255 / .30), inset 0 -1px 0 rgb(0 0 0 / .40), 0 2px 0 rgb(0 0 0 / .55);
-  --dp-fin-key-down:inset 0 1px 0 rgb(255 255 255 / .18), inset 0 -1px 0 rgb(0 0 0 / .40), 0 1px 0 rgb(0 0 0 / .55);
+  /* Keys (owner 2026-12-04). The old keycap's 1px highlights vanished at 1x and every key read as a flat
+     outlined box; a chunky bevel-and-skirt rebuild read as a 2002 web game. The bar is a current game or a
+     top product site: depth from precision, not bulk — a near-flat face with a barely-there fall of light,
+     a crisp 1px inner edge, a faint top highlight, and a soft two-step shadow (a tight contact shadow and a
+     wide ambient one). Hot lifts the edge and the light; pressed sinks the light inward and scales to .985. */
+  --dp-fin-key-face:linear-gradient(180deg, rgb(255 255 255 / .075), rgb(255 255 255 / .025));
+  --dp-fin-key-face-hot:linear-gradient(180deg, rgb(255 255 255 / .11), rgb(255 255 255 / .045));
+  --dp-fin-key:inset 0 1px 0 rgb(255 255 255 / .09), inset 0 0 0 1px rgb(255 255 255 / .09),
+    0 1px 2px rgb(0 0 0 / .5), 0 6px 16px -6px rgb(0 0 0 / .55);
+  --dp-fin-key-hot:inset 0 1px 0 rgb(255 255 255 / .14), inset 0 0 0 1px rgb(255 255 255 / .17),
+    0 1px 2px rgb(0 0 0 / .5), 0 8px 20px -6px rgb(0 0 0 / .6);
+  --dp-fin-key-down:inset 0 1px 3px rgb(0 0 0 / .5), inset 0 0 0 1px rgb(255 255 255 / .07);
+  /* The lit key: the one primary verb on a screen (the Lamp Key and every gold commit key). A solid amber
+     face with a 6% fall of light, a pale inner edge, a soft top highlight and a low amber glow under it —
+     the screen's light source, not a slab of paint. Its ink is plain dark type; its key hint is a quiet
+     tinted chip with a hairline edge, the way a product UI prints a shortcut. */
+  --dp-fin-lamp-face:linear-gradient(180deg, #f8c565 0%, #eeae46 100%);
+  --dp-fin-lamp-face-hot:linear-gradient(180deg, #ffd47c 0%, #f6b950 100%);
+  --dp-fin-lamp:inset 0 1px 0 rgb(255 250 235 / .5), inset 0 0 0 1px rgb(255 240 205 / .22), inset 0 -1px 0 rgb(120 70 8 / .22),
+    0 1px 2px rgb(0 0 0 / .45), 0 8px 24px -8px rgb(242 185 80 / .55);
+  --dp-fin-lamp-hot:inset 0 1px 0 rgb(255 252 240 / .65), inset 0 0 0 1px rgb(255 244 214 / .32), inset 0 -1px 0 rgb(120 70 8 / .2),
+    0 1px 2px rgb(0 0 0 / .45), 0 10px 30px -8px rgb(255 196 90 / .75);
+  --dp-fin-lamp-down:inset 0 1px 3px rgb(110 62 6 / .38), inset 0 0 0 1px rgb(255 240 205 / .16),
+    0 1px 1px rgb(0 0 0 / .4), 0 4px 14px -6px rgb(242 185 80 / .4);
+  --dp-fin-lamp-ink:#1a1104;
+  --dp-fin-lamp-chip:rgb(60 34 2 / .1);
+  --dp-fin-lamp-chip-edge:inset 0 0 0 1px rgb(60 34 2 / .24);
+  --dp-fin-focus:rgb(255 222 160 / .6);
   --dp-fin-ink-drop:0 1px 0 rgb(0 0 0 / .6);
   --dp-d-press:80ms;
   --dp-d-pop:180ms;
@@ -165,6 +192,97 @@ export const ORRERY_CSS = `
 html.sf-reduce-motion .orr-drift, html.sf-reduce-motion .orr-spin-in, html.sf-reduce-motion .orr-rise { animation:none; }
 html.sf-reduce-motion .orr-draw { animation:none; stroke-dashoffset:0; }
 html.sf-reduce-motion .orr-counter__digit > span { transition:none; }
+
+/* THE FINISH LAYER. Five screens paint their gold commit key themselves — Swarm's Launch, the armory's
+   Install, Fortify's Build, the Swarm bench's Launch and Back, Run Over's Again, the Manifest's stake — and several leave their
+   other keys as flat outlined boxes, each under its own !important rule. They take the key finish here
+   instead of a dozen more overrides: an !important declaration inside a cascade layer outranks every
+   unlayered !important one, whatever its specificity, so this one layer finishes all of them and a screen
+   keeps only its size, padding and type. Paint only — never layout; no key cuts a corner, because a clip
+   also cuts away the key's glow. The Lamp Key is built in lampKey.js. */
+@layer sf-finish {
+  :is(.sf-play__go, .sf-runover__again, .orr-armory-purchase, .sf-fortify-build, .manifest-primary, .orr-crucible .k-word--primary):not(.k-word--danger, .orr-lampkey) {
+    background:var(--dp-fin-lamp-face) !important;
+    box-shadow:var(--dp-fin-lamp) !important;
+    border:0 !important;
+    color:var(--dp-fin-lamp-ink) !important;
+    text-shadow:none !important;
+    clip-path:none !important;
+    transition:transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)) !important;
+  }
+  :is(.sf-play__go, .sf-runover__again, .orr-armory-purchase, .sf-fortify-build, .manifest-primary, .orr-crucible .k-word--primary):not(.k-word--danger, .orr-lampkey, :disabled, [aria-disabled="true"]):is(:hover, :focus-visible) {
+    background:var(--dp-fin-lamp-face-hot) !important;
+    box-shadow:var(--dp-fin-lamp-hot) !important;
+  }
+  :is(.sf-play__go, .sf-runover__again, .orr-armory-purchase, .sf-fortify-build, .manifest-primary, .orr-crucible .k-word--primary):not(.k-word--danger, .orr-lampkey, :disabled, [aria-disabled="true"]):active {
+    box-shadow:var(--dp-fin-lamp-down) !important;
+    transform:scale(.985) !important;
+  }
+  :is(.sf-play__go, .sf-runover__again, .orr-armory-purchase, .sf-fortify-build, .manifest-primary, .orr-crucible .k-word--primary):not(.k-word--danger, .orr-lampkey):is(:disabled, [aria-disabled="true"]) {
+    background:var(--dp-fin-key-face), #1c1c20 !important;
+    box-shadow:var(--dp-fin-key) !important;
+    color:rgb(242 240 234 / .5) !important;
+    transform:none !important;
+  }
+  /* the key hint (Enter, R, B) is a quiet tinted chip with a hairline edge, printed on the face */
+  :is(.sf-play__go, .sf-runover__again, .orr-armory-purchase, .sf-fortify-build, .manifest-primary, .orr-crucible .k-word--primary):not(.k-word--danger, .orr-lampkey, :disabled, [aria-disabled="true"])
+    :is(kbd, .k-kbd, .sf-cru-kbd, .sf-runover__key, [class*="__kbd"], [class*="-kbd"]) {
+    background:var(--dp-fin-lamp-chip) !important;
+    box-shadow:var(--dp-fin-lamp-chip-edge) !important;
+    border:0 !important;
+    border-radius:4px !important;
+    color:rgb(26 17 4 / .72) !important;
+    font-family:inherit !important;
+    letter-spacing:0 !important;
+    text-shadow:none !important;
+  }
+  /* The keys those screens left as flat outlined boxes: the Swarm foot keys, the bench's Fit/Strip/Sell,
+     Codex's page keys, every screen's Back, Save/Load's verbs, Mission Log's map keys, the Manifest's
+     stake keys, Fortify's close. Each keeps its own fill colour; its edge becomes the key's hairline. */
+  :is(.orr-crucible .k-foot .k-word, .sf-bench__sell, .sf-bench__act, .cx-reader__turn-key, .sf-back, .sf-save-verb,
+    .sf-mlog-btn-map, .sf-mlog-btn-track, .sf-key--ghost, .sf-fortify-close):not(.k-word--primary, .orr-lampkey, .sf-runover__again, [role="tab"]) {
+    background-image:var(--dp-fin-key-face) !important;
+    border-color:transparent !important;
+    box-shadow:var(--dp-fin-key) !important;
+    transition:transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)) !important;
+  }
+  :is(.orr-crucible .k-foot .k-word, .sf-bench__sell, .sf-bench__act, .cx-reader__turn-key, .sf-back, .sf-save-verb,
+    .sf-mlog-btn-map, .sf-mlog-btn-track, .sf-key--ghost, .sf-fortify-close):not(.k-word--primary, .orr-lampkey, .sf-runover__again, [role="tab"], :disabled, [aria-disabled="true"]):is(:hover, :focus-visible) {
+    background-image:var(--dp-fin-key-face-hot) !important;
+    box-shadow:var(--dp-fin-key-hot) !important;
+  }
+  :is(.orr-crucible .k-foot .k-word, .sf-bench__sell, .sf-bench__act, .cx-reader__turn-key, .sf-back, .sf-save-verb,
+    .sf-mlog-btn-map, .sf-mlog-btn-track, .sf-key--ghost, .sf-fortify-close):not(.k-word--primary, .orr-lampkey, .sf-runover__again, [role="tab"], :disabled, [aria-disabled="true"]):active {
+    box-shadow:var(--dp-fin-key-down) !important;
+    transform:scale(.985) !important;
+  }
+  :is(.orr-crucible .k-foot .k-word, .sf-bench__sell, .sf-bench__act, .cx-reader__turn-key, .sf-back, .sf-save-verb,
+    .sf-mlog-btn-map, .sf-mlog-btn-track, .sf-key--ghost, .sf-fortify-close):not(.k-word--primary, .orr-lampkey, .sf-runover__again, [role="tab"]):is(:disabled, [aria-disabled="true"]) {
+    background-image:none !important;
+    box-shadow:inset 0 0 0 1px rgb(255 255 255 / .06) !important;
+    transform:none !important;
+  }
+  /* every finished key wears the same focus ring: 2px of the key's light, clear of its edge */
+  :is(.sf-play__go, .sf-runover__again, .orr-armory-purchase, .sf-fortify-build, .manifest-primary, .orr-crucible .k-word--primary,
+    .orr-crucible .k-foot .k-word, .sf-bench__sell, .sf-bench__act, .cx-reader__turn-key, .sf-back, .sf-save-verb,
+    .sf-mlog-btn-map, .sf-mlog-btn-track, .sf-key--ghost, .sf-fortify-close):focus-visible {
+    outline:2px solid var(--dp-fin-focus) !important;
+    outline-offset:3px !important;
+  }
+  /* A sideways phone's Swarm door pins Launch over a dark band so the list scrolls under it; the band
+     rides under the key's own finish. */
+  @media (orientation:landscape) and (max-height:500px) {
+    html[data-sf-mobile="1"] [data-door-view="play"] .sf-play__go.sf-play__go.sf-play__go {
+      box-shadow:var(--dp-fin-lamp), 0 0 0 12px #0c0c0d, 0 -16px 16px 4px #0c0c0d !important; }
+    html[data-sf-mobile="1"] [data-door-view="play"] .sf-play__go.sf-play__go.sf-play__go:is(:hover, :focus-visible) {
+      box-shadow:var(--dp-fin-lamp-hot), 0 0 0 12px #0c0c0d, 0 -16px 16px 4px #0c0c0d !important; }
+    html[data-sf-mobile="1"] [data-door-view="play"] .sf-play__go.sf-play__go.sf-play__go:active {
+      box-shadow:var(--dp-fin-lamp-down), 0 0 0 12px #0c0c0d, 0 -16px 16px 4px #0c0c0d !important; }
+  }
+  html.sf-reduce-motion :is(.sf-play__go, .sf-runover__again, .orr-armory-purchase, .sf-fortify-build, .manifest-primary, .orr-crucible .k-word--primary,
+    .orr-crucible .k-foot .k-word, .sf-bench__sell, .sf-bench__act, .cx-reader__turn-key, .sf-back, .sf-save-verb,
+    .sf-mlog-btn-map, .sf-mlog-btn-track, .sf-key--ghost, .sf-fortify-close) { transition:none !important; }
+}
 `;
 
 export function injectOrrery(doc = globalThis.document) {
