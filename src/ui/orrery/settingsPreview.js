@@ -681,12 +681,14 @@ const RESERVE = Object.freeze({ hint: 66, scale: 36, cap: 40 });
 // drift), so its row carries no beam and the legend says what it does.
 const HUD_TARGET = Object.freeze({
   fov: 'fov',
-  // a setting of the whole HUD lands on the top of the Speed Dial, dropping onto it from above
+  // a setting of the whole HUD drops onto the ship's nose in the middle of the HUD, clear of the dial (and of
+  // the UI scale reading over its left end)
   bloom: 'port', 'bloom strength': 'port', 'motion effects': 'port', 'screen shake': 'port',
   'ui scale': 'scale',
   'damage numbers': 'dmg', 'tutorial hints': 'hint',
   'gameplay captions': 'cap', 'caption size': 'cap', 'solid caption backing': 'cap',
-  'high contrast': 'speedfoot', 'readable font': 'speedfoot',
+  // the two that restyle the HUD's words drop onto the vitals they change (HULL, SHIELD, Heat)
+  'high contrast': 'words', 'readable font': 'words',
 });
 function buildHud(doc) {
   const host = doc.createElement('div');
@@ -972,9 +974,12 @@ function buildHud(doc) {
         return { x: r.left + x * z, y: r.top + y * z };
       };
       if (t === 'port') {
-        // the top of the Speed Dial's ring, dropped onto from above
-        const fb = cluster ? rectOf('.orr-speeddial__face') : null;
-        return fb ? { x: fb.left + fb.width / 2, y: fb.top - 2, dir: { x: 0, y: -1 }, chevron: true } : null;
+        const nose = cluster ? rectOf('.sf-integrity__geometry') : null;
+        return nose ? { x: nose.left + nose.width / 2, y: nose.top - 2, dir: { x: 0, y: -1 }, chevron: true } : null;
+      }
+      if (t === 'words') {
+        const word = cluster ? rectOf('.sf-integrity__label') : null;
+        return word ? { x: word.left + Math.min(10, word.width / 2), y: word.top - 3, dir: { x: 0, y: -1 }, chevron: true } : null;
       }
       if (t === 'fov') {
         const half = Math.min(70, fovDeg / 2);
@@ -985,7 +990,6 @@ function buildHud(doc) {
       if (t === 'dmg') return dmg.classList.contains('is-on') ? leftMid(dmg) : (cluster ? hostPoint(dmgAt.x, dmgAt.y) : null);
       if (t === 'hint') return hint.classList.contains('is-on') ? leftMid(hint) : null;
       if (t === 'cap') return cap.classList.contains('is-on') ? leftMid(capSpan) : null;
-      if (t === 'speedfoot') return leftMid(frame.querySelector('.orr-cluster__speedfoot')) || leftMid(frame.querySelector('.orr-cluster__speed .orr-numeral'));
       return null;
     },
     /** What the beam must not cross on this stage: the speed numeral, the vitals, the keys, the overlays not aimed at. */
@@ -999,8 +1003,7 @@ function buildHud(doc) {
       for (const n of [scaleRead, fovRead, dmg, hint]) if (n.classList.contains('is-on')) add(n);
       if (fov.classList.contains('is-on')) add(fov);
       const circles = [];
-      // the Speed Dial is a circle, read from its own rendered face: a box would be dropped whenever the
-      // aim point (the ring's top) sits within its padding, which it does
+      // the Speed Dial is a circle, read from its own rendered face (its box would also cover the open foot)
       const fb = cluster ? rectOf('.orr-speeddial__face') : null;
       if (fb) circles.push({ x: fb.left + fb.width / 2, y: fb.top + fb.height / 2, r: fb.width / 2 + 4 * sNow });
       return { boxes, circles };
