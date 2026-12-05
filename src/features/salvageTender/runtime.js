@@ -178,9 +178,12 @@ export const salvageTender = {
       service.job.type === 'refuel' ? 'The pump knocks twice. Your next departure is fueled.' : 'The tool falls quiet. That patch came from something you brought back.');
     const nearbyCrate = this._nearbyCrate();
     const inside = d <= C.offerRange;
-    if ((this.state.simTime || 0) >= this._fightCheckAt) {
+    const fightNow = this.state.simTime || 0;
+    // Continue and New Game rewind simTime; a check time left in the old run's future must not
+    // freeze the last answer (a held card for as long as the earlier session ran).
+    if (fightNow >= this._fightCheckAt || this._fightCheckAt - fightNow > 0.25) {
       this._fightActive = playerInHostileFight(this.state);
-      this._fightCheckAt = (this.state.simTime || 0) + 0.25;
+      this._fightCheckAt = fightNow + 0.25;
     }
     if (this._fightActive) {
       // A service menu is a safe-stop conversation, not a combat input. Keep the physical
@@ -572,17 +575,17 @@ export const salvageTender = {
   serialize() { this.physical.capture(this._row); return normalizeSalvageTender(this._row); },
   deserialize(raw) {
     this._row = normalizeSalvageTender(raw); this.state.salvageTender = this._row;
-    this._restoring = true; this._inside = false; this._insideCrateId = null; this._packingTarget = null; this._readyToSecure = false; this._dismissed = false; this._heldForFight = false; this._hide();
+    this._restoring = true; this._inside = false; this._insideCrateId = null; this._packingTarget = null; this._readyToSecure = false; this._dismissed = false; this._heldForFight = false; this._fightCheckAt = -Infinity; this._fightActive = false; this._hide();
   },
   afterContinue() {
     this._restoring = false; this.physical.afterRestore(this._row);
-    rebindTenderService(this.ctx, this._row); this._inside = false; this._insideCrateId = null; this._readyToSecure = false; this._dismissed = false; this._heldForFight = false;
+    rebindTenderService(this.ctx, this._row); this._inside = false; this._insideCrateId = null; this._readyToSecure = false; this._dismissed = false; this._heldForFight = false; this._fightCheckAt = -Infinity; this._fightActive = false;
   },
   newGame() {
     this.bus.emit('salvageTender:reset', { reason: 'new-game' });
     this.physical.destroy(this._row); this._row = freshSalvageTender(); this.state.salvageTender = this._row;
     this._nextDiscoveryAt = 90;
-    this._restoring = false; this._inside = false; this._insideCrateId = null; this._packingTarget = null; this._readyToSecure = false; this._dismissed = false; this._heldForFight = false; this._page = 'home'; this._hide();
+    this._restoring = false; this._inside = false; this._insideCrateId = null; this._packingTarget = null; this._readyToSecure = false; this._dismissed = false; this._heldForFight = false; this._fightCheckAt = -Infinity; this._fightActive = false; this._page = 'home'; this._hide();
   },
   destroy() {
     this.bus.emit('salvageTender:reset', { reason: 'destroy' });

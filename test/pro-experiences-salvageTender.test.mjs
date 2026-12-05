@@ -164,6 +164,25 @@ test('the tender service card waits out a hostile fight and returns after it', a
   } finally { h.close(); }
 });
 
+test('a rewound clock (Continue, New Game) never leaves the tender card held from an old fight', async () => {
+  const h = await boot();
+  try {
+    h.advance(0.1);
+    assert.ok(h.state.salvageTenderOffer);
+    h.state.player.targetId = null;
+    h.sim.spawn({ type: 'ship', team: 1, alive: true, radius: 8, mass: 50,
+        pos: { x: h.player.pos.x + 120, y: 0, z: h.player.pos.z }, vel: { x: 0, y: 0, z: 0 }, rot: 0, angVel: 0,
+        hull: 50, hullMax: 50, armorHp: 0, armorMax: 0, shield: 0, shieldMax: 0, flags: {},
+        data: { defId: 'ship_wasp', ai: { state: 'attack', targetId: h.player.id, huntPlayer: true } } });
+    h.advance(0.35);
+    assert.equal(h.state.salvageTenderOffer, null);
+    h.state.simTime = Math.max(0, h.state.simTime - 30);
+    for (const e of h.state.entityList) if (e.data?.ai?.huntPlayer) e.alive = false;
+    h.advance(0.35);
+    assert.ok(h.state.salvageTenderOffer, 'the card returns at once after the fight even though the clock went back');
+  } finally { h.close(); }
+});
+
 test('services and ownership fail closed before rescue and native admission', async () => {
   const h = await boot({ credits: 1000 });
   try {
