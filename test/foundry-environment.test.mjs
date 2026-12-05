@@ -9,6 +9,7 @@ import * as THREE from 'three';
 
 import {
   FOUNDRY_IBL_BAKED_MANIFEST_URL,
+  FOUNDRY_IBL_BAKED_PIXEL_FORMAT,
   FOUNDRY_IBL_BAKED_SCHEMA,
   FOUNDRY_IBL_BAKED_URL,
   FOUNDRY_IBL_TARGET_MEAN_RADIANCE,
@@ -17,10 +18,12 @@ import {
   IBL_SOURCE_BACKGROUND,
   IBL_SOURCE_FOUNDRY,
   IBL_SOURCE_REFLECTION_CARDS,
+  finishFoundryIblFromHdr,
   loadBakedFoundryIblTexture,
   loadFoundryIblTexture,
   neutralizeHdrGreenCast,
   normalizeHdrMeanRadiance,
+  packFoundryIblHalfFloat,
   resolveIblSource,
 } from '../src/render/foundryEnvironment.js';
 import {
@@ -33,8 +36,9 @@ import {
 // alternate source and still exercises the decode/normalize/neutralize transforms. The visible
 // sky stays the sector plate: the env feeds scene.environment only and is never assigned to
 // scene.background. These tests pin the promoted default asset, the luminance normalization
-// that keeps muzzle/engine emissives dominant, the PMREM source priority, and the renderer's
-// lifecycle wiring (load → bake → promote on unfreeze → dispose).
+// that keeps muzzle/engine emissives dominant, the PMREM source priority, the filterable
+// RGBA16F shape every load path hands the renderer (RGBA32F does not filter on iPhone), and the
+// renderer's lifecycle wiring (load → bake → promote on unfreeze → dispose).
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const HDR_PATH = resolve(REPO, 'assets/background/env/deep_space_2k.hdr');
@@ -176,15 +180,19 @@ test('PMREM source priority: foundry > sector plate > emissive card rig', () => 
   assert.equal(resolveIblSource({}), IBL_SOURCE_REFLECTION_CARDS);
 });
 
-// --- baked IBL artifact (scripts/bake-foundry-ibl.mjs → .f32.bin + .f32.json) ---------------
+// --- baked IBL artifact (scripts/bake-foundry-ibl.mjs → .f16.bin + .f16.json) ---------------
 
-const BAKED_BIN_PATH = resolve(REPO, 'assets/background/env/deep_space_2k.f32.bin');
-const BAKED_MANIFEST_PATH = resolve(REPO, 'assets/background/env/deep_space_2k.f32.json');
+const BAKED_BIN_PATH = resolve(REPO, 'assets/background/env/deep_space_2k.f16.bin');
+const BAKED_MANIFEST_PATH = resolve(REPO, 'assets/background/env/deep_space_2k.f16.json');
 const FOUNDRY_BIN_PATH = resolve(REPO, 'assets/background/env/industrial_workshop_foundry_2k.f32.bin');
 const FOUNDRY_MANIFEST_PATH = resolve(REPO, 'assets/background/env/industrial_workshop_foundry_2k.f32.json');
 
 function sha256Hex(buf) {
   return createHash('sha256').update(buf).digest('hex');
+}
+
+function bytesOf(view) {
+  return Buffer.from(view.buffer, view.byteOffset, view.byteLength);
 }
 
 // Serves the served URLs straight from disk — lets the baked load path run headless with its
@@ -201,28 +209,116 @@ function fileFetchImpl(url) {
   });
 }
 
-// The bake contract: this recomputation IS the runtime algorithm (same HDRLoader decode, same
-// exported transforms, same order) against the DEFAULT source the loader now serves. If the
-// artifact ever stops matching it, the bake script's --check and this suite both fail.
-function computeRuntimePixels() {
-  return parseHdrFile(HDR_PATH).then((parsed) => {
-    const texture = new THREE.DataTexture(parsed.data, parsed.width, parsed.height);
-    normalizeHdrMeanRadiance(texture, FOUNDRY_IBL_TARGET_MEAN_RADIANCE);
-    neutralizeHdrGreenCast(texture);
-    return { width: parsed.width, height: parsed.height, data: texture.image.data };
+// Serves one in-memory manifest + payload pair, so the loader's format gate runs without art files.
+function memoryFetchImpl(manifest, payload) {
+  return (url) => Promise.resolve({
+    ok: true,
+    status: 200,
+    json: () => Promise.resolve(manifest),
+    arrayBuffer: () => Promise.resolve(String(url).endsWith('.json')
+      ? new ArrayBuffer(0)
+      : payload.buffer.slice(payload.byteOffset, payload.byteOffset + payload.byteLength)),
   });
 }
 
+// What HDRLoader.loadAsync hands the fallback: a Float32 DataTexture with the loader's own flags.
+function hdrLoaderTexture(parsed) {
+  const texture = new THREE.DataTexture(parsed.data, parsed.width, parsed.height, THREE.RGBAFormat, THREE.FloatType);
+  texture.minFilter = THREE.LinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.flipY = true;
+  return texture;
+}
+
+// The bake contract: this recomputation IS the runtime .hdr fallback (same HDRLoader decode, then
+// the exported finishFoundryIblFromHdr: normalize, neutralize, half-pack) against the DEFAULT
+// source the loader serves. If the artifact ever stops matching it, the bake script's --check and
+// this suite both fail.
+function computeRuntimeTexture() {
+  return parseHdrFile(HDR_PATH).then((parsed) => finishFoundryIblFromHdr(THREE, hdrLoaderTexture(parsed)));
+}
+
+// RGBA32F is not filterable on iPhone GPUs (no OES_texture_float_linear): a LINEAR-filtered
+// float texture there is incomplete and samples black, which took the environment light out.
+// Every linearly-sampled IBL texture must be RGBA16F, which filters on every WebGL2 device.
+function assertFilterableIblTexture(texture, label) {
+  assert.ok(texture && texture.isTexture, `${label}: no texture`);
+  assert.equal(texture.type, THREE.HalfFloatType,
+    `${label}: the IBL must be RGBA16F — a linearly filtered FloatType texture samples black on iPhone`);
+  assert.ok(texture.image.data instanceof Uint16Array, `${label}: half-float pixels must be a Uint16Array`);
+  assert.equal(texture.image.data.length, texture.image.width * texture.image.height * 4,
+    `${label}: exactly width*height*4 halves`);
+  assert.equal(texture.format, THREE.RGBAFormat);
+  assert.equal(texture.magFilter, THREE.LinearFilter);
+  assert.equal(texture.minFilter, THREE.LinearFilter);
+  assert.equal(texture.generateMipmaps, false);
+  // The shipped baked path has always uploaded with flipY false; the fallback must match it.
+  assert.equal(texture.flipY, false, `${label}: orientation must match the shipped baked path`);
+  assert.equal(texture.mapping, THREE.EquirectangularReflectionMapping);
+}
+
+test('packFoundryIblHalfFloat packs exactly width*height*4 halves within half precision', () => {
+  // One texel of padding past 2x1 RGBA, as HDRLoader leaves on some flat-encoded sources.
+  const values = new Float32Array([0, 0.0089, 1, 239.6, 0.5, 3.25, 17.125, 1, 9, 9, 9, 9]);
+  const half = packFoundryIblHalfFloat(THREE, values, 2, 1);
+  assert.ok(half instanceof Uint16Array);
+  assert.equal(half.length, 8, 'padding past width*height*4 must not ship');
+  for (let i = 0; i < half.length; i++) {
+    const back = THREE.DataUtils.fromHalfFloat(half[i]);
+    const tolerance = Math.max(Math.abs(values[i]) * 2 ** -10, 2 ** -24);
+    assert.ok(Math.abs(back - values[i]) <= tolerance, `value ${values[i]} round-tripped to ${back}`);
+  }
+  assert.equal(packFoundryIblHalfFloat(THREE, new Float32Array(7), 2, 1), null, 'short input must be refused');
+  assert.equal(packFoundryIblHalfFloat(THREE, new Uint16Array(8), 2, 1), null, 'non-float input must be refused');
+});
+
+test('the .hdr fallback converts the loader texture to the baked RGBA16F shape', () => {
+  const parsed = {
+    data: new Float32Array([0.2, 0.9, 0.15, 1, 0.8, 0.5, 0.3, 1, 2, 2, 2, 1, 0.1, 0.1, 0.1, 1]),
+    width: 2,
+    height: 2,
+  };
+  const texture = finishFoundryIblFromHdr(THREE, hdrLoaderTexture(parsed));
+  assertFilterableIblTexture(texture, 'fallback');
+  assert.equal(finishFoundryIblFromHdr(THREE, { image: { data: new Uint8Array(16), width: 2, height: 2 } }), null,
+    'non-float loader output must be refused, not shipped');
+});
+
+test('baked loader accepts only the v2 half-float payload, never a 32-bit float one', async () => {
+  const width = 2, height = 1;
+  const half = new Uint16Array([0x3c00, 0x3800, 0, 0x3c00, 0x4000, 0x3c00, 0x3400, 0x3c00]);
+  const manifest = {
+    schema: FOUNDRY_IBL_BAKED_SCHEMA, width, height, channels: 4,
+    pixelFormat: FOUNDRY_IBL_BAKED_PIXEL_FORMAT, sha256: sha256Hex(bytesOf(half)),
+  };
+  const texture = await loadBakedFoundryIblTexture(THREE, { fetchImpl: memoryFetchImpl(manifest, half) });
+  assertFilterableIblTexture(texture, 'baked');
+  assert.ok(bytesOf(texture.image.data).equals(bytesOf(half)), 'the verified bytes are wrapped as-is');
+
+  const float32 = new Float32Array(width * height * 4).fill(1);
+  const v1 = {
+    schema: 'spaceface.foundryIblBake.v1', width, height, channels: 4,
+    pixelFormat: 'float32-rgba', sha256: sha256Hex(bytesOf(float32)),
+  };
+  assert.equal(await loadBakedFoundryIblTexture(THREE, { fetchImpl: memoryFetchImpl(v1, float32) }), null,
+    'a v1 Float32 bake must be refused: it would upload a linearly filtered RGBA32F texture');
+  const mislabelled = { ...v1, schema: FOUNDRY_IBL_BAKED_SCHEMA };
+  assert.equal(await loadBakedFoundryIblTexture(THREE, { fetchImpl: memoryFetchImpl(mislabelled, float32) }), null,
+    'a float32 payload under the v2 schema must be refused');
+});
+
 test('baked default artifact + manifest exist and agree with each other', () => {
-  assert.ok(existsSync(BAKED_BIN_PATH), 'deep_space_2k.f32.bin missing — run scripts/bake-foundry-ibl.mjs --source=deep_space_2k');
-  assert.ok(existsSync(BAKED_MANIFEST_PATH), 'deep_space_2k.f32.json missing');
+  assert.equal(FOUNDRY_IBL_BAKED_URL, '/assets/background/env/deep_space_2k.f16.bin');
+  assert.equal(FOUNDRY_IBL_BAKED_MANIFEST_URL, '/assets/background/env/deep_space_2k.f16.json');
+  assert.ok(existsSync(BAKED_BIN_PATH), 'deep_space_2k.f16.bin missing — run scripts/bake-foundry-ibl.mjs --source=deep_space_2k');
+  assert.ok(existsSync(BAKED_MANIFEST_PATH), 'deep_space_2k.f16.json missing');
   const manifest = JSON.parse(readFileSync(BAKED_MANIFEST_PATH, 'utf8'));
   const payload = readFileSync(BAKED_BIN_PATH);
   assert.equal(manifest.schema, FOUNDRY_IBL_BAKED_SCHEMA);
-  assert.equal(manifest.pixelFormat, 'float32-rgba');
+  assert.equal(manifest.pixelFormat, 'float16-rgba');
   assert.equal(manifest.channels, 4);
   assert.equal(manifest.payloadBytes, payload.length);
-  assert.equal(payload.length, manifest.width * manifest.height * 4 * Float32Array.BYTES_PER_ELEMENT);
+  assert.equal(payload.length, manifest.width * manifest.height * 4 * Uint16Array.BYTES_PER_ELEMENT);
   assert.equal(manifest.sha256, sha256Hex(payload), 'manifest sha256 does not match the payload');
   const hdrSha = sha256Hex(readFileSync(HDR_PATH));
   assert.equal(manifest.source.sha256, hdrSha, 'manifest does not record the .hdr it was baked from — stale artifact');
@@ -237,45 +333,60 @@ test('retired foundry artifact stays consistent with its own source', () => {
   assert.equal(manifest.source.sha256, sha256Hex(readFileSync(FOUNDRY_HDR_PATH)));
 });
 
-test('baked artifact bytes are identical to the runtime decode + transforms', async () => {
+test('baked artifact bytes are identical to the runtime decode + transforms + half pack', async () => {
   const baked = readFileSync(BAKED_BIN_PATH);
-  const runtime = await computeRuntimePixels();
-  const runtimeBytes = Buffer.from(runtime.data.buffer, runtime.data.byteOffset, runtime.data.byteLength);
-  assert.ok(baked.equals(runtimeBytes), 'baked .f32.bin differs from decode+normalize+neutralize — bake output must equal runtime output');
+  const runtime = await computeRuntimeTexture();
+  assertFilterableIblTexture(runtime, 'fallback');
+  assert.ok(baked.equals(bytesOf(runtime.image.data)),
+    'baked .f16.bin differs from decode+normalize+neutralize+half-pack — bake output must equal runtime output');
 });
 
-test('baked load path verifies sha256 and returns an identical DataTexture', async () => {
+test('baked load path verifies sha256 and returns an identical RGBA16F DataTexture', async () => {
   const texture = await loadBakedFoundryIblTexture(THREE, { fetchImpl: fileFetchImpl });
-  assert.ok(texture && texture.isTexture, 'baked path did not produce a texture');
-  assert.equal(texture.type, THREE.FloatType);
+  assertFilterableIblTexture(texture, 'baked');
   assert.equal(texture.image.width, 2048);
   assert.equal(texture.image.height, 1024);
-  assert.equal(texture.magFilter, THREE.LinearFilter);
-  assert.equal(texture.minFilter, THREE.LinearFilter);
-  assert.equal(texture.mapping, THREE.EquirectangularReflectionMapping);
   // The runtime check must have run and stamped the texture as the verified baked value.
   assert.equal(texture.userData.foundryIblBaked.verified, true);
-  const runtime = await computeRuntimePixels();
-  const textureBytes = Buffer.from(texture.image.data.buffer, texture.image.data.byteOffset, texture.image.data.byteLength);
-  const runtimeBytes = Buffer.from(runtime.data.buffer, runtime.data.byteOffset, runtime.data.byteLength);
-  assert.ok(textureBytes.equals(runtimeBytes), 'baked texture pixels differ from runtime-computed pixels');
+  const runtime = await computeRuntimeTexture();
+  assert.ok(bytesOf(texture.image.data).equals(bytesOf(runtime.image.data)),
+    'baked texture pixels differ from runtime-computed pixels');
 });
 
 test('loadFoundryIblTexture prefers the verified bake and still lands identical pixels', async () => {
   const texture = await loadFoundryIblTexture(THREE, { fetchImpl: fileFetchImpl });
   assert.ok(texture && texture.isTexture, 'loadFoundryIblTexture returned no texture with the baked path available');
   assert.equal(texture.userData.foundryIblBaked.verified, true, 'baked fast path was not used');
-  const runtime = await computeRuntimePixels();
-  const textureBytes = Buffer.from(texture.image.data.buffer, texture.image.data.byteOffset, texture.image.data.byteLength);
-  const runtimeBytes = Buffer.from(runtime.data.buffer, runtime.data.byteOffset, runtime.data.byteLength);
-  assert.ok(textureBytes.equals(runtimeBytes));
+  assertFilterableIblTexture(texture, 'loaded');
+  const runtime = await computeRuntimeTexture();
+  assert.ok(bytesOf(texture.image.data).equals(bytesOf(runtime.image.data)));
+});
+
+test('the half-float bake keeps the lit picture: every texel within half precision of the float transform', async () => {
+  const parsed = await parseHdrFile(HDR_PATH);
+  const float = new THREE.DataTexture(parsed.data, parsed.width, parsed.height);
+  normalizeHdrMeanRadiance(float, FOUNDRY_IBL_TARGET_MEAN_RADIANCE);
+  neutralizeHdrGreenCast(float);
+  const baked = readFileSync(BAKED_BIN_PATH);
+  const half = new Uint16Array(baked.buffer, baked.byteOffset, baked.length / 2);
+  let peak = 0;
+  for (let i = 0; i < half.length; i++) {
+    const want = float.image.data[i];
+    const got = THREE.DataUtils.fromHalfFloat(half[i]);
+    if (!Number.isFinite(got)) assert.fail(`texel value ${i} is not finite in half float`);
+    if (Math.abs(got - want) > Math.max(Math.abs(want) * 2 ** -10, 2 ** -24)) {
+      assert.fail(`texel value ${i}: ${want} became ${got} — beyond half precision`);
+    }
+    if (want > peak) peak = want;
+  }
+  assert.ok(peak < 65504, `IBL peak ${peak} exceeds half-float range`);
 });
 
 test('baked path rejects a tampered manifest instead of trusting unverified pixels', async () => {
   const tamperedManifest = JSON.parse(readFileSync(BAKED_MANIFEST_PATH, 'utf8'));
   tamperedManifest.sha256 = '0'.repeat(64);
   const fetchImpl = (url) => {
-    if (String(url).endsWith('.f32.json')) {
+    if (String(url).endsWith('.f16.json')) {
       return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(tamperedManifest), arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)) });
     }
     return fileFetchImpl(url);

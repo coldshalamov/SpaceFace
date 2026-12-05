@@ -561,10 +561,19 @@ function buildTrailGeometry(T, sheets, samples, across) {
   return geo;
 }
 
+// The ring stays full 32-bit float: rgb are world/render-frame positions and a is a birth time on
+// a clock that only grows, and half float would make the first jitter and the age fade step after
+// a few minutes. It is NEAREST-filtered because 32-bit float textures are only filterable where
+// OES_texture_float_linear exists — iPhone GPUs do not filter RGBA32F, and a LINEAR float texture
+// there is incomplete and samples zero, which collapsed the whole wake. samplePath only ever reads
+// exact texel centres ((ring + 0.5) / uSampleCount with integer slots), so NEAREST returns the same
+// texels LINEAR did on every device, and it can never blend the ring's newest texel into its oldest
+// across the wrap seam.
 function makePathTexture(T, data, samples) {
   const tex = new T.DataTexture(data, samples, 1, T.RGBAFormat, T.FloatType);
-  tex.magFilter = T.LinearFilter;
-  tex.minFilter = T.LinearFilter;
+  tex.magFilter = T.NearestFilter;
+  tex.minFilter = T.NearestFilter;
+  tex.generateMipmaps = false;
   tex.wrapS = T.ClampToEdgeWrapping;
   tex.wrapT = T.ClampToEdgeWrapping;
   tex.needsUpdate = true;

@@ -44,6 +44,23 @@ test('actual media failure exposes the preserved worker instead of hiding it beh
  assert.equal(f.video.style.visibility,'hidden');assert.equal(f.overlay.classList.contains('boot-video-live'),false);
  assert.equal(f.stats.starts,1);a.stop();assert(f.stats.stops>0);a.destroy();assert.equal(f.stats.destroys,1);
 });
+// iOS Low Power Mode refuses even a muted inline play() with NotAllowedError. That is not a
+// broken file: the authored poster stays up, no 2D worker art starts, and a tap plays the clip.
+test('an autoplay refusal keeps the authored poster: no worker fallback, no hidden video',async()=>{
+ const f=fixture();f.video.play=function(){return Promise.reject(new DOMException('refused','NotAllowedError'));};
+ const a=getBootVisualizer(f.document,{loadArtwork:async()=>f.module});a.start();await flush();
+ assert.equal(f.stats.creates,0,'a refused autoplay never admits the 2D fallback');
+ assert.notEqual(f.video.style.visibility,'hidden','the poster stays visible');
+ assert.equal(f.overlay.dataset.bootVisualState,'poster');
+ assert.equal(a.inspect().failed,false);assert.equal(a.inspect().fallback,false);
+ assert.equal((await a.playbackReady).reason,'autoplay-refused');
+ a.stop();a.start();await flush();
+ assert.equal(f.stats.creates,0,'a later loading session does not reach the fallback either');
+ f.video.play=function(){this.paused=false;return Promise.resolve();};
+ f.host.dispatchEvent(new Event('pointerup'));
+ assert.equal(f.video.paused,false,'a tap from the player starts the clip');
+ a.destroy();
+});
 test('a fallback import completing after destruction cannot allocate a renderer',async()=>{
  const f=fixture();let resolve;const pending=new Promise(r=>{resolve=r;});
  const a=getBootVisualizer(f.document,{loadArtwork:()=>pending});a.start();f.error();f.error();await flush();
