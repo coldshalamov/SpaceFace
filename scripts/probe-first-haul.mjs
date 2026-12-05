@@ -35,6 +35,11 @@ const SETTINGS_SEED = argv['no-settings-seed'] !== true;
 const DUMP_SAVE = !!argv['dump-save'] && argv['dump-save'] !== 'false';
 const STOP_AT_DOCK = !!argv['stop-at-dock'] && argv['stop-at-dock'] !== 'false';
 const LOAD_FIXTURE = argv['load-fixture'] ? path.resolve(ROOT, String(argv['load-fixture'])) : null;
+// Frame pacing is this probe's scoreboard, and it is meaningless on CPU raster: isolated
+// Electron evidence defaults to software WebGL on Windows (a bugcheck guard for disposable
+// functional checks). This probe is a hardware timing run, so it deliberately opts in;
+// --software-gl restores the software raster for a functional pass on a crash-prone host.
+const SOFTWARE_GL = argv['software-gl'] === true || argv['software-gl'] === 'true';
 const viewportArg = String(argv.viewport || '1536x864');
 const [vpW, vpH] = viewportArg.split('x').map((n) => Math.round(Number(n)));
 const WANT = {
@@ -75,6 +80,7 @@ const baseEnv = {
   SPACEFACE_EVIDENCE_ALLOW_BACKGROUND_EXECUTION: '1',
   SPACEFACE_EVIDENCE_PLAYER_WORKER_BUNDLE: '1',
   SPACEFACE_EVIDENCE_CONTENT_SIZE: `${WANT.w}x${WANT.h}`,
+  ...(SOFTWARE_GL ? {} : { SPACEFACE_EVIDENCE_HARDWARE_GPU: '1' }),
 };
 function readOwnerSettings() {
   try {
@@ -114,6 +120,19 @@ async function startGameServer() {
   throw new Error('the browser game server did not start');
 }
 const iso = RUNTIME === 'chromium' ? null : createIsolatedElectronLaunch({ root: ROOT, taskId: 'first-haul', timeout: 180_000, baseEnv });
+// In-page capture can pick up live objects (an entity row, a console arg with a scene node).
+// A probe that dies serializing its own report loses the measurement it ran for, so circular
+// references degrade to a marker instead of throwing.
+function safeStringify(value) {
+  const seen = new WeakSet();
+  return JSON.stringify(value, (key, v) => {
+    if (v && typeof v === 'object') {
+      if (seen.has(v)) return '[circular]';
+      seen.add(v);
+    }
+    return v;
+  }, 1);
+}
 const report = {
   schema: 'spaceface.firstHaulProbe.v1',
   startedAt: new Date().toISOString(),
@@ -121,8 +140,9 @@ const report = {
   dirtyTrackedFiles: git('status', '--porcelain', '--untracked-files=no').split(/\r?\n/).filter(Boolean).length,
   out: OUT, seed: SEED, encounterId: ENCOUNTER_ID, runtime: RUNTIME,
   times: {}, notes: [], errors: [], frames: [], marks: [],
+  graphics: { hardwareRequested: !SOFTWARE_GL },
 };
-writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 1));
+writeFileSync(path.join(OUT, 'report.json'), safeStringify(report));
 
 let app = null;
 let page = null;
@@ -381,8 +401,24 @@ function installRecorder() {
       docked: !!(S.ui && S.ui.docked),
     };
   };
+  // Bus payloads carry live entity graphs; copying them whole once filled the report past the
+  // serializer's string limit. Scalars and flat scalar arrays keep the diagnostic value.
+  const cleanPayload = (payload) => {
+    if (!payload || typeof payload !== 'object') return payload;
+    const out = {};
+    for (const [k, v] of Object.entries(payload)) {
+      if (v == null || typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean') {
+        out[k] = typeof v === 'string' ? v.slice(0, 120) : v;
+      } else if (Array.isArray(v) && v.length <= 12 && v.every((x) => x == null || typeof x === 'number' || typeof x === 'string')) {
+        out[k] = v.slice(0, 12);
+      } else if (typeof v === 'object' && !Array.isArray(v) && typeof v.x === 'number' && typeof v.z === 'number' && Object.keys(v).length <= 4) {
+        out[k] = { x: +v.x.toFixed(1), z: +v.z.toFixed(1) };
+      }
+    }
+    return out;
+  };
   const pushEvent = (name, payload) => {
-    if (FH.events.length < 4000) FH.events.push({ name, sim: +simNow().toFixed(2), wall: Date.now(), payload: payload && typeof payload === 'object' ? { ...payload } : payload });
+    if (FH.events.length < 4000) FH.events.push({ name, sim: +simNow().toFixed(2), wall: Date.now(), payload: cleanPayload(payload) });
   };
   const named = (label, extra = {}) => {
     if (FH.flags[label]) return false;
@@ -532,6 +568,21 @@ function installRecorder() {
     if (now - FH.fpsStart >= 1000) {
       const span = Math.max(1, now - FH.fpsStart);
       const row = { wall: Date.now(), sim: +simNow().toFixed(2), fps: +((FH.frames * 1000) / span).toFixed(1), frames: FH.frames };
+      // One frame-phase sample per second: enough to name the top cost (sim, render
+      // prepare/draw/post, presentation, ui) without paying readFrameSample every frame.
+      try {
+        const pr = S.perfRuntime && typeof S.perfRuntime.readFrameSample === 'function'
+          ? S.perfRuntime.readFrameSample({}) : null;
+        if (pr && Number.isFinite(pr.frameDtMs)) {
+          row.phase = {
+            dt: +pr.frameDtMs.toFixed(2), sim: +(pr.simMs || 0).toFixed(2),
+            presentation: +(pr.presentationMs || 0).toFixed(2), render: +(pr.renderMs || 0).toFixed(2),
+            prepare: +(pr.renderPrepareMs || 0).toFixed(2), draw: +(pr.renderDrawMs || 0).toFixed(2),
+            post: +(pr.renderPostMs || 0).toFixed(2), vfx: +(pr.vfxMs || 0).toFixed(2),
+            ui: +(pr.uiMs || 0).toFixed(2), steps: pr.stepsThisFrame ?? null,
+          };
+        }
+      } catch (_) { /* counters only */ }
       FH.fps.push(row);
       try { console.log(`[first-haul-page] fps ${row.fps} sim ${row.sim}`); } catch (_) { /* page console */ }
       FH.frames = 0;
@@ -810,6 +861,7 @@ try {
     page.on('console', (m) => {
       const t = m.text();
       if ((report.console ||= []).length < 300) report.console.push({ type: m.type(), at: Date.now(), text: t.slice(0, 400) });
+      if (!report.graphics.renderer && t.includes('[render] GPU:')) report.graphics.renderer = t.slice(0, 300);
       if (m.type() === 'error' || m.type() === 'warning') log(`console ${m.type()} ${t.slice(0, 200)}`);
     });
     page.on('console', (m) => { const t = m.text(); if (/GPU brick/.test(t) && (report.bricks ||= []).length < 40) report.bricks.push({ at: Date.now(), text: t.slice(0, 400) }); });
@@ -833,6 +885,7 @@ try {
     page.on('console', (m) => {
       const t = m.text();
       if ((report.console ||= []).length < 300) report.console.push({ type: m.type(), at: Date.now(), text: t.slice(0, 400) });
+      if (!report.graphics.renderer && t.includes('[render] GPU:')) report.graphics.renderer = t.slice(0, 300);
       if (m.type() === 'error' || m.type() === 'warning') log(`console ${m.type()} ${t.slice(0, 200)}`);
     });
     page.on('console', (m) => { const t = m.text(); if (/GPU brick/.test(t) && (report.bricks ||= []).length < 40) report.bricks.push({ at: Date.now(), text: t.slice(0, 400) }); });
@@ -1380,9 +1433,9 @@ try {
     beats: beatTimes,
     notes: report.notes,
   };
-  writeFileSync(path.join(OUT, 'timeline.json'), JSON.stringify(timeline, null, 1));
+  writeFileSync(path.join(OUT, 'timeline.json'), safeStringify(timeline));
   report.timeline = timeline;
-  writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 1));
+  writeFileSync(path.join(OUT, 'report.json'), safeStringify(report));
   log(`timeline written to ${path.join(OUT, 'timeline.json')}`);
 } catch (err) {
   report.failed = String(err && err.stack || err).slice(0, 2000);
@@ -1415,7 +1468,7 @@ try {
         residency: final.residency || null,
         frames: report.frames,
       };
-      writeFileSync(path.join(OUT, 'timeline.json'), JSON.stringify(partial, null, 1));
+      writeFileSync(path.join(OUT, 'timeline.json'), safeStringify(partial));
       report.timeline = partial;
     }
   } catch (_) { /* best effort */ }
@@ -1428,7 +1481,7 @@ try {
     try { if (ownedRuntime) report.cleanup = await closeOwnedElectronRuntime(ownedRuntime); else if (app) await app.close(); } catch (e) { report.cleanup = { pass: false, error: String(e).slice(0, 300) }; try { await app?.close(); } catch (_) { /* gone */ } }
     try { await iso?.cleanup({ runtimeClosed: true }); } catch (_) { /* profile */ }
   }
-  writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 1));
+  writeFileSync(path.join(OUT, 'report.json'), safeStringify(report));
   const tl = report.timeline;
   if (tl) {
     const a = tl.ambush;

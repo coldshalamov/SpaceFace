@@ -12,6 +12,7 @@ import {
 import { swarmRosterShipExemplarSpecs, shipArchetypeKeyForDefId } from '../src/render/partsLibrary.js';
 import { allShipSpecsForPrecompile, shipSpecsForSector } from '../src/render/precompile.js';
 import { SECTORS } from '../src/data/sectors.js';
+import { TRAFFIC_ROLES } from '../src/data/trafficPresentationReads.js';
 
 const manifest = swarmContentManifest();
 const hullIds = new Set(manifestFamily(manifest, 'enemy-hull').map((entry) => entry.id));
@@ -79,6 +80,24 @@ test('the Adventure opening sector is covered', () => {
   const specIds = new Set(specs.map((spec) => spec.defId));
   for (const id of ['reaver_pirate', 'patrol_lawman']) assert.ok(opening.enemyIds.includes(id), 'scripted opening cohort');
   for (const entry of manifestFamily(opening, 'traffic-hull')) assert.ok(specIds.has(entry.id));
+});
+
+test('every hull a traffic role can field is manifested and prewarmed for Adventure', () => {
+  // Roles are the spawn truth (trafficPresentationReads.js): a surveyor or ore carrier that
+  // drifts onto the glass unmanifested compiles its whole hull in flight, mid-route.
+  const opening = adventureOpeningManifest();
+  const trafficIds = new Set(manifestFamily(opening, 'traffic-hull').map((entry) => entry.id));
+  const sector = SECTORS.find((row) => row.id === 'sector_helios_prime');
+  const specIds = new Set(shipSpecsForSector(sector).map((spec) => spec.defId));
+  const missing = [];
+  const cold = [];
+  for (const [role, def] of Object.entries(TRAFFIC_ROLES)) {
+    if (!def || typeof def.ship !== 'string') continue;
+    if (!trafficIds.has(def.ship)) missing.push(`${def.ship} (${role})`);
+    if (!specIds.has(def.ship)) cold.push(`${def.ship} (${role})`);
+  }
+  assert.deepEqual(missing, [], 'traffic hulls missing from the adventure manifest');
+  assert.deepEqual(cold, [], 'traffic hulls missing from the sector precompile');
 });
 
 test('an unmanifested body warns once, a manifest body never', () => {
