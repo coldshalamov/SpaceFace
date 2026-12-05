@@ -106,7 +106,7 @@ const OPS = {
   // Kill every hostile ship/drone through the combat owner (drives round clear -> next round).
   async clearHostiles(ctx) {
     const combat = ctx.rt.getSystem('combat');
-    const { isHostileToPlayer } = await import('../../src/systems/scannerReadModel.js');
+    const { isHostileToPlayer } = await import('../../src/core/scannerReadModel.js');
     const st = ctx.state;
     const player = st.entities.get(st.playerId);
     const victims = st.entityList.filter((e) => e.alive && (e.type === 'ship' || e.type === 'drone')

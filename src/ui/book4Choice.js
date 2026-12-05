@@ -1,6 +1,6 @@
 import { isReportInRestitution } from '../missions/restitutionReadout.js';
 // Read-only Book 4 guidance. Missions remains the sole branch and payout owner.
-import { campaign47aRouteKind, isStoryBranchIntroOffer } from '../systems/missionShared.js';
+import { campaign47aRouteKind, isStoryBranchIntroOffer } from '../missions/campaign47aRouteRead.js';
 import { describeBranchRepDeltas } from '../story/campaign47a/campaignIntents.js';
 import { embodiedMissionAt, getPickSideStake } from '../story/campaign47a/embodiedMissions.js';
 import { STORY_BRANCH_INTROS } from '../data/missions.js';

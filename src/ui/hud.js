@@ -45,7 +45,7 @@ import { FIRST_TRADE_CONTRACT_SOURCE } from '../data/economyContractTemplates.js
 import { laneInputWrite, laneWriteSetting } from '../core/simLaneCommands.js';
 import { SECTORS } from '../data/sectors.js';
 import { STORY_BEATS } from '../data/missions.js';
-import { CONTRACT_47A_B0_TAG } from '../systems/missionShared.js';
+import { CONTRACT_47A_B0_TAG } from '../missions/missionSettlementRead.js';
 import { CINDER_TAG, isCinderObjectiveContact } from '../missions/cinderRoute.js';
 import { PERSISTENT_CARGO } from '../data/narrative.js';
 import { SHIPS } from '../data/ships.js';

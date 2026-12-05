@@ -5,7 +5,7 @@
 
 import { releasableContractUnits, sellableCargoQuantity } from '../systems/cargo.js';
 import { unsatisfiedRequiredConditions } from '../data/contractClauses.js';
-import { partialDeliverySettlement, isMutationRecovery, mutationPartialSettlement } from '../systems/missionShared.js';
+import { partialDeliverySettlement, isMutationRecovery, mutationPartialSettlement } from './missionSettlementRead.js';
 
 const TURN_IN_TYPES = new Set([
   'cargo_delivery',

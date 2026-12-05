@@ -477,7 +477,7 @@ export function buildMechanicalConditionReport() {
       routeExposure: exposure,
       // The live consumer of active.hazards; it does not fire at Ceres.
       laneDangerConsumer: {
-        consumers: ['src/systems/scannerReadModel.js playerIsInLaneDanger'],
+        consumers: ['src/core/scannerReadModel.js playerIsInLaneDanger'],
         gate: 'security <= 0.45 || tier >= 2',
         sectorSecurity: Number(sector.security),
         sectorTier: Number(sector.tier),

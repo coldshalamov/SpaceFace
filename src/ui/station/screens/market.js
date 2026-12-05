@@ -30,7 +30,7 @@ import { fillSlots, freeSlotCount } from '../../../data/cargoSlots.js';
 import { compareDockedFreight, formatFreightComparison, marketStockStatus } from '../../../systems/economy.js';
 import { economyPulseReport } from '../../../economy/economyPulse.js';
 import { marketPulseRead, marketPulseHtml } from '../../marketPulsePresenter.js';
-import { partialDeliverySettlement } from '../../../systems/missions.js';
+import { partialDeliverySettlement } from '../../../missions/missionSettlementRead.js';
 import { predictPriceCurve, regimeLabel } from '../../../systems/economyCycles.js';
 import { marketRegimeStateFor } from '../../../economy/marketModel.js';
 import { escapeHtml } from '../../comms.js';
