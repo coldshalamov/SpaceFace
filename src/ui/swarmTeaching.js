@@ -518,6 +518,18 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
         if (id.startsWith('swarm:brief:') && id !== keep && !id.startsWith(`${keep}:`)) retireCard(id);
       }
     }));
+    // TEACH-1: Adventure's first-use hints come through the same one door. Onboarding and the
+    // tether heads emit hud:firstUse only after their once-per-save player.hints gate passes, so
+    // a hint the save already knows never reaches the lane at all — the lane's own session memory
+    // only dedupes inside the session. Nothing here anchors to a body any more: one card at a time
+    // in the margin, retired on its read clock, never over the fight — the lane's sequencing is
+    // the whole point of feeding it. The hud.js floating string and its toast fallback are gone.
+    unsubs.push(bus.on('hud:firstUse', (p) => {
+      if (!p || typeof p !== 'object') return;
+      const verbId = clean(p.verbId);
+      if (!verbId || !p.text) return;
+      offer({ id: `firstuse:${verbId}`, kicker: 'FIRST USE', line: p.text });
+    }));
     unsubs.push(bus.on('run:started', clearGlass));
     unsubs.push(bus.on('run:ended', clearGlass));
     unsubs.push(bus.on('run:resultsReady', clearGlass));

@@ -127,7 +127,6 @@ import {
 import {
   admitReceipt,
   contactRosterExpanded,
-  firstUseAttachKind,
   formatRosterCount,
   hudJobFromState,
   resolveHudAttention,
@@ -139,11 +138,9 @@ import {
   masslineInstrumentReadout,
   masslineInstrumentVisible,
   openingInstructionSolo,
-  placeHudString,
   alertVoiceChannel,
   receiptLaneRect,
   resolveVoiceSeat,
-  shipGlyphBox,
   HUD_ATTENTION_HULL_HIT_WINDOW_S,
 } from './hudAttention.js';
 import { getStage } from './stage.js';
@@ -3099,37 +3096,12 @@ export function createHud(ctx, alerts) {
   targetEdge.innerHTML = arrow.innerHTML;
   const targetEdgeLabel = targetEdge.querySelector('.sf-objarrow__label');
   const targetMarkerRecord = {};
-  const firstUse = document.createElement('div');
-  firstUse.className = 'sf-firstuse';
-  firstUse.hidden = true;
-  firstUse.setAttribute('role', 'status');
-  root.appendChild(firstUse);
-  let firstUseHint = null;
-  const firstUseProjectionWorld = { x: 0, y: 0, z: 0 };
-  const firstUseProjectionScreen = { x: 0, y: 0, onScreen: false };
-  on('hud:firstUse', (payload) => {
-    if (!payload || !payload.text) return;
-    // A Swarm round has no open-world first-use notices (research, outfit, cargo…): the arena teaches
-    // through the one verb chip and the one objective line.
-    if (isSwarmGlass(state)) return;
-    const kind = firstUseAttachKind(payload.verbId);
-    // G13: a HUD string is not a caption on the player's hull. A hint whose only anchor is the
-    // player ("Research unlocked gear.", "Fit the module.") goes to the ordinary receipt line;
-    // hints anchored to a station, rock or latched body still float at that body.
-    if (kind === 'player' && (payload.entityId == null || payload.entityId === state.playerId)) {
-      ctx.bus.emit('toast', { text: payload.text, kind: 'info', ttl: 7 });
-      return;
-    }
-    firstUseHint = {
-      verbId: payload.verbId,
-      text: payload.text,
-      kind,
-      entityId: payload.entityId,
-      until: (state.simTime || 0) + 7,
-    };
-    setText(firstUse, payload.text);
-    setHidden(firstUse, false);
-  });
+  // TEACH-1: first-use hints no longer draw here. The Swarm teaching lane is the one teaching
+  // owner for both doors (src/ui/swarmTeaching.js): it subscribes to hud:firstUse on the bus,
+  // seats one card at a time in the margin and retires it on its read clock. What used to be
+  // this element's two presentations — a floating HUD string at the anchored body, or the
+  // ordinary toast receipt for player-anchored lines — was a second teaching owner racing the
+  // lane, and the lane's sequencing (one card at a time, never over the fight) is the rule now.
   // The ordinary navigation marker paints at the retained overlay cadence for as long as a live
   // waypoint exists. Keep its projection and presenter records with this HUD instance so the hot
   // path rewrites scalar fields rather than constructing four (on-screen) or five (edge) records.
@@ -8176,7 +8148,7 @@ export function createHud(ctx, alerts) {
 
     // --- off-screen objective arrow ---
     if (overlayTick || slow) updateObjectiveArrow(p, slow);
-    if (overlayTick || slow) updateFirstUseHint(p);
+
     if (overlayTick && trackedDockCue) placeFlightReadouts(window.innerWidth, window.innerHeight, trackedDockCue);
     if (overlayTick) flightHelm.frame(overlayPassDt || frameDt, window.innerWidth, window.innerHeight);
     if (slow && !budgeted) runContextRowTick();
@@ -10054,49 +10026,6 @@ export function createHud(ctx, alerts) {
     placeFlightBox(dock, box);
   }
 
-  function updateFirstUseHint(player) {
-    if (!firstUseHint) {
-      setHidden(firstUse, true);
-      return;
-    }
-    if ((state.simTime || 0) > firstUseHint.until) {
-      firstUseHint = null;
-      setHidden(firstUse, true);
-      return;
-    }
-    setHidden(firstUse, false);
-    setText(firstUse, firstUseHint.text);
-    let pos = player && player.pos;
-    if (firstUseHint.entityId != null && state.entities && state.entities.get) {
-      const ent = state.entities.get(firstUseHint.entityId);
-      if (ent && ent.pos) pos = presentedEntityAnchor(ent);
-    } else if (firstUseHint.kind === 'station' && state.nav && state.nav.waypoint && state.nav.waypoint.pos) {
-      pos = state.nav.waypoint.pos;
-    }
-    if (!pos || !helpers.worldToScreen) {
-      setHidden(firstUse, firstUseHint.kind !== 'player');
-      return;
-    }
-    firstUseProjectionWorld.x = pos.x;
-    firstUseProjectionWorld.z = pos.z;
-    const proj = helpers.worldToScreen(firstUseProjectionWorld, firstUseProjectionScreen);
-    if (!proj) {
-      setHidden(firstUse, firstUseHint.kind !== 'player');
-      return;
-    }
-    const rawX = proj.onScreen ? proj.x : Math.max(24, Math.min((typeof window !== 'undefined' ? window.innerWidth : 1280) - 24, proj.x));
-    const rawY = proj.onScreen ? proj.y - 28 : Math.max(24, Math.min((typeof window !== 'undefined' ? window.innerHeight : 720) - 24, proj.y));
-    const onPlayer = !firstUseHint.entityId || firstUseHint.entityId === state.playerId;
-    const hull = shipGlyphBox();
-    const cleared = onPlayer
-      ? placeHudString(
-        { x: rawX, y: rawY },
-        { x: proj.x, y: proj.y },
-        Math.max(hull.width, hull.height),
-      )
-      : { x: rawX, y: rawY };
-    setHudScreenTransform(firstUse, cleared.x, cleared.y);
-  }
 
   // The comms strip used to hide/show through two :has() rules on #hud; every hidden/inline-style
   // write inside it then scheduled a style invalidation over the whole HUD each frame. The same
