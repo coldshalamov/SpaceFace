@@ -975,6 +975,14 @@ export const mainMenuScreen = {
     // Continue reads this cache instead of re-scanning localStorage on the click frame —
     // save:store-synced/save:completed re-render refreshes it, same horizon the summary shows.
     this._latestSave = latest;
+    if (ctx && ctx.state) {
+      const hasSave = !!latest;
+      const changed = ctx.state.menuContinueSavePresent !== hasSave;
+      ctx.state.menuContinueSavePresent = hasSave;
+      if (changed && ctx.bus && typeof ctx.bus.emit === 'function') {
+        ctx.bus.emit('ui:titleContinueSave', { hasSave });
+      }
+    }
     if (syncPending && !latest) {
       // Local saves are already authoritative — only a player with NO local slot waits on the
       // remote mirror, since that's the only thing that could still enable Continue. With a

@@ -818,3 +818,12 @@ test('explicit contextLost teardown abandons candidate handles even before owner
   assert.equal(textureDisposals, 0);
   assert.equal(hold.candidate.retired, true, 'dead-context references are dropped immediately');
 });
+
+test('a present Continue save suppresses the fixed harbour opening warm', () => {
+  assert.match(RENDERER_SOURCE, /menuContinueSavePresent === true\) return;/,
+    'the title does not decode or compile the wrong fixed opening cast when Continue exists');
+  assert.match(RENDERER_SOURCE, /save's speculative envelope already enumerates and decodes its own sector/,
+    'the saved-sector envelope warm remains the owner of Continue visual preparation');
+  assert.match(RENDERER_SOURCE, /ui:titleContinueSave/,
+    'late save-index validation retires a warm that started before the title knew Continue existed');
+});
