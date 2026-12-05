@@ -12,6 +12,14 @@ import { beginDirtyTick, markDirty, collectDirtyIds, ensureDirtyJournal, DIRTY }
 import { stampNearWorkBudget, refreshNearWorkAlwaysAwake } from './activityScheduler.js';
 import { modelTruthProxyManifest } from '../data/modelTruth.js';
 import { measuredSkinAllowedFor } from '../data/collisionProxyManifests.js';
+import {
+  addEntityTypeMember, removeEntityTypeMember, appendEntityTags, removeEntityTags, seedEntityTagSets,
+  syncEntityTagsInIndex, noteEntityListPush, noteEntityListSwapPop, noteEntityMapAdd, noteEntityMapDelete,
+  entityQueryVerifyEnabled, auditEntityQueries,
+} from './entityQuery.js';
+
+// Tag lanes live on the entity index (index.byTag); the registry and query API are entityQuery.js.
+export { registerEntityTag, syncEntityTags } from './entityQuery.js';
 
 
 // Bench A/B: production default ON. Quiet Ceres keeps short-lived lanes empty; the clocks walk
@@ -426,8 +434,11 @@ export const core = {
       const index = ensureEntityIndex(state);
       reconcileEntityIndexSource(index, state.entityList);
       const e=constructEntity(spec),id=e.id;
-      state.entities.set(id, e);
+      const entities = state.entities, hadKey = entities.has(id);
+      entities.set(id, e);
+      noteEntityMapAdd(entities, e, hadKey);
       state.entityList.push(e);
+      noteEntityListPush(state.entityList, e);
       appendEntityIndex(index, e);
       markEntityIndexSourceSynced(index, state.entityList);
       markDirty(state, e.id, DIRTY.MEMBERSHIP | DIRTY.POSE);
@@ -470,6 +481,9 @@ export const core = {
           // Native commit and this delta are a callback-free publication boundary. The
           // existing classifier and all growth/allocation already ran on private storage.
           publication.publish();phase='committed';
+          // Query side tables (list position, Map sequence) follow the published push/set.
+          if(list[list.length-1]===entity)noteEntityListPush(list,entity);
+          noteEntityMapAdd(entities,entity,false);
           publishPresentation('recordSpawn',entity);
           if(current())bus.emit('entity:spawned',{id,type:entity.type,entity});
           return true;
@@ -721,6 +735,7 @@ export const core = {
     packCombatTable(state);
     stampNearWorkBudget(state);
     index.ready = true;
+    if (entityQueryVerifyEnabled()) auditEntityQueries(state);
     const day = Math.floor(state.simTime / DAY_SECONDS);
     if (day !== this._lastDay) {
       const elapsed = day - this._lastDay;
@@ -738,6 +753,7 @@ export const core = {
     const list = state.entityList;
     const e = list[i];
     if (!e) return false;
+    const wasSynced = entityIndexSourceSynced(state.entityIndex, list);
     e.alive = false;
     clearEntityRuntime(e);
     this._publishPresentation?.('recordDestroy', e);
@@ -749,7 +765,7 @@ export const core = {
     const destroyed = { id: e.id, type: e.type, pos: { x: e.pos.x, z: e.pos.z }, radius: e.radius, factionId: e.factionId, entity: e };
     noteRemovalReason(destroyed, e, opts);
     this.bus.queue('entity:destroyed', destroyed);
-    state.entities.delete(e.id);
+    noteEntityMapDelete(state.entities, e, state.entities.delete(e.id));
     releaseEntityTransform(state.transforms, e);
     // Far shelving writes its row before removing the body, and dressing/field rows can hold an
     // id too. Recycling a held id let the next spawn or row take it, so two world objects shared
@@ -760,7 +776,8 @@ export const core = {
     }
     const last = list.pop();
     if (i < list.length) list[i] = last;
-    if (opts && opts.immediate === true) markEntityIndexSourceSynced(state.entityIndex, list);
+    noteEntityListSwapPop(list, e, i);
+    settleEntityIndexSource(state.entityIndex, list, wasSynced);
     return true;
   },
 
@@ -770,6 +787,7 @@ export const core = {
   _removeEntitiesAtIndices(indices, state, opts) {
     const list = state.entityList;
     if (!Array.isArray(list) || !indices || indices.length === 0) return 0;
+    const wasSynced = entityIndexSourceSynced(state.entityIndex, list);
     // Copy before sorting unless caller guarantees strictly descending unique indices (lifetimeSweep).
     if (!(opts && opts.sortedUniqueDesc === true)) {
       indices = [...new Set(indices)].sort((a, b) => b - a);
@@ -792,7 +810,7 @@ export const core = {
       const destroyed = { id: e.id, type: e.type, pos: { x: e.pos.x, z: e.pos.z }, radius: e.radius, factionId: e.factionId, entity: e };
       noteRemovalReason(destroyed, e, opts);
       this.bus.queue('entity:destroyed', destroyed);
-      state.entities.delete(e.id);
+      noteEntityMapDelete(state.entities, e, state.entities.delete(e.id));
       releaseEntityTransform(state.transforms, e);
       // Same recycle guard as the single path: ledger-held ids come back when the row dies.
       if (!worldLedgerHoldsId(state.world, e.id)) {
@@ -801,6 +819,7 @@ export const core = {
       }
       const last = list.pop();
       if (i < list.length) list[i] = last;
+      noteEntityListSwapPop(list, e, i);
       corpses.push(e);
     }
     if (recycledIds.size > 0) {
@@ -809,7 +828,7 @@ export const core = {
     }
     if (corpses.length === 0) return 0;
     removeEntitiesFromIndex(state.entityIndex, corpses);
-    if (opts && opts.immediate === true) markEntityIndexSourceSynced(state.entityIndex, list);
+    settleEntityIndexSource(state.entityIndex, list, wasSynced);
     return corpses.length;
   },
 
@@ -964,9 +983,10 @@ export const core = {
     }
     if (corpseIndices.length === 1) this._removeEntityAtIndex(corpseIndices[0], state);
     else if (corpseIndices.length > 1) this._removeEntitiesAtIndices(corpseIndices, state, { sortedUniqueDesc: true });
-    if (state.entityIndex && state.entityIndex.__spacefaceEntityIndexV1) {
-      markEntityIndexSourceSynced(state.entityIndex, list);
-    }
+    // The removal paths settle the source stamp themselves: synced stays synced, and an index a
+    // foreign list write left unsynced stays unsynced so the next preStep rebuilds it. Stamping it
+    // synced here used to hide a mid-step foreign push from every lane until the next rebuild.
+    if (entityQueryVerifyEnabled()) auditEntityQueries(state);
     if (state.spatialHash && typeof state.spatialHash.flushPerfCounters === 'function') {
       state.spatialHash.flushPerfCounters(state.perfRuntime);
     }
@@ -1045,10 +1065,16 @@ function ensureEntityIndex(state) {
     // Entities with no sector stamp live in the null bucket — they are global,
     // on-stage in every sector, and must stay in every sector-scoped roster.
     bySectorId: new Map(),
+    // Query lanes (entityQuery.js): type -> Set<entity> keyed on the indexed type, and
+    // tag -> Set<entity> for registered tag predicates. Maps of Sets so staged spawn publication
+    // captures them like bySectorId.
+    byType: new Map(),
+    byTag: new Map(),
     _indexedIds: new Set(),
     _sourceList: null,
     _sourceLength: -1,
   };
+  seedEntityTagSets(state.entityIndex);
   return state.entityIndex;
 }
 
@@ -1192,6 +1218,11 @@ function clearEntityIndex(index) {
   index.byWorldRecordId.clear();
   index.byWorldRecordIdCount.clear();
   index.bySectorId.clear();
+  // Created here when a hand-built index lacks them: a cleared index is empty, so empty query
+  // lanes are exact, and the re-append that follows every clear repopulates them.
+  if (index.byType instanceof Map) index.byType.clear();
+  else index.byType = new Map();
+  seedEntityTagSets(index);
   index._indexedIds.clear();
   index.laneEpoch = (Number.isFinite(index.laneEpoch) ? index.laneEpoch : 0) + 1;
   index.laneVersions = Object.create(null);
@@ -1411,6 +1442,7 @@ function appendEntityIndex(index, e) {
   bumpLaneVersion(index, 'sectorMemberships');
 
   appendTypedLaneMembership(index, e);
+  appendEntityTags(index, e);
   ENTITY_INDEX_MASK.set(e, mask | typedLaneMaskBit(e.type));
   index.version++;
   // Projectiles are the one member the classifier never needs discovery for — the
@@ -1519,6 +1551,7 @@ function appendTypedLaneMembership(index, e) {
       index.damageables.push(e);
       break;
   }
+  addEntityTypeMember(index, e);
   e._indexType = e.type;
 }
 
@@ -1543,6 +1576,7 @@ function removeEntityIndex(index, e) {
   if (m & IDX_M_RADAR_CONTACT) removeFromIndexArray(index.radarContacts, e);
   if (m & IDX_M_RADAR_ASTEROID) removeFromIndexArray(index.radarAsteroids, e);
   removeTypedLaneMembership(index, e, m);
+  removeEntityTags(index, e);
   if (e.data && e.data.machine) bumpLaneVersion(index, 'machines');
   if (e.data && (e.data.flavorTargetRef != null || e.data.flavorSourceId != null)) {
     bumpLaneVersion(index, 'flavorCarriers');
@@ -1653,6 +1687,7 @@ function removeFromIndexArray(list, e) {
 // remap need the type the entity was actually indexed under (its _indexType stamp).
 function removeTypedLaneMembership(index, e, m = IDX_MASK_ALL) {
   const stamped = e._indexType !== undefined ? e._indexType : e.type;
+  removeEntityTypeMember(index, e, stamped);
   if (m & IDX_M_SHIP) {
     removeFromIndexArray(index.ships, e);
     if (removeFromIndexArray(index.shipLike, e)) bumpLaneVersion(index, 'shipLike');
@@ -1797,6 +1832,8 @@ export function syncEntityTypeLaneMembership(index, e) {
     if (isPhysicsSynced) addMask |= IDX_M_PHYSICS | (isPhysicsDynamic ? IDX_M_PHYSICS_DYNAMIC : IDX_M_PHYSICS_STATIC);
     ENTITY_INDEX_MASK.set(e, prevMask | addMask);
   }
+  // Tag predicates may read the type; re-evaluate them (bumps only the tag lanes).
+  syncEntityTagsInIndex(index, e);
   index.version++;
   index.classifiableVersion++;
 }
@@ -1979,6 +2016,8 @@ function removeEntitiesFromIndex(index, corpses) {
     // Counter/remap lanes key on the stamped type the entity was indexed under — the live
     // type can have flipped (syncEntityTypeLaneMembership leaves the stamp as truth).
     const stampedType = e && e._indexType !== undefined ? e._indexType : (e && e.type);
+    removeEntityTypeMember(index, e, stampedType);
+    removeEntityTags(index, e);
     if (stampedType === 'freighter') {
       index.laneVersions.freighters = (index.laneVersions.freighters || 0) + 1;
     }
@@ -2113,6 +2152,19 @@ function reconcileEntityIndexSource(index, list) {
   for (const e of list) appendEntityIndex(index, e);
   markEntityIndexSourceSynced(index, list);
   index.ready = true;
+}
+
+// Core list writes keep the source stamp only when it was already true: after a foreign push or
+// splice the lanes no longer describe the list, and re-stamping would make the mismatch permanent.
+function entityIndexSourceSynced(index, list) {
+  return !!(index && index.__spacefaceEntityIndexV1 && index._sourceList === list
+    && index._sourceLength === list.length);
+}
+
+function settleEntityIndexSource(index, list, wasSynced) {
+  if (!index || !index.__spacefaceEntityIndexV1) return;
+  if (wasSynced) markEntityIndexSourceSynced(index, list);
+  else index._sourceLength = -1;
 }
 
 function markEntityIndexSourceSynced(index, list) {

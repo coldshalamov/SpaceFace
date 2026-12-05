@@ -1,0 +1,323 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createSimulation } from '../src/core/sim.js';
+import { syncEntityTypeLaneMembership } from '../src/core/coreSystem.js';
+import { allocateEntityId, makeEntity } from '../src/core/entity.js';
+import { resetEntityTransforms } from '../src/core/transformTable.js';
+import { mulberry32 } from '../src/core/rng.js';
+import {
+  queryLane, queryTypes, queryTagged, queryVersion, walkEntityQuery, registerEntityTag, syncEntityTags,
+  setEntityQueryVerify, entityIndexFresh, typeVersionKey, tagVersionKey, QUERY_LANES, QUERY_LANE_TYPES,
+  auditEntityQueries,
+} from '../src/core/entityQuery.js';
+
+const TYPES = ['ship', 'drone', 'station', 'asteroid', 'wreck', 'pickup', 'payload', 'projectile', 'fx',
+  'beacon', 'freighter', 'mine'];
+const markedTag = (e) => !!(e.data && e.data.queryTestMarked === true);
+registerEntityTag('queryTest:marked', markedTag);
+const typeTag = (e) => e.type === 'ship' && !!(e.data && e.data.queryTestHeavy === true);
+registerEntityTag('queryTest:heavyShip', typeTag);
+
+const ids = (rows) => rows.map((e) => `${e.type}#${e.id}`);
+
+function checkAll(state, label) {
+  const got = [], want = [];
+  for (const order of ['list', 'map']) {
+    for (const lane of QUERY_LANES) {
+      const types = QUERY_LANE_TYPES[lane];
+      queryLane(state, lane, got, order);
+      walkEntityQuery(state, (e) => types.includes(e.type), want, order);
+      assert.deepEqual(ids(got), ids(want), `${label}: queryLane(${lane}) ${order}`);
+    }
+    for (const type of TYPES) {
+      queryTypes(state, type, got, order);
+      walkEntityQuery(state, (e) => e.type === type, want, order);
+      assert.deepEqual(ids(got), ids(want), `${label}: queryTypes(${type}) ${order}`);
+    }
+    queryTypes(state, ['beacon', 'ship', 'wreck'], got, order);
+    walkEntityQuery(state, (e) => e.type === 'beacon' || e.type === 'ship' || e.type === 'wreck', want, order);
+    assert.deepEqual(ids(got), ids(want), `${label}: queryTypes(multi) ${order}`);
+    queryTagged(state, 'queryTest:marked', got, order);
+    walkEntityQuery(state, markedTag, want, order);
+    assert.deepEqual(ids(got), ids(want), `${label}: queryTagged(marked) ${order}`);
+    queryTagged(state, 'queryTest:heavyShip', got, order);
+    walkEntityQuery(state, typeTag, want, order);
+    assert.deepEqual(ids(got), ids(want), `${label}: queryTagged(heavyShip) ${order}`);
+  }
+}
+
+function spawnSpec(rng, type) {
+  return {
+    type,
+    pos: { x: Math.floor(rng() * 2000) - 1000, z: Math.floor(rng() * 2000) - 1000 },
+    radius: 2,
+    data: { queryTestMarked: rng() < 0.3, queryTestHeavy: rng() < 0.5 },
+  };
+}
+
+function liveEntities(state) {
+  return state.entityList.filter((e) => e && e.alive !== false && e.id !== state.playerId);
+}
+
+const ACCEPT = { preflight: () => true, commit: () => true, abort: () => true };
+
+function runSequence(seed, steps) {
+  const rng = mulberry32(seed);
+  const sim = createSimulation({ seed });
+  const { state, helpers } = sim;
+  const pick = (rows) => rows[Math.floor(rng() * rows.length)];
+  const history = [];
+  // Two foreign list writes that cancel in length before any core write or reconcile are invisible
+  // to the index's own freshness stamp (it is a length check), for lane readers and queries alike.
+  // The generator reconciles in between instead of producing that sequence.
+  let foreignPending = false;
+  try {
+    for (let i = 0; i < 30; i++) sim.spawn(spawnSpec(rng, pick(TYPES)));
+    sim.step();
+    checkAll(state, `seed ${seed} start`);
+    for (let step = 0; step < steps; step++) {
+      const roll = rng();
+      const live = liveEntities(state);
+      let op;
+      const foreignListOp = roll >= 0.68 && roll < 0.80;
+      if (foreignListOp && foreignPending) {
+        op = 'step(reconcile)';
+        sim.step();
+        foreignPending = false;
+      } else if (roll < 0.22 || live.length < 4) {
+        op = 'spawn';
+        sim.spawn(spawnSpec(rng, pick(TYPES)));
+      } else if (roll < 0.32) {
+        op = 'kill';
+        pick(live).alive = false;
+      } else if (roll < 0.40) {
+        op = 'sweep';
+        const n = 1 + Math.floor(rng() * 3);
+        for (let k = 0; k < n; k++) pick(live).alive = false;
+        sim.step();
+      } else if (roll < 0.47) {
+        op = 'removeImmediate';
+        const e = pick(live);
+        helpers.removeEntity(e.id, { immediate: true, index: state.entityList.indexOf(e) });
+      } else if (roll < 0.53) {
+        op = 'removeBatch';
+        const at = new Set();
+        for (let k = 0; k < 3; k++) at.add(Math.floor(rng() * state.entityList.length));
+        const idx = [...at].filter((i) => state.entityList[i] && state.entityList[i].id !== state.playerId);
+        helpers.removeEntitiesAtIndices(idx, rng() < 0.5 ? { immediate: true } : undefined);
+        if (idx.length > 0) foreignPending = false;
+      } else if (roll < 0.60) {
+        op = 'typeFlip';
+        const e = pick(live);
+        e.type = pick(TYPES);
+        syncEntityTypeLaneMembership(state.entityIndex, e);
+      } else if (roll < 0.68) {
+        op = 'marker';
+        const e = pick(live);
+        const index = state.entityIndex;
+        const before = [index.version, index.classifiableVersion];
+        e.data.queryTestMarked = !e.data.queryTestMarked;
+        syncEntityTags(state, e);
+        assert.deepEqual([index.version, index.classifiableVersion], before, 'tag sync never moves version/classifiableVersion');
+      } else if (roll < 0.73) {
+        op = 'foreignPush';
+        const e = makeEntity({ id: allocateEntityId(state), ...spawnSpec(rng, pick(TYPES)) }, state.transforms);
+        state.entities.set(e.id, e);
+        state.entityList.push(e);
+      } else if (roll < 0.78) {
+        op = 'foreignSplice';
+        const e = pick(live);
+        const at = state.entityList.indexOf(e);
+        e.alive = false;
+        state.entities.delete(e.id);
+        state.entityList.splice(at, 1);
+      } else if (roll < 0.80) {
+        op = 'foreignClear';
+        state.entities.clear();
+        resetEntityTransforms(state);
+        state.entityList.length = 0;
+        state.freeIds.length = 0;
+        state.nextEntityId = 1;
+        state.playerId = 0;
+      } else if (roll < 0.86) {
+        op = 'stagedCommit';
+        const staged = helpers.stageEntitySpawn(spawnSpec(rng, pick(TYPES)));
+        assert.equal(staged.commit(ACCEPT), true);
+      } else if (roll < 0.89) {
+        op = 'stagedAbort';
+        const staged = helpers.stageEntitySpawn(spawnSpec(rng, pick(TYPES)));
+        staged.abort();
+      } else if (roll < 0.93) {
+        op = 'foreignMapDeleteThenReadd';
+        const e = pick(live);
+        state.entities.delete(e.id);
+        checkAll(state, `seed ${seed} step ${step} mid-${op}`);
+        state.entities.set(e.id, e);
+      } else {
+        op = 'step';
+        sim.step();
+      }
+      if (op === 'foreignPush' || op === 'foreignSplice' || op === 'foreignClear') foreignPending = true;
+      else if (['spawn', 'sweep', 'removeImmediate', 'stagedCommit', 'stagedAbort', 'step'].includes(op)) foreignPending = false;
+      history.push(op);
+      checkAll(state, `seed ${seed} step ${step} after ${history.slice(-8).join('>')}`);
+    }
+  } finally {
+    sim.dispose();
+  }
+}
+
+test('random spawn/remove/type-flip/foreign mutation sequences: every query equals the full walk in both orders', () => {
+  for (const seed of (process.env.EQ_SEEDS ? process.env.EQ_SEEDS.split(",").map(Number) : [777, 11, 4242, 90210])) runSequence(seed, Number(process.env.EQ_STEPS) || 260);
+});
+
+test('random sequences pass with the SF_QUERY_VERIFY cross-check and the per-tick audit on', () => {
+  setEntityQueryVerify(true);
+  try {
+    runSequence(777, 200);
+  } finally {
+    setEntityQueryVerify(false);
+  }
+});
+
+test('list order follows entityList after swap-pop removal, not spawn order', () => {
+  const sim = createSimulation();
+  try {
+    const ships = [];
+    for (let i = 0; i < 6; i++) ships.push(sim.spawn({ type: 'ship', pos: { x: i, z: 0 }, radius: 1 }));
+    sim.helpers.removeEntity(ships[1].id, { immediate: true });
+    const listOrder = sim.state.entityList.filter((e) => e.type === 'ship').map((e) => e.id);
+    const spawnOrder = sim.state.entityIndex.ships.map((e) => e.id);
+    assert.notDeepEqual(listOrder, spawnOrder, 'swap-pop moved the last ship into the vacated slot');
+    assert.deepEqual(queryLane(sim.state, 'ships').map((e) => e.id), listOrder);
+    assert.deepEqual(queryTypes(sim.state, 'ship').map((e) => e.id), listOrder);
+    const mapOrder = [...sim.state.entities.values()].filter((e) => e.type === 'ship').map((e) => e.id);
+    assert.deepEqual(queryLane(sim.state, 'ships', [], 'map').map((e) => e.id), mapOrder);
+    assert.deepEqual(queryTypes(sim.state, 'ship', [], { order: 'map' }).map((e) => e.id), mapOrder);
+  } finally {
+    sim.dispose();
+  }
+});
+
+test('dead members are never served; a stale index answers from the walk without being repaired', () => {
+  const sim = createSimulation();
+  try {
+    const a = sim.spawn({ type: 'station', pos: { x: 0, z: 0 }, radius: 1 });
+    const b = sim.spawn({ type: 'station', pos: { x: 5, z: 0 }, radius: 1 });
+    b.alive = false;
+    assert.deepEqual(queryLane(sim.state, 'stations').map((e) => e.id), [a.id]);
+    const foreign = makeEntity({ id: allocateEntityId(sim.state), type: 'station', pos: { x: 9, z: 9 } }, sim.state.transforms);
+    sim.state.entities.set(foreign.id, foreign);
+    sim.state.entityList.push(foreign);
+    assert.equal(entityIndexFresh(sim.state), false);
+    const index = sim.state.entityIndex;
+    const before = { version: index.version, epoch: index.laneEpoch, stations: index.stations.slice() };
+    assert.deepEqual(queryLane(sim.state, 'stations').map((e) => e.id), [a.id, foreign.id]);
+    assert.equal(queryVersion(sim.state, 'stations'), -1, 'a stale index never yields a latchable version');
+    assert.equal(index.version, before.version);
+    assert.equal(index.laneEpoch, before.epoch);
+    assert.deepEqual(index.stations, before.stations);
+  } finally {
+    sim.dispose();
+  }
+});
+
+test('queryVersion follows type and tag lanes; tags never move version or classifiableVersion', () => {
+  const sim = createSimulation();
+  try {
+    const s = sim.spawn({ type: 'ship', pos: { x: 0, z: 0 }, radius: 1, data: {} });
+    const v0 = queryVersion(sim.state, [typeVersionKey('ship')]);
+    assert.ok(v0 >= 0);
+    sim.spawn({ type: 'asteroid', pos: { x: 3, z: 0 }, radius: 1 });
+    assert.equal(queryVersion(sim.state, [typeVersionKey('ship')]), v0, 'an asteroid spawn leaves the ship type lane alone');
+    sim.spawn({ type: 'ship', pos: { x: 6, z: 0 }, radius: 1 });
+    const v1 = queryVersion(sim.state, typeVersionKey('ship'));
+    assert.ok(v1 > v0);
+    const index = sim.state.entityIndex;
+    const t0 = queryVersion(sim.state, tagVersionKey('queryTest:marked'));
+    const versions = [index.version, index.classifiableVersion];
+    s.data.queryTestMarked = true;
+    assert.equal(syncEntityTags(sim.state, s), true);
+    assert.ok(queryVersion(sim.state, tagVersionKey('queryTest:marked')) > t0);
+    assert.deepEqual([index.version, index.classifiableVersion], versions);
+    assert.deepEqual(queryTagged(sim.state, 'queryTest:marked').map((e) => e.id), [s.id]);
+    assert.equal(syncEntityTags(sim.state, s), false, 'unchanged marker is a no-op');
+  } finally {
+    sim.dispose();
+  }
+});
+
+test('a tag registered after the index exists backfills on first use, then tracks spawns and removals', () => {
+  const sim = createSimulation();
+  try {
+    const a = sim.spawn({ type: 'payload', pos: { x: 0, z: 0 }, radius: 1, data: { queryTestLate: true } });
+    sim.spawn({ type: 'payload', pos: { x: 1, z: 0 }, radius: 1, data: {} });
+    const late = (e) => !!(e.data && e.data.queryTestLate);
+    registerEntityTag('queryTest:late', late);
+    assert.deepEqual(queryTagged(sim.state, 'queryTest:late').map((e) => e.id), [a.id]);
+    const c = sim.spawn({ type: 'pickup', pos: { x: 2, z: 0 }, radius: 1, data: { queryTestLate: true } });
+    assert.deepEqual(queryTagged(sim.state, 'queryTest:late').map((e) => e.id), [a.id, c.id]);
+    sim.helpers.removeEntity(a.id, { immediate: true });
+    assert.deepEqual(queryTagged(sim.state, 'queryTest:late').map((e) => e.id), [c.id]);
+    assert.equal(sim.state.entityIndex.byTag.get('queryTest:late').has(a), false);
+    assert.throws(() => registerEntityTag('queryTest:late', (e) => !!e), /different predicate/);
+  } finally {
+    sim.dispose();
+  }
+});
+
+test('volatile and data-keyed lanes are refused', () => {
+  const sim = createSimulation();
+  try {
+    for (const lane of ['aiShips', 'weaponShips', 'gates', 'dockStations', 'mineables', 'collidables', 'movables']) {
+      assert.throws(() => queryLane(sim.state, lane), /not a queryable lane/);
+    }
+    assert.throws(() => queryTagged(sim.state, 'queryTest:nope'), /not registered/);
+  } finally {
+    sim.dispose();
+  }
+});
+
+test('the verify mode throws when a lane diverges from the walk (unsynced type flip)', () => {
+  const sim = createSimulation();
+  setEntityQueryVerify(true);
+  try {
+    sim.spawn({ type: 'ship', pos: { x: 0, z: 0 }, radius: 1 });
+    const w = sim.spawn({ type: 'ship', pos: { x: 1, z: 0 }, radius: 1 });
+    auditEntityQueries(sim.state);
+    w.type = 'wreck';
+    assert.throws(() => queryLane(sim.state, 'wrecks'), /entity query mismatch/);
+    syncEntityTypeLaneMembership(sim.state.entityIndex, w);
+    auditEntityQueries(sim.state);
+  } finally {
+    setEntityQueryVerify(false);
+    sim.dispose();
+  }
+});
+
+test('a mid-step foreign push stays visible: the sweep no longer stamps the index synced over it', () => {
+  let pushed = null;
+  const pusher = {
+    name: 'queryTestForeignPusher',
+    update(dt, state) {
+      if (pushed || state.tick !== 3) return;
+      pushed = makeEntity({ id: allocateEntityId(state), type: 'beacon', pos: { x: 4, z: 4 } }, state.transforms);
+      state.entities.set(pushed.id, pushed);
+      state.entityList.push(pushed);
+    },
+  };
+  const sim = createSimulation({ systems: [pusher] });
+  try {
+    const a = sim.spawn({ type: 'beacon', pos: { x: 0, z: 0 }, radius: 1 });
+    for (let i = 0; i < 3; i++) sim.step();
+    assert.ok(pushed, 'the pusher ran inside a step');
+    assert.equal(entityIndexFresh(sim.state), false, 'the sweep leaves the pushed list unsynced');
+    assert.deepEqual(queryTypes(sim.state, 'beacon').map((e) => e.id), [a.id, pushed.id]);
+    sim.step();
+    assert.equal(entityIndexFresh(sim.state), true, 'the next preStep rebuilt the index');
+    assert.ok(sim.state.entityIndex.byType.get('beacon').has(pushed));
+    assert.deepEqual(queryTypes(sim.state, 'beacon').map((e) => e.id), [a.id, pushed.id]);
+  } finally {
+    sim.dispose();
+  }
+});

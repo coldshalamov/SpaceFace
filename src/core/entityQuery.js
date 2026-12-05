@@ -1,0 +1,714 @@
+// One entity query API: type lanes, tag lanes, and the order every old full-entity walk used.
+//
+// Systems that scan every entity to find a handful of their own ask here instead:
+//   queryLane(state, 'stations', out)        members of a type-pure index lane
+//   queryTypes(state, ['ship', 'drone'], out) members whose type is in the list (any type)
+//   queryTagged(state, 'lawWitness', out)    members a registered tag predicate accepts
+//   queryVersion(state, ['type:ship'])       latch key for caches over those sets
+//
+// Contract (what an exact conversion of a walk may rely on):
+// - The set is the live members (alive !== false) the walk's predicate accepts. Dead bodies that
+//   lifetimeSweep has not compacted yet are never returned: a rebuild drops them from the lanes,
+//   so serving them would make the answer depend on when the index was last rebuilt. A converted
+//   loop that did not skip dead entities is therefore NOT exact through this API.
+// - order 'list' (the default) returns entityList order; order 'map' returns state.entities
+//   (Map insertion) order. Pass the order the replaced loop iterated.
+// - Every query is read-only on the index. When the index is not fresh (not ready, or the list
+//   was swapped/pushed/spliced by a foreign mutator since core last synced it) the query answers
+//   with the full filtered walk instead of repairing the index mid-tick: a rebuild re-orders every
+//   lane, and lane readers later in the tick would see a different order than before.
+// - Map order sees only entities core indexed (the lanes are built from entityList). An entity
+//   that lives only in state.entities (feature facades) is not in a type lane; queryLane still
+//   serves foreign lane pushes after the lane-type filter. SF_QUERY_VERIFY=1 reports any gap.
+//
+// Upkeep lives beside core's own list/Map writes (coreSystem calls the note* hooks): list
+// positions on push and swap-pop, Map insertion sequences on set and delete. Foreign mutators are
+// caught by validation — list[pos] === e for list order, a stamped-count vs Map size check plus
+// entities.get(id) === e plus a stamped-object check for Map order — and the side tables re-derive
+// in one pass. The tables are id-indexed Int32Array columns held per list / per Map in module scope:
+// never on the entity (sealed shapes), never on the index (staged spawn publication copies and
+// compares the index's own keys) and never on state.
+//
+// Known hole: one object deleted from state.entities and re-added (it moves to the end of Map
+// order) with no map-order query in between keeps its old sequence. The size check catches every
+// other foreign Map write. industrialDisasters' worker facades do exactly this; a map-order
+// conversion over lanes they enter (payloads, damageables) needs its own SF_QUERY_VERIFY run.
+//
+// SF_QUERY_VERIFY=1: every query also runs the full walk and throws on any difference in set or
+// order, and core audits every queryable lane, type and tag in both orders twice per tick.
+//
+// The module is a leaf (only livingWorldViews' pure version helper) so coreSystem can import the
+// upkeep hooks without a cycle, and the data layout can move into the crowd core later: positions
+// and sequences are integer columns keyed by entity id, lanes are flat member sets.
+
+import { entityIndexLaneVersion } from '../world/livingWorldViews.js';
+
+// ---------------------------------------------------------------------------------------------
+// Verify switch
+
+function readVerifyEnv() {
+  const proc = typeof process !== 'undefined' ? process : null;
+  return !!(proc && proc.env && proc.env.SF_QUERY_VERIFY === '1');
+}
+let verifyQueries = readVerifyEnv();
+
+/** Tests and harnesses flip the walk cross-check without re-importing. */
+export function setEntityQueryVerify(on) { verifyQueries = !!on; }
+export function entityQueryVerifyEnabled() { return verifyQueries; }
+
+// ---------------------------------------------------------------------------------------------
+// Queryable lanes. Only type-pure lanes are served: their walk predicate is a type test, so the
+// answer is provable against the walk. Volatile lanes (aiShips/weaponShips refresh on a cadence)
+// and data-keyed lanes (gates, dockStations, mineables, collidables, movables, physics/spatial
+// tiers) are refused — a stale verdict there would be a silent divergence from the walk.
+
+export const QUERY_LANE_TYPES = Object.freeze({
+  ships: Object.freeze(['ship']),
+  drones: Object.freeze(['drone']),
+  shipLike: Object.freeze(['ship', 'drone']),
+  projectiles: Object.freeze(['projectile']),
+  pickups: Object.freeze(['pickup']),
+  payloads: Object.freeze(['payload']),
+  containers: Object.freeze(['container']),
+  stations: Object.freeze(['station']),
+  asteroids: Object.freeze(['asteroid']),
+  wrecks: Object.freeze(['wreck']),
+  fauna: Object.freeze(['fauna']),
+  fx: Object.freeze(['fx']),
+  mines: Object.freeze(['mine']),
+  vectorMines: Object.freeze(['vectormine']),
+  snares: Object.freeze(['masslineSnare']),
+  charges: Object.freeze(['charge']),
+  bombs: Object.freeze(['bomb']),
+  statics: Object.freeze(['station', 'asteroid']),
+  damageables: Object.freeze(['ship', 'drone', 'station', 'mine', 'massSeed', 'fieldEmitter', 'masslineSnareAnchor']),
+});
+export const QUERY_LANES = Object.freeze(Object.keys(QUERY_LANE_TYPES));
+
+function typePredicate(types) {
+  if (types.length === 1) {
+    const t = types[0];
+    return (e) => e.type === t;
+  }
+  if (types.length === 2) {
+    const a = types[0], b = types[1];
+    return (e) => e.type === a || e.type === b;
+  }
+  const set = new Set(types);
+  return (e) => set.has(e.type);
+}
+
+const LANE_PREDICATES = Object.create(null);
+for (const lane of QUERY_LANES) LANE_PREDICATES[lane] = typePredicate(QUERY_LANE_TYPES[lane]);
+
+// ---------------------------------------------------------------------------------------------
+// Version keys
+
+const TYPE_KEYS = new Map();
+/** laneVersions key bumped on every type-lane add/remove of `type`. */
+export function typeVersionKey(type) {
+  let key = TYPE_KEYS.get(type);
+  if (key === undefined) { key = 'type:' + type; TYPE_KEYS.set(type, key); }
+  return key;
+}
+/** laneVersions key bumped on every membership change of tag `tag`. */
+export function tagVersionKey(tag) { return 'tag:' + tag; }
+
+function bumpLane(index, key) {
+  const laneVersions = index.laneVersions;
+  if (laneVersions) laneVersions[key] = (laneVersions[key] || 0) + 1;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Type lanes (index.byType: type -> Set<entity>). Maintained by coreSystem's typed-lane append and
+// removal, keyed on the type the entity was indexed under (its _indexType stamp), so a synced type
+// flip re-keys it. A Map of Sets survives staged spawn publication (it captures Map/Set storage).
+
+/** Called by coreSystem after an entity is appended to its typed lanes. */
+export function addEntityTypeMember(index, e) {
+  const byType = index.byType;
+  if (!(byType instanceof Map)) return;
+  const type = e.type;
+  let set = byType.get(type);
+  if (!set) { set = new Set(); byType.set(type, set); }
+  if (set.has(e)) return;
+  set.add(e);
+  bumpLane(index, typeVersionKey(type));
+}
+
+/** Called by coreSystem when an entity leaves the typed lanes of `stampedType`. */
+export function removeEntityTypeMember(index, e, stampedType) {
+  const byType = index.byType;
+  if (!(byType instanceof Map)) return;
+  const set = byType.get(stampedType);
+  if (set && set.delete(e)) bumpLane(index, typeVersionKey(stampedType));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tag lanes (index.byTag: tag -> Set<entity>). A tag is a pure predicate over one entity,
+// registered once per module (registerEntityTag at import). Spawn-literal markers are covered by
+// the append; marker writes after spawn call syncEntityTags(state, e). A tag change bumps only
+// laneVersions['tag:'+tag] — never version or classifiableVersion.
+
+const TAGS = new Map();
+const TAG_LIST = [];
+const ENTITY_TAG_MASK = new WeakMap();
+const MAX_TAGS = 30;
+
+/**
+ * Register a tag lane. Idempotent for the same predicate; a second predicate under one name is a
+ * programming error. Indexes built before registration backfill the tag on first use.
+ */
+export function registerEntityTag(tag, predicate) {
+  if (typeof tag !== 'string' || tag.length === 0) throw new TypeError('registerEntityTag: tag must be a non-empty string');
+  if (typeof predicate !== 'function') throw new TypeError(`registerEntityTag('${tag}'): predicate must be a function`);
+  const prev = TAGS.get(tag);
+  if (prev) {
+    if (prev.predicate === predicate) return tag;
+    throw new Error(`registerEntityTag: tag '${tag}' is already registered with a different predicate`);
+  }
+  if (TAG_LIST.length >= MAX_TAGS) throw new Error(`registerEntityTag: tag limit (${MAX_TAGS}) reached`);
+  const def = { tag, bit: 1 << TAG_LIST.length, predicate, key: tagVersionKey(tag) };
+  TAGS.set(tag, def);
+  TAG_LIST.push(def);
+  return tag;
+}
+
+export function registeredEntityTags() {
+  return TAG_LIST.map((def) => def.tag);
+}
+
+/** Fresh tag-lane map for a new or cleared index: one empty Set per registered tag. */
+export function seedEntityTagSets(index) {
+  if (!(index.byTag instanceof Map)) index.byTag = new Map();
+  else index.byTag.clear();
+  for (let i = 0; i < TAG_LIST.length; i++) index.byTag.set(TAG_LIST[i].tag, new Set());
+}
+
+/** Called by coreSystem's appendEntityIndex (and so by every full rebuild). */
+export function appendEntityTags(index, e) {
+  if (TAG_LIST.length === 0) return;
+  const byTag = index.byTag;
+  if (!(byTag instanceof Map)) return;
+  let mask = 0;
+  for (let i = 0; i < TAG_LIST.length; i++) {
+    const def = TAG_LIST[i];
+    const set = byTag.get(def.tag);
+    // No set yet: the tag was registered after this index was built; first use backfills it.
+    if (!set || !def.predicate(e)) continue;
+    set.add(e);
+    mask |= def.bit;
+    bumpLane(index, def.key);
+  }
+  // Untagged appends write nothing: a stale mask bit only costs a no-op Set.delete at removal.
+  if (mask) ENTITY_TAG_MASK.set(e, mask);
+}
+
+/** Called by coreSystem's single and batch removal paths. One lookup when the entity has no tag. */
+export function removeEntityTags(index, e) {
+  if (TAG_LIST.length === 0) return;
+  const mask = ENTITY_TAG_MASK.get(e);
+  if (!mask) return;
+  ENTITY_TAG_MASK.delete(e);
+  const byTag = index.byTag;
+  if (!(byTag instanceof Map)) return;
+  for (let i = 0; i < TAG_LIST.length; i++) {
+    const def = TAG_LIST[i];
+    if (!(mask & def.bit)) continue;
+    const set = byTag.get(def.tag);
+    if (set && set.delete(e)) bumpLane(index, def.key);
+  }
+}
+
+/** Re-evaluate every tag for one indexed entity against an index (type flips call this too). */
+export function syncEntityTagsInIndex(index, e) {
+  if (TAG_LIST.length === 0 || !index || index.__spacefaceEntityIndexV1 !== true) return false;
+  const byTag = index.byTag;
+  if (!(byTag instanceof Map) || !e || typeof e !== 'object' || e.alive === false) return false;
+  const ids = index._indexedIds;
+  if (e.id == null || !(ids instanceof Set) || !ids.has(e.id)) return false;
+  let mask = ENTITY_TAG_MASK.get(e) | 0;
+  let changed = false;
+  for (let i = 0; i < TAG_LIST.length; i++) {
+    const def = TAG_LIST[i];
+    const set = byTag.get(def.tag);
+    if (!set) continue;
+    const want = !!def.predicate(e);
+    if (want === set.has(e)) continue;
+    if (want) { set.add(e); mask |= def.bit; }
+    else { set.delete(e); mask &= ~def.bit; }
+    bumpLane(index, def.key);
+    changed = true;
+  }
+  if (mask) ENTITY_TAG_MASK.set(e, mask);
+  else ENTITY_TAG_MASK.delete(e);
+  return changed;
+}
+
+/** Marker writes after spawn: re-evaluate the entity's tags. Never touches version counters. */
+export function syncEntityTags(state, e) {
+  return syncEntityTagsInIndex(state && state.entityIndex, e);
+}
+
+// First use of a tag registered after this index was built: one list pass over the indexed live
+// members. Only runs on a fresh index, so the list is exactly the indexed population.
+function ensureTagSet(state, index, def) {
+  const byTag = index.byTag;
+  let set = byTag.get(def.tag);
+  if (set) return set;
+  set = new Set();
+  const list = state.entityList;
+  const ids = index._indexedIds;
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i];
+    if (!e || typeof e !== 'object' || e.alive === false || !ids.has(e.id) || !def.predicate(e)) continue;
+    set.add(e);
+    ENTITY_TAG_MASK.set(e, (ENTITY_TAG_MASK.get(e) | 0) | def.bit);
+  }
+  byTag.set(def.tag, set);
+  bumpLane(index, def.key);
+  return set;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Id-indexed integer columns. Upkeep runs on every spawn and removal, so it must not allocate per
+// entity: a WeakMap entry per fresh entity measured ~5% of a churn-heavy core tick (ephemeron
+// growth plus GC), where an Int32Array slot write is free. Ids are small recycled integers; an id
+// outside [0, ID_COLUMN_CAP) falls back to a Map. Every read is validated against the entity
+// object itself, so a recycled id can never serve another occupant's value.
+
+const ID_COLUMN_CAP = 1 << 22;
+
+function makeIdColumn() {
+  return { col: new Int32Array(1024), far: null };
+}
+
+function columnGet(c, id) {
+  if (id >= 0 && id < ID_COLUMN_CAP && Number.isInteger(id)) return id < c.col.length ? c.col[id] : 0;
+  if (c.far === null) return 0;
+  const v = c.far.get(id);
+  return v === undefined ? 0 : v;
+}
+
+function columnSet(c, id, v) {
+  if (id >= 0 && id < ID_COLUMN_CAP && Number.isInteger(id)) {
+    if (id >= c.col.length) {
+      let n = c.col.length;
+      while (n <= id) n *= 2;
+      const grown = new Int32Array(n);
+      grown.set(c.col);
+      c.col = grown;
+    }
+    c.col[id] = v;
+    return;
+  }
+  (c.far || (c.far = new Map())).set(id, v);
+}
+
+// ---------------------------------------------------------------------------------------------
+// List positions: column[e.id] = position + 1 in the entityList it lives in (0 = unknown),
+// validated per read with list[pos] === e. A member proven absent from the list after a full
+// re-derive is marked -(laneEpoch + 1): every way it could re-enter the list (a foreign push
+// changes the length, so core rebuilds the index and bumps laneEpoch) expires the mark.
+
+const POS_BY_LIST = new WeakMap();
+let lastPosList = null;
+let lastPosColumn = null;
+
+function listColumn(list) {
+  if (list === lastPosList) return lastPosColumn;
+  let c = POS_BY_LIST.get(list);
+  if (!c) { c = makeIdColumn(); POS_BY_LIST.set(list, c); }
+  lastPosList = list;
+  lastPosColumn = c;
+  return c;
+}
+
+/** core spawn / staged publish: e was pushed onto list. */
+export function noteEntityListPush(list, e) {
+  if (e && e.id != null) columnSet(listColumn(list), e.id, list.length);
+}
+
+/** core swap-pop: `removed` left slot i; the old last element (if any) now sits there. */
+export function noteEntityListSwapPop(list, removed, i) {
+  if (i < list.length) {
+    const moved = list[i];
+    if (moved && moved.id != null) columnSet(listColumn(list), moved.id, i + 1);
+  }
+}
+
+function rebuildListPositions(list) {
+  const c = listColumn(list);
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i];
+    if (e && typeof e === 'object' && e.id != null) columnSet(c, e.id, i + 1);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Map insertion sequences: per entities Map, column[e.id] = sequence (0 = unstamped) plus the
+// object it was stamped for, so a different object under a recycled id reads as unstamped. The
+// stamped count (`size`) equals entities.size while only core writes the Map.
+
+const SEQ_BY_MAP = new WeakMap();
+let lastSeqMap = null;
+let lastSeqMeta = null;
+const SEQ_LIMIT = 2 ** 30;
+const KEY_SPAN = 2 ** 21;
+
+function peekMapMeta(entities) {
+  if (entities === lastSeqMap) return lastSeqMeta;
+  const meta = SEQ_BY_MAP.get(entities) || null;
+  if (meta) { lastSeqMap = entities; lastSeqMeta = meta; }
+  return meta;
+}
+
+function stampSequence(meta, e, seq) {
+  const id = e.id;
+  columnSet(meta.seq, id, seq);
+  if (id >= 0 && id < ID_COLUMN_CAP && Number.isInteger(id)) meta.owner[id] = e;
+  else (meta.farOwner || (meta.farOwner = new Map())).set(id, e);
+}
+
+function sequenceOf(meta, e) {
+  const id = e.id;
+  const owner = id >= 0 && id < ID_COLUMN_CAP && Number.isInteger(id)
+    ? meta.owner[id]
+    : (meta.farOwner ? meta.farOwner.get(id) : undefined);
+  return owner === e ? columnGet(meta.seq, id) : 0;
+}
+
+/** core Map set. hadKey: the id was already present (value replaced in place). */
+export function noteEntityMapAdd(entities, e, hadKey) {
+  const meta = peekMapMeta(entities);
+  if (!meta) return;
+  if (hadKey) { meta.size = -1; return; }
+  meta.size++;
+  if (e && e.id != null) stampSequence(meta, e, ++meta.next);
+}
+
+/** core Map delete. deleted: Map.prototype.delete's result. */
+export function noteEntityMapDelete(entities, e, deleted) {
+  const meta = peekMapMeta(entities);
+  if (!meta) return;
+  if (deleted) meta.size--;
+  const id = e && e.id;
+  if (id >= 0 && id < ID_COLUMN_CAP && Number.isInteger(id) && meta.owner[id] === e) {
+    meta.owner[id] = undefined;
+    columnSet(meta.seq, id, 0);
+  }
+}
+
+function restampMapSequences(entities) {
+  let meta = SEQ_BY_MAP.get(entities);
+  if (!meta) {
+    meta = { seq: makeIdColumn(), owner: [], farOwner: null, size: 0, next: 0 };
+    SEQ_BY_MAP.set(entities, meta);
+  }
+  let next = 0;
+  for (const e of entities.values()) {
+    if (e && typeof e === 'object' && e.id != null) stampSequence(meta, e, ++next);
+  }
+  meta.size = entities.size;
+  meta.next = next;
+  lastSeqMap = entities;
+  lastSeqMeta = meta;
+  return meta;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Freshness — the same test core's reconcileEntityIndexSource applies, read-only.
+
+export function entityIndexFresh(state) {
+  const index = state && state.entityIndex;
+  const list = state && state.entityList;
+  return !!(index && index.__spacefaceEntityIndexV1 === true && index.ready === true
+    && Array.isArray(list) && index._sourceList === list && index._sourceLength === list.length
+    && index.byType instanceof Map && index.byTag instanceof Map && index._indexedIds instanceof Set);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The walk: the oracle every query answers equal to. Reads only entityList or state.entities.
+
+const ORDER_LIST = 0;
+const ORDER_MAP = 1;
+
+function readOrder(order) {
+  if (order == null || order === 'list') return ORDER_LIST;
+  if (order === 'map') return ORDER_MAP;
+  if (typeof order === 'object') return readOrder(order.order);
+  throw new TypeError(`entity query order must be 'list' or 'map', got ${String(order)}`);
+}
+
+function walkInto(state, mode, pred, out) {
+  out.length = 0;
+  if (mode === ORDER_MAP) {
+    const entities = state && state.entities;
+    if (!entities || typeof entities.values !== 'function') return out;
+    // A map-order answer served from the walk still re-derives stale sequences: a foreign
+    // delete observed here must not survive into a later re-add that restores the size.
+    if (entities instanceof Map) {
+      const meta = peekMapMeta(entities);
+      if (meta && meta.size !== entities.size) restampMapSequences(entities);
+    }
+    for (const e of entities.values()) {
+      if (e && typeof e === 'object' && e.alive !== false && pred(e)) out.push(e);
+    }
+    return out;
+  }
+  const list = state && state.entityList;
+  if (!Array.isArray(list)) return out;
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i];
+    if (e && typeof e === 'object' && e.alive !== false && pred(e)) out.push(e);
+  }
+  return out;
+}
+
+/** The full filtered walk a query must equal (tests and the verify mode share it). */
+export function walkEntityQuery(state, predicate, out = [], order = 'list') {
+  return walkInto(state, readOrder(order), predicate, out);
+}
+
+const verifyScratch = [];
+function verifyAgainstWalk(state, mode, pred, got, label) {
+  const want = walkInto(state, mode, pred, verifyScratch);
+  let bad = want.length !== got.length;
+  let at = -1;
+  for (let i = 0; !bad && i < want.length; i++) {
+    if (want[i] !== got[i]) { bad = true; at = i; }
+  }
+  if (!bad) { want.length = 0; return; }
+  const describe = (rows) => rows.slice(0, 12).map((e) => `${e && e.type}#${e && e.id}`).join(',');
+  const msg = `entity query mismatch: ${label} order=${mode === ORDER_MAP ? 'map' : 'list'} `
+    + `tick=${state && state.tick} query=${got.length} walk=${want.length}`
+    + (at >= 0 ? ` firstDiff=${at} (${describe([got[at]])} vs ${describe([want[at]])})` : '')
+    + ` query=[${describe(got)}] walk=[${describe(want)}]`;
+  want.length = 0;
+  throw new Error(msg);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Ordered gather over member sources (arrays or Sets).
+
+let posScratch = new Int32Array(256);
+let keyScratch = new Float64Array(256);
+const candScratch = [];
+
+function growInt32(a) { const b = new Int32Array(a.length * 2); b.set(a); return b; }
+function growFloat64(a) { const b = new Float64Array(a.length * 2); b.set(a); return b; }
+
+// Returns the position count, or -1 when a member's position failed validation (and !final).
+function collectPositions(list, sources, pred, mark, final) {
+  const c = listColumn(list);
+  let n = 0;
+  for (let s = 0; s < sources.length; s++) {
+    const src = sources[s];
+    if (!src) continue;
+    for (const e of src) {
+      if (!e || typeof e !== 'object' || e.alive === false || !pred(e)) continue;
+      const v = columnGet(c, e.id);
+      if (v > 0 && list[v - 1] === e) {
+        if (n === posScratch.length) posScratch = growInt32(posScratch);
+        posScratch[n++] = v - 1;
+        continue;
+      }
+      if (v === mark) continue;
+      if (!final) return -1;
+      columnSet(c, e.id, mark);
+    }
+  }
+  return n;
+}
+
+function gatherListOrder(state, sources, pred, out) {
+  const list = state.entityList;
+  const mark = -((state.entityIndex.laneEpoch | 0) + 1);
+  let n = collectPositions(list, sources, pred, mark, false);
+  if (n < 0) {
+    rebuildListPositions(list);
+    n = collectPositions(list, sources, pred, mark, true);
+  }
+  let sorted = true;
+  for (let k = 1; k < n; k++) {
+    if (posScratch[k] < posScratch[k - 1]) { sorted = false; break; }
+  }
+  if (!sorted) posScratch.subarray(0, n).sort();
+  let last = -1;
+  for (let k = 0; k < n; k++) {
+    const p = posScratch[k];
+    if (p === last) continue;
+    last = p;
+    out.push(list[p]);
+  }
+  return out;
+}
+
+function collectSequences(entities, meta, sources, pred, final) {
+  let n = 0;
+  for (let s = 0; s < sources.length; s++) {
+    const src = sources[s];
+    if (!src) continue;
+    for (const e of src) {
+      if (!e || typeof e !== 'object' || e.alive === false || !pred(e)) continue;
+      if (entities.get(e.id) !== e) continue;
+      const seq = sequenceOf(meta, e);
+      if (seq <= 0) {
+        if (!final) return -1;
+        continue;
+      }
+      if (n >= KEY_SPAN) return -2;
+      if (n === keyScratch.length) keyScratch = growFloat64(keyScratch);
+      keyScratch[n] = seq * KEY_SPAN + n;
+      candScratch[n] = e;
+      n++;
+    }
+  }
+  return n;
+}
+
+function gatherMapOrder(state, sources, pred, out) {
+  const entities = state.entities;
+  if (!(entities instanceof Map)) return walkInto(state, ORDER_MAP, pred, out);
+  let meta = peekMapMeta(entities);
+  let restamped = false;
+  if (!meta || meta.size !== entities.size || meta.next >= SEQ_LIMIT) {
+    meta = restampMapSequences(entities);
+    restamped = true;
+  }
+  let n = collectSequences(entities, meta, sources, pred, restamped);
+  if (n === -1) {
+    meta = restampMapSequences(entities);
+    n = collectSequences(entities, meta, sources, pred, true);
+  }
+  if (n < 0) {
+    candScratch.length = 0;
+    return walkInto(state, ORDER_MAP, pred, out);
+  }
+  if (n > 1) keyScratch.subarray(0, n).sort();
+  let lastSeq = -1;
+  for (let k = 0; k < n; k++) {
+    const key = keyScratch[k];
+    const seq = Math.floor(key / KEY_SPAN);
+    const at = key - seq * KEY_SPAN;
+    if (seq !== lastSeq) out.push(candScratch[at]);
+    lastSeq = seq;
+  }
+  for (let k = 0; k < n; k++) candScratch[k] = null;
+  return out;
+}
+
+function gather(state, mode, sources, pred, out) {
+  out.length = 0;
+  return mode === ORDER_MAP
+    ? gatherMapOrder(state, sources, pred, out)
+    : gatherListOrder(state, sources, pred, out);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Public queries
+
+const sourceScratch = [];
+
+/** Live members of a type-pure index lane (see QUERY_LANE_TYPES), in list or Map order. */
+export function queryLane(state, lane, out = [], order) {
+  const pred = LANE_PREDICATES[lane];
+  if (!pred) {
+    throw new Error(`queryLane: '${lane}' is not a queryable lane (served: ${QUERY_LANES.join(', ')})`);
+  }
+  const mode = readOrder(order);
+  if (!entityIndexFresh(state)) return walkInto(state, mode, pred, out);
+  const members = state.entityIndex[lane];
+  sourceScratch.length = 0;
+  if (Array.isArray(members)) sourceScratch.push(members);
+  gather(state, mode, sourceScratch, pred, out);
+  sourceScratch.length = 0;
+  if (verifyQueries) verifyAgainstWalk(state, mode, pred, out, `queryLane(${lane})`);
+  return out;
+}
+
+const typePredicates = new Map();
+function predicateForTypes(types) {
+  if (types.length === 1) {
+    let pred = typePredicates.get(types[0]);
+    if (!pred) { pred = typePredicate(types); typePredicates.set(types[0], pred); }
+    return pred;
+  }
+  return typePredicate(types);
+}
+
+const singleType = [null];
+/** Live entities whose type is in `types` (a type string or an array), in list or Map order. */
+export function queryTypes(state, types, out = [], order) {
+  let list = types;
+  if (typeof types === 'string') { singleType[0] = types; list = singleType; }
+  else if (!Array.isArray(types) || types.length === 0) throw new TypeError('queryTypes: types must be a type string or a non-empty array');
+  const pred = predicateForTypes(list);
+  const mode = readOrder(order);
+  if (!entityIndexFresh(state)) { walkInto(state, mode, pred, out); singleType[0] = null; return out; }
+  const byType = state.entityIndex.byType;
+  sourceScratch.length = 0;
+  for (let i = 0; i < list.length; i++) {
+    const set = byType.get(list[i]);
+    if (set) sourceScratch.push(set);
+  }
+  gather(state, mode, sourceScratch, pred, out);
+  sourceScratch.length = 0;
+  if (verifyQueries) verifyAgainstWalk(state, mode, pred, out, `queryTypes(${list.join('|')})`);
+  singleType[0] = null;
+  return out;
+}
+
+/** Live entities a registered tag accepts, in list or Map order. */
+export function queryTagged(state, tag, out = [], order) {
+  const def = TAGS.get(tag);
+  if (!def) throw new Error(`queryTagged: tag '${tag}' is not registered`);
+  const mode = readOrder(order);
+  if (!entityIndexFresh(state)) return walkInto(state, mode, def.predicate, out);
+  const set = ensureTagSet(state, state.entityIndex, def);
+  sourceScratch.length = 0;
+  sourceScratch.push(set);
+  gather(state, mode, sourceScratch, def.predicate, out);
+  sourceScratch.length = 0;
+  if (verifyQueries) verifyAgainstWalk(state, mode, def.predicate, out, `queryTagged(${tag})`);
+  return out;
+}
+
+const singleKey = [null];
+/**
+ * Latch key over laneVersions keys (lane names such as 'stations', typeVersionKey(type),
+ * tagVersionKey(tag)), folded with the clear epoch. -1 when the index is not fresh: a caller must
+ * never treat -1 as "unchanged".
+ */
+export function queryVersion(state, keys) {
+  if (!entityIndexFresh(state)) return -1;
+  let list = keys;
+  if (typeof keys === 'string') { singleKey[0] = keys; list = singleKey; }
+  const index = state.entityIndex;
+  for (let i = 0; i < list.length; i++) {
+    const key = list[i];
+    if (typeof key === 'string' && key.startsWith('tag:')) {
+      const def = TAGS.get(key.slice(4));
+      if (def) ensureTagSet(state, index, def);
+    }
+  }
+  const v = entityIndexLaneVersion(state, list);
+  singleKey[0] = null;
+  return v;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Verify-mode audit: core calls this twice per tick when SF_QUERY_VERIFY=1. Every served lane,
+// every type present and every tag, in both orders, against the walk.
+
+const auditOut = [];
+export function auditEntityQueries(state) {
+  if (!verifyQueries || !entityIndexFresh(state)) return;
+  for (let o = 0; o < 2; o++) {
+    const order = o === 0 ? 'list' : 'map';
+    for (let i = 0; i < QUERY_LANES.length; i++) queryLane(state, QUERY_LANES[i], auditOut, order);
+    for (const type of state.entityIndex.byType.keys()) queryTypes(state, type, auditOut, order);
+    for (let i = 0; i < TAG_LIST.length; i++) queryTagged(state, TAG_LIST[i].tag, auditOut, order);
+  }
+  auditOut.length = 0;
+}
