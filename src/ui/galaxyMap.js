@@ -5586,7 +5586,7 @@ export const galaxyMapScreen = {
   onHide() {
     this._labelSolveReuse = null;
     this._dismissPlaceFinder?.();
-    const searchInput = this._root?.querySelector('.gm-search-input');
+    const searchInput = this._root?.querySelector?.('.gm-search-input');
     if (searchInput) searchInput.value = '';
     setMapOpen(this._ctx && this._ctx.state, false);
     this._visible = false;
@@ -9768,7 +9768,9 @@ _draw() {
     let placed;
     if (bindings) placed = freshLabelSolveResult(last.snapshot.placed, bindings);
     else {
-      placed = placeChartLabels(candidates, { ...environment, priorityOf, eligible });
+      // Last frame's seats ride along (outside `environment`, which the reuse check compares as
+      // plain data): a name holds its seat while the chart pans and zooms under it.
+      placed = placeChartLabels(candidates, { ...environment, priorityOf, eligible, previous: this._labelSeats || null });
       this._labelSolveReuse = null;
       if (reusable && matchLabelSolveInputs(input, input)) {
         try {
@@ -9781,6 +9783,9 @@ _draw() {
       }
     }
     if (navigationPlacements.length) placed.unshift(...navigationPlacements);
+    const seats = new Map();
+    for (const pl of placed) if (pl && pl.visible && pl.seatKey !== undefined) seats.set(String(pl.id), pl.seatKey);
+    this._labelSeats = seats;
     // what the drag reading must keep off: the marks, the names and the level's own rects
     this._readingObstacles = {
       segments,
