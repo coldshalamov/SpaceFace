@@ -901,6 +901,33 @@ test('a bracket that already names the Line press keeps the tag to the work tool
   });
 });
 
+test('a Swarm bracket that already names the Line press owns that instruction', () => {
+  withWorldObjectHarness(({ state, win, doc, canvas, tick, pointOn, rock, hudEl }) => {
+    state.run = { kind: 'survival', ruleset: 'swarm', phase: 'active' };
+    rock.occupantGeneration = 41;
+    state.masslineAcquisition = {
+      selected: { status: 'ready', targetId: rock.id, occupantGeneration: rock.occupantGeneration },
+      validUntil: state.simTime + 1,
+    };
+    document.body.dataset = {};
+    document.documentElement = { dataset: {} };
+    document.body.dataset.hudSkin = 'orrery';
+    document.documentElement.dataset.sfMobileFlight = '0';
+    const bracket = {
+      style: { display: 'block' }, textContent: 'RMB / F · LATCH', dataset: { targetId: String(rock.id) },
+      classList: { contains: () => true }, hasAttribute: () => true, isConnected: true, getAttribute: () => null,
+    };
+    doc.querySelector = () => bracket;
+    const pt = pointOn(rock);
+    win.dispatch('mousemove', { clientX: pt.x, clientY: pt.y });
+    canvas.dispatch('mousemove', { target: canvas, clientX: pt.x, clientY: pt.y });
+    tick();
+    const tag = hudEl.children[0];
+    const hint = tag.children.find((child) => child.className === 'sf-woi__hint');
+    assert.equal(hint.textContent, '', 'the fight tag does not print a second copy of the bracket latch press');
+  });
+});
+
 test('a rope acquired mid-hold only arms on the next press', () => {
   withWorldObjectHarness(({ state, tick, clickDownAt, clickUp, lineDown, lineUp, pointOn, station, hostile, thrower }) => {
     state.settings.gameplay.masslineReleaseAssist = 'arm';
