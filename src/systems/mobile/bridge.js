@@ -5,6 +5,40 @@ import { resolveSteeringView } from '../racingSteer.js';
 import { racingTouchDrive } from '../racingGeometry.js';
 import { isThrowArmPayload } from '../masslineThrow.js';
 import { massline2Flag } from '../../data/featureFlags.js';
+import { HAPTIC_VERB_PULSES, normalizeHapticLevel } from '../gamepad.js';
+
+
+export const MOBILE_VIBRATE_MIN_GAP_S = 0.08;
+
+function clamp01(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
+}
+
+/**
+ * Android's Vibration API has no amplitude channel, so the haptics level and pulse strength
+ * scale duration. Strong-low beats are one thud; weak/high beats read as a short double tap.
+ */
+export function mobileVibrationPattern(spec, haptics = 'full') {
+  const level = normalizeHapticLevel(haptics);
+  if (!spec || level === 'off') return null;
+  const motor = level === 'low' ? 0.5 : 1;
+  const strong = clamp01(spec.strong) * motor;
+  const weak = clamp01(spec.weak) * motor;
+  const peak = Math.max(strong, weak);
+  if (peak < 0.06) return null;
+  const base = Math.max(18, Math.round((Number(spec.ms) || 70) * (0.45 + 0.55 * peak)));
+  if (weak > strong * 1.25) {
+    const first = Math.max(12, Math.round(base * 0.45));
+    const second = Math.max(12, Math.round(base * 0.55));
+    return [first, 24, second];
+  }
+  return base;
+}
+
+function mobileVibrateSupported(navigatorRef) {
+  return !!(navigatorRef && typeof navigatorRef.vibrate === 'function');
+}
 
 const NEUTRAL = () => ({ flight: { active:false, magnitude:0, boost:false, brake:false }, actions:{}, aim:null });
 const VIRTUAL_ACTIONS = new Set(['tether','reelIn','reelOut','brake', ...ALL_POWERS.filter(p => p.kind !== 'ui').map(p => p.id)]);
@@ -24,6 +58,49 @@ export function enhanceMobileTouch(touch, ctx = {}, {
   let lastContext = '', lastTick = -1, allowedLastTick = false, previousHolds = {};
   let observedTouch = false, stopDiscovery = null;
   const cfg = () => state?.settings?.controls?.touch || {};
+  let lastVibrateAtS = -Infinity;
+  const vibrationClock = () => Number.isFinite(state?.simTime) ? state.simTime : (Number.isFinite(state?.tick) ? state.tick / 60 : 0);
+  const vibratePulse = (spec) => {
+    const nav = win?.navigator;
+    if (!touch.active || !mobileVibrateSupported(nav) || !canFly(state, doc)) return false;
+    const pattern = mobileVibrationPattern(spec, state?.settings?.accessibility?.haptics);
+    if (!pattern) return false;
+    const now = vibrationClock();
+    if (now - lastVibrateAtS < MOBILE_VIBRATE_MIN_GAP_S) return false;
+    try {
+      if (nav.vibrate(pattern) === false) return false;
+      lastVibrateAtS = now;
+      return true;
+    } catch (_) {
+      return false;
+    }
+  };
+  const vibrateForPlayerEvent = (spec) => vibratePulse(spec);
+  const vibrationUnsubs = [];
+  const onVibrationEvent = (event, fn) => {
+    const off = ctx.bus?.on?.(event, fn);
+    if (typeof off === 'function') vibrationUnsubs.push(off);
+  };
+  if (ctx.bus?.on) {
+    for (const event of ['tether:latched', 'tether:cut', 'massline:snareCaught', 'cloak:engaged', 'massline:playerLineCut', 'tether:whipSnap']) {
+      onVibrationEvent(event, () => vibrateForPlayerEvent(HAPTIC_VERB_PULSES[event]));
+    }
+    onVibrationEvent('charge:detonated', (p) => {
+      if (p && (p.trigger === 'manual' || p.trigger === 'proximity')) vibrateForPlayerEvent(HAPTIC_VERB_PULSES['charge:detonated']);
+    });
+    onVibrationEvent('ship:dash', (p) => {
+      if (state?.playerId != null && p?.shipId === state.playerId) vibrateForPlayerEvent(HAPTIC_VERB_PULSES['ship:dash']);
+    });
+    onVibrationEvent('projectile:hit', (p) => {
+      if (state?.playerId != null && p?.targetId === state.playerId) vibrateForPlayerEvent(HAPTIC_VERB_PULSES['projectile:hit']);
+    });
+    onVibrationEvent('entity:killed', (p) => {
+      if (state?.playerId != null && p?.killerId === state.playerId) vibrateForPlayerEvent(HAPTIC_VERB_PULSES[p?.cause === 'massline_whip' ? 'kill:thrown' : 'entity:killed']);
+    });
+    onVibrationEvent('combat:baseDestroyed', (p) => {
+      if (state?.playerId != null && p?.killerId === state.playerId) vibrateForPlayerEvent(HAPTIC_VERB_PULSES['combat:baseDestroyed']);
+    });
+  }
   const setConfig = (key, value) => {
     if (!state?.settings) return;
     state.settings.controls ||= {}; state.settings.controls.touch ||= {};
@@ -31,7 +108,7 @@ export function enhanceMobileTouch(touch, ctx = {}, {
     ctx.bus?.emit?.('settings:changed', { section:'controls' });
   };
   // Test/debug inspectable device state, not part of the serialized simulation.
-  touch.mobile = { model, get frame() { return frame; } };
+  touch.mobile = { model, vibratePulse, get frame() { return frame; } };
 
   function attach(nextHost) {
     if (!nextHost || nextHost === host) return;
@@ -141,6 +218,9 @@ export function enhanceMobileTouch(touch, ctx = {}, {
     if (!this.active) {
       model.reset(); neutralize(); detach?.(); host = null;
       allowedLastTick = false; lastContext = ''; lastTick = -1;
+      if (mobileVibrateSupported(win?.navigator)) {
+        try { win.navigator.vibrate(0); } catch (_) { /* vibration is best-effort */ }
+      }
     }
     if (changed) ctx.bus?.emit?.(this.active ? 'touch:enabled' : 'touch:disabled', {});
   };
@@ -233,6 +313,6 @@ export function enhanceMobileTouch(touch, ctx = {}, {
     // Rendering is event/tick driven, with numerics throttled by view. No second animation loop.
     view?.render(frame);
   };
-  touch.destroy = function() { this.setEnabled(false); };
+  touch.destroy = function() { this.setEnabled(false); while (vibrationUnsubs.length) vibrationUnsubs.pop()(); };
   return touch;
 }

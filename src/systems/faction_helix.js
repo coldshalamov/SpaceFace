@@ -47,6 +47,7 @@ import { hash32 } from '../core/rng.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { strideDt } from '../core/catchupPolicy.js';
 import { counted } from '../core/numberFormat.js';
+import { queryTagged, queryTypes, registerEntityTag, syncEntityTags } from '../core/entityQuery.js';
 
 
 const FLAG = (HELIX.custom && HELIX.custom.falseFlag) || {};
@@ -72,6 +73,30 @@ function entityListOf(state) {
   if (Array.isArray(state.entityList)) return state.entityList;
   if (state.entities && typeof state.entities.values === 'function') return [...state.entities.values()];
   return [];
+}
+
+// ── Query tag (lean sim C3) ───────────────────────────────────────────────────
+// The lien and desk passes used to walk the whole entity list. They now read one tag lane
+// (entityList order, live members): the loosest presence test for a lien drone, an audit desk,
+// or a hull with a lien stuck to it. Every exact comparison stays at the read site.
+// Writers: lienDrone and helixAudit are stamped only in spawn literals (this file's field desk,
+// authored casts); this file is the only writer of lienStuck and of a cleared helixAudit, and
+// it re-tags the body after each write. The pack census (_tickPacks) and the notice scans stay
+// list walks: helixFalseFlag/helixPack are rewritten after spawn by the 703 pack encounter,
+// weighingWorksite and missionSpawningOps, which do not re-tag.
+export const HELIX_TAG = registerEntityTag('helixLien', (e) => {
+  const d = e.data;
+  return !!(d && (d.lienDrone === true || d.helixAudit === true || d.lienStuck != null));
+});
+const stuckRows = [];
+const droneRows = [];
+const huntRows = [];
+const deskRows = [];
+
+/** The tag lane in list order when the pass reads the live entity list; a fixture's Map
+ *  fallback (entityListOf's copy) keeps its own rows. */
+function helixTagged(state, entities, out) {
+  return entities === state.entityList ? queryTagged(state, HELIX_TAG, out) : entities;
 }
 
 function survivalRunActive(state) {
@@ -802,7 +827,9 @@ export const factionHelix = {
     // Stale stamps first: a lienStuck naming a dead or absent drone is dead
     // paperwork — the mass frees and the hull can be liened again. A scrape that
     // kills the stuck drone inside the dwell lands here too.
-    for (const ship of entities) {
+    const stamped = helixTagged(state, entities, stuckRows);
+    for (let si = 0; si < stamped.length; si++) {
+      const ship = stamped[si];
       const sd = ship && ship.data;
       if (!ship || ship.alive === false || !sd || sd.lienStuck == null) continue;
       const drone = ent(state, sd.lienStuck);
@@ -813,10 +840,17 @@ export const factionHelix = {
       const staleId = sd.lienStuck;
       delete sd.lienStuck;
       delete sd.lienMassT;
+      syncEntityTags(state, ship);
       this.bus && this.bus.emit('helix:lienScraped', { shipId: ship.id, droneId: staleId, t: now });
     }
+    if (stamped === stuckRows) stuckRows.length = 0;
 
-    for (const drone of entities) {
+    // Candidate hulls for the hunt, read once per pass (alive, stamps and poses stay read per
+    // row, so a hull stuck or a drone spent earlier in the pass reads as the walk did).
+    let hunt = null;
+    const drones = helixTagged(state, entities, droneRows);
+    for (let di = 0; di < drones.length; di++) {
+      const drone = drones[di];
       if (!drone || drone.alive === false || !drone.pos) continue;
       const dd = drone.data || {};
       if (dd.lienDrone !== true) continue;
@@ -834,6 +868,7 @@ export const factionHelix = {
           sd.lienFiledCr = (Number(sd.lienFiledCr) || 0) + FINE_CR;
           delete sd.lienStuck;
           delete sd.lienMassT;
+          syncEntityTags(state, ship);
           hx.liensFiled[ship.id] = (Number(hx.liensFiled[ship.id]) || 0) + FINE_CR;
           // The instrument is spent before the wire sings — a listener that
           // re-enters the tick must find the drone already off the hull.
@@ -858,7 +893,9 @@ export const factionHelix = {
 
       // Unstuck drones hunt the nearest non-Helix hull in reach — the player counts too.
       let best = null, bestD2 = ATTACH_WU * ATTACH_WU;
-      for (const ship of entities) {
+      if (hunt === null) hunt = this._lienHuntRows(state, entities);
+      for (let hi = 0; hi < hunt.length; hi++) {
+        const ship = hunt[hi];
         if (!ship || ship === drone || ship.alive === false || !ship.pos) continue;
         if (ship.type !== 'ship' && ship.id !== (state.playerId || null)) continue;
         if (ship.factionId === FACTION_ID) continue;
@@ -871,6 +908,7 @@ export const factionHelix = {
         const bd = best.data || (best.data = {});
         bd.lienStuck = drone.id;
         bd.lienMassT = LIEN_MASS_T;
+        syncEntityTags(state, best);
         dd.lienOn = best.id;
         dd.lienAtS = now;
         this.bus && this.bus.emit('helix:lienStuck', {
@@ -878,6 +916,23 @@ export const factionHelix = {
         });
       }
     }
+    if (drones === droneRows) droneRows.length = 0;
+    if (hunt === huntRows) huntRows.length = 0;
+  },
+
+  /**
+   * The hunt's candidates: the walk accepted a ship, or the pilot whatever its type, nearest
+   * first with ties to the earlier list row. The ship lane answers in list order; a pilot that
+   * is not a ship would need its own list slot, so that (rare) pass keeps the walk.
+   */
+  _lienHuntRows(state, entities) {
+    if (entities !== state.entityList) return entities;
+    const pid = state.playerId || null;
+    if (pid != null && state.entities && typeof state.entities.get === 'function') {
+      const pilot = state.entities.get(pid);
+      if (pilot && pilot.type !== 'ship' && pilot.alive !== false) return entities;
+    }
+    return queryTypes(state, 'ship', huntRows);
   },
 
   // ── 3. assessment desks: discovery, fielding, recall ────────────────────────────
@@ -980,10 +1035,13 @@ export const factionHelix = {
 
   _tickDesks(state, hx, entities, now, dt) {
     // Discover: any live body carrying the audit stamp registers a desk record.
-    for (const e of entities) {
+    const audited = helixTagged(state, entities, deskRows);
+    for (let i = 0; i < audited.length; i++) {
+      const e = audited[i];
       if (!e || e.alive === false || !e.pos) continue;
       if (e.data && e.data.helixAudit === true) this._registerDesk(state, hx, e, now);
     }
+    if (audited === deskRows) deskRows.length = 0;
     // Reconcile: a desk whose body is gone, recycled, or stripped of its tag
     // went quiet — the verdict files once, its wire lapses. Only the sector we
     // stand in is reconciled: a desk elsewhere is unloaded, not dead.
@@ -1038,6 +1096,7 @@ export const factionHelix = {
           rec.awayT += dt;
           if (rec.awayT >= HELIX_DESKS.orphanS) {
             desk.data.helixAudit = false;
+            syncEntityTags(state, desk);
             this._markDeskGone(state, hx, rec, 'recalled', false);
             this.helpers.removeEntity && this.helpers.removeEntity(desk.id, { reason: 'helix_desk_recalled' });
             this._log(state, HELIX_BARKS.deskRecalled);
@@ -1945,6 +2004,7 @@ export const factionHelix = {
         if (ship && ship.data && ship.data.lienStuck === p.id) {
           delete ship.data.lienStuck;
           delete ship.data.lienMassT;
+          syncEntityTags(state, ship);
         }
         vd.lienOn = null;
         this.bus && this.bus.emit('helix:lienScraped', { shipId: stuckId, droneId: p.id, t: now });

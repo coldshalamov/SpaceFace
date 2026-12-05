@@ -31,6 +31,7 @@ const NEW_KEYS = [
   ['video', 'hudScale', 1],
   ['video', 'hudOpacity', 1],
   ['video', 'screenShake', 100],
+  ['video', 'brightness', 1],
 ];
 
 function makeStorage() {
@@ -74,6 +75,7 @@ test('every new key round-trips through the profile snapshot unchanged', () => {
     'video.hudScale': 1.25,
     'video.hudOpacity': 0.6,
     'video.screenShake': 40,
+    'video.brightness': 1.35,
   };
   for (const [path, value] of Object.entries(edits)) {
     const [section, key] = path.split('.');
@@ -87,6 +89,22 @@ test('every new key round-trips through the profile snapshot unchanged', () => {
     const [section, key] = path.split('.');
     assert.equal(stored.settings[section][key], value, `profile persists ${path}`);
   }
+});
+
+
+test('brightness is a clamped multiplier over authored exposure, with a legacy-profile neutral migration', async () => {
+  const { exposedWithVideoBrightness, normalizeVideoBrightness } = await import('../src/render/brightness.js');
+  assert.equal(normalizeVideoBrightness(undefined), 1);
+  assert.equal(normalizeVideoBrightness(0.1), 0.6);
+  assert.equal(normalizeVideoBrightness(9), 1.6);
+  assert.ok(Math.abs(exposedWithVideoBrightness(0.82, { brightness: 1.2 }) - 0.984) < 1e-12);
+  assert.equal(exposedWithVideoBrightness(0.82, {}), 0.82, 'missing legacy key leaves the authored exposure untouched');
+
+  const { mergeProfileSettings } = await import('../src/core/graphicsProfileBootstrap.js');
+  const merged = mergeProfileSettings(createGameState(11).settings, { video: {} });
+  assert.equal(merged.video.brightness, 1, 'an old profile migrates to neutral brightness');
+  const clamped = mergeProfileSettings(createGameState(11).settings, { video: { brightness: 99 } });
+  assert.equal(clamped.video.brightness, 1.6);
 });
 
 test('hudScale/hudOpacity reach #hud as CSS variables through the hudLayout reader', () => {
@@ -129,7 +147,7 @@ test('every parity key has a live reader — no write-only settings', () => {
 test('the settings screen exposes the audio, HUD, camera, resolution and effects options', () => {
   const source = fs.readFileSync(new URL('../src/ui/screens/settings.js', import.meta.url), 'utf8');
   for (const key of ['voice', 'engine', 'ambient', 'combat', 'ui', 'comms',
-    'hudScale', 'hudOpacity', 'screenShake',
+    'hudScale', 'hudOpacity', 'screenShake', 'brightness',
     'chaseClose', 'postFx', 'sharpen', 'bloomLevels', 'resolution', 'bloomThreshold']) {
     assert.match(source, new RegExp(`'${section_key(key)}'`), `settings.js writes ${key}`);
   }

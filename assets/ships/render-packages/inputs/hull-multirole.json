@@ -7,7 +7,7 @@
   "compiler": {
     "externalizeKtx2": true,
     "externalizeKtx2Hashes": [
-      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+      "e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5"
     ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
@@ -28,12 +28,12 @@
     "metadataUrl": "assets/ships/release/render-packages/hull-multirole/render-package.json",
     "outputDir": "assets/ships/release/render-packages/hull-multirole",
     "releaseAssetId": "hull_multirole",
-    "releaseBytes": 3290552,
-    "releaseSha256": "6cc0244350fb9993b058fe5a12b32622121044ce65c6bbe4410e09fef8375c0c",
+    "releaseBytes": 1004232,
+    "releaseSha256": "42421dc2ce230b400720300d0f4463af6ab479a93a1fa8b62c20a6f3cd17a153",
     "rootNode": "HULL_MULTIROLE_ROOT",
     "runtimeAssetId": "SF_HULL_MULTIROLE",
     "sharedKtx2Hashes": [
-      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+      "e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5"
     ],
     "slot": "hull",
     "sourceUrl": "assets/ships/release/parts/hulls/hull_multirole.glb"
@@ -45,8 +45,8 @@
     "ktx2Textures": 5,
     "meshoptBufferViews": 16,
     "release": "assets/ships/release/parts/hulls/hull_multirole.glb",
-    "releaseBytes": 3290552,
-    "releaseSha256": "6cc0244350fb9993b058fe5a12b32622121044ce65c6bbe4410e09fef8375c0c",
+    "releaseBytes": 1004232,
+    "releaseSha256": "42421dc2ce230b400720300d0f4463af6ab479a93a1fa8b62c20a6f3cd17a153",
     "source": "assets/ships/parts/hulls/hull_multirole.glb",
     "sourceBytes": 3171992,
     "sourceSha256": "f3c083d2b6e3c2e37c4d9a8f12ca8bf829a7c8b070a450a8f71a4e6f776da821",
@@ -230,8 +230,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 3290552,
-    "sha256": "6cc0244350fb9993b058fe5a12b32622121044ce65c6bbe4410e09fef8375c0c",
+    "bytes": 1004232,
+    "sha256": "42421dc2ce230b400720300d0f4463af6ab479a93a1fa8b62c20a6f3cd17a153",
     "uri": "assets/ships/release/parts/hulls/hull_multirole.glb"
   }
 }

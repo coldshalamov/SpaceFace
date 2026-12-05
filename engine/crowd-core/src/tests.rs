@@ -323,3 +323,120 @@ fn free_yaw_kick_is_the_owners_f64_set_angvel() {
     f.yaw_kick(r, 0.77, 3.3);
     assert_eq!(f.wy[r], (0.7f32 as f64 - 0.77 / 3.3) as f32);
 }
+
+// ---------------------------------------------------------------------------------------------
+// Near test (flight.rs Near): the cell hash is only a prefilter, so every answer must equal the
+// brute-force answer of the exact pair predicate (which the JS twin evaluates the same way).
+// ---------------------------------------------------------------------------------------------
+fn near_brute(n: &Near, count: usize, a: usize, k: f64, pred: f64, horizon: f64) -> bool {
+    (0..count).any(|b| b != a && near_pair(n.cx[a], n.cz[a], n.rr[a], n.vx[a], n.vz[a], k,
+        n.cx[b], n.cz[b], n.hx[b], n.hz[b], n.rr[b], n.vx[b], n.vz[b], pred, horizon))
+}
+
+#[test]
+fn near_pair_is_the_spec_range() {
+    let (pred, h) = (3.5, 8.0 / 60.0);
+    // Two resting circles r 4 and 6: near up to centre distance 4 + 6 + 3.5 = 13.5.
+    assert!(near_pair(0.0, 0.0, 4.0, 0.0, 0.0, 1.0, 13.5, 0.0, 0.0, 0.0, 6.0, 0.0, 0.0, pred, h));
+    assert!(!near_pair(0.0, 0.0, 4.0, 0.0, 0.0, 1.0, 13.5001, 0.0, 0.0, 0.0, 6.0, 0.0, 0.0, pred, h));
+    // k = 2 doubles the whole range.
+    assert!(near_pair(0.0, 0.0, 4.0, 0.0, 0.0, 2.0, 27.0, 0.0, 0.0, 0.0, 6.0, 0.0, 0.0, pred, h));
+    assert!(!near_pair(0.0, 0.0, 4.0, 0.0, 0.0, 2.0, 27.001, 0.0, 0.0, 0.0, 6.0, 0.0, 0.0, pred, h));
+    // Closing at 300 WU/s adds 300 * 8 ticks = 40 WU of reach.
+    assert!(near_pair(0.0, 0.0, 4.0, 300.0, 0.0, 1.0, 53.4, 0.0, 0.0, 0.0, 6.0, 0.0, 0.0, pred, h));
+    assert!(!near_pair(0.0, 0.0, 4.0, 300.0, 0.0, 1.0, 53.6, 0.0, 0.0, 0.0, 6.0, 0.0, 0.0, pred, h));
+    // A box: distance is to its edge, not its centre.
+    assert!(near_pair(0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 104.0, 0.0, 100.0, 5.0, 0.0, 0.0, 0.0, pred, h));
+    assert!(!near_pair(0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 104.6, 0.0, 100.0, 5.0, 0.0, 0.0, 0.0, pred, h));
+}
+
+#[test]
+fn near_run_equals_brute_force() {
+    let mut r = Rng(31);
+    let (pred, h) = (3.5, 8.0 / 60.0);
+    let mut near = Near::new(600, 2000);
+    for round in 0..40 {
+        let n = 1 + r.u(500);
+        for b in 0..n {
+            let wide = r.u(10) == 0;
+            near.cx[b] = r.f(-3000.0, 3000.0);
+            near.cz[b] = r.f(-3000.0, 3000.0);
+            let span = if r.u(4) == 0 { 2000.0 } else { 300.0 };
+            near.hx[b] = if wide { r.f(0.0, span) } else { 0.0 };
+            near.hz[b] = if wide { r.f(0.0, 200.0) } else { 0.0 };
+            near.rr[b] = r.f(0.0, 40.0);
+            let fast = r.u(6) == 0;
+            near.vx[b] = r.f(-1.0, 1.0) * if fast { 400.0 } else { 10.0 };
+            near.vz[b] = r.f(-1.0, 1.0) * if fast { 400.0 } else { 10.0 };
+        }
+        // Clusters so plenty of queries sit on the edge of their range.
+        for b in 1..n {
+            if r.u(3) == 0 {
+                let o = r.u(b);
+                let ang = r.f(0.0, 6.283);
+                let d = near.rr[b] + near.rr[o] + pred + r.f(-2.0, 60.0);
+                near.cx[b] = near.cx[o] + d * ang.cos();
+                near.cz[b] = near.cz[o] + d * ang.sin();
+                near.hx[b] = 0.0;
+                near.hz[b] = 0.0;
+            }
+        }
+        let nq = r.u(n + 1);
+        for q in 0..nq {
+            near.q_solid[q] = r.u(n) as u32;
+            near.q_k[q] = if r.u(2) == 0 { 1.0 } else { 2.0 };
+        }
+        let cell = [32.0, 128.0, 500.0][round % 3];
+        let count = near.run(n, nq, pred, h, cell);
+        let mut expect = 0;
+        for q in 0..nq {
+            let want = near_brute(&near, n, near.q_solid[q] as usize, near.q_k[q], pred, h);
+            assert_eq!(near.q_out[q] != 0, want, "round {round} query {q}");
+            expect += want as u32;
+        }
+        assert_eq!(count, expect);
+    }
+}
+
+#[test]
+fn near_overflowing_hash_entries_still_answers_exactly() {
+    let (pred, h) = (3.5, 8.0 / 60.0);
+    let mut near = Near::new(64, 4); // almost no entries: nearly everything is a big solid
+    for b in 0..64 {
+        near.cx[b] = (b % 8) as f64 * 20.0;
+        near.cz[b] = (b / 8) as f64 * 20.0;
+        near.rr[b] = if b == 63 { 1.0 } else { 3.0 };
+        near.hx[b] = 0.0;
+        near.hz[b] = 0.0;
+        near.vx[b] = 0.0;
+        near.vz[b] = 0.0;
+    }
+    for q in 0..64 {
+        near.q_solid[q] = q as u32;
+        near.q_k[q] = 1.0;
+    }
+    near.run(64, 64, pred, h, 16.0);
+    for q in 0..64 {
+        assert_eq!(near.q_out[q] != 0, near_brute(&near, 64, q, 1.0, pred, h));
+    }
+    // A lone solid is never near itself; an empty query list answers nothing.
+    let mut one = Near::new(2, 8);
+    one.rr[0] = 5.0;
+    one.q_solid[0] = 0;
+    one.q_k[0] = 2.0;
+    assert_eq!(one.run(1, 1, pred, h, 128.0), 0);
+    assert_eq!(one.run(1, 0, pred, h, 128.0), 0);
+}
+
+#[test]
+fn free_load_marks_scratch_rows_live() {
+    let mut f = Free::new(4);
+    f.x[0] = 1.0;
+    f.qw[0] = 1.0;
+    f.vx[0] = 6.0;
+    f.load(1);
+    f.fly(1, 1, 6, H60, 1.0 / 60.0);
+    assert!(f.x[0] > 1.0);
+    let c = Core::new(&cfg());
+    assert_eq!(c.near.cap, 1200);
+}

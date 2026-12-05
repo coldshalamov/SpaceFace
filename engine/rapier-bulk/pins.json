@@ -1,0 +1,47 @@
+{
+  "what": "Pins for the reproducible source build of @dimforge/rapier3d-compat 0.19.3 (Track C step C2). scripts/engine/build-rapier-bulk.mjs reads this file. Every value marked measured was read from bytes already on disk (npm package + vendored bundle); every null is unknown until the upstream source is fetched with the owner's approval.",
+  "upstream": {
+    "repo": "https://github.com/dimforge/rapier.js",
+    "tag": "v0.19.3",
+    "commit": null,
+    "package": "@dimforge/rapier3d-compat",
+    "version": "0.19.3"
+  },
+  "toolchain": {
+    "wasmBindgen": "0.2.100",
+    "walrus": "0.23.3",
+    "measuredFrom": "producers custom section of the embedded wasm (processed-by walrus 0.23.3, wasm-bindgen 0.2.100); rustc is not recorded there",
+    "rustc": null,
+    "rustflags": null,
+    "wasmOpt": null,
+    "bundler": null
+  },
+  "npmBundle": {
+    "file": "node_modules/@dimforge/rapier3d-compat/rapier.mjs",
+    "bytes": 2238719,
+    "sha256": "bce2c762b440101ebf8cbff038a71fe1884488becd0a53b9a7c0a7e3daf13a2b"
+  },
+  "embeddedWasm": {
+    "bytes": 1569588,
+    "sha256": "1ce1c8c4036b4dcd3bde86c6efdb0f270cf5e274979b1de6ab8052947ef166c5",
+    "note": "The bit-exact target: a source build is accepted only if its wasm hashes to this."
+  },
+  "vendoredBundle": {
+    "file": "vendor/rapier3d-compat/rapier.mjs",
+    "bytes": 2239012,
+    "sha256": "abdaa9b685a6686eae5548365c1d9a13d40bc36ed0b3d61a62bca0bd0a1666c0",
+    "edit": {
+      "landed": "4209697e3b15c2fb3dff0b4a7dc01f3e1414790f",
+      "anchor": "});export{",
+      "replacement": "});/* SpaceFace edit (the only one; otherwise byte-identical to npm @dimforge/rapier3d-compat 0.19.3): export the wasm instance exports so src/core/rapierBatchIO.js can call raw body-set accessors without wrapper objects. */function __spacefaceRawWasmExports(){return A}export{__spacefaceRawWasmExports,"
+    }
+  },
+  "downloadsAwaitingApproval": [
+    "dimforge/rapier.js source at tag v0.19.3 (git clone or GitHub tarball; size unknown until fetched)",
+    "every crate in that tag's Cargo.lock (rapier3d, parry3d, nalgebra and their dependencies; list and size unknown until the lock is read)",
+    "wasm-bindgen-cli 0.2.100 (cargo install, or the prebuilt release archive)",
+    "the Rust toolchain the tag pins (rust-toolchain file, if any) with its wasm32-unknown-unknown target; only stable-x86_64-pc-windows-msvc is installed",
+    "wasm-opt (binaryen) at the version upstream's script uses, if it runs one; not installed",
+    "wasm-pack and the npm devDependencies of upstream's build (bundler, base64 inliner), if its script uses them; not installed"
+  ]
+}

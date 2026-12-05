@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import { queuePhysicsImpulse, writePhysicsControl } from '../src/core/physicsAuthority.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
+import { POST_P_DIRTY } from '../src/core/physicsBodyTable.js';
 
 const DT = 1 / 60;
 
@@ -168,7 +169,7 @@ test('batched pose publication matches native rereads through control, teleports
     const reference = owners[1];
     const enforcePlane = reference._enforcePlane.bind(reference);
     reference._enforcePlane = rec => {
-      if (rec.postStep) rec.postStep.pDirty = true;
+      reference._markPostDirty(rec, POST_P_DIRTY);
       return enforcePlane(rec);
     };
     for (let side = 0; side < 2; side++) owners[side].syncFromEntities(actors[side]);

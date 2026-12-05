@@ -37,7 +37,7 @@ import { LANE_GIMMICK_LABELS } from '../data/laneContacts.js';
 import { interactionClassLine, interactionDisplayName, interactionProfileForEntity, presentationStatusWord } from '../data/entityInteractionProfiles.js';
 import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
 import { isBeamTargetEligible, beamRangeFor } from '../systems/miningBeamTargetingRead.js';
-import { initialMouseToolLane } from '../systems/input.js';
+import { initialMouseToolLane } from './pointerToolLane.js';
 import { resolveActionLabel } from '../data/inputBindingLabels.js';
 import { formatDistance } from './units.js';
 import { throwActionCue } from './throwCue.js';

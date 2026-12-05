@@ -498,6 +498,7 @@ ${RO} .sf-runover__key { display:inline-flex; align-items:center; height:24px; p
   border:1px solid rgb(18 18 19 / .4); font:600 12px/1 var(--dp-face-code, "Spline Sans Mono", ui-monospace, monospace);
   letter-spacing:0; text-transform:none;
   background:rgb(255 255 255 / .22); box-shadow:inset 0 1px 0 rgb(255 255 255 / .45), 0 1px 0 rgb(18 18 19 / .35); }
+${RO} .sf-runover__key::before { content:attr(data-keycap); }
 ${RO} .sf-runover__quiet { height:56px; margin:0; padding:0 20px; cursor:pointer; background:rgb(17 17 18 / .86);
   border:1px solid rgb(255 255 255 / .18); border-radius:8px; color:var(--dp-ink, #ffffff);
   background-image:var(--dp-fin-key-face); box-shadow:var(--dp-fin-key);

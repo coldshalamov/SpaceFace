@@ -8,7 +8,6 @@ export function fakeDom() {
       tagName,
       id: '',
       className: '',
-      textContent: '',
       innerHTML: '',
       children: [],
       parentNode: null,
@@ -51,6 +50,13 @@ export function fakeDom() {
       focus() {},
       click() { for (const fn of this.listeners.click || []) fn({ target: this, preventDefault() {}, stopPropagation() {} }); },
     };
+    // DOM textContent is the concatenation of descendant text. The stub keeps leaves as text nodes
+    // in all but tag name, so model that aggregation instead of making every button look empty.
+    let ownText = '';
+    Object.defineProperty(node, 'textContent', {
+      get() { return ownText + this.children.map((child) => child.textContent).join(''); },
+      set(value) { this.children.length = 0; ownText = String(value ?? ''); },
+    });
     node.classList = {
       add(...names) { node.className = [...node.className.split(/\s+/), ...names].filter(Boolean).join(' '); },
       remove(...names) {

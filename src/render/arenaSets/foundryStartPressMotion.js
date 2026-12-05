@@ -6,38 +6,53 @@ const DROP_S = 0.12;
 const RISE_S = 0.6;
 const WARNING_TOGGLES_PER_S = 6;
 
-/** Read the installed toy's simulation clock. Reuse `out` for the life of the visual slot. */
-export function sampleFoundryStartPressMotion(toy, elapsedS, options, out = {}) {
+/**
+ * Read the installed toy's simulation clock. Reuse `out` for the life of the visual slot.
+ * `clock` (optional, R13-6) is the trap-restarted cycle clock the sim announced on
+ * `foundry:machineClock` — `{ originS, tellS, surgeS }` in the same elapsed units — so the
+ * visible tell is the trap's short one the damage verdict is already reading. A new trap
+ * hands down a new clock object, which resamples the phase at once.
+ */
+export function sampleFoundryStartPressMotion(toy, elapsedS, options, out = {}, clock = null) {
   out.dropWu = 0;
   out.lamp = 'off';
   if (toy?.kind !== 'crusher' || !Number.isFinite(elapsedS) || elapsedS < 0) {
     out.toy = null;
     out.phase = 'inactive';
+    out.clock = clock;
     return out;
   }
 
-  // Reuse the authoritative boundary within one phase. A new install, seek or phase asks
+  // Reuse the authoritative boundary within one phase. A new install, seek, trap or phase asks
   // crusherPhase again; the frame loop has no independently advancing countdown.
-  if (out.toy !== toy || elapsedS < out.sampledAtS || elapsedS >= out.phaseEndsAtS) {
-    const phase = crusherPhase(toy, elapsedS);
+  if (out.toy !== toy || out.clock !== clock || elapsedS < out.sampledAtS || elapsedS >= out.phaseEndsAtS) {
+    const phase = crusherPhase(toy, elapsedS, clock);
     out.toy = toy;
+    out.clock = clock;
     out.phase = phase.phase;
+    out.trap = phase.trap === true;
     out.sampledAtS = elapsedS;
     out.phaseEndsAtS = elapsedS + phase.remainingS;
   }
 
   const remainingS = Math.max(0, out.phaseEndsAtS - elapsedS);
   if (out.phase === 'warning') {
-    const warningS = toy.cycle?.warningS ?? CRUSHER_CYCLE.warningS;
+    const warningS = out.trap && Number.isFinite(clock?.tellS) ? clock.tellS
+      : toy.cycle?.warningS ?? CRUSHER_CYCLE.warningS;
     const ageS = Math.max(0, warningS - remainingS);
     const steady = options?.motionReduce || options?.flashReduce;
     out.lamp = steady || Math.floor(ageS * WARNING_TOGGLES_PER_S) % 2 === 0 ? 'red' : 'off';
     out.dropWu = options?.motionReduce ? 0 : 1.5 * (1 - Math.cos(ageS * Math.PI * WARNING_TOGGLES_PER_S));
   } else if (out.phase === 'surge') {
-    const surgeS = toy.cycle?.surgeS ?? CRUSHER_CYCLE.surgeS;
+    const surgeS = out.trap && Number.isFinite(clock?.surgeS) ? clock.surgeS
+      : toy.cycle?.surgeS ?? CRUSHER_CYCLE.surgeS;
     const ageS = Math.max(0, surgeS - remainingS);
+    // A short trap stroke still has to meet the bed: keep the fast drop, then compress only
+    // the rise into whatever stroke time remains. The ambient one-second surge keeps RISE_S.
+    const riseS = Math.min(RISE_S, Math.max(0, surgeS - DROP_S));
+    const riseT = riseS > 0 ? remainingS / riseS : 1;
     out.lamp = 'red';
-    out.dropWu = options?.motionReduce ? TRAVEL_WU : TRAVEL_WU * Math.min(1, ageS / DROP_S, remainingS / RISE_S);
+    out.dropWu = options?.motionReduce ? TRAVEL_WU : TRAVEL_WU * Math.min(1, ageS / DROP_S, riseT);
   } else {
     out.lamp = 'amber';
   }
@@ -87,8 +102,8 @@ export function createFoundryStartPressMotion({
   if (rim) seatRam(0, false);
 
   return {
-    update(toy, elapsedS, options) {
-      sampleFoundryStartPressMotion(toy, elapsedS, options, frame);
+    update(toy, elapsedS, options, clock = null) {
+      sampleFoundryStartPressMotion(toy, elapsedS, options, frame, clock);
       // Close the center in the last part of the warning, before the lethal stroke starts.
       const fullFace = !rim || frame.phase === 'surge'
         || (frame.phase === 'warning' && frame.phaseEndsAtS - elapsedS <= DROP_S);

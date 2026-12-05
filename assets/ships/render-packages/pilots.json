@@ -2431,12 +2431,16 @@
       "slot": "cockpit",
       "releaseAssetId": "cockpit_slab",
       "sourceUrl": "assets/ships/release/parts/cockpits/cockpit_slab.glb",
-      "releaseSha256": "91861bc1d5c5d9fea4ad13521ab3e67008dec0db17e26b36d8f03abd1ce95615",
-      "releaseBytes": 919520,
+      "releaseSha256": "3cfbfea2b3bce2691e7363f8dcc33c0be5337d9c7886669295ad0fe7f9e7bf6e",
+      "releaseBytes": 301428,
       "sceneRoot": true,
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/cockpit-slab",
-      "metadataUrl": "assets/ships/release/render-packages/cockpit-slab/render-package.json"
+      "metadataUrl": "assets/ships/release/render-packages/cockpit-slab/render-package.json",
+      "sharedKtx2Hashes": [
+        "525eed7fdbd18e8dc80cd35064e06f00d09bc534098066269166048baa7d43c3",
+        "8b526d14e8f342a4b28ab14d10616e9457e81acc1bee3bcbc204628782674963"
+      ]
     },
     {
       "key": "cold-locker",
@@ -3030,8 +3034,8 @@
       "slot": "engine",
       "releaseAssetId": "engine_industrial",
       "sourceUrl": "assets/ships/release/parts/engines/engine_industrial.glb",
-      "releaseSha256": "7606192e82cf75c2129c4c09d292c3660238a6b6109fd072437f2aff60673e82",
-      "releaseBytes": 460688,
+      "releaseSha256": "d6e6a27b7a147f83524ce11d6587ec6553960be26b666cdf805ab7438f211a51",
+      "releaseBytes": 232964,
       "sceneRoot": true,
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/engine-industrial",
@@ -3045,12 +3049,16 @@
       "slot": "engine",
       "releaseAssetId": "engine_ion_small",
       "sourceUrl": "assets/ships/release/parts/engines/engine_ion_small.glb",
-      "releaseSha256": "bba9f56ec8a196fdb59df1f9acc0c8b142b51962365466e628f5e7f099270984",
-      "releaseBytes": 510236,
+      "releaseSha256": "412c5ba0059b8f900d435d71ff788d6470033e63a4f8f162eb534ae6981707e9",
+      "releaseBytes": 253516,
       "sceneRoot": true,
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/engine-ion-small",
-      "metadataUrl": "assets/ships/release/render-packages/engine-ion-small/render-package.json"
+      "metadataUrl": "assets/ships/release/render-packages/engine-ion-small/render-package.json",
+      "sharedKtx2Hashes": [
+        "525eed7fdbd18e8dc80cd35064e06f00d09bc534098066269166048baa7d43c3",
+        "8b526d14e8f342a4b28ab14d10616e9457e81acc1bee3bcbc204628782674963"
+      ]
     },
     {
       "key": "engine-ion-twin",
@@ -3060,8 +3068,8 @@
       "slot": "engine",
       "releaseAssetId": "engine_ion_twin",
       "sourceUrl": "assets/ships/release/parts/engines/engine_ion_twin.glb",
-      "releaseSha256": "b233b4b11645730d7cc095d7efcf795e7f113420032774d15b7d19caa8600ae7",
-      "releaseBytes": 648552,
+      "releaseSha256": "02a7b25a9f60351d1fca7bf669e6dc53f28e8e2525e5d360e88e5d7ed7130b84",
+      "releaseBytes": 247804,
       "sceneRoot": true,
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/engine-ion-twin",
@@ -3181,12 +3189,17 @@
       "slot": "fin",
       "releaseAssetId": "fin_crystalline",
       "sourceUrl": "assets/ships/release/parts/fins/fin_crystalline.glb",
-      "releaseSha256": "c7ba094c60cd354097e39bb88ef23fc0765395e1facc300deee8d6c362be945f",
-      "releaseBytes": 373772,
+      "releaseSha256": "78b40f130893d2443c06a1895f3dd2e135351fdebc90e380040d5a4b2eb14a42",
+      "releaseBytes": 93404,
       "rootNode": "fin_crystalline",
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/fin-crystalline",
-      "metadataUrl": "assets/ships/release/render-packages/fin-crystalline/render-package.json"
+      "metadataUrl": "assets/ships/release/render-packages/fin-crystalline/render-package.json",
+      "sharedKtx2Hashes": [
+        "2af7f3f66bc5e354930d8f5135b33c663244b9491bed2b74542d98f15cc107eb",
+        "385cc3def03ad8996ed63b185554fa92ab5957dda068f24fcb586e32252d9ce0",
+        "a0ebada40614db1ede3279ffd0f6a6f326aaaddf4e067c41841aa98d8024d71e"
+      ]
     },
     {
       "key": "fin-delta",
@@ -3196,16 +3209,19 @@
       "slot": "fin",
       "releaseAssetId": "fin_delta",
       "sourceUrl": "assets/ships/release/parts/fins/fin_delta.glb",
-      "releaseSha256": "1498f890ea1729c637c0944bbcb126b4778d0cca788cb9b4ef5d0fafb4154865",
-      "releaseBytes": 452536,
+      "releaseSha256": "2d6b0c82e6fce8edbd0327b11d489141c209d45951234f1123114e1997865820",
+      "releaseBytes": 130224,
       "rootNode": "fin_delta",
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/fin-delta",
       "metadataUrl": "assets/ships/release/render-packages/fin-delta/render-package.json",
       "sharedKtx2Hashes": [
-        "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-        "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-        "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+        "2af7f3f66bc5e354930d8f5135b33c663244b9491bed2b74542d98f15cc107eb",
+        "385cc3def03ad8996ed63b185554fa92ab5957dda068f24fcb586e32252d9ce0",
+        "a0ebada40614db1ede3279ffd0f6a6f326aaaddf4e067c41841aa98d8024d71e",
+        "c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c",
+        "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+        "f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151"
       ]
     },
     {
@@ -3216,16 +3232,19 @@
       "slot": "fin",
       "releaseAssetId": "fin_radiator_grid",
       "sourceUrl": "assets/ships/release/parts/fins/fin_radiator_grid.glb",
-      "releaseSha256": "9fb66cec023b2dd7d5929c3249350432fec81d5b0333b875c72ad3a75af63b5d",
-      "releaseBytes": 449892,
+      "releaseSha256": "9e405aa350a0aabef390ad3d17cf05f5a75fff534f5adba8ebd6622a6963d126",
+      "releaseBytes": 127584,
       "rootNode": "fin_radiator_grid",
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/fin-radiator-grid",
       "metadataUrl": "assets/ships/release/render-packages/fin-radiator-grid/render-package.json",
       "sharedKtx2Hashes": [
-        "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-        "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-        "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+        "2af7f3f66bc5e354930d8f5135b33c663244b9491bed2b74542d98f15cc107eb",
+        "385cc3def03ad8996ed63b185554fa92ab5957dda068f24fcb586e32252d9ce0",
+        "a0ebada40614db1ede3279ffd0f6a6f326aaaddf4e067c41841aa98d8024d71e",
+        "c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c",
+        "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+        "f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151"
       ]
     },
     {
@@ -3236,16 +3255,19 @@
       "slot": "fin",
       "releaseAssetId": "fin_stabilator",
       "sourceUrl": "assets/ships/release/parts/fins/fin_stabilator.glb",
-      "releaseSha256": "24faeb4698198d3d189670e7193e9384a2144752f92230c5205a2e328d50438d",
-      "releaseBytes": 452296,
+      "releaseSha256": "5b6ccd2e766eebda042177f6bbfeea99cc496741c0832a7bf23e6cf0943fc68d",
+      "releaseBytes": 129984,
       "rootNode": "fin_stabilator",
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/fin-stabilator",
       "metadataUrl": "assets/ships/release/render-packages/fin-stabilator/render-package.json",
       "sharedKtx2Hashes": [
-        "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-        "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-        "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+        "2af7f3f66bc5e354930d8f5135b33c663244b9491bed2b74542d98f15cc107eb",
+        "385cc3def03ad8996ed63b185554fa92ab5957dda068f24fcb586e32252d9ce0",
+        "a0ebada40614db1ede3279ffd0f6a6f326aaaddf4e067c41841aa98d8024d71e",
+        "c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c",
+        "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+        "f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151"
       ]
     },
     {
@@ -3256,16 +3278,19 @@
       "slot": "fin",
       "releaseAssetId": "fin_swept_smuggler",
       "sourceUrl": "assets/ships/release/parts/fins/fin_swept_smuggler.glb",
-      "releaseSha256": "0089625b8f14bb238ede9a8f7509d431c33e8a9203e11503a9c2c1e1eb507aa0",
-      "releaseBytes": 452904,
+      "releaseSha256": "b9917e0643a05a85a946d40d95a7bbdcf47576e44deba8629a79256a54f3734f",
+      "releaseBytes": 130592,
       "rootNode": "fin_swept_smuggler",
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/fin-swept-smuggler",
       "metadataUrl": "assets/ships/release/render-packages/fin-swept-smuggler/render-package.json",
       "sharedKtx2Hashes": [
-        "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-        "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-        "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+        "2af7f3f66bc5e354930d8f5135b33c663244b9491bed2b74542d98f15cc107eb",
+        "385cc3def03ad8996ed63b185554fa92ab5957dda068f24fcb586e32252d9ce0",
+        "a0ebada40614db1ede3279ffd0f6a6f326aaaddf4e067c41841aa98d8024d71e",
+        "c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c",
+        "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+        "f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151"
       ]
     },
     {
@@ -3276,8 +3301,8 @@
       "slot": "fin",
       "releaseAssetId": "fin_wedge",
       "sourceUrl": "assets/ships/release/parts/fins/fin_wedge.glb",
-      "releaseSha256": "6804c50d94ef436ffe9929f44af96e0039b62870b6bf3087a0b0e01479044f9c",
-      "releaseBytes": 2533168,
+      "releaseSha256": "fa67155f6d65ae3a28ec44e641aa9e0bad9311e531d408fefdb699b6b42e3b5c",
+      "releaseBytes": 695140,
       "sceneRoot": true,
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/fin-wedge",
@@ -3355,18 +3380,19 @@
       "slot": "greeble",
       "releaseAssetId": "greeble_antennas",
       "sourceUrl": "assets/ships/release/parts/greebles/greeble_antennas.glb",
-      "releaseSha256": "0b57465237e083c20a2ee89498b10522a5b40ab43d886b508109413be540b066",
-      "releaseBytes": 339120,
+      "releaseSha256": "bd3f6fbd9caab05feb3e178bd9e1d21815a4712d7760f71d29efaddff952514a",
+      "releaseBytes": 130796,
       "rootNode": "greeble_antennas",
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/greeble-antennas",
       "metadataUrl": "assets/ships/release/render-packages/greeble-antennas/render-package.json",
       "sharedKtx2Hashes": [
-        "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-        "830f03af281802085a1ccabfb9abdb7cb736c593a0bafb0ac595d153613867dd",
-        "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-        "c83d93e155a49edddc5c3ffccba87aff7963f04502375c743fa8d5acd464ebba",
-        "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+        "561d1290b2427a5227a0ce72c23adcc7dd9e0d13329e6a4f71c3f07bda334a38",
+        "7a4c3c6073b1a9ae7995025d030abf30d2ac3bdf1e2872b054f23e461d610ae1",
+        "c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c",
+        "c9d284bead456d0a20a2f2c66bf9aa2dc3c7dac1558fa3999f2cbe5b03993c7b",
+        "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+        "f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151"
       ]
     },
     {
@@ -3377,18 +3403,19 @@
       "slot": "greeble",
       "releaseAssetId": "greeble_armor_plates",
       "sourceUrl": "assets/ships/release/parts/greebles/greeble_armor_plates.glb",
-      "releaseSha256": "089bc190c53af98cad52b8cdc78fd509ee402e097d56a7a20f95bef1b0bb4c91",
-      "releaseBytes": 338676,
+      "releaseSha256": "70748fa9cadd400fa928a4ba152bfb0fe943704e3756bdf64ebf623f7eaceb97",
+      "releaseBytes": 130352,
       "rootNode": "greeble_armor_plates",
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/greeble-armor-plates",
       "metadataUrl": "assets/ships/release/render-packages/greeble-armor-plates/render-package.json",
       "sharedKtx2Hashes": [
-        "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-        "830f03af281802085a1ccabfb9abdb7cb736c593a0bafb0ac595d153613867dd",
-        "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-        "c83d93e155a49edddc5c3ffccba87aff7963f04502375c743fa8d5acd464ebba",
-        "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+        "561d1290b2427a5227a0ce72c23adcc7dd9e0d13329e6a4f71c3f07bda334a38",
+        "7a4c3c6073b1a9ae7995025d030abf30d2ac3bdf1e2872b054f23e461d610ae1",
+        "c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c",
+        "c9d284bead456d0a20a2f2c66bf9aa2dc3c7dac1558fa3999f2cbe5b03993c7b",
+        "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+        "f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151"
       ]
     },
     {
@@ -3399,19 +3426,19 @@
       "slot": "greeble",
       "releaseAssetId": "greeble_hatches",
       "sourceUrl": "assets/ships/release/parts/greebles/greeble_hatches.glb",
-      "releaseSha256": "5d4607dc0ce169ef17cccffafecba16af9a5f6cb2ec13b6a2b0201d60ae74f82",
-      "releaseBytes": 508840,
+      "releaseSha256": "9fc2c30078d9ae1a1ff82ecc1eff8fae4cea30af522a4382a6b259f01f4b6069",
+      "releaseBytes": 157964,
       "rootNode": "greeble_hatches",
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/greeble-hatches",
       "metadataUrl": "assets/ships/release/render-packages/greeble-hatches/render-package.json",
       "sharedKtx2Hashes": [
-        "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-        "830f03af281802085a1ccabfb9abdb7cb736c593a0bafb0ac595d153613867dd",
-        "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-        "bc15ce72e7c570bf275bddce59a1cc72313b287161e2bcaaea93a7edca66142c",
-        "c83d93e155a49edddc5c3ffccba87aff7963f04502375c743fa8d5acd464ebba",
-        "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+        "7a4c3c6073b1a9ae7995025d030abf30d2ac3bdf1e2872b054f23e461d610ae1",
+        "c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c",
+        "c9d284bead456d0a20a2f2c66bf9aa2dc3c7dac1558fa3999f2cbe5b03993c7b",
+        "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+        "f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151",
+        "f76508f0aa08a8934ffcd5d5c37aef759652d5e35f429ee369461ac369dfd8ac"
       ]
     },
     {
@@ -3422,18 +3449,19 @@
       "slot": "greeble",
       "releaseAssetId": "greeble_nav_lights",
       "sourceUrl": "assets/ships/release/parts/greebles/greeble_nav_lights.glb",
-      "releaseSha256": "b0a8eeeeb0e09edc1e9f8befacd337bd7b40eb5c8c71f30e2742ef2c0ec5c54d",
-      "releaseBytes": 322388,
+      "releaseSha256": "dcee73e135f63c1db17c22f7660463995530c65f5daa7bb1c5e3deeacf9334a9",
+      "releaseBytes": 114064,
       "rootNode": "greeble_nav_lights",
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/greeble-nav-lights",
       "metadataUrl": "assets/ships/release/render-packages/greeble-nav-lights/render-package.json",
       "sharedKtx2Hashes": [
-        "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-        "830f03af281802085a1ccabfb9abdb7cb736c593a0bafb0ac595d153613867dd",
-        "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-        "c83d93e155a49edddc5c3ffccba87aff7963f04502375c743fa8d5acd464ebba",
-        "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+        "561d1290b2427a5227a0ce72c23adcc7dd9e0d13329e6a4f71c3f07bda334a38",
+        "7a4c3c6073b1a9ae7995025d030abf30d2ac3bdf1e2872b054f23e461d610ae1",
+        "c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c",
+        "c9d284bead456d0a20a2f2c66bf9aa2dc3c7dac1558fa3999f2cbe5b03993c7b",
+        "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+        "f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151"
       ]
     },
     {
@@ -3444,19 +3472,19 @@
       "slot": "greeble",
       "releaseAssetId": "greeble_pipes",
       "sourceUrl": "assets/ships/release/parts/greebles/greeble_pipes.glb",
-      "releaseSha256": "e8b2a6412aa2a349ca1621dd399b5598b8b5a9395022684289a49b64b04454ec",
-      "releaseBytes": 490396,
+      "releaseSha256": "2f71c48b27a2d3704af90ea3a9bdbd7defbbc95c9f1677dbb4990976f93344d9",
+      "releaseBytes": 139516,
       "rootNode": "greeble_pipes",
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/greeble-pipes",
       "metadataUrl": "assets/ships/release/render-packages/greeble-pipes/render-package.json",
       "sharedKtx2Hashes": [
-        "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-        "830f03af281802085a1ccabfb9abdb7cb736c593a0bafb0ac595d153613867dd",
-        "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-        "bc15ce72e7c570bf275bddce59a1cc72313b287161e2bcaaea93a7edca66142c",
-        "c83d93e155a49edddc5c3ffccba87aff7963f04502375c743fa8d5acd464ebba",
-        "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+        "7a4c3c6073b1a9ae7995025d030abf30d2ac3bdf1e2872b054f23e461d610ae1",
+        "c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c",
+        "c9d284bead456d0a20a2f2c66bf9aa2dc3c7dac1558fa3999f2cbe5b03993c7b",
+        "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+        "f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151",
+        "f76508f0aa08a8934ffcd5d5c37aef759652d5e35f429ee369461ac369dfd8ac"
       ]
     },
     {
@@ -3467,19 +3495,19 @@
       "slot": "greeble",
       "releaseAssetId": "greeble_rcs",
       "sourceUrl": "assets/ships/release/parts/greebles/greeble_rcs.glb",
-      "releaseSha256": "97231cd36a1a7b73cc32344678ffbc02a80ce2f1e1160ef62af8d1575f3ff173",
-      "releaseBytes": 494132,
+      "releaseSha256": "1e92e2971c1517441c6968cfd7061c36ea7f533cac2620f2db2ce7d9aeed44c7",
+      "releaseBytes": 143256,
       "rootNode": "greeble_rcs",
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/greeble-rcs",
       "metadataUrl": "assets/ships/release/render-packages/greeble-rcs/render-package.json",
       "sharedKtx2Hashes": [
-        "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-        "830f03af281802085a1ccabfb9abdb7cb736c593a0bafb0ac595d153613867dd",
-        "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-        "bc15ce72e7c570bf275bddce59a1cc72313b287161e2bcaaea93a7edca66142c",
-        "c83d93e155a49edddc5c3ffccba87aff7963f04502375c743fa8d5acd464ebba",
-        "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+        "7a4c3c6073b1a9ae7995025d030abf30d2ac3bdf1e2872b054f23e461d610ae1",
+        "c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c",
+        "c9d284bead456d0a20a2f2c66bf9aa2dc3c7dac1558fa3999f2cbe5b03993c7b",
+        "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+        "f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151",
+        "f76508f0aa08a8934ffcd5d5c37aef759652d5e35f429ee369461ac369dfd8ac"
       ]
     },
     {
@@ -3490,19 +3518,19 @@
       "slot": "greeble",
       "releaseAssetId": "greeble_vents",
       "sourceUrl": "assets/ships/release/parts/greebles/greeble_vents.glb",
-      "releaseSha256": "3ccf5280af25582f80c12710d99d0aaa1243e1d8d9b4ac911100b5992d56c6c7",
-      "releaseBytes": 487216,
+      "releaseSha256": "5589ec3665249ae07b1b8050fd8877684fd252538d84d33ec2f0920d79784432",
+      "releaseBytes": 136336,
       "rootNode": "greeble_vents",
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/greeble-vents",
       "metadataUrl": "assets/ships/release/render-packages/greeble-vents/render-package.json",
       "sharedKtx2Hashes": [
-        "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-        "830f03af281802085a1ccabfb9abdb7cb736c593a0bafb0ac595d153613867dd",
-        "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-        "bc15ce72e7c570bf275bddce59a1cc72313b287161e2bcaaea93a7edca66142c",
-        "c83d93e155a49edddc5c3ffccba87aff7963f04502375c743fa8d5acd464ebba",
-        "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+        "7a4c3c6073b1a9ae7995025d030abf30d2ac3bdf1e2872b054f23e461d610ae1",
+        "c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c",
+        "c9d284bead456d0a20a2f2c66bf9aa2dc3c7dac1558fa3999f2cbe5b03993c7b",
+        "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+        "f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151",
+        "f76508f0aa08a8934ffcd5d5c37aef759652d5e35f429ee369461ac369dfd8ac"
       ]
     },
     {
@@ -4034,14 +4062,14 @@
       "slot": "hull",
       "releaseAssetId": "hull_capital",
       "sourceUrl": "assets/ships/release/parts/hulls/hull_capital.glb",
-      "releaseSha256": "ee1c1d18fd6da918834aa28c6ac429bd82180ebea6851b03623f1274816f3857",
-      "releaseBytes": 3137044,
+      "releaseSha256": "c03b6b0518ec01790b37b0091f9b1ae6f24e5ef7d4b8b4e7574af857bdf207ff",
+      "releaseBytes": 1005360,
       "rootNode": "HULL_CAPITAL_ROOT",
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/hull-capital",
       "metadataUrl": "assets/ships/release/render-packages/hull-capital/render-package.json",
       "sharedKtx2Hashes": [
-        "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+        "e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5"
       ]
     },
     {
@@ -4052,14 +4080,14 @@
       "slot": "hull",
       "releaseAssetId": "hull_corvette",
       "sourceUrl": "assets/ships/release/parts/hulls/hull_corvette.glb",
-      "releaseSha256": "86dd06cc15b252b03e40479e66a5ea7ca2e2e40a228e40dc3de9ad0176ee8499",
-      "releaseBytes": 3404424,
+      "releaseSha256": "cea958b45b58a43a872849455a8762b41ceedc0c59b8a69c901d6c4c334121f9",
+      "releaseBytes": 1118424,
       "rootNode": "HULL_CORVETTE_ROOT",
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/hull-corvette",
       "metadataUrl": "assets/ships/release/render-packages/hull-corvette/render-package.json",
       "sharedKtx2Hashes": [
-        "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+        "e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5"
       ]
     },
     {
@@ -4070,14 +4098,14 @@
       "slot": "hull",
       "releaseAssetId": "hull_fighter",
       "sourceUrl": "assets/ships/release/parts/hulls/hull_fighter.glb",
-      "releaseSha256": "daf1797fae63533e83fac120766feaa970c016b782c7953fd775e72dfc6daba6",
-      "releaseBytes": 1485040,
+      "releaseSha256": "dd0e9348393504933d5a91a8564c05156beadda2268e8b36b05451d64d011c6f",
+      "releaseBytes": 981688,
       "rootNode": "HULL_FIGHTER_ROOT",
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/hull-fighter",
       "metadataUrl": "assets/ships/release/render-packages/hull-fighter/render-package.json",
       "sharedKtx2Hashes": [
-        "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+        "e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5"
       ]
     },
     {
@@ -4088,14 +4116,14 @@
       "slot": "hull",
       "releaseAssetId": "hull_freighter",
       "sourceUrl": "assets/ships/release/parts/hulls/hull_freighter.glb",
-      "releaseSha256": "ebfd1ef69eb04428580a610eb5812e79455f144b6be9a43fd59712ab4360b6f6",
-      "releaseBytes": 3216656,
+      "releaseSha256": "5521ff225f7099aa17fdeda060a8e293df4a9396248b41190174e0dd0294d410",
+      "releaseBytes": 1077060,
       "rootNode": "HULL_FREIGHTER_ROOT",
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/hull-freighter",
       "metadataUrl": "assets/ships/release/render-packages/hull-freighter/render-package.json",
       "sharedKtx2Hashes": [
-        "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+        "e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5"
       ]
     },
     {
@@ -4106,14 +4134,14 @@
       "slot": "hull",
       "releaseAssetId": "hull_frigate",
       "sourceUrl": "assets/ships/release/parts/hulls/hull_frigate.glb",
-      "releaseSha256": "6004c88d1112bd6729efa9d3e5fd44257ac5f8b29a936928d0c5d7c15b8b648d",
-      "releaseBytes": 3247232,
+      "releaseSha256": "7d562ca6a73c91f46f4dcc6703cf3a523c860948dfc4e2e8d500a76e2c4ba2c0",
+      "releaseBytes": 1006948,
       "rootNode": "HULL_FRIGATE_ROOT",
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/hull-frigate",
       "metadataUrl": "assets/ships/release/render-packages/hull-frigate/render-package.json",
       "sharedKtx2Hashes": [
-        "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+        "e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5"
       ]
     },
     {
@@ -4124,14 +4152,14 @@
       "slot": "hull",
       "releaseAssetId": "hull_gunship",
       "sourceUrl": "assets/ships/release/parts/hulls/hull_gunship.glb",
-      "releaseSha256": "7a43bf43b34253a8e917892a2546fb7f573ed5cbd2b96a6eb9098c8cf453a152",
-      "releaseBytes": 3662624,
+      "releaseSha256": "c4509635530e7bd956f2cfaf76034b9ee7065fe3568abdd7a9d10bcd49a774b0",
+      "releaseBytes": 1116104,
       "rootNode": "HULL_GUNSHIP_ROOT",
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/hull-gunship",
       "metadataUrl": "assets/ships/release/render-packages/hull-gunship/render-package.json",
       "sharedKtx2Hashes": [
-        "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+        "e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5"
       ]
     },
     {
@@ -4142,14 +4170,14 @@
       "slot": "hull",
       "releaseAssetId": "hull_interceptor",
       "sourceUrl": "assets/ships/release/parts/hulls/hull_interceptor.glb",
-      "releaseSha256": "867643768f9ff2a5d41ef5241f4fb9c9e6c02641200f86d6c732570cb3d7536c",
-      "releaseBytes": 3362648,
+      "releaseSha256": "7d7dbe09457d118d36d6cdde448a5ac8c7044235962da5c0b12ca5f29fe4b890",
+      "releaseBytes": 1100660,
       "rootNode": "HULL_INTERCEPTOR_ROOT",
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/hull-interceptor",
       "metadataUrl": "assets/ships/release/render-packages/hull-interceptor/render-package.json",
       "sharedKtx2Hashes": [
-        "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+        "e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5"
       ]
     },
     {
@@ -4160,14 +4188,14 @@
       "slot": "hull",
       "releaseAssetId": "hull_miner",
       "sourceUrl": "assets/ships/release/parts/hulls/hull_miner.glb",
-      "releaseSha256": "f0e4d145cbe3a2c1278adf1c7b2b77bd50565687ab1ac6836dc4d5c7319876c8",
-      "releaseBytes": 1821036,
+      "releaseSha256": "791d99119d533508089f5fecb715c2435e0b9f504829f3b0d8461a74edb84b28",
+      "releaseBytes": 1128748,
       "rootNode": "HULL_MINER_ROOT",
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/hull-miner",
       "metadataUrl": "assets/ships/release/render-packages/hull-miner/render-package.json",
       "sharedKtx2Hashes": [
-        "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+        "e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5"
       ]
     },
     {
@@ -4178,14 +4206,14 @@
       "slot": "hull",
       "releaseAssetId": "hull_multirole",
       "sourceUrl": "assets/ships/release/parts/hulls/hull_multirole.glb",
-      "releaseSha256": "6cc0244350fb9993b058fe5a12b32622121044ce65c6bbe4410e09fef8375c0c",
-      "releaseBytes": 3290552,
+      "releaseSha256": "42421dc2ce230b400720300d0f4463af6ab479a93a1fa8b62c20a6f3cd17a153",
+      "releaseBytes": 1004232,
       "rootNode": "HULL_MULTIROLE_ROOT",
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/hull-multirole",
       "metadataUrl": "assets/ships/release/render-packages/hull-multirole/render-package.json",
       "sharedKtx2Hashes": [
-        "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+        "e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5"
       ]
     },
     {
@@ -4215,14 +4243,14 @@
       "slot": "hull",
       "releaseAssetId": "hull_starter",
       "sourceUrl": "assets/ships/release/parts/hulls/hull_starter.glb",
-      "releaseSha256": "f539c24f188688b504fd09eb6d928ca6d9ef90d7556fd7ae4db6429a8869681f",
-      "releaseBytes": 3044840,
+      "releaseSha256": "4a7623643f77192ad50c035acaf7c68b08d1bac5314bc58fb380fd27e18a234d",
+      "releaseBytes": 1027148,
       "rootNode": "HULL_STARTER_ROOT",
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/hull-starter",
       "metadataUrl": "assets/ships/release/render-packages/hull-starter/render-package.json",
       "sharedKtx2Hashes": [
-        "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+        "e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5"
       ]
     },
     {
@@ -5550,8 +5578,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_mule_production_v1_lod2",
       "sourceUrl": "assets/ships/release/parts/wholeships/mule_production_v1_lod2.glb",
-      "releaseSha256": "c16f6aea997212abaa4507c883465584ec40182b7026484b89c47f8a6e2ef6dc",
-      "releaseBytes": 420952,
+      "releaseSha256": "ba69e3dee9adfbb4b66db11bc68ab450e733a3699e0222bd6715551fd71c74e7",
+      "releaseBytes": 423952,
       "dynamicNameIncludes": [
         "HOOK_DRIVE",
         "HOOK_NAV",
@@ -5627,8 +5655,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_ore_barge",
       "sourceUrl": "assets/ships/release/parts/wholeships/ore_barge.glb",
-      "releaseSha256": "06fabcbb0cfcb509a500d72cc914d26f0de1d024343c12c17d94f2fb8b90b990",
-      "releaseBytes": 1288136,
+      "releaseSha256": "88b02f9cf6930a1d19c6604eccdfbaa28cda8f0dca1f5e9371be9559b517b142",
+      "releaseBytes": 1329088,
       "dynamicNameIncludes": [
         "HOOK_DRIVE",
         "HOOK_NAV",
@@ -6803,8 +6831,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_saucer_production_v1_lod1",
       "sourceUrl": "assets/ships/release/parts/wholeships/saucer_production_v1_lod1.glb",
-      "releaseSha256": "361503d5fb2625f314d4808ef7074309d2862582968fb18aa07762adefab4084",
-      "releaseBytes": 742140,
+      "releaseSha256": "cdff7db49e52746b5b9118c757f895be2b5d8baef1634bc9b139f8776c3c5800",
+      "releaseBytes": 764660,
       "dynamicNameIncludes": [
         "HOOK_DRIVE",
         "HOOK_NAV",
@@ -7102,16 +7130,17 @@
       "slot": "gear",
       "releaseAssetId": "skid_quad",
       "sourceUrl": "assets/ships/release/parts/gear/skid_quad.glb",
-      "releaseSha256": "be575ff54778aa527f78b5de5b9537d0425c15b51ef3627b96dec0c36f2f8a27",
-      "releaseBytes": 292868,
+      "releaseSha256": "36b58aa0115d1bb00382c78f0c0eea375e390ce1354d8af272d489dcf6b96a7b",
+      "releaseBytes": 105284,
       "rootNode": "skid_quad",
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/skid-quad",
       "metadataUrl": "assets/ships/release/render-packages/skid-quad/render-package.json",
       "sharedKtx2Hashes": [
-        "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-        "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-        "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+        "616904c7e93961c78bd83ef53c3208ba61732930f4c179c32da733a949b8d34f",
+        "c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c",
+        "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+        "f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151"
       ]
     },
     {
@@ -7122,16 +7151,17 @@
       "slot": "gear",
       "releaseAssetId": "skid_trio",
       "sourceUrl": "assets/ships/release/parts/gear/skid_trio.glb",
-      "releaseSha256": "24836c35829d0a53849eba81ad890fda338306aca16efdd41ba9676630b6d14b",
-      "releaseBytes": 283364,
+      "releaseSha256": "a537ea500bc320d22397fa819587cba6019e7a1ff5ac62a36e3a1b0518f21593",
+      "releaseBytes": 95964,
       "rootNode": "skid_trio",
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/skid-trio",
       "metadataUrl": "assets/ships/release/render-packages/skid-trio/render-package.json",
       "sharedKtx2Hashes": [
-        "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-        "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-        "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+        "616904c7e93961c78bd83ef53c3208ba61732930f4c179c32da733a949b8d34f",
+        "c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c",
+        "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+        "f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151"
       ]
     },
     {
@@ -8199,14 +8229,20 @@
       "slot": "weapon",
       "releaseAssetId": "weapon_gatling",
       "sourceUrl": "assets/ships/release/parts/weapons/weapon_gatling.glb",
-      "releaseSha256": "fbc936ff3b80b5ebd287f52cf5ee45c011f653432e39fd89ae8868d232aa2fb3",
-      "releaseBytes": 3418968,
+      "releaseSha256": "6fa6b60f24aaf86f82cafc0dd12f458b3c3ba2df584096324a8976bf33e1e710",
+      "releaseBytes": 1186568,
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/weapon-gatling",
       "metadataUrl": "assets/ships/release/render-packages/weapon-gatling/render-package.json",
       "sceneRoot": true,
       "sharedKtx2Hashes": [
-        "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc"
+        "3854c05c75957b89a5acb79abb6327add353e8404c723c6b8bdb4960048a6dd5",
+        "5b23a4f82f841ccbb24d5b9b0ea45eb9adf46fc13efa5a5b5a3a48c9b96edd72",
+        "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc",
+        "a11c42ca86ff0c1751936f857a4a848953c8d7b10d256d5ebcf7f673bfaa461b",
+        "a208c70a6f4d45cd1121347275dc9b8af4427ffcd788458e6e3bdfe94b900e78",
+        "ede16fdda54ed92b80921b5b9b9d9792a5dc9406765af93dd9f923e07dfd2a7c",
+        "fd59cd2066802b5411ae722f5b6992168175ffae9b06ebdbb360cd035a0ae28b"
       ]
     },
     {
@@ -8217,20 +8253,26 @@
       "slot": "weapon",
       "releaseAssetId": "weapon_heavy_cannon",
       "sourceUrl": "assets/ships/release/parts/weapons/weapon_heavy_cannon.glb",
-      "releaseSha256": "dc089bc5fce1443071c48ead10f66c362c8a8030bebbbf2b89dc626ea526b8fd",
-      "releaseBytes": 818672,
+      "releaseSha256": "9bea9ca00f68e2d57143a36f31c908a24ce4f51e8a1fa2b0d70becf11f575bfc",
+      "releaseBytes": 266044,
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/weapon-heavy-cannon",
       "metadataUrl": "assets/ships/release/render-packages/weapon-heavy-cannon/render-package.json",
       "sceneRoot": true,
       "sharedKtx2Hashes": [
-        "22601a035528934734c6af46603b3154e15298bea3c974cb921153e2added2cf",
-        "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-        "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc",
-        "7c5e5c9f575242a2b6d42c39a7338b7577029e1d573351a27d744e7cb56b285b",
-        "9220dd5467d11daf3b3e621bcce7c905bc80db01d132f22bd2db04d6c264af0c",
-        "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-        "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+        "00de9c4a0a0c20c0763a8921082c15a5e2d5ca6709d56addcfd210f91f4e71d4",
+        "1789b0e7cfa84548c10310f5977f7c5205475a00d9dbcd86e246fd79b62a5d32",
+        "3854c05c75957b89a5acb79abb6327add353e8404c723c6b8bdb4960048a6dd5",
+        "5b23a4f82f841ccbb24d5b9b0ea45eb9adf46fc13efa5a5b5a3a48c9b96edd72",
+        "86bc185c6d78f3f4bad0a83913f557d2439a5dd8613e38a2dd459f70ef2ea43e",
+        "a0a8ae386f283321e9afeaf0ee02a375cb50b37c92d5e01856cd858fb95ef198",
+        "a11c42ca86ff0c1751936f857a4a848953c8d7b10d256d5ebcf7f673bfaa461b",
+        "a208c70a6f4d45cd1121347275dc9b8af4427ffcd788458e6e3bdfe94b900e78",
+        "c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c",
+        "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+        "ede16fdda54ed92b80921b5b9b9d9792a5dc9406765af93dd9f923e07dfd2a7c",
+        "f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151",
+        "fd59cd2066802b5411ae722f5b6992168175ffae9b06ebdbb360cd035a0ae28b"
       ]
     },
     {
@@ -8241,20 +8283,26 @@
       "slot": "weapon",
       "releaseAssetId": "weapon_lance",
       "sourceUrl": "assets/ships/release/parts/weapons/weapon_lance.glb",
-      "releaseSha256": "328b4388f286b6e6950e5bdcacba379f628707a52679638499587af1aa448e5c",
-      "releaseBytes": 790796,
+      "releaseSha256": "2bb0d96fd491a68b6f9f1fbc513a222989ec7c016e3593e53b6674a0fbc1fae5",
+      "releaseBytes": 238164,
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/weapon-lance",
       "metadataUrl": "assets/ships/release/render-packages/weapon-lance/render-package.json",
       "sceneRoot": true,
       "sharedKtx2Hashes": [
-        "22601a035528934734c6af46603b3154e15298bea3c974cb921153e2added2cf",
-        "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-        "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc",
-        "7c5e5c9f575242a2b6d42c39a7338b7577029e1d573351a27d744e7cb56b285b",
-        "9220dd5467d11daf3b3e621bcce7c905bc80db01d132f22bd2db04d6c264af0c",
-        "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-        "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+        "00de9c4a0a0c20c0763a8921082c15a5e2d5ca6709d56addcfd210f91f4e71d4",
+        "1789b0e7cfa84548c10310f5977f7c5205475a00d9dbcd86e246fd79b62a5d32",
+        "3854c05c75957b89a5acb79abb6327add353e8404c723c6b8bdb4960048a6dd5",
+        "5b23a4f82f841ccbb24d5b9b0ea45eb9adf46fc13efa5a5b5a3a48c9b96edd72",
+        "86bc185c6d78f3f4bad0a83913f557d2439a5dd8613e38a2dd459f70ef2ea43e",
+        "a0a8ae386f283321e9afeaf0ee02a375cb50b37c92d5e01856cd858fb95ef198",
+        "a11c42ca86ff0c1751936f857a4a848953c8d7b10d256d5ebcf7f673bfaa461b",
+        "a208c70a6f4d45cd1121347275dc9b8af4427ffcd788458e6e3bdfe94b900e78",
+        "c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c",
+        "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+        "ede16fdda54ed92b80921b5b9b9d9792a5dc9406765af93dd9f923e07dfd2a7c",
+        "f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151",
+        "fd59cd2066802b5411ae722f5b6992168175ffae9b06ebdbb360cd035a0ae28b"
       ]
     },
     {
@@ -8265,20 +8313,26 @@
       "slot": "weapon",
       "releaseAssetId": "weapon_pulse_cannon",
       "sourceUrl": "assets/ships/release/parts/weapons/weapon_pulse_cannon.glb",
-      "releaseSha256": "64cc333ca1bb8963c2bef73fcf4ec82dd57431072ac31218c1843a67c27607f7",
-      "releaseBytes": 832576,
+      "releaseSha256": "3bc2b3cee9360c46e0f61402121cbd5acfc474f1cd70cf8781edc60c24c601eb",
+      "releaseBytes": 279944,
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/weapon-pulse-cannon",
       "metadataUrl": "assets/ships/release/render-packages/weapon-pulse-cannon/render-package.json",
       "sceneRoot": true,
       "sharedKtx2Hashes": [
-        "22601a035528934734c6af46603b3154e15298bea3c974cb921153e2added2cf",
-        "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-        "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc",
-        "7c5e5c9f575242a2b6d42c39a7338b7577029e1d573351a27d744e7cb56b285b",
-        "9220dd5467d11daf3b3e621bcce7c905bc80db01d132f22bd2db04d6c264af0c",
-        "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-        "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+        "00de9c4a0a0c20c0763a8921082c15a5e2d5ca6709d56addcfd210f91f4e71d4",
+        "1789b0e7cfa84548c10310f5977f7c5205475a00d9dbcd86e246fd79b62a5d32",
+        "3854c05c75957b89a5acb79abb6327add353e8404c723c6b8bdb4960048a6dd5",
+        "5b23a4f82f841ccbb24d5b9b0ea45eb9adf46fc13efa5a5b5a3a48c9b96edd72",
+        "86bc185c6d78f3f4bad0a83913f557d2439a5dd8613e38a2dd459f70ef2ea43e",
+        "a0a8ae386f283321e9afeaf0ee02a375cb50b37c92d5e01856cd858fb95ef198",
+        "a11c42ca86ff0c1751936f857a4a848953c8d7b10d256d5ebcf7f673bfaa461b",
+        "a208c70a6f4d45cd1121347275dc9b8af4427ffcd788458e6e3bdfe94b900e78",
+        "c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c",
+        "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+        "ede16fdda54ed92b80921b5b9b9d9792a5dc9406765af93dd9f923e07dfd2a7c",
+        "f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151",
+        "fd59cd2066802b5411ae722f5b6992168175ffae9b06ebdbb360cd035a0ae28b"
       ]
     },
     {
@@ -8289,17 +8343,23 @@
       "slot": "weapon",
       "releaseAssetId": "weapon_railgun",
       "sourceUrl": "assets/ships/release/parts/weapons/weapon_railgun.glb",
-      "releaseSha256": "0191b1ae2807c501c0c8bee66a2dabcb5a3b3f75a0357873550ddf63bcfde90d",
-      "releaseBytes": 434164,
+      "releaseSha256": "ada3b27f9f899e62d7e92d2d836331038b63b9069d332af8deec4855dc74e7ca",
+      "releaseBytes": 173584,
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/weapon-railgun",
       "metadataUrl": "assets/ships/release/render-packages/weapon-railgun/render-package.json",
       "sceneRoot": true,
       "sharedKtx2Hashes": [
-        "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-        "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc",
-        "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-        "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+        "3854c05c75957b89a5acb79abb6327add353e8404c723c6b8bdb4960048a6dd5",
+        "5b23a4f82f841ccbb24d5b9b0ea45eb9adf46fc13efa5a5b5a3a48c9b96edd72",
+        "86bc185c6d78f3f4bad0a83913f557d2439a5dd8613e38a2dd459f70ef2ea43e",
+        "a11c42ca86ff0c1751936f857a4a848953c8d7b10d256d5ebcf7f673bfaa461b",
+        "a208c70a6f4d45cd1121347275dc9b8af4427ffcd788458e6e3bdfe94b900e78",
+        "c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c",
+        "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+        "ede16fdda54ed92b80921b5b9b9d9792a5dc9406765af93dd9f923e07dfd2a7c",
+        "f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151",
+        "fd59cd2066802b5411ae722f5b6992168175ffae9b06ebdbb360cd035a0ae28b"
       ]
     },
     {
@@ -8310,20 +8370,26 @@
       "slot": "weapon",
       "releaseAssetId": "weapon_turret_dual",
       "sourceUrl": "assets/ships/release/parts/weapons/weapon_turret_dual.glb",
-      "releaseSha256": "ae6cfc89cc5f42f141896543c62d3402e3b29dcbc2f45ff0feeea9c305b9b5d4",
-      "releaseBytes": 813652,
+      "releaseSha256": "5ecb4fb0c83c1ffc93069db7467e62f8aff6c75a213284ce027a38b178e85fe7",
+      "releaseBytes": 261028,
       "dynamicNameIncludes": [],
       "outputDir": "assets/ships/release/render-packages/weapon-turret-dual",
       "metadataUrl": "assets/ships/release/render-packages/weapon-turret-dual/render-package.json",
       "sceneRoot": true,
       "sharedKtx2Hashes": [
-        "22601a035528934734c6af46603b3154e15298bea3c974cb921153e2added2cf",
-        "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-        "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc",
-        "7c5e5c9f575242a2b6d42c39a7338b7577029e1d573351a27d744e7cb56b285b",
-        "9220dd5467d11daf3b3e621bcce7c905bc80db01d132f22bd2db04d6c264af0c",
-        "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-        "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+        "00de9c4a0a0c20c0763a8921082c15a5e2d5ca6709d56addcfd210f91f4e71d4",
+        "1789b0e7cfa84548c10310f5977f7c5205475a00d9dbcd86e246fd79b62a5d32",
+        "3854c05c75957b89a5acb79abb6327add353e8404c723c6b8bdb4960048a6dd5",
+        "5b23a4f82f841ccbb24d5b9b0ea45eb9adf46fc13efa5a5b5a3a48c9b96edd72",
+        "86bc185c6d78f3f4bad0a83913f557d2439a5dd8613e38a2dd459f70ef2ea43e",
+        "a0a8ae386f283321e9afeaf0ee02a375cb50b37c92d5e01856cd858fb95ef198",
+        "a11c42ca86ff0c1751936f857a4a848953c8d7b10d256d5ebcf7f673bfaa461b",
+        "a208c70a6f4d45cd1121347275dc9b8af4427ffcd788458e6e3bdfe94b900e78",
+        "c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c",
+        "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+        "ede16fdda54ed92b80921b5b9b9d9792a5dc9406765af93dd9f923e07dfd2a7c",
+        "f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151",
+        "fd59cd2066802b5411ae722f5b6992168175ffae9b06ebdbb360cd035a0ae28b"
       ]
     },
     {

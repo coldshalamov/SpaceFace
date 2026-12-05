@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { MeshStandardMaterial } from 'three';
+import { createBus } from '../src/core/eventBus.js';
 import {
   createShipMicroMotionTracker,
   lineHaulPose,
@@ -364,6 +365,66 @@ test('ship micro-motion: new game discards deferred player intent from the prior
     tracker.updateCraftMicroMotion({ id: 82, isPlayer: true, vel: { x: 0, z: 0 }, flags: {} }, mesh, 1, 0.016);
     assert.equal(mesh.userData.hull.position.x, 0, 'the new hull does not inherit the old run’s clamp kick');
   } finally { tracker.unbindEvents(); }
+});
+
+test('ship micro-motion: a burst of contact squashes delivers each emission intact to the deferred presentation listener', () => {
+  // Production ordering: the frame loop claims the presentation drain, so the tracker's own
+  // physics:impact tail and feel's ship:contactSquash classification both run deferred. Two
+  // contacts in one burst refill the shared mutable emission payload before the FIRST squash
+  // listener runs — without the emit-time snapshot (the bus's pooled-payload contract) every
+  // queued tail would read the last emission's entity, severity, normal and contact point.
+  const tracker = createShipMicroMotionTracker();
+  const bus = createBus();
+  tracker.bindEvents(bus);
+  try {
+    bus.claimPresentationDrain();
+    const seen = [];
+    bus.on('ship:contactSquash', (p) => {
+      seen.push({
+        raw: p,
+        entityId: p.entityId,
+        dv: p.dv,
+        mass: p.mass,
+        nx: p.normal && p.normal.x,
+        nz: p.normal && p.normal.z,
+        px: p.pos && p.pos.x,
+        pz: p.pos && p.pos.z,
+      });
+    }, { presentation: true });
+
+    bus.emit('physics:impact', {
+      aId: 1, bId: 2, dp: 8000, impulse: 8000,
+      normal: { x: 0.6, z: 0.8 }, pos: { x: 5, z: 5 },
+    });
+    bus.emit('physics:impact', {
+      aId: 3, bId: 4, dp: 4000, impulse: 4000,
+      normal: { x: -0.8, z: 0.6 }, pos: { x: 9, z: 9 },
+    });
+
+    // Drain exactly the two impact tails: all four squash emissions have now refilled the
+    // pooled payload, and not one squash delivery has run yet — the overwrite window.
+    bus.drainPresentationTail(2);
+    assert.equal(seen.length, 0, 'every squash emission queues behind the burst that caused it');
+
+    bus.drainPresentationTail(Number.MAX_SAFE_INTEGER);
+    assert.equal(seen.length, 4, 'each hull of each contact squashes once');
+    assert.deepEqual(
+      seen.map((s) => [s.entityId, s.dv, s.nx, s.nz, s.px, s.pz]),
+      [
+        [1, 20, -0.6, -0.8, 5, 5],
+        [2, 20, 0.6, 0.8, 5, 5],
+        [3, 10, 0.8, -0.6, 9, 9],
+        [4, 10, -0.8, 0.6, 9, 9],
+      ],
+      'each deferred delivery carries the values its own emission wrote, not the burst’s last',
+    );
+    assert.ok(seen.every((s) => s.mass === 400), 'the struck hull mass rides each receipt');
+    const distinctPayloads = new Set(seen.map((s) => s.raw));
+    assert.equal(distinctPayloads.size, 4,
+      'no two deliveries share the one mutable emission record');
+  } finally {
+    tracker.unbindEvents();
+  }
 });
 
 test('ship micro-motion: zero world dt does not advance recoil or death spiral springs', () => {

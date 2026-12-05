@@ -6,6 +6,7 @@ import { capitalScoreControls, capitalBossOrder } from '../capitalBossOrders.js'
 import { nemesisFireAllowed } from '../nemesisTactics.js';
 import { occupantGenerationOf } from '../../core/entity.js';
 import { clearAIFiringIntent } from '../../systems/aiFireIntent.js';
+import { doctrineTellTicks } from '../combatDoctrine.js';
 
 // Only minds normalized and published by this live owner may bypass restoration.
 // Saved replacements, doctrine swaps and recycled hulls enter through restore again.
@@ -69,7 +70,8 @@ function body(entity, role) {
   return { id: entity.id, generation: occupantGenerationOf(entity) ?? 1, kind: entity.type,
     role, team: entity.team, pos: { x: entity.pos.x, z: entity.pos.z },
     vel: { x: entity.vel?.x || 0, z: entity.vel?.z || 0 }, rot: entity.rot || 0,
-    radius: entity.radius || 8, hull: entity.hull || 0, shield: entity.shield || 0, alive: entity.alive !== false };
+    radius: entity.radius || 8, hull: entity.hull || 0, shield: entity.shield || 0, alive: entity.alive !== false,
+    swarmTellFloor: entity.data?.ai?.swarmTellFloor === true };
 }
 
 /** The existing AI sensor frame is the only source of external poses. */
@@ -137,7 +139,7 @@ export function driveCounterplay({ ctx, entities, sensorPort, maneuverPort } = {
       fallback: decision.fallback, fireAuthorized: result.fire.authorized, fireReason: result.fire.reason, verbReason: verb.reason || null };
     if (decision.telegraph?.readable && (!previous?.telegraph || previous.phase !== decision.phase)) ctx.bus?.emit('ai:telegraph', {
       entityId: entity.id, doctrineId: decision.doctrineId, phase: decision.phase,
-      kind: decision.telegraph.kind, durationTicks: decision.telegraph.durationTicks || 30, tick: state.tick,
+      kind: decision.telegraph.kind, durationTicks: decision.telegraph.durationTicks || doctrineTellTicks(input.self), tick: state.tick,
       attackLine: decision.cue || null,
     });
   }

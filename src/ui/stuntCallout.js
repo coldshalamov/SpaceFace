@@ -158,7 +158,7 @@ export function impactGradeLine(eventName, payload) {
   const whip = eventName === 'tether:whipImpact';
   if (!sweep && !whip) return null;
   const p = payload || {};
-  const name = p.rating === 'crushing' ? (sweep ? 'Smashed through the pack' : 'Smashed into the wall')
+  const name = p.rating === 'crushing' ? (sweep ? 'Smashed through pack' : 'Smashed into wall')
     : p.rating === 'solid' ? (sweep ? 'Solid sweep' : 'Solid hit')
     : p.rating === 'glance' ? (sweep ? 'Glancing sweep' : 'Glancing hit')
     : null;

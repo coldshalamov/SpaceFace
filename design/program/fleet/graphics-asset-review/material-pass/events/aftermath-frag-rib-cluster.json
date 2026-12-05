@@ -1,15 +1,17 @@
 {
   "packageKey": "aftermath-frag-rib-cluster",
   "packageSha256": "db710b3dfa1da5179f66753c7a64fbe08ea7c476086ba2264d7e5db31d37251e",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Separated beams and fragments have dark faces and some rib detail; inspect in context.",
+  "status": "passed",
+  "reviewed": "Isolated packaged inspect view. Separated beams and fragments have dark faces and some rib detail; inspect in context. | Packaged preview of db710b3dfa1d at chase (1 draws), close (1 draws), inspect (1 draws), side (1 draws). | Asset pass 2026-12-05 (ZCode builder, batch 07): Opened inspect, close, side and chase frames. Loose rib segments scattered around a lit grille block; the grille is the one bright note that keeps the cluster readable at distance. 108 triangles in 1 draw.",
   "changes": "None.",
   "evidence": [
-    ".devshots/aftermath-material-review-b/place_aftermath_frag_rib_cluster_inspect.png",
-    ".devshots/aftermath-material-review-b/_sheet_inspect.png"
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-rib-cluster-chase-db710b3dfa1da517.png",
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-rib-cluster-close-db710b3dfa1da517.png",
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-rib-cluster-inspect-db710b3dfa1da517.png",
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-rib-cluster-side-db710b3dfa1da517.png"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-05).",
+  "performance": "No shipping changes in this inspection. Packaged preview submitted 1 draws in the chase view, 1 draws in the close view, 1 draws in the inspect view, 1 draws in the side view. asset-cost.mjs 2026-12-05: lod0 tier 108 triangles, 1 draws, 1 materials, 0.25 MB unique texture GPU over 3 images, 12 KB package; LOD0/1/2 triangles 108/0/0; extent 6 m.",
   "textureDelivery": {
     "previousPackageSha256": "f7dd00a90eee988deab03a09cfcff02da0fc1f88e15d06288cfcd8ce10338c5b",
     "renderBytesBefore": 24252,
@@ -17,5 +19,54 @@
     "sharedImageCountAdded": 3,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Forge_ore_barge_wk_frame 0.05/0.05/0.06",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 1 materials, 1 draws in the chase view, 1 draws in the close view, 1 draws in the inspect view, 1 draws in the side view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-05",
+    "batch": "07",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-rib-cluster-chase-db710b3dfa1da517.png",
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-rib-cluster-close-db710b3dfa1da517.png",
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-rib-cluster-inspect-db710b3dfa1da517.png",
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-rib-cluster-side-db710b3dfa1da517.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 108,
+      "drawsActive": 1,
+      "materials": 1,
+      "images": 3,
+      "gpuMB": 0.25,
+      "fileKB": 12,
+      "tris": {
+        "lod0": 108,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 1,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "extentM": 6,
+      "vertex": {
+        "tangentWithoutNormal": 0,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "db710b3dfa1da5179f66753c7a64fbe08ea7c476086ba2264d7e5db31d37251e"
   }
 }

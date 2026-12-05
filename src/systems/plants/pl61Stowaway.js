@@ -3,6 +3,10 @@
 // Invariants: deterministic (state.simTime); spawns through helpers.spawnEntity; dislodging is
 // a bounded impulse through the ordinary physics seam — never a hull write.
 
+import {
+  entityQueryVerifyEnabled, queryTagged, queryVersion, registerEntityTag, tagVersionKey,
+} from '../../core/entityQuery.js';
+
 export const PL61_DISLODGED_EVENT = 'plants:pl61:dislodged';
 export const PL61_ARRIVED_EVENT = 'plants:pl61:arrived';
 
@@ -17,13 +21,24 @@ export const PL61_TUNING = Object.freeze({
   activeLifetimeS: 45,
 });
 
+// The adoption scan's predicate. It is also the tag lane the scan walks (in list order) instead
+// of the whole entity list, so it is cheap first: it runs on every spawn, bullets included.
+// Post-spawn writers of what it reads: type flips re-sync in core; nothing in src writes
+// data.freight, freightContainer or cargoKind after spawn, and the only post-spawn data.kind
+// write (opticField's 'bullet') cannot match. Spawn literals are tagged by the index append.
+const FREIGHT_KIND_RE = /freight|container/i;
 function isFreightBody(e) {
-  if (!e || !e.data) return false;
-  const kind = e.data.kind || e.data.cargoKind || '';
-  return e.type === 'container' || e.type === 'cargo'
-    || e.data.freight === true || e.data.freightContainer === true
-    || /freight|container/i.test(String(kind));
+  if (!e) return false;
+  const d = e.data;
+  if (!d) return false;
+  if (e.type === 'container' || e.type === 'cargo' || d.freight === true || d.freightContainer === true) return true;
+  const kind = d.kind || d.cargoKind;
+  return !!kind && FREIGHT_KIND_RE.test(String(kind));
 }
+
+export const PL61_FREIGHT_TAG = registerEntityTag('pl61Freight', isFreightBody);
+const PL61_FREIGHT_KEY = tagVersionKey(PL61_FREIGHT_TAG);
+const freightScratch = [];
 
 export const pl61Stowaway = {
   modes: ['swarm'],
@@ -41,6 +56,7 @@ export const pl61Stowaway = {
     this._liveWasps = new Set(); // bounded live stowaway wasp ids
     this._activeWave = null;
     this._lastIndexVersion = -1;
+    this._resetScanLatch();
     if (!this.bus || typeof this.bus.on !== 'function') return;
     const on = (event, fn) => {
       const off = this.bus.on(event, fn);
@@ -51,6 +67,37 @@ export const pl61Stowaway = {
     on('run:waveCleared', () => this._clearAll());
     on('game:new', () => this._clearAll());
     on('save:loaded', () => this._clearAll());
+  },
+
+  // The adoption-scan latch: what the last settled scan saw. A scan over an unchanged freight
+  // lane is a no-op unless room opened under the live cap (_liveWasps shrank: an early break left
+  // candidates unvisited) or a ledger shrank. Only _clearAll shrinks _adopted/_adoptedStrings,
+  // and it drops the latch; the size checks keep the proof local anyway.
+  _resetScanLatch() {
+    this._scanQueryVersion = -1;
+    this._scanLiveWasps = -1;
+    this._scanRiders = -1;
+    this._scanAdopted = -1;
+    this._scanAdoptedStrings = -1;
+  },
+
+  _scanLatched(queryVer) {
+    return queryVer >= 0 && queryVer === this._scanQueryVersion
+      && this._liveWasps.size === this._scanLiveWasps
+      && this._riders.size >= this._scanRiders
+      && this._adopted.size >= this._scanAdopted
+      && this._adoptedStrings.size >= this._scanAdoptedStrings;
+  },
+
+  // SF_QUERY_VERIFY: a latched skip must be a scan that would have adopted nothing.
+  _verifySkip(state) {
+    const list = Array.isArray(state.entityList) ? state.entityList : [];
+    for (let i = 0; i < list.length; i++) {
+      const e = list[i];
+      if (!isFreightBody(e) || e.alive === false || !e.pos) continue;
+      if (this._riders.has(e.id) || this._adopted.has(e.id)) continue;
+      throw new Error(`pl61 latch skipped a scan that would adopt ${e.type}#${e.id} (tick ${state.tick})`);
+    }
   },
 
   _retireWasp(state, waspId) {
@@ -73,6 +120,7 @@ export const pl61Stowaway = {
     if (this._liveWasps) this._liveWasps.clear();
     this._activeWave = null;
     this._lastIndexVersion = -1;
+    this._resetScanLatch();
   },
 
   _wakeStowaway(wasp, container, now) {
@@ -92,6 +140,55 @@ export const pl61Stowaway = {
       const side = (Number(wasp.id) & 1) ? 1 : -1;
       wasp.pos.z = container.pos.z + side * clearance;
     }
+  },
+
+  // Adopt at most one freight container per string, in list order, up to the live cap. Wasps
+  // spawn inside the loop; the lane was gathered first, and a wasp is never a freight body.
+  _adoptScan(state, queryVer) {
+    queryTagged(state, PL61_FREIGHT_TAG, freightScratch);
+    let settled = true;
+    for (let i = 0; i < freightScratch.length && this._liveWasps.size < PL61_TUNING.maxLiveStowaways; i++) {
+      const e = freightScratch[i];
+      if (e.alive === false || !e.pos) {
+        if (!e.pos) settled = false; // a body without a pose yet is outside the latch's key
+        continue;
+      }
+      if (this._riders.has(e.id) || this._adopted.has(e.id)) continue;
+      const stringId = e.data && typeof e.data.freightString === 'string' && e.data.freightString
+        ? e.data.freightString : null;
+      if (stringId && this._adoptedStrings.has(stringId)) {
+        this._adopted.add(e.id);
+        continue;
+      }
+      const wasp = this.helpers.spawnEntity({
+        type: 'ship', team: 2, mass: PL61_TUNING.waspMass, radius: PL61_TUNING.waspRadius,
+        hull: PL61_TUNING.waspHull, hullMax: PL61_TUNING.waspHull,
+        collides: false, physicsBody: false,
+        pos: { x: e.pos.x, z: e.pos.z },
+        vel: e.vel && Number.isFinite(e.vel.x) ? { x: e.vel.x, z: e.vel.z } : { x: 0, z: 0 },
+        data: {
+          defId: 'ship_wasp',
+          pl61Stowaway: true,
+          ridingContainerId: e.id,
+          nonHostile: true,
+          scanLabel: 'STOWAWAY WASP',
+          ai: { passive: true, allowPassiveManeuver: false, roe: 'hold_fire' },
+        },
+      });
+      this._adopted.add(e.id);
+      if (stringId) this._adoptedStrings.add(stringId);
+      if (wasp && wasp.id != null) {
+        this._riders.set(e.id, { waspId: wasp.id, dropped: false });
+        this._liveWasps.add(wasp.id);
+      }
+    }
+    freightScratch.length = 0;
+    if (!settled) { this._resetScanLatch(); return; }
+    this._scanQueryVersion = queryVer;
+    this._scanLiveWasps = this._liveWasps.size;
+    this._scanRiders = this._riders.size;
+    this._scanAdopted = this._adopted.size;
+    this._scanAdoptedStrings = this._adoptedStrings.size;
   },
 
   update(dt, state) {
@@ -117,46 +214,20 @@ export const pl61Stowaway = {
 
     const player = state.entities && state.entities.get(state.playerId);
 
-    // Adopt at most one freight container per string, capped at maxLiveStowaways.
-    // Skip scanning entityList when entityIndex membership has not changed since the last scan.
+    // Adopt at most one freight container per string, capped at maxLiveStowaways. Scan only when
+    // entityIndex membership changed since the last scan, and then only if the scan could differ
+    // from the last settled one (see _scanLatched).
     const indexVersion = state.entityIndex && state.entityIndex.__spacefaceEntityIndexV1
       ? state.entityIndex.version : -1;
     const shouldScan = this._liveWasps.size < PL61_TUNING.maxLiveStowaways
       && (indexVersion < 0 || indexVersion !== this._lastIndexVersion);
     if (shouldScan && typeof this.helpers?.spawnEntity === 'function') {
       if (indexVersion >= 0) this._lastIndexVersion = indexVersion;
-      const list = Array.isArray(state.entityList) ? state.entityList : [];
-      for (let i = 0; i < list.length && this._liveWasps.size < PL61_TUNING.maxLiveStowaways; i++) {
-        const e = list[i];
-        if (!isFreightBody(e) || e.alive === false || !e.pos) continue;
-        if (this._riders.has(e.id) || this._adopted.has(e.id)) continue;
-        const stringId = e.data && typeof e.data.freightString === 'string' && e.data.freightString
-          ? e.data.freightString : null;
-        if (stringId && this._adoptedStrings.has(stringId)) {
-          this._adopted.add(e.id);
-          continue;
-        }
-        const wasp = this.helpers.spawnEntity({
-          type: 'ship', team: 2, mass: PL61_TUNING.waspMass, radius: PL61_TUNING.waspRadius,
-          hull: PL61_TUNING.waspHull, hullMax: PL61_TUNING.waspHull,
-          collides: false, physicsBody: false,
-          pos: { x: e.pos.x, z: e.pos.z },
-          vel: e.vel && Number.isFinite(e.vel.x) ? { x: e.vel.x, z: e.vel.z } : { x: 0, z: 0 },
-          data: {
-            defId: 'ship_wasp',
-            pl61Stowaway: true,
-            ridingContainerId: e.id,
-            nonHostile: true,
-            scanLabel: 'STOWAWAY WASP',
-            ai: { passive: true, allowPassiveManeuver: false, roe: 'hold_fire' },
-          },
-        });
-        this._adopted.add(e.id);
-        if (stringId) this._adoptedStrings.add(stringId);
-        if (wasp && wasp.id != null) {
-          this._riders.set(e.id, { waspId: wasp.id, dropped: false });
-          this._liveWasps.add(wasp.id);
-        }
+      const queryVer = queryVersion(state, PL61_FREIGHT_KEY);
+      if (this._scanLatched(queryVer)) {
+        if (entityQueryVerifyEnabled()) this._verifySkip(state);
+      } else {
+        this._adoptScan(state, queryVer);
       }
     }
 

@@ -4,7 +4,7 @@ import { foundryPlateShape } from './foundryPlate.js';
 import { FOUNDRY_CRUSHER_PRESS, FOUNDRY_GATEHOUSE, FOUNDRY_GATE_FACE_X, FOUNDRY_HALL_START,
   FOUNDRY_OBSTACLE_KINDS } from './foundryHall.js';
 import { gateBearing } from './swarmArenaLayout.js';
-import { FOUNDRY_PRESS_TIMING } from './foundryMachineCycle.js';
+import { FOUNDRY_PRESS_TIMING, FOUNDRY_PRESS_TRAP } from './foundryMachineCycle.js';
 
 const TAU = Math.PI * 2;
 
@@ -216,6 +216,23 @@ export function planFoundryToys({ phase, at, lane, across, spin, wave, seed, hal
       firstWarningDelayS: wave === 4 ? ROUND_FOUR_PRESS_WARMUP_S : START_PRESS_WARMUP,
       ramSpeedWuS: START_PRESS_RAM_SPEED_WU_S,
     });
+    // R13-6: the press is a trap, not only a metronome. Its bed (the machine's full footprint)
+    // trips a short stroke when a hostile or a body the pilot set moving enters it, and the
+    // stroke flattens the whole bed. The room owner keeps the trap's clock on this record.
+    const ram = toys[toys.length - 1];
+    const k = FOUNDRY_OBSTACLE_KINDS.press;
+    ram.anvilRadius = FOUNDRY_PRESS_TRAP.anvilRadius;
+    ram.trap = {
+      bedHalfX: alongZ ? k.hx : k.hz,
+      bedHalfZ: alongZ ? k.hz : k.hx,
+      armS: FOUNDRY_PRESS_TRAP.armS,
+      minSpeedWuS: FOUNDRY_PRESS_TRAP.minSpeedWuS,
+      tellS: FOUNDRY_PRESS_TRAP.tellS,
+      surgeS: FOUNDRY_PRESS_TRAP.surgeS,
+      provenanceTicks: FOUNDRY_PRESS_TRAP.provenanceTicks,
+    };
+    ram.trapAtS = null;
+    ram.cycleOriginS = null;
   }
   // The room-changing round's own machine. Non-solid like every law toy — the jaws are a
   // field verdict (stepCrusher), not a wall, and whatever the pilot throws down the lane is

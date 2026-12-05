@@ -7,10 +7,16 @@
   "compiler": {
     "externalizeKtx2": true,
     "externalizeKtx2Hashes": [
-      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-      "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc",
-      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+      "3854c05c75957b89a5acb79abb6327add353e8404c723c6b8bdb4960048a6dd5",
+      "5b23a4f82f841ccbb24d5b9b0ea45eb9adf46fc13efa5a5b5a3a48c9b96edd72",
+      "86bc185c6d78f3f4bad0a83913f557d2439a5dd8613e38a2dd459f70ef2ea43e",
+      "a11c42ca86ff0c1751936f857a4a848953c8d7b10d256d5ebcf7f673bfaa461b",
+      "a208c70a6f4d45cd1121347275dc9b8af4427ffcd788458e6e3bdfe94b900e78",
+      "c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c",
+      "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+      "ede16fdda54ed92b80921b5b9b9d9792a5dc9406765af93dd9f923e07dfd2a7c",
+      "f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151",
+      "fd59cd2066802b5411ae722f5b6992168175ffae9b06ebdbb360cd035a0ae28b"
     ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
@@ -31,15 +37,21 @@
     "metadataUrl": "assets/ships/release/render-packages/weapon-railgun/render-package.json",
     "outputDir": "assets/ships/release/render-packages/weapon-railgun",
     "releaseAssetId": "weapon_railgun",
-    "releaseBytes": 434164,
-    "releaseSha256": "0191b1ae2807c501c0c8bee66a2dabcb5a3b3f75a0357873550ddf63bcfde90d",
+    "releaseBytes": 173584,
+    "releaseSha256": "ada3b27f9f899e62d7e92d2d836331038b63b9069d332af8deec4855dc74e7ca",
     "runtimeAssetId": "SF_WEAPON_RAILGUN",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
-      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-      "5dbd0451ceb022e3cc5db84d85399e51e86a7371103bb86f0c6287ef429028fc",
-      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+      "3854c05c75957b89a5acb79abb6327add353e8404c723c6b8bdb4960048a6dd5",
+      "5b23a4f82f841ccbb24d5b9b0ea45eb9adf46fc13efa5a5b5a3a48c9b96edd72",
+      "86bc185c6d78f3f4bad0a83913f557d2439a5dd8613e38a2dd459f70ef2ea43e",
+      "a11c42ca86ff0c1751936f857a4a848953c8d7b10d256d5ebcf7f673bfaa461b",
+      "a208c70a6f4d45cd1121347275dc9b8af4427ffcd788458e6e3bdfe94b900e78",
+      "c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c",
+      "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+      "ede16fdda54ed92b80921b5b9b9d9792a5dc9406765af93dd9f923e07dfd2a7c",
+      "f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151",
+      "fd59cd2066802b5411ae722f5b6992168175ffae9b06ebdbb360cd035a0ae28b"
     ],
     "slot": "weapon",
     "sourceUrl": "assets/ships/release/parts/weapons/weapon_railgun.glb"
@@ -51,8 +63,8 @@
     "ktx2Textures": 12,
     "meshoptBufferViews": 26,
     "release": "assets/ships/release/parts/weapons/weapon_railgun.glb",
-    "releaseBytes": 434164,
-    "releaseSha256": "0191b1ae2807c501c0c8bee66a2dabcb5a3b3f75a0357873550ddf63bcfde90d",
+    "releaseBytes": 173584,
+    "releaseSha256": "ada3b27f9f899e62d7e92d2d836331038b63b9069d332af8deec4855dc74e7ca",
     "source": "assets/ships/parts/weapons/weapon_railgun.glb",
     "sourceBytes": 620704,
     "sourceSha256": "f8c87ab9e54995c6b096f836b68af55e3f29d645b9c10436d902f18a57a4a823",
@@ -350,8 +362,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 434164,
-    "sha256": "0191b1ae2807c501c0c8bee66a2dabcb5a3b3f75a0357873550ddf63bcfde90d",
+    "bytes": 173584,
+    "sha256": "ada3b27f9f899e62d7e92d2d836331038b63b9069d332af8deec4855dc74e7ca",
     "uri": "assets/ships/release/parts/weapons/weapon_railgun.glb"
   }
 }

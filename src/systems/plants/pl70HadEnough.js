@@ -6,6 +6,7 @@
 // state.run.pl70ScarfSurvivor — bounded, plain, serialized with the run.
 
 import { hash32 } from '../../core/rng.js';
+import { queryLane } from '../../core/entityQuery.js';
 
 export const PL70_ESCAPED_EVENT = 'plants:pl70:escaped';
 export const PL70_RETURNED_EVENT = 'plants:pl70:returned';
@@ -18,6 +19,10 @@ export const PL70_TUNING = Object.freeze({
   gateReachWu: 40,
   steerRate: 3.2,
 });
+
+// The ships lane in list order: the old full-list filter's set and order (type 'ship', live).
+const shipScratch = [];
+const hostileScratch = [];
 
 const SCARF_NAMES = Object.freeze(['Patch', 'Soot', 'Tins', 'Brim', 'Rivet']);
 
@@ -60,9 +65,14 @@ export const pl70HadEnough = {
     if (state.run.phase !== 'active') return;
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
     const wave = Number(state.run.wave) || 0;
-    const list = Array.isArray(state.entityList) ? state.entityList : [];
-    const hostiles = list.filter((e) => e && e.type === 'ship' && e.team === 2 && e.alive !== false
-      && !(e.data && e.data.pl70Scarf === true));
+    const ships = queryLane(state, 'ships', shipScratch);
+    const hostiles = hostileScratch;
+    hostiles.length = 0;
+    for (let i = 0; i < ships.length; i++) {
+      const e = ships[i];
+      if (e.team === 2 && !(e.data && e.data.pl70Scarf === true)) hostiles.push(e);
+    }
+    ships.length = 0;
 
     // ── The return: boss wave after an escape, the scarf comes back with the wave. ──
     const survivor = state.run.pl70ScarfSurvivor;

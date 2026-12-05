@@ -1144,6 +1144,10 @@ function* createFoundrySetSteps(scene, {
   let lightElapsed = 0;
   let housePulse = 0;
   let machineStartedAt = null;
+  // R13-6: the start press's trap clock — `{ originS, tellS, surgeS }` in machine-elapsed units,
+  // null until the first trap-fired stroke. Rebuilt on each `foundry:machineClock` trap receipt
+  // so the visible tell is the same short clock the crusher's verdict reads.
+  let pressTrapClock = null;
   let roundFurnace = 0;
   let furnaceFlare = false;
   let bankWave = null;
@@ -1366,6 +1370,7 @@ function* createFoundrySetSteps(scene, {
       const installed = Number.isFinite(installedAtSim) && Array.isArray(toySpecs);
       pressInstalledAtSim = installed ? installedAtSim : null;
       machineStartedAt = installed && Number.isFinite(foundryMachineStartedAt) ? foundryMachineStartedAt : null;
+      pressTrapClock = null;
       const furnace = installed && toySpecs.some(toy => toy?.id === 'foundry_furnace');
       const field = furnace && fieldSpecs.find(spec => spec.kind === 'repulsor');
       roundFurnace = furnace ? (field?.strength ?? 105) / 231 : 0;
@@ -1382,6 +1387,14 @@ function* createFoundrySetSteps(scene, {
     },
     setFurnaceFlare(active) { furnaceFlare = active; },
     startMachines(startedAt) { machineStartedAt = startedAt; },
+    // R13-6: a trap-fired stroke restarts the start press's cycle at the trap stamp with the
+    // trap's short tell and surge. `trapAtS` is sim time, `epochS` the hall's machine epoch the
+    // sim sent with it; the clock the press motion reads is in machine-elapsed units, the same
+    // units crusherPhase's clock takes. A fresh object per receipt so the motion resamples.
+    trapMachineClock(trapAtS, tellS, surgeS, epochS) {
+      if (!Number.isFinite(trapAtS) || !Number.isFinite(epochS)) return;
+      pressTrapClock = { originS: trapAtS - epochS, tellS, surgeS };
+    },
     anchorHall(at) {
       center.x = at.x;
       center.z = at.z;
@@ -1544,7 +1557,8 @@ function* createFoundrySetSteps(scene, {
       const pressElapsed = simTime - pressInstalledAtSim;
       const machineElapsed = machineStartedAt == null ? -1 : simTime - machineStartedAt;
       for (const press of livePresses) {
-        press.motion.update(press.toy, press.id === 'foundry_start_press' ? machineElapsed : pressElapsed, options);
+        press.motion.update(press.toy, press.id === 'foundry_start_press' ? machineElapsed : pressElapsed, options,
+          press.id === 'foundry_start_press' ? pressTrapClock : null);
       }
       let hearthSwell = Math.min(1, furnaceFlare ? Math.max(150 / 231, roundFurnace * 2.2) : roundFurnace);
       for (const fixture of heatFixtures) {

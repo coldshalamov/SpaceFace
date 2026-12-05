@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
+import { syncEntityTags } from '../src/core/entityQuery.js';
 import { runSession } from '../src/systems/runSession.js';
 import { archiveRedaction, ARCHIVE_FIELD } from '../src/systems/faction_archive.js';
 import { vaelLiens } from '../src/systems/faction_vael.js';
@@ -86,6 +87,31 @@ test('real run transitions resume Adventure field clocks and preserve pending ca
   } finally { f.sim.dispose(); }
 });
 
+test('an in-step Survival kill reaches the Archive listener', () => {
+  const emission = { bus: null, victim: null, killerId: null, done: false };
+  const emitter = {
+    name: 'arenaFactionTestKillEmitter',
+    update() {
+      if (emission.done || !emission.bus || !emission.victim) return;
+      emission.done = true;
+      emission.victim.alive = false;
+      emission.bus.emit('entity:killed', {
+        id: emission.victim.id, type: 'ship', factionId: 'faction_archive', killerId: emission.killerId,
+      });
+    },
+  };
+  const f = boot([archiveRedaction, emitter]);
+  try {
+    emission.bus = f.bus;
+    emission.killerId = f.player.id;
+    emission.victim = body(f.sim, { censorFrigate: true }, 20, 'ship');
+    f.sim.step();
+    assert.equal(emission.done, true);
+    assert.ok(f.state.archive.marks.some((row) => row.kind === 'censor' && row.victimId === emission.victim.id),
+      'a kill emitted inside the Swarm step is still Archive causality');
+  } finally { f.sim.dispose(); }
+});
+
 test('Adventure homestead admission resumes after Survival without resetting campaign state', () => {
   const f = boot([frontierHomesteads]);
   try {
@@ -110,6 +136,7 @@ for (const [owner, head, event] of [
   try {
     const target = body(f.sim);
     f.player.data.lineHeadId = head.id;
+    syncEntityTags(f.state, f.player); // post-spawn stamps re-tag the hull, as ships.js does
     f.player.tether = { active: true, targetId: target.id };
     const events = hear(f.bus, event);
     if (owner === archiveRedaction) f.player.data.indexScanT = head.scanTimeS;
@@ -157,6 +184,7 @@ test('Survival retains censor pulses, page-drone motion, and orphaned redaction 
     assert.equal(f.player.data.redacted, false);
     f.state.archive.redaction = null;
     f.player.data.enginesDark = true;
+    syncEntityTags(f.state, f.player);
     f.sim.step();
     assert.equal(f.player.data.enginesDark, false);
   } finally { f.sim.dispose(); }
@@ -166,6 +194,7 @@ test('Survival heals a disappeared lien even on an otherwise untagged host', () 
   const f = boot([vaelLiens]);
   try {
     f.player.data.lienMass = 5;
+    syncEntityTags(f.state, f.player);
     f.player.mass += 5;
     f.sim.step();
     assert.equal(f.player.mass, 24);

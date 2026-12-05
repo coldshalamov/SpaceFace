@@ -86,6 +86,14 @@ export function createMarkerCanvas(host, { before = null, label = 'Flight world 
     colors.dataFont = dataFont;
     const size = Number.parseFloat((probed && probed.fontSize) || read('--k-fs-data', '12px'));
     colors.dataSize = Number.isFinite(size) ? Math.max(12, size) : 12;
+    // Faces and the text-scale setting for the world marks drawn here instead of in their old DOM
+    // layers (threat halo tags, mine counts, CM words): the same tokens those layers' CSS read.
+    colors.faceRead = read('--dp-face-read', '"Instrument Sans", "Segoe UI", sans-serif');
+    colors.faceNumeral = read('--dp-face-numeral', colors.faceRead);
+    colors.bodyFont = (probed && probed.fontFamily) || readFont;
+    const textScale = Number.parseFloat(read('--sf-text-scale', '1'));
+    colors.textScale = Number.isFinite(textScale) && textScale > 0 ? textScale : 1;
+    colors.inkDim = read('--dp-ink-dim', '#b7b4a6');
   }
 
   function resize() {
@@ -319,22 +327,30 @@ function drawThreatRing(ctx, layer, source, w, h) {
   ctx.restore();
 }
 
+const CONTACT_MARK_SHAPES = {
+  triangle: [[7, 2.6], [11.8, 11], [2.2, 11]],
+  square: [[3, 3], [11, 3], [11, 11], [3, 11]],
+  diamond: [[7, 1.8], [12.2, 7], [7, 12.2], [1.8, 7]],
+};
+
+// Legacy reader: a detached state element the HUD wrote attributes and a transform onto.
 function drawContactMark(ctx, layer, el) {
   if (!displayVisible(el)) return;
   const pos = hudPosition(el);
   if (!pos) return;
-  const relation = el.getAttribute('data-relation') || 'neutral';
+  paintContactMark(ctx, layer, pos.x, pos.y,
+    el.getAttribute('data-relation') || 'neutral',
+    el.getAttribute('data-shape') || 'square',
+    el.getAttribute('data-variant') || '');
+}
+
+/** One contact mark in the radar's IFF shapes, centred on (x, y) in CSS px. Shared by both paths. */
+export function paintContactMark(ctx, layer, x, y, relation = 'neutral', shape = 'square', variant = '') {
   const color = relation === 'hostile' ? layer.colors.hostile : relation === 'friendly' ? layer.colors.friendly : layer.colors.neutral;
-  const variant = el.getAttribute('data-variant') || '';
-  const shape = el.getAttribute('data-shape') || 'square';
   const s = 17 / 14;
-  const shapes = {
-    triangle: [[7, 2.6], [11.8, 11], [2.2, 11]],
-    square: [[3, 3], [11, 3], [11, 11], [3, 11]],
-    diamond: [[7, 1.8], [12.2, 7], [7, 12.2], [1.8, 7]],
-  };
+  const shapes = CONTACT_MARK_SHAPES;
   ctx.save();
-  ctx.translate(pos.x, pos.y);
+  ctx.translate(x, y);
   ctx.scale(s, s);
   ctx.translate(-7, -7);
   ctx.globalAlpha *= .88;
@@ -685,14 +701,435 @@ function drawLockRing(ctx, layer, source) {
   if (text) layer.inkText(ctx, text, x, y + 39, { fill: stage === 'tracking' ? layer.colors.phos : stage === 'locked' ? layer.colors.lampHot : layer.colors.bone62, size: layer.colors.dataSize || 12, align: 'center', weight: stage === 'locked' ? 700 : 400, family: layer.colors.readFont });
 }
 
+// ---------------------------------------------------------------------------------------------
+// Lean presentation (track D, step D3): world-anchored marks that used to live in their own DOM
+// layers draw here from plain records, in the same pass as every other flight marker. Each drawer
+// reproduces the CSS its layer wore (hudStyles.js threat-halo block, floatingText.js .sf-fp--far,
+// masslineHud.js MASSLINE_HUD_CSS + the #hud overrides); the producers keep every non-paint side
+// effect and only stop writing elements.
+// ---------------------------------------------------------------------------------------------
+
+function cubicBezierEase(x1, y1, x2, y2) {
+  // CSS timing function solve (x -> y) for a monotone bezier; a few Newton steps are exact enough
+  // for a pulse that lasts under a second.
+  const ax = 3 * x1 - 3 * x2 + 1, bx = 3 * x2 - 6 * x1, cx = 3 * x1;
+  const ay = 3 * y1 - 3 * y2 + 1, by = 3 * y2 - 6 * y1, cy = 3 * y1;
+  return (x) => {
+    if (x <= 0) return 0;
+    if (x >= 1) return 1;
+    let t = x;
+    for (let i = 0; i < 6; i++) {
+      const fx = ((ax * t + bx) * t + cx) * t - x;
+      const dx = (3 * ax * t + 2 * bx) * t + cx;
+      if (Math.abs(fx) < 1e-5 || Math.abs(dx) < 1e-6) break;
+      t -= fx / dx;
+    }
+    return ((ay * t + by) * t + cy) * t;
+  };
+}
+const EASE_OUT = cubicBezierEase(0, 0, .58, 1);
+
+// sf-threat-halo-telegraph: 0.5 s, steps(2, end) over the .68 -> 1 -> .68 keyframes.
+const HALO_BLINK_STEPS = [.68, .84, 1, .84];
+export function haloBlinkOpacity(now) {
+  const t = ((now % 500) + 500) % 500;
+  return HALO_BLINK_STEPS[Math.min(3, Math.floor(t / 125))];
+}
+
+// sf-threat-halo-hunt: 0.9 s ease-out, scale 1.5 -> 1.14 (55%) -> 1, opacity 1 -> 1 -> .9; the
+// one-shot ends back at scale 1, opacity 1.
+export function haloHuntPulse(now, startedAt) {
+  if (!(startedAt > 0)) return null;
+  const t = (now - startedAt) / 900;
+  if (!(t >= 0) || t >= 1) return null;
+  if (t < .55) {
+    const k = EASE_OUT(t / .55);
+    return { scale: 1.5 + (1.14 - 1.5) * k, alpha: 1 };
+  }
+  const k = EASE_OUT((t - .55) / .45);
+  return { scale: 1.14 + (1 - 1.14) * k, alpha: 1 + (.9 - 1) * k };
+}
+
+function strokeSvgPolyline(ctx, points, close = false) {
+  ctx.beginPath();
+  for (let i = 0; i < points.length; i += 2) {
+    if (i === 0) ctx.moveTo(points[i], points[i + 1]);
+    else ctx.lineTo(points[i], points[i + 1]);
+  }
+  if (close) ctx.closePath();
+}
+
+const ATTACKER_PLATE = [12, 3, 21, 15, 17, 15, 12, 8.5, 7, 15, 3, 15];
+const ATTACKER_STROKE = [4, 14.5, 12, 4.5, 20, 14.5];
+const ATTACKER_INNER = [7.5, 18.2, 12, 12.6, 16.5, 18.2];
+const MISSILE_PLATE = [3, 5.4, 11, 13.4, 19, 5.4, 20.6, 7, 11, 16.6, 1.4, 7];
+const MISSILE_OUTER = [3, 5, 11, 13, 19, 5];
+const MISSILE_INNER = [5, 11, 11, 17, 17, 11];
+const EDGE_TURN = { top: 0, right: Math.PI / 2, bottom: Math.PI, left: -Math.PI / 2 };
+const HALO_TAG_H = 20;
+
+function haloTagBox(rec, w) {
+  const { x, y } = rec;
+  const side = rec.tagSide || 'in';
+  const edge = rec.edge || 'top';
+  if (side === 'after') return [x + 17, y - HALO_TAG_H / 2];
+  if (side === 'before') return [x - 17 - w, y - HALO_TAG_H / 2];
+  if (side === 'in-after' || side === 'in-before') {
+    const left = side === 'in-after' ? x - 13 : x + 13 - w;
+    return [left, edge === 'bottom' ? y - 15 - HALO_TAG_H : y + 15];
+  }
+  if (edge === 'bottom') return [x - w / 2, y - 15 - HALO_TAG_H];
+  if (edge === 'left') return [x + 17, y - HALO_TAG_H / 2];
+  if (edge === 'right') return [x - 17 - w, y - HALO_TAG_H / 2];
+  return [x - w / 2, y + 15];
+}
+
+function drawHaloTag(ctx, layer, rec) {
+  const c = layer.colors;
+  const size = 12 * (c.textScale || 1);
+  const face = c.faceRead || c.readFont;
+  ctx.save();
+  ctx.letterSpacing = (size * .01).toFixed(2) + 'px';
+  ctx.font = layer.font(size, 700, face);
+  const kind = rec.tagKind || '';
+  const dist = rec.tagDist || '';
+  const kw = kind ? ctx.measureText(kind).width : 0;
+  ctx.font = layer.font(size, 600, face);
+  const dw = dist ? ctx.measureText(dist).width : 0;
+  const w = Math.ceil(6 + kw + 6 + dw + 6);
+  const [left, top] = haloTagBox(rec, w);
+  ctx.fillStyle = 'rgb(6 8 12 / .62)';
+  ctx.beginPath();
+  if (typeof ctx.roundRect === 'function') ctx.roundRect(left, top, w, HALO_TAG_H, 2);
+  else ctx.rect(left, top, w, HALO_TAG_H);
+  ctx.fill();
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgb(0 0 0 / .8)';
+  ctx.shadowOffsetY = 1;
+  ctx.shadowBlur = 2;
+  const mid = top + HALO_TAG_H / 2;
+  if (kind) {
+    ctx.font = layer.font(size, 700, face);
+    ctx.fillStyle = c.red;
+    ctx.fillText(kind, left + 6, mid);
+  }
+  if (dist) {
+    ctx.font = layer.font(size, 600, face);
+    ctx.fillStyle = c.ink;
+    ctx.fillText(dist, left + 6 + kw + 6, mid);
+  }
+  ctx.restore();
+}
+
+function drawHaloArcRecord(ctx, layer, rec, now, reduced) {
+  const c = layer.colors;
+  // The telegraph/boost strobe is a CSS animation and so beat the slot's inline opacity; reduced
+  // motion and reduced flash stop it and the inline value shows.
+  const alpha = !reduced && (rec.telegraph || rec.boost) ? haloBlinkOpacity(now) : rec.opacity;
+  const color = rec.color || c.red;
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  const hunt = reduced ? null : haloHuntPulse(now, rec.huntAt);
+  ctx.save();
+  ctx.translate(rec.x, rec.y);
+  if (hunt) {
+    ctx.scale(hunt.scale, hunt.scale);
+    ctx.globalAlpha *= hunt.alpha;
+  }
+  ctx.rotate((rec.deg || 0) * Math.PI / 180);
+  ctx.translate(-12, -12);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  strokeSvgPolyline(ctx, ATTACKER_PLATE, true);
+  ctx.save(); ctx.globalAlpha *= .32; ctx.fillStyle = color; ctx.fill(); ctx.restore();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2.4;
+  strokeSvgPolyline(ctx, ATTACKER_STROKE); ctx.stroke();
+  ctx.lineWidth = 1.6;
+  ctx.globalAlpha *= .8;
+  strokeSvgPolyline(ctx, ATTACKER_INNER); ctx.stroke();
+  ctx.restore();
+  if (rec.mines > 0) {
+    ctx.save();
+    try { ctx.fontStretch = 'semi-condensed'; } catch (_) { /* older canvas */ }
+    ctx.font = layer.font(12, 520, c.faceNumeral || c.dataFont);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = c.red;
+    ctx.fillText(String(rec.mines), rec.x, rec.y);
+    ctx.restore();
+  }
+  if (rec.tagShow) drawHaloTag(ctx, layer, rec);
+  ctx.restore();
+}
+
+function drawHaloMissileRecord(ctx, layer, rec, now, reduced) {
+  const c = layer.colors;
+  const color = c.signal;
+  ctx.save();
+  ctx.globalAlpha *= reduced ? .92 : haloBlinkOpacity(now);
+  ctx.save();
+  ctx.translate(rec.x, rec.y);
+  ctx.save();
+  ctx.rotate(EDGE_TURN[rec.edge] || 0);
+  ctx.translate(-11, -11);
+  if (rec.cm === 'cooling') ctx.globalAlpha *= .45;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  strokeSvgPolyline(ctx, MISSILE_PLATE, true);
+  ctx.save(); ctx.globalAlpha *= .18; ctx.fillStyle = color; ctx.fill(); ctx.restore();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  strokeSvgPolyline(ctx, MISSILE_OUTER); ctx.stroke();
+  strokeSvgPolyline(ctx, MISSILE_INNER); ctx.stroke();
+  ctx.restore();
+  if (rec.cm) {
+    const r = 13;
+    const frac = Math.max(0, Math.min(1, Number(rec.cmFrac) || 0));
+    ctx.strokeStyle = color;
+    ctx.save(); ctx.globalAlpha *= .18; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    if (frac > 0) {
+      const a0 = -Math.PI / 2;
+      const a1 = a0 + Math.PI * 2 * frac;
+      ctx.lineCap = 'round';
+      ctx.save(); ctx.globalAlpha *= .22; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.arc(0, 0, r, a0, a1); ctx.stroke(); ctx.restore();
+      ctx.save(); ctx.globalAlpha *= .8; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, 0, r, a0, a1); ctx.stroke(); ctx.restore();
+    }
+  }
+  ctx.restore();
+  if (rec.cm === 'effect' && rec.cmLabel) {
+    ctx.save();
+    ctx.font = layer.font(12, 400, c.readFont);
+    ctx.letterSpacing = '0.96px';
+    const horizontal = rec.edge === 'top' || rec.edge === 'bottom';
+    let tx = rec.x;
+    let ty = rec.y;
+    if (horizontal) {
+      ctx.textAlign = rec.cmTowardCenter ? 'right' : 'left';
+      ctx.textBaseline = 'middle';
+      tx += rec.cmTowardCenter ? -15 : 15;
+    } else {
+      ctx.textAlign = 'center';
+      ctx.textBaseline = rec.cmTowardCenter ? 'bottom' : 'top';
+      ty += rec.cmTowardCenter ? -15 : 15;
+    }
+    // INK_SHADOW: '0 1px 2px #000, 0 0 7px rgba(0,0,0,.9)' — two shadow passes under the word.
+    ctx.fillStyle = color;
+    ctx.shadowColor = 'rgba(0,0,0,.9)'; ctx.shadowBlur = 7; ctx.fillText(rec.cmLabel, tx, ty);
+    ctx.shadowColor = '#000'; ctx.shadowBlur = 2; ctx.shadowOffsetY = 1; ctx.fillText(rec.cmLabel, tx, ty);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+/** The off-screen threat halo, from threatHalo.js lean records. */
+export function drawThreatHaloRecords(ctx, layer, halo, now, reduced) {
+  if (!halo || !halo.visible) return;
+  for (let i = 0; i < halo.hostileCount; i++) {
+    const rec = halo.hostiles[i];
+    if (rec && rec.show) drawHaloArcRecord(ctx, layer, rec, now, reduced);
+  }
+  for (let i = 0; i < halo.missileCount; i++) {
+    const rec = halo.missiles[i];
+    if (rec && rec.show) drawHaloMissileRecord(ctx, layer, rec, now, reduced);
+  }
+}
+
+/** Far Foundry floor pads: the 8 px lit till dot (.sf-fp--far), from floatingText.js lean records. */
+export function drawFloorPadDots(ctx, layer, pads) {
+  if (!pads || !(pads.count > 0)) return;
+  const lamp = layer.colors.lamp;
+  for (let i = 0; i < pads.count; i++) {
+    const dot = pads.dots[i];
+    if (!dot) continue;
+    const x = Math.round(dot.x);
+    const y = Math.round(dot.y);
+    ctx.save();
+    ctx.globalAlpha *= .85;
+    // box-shadow 0 0 0 1px rgb(0 0 0 / .45), 0 2px 8px rgb(0 0 0 / .5)
+    ctx.save();
+    ctx.shadowColor = 'rgb(0 0 0 / .5)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 2;
+    ctx.fillStyle = 'rgb(0 0 0 / .45)';
+    ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = lamp;
+    ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = dot.denied ? 'rgb(255 92 92 / .6)' : 'rgb(0 0 0 / .55)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+}
+
+/**
+ * The Massline's lean world-mark record (one Massline HUD per page): masslineHud.js writes it on
+ * its own update cadence, the HUD's canvas pass paints it every frame. World points stay in world
+ * units so the ghost, ink and corner ticks follow the camera between Massline updates; the cut and
+ * snag glyphs carry the screen seat their DOM words were written at.
+ */
+export const masslineMarkRecord = {
+  active: false,
+  reducedMotion: false,
+  ghost: { show: false, hot: false, count: 0, points: [] },
+  ink: { show: false, grade: '', opacity: 1, flown: null, ahead: null },
+  threat: { show: false, x: 0, y: 0, fromX: 0, fromY: 0, movedAt: 0, offscreen: false },
+  snag: { show: false, x: 0, y: 0, fromX: 0, fromY: 0, movedAt: 0, offscreen: false },
+  cloak: { show: false, x: 0, z: 0, radius: 0 },
+  orbit: { show: false, x: 0, z: 0, radius: 0 },
+};
+
+const ML_PROJECT_WORLD = { x: 0, y: 0, z: 0 };
+const ML_PROJECT_SCREEN = { x: 0, y: 0, onScreen: false };
+function mlProject(project, x, z) {
+  ML_PROJECT_WORLD.x = x; ML_PROJECT_WORLD.y = 0; ML_PROJECT_WORLD.z = z;
+  const s = project(ML_PROJECT_WORLD, ML_PROJECT_SCREEN);
+  return s && Number.isFinite(s.x) && Number.isFinite(s.y) ? s : null;
+}
+
+function strokeWorldPath(ctx, project, points, count = points ? points.length : 0) {
+  let n = 0;
+  ctx.beginPath();
+  for (let i = 0; i < count; i++) {
+    const p = points[i];
+    if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) continue;
+    const s = mlProject(project, p.x, p.z);
+    if (!s) continue;
+    const x = Math.round(s.x * 10) / 10;
+    const y = Math.round(s.y * 10) / 10;
+    if (n === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    n += 1;
+  }
+  if (n >= 2) ctx.stroke();
+  return n;
+}
+
+function cornerTicks(ctx, project, ring, color, width, alpha) {
+  const center = mlProject(project, ring.x, ring.z);
+  if (!center) return;
+  const cx = center.x, cy = center.y;
+  const edge = mlProject(project, ring.x + ring.radius, ring.z);
+  if (!edge) return;
+  const r = Math.max(6, Math.abs(edge.x - cx));
+  const k = Math.max(6, Math.min(18, r * 0.28));
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.globalAlpha *= alpha;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineCap = 'butt';
+  ctx.lineJoin = 'miter';
+  ctx.beginPath();
+  ctx.moveTo(-r, -r + k); ctx.lineTo(-r, -r); ctx.lineTo(-r + k, -r);
+  ctx.moveTo(r - k, -r); ctx.lineTo(r, -r); ctx.lineTo(r, -r + k);
+  ctx.moveTo(r, r - k); ctx.lineTo(r, r); ctx.lineTo(r - k, r);
+  ctx.moveTo(-r + k, r); ctx.lineTo(-r, r); ctx.lineTo(-r, r - k);
+  ctx.stroke();
+  ctx.restore();
+}
+
+// The 60 ms linear transform tween .ml2-mark wears, so the glyph moves with its DOM label.
+export function tweenedMarkPoint(mark, now, reduced) {
+  if (reduced || !(mark.movedAt > 0)) return [mark.x, mark.y];
+  const t = (now - mark.movedAt) / 60;
+  if (!(t < 1) || !(t >= 0)) return [mark.x, mark.y];
+  return [mark.fromX + (mark.x - mark.fromX) * t, mark.fromY + (mark.y - mark.fromY) * t];
+}
+
+const INK_COLORS = {
+  '': ['rgba(242,185,80,0.55)', 'rgba(242,185,80,0.22)'],
+  razor: ['rgba(133,233,202,0.92)', 'rgba(133,233,202,0.38)'],
+  clean: ['rgba(169,232,208,0.9)', 'rgba(169,232,208,0.36)'],
+  good: ['rgba(232,226,212,0.88)', 'rgba(232,226,212,0.34)'],
+  messy: ['rgba(255,208,138,0.9)', 'rgba(255,208,138,0.4)'],
+};
+
+/** Massline world marks (ghost, ink, cut/snag glyphs, cloak and orbit ticks), from masslineHud.js lean records. */
+export function drawMasslineMarks(ctx, layer, ml, project, now) {
+  if (!ml || !ml.active || typeof project !== 'function') return;
+  const reduced = !!ml.reducedMotion;
+  if (ml.ghost.show && ml.ghost.count >= 2) {
+    ctx.save();
+    ctx.strokeStyle = ml.ghost.hot ? 'rgba(255,217,140,0.85)' : 'rgba(140,190,235,0.5)';
+    ctx.lineWidth = 1.4;
+    ctx.lineCap = 'round';
+    ctx.setLineDash([3, 7]);
+    strokeWorldPath(ctx, project, ml.ghost.points, ml.ghost.count);
+    ctx.restore();
+  }
+  if (ml.ink.show) {
+    const [ahead, flown] = INK_COLORS[ml.ink.grade] || INK_COLORS[''];
+    ctx.save();
+    ctx.globalAlpha *= Math.max(0, Math.min(1, ml.ink.opacity));
+    ctx.lineWidth = 1.6;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = flown;
+    strokeWorldPath(ctx, project, ml.ink.flown);
+    ctx.setLineDash(ml.ink.grade === 'messy' ? [2, 6] : [5, 4]);
+    ctx.strokeStyle = ahead;
+    strokeWorldPath(ctx, project, ml.ink.ahead);
+    ctx.restore();
+  }
+  if (ml.threat.show) {
+    // A bare hot X, 26 px, 3 px bars rotated 45deg, drop-shadow(0 0 6px currentColor).
+    const [x, y] = tweenedMarkPoint(ml.threat, now, reduced);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = '#ff8a5c';
+    ctx.shadowColor = ml.threat.offscreen ? 'rgba(2,6,11,0.92)' : '#ff8a5c';
+    ctx.shadowBlur = ml.threat.offscreen ? 7 : 6;
+    ctx.fillRect(-1.5, -13, 3, 26);
+    ctx.fillRect(-13, -1.5, 26, 3);
+    ctx.restore();
+  }
+  if (ml.snag.show) {
+    // A 22 px square, 2 px lamp border with a dashed right edge, box-shadow 0 0 8px currentColor.
+    const [x, y] = tweenedMarkPoint(ml.snag, now, reduced);
+    const lamp = layer.colors.lamp;
+    ctx.save();
+    ctx.translate(x - 11, y - 11);
+    ctx.strokeStyle = lamp;
+    ctx.lineWidth = 2;
+    ctx.save();
+    ctx.shadowColor = ml.snag.offscreen ? 'rgba(2,6,11,0.92)' : lamp;
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.moveTo(21, 1); ctx.lineTo(1, 1); ctx.lineTo(1, 21); ctx.lineTo(21, 21);
+    ctx.stroke();
+    ctx.restore();
+    ctx.setLineDash([6, 4]); // Chrome draws a 2 px dashed border as ~6 px dashes
+    ctx.beginPath(); ctx.moveTo(21, 0); ctx.lineTo(21, 22); ctx.stroke();
+    ctx.restore();
+  }
+  if (ml.cloak.show) cornerTicks(ctx, project, ml.cloak, layer.colors.bone62, 1.4, .62);
+  if (ml.orbit.show) cornerTicks(ctx, project, ml.orbit, 'rgba(140,190,235,0.52)', 1.2, 1);
+}
+
 export function drawFlightMarkers(layer, source = {}) {
   if (!layer) return false;
   const ctx = layer.begin(source.root || null);
   if (!ctx) return false;
   const now = typeof performance !== 'undefined' && performance.now ? performance.now() : 0;
   const reduced = !!source.reducedMotion;
+  // Lean families keep their old stacking: floor-pad dots sat under the HUD (z0), the Massline
+  // layer under the markers (z6), the threat halo over them (z13).
+  if (source.floorPads) drawFloorPadDots(ctx, layer, source.floorPads);
+  if (source.massline && source.worldToScreen) drawMasslineMarks(ctx, layer, source.massline, source.worldToScreen, now);
   drawThreatRing(ctx, layer, source, layer.width, layer.height);
-  for (const el of source.contactMarkEls || []) drawContactMark(ctx, layer, el);
+  if (source.contactMarkRecs) {
+    const recs = source.contactMarkRecs;
+    const n = Math.min(recs.length, source.contactMarkCount | 0);
+    for (let i = 0; i < n; i++) {
+      const rec = recs[i];
+      paintContactMark(ctx, layer, rec.x, rec.y, rec.relation, rec.shape, rec.variant);
+    }
+  } else {
+    for (const el of source.contactMarkEls || []) drawContactMark(ctx, layer, el);
+  }
   for (const el of source.gravityMarkOverlays || []) drawGravityMark(ctx, layer, el, now, reduced);
   for (const rec of source.momentumSinkOverlays || []) drawMomentumSink(ctx, layer, rec);
   for (const pip of source.sensePips || []) drawSensePip(ctx, layer, pip);
@@ -704,6 +1141,7 @@ export function drawFlightMarkers(layer, source = {}) {
   drawLockDiamond(ctx, layer, source.lockDiamond, now, reduced);
   drawProTick(ctx, layer, source.proTick);
   drawLockRing(ctx, layer, source);
+  if (source.threatHalo) drawThreatHaloRecords(ctx, layer, source.threatHalo, now, reduced);
   const aria = source.arrow && source.arrow.getAttribute && source.arrow.getAttribute('aria-label');
   layer.setLabel(aria || 'Flight world markers');
   return true;

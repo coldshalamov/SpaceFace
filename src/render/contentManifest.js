@@ -38,7 +38,7 @@ export const WRECK_FAMILY_CLASSES = Object.freeze(['battlefield', 'military', 'r
 /** Hulls the Adventure law and traffic systems field in every sector regardless of density. */
 const ADVENTURE_LAW_ENEMIES = Object.freeze(['patrol_lawman', 'customs_cutter']);
 /** The scripted opening's own cohort (onboarding._warmScriptedCohort). */
-const ADVENTURE_OPENING_ENEMIES = Object.freeze(['reaver_pirate', 'patrol_lawman']);
+const ADVENTURE_OPENING_ENEMIES = Object.freeze(['reaver_pirate', 'patrol_lawman', 'wasp_swarmer']);
 const ADVENTURE_LAWFUL_ENEMIES = Object.freeze(['patrol_lawman', 'reaver_pirate']);
 const ADVENTURE_PIRATE_ENEMIES = Object.freeze(['reaver_pirate', 'wasp_swarmer', 'corsair_raider']);
 const ADVENTURE_FRONTIER_ENEMIES = Object.freeze(['corsair_raider', 'reaver_pirate', 'wasp_swarmer']);

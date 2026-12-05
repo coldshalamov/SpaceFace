@@ -489,6 +489,9 @@ export function resolveGamepadBindings(settings) {
 }
 
 const DEFAULT_DEADZONE = 0.12;
+// The stick rim is trusted at 95% travel: the last 5% is the outer zone, so a deliberate
+// edge reaches full deflection instead of demanding impossible analog precision.
+export const GAMEPAD_OUTER_DEADZONE = 0.05;
 
 // --- Haptics (PQ-164.03 + FB-005) ------------------------------------------------------------------
 // Line tension, slams and boost are carried on the pad's rumble motors. Intensity is a function of
@@ -715,11 +718,28 @@ function nowMs() {
   return Date.now();
 }
 
-function applyDeadzone(v, d) {
-  const a = Math.abs(v);
-  if (a < d) return 0;
-  const sign = v < 0 ? -1 : 1;
-  return sign * ((a - d) / (1 - d));
+function deadzoneInner(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return Math.min(0.8, n);
+}
+
+/**
+ * Scaled radial deadzone for one stick. Inside the inner zone the stick reads dead zero;
+ * from there to the outer rim the magnitude scales linearly to full deflection. Scaling the
+ * vector preserves the player's direction instead of squaring the stick off axis by axis.
+ */
+export function applyRadialDeadzone(x, y, inner, outer = 1 - GAMEPAD_OUTER_DEADZONE) {
+  const rawX = Number(x) || 0;
+  const rawY = Number(y) || 0;
+  const rawMag = Math.hypot(rawX, rawY);
+  const dz = deadzoneInner(inner);
+  const rim = Math.max(dz + 1e-4, Math.min(1, Number.isFinite(Number(outer)) ? Number(outer) : 1));
+  const magnitude = Math.min(1, rawMag);
+  const scaled = magnitude <= dz ? 0 : Math.min(1, (magnitude - dz) / (rim - dz));
+  if (!(scaled > 0) || !(rawMag > 0)) return { x: 0, y: 0, magnitude: 0 };
+  const k = scaled / rawMag;
+  return { x: rawX * k, y: rawY * k, magnitude: scaled };
 }
 
 // --- Response curves (FB-004) ------------------------------------------------------------------
@@ -802,7 +822,7 @@ function stickOutOf(pad, dz) {
   if (!pad) return false;
   const axes = pad.axes || [];
   // Left stick is the movement takeover. The right stick is aim and must not acquire the helm.
-  return Math.hypot(applyDeadzone(axes[0] || 0, dz), applyDeadzone(axes[1] || 0, dz)) > 0;
+  return applyRadialDeadzone(axes[0] || 0, axes[1] || 0, dz).magnitude > 0;
 }
 
 function blankSlot() {
@@ -1624,10 +1644,12 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
       }
       this._idleClean = false;
 
-      this.axes.leftX = applyDeadzone(pad.axes[0] || 0, dz);
-      this.axes.leftY = applyDeadzone(pad.axes[1] || 0, dz);
-      this.axes.rightX = applyDeadzone(pad.axes[2] || 0, dzRight);
-      this.axes.rightY = applyDeadzone(pad.axes[3] || 0, dzRight) * (invertY ? -1 : 1);
+      const leftStick = applyRadialDeadzone(pad.axes[0] || 0, pad.axes[1] || 0, dz);
+      const rightStick = applyRadialDeadzone(pad.axes[2] || 0, pad.axes[3] || 0, dzRight);
+      this.axes.leftX = leftStick.x;
+      this.axes.leftY = leftStick.y;
+      this.axes.rightX = rightStick.x;
+      this.axes.rightY = rightStick.y * (invertY ? -1 : 1);
       this.axes.l2 = Math.max(0, pad.buttons[6] ? pad.buttons[6].value : 0);
       this.axes.r2 = Math.max(0, pad.buttons[7] ? pad.buttons[7].value : 0);
       this.id = pad.id || this.id || 'gamepad';
@@ -1852,13 +1874,10 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
         return;
       }
       const access = live && live.settings && live.settings.accessibility;
-      // CONTROLLER-1: the Screen Shake slider is the player's shake setting — 0 means the pad is
-      // silent, exactly like the camera. Absent means full (the slider's own default).
-      const shakeRaw = live && live.settings && live.settings.video
-        ? live.settings.video.screenShake : null;
-      const shakeN = shakeRaw == null || shakeRaw === '' ? 100 : Number(shakeRaw);
-      const shake = Number.isFinite(shakeN) ? clamp01(shakeN / 100) : 1;
-      const level = ((cfg && cfg.haptics === false) || !(shake > 0))
+      // Rumble has exactly two mute owners: the haptics accessibility setting and the
+      // legacy gamepad kill switch. Screen Shake belongs to the camera and never scales or
+      // silences the motors.
+      const level = (cfg && cfg.haptics === false)
         ? 'off'
         : normalizeHapticLevel(access && access.haptics);
       const slam = slamTicks > 0 ? slamPeak * (slamTicks / HAPTIC_SLAM_DECAY_TICKS) : 0;
@@ -1968,10 +1987,6 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
         tick: hapticTick,
         haptics: level,
       });
-      if (shake < 1) {
-        frame.strong = round4(clamp01(frame.strong * shake));
-        frame.weak = round4(clamp01(frame.weak * shake));
-      }
       this.haptics = frame;
       this._applyHaptics(pad, frame);
     },

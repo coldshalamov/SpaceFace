@@ -2,14 +2,16 @@
   "packageKey": "aftermath-wreck-liner-bow",
   "packageSha256": "7a115cfc904912a8a9bc384a6cbac33ed77b6433fa19a67e14aad4a6618a2b7c",
   "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Bow has lit windows, paint bands and panel detail; inspect dark sides.",
+  "reviewed": "Isolated packaged inspect view. Bow has lit windows, paint bands and panel detail; inspect dark sides. | Packaged preview of 7a115cfc9049 at close (16 draws), inspect (16 draws).",
   "changes": "None.",
   "evidence": [
     ".devshots/aftermath-material-review-c/place_aftermath_wreck_liner_bow_inspect.png",
-    ".devshots/aftermath-material-review-c/_sheet_inspect.png"
+    ".devshots/aftermath-material-review-c/_sheet_inspect.png",
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-wreck-liner-bow-close-7a115cfc904912a8.png",
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-wreck-liner-bow-inspect-7a115cfc904912a8.png"
   ],
   "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection.",
+  "performance": "No shipping changes in this inspection. Packaged preview submitted 16 draws in the close view, 16 draws in the inspect view.",
   "textureDelivery": {
     "previousPackageSha256": "01fbfc573010d5a0d97781d1565afe80d1a632218734f48577a8d1ea07e15950",
     "renderBytesBefore": 283476,
@@ -17,5 +19,13 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
-  }
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Forge_massline_express_liner_gunmetal 0.07/0.08/0.10, Forge_massline_express_liner_dark 0.01/0.02/0.02, Forge_massline_express_liner_wk_scorch 0.01/0.01/0.01, Forge_massline_express_liner_hazard 0.32/0.19/0.03, Forge_massline_express_liner_paint 0.38/0.34/0.25, Forge_massline_express_liner_paint2.frame 0.02/0.02/0.03, Forge_massline_express_liner_paint2 0.00/0.07/0.07, Forge_massline_express_liner_wk_frame 0.05/0.05/0.06, Forge_massline_express_liner_wk_scorch_edge 0.03/0.02/0.01, Forge_massline_express_liner_wk_torn 0.27/0.29/0.31",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 12 materials, 16 draws in the close view, 16 draws in the inspect view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ]
 }

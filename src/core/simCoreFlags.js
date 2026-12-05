@@ -43,8 +43,6 @@ const DEFAULTS = Object.freeze({
    * keeps the always-awake island.
    */
   s0BodySleep: false,
-  // Compact post-solve publication in worlds dominated by already sleeping native bodies.
-  nativeActiveReadback: false,
   /**
    * Broken rock is debris with a budget (FREEZE lane, 2026-11-23): a rock too small to split
    * into throwable pieces crumbles to grit, and past ROCK_FRAGMENT_BUDGET live fragments the

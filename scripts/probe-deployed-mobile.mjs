@@ -658,6 +658,10 @@ try {
         try { await tapControl('#cinematic-splash .cine-begin', { timeout: Math.max(1, Math.min(20000, deadline - Date.now())) }); }
         catch (error) { state.cinematicTapError = String(error?.message || error); }
       }
+      if (state.available !== false && state.touchGuideVisible) {
+        try { await tapControl('.sf-mobile-guide[open] .mg-ready'); report.touchGuideAnswered = true; }
+        catch (error) { state.touchGuideTapError = String(error?.message || error); }
+      }
       if (state.available !== false && state.firstLightPlayVisible) {
         const play = page.locator('#sf-confirm-root button, .sf-confirm button')
           .filter({ hasText: /^Play$/i }).first();

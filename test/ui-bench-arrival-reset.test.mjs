@@ -45,7 +45,7 @@ test('walk arrival restores actual Help and station owners before the next contr
         })), { local: null, session: null, realm: null, phone: '1' });
       } finally { await page.close(); }
     });
-    await t.test('station purchases restore credits, cargo, mission dispatch options and exact labels', async () => {
+    await t.test('station purchases restore credits, cargo, posted job rows and exact labels', async () => {
       const page = await browser.newPage({ viewport: { width: 700, height: 461 }, reducedMotion: 'reduce' });
       try {
         const url = `${server.baseUrl}tools/ui-bench.html?screen=station-contracts&chrome=0`;
@@ -56,19 +56,23 @@ test('walk arrival restores actual Help and station owners before the next contr
             credits: state.player.credits,
             cargo: structuredClone(state.player.cargo),
             controls: window.BENCH.controls().map(row => row.identity),
-            dispatches: [...document.querySelectorAll('[data-adventure-option]')].map(el => el.getAttribute('aria-label')),
+            jobs: [...document.querySelectorAll('.sx-ct__rows .sx-ct-row[data-mid]')].map(el => el.getAttribute('aria-label')),
           };
         });
         await restoreArrival();
         const before = await snapshot();
-        assert.ok(before.dispatches.length >= 2, 'the real board has viable dispatch alternatives');
-        await page.locator('button[data-vital-act="resupply"]').click();
+        assert.ok(before.jobs.length >= 2, 'the real board has posted job rows');
+        // Service verbs are deliberately retired inside a work door; the player reaches them
+        // through the hub's Service strip. Use that visible control rather than the hidden
+        // vitals markup still present in the frame.
+        await page.locator('.sx-dock__back').click();
+        await page.locator('button[data-cc-service="resupply"]').click();
         await page.waitForFunction(credits => window.__BENCH_STATE.player.credits < credits, before.credits);
         const spent = await snapshot();
         assert.notDeepEqual(spent.cargo, before.cargo, 'the real economy purchase changes the hold');
         await restoreArrival();
         assert.deepEqual(await snapshot(), before,
-          'the next control sees the original money, hold, dispatches and semantic identities');
+          'the next control sees the original money, hold, posted jobs and semantic identities');
       } finally { await page.close(); }
     });
   } finally { await browser?.close(); await server.close(); }

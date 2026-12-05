@@ -4,6 +4,10 @@
 // Invariants: deterministic string counting per run; barrels spawn through helpers.spawnEntity
 // with the same volatile markers pl66RedBarrels arms, never a wallet or hull write.
 
+import {
+  entityQueryVerifyEnabled, queryTagged, queryVersion, registerEntityTag, syncEntityTags, tagVersionKey,
+} from '../../core/entityQuery.js';
+
 export const PL65_FREED_EVENT = 'plants:pl65:freed';
 
 export const PL65_TUNING = Object.freeze({
@@ -21,6 +25,27 @@ function isFreightStringLead(e) {
   return e.data.freightStringLead === true || e.data.stringIndex != null || e.data.freightString === true;
 }
 
+// The scan predicate: an authored loose container, or a tenth-string freight body. The scan used
+// to walk the whole entity list on every membership change (every bullet spawn); it now walks this
+// tag lane, in list order. Writers of the markers the predicate reads, after spawn: this file only
+// (looseContainer, synced below). Nothing in src writes stringIndex or freightContainer after
+// spawn; spawn literals are tagged by the index append, and type flips re-sync in core.
+function isLooseCandidate(e) {
+  const d = e.data;
+  if (!d) return false;
+  const marked = d.looseContainer === true;
+  if (!marked && d.stringIndex == null) return false;
+  const stringIndex = Number(d.stringIndex);
+  const tenthString = Number.isFinite(stringIndex) && stringIndex > 0
+    && stringIndex % PL65_TUNING.everyNthString === 0;
+  return (marked || tenthString)
+    && (e.type === 'container' || e.type === 'cargo' || d.freightContainer === true || marked);
+}
+
+export const PL65_LOOSE_TAG = registerEntityTag('pl65LooseCandidate', isLooseCandidate);
+const PL65_LOOSE_KEY = tagVersionKey(PL65_LOOSE_TAG);
+const candidates = [];
+
 export const pl65LooseContainer = {
   modes: ['swarm'],
   name: 'plants65',
@@ -34,6 +59,7 @@ export const pl65LooseContainer = {
     this._loose = new Map(); // containerId -> true once a loose container is marked
     this._popped = new Set();
     this._lastIndexVersion = -1;
+    this._lastQueryVersion = -1; // tag-lane version at the last scan (-1: no latch)
     if (!this.bus || typeof this.bus.on !== 'function') return;
     const on = (event, fn) => {
       const off = this.bus.on(event, fn);
@@ -42,7 +68,9 @@ export const pl65LooseContainer = {
     on('physics:impact', (p) => this._onImpact(p));
     on('tether:releaseRated', (p) => this._onYank(p));
     on('tether:whipImpact', (p) => this._onYank(p));
-    on('run:ended', () => { this._loose.clear(); this._popped.clear(); this._lastIndexVersion = -1; });
+    on('run:ended', () => {
+      this._loose.clear(); this._popped.clear(); this._lastIndexVersion = -1; this._lastQueryVersion = -1;
+    });
   },
 
   update(dt, state) {
@@ -52,19 +80,36 @@ export const pl65LooseContainer = {
       ? state.entityIndex.version : -1;
     if (indexVersion >= 0 && indexVersion === this._lastIndexVersion) return;
     if (indexVersion >= 0) this._lastIndexVersion = indexVersion;
-    const list = Array.isArray(state.entityList) ? state.entityList : [];
-    for (const e of list) {
-      if (!e || e.alive === false || !e.data) continue;
-      // Explicit authoring always wins; otherwise the deterministic tenth-string rule.
-      const marked = e.data.looseContainer === true;
-      const stringIndex = Number(e.data.stringIndex);
-      const tenthString = Number.isFinite(stringIndex) && stringIndex > 0
-        && stringIndex % PL65_TUNING.everyNthString === 0;
-      if ((marked || tenthString) && !this._loose.has(e.id) && !this._popped.has(e.id)
-        && (e.type === 'container' || e.type === 'cargo' || e.data.freightContainer === true || marked)) {
-        this._loose.set(e.id, true);
+    // Latch: after a scan every live candidate is in _loose or _popped, and both only grow until
+    // run:ended (which drops this latch). So a re-scan over an unchanged candidate lane marks
+    // nothing. -1 (index not fresh) never latches: the query walks the list instead.
+    const queryVer = queryVersion(state, PL65_LOOSE_KEY);
+    if (queryVer >= 0 && queryVer === this._lastQueryVersion) {
+      if (entityQueryVerifyEnabled()) this._verifySkip(state);
+      return;
+    }
+    this._lastQueryVersion = queryVer;
+    queryTagged(state, PL65_LOOSE_TAG, candidates);
+    for (let i = 0; i < candidates.length; i++) {
+      const e = candidates[i];
+      if (this._loose.has(e.id) || this._popped.has(e.id)) continue;
+      this._loose.set(e.id, true);
+      if (e.data.looseContainer !== true) {
         e.data.looseContainer = true;
+        syncEntityTags(state, e);
       }
+    }
+    candidates.length = 0;
+  },
+
+  // SF_QUERY_VERIFY: a latched skip must be a scan that would have marked nothing.
+  _verifySkip(state) {
+    const list = Array.isArray(state.entityList) ? state.entityList : [];
+    for (let i = 0; i < list.length; i++) {
+      const e = list[i];
+      if (!e || e.alive === false || !e.data || !isLooseCandidate(e)) continue;
+      if (this._loose.has(e.id) || this._popped.has(e.id)) continue;
+      throw new Error(`pl65 latch skipped a scan that would mark ${e.type}#${e.id} (tick ${state.tick})`);
     }
   },
 
@@ -105,6 +150,7 @@ export const pl65LooseContainer = {
       }
     }
     container.data.looseContainer = false;
+    syncEntityTags(s, container);
     this.bus.emit(PL65_FREED_EVENT, { containerId, barrelIds, t: now });
     this.bus.emit('audio:sfx', { id: 'latch_pop' });
   },
@@ -141,5 +187,7 @@ export const pl65LooseContainer = {
     this.bus = null;
     if (this._loose) this._loose.clear();
     if (this._popped) this._popped.clear();
+    this._lastIndexVersion = -1;
+    this._lastQueryVersion = -1;
   },
 };

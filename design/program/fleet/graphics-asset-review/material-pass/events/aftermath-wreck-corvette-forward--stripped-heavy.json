@@ -1,15 +1,17 @@
 {
   "packageKey": "aftermath-wreck-corvette-forward--stripped-heavy",
   "packageSha256": "25061c5a6bad618d36785860f2e1b3f49178db6f4796f58ac61f9450beee3bea",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Stripped hull has painted surfaces and fittings; inspect dark broken faces.",
+  "status": "passed",
+  "reviewed": "Isolated packaged inspect view. Stripped hull has painted surfaces and fittings; inspect dark broken faces. | Packaged preview of 25061c5a6bad at chase (10 draws), close (10 draws), inspect (10 draws), side (10 draws). | Asset pass 2026-12-05 (ZCode builder, batch 07): Opened inspect, close, side and chase frames. The stripped bow: the same outline with the plating opened to a dark skeletal frame, ribs and spars catching rim light. Distinct from the fresh bow at chase distance by its darker mass. 10 draws.",
   "changes": "None.",
   "evidence": [
-    ".devshots/aftermath-material-review-c/place_aftermath_wreck_corvette_forward__stripped_heavy_inspect.png",
-    ".devshots/aftermath-material-review-c/_sheet_inspect.png"
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-wreck-corvette-forward--stripped-heavy-chase-25061c5a6bad618d.png",
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-wreck-corvette-forward--stripped-heavy-close-25061c5a6bad618d.png",
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-wreck-corvette-forward--stripped-heavy-inspect-25061c5a6bad618d.png",
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-wreck-corvette-forward--stripped-heavy-side-25061c5a6bad618d.png"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-05).",
+  "performance": "No shipping changes in this inspection. Packaged preview submitted 10 draws in the chase view, 10 draws in the close view, 10 draws in the inspect view, 10 draws in the side view. asset-cost.mjs 2026-12-05: lod0 tier 9,300 triangles, 10 draws, 10 materials, 5.00 MB unique texture GPU over 6 images, 189 KB package; LOD0/1/2 triangles 9300/0/0; extent 89 m.",
   "textureDelivery": {
     "previousPackageSha256": "821ed98da4d0c4468b67d94d6dae5f71ba18b59aee233dcf6c64db20321e043b",
     "renderBytesBefore": 297516,
@@ -17,5 +19,54 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Forge_bastion_paint__dead 0.01/0.01/0.01, Forge_bastion_stripe__dead 0.05/0.02/0.02, Forge_bastion_wk_scorch_edge__dead 0.01/0.01/0.01, Forge_bastion_wk_frame 0.05/0.05/0.06, Forge_bastion_paint2__dead 0.00/0.00/0.00, Forge_bastion_gunmetal__dead 0.03/0.03/0.04, Forge_bastion_dark__dead 0.00/0.00/0.00, Forge_bastion_paint.upper__dead 0.02/0.03/0.03",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 10 materials, 10 draws in the chase view, 10 draws in the close view, 10 draws in the inspect view, 10 draws in the side view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-05",
+    "batch": "07",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-wreck-corvette-forward--stripped-heavy-chase-25061c5a6bad618d.png",
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-wreck-corvette-forward--stripped-heavy-close-25061c5a6bad618d.png",
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-wreck-corvette-forward--stripped-heavy-inspect-25061c5a6bad618d.png",
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-wreck-corvette-forward--stripped-heavy-side-25061c5a6bad618d.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 9300,
+      "drawsActive": 10,
+      "materials": 10,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 189,
+      "tris": {
+        "lod0": 9300,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 10,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "extentM": 89,
+      "vertex": {
+        "tangentWithoutNormal": 0,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "25061c5a6bad618d36785860f2e1b3f49178db6f4796f58ac61f9450beee3bea"
   }
 }

@@ -10,7 +10,7 @@ import { createWorldObjectHoverPresentation } from '../render/objectHoverFeedbac
 import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { isBeamTargetEligible, beamRangeFor } from '../systems/miningBeamTargetingRead.js';
-import { initialMouseToolLane } from '../systems/input.js';
+import { initialMouseToolLane } from './pointerToolLane.js';
 import { interactionClassLine, interactionDisplayName, presentationStatusWord } from '../data/entityInteractionProfiles.js';
 import { isHostileToPlayer } from '../systems/scanner.js';
 import { DENIAL, denialText, intentDenial } from '../combat/contactClassifier.js';

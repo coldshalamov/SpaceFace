@@ -6,7 +6,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "3ffac3893ccf2ea18cbdd02cac238c79e61982c15697bba6664c508b08287837",
+  "contentHash": "a5c6a7ad9b149e49221f89e39c3c9b4e03d2027014ba218a4b66cce8cc8e7f99",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -27,7 +27,7 @@
       "id": "sf.render.fin-wedge.node.det-mount-bracket.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "d74a20867da99bd1ce9afc226337eeb6de683a684f582f16d3148e6d1f08bf74",
+      "materialHash": "31444dc2dad613ffd202b88c1a0b206e8d5c048cb8522ffecc7eb7d2667ce18d",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.001",
       "nodeId": "sf.render.fin-wedge.node.det-mount-bracket",
@@ -52,7 +52,7 @@
       "id": "sf.render.fin-wedge.node.det-radiator-slit.primitive.0",
       "indexCount": 36,
       "indexed": true,
-      "materialHash": "d74a20867da99bd1ce9afc226337eeb6de683a684f582f16d3148e6d1f08bf74",
+      "materialHash": "31444dc2dad613ffd202b88c1a0b206e8d5c048cb8522ffecc7eb7d2667ce18d",
       "materialPipelineKey": "opaque",
       "meshName": "Cube",
       "nodeId": "sf.render.fin-wedge.node.det-radiator-slit",
@@ -77,7 +77,7 @@
       "id": "sf.render.fin-wedge.node.det-root-soot.primitive.0",
       "indexCount": 6,
       "indexed": true,
-      "materialHash": "d74a20867da99bd1ce9afc226337eeb6de683a684f582f16d3148e6d1f08bf74",
+      "materialHash": "31444dc2dad613ffd202b88c1a0b206e8d5c048cb8522ffecc7eb7d2667ce18d",
       "materialPipelineKey": "opaque",
       "meshName": "Plane",
       "nodeId": "sf.render.fin-wedge.node.det-root-soot",
@@ -102,7 +102,7 @@
       "id": "sf.render.fin-wedge.node.det-wear-patch.primitive.0",
       "indexCount": 36,
       "indexed": true,
-      "materialHash": "1bd66d2fcd53ef7f3147bba6be2d40a71aaaeef433e3fb70530a1fedbdf8e954",
+      "materialHash": "56a3f1e98be605be1762f9a2fcda0f88ac501ec8f5ce3e4592167fc93610bc05",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.002",
       "nodeId": "sf.render.fin-wedge.node.det-wear-patch",
@@ -127,7 +127,7 @@
       "id": "sf.render.fin-wedge.node.wedge-edge-light.primitive.0",
       "indexCount": 84,
       "indexed": true,
-      "materialHash": "1bd66d2fcd53ef7f3147bba6be2d40a71aaaeef433e3fb70530a1fedbdf8e954",
+      "materialHash": "56a3f1e98be605be1762f9a2fcda0f88ac501ec8f5ce3e4592167fc93610bc05",
       "materialPipelineKey": "opaque",
       "meshName": "Wedge_Edge_Light",
       "nodeId": "sf.render.fin-wedge.node.wedge-edge-light",
@@ -152,7 +152,7 @@
       "id": "sf.render.fin-wedge.node.wedge-main.primitive.0",
       "indexCount": 1332,
       "indexed": true,
-      "materialHash": "72f32074f5d5b98c24334653cc5b3a3fbd45ce5b2115b69fac0e4fc2947c585c",
+      "materialHash": "a298d60bdf5c450ceb1af7954d1360a050a354ffa49c3519003eefab475ace33",
       "materialPipelineKey": "opaque",
       "meshName": "Wedge_Main",
       "nodeId": "sf.render.fin-wedge.node.wedge-main",
@@ -165,23 +165,9 @@
   "lods": [],
   "materials": [
     {
-      "hash": "1bd66d2fcd53ef7f3147bba6be2d40a71aaaeef433e3fb70530a1fedbdf8e954",
-      "id": "material:1bd66d2fcd53ef7f3147bba6",
-      "name": "Material_Accent",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "fin_wedge_wear_mask_1k",
-          "slot": "baseColor",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "72f32074f5d5b98c24334653cc5b3a3fbd45ce5b2115b69fac0e4fc2947c585c",
-      "id": "material:72f32074f5d5b98c24334653",
-      "name": "Material_Hull",
+      "hash": "31444dc2dad613ffd202b88c1a0b206e8d5c048cb8522ffecc7eb7d2667ce18d",
+      "id": "material:31444dc2dad613ffd202b88c",
+      "name": "Material_Mechanical",
       "pipelineKey": "opaque:front",
       "textures": [
         {
@@ -205,9 +191,23 @@
       ]
     },
     {
-      "hash": "d74a20867da99bd1ce9afc226337eeb6de683a684f582f16d3148e6d1f08bf74",
-      "id": "material:d74a20867da99bd1ce9afc22",
-      "name": "Material_Mechanical",
+      "hash": "56a3f1e98be605be1762f9a2fcda0f88ac501ec8f5ce3e4592167fc93610bc05",
+      "id": "material:56a3f1e98be605be1762f9a2",
+      "name": "Material_Accent",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "fin_wedge_wear_mask_1k",
+          "slot": "baseColor",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "a298d60bdf5c450ceb1af7954d1360a050a354ffa49c3519003eefab475ace33",
+      "id": "material:a298d60bdf5c450ceb1af795",
+      "name": "Material_Hull",
       "pipelineKey": "opaque:front",
       "textures": [
         {
@@ -1068,18 +1068,18 @@
       "sha256": "41b18e343600c2857d430be2e4ef7bbe6941202038edb69573d3a062f501df15"
     },
     "sourceGlb": {
-      "bytes": 2533168,
-      "sha256": "6804c50d94ef436ffe9929f44af96e0039b62870b6bf3087a0b0e01479044f9c",
+      "bytes": 695140,
+      "sha256": "fa67155f6d65ae3a28ec44e641aa9e0bad9311e531d408fefdb699b6b42e3b5c",
       "uri": "fin_wedge.glb"
     },
     "sourceManifest": {
-      "bytes": 9674,
-      "sha256": "1304a2cb0b42623c3c9631e358f24003347a7e541f2e5278764081cfff59791d",
+      "bytes": 9671,
+      "sha256": "81da73bafc64e89aa678aff2b22fe4091f6292b2ac63d67135f89999ea25ad59",
       "uri": "assets/ships/render-packages/inputs/fin-wedge.json"
     }
   },
   "render": {
-    "bytes": 2526100,
+    "bytes": 688072,
     "resources": [
       {
         "bytes": 5381,
@@ -1088,7 +1088,7 @@
         "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
       }
     ],
-    "sha256": "e360b6668f99d9c809ee84074e4e246ce76ad45d1eba557231011431a06ecf6b",
+    "sha256": "f922c7c41cfc184b1418cc9bf296d19a41e7fcbd7021bb526cf337ccb9175d99",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1352,7 +1352,7 @@
     "slot": "fin",
     "url": "assets/ships/release/parts/fins/fin_wedge.glb"
   },
-  "runtimeHash": "db3a7e5a68ef0a2b3ea08661e3f7a1875ed60a8dcb80ba7f1752f98bf7a8061e",
+  "runtimeHash": "d94faf2266cbc85d9e9e90ff2a84825eebb2f40262d858e264d0c49efa6b0c8f",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

@@ -266,3 +266,10 @@ test('batch I/O reports itself unavailable for worlds outside the vendored runti
   world.free();
   assert.throws(() => readPlanar(world, [], 0, new Float64Array(0)), /no live rigid-body set/);
 });
+
+test('the vendored bundle is the npm 0.19.3 bundle plus exactly the pinned export edit (C2 pins)', async () => {
+  const { verifyVendored, applyExportEdit, pins } = await import('../scripts/engine/build-rapier-bulk.mjs');
+  assert.deepEqual(verifyVendored(), []);
+  assert.throws(() => applyExportEdit('no anchor here'), /exactly once/);
+  assert.throws(() => applyExportEdit(`a${pins.vendoredBundle.edit.anchor}b${pins.vendoredBundle.edit.anchor}`), /exactly once/);
+});

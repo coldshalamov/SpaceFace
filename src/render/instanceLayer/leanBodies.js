@@ -36,7 +36,7 @@
 import * as THREE from 'three';
 import { leanEnabled } from '../../runtime/renderPath.js';
 import { createInstanceLayer } from './instanceLayer.js';
-import { INSTANCE_PARAMS_ATTRIBUTE } from './instanceAppearance.js';
+import { INSTANCE_OWNED_ATTRIBUTES } from './instanceAppearance.js';
 import { buildBodyArchetypeSteps, disposeArchetypeParts } from './bodyArchetypes.js';
 
 /** Track B default. The B cutover step flips this; SF_RENDER_PATH=lean|legacy forces either way. */
@@ -803,9 +803,9 @@ export function createLeanBodies(options = {}) {
       const geometry = mesh.geometry;
       if (geometry) {
         // The wrapper shares the source geometry's attributes and index (live per-entity bodies
-        // draw the same buffers); strip them so its dispose frees only the attribute it owns.
+        // draw the same buffers); strip them so its dispose frees only the attributes it owns.
         for (const name of Object.keys(geometry.attributes)) {
-          if (name !== INSTANCE_PARAMS_ATTRIBUTE) geometry.deleteAttribute(name);
+          if (!INSTANCE_OWNED_ATTRIBUTES.includes(name)) geometry.deleteAttribute(name);
         }
         geometry.setIndex(null);
         geometry.dispose();

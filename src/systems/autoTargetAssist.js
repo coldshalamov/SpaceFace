@@ -1,5 +1,6 @@
 // Registry shell for auto-target combat mode (runs immediately after input).
-import { DEFAULTS, shouldNeutralizeFlightInput } from './input.js';
+import { DEFAULTS } from '../data/inputBindingLabels.js';
+import { shouldNeutralizeFlightInput } from '../data/inputCapturePredicates.js';
 import {
   createAutoTargetRuntime,
   toggleAutoTarget,

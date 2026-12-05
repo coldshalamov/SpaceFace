@@ -100,7 +100,7 @@ import {
 import { canonicalClone, deepAssignInPlace } from '../../scripts/lib/simReadModel.mjs';
 import { LANTERN_WARD_VITAL_KEYS, lanternWardPresentationLife, lanternWardVitalValue } from '../../scripts/lib/npcJobsMirror.mjs';
 import { NINTH_MOUTH_LIGHT_VITAL_KEYS, ninthMouthLightLife, ninthMouthLightVitalValue } from '../../scripts/lib/ceresNinthMouthMirror.mjs';
-import { setLaneViewport, setLaneModalActive } from '../systems/input.js';
+import { setLaneViewport, setLaneModalActive } from '../core/inputCapture.js';
 import { nowNs, realmMemoryUsage, installLaneStorage, stageLaneStorage, settleLaneStorageCheck } from '../../scripts/lib/simRealm.mjs';
 import { sabArenaTotalBytes } from '../../scripts/lib/simSabEnvelope.mjs';
 import { insertAsteroidFieldRock, isPromotedFieldRock, nativeFieldRockLife, promoteAsteroidFieldRock } from '../world/asteroidField.js';

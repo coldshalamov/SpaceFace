@@ -34,7 +34,7 @@
 //! operation from those functions; only + - * / sqrt, plus the V8 Kahan `hypot` port below.
 
 pub mod flight;
-pub use flight::{Free, FREE_NO_XF};
+pub use flight::{near_pair, Free, Near, FREE_NO_XF};
 
 pub const FAMILY_SHIP: u32 = 0;
 pub const FAMILY_ROCK: u32 = 1;
@@ -397,6 +397,8 @@ pub struct Core {
     pub fly: [Vec<f64>; 4],
     /// Free bodies (flight.rs): `max_ships + max_rocks` rows.
     pub free: Free,
+    /// Near-test scratch (flight.rs): `max_xf` solids and queries, `max_cell_entries` hash entries.
+    pub near: Near,
     grid: Grid,
 }
 
@@ -545,6 +547,7 @@ impl Core {
             deaths: Deaths { count: 0, xf: vec![0; mb + mp], family: vec![0; mb + mp], reason: vec![0; mb + mp] },
             fly: [vec![0.0; mb], vec![0.0; mb], vec![0.0; mb], vec![0.0; mb]],
             free: Free::new(cfg.max_ships + cfg.max_rocks),
+            near: Near::new(cfg.max_xf, cfg.max_cell_entries),
             grid: Grid {
                 ox: cfg.origin_x,
                 oz: cfg.origin_z,
@@ -862,7 +865,7 @@ impl Core {
 // ---------------------------------------------------------------------------------------------
 // Raw C exports (single global core).
 // Tables for cc_count/cc_head/cc_tail/cc_high/cc_ptr: 0 ships, 1 rocks, 2 bullets, 3 pickups,
-// 4 hits, 5 deaths, 6 transform table; cc_ptr also 7 flight scratch, and cc_count/cc_ptr 8 free bodies.
+// 4 hits, 5 deaths, 6 transform table; cc_ptr also 7 flight scratch, 9 near test, and cc_count/cc_ptr 8 free bodies.
 // cc_ptr columns (byte offsets into linear memory):
 //  0 ships / 1 rocks: 0 xf u32, 1 r f64, 2 cat u32, 3 mask u32, 4 next i32, 5 prev i32, 6 live u8, 7 gen u32
 //  2 bullets: 0..7 as above, 8 life f64, 9 owner f64, 10 flags u32, 11 spawn_x f64, 12 spawn_z f64, 13 max_dist f64
@@ -872,6 +875,7 @@ impl Core {
 //  6 xf:      0 next i32, 1 prev i32, 2 live u8, 3 family u8 (255 none), 4 row u32, 5 gen u32
 //  7 fly:     0 x, 1 z, 2 vx, 3 vz (f64), max_bullets long
 //  8 free:    0 xf u32, 1 x, 2 z, 3 qy, 4 qw, 5 vx, 6 vz, 7 wy, 8 lin_damp, 9 ang_damp, 10 inv_mass, 11 inv_inertia (f32)
+//  9 near:    0 cx, 1 cz, 2 hx, 3 hz, 4 rr, 5 vx, 6 vz (f64 solids), 7 q_solid u32, 8 q_k f64, 9 q_out u8
 // Transform columns: cc_xf_col(c), c in 0..10: pos.x pos.y pos.z prev.x prev.y prev.z vel.x vel.y vel.z id.
 // ---------------------------------------------------------------------------------------------
 static mut CORE: Option<Core> = None;
@@ -1029,6 +1033,11 @@ pub extern "C" fn cc_free_add(xf: u32, x: f64, z: f64, qy: f64, qw: f64, vx: f64
 pub extern "C" fn cc_free_remove(row: u32) -> u32 {
     core().free.remove(row as usize)
 }
+/// Treat rows 0..n as live: the caller wrote their columns (per-step scratch use).
+#[no_mangle]
+pub extern "C" fn cc_free_load(n: u32) {
+    core().free.load(n as usize)
+}
 #[no_mangle]
 pub extern "C" fn cc_free_reset() {
     core().free.reset()
@@ -1050,6 +1059,18 @@ pub extern "C" fn cc_free_torque_impulse(row: u32, t: f64) {
 #[no_mangle]
 pub extern "C" fn cc_free_yaw_kick(row: u32, t: f64, inertia_y: f64) {
     core().free.yaw_kick(row as usize, t, inertia_y)
+}
+
+// Near test (flight.rs Near). Solids and queries through cc_ptr(9, c); rows 0..n / 0..nq.
+#[no_mangle]
+pub extern "C" fn cc_near_capacity() -> u32 {
+    core().near.cap as u32
+}
+/// Answer queries 0..nq over solids 0..n with prediction distance `pred`, look-ahead `horizon`
+/// seconds and hash cell `cell`; writes q_out and returns how many are near.
+#[no_mangle]
+pub extern "C" fn cc_near_run(n: u32, nq: u32, pred: f64, horizon: f64, cell: f64) -> u32 {
+    core().near.run(n as usize, nq as usize, pred, horizon, cell)
 }
 
 #[no_mangle]
@@ -1185,6 +1206,22 @@ pub extern "C" fn cc_ptr(table: u32, col: u32) -> u32 {
                 9 => f.ang_damp.as_ptr() as usize,
                 10 => f.inv_mass.as_ptr() as usize,
                 11 => f.inv_inertia.as_ptr() as usize,
+                _ => panic!("crowd-core: bad column"),
+            }
+        }
+        9 => {
+            let n = &c.near;
+            match col {
+                0 => n.cx.as_ptr() as usize,
+                1 => n.cz.as_ptr() as usize,
+                2 => n.hx.as_ptr() as usize,
+                3 => n.hz.as_ptr() as usize,
+                4 => n.rr.as_ptr() as usize,
+                5 => n.vx.as_ptr() as usize,
+                6 => n.vz.as_ptr() as usize,
+                7 => n.q_solid.as_ptr() as usize,
+                8 => n.q_k.as_ptr() as usize,
+                9 => n.q_out.as_ptr() as usize,
                 _ => panic!("crowd-core: bad column"),
             }
         }

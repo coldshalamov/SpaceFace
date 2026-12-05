@@ -203,6 +203,14 @@ test('the tracked first-trade fix reaches the actual Tethys receiving berth', ()
   } finally { runtime.dispose(); }
 });
 
+test('the first Helios job has a one-line title and a unit-bearing clock', async () => {
+  const { contractTimeLabel } = await import('../src/ui/station/screens/contracts.js');
+  const offer = buildFirstTradeOffer(47);
+  assert.equal(offer.title, 'First haul: 8 Fuel Cells to Tethys');
+  assert.equal(offer.title.includes('\n'), false, 'the board title is one line');
+  assert.equal(contractTimeLabel(offer), '20 min', 'the time limit is shown with its unit');
+});
+
 test('FIRST_TRADE_CONTRACT template carries reason, terms, cargo, and receipt shape', () => {
   assert.equal(FIRST_TRADE_CONTRACT.key, FIRST_TRADE_CONTRACT_KEY);
   assert.equal(FIRST_TRADE_CONTRACT.source, FIRST_TRADE_CONTRACT_SOURCE);

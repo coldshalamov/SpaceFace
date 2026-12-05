@@ -6,7 +6,7 @@ import {
   DEFAULT_BINDINGS, SCHEME_BINDINGS, PILOT_BINDINGS, VERB_BINDINGS, activeScheme, binding,
   resolveActionCodes, resolveActionLabel, formatBindingCode, MOUSE_ACTION_LABELS, DEFAULTS,
 } from '../data/inputBindingLabels.js';
-import { isTextEntryTarget, isUiCommandTarget, shouldNeutralizeFlightInput } from '../data/inputCapturePredicates.js';
+import { isUiCommandTarget, shouldNeutralizeFlightInput } from '../data/inputCapturePredicates.js';
 export { isTextEntryTarget, isUiCommandTarget, shouldNeutralizeFlightInput } from '../data/inputCapturePredicates.js';
 // The binding tables and label resolver live in the data leaf so presentation prints key labels
 // without evaluating the simulation; re-exported here so the input system's many readers keep
@@ -15,6 +15,38 @@ export {
   DEFAULT_BINDINGS, SCHEME_BINDINGS, PILOT_BINDINGS, VERB_BINDINGS, activeScheme,
   resolveActionCodes, resolveActionLabel, formatBindingCode, MOUSE_ACTION_LABELS, DEFAULTS,
 } from '../data/inputBindingLabels.js';
+// The DOM/input capture seam lives in the core leaf so the presenting realm (simLaneMain's
+// title-thread capture, the HUD's line reads) never evaluates the input system. The reducer
+// below consumes the same leaf, so the lane wire contract and the live tick share one owner;
+// the capture symbols are re-exported here for the input system's many existing readers.
+import {
+  actionForCode,
+  activePlayerLine,
+  bindFlightPointerSurface,
+  captureDisplayedLineIdentity,
+  captureLineIdentity,
+  eventCaptureWallMs,
+  flightKeyDownDescriptor,
+  flightKeyUpDescriptor,
+  flightMouseDownDescriptor,
+  laneViewportOverride,
+  modalInputActive,
+  selectedWorldSiteTarget,
+  viewportSize,
+} from '../core/inputCapture.js';
+export {
+  bindFlightPointerSurface,
+  captureDisplayedLineIdentity,
+  displayedPlayerLine,
+  eventCode,
+  flightKeyDownDescriptor,
+  flightKeyUpDescriptor,
+  flightMouseDownDescriptor,
+  modalInputActive,
+  selectedWorldSiteTarget,
+  setLaneModalActive,
+  setLaneViewport,
+} from '../core/inputCapture.js';
 // Input system: samples keyboard + mouse, projects the cursor to the world plane, and writes
 // state.input each tick. THREE control schemes, picked by settings.gameplay.controlScheme
 // ('pilot' default | 'helm-assist' | 'classic'):
@@ -71,9 +103,6 @@ import { wrapAngle } from '../core/rng.js';
 import { massline2Flag, travelFlag } from '../data/featureFlags.js';
 import { TRAVEL_DRIVE_STATES } from '../core/flight/propulsionKernel.js';
 import { isThrowArmPayload, releaseAssistMode } from './masslineThrow.js';
-import { isBeamTargetEligible } from './miningBeamTargetingRead.js';
-import { interactionProfileForEntity } from '../data/entityInteractionProfiles.js';
-import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
 import { resolveSteeringView } from './racingSteer.js';
 import { noteSwarmPilotAction, swarmPilotHasActed, swarmPilotIsActing } from './swarmSafety.js';
 import { FLIGHT_CORE_KEYS, isSwarmControls } from '../data/swarmControls.js';
@@ -343,29 +372,8 @@ export const TAUGHT_FLIGHT_ACTIONS = Object.freeze([
  * Player rebinds win, then the active scheme, then classic defaults.
  */
 
-const KEY_CODE_FALLBACKS = {
-  w: 'KeyW',
-  a: 'KeyA',
-  s: 'KeyS',
-  d: 'KeyD',
-  q: 'KeyQ',
-  e: 'KeyE',
-  f: 'KeyF',
-  c: 'KeyC',
-  x: 'KeyX',
-  g: 'KeyG',
-  r: 'KeyR',
-  v: 'KeyV',
-  t: 'KeyT',
-  '0': 'Digit0',
-  ' ': 'Space',
-  space: 'Space',
-  arrowup: 'ArrowUp',
-  arrowdown: 'ArrowDown',
-  arrowleft: 'ArrowLeft',
-  arrowright: 'ArrowRight',
-  shift: 'ShiftLeft',
-};
+// The key-code fallback table, eventCode() and actionForCode() moved to the capture leaf
+// (src/core/inputCapture.js) — the descriptor builders and this reducer share that one owner.
 
 const OPPOSING_ACTIONS = new Map([
   ['forward', 'reverse'],
@@ -375,19 +383,6 @@ const OPPOSING_ACTIONS = new Map([
   ['strafeRight', 'strafeLeft'],
   ['strafeLeft', 'strafeRight'],
 ]);
-
-export function eventCode(e) {
-  if (e && e.code) return e.code;
-  const key = e && typeof e.key === 'string' ? e.key.toLowerCase() : '';
-  return KEY_CODE_FALLBACKS[key] || '';
-}
-
-function actionForCode(state, code) {
-  for (const action of Object.keys(DEFAULT_BINDINGS)) {
-    if (binding(state, action).includes(code)) return action;
-  }
-  return null;
-}
 
 function clearActionCodes(state, keys, action, exceptCode) {
   for (const code of binding(state, action)) {
@@ -733,33 +728,10 @@ function dropUnreleasedHeldEdges(host, keys, reason) {
 
 
 // --- sim-lane overrides ------------------------------------------------------
-// When the whole sim runs in a worker (simLane=worker), DOM facts the reducer
-// needs — viewport size and the modal-body latch — cannot be read there. The
-// main lane ships them in as lane overrides; `null` keeps the DOM read for the
-// main lane. The fold arrives over the command channel before any tick applies
-// it, so both lanes reduce identical inputs.
-let _laneViewport = null;      // {width, height} — replaces innerWidth/innerHeight
-let _laneModalActive = null;   // boolean — replaces the document.body class read
-
-export function setLaneViewport(width, height) {
-  _laneViewport = Number.isFinite(width) && Number.isFinite(height)
-    ? { width, height }
-    : null;
-}
-
-export function setLaneModalActive(active) {
-  _laneModalActive = active === null || active === undefined ? null : active === true;
-}
-
-export function modalInputActive() {
-  if (_laneModalActive !== null) return _laneModalActive;
-  const body = typeof document !== 'undefined' ? document.body : null;
-  if (!body || !body.classList || typeof body.classList.contains !== 'function') return false;
-  // Pausing modals AND live overlays both own the keyboard: a screen over a running sim must not
-  // double as flight input (FRONTEND_DIRECTION §3.5 un-blinds the player, it does not hand the
-  // stick back while a map is open).
-  return body.classList.contains('ui-modal-open') || body.classList.contains('ui-live-screen');
-}
+// The lane viewport/modal latch moved to the capture leaf (src/core/inputCapture.js): the
+// worker lane host seeds it there, and this reducer reads the same module instance, so both
+// lanes reduce identical inputs. The leaf's per-realm state is what lets the title thread
+// capture against the live DOM while the worker reduces against the shipped fold.
 
 function syncPointerScreen(state, x, y) {
   if (!state || !state.input || !Number.isFinite(x) || !Number.isFinite(y)) return;
@@ -767,14 +739,6 @@ function syncPointerScreen(state, x, y) {
   pointerScreen.x = x;
   pointerScreen.y = y;
   pointerScreen.active = true;
-}
-
-function viewportSize() {
-  if (_laneViewport) return { width: _laneViewport.width, height: _laneViewport.height };
-  return {
-    width: typeof innerWidth === 'number' ? Math.max(1, innerWidth) : 1,
-    height: typeof innerHeight === 'number' ? Math.max(1, innerHeight) : 1,
-  };
 }
 
 function centeredPointer() {
@@ -840,7 +804,8 @@ function discardCombatStick(host) {
 function stickViewport() {
   // Pass a collapsed window through as itself. viewportSize() floors at 1px for the pointer,
   // which would turn a minimize into a real radius and keep commanding thrust.
-  if (_laneViewport) return { width: _laneViewport.width, height: _laneViewport.height };
+  const laneViewport = laneViewportOverride();
+  if (laneViewport) return { width: laneViewport.width, height: laneViewport.height };
   const width = typeof innerWidth === 'number' ? innerWidth : 1;
   const height = typeof innerHeight === 'number' ? innerHeight : 1;
   return { width, height };
@@ -891,150 +856,9 @@ function stickWorldDirection(host, state, player, axes) {
 // path (descriptors shipped to the sim's realm via ingestLaneDomEvent). Field
 // names are the wire contract. `uiCommand`/`offCanvas`/`neutralize` are computed
 // on the realm that owns the DOM — the sim realm replays them verbatim.
-const EMPTY_SUBMITTED_LINE_PREVIEW = Object.freeze({
-  submittedPicture: true, selected: null, aim: Object.freeze({ active: false }),
-});
-
-function captureLineIdentity(state) {
-  const line = activePlayerLine(state);
-  if (line?.targetId == null) return null;
-  const attachment = state.combat?.attachments?.byId?.[line.attachmentId];
-  const sourceId = attachment?.ownerId ?? line.sourceId ?? state.playerId;
-  return {
-    targetId: line.targetId, attachmentId: line.attachmentId, sourceId,
-    sourceGeneration: attachment?.ownerGeneration ?? state.entities?.get?.(sourceId)?.occupantGeneration,
-    targetGeneration: attachment?.targetGeneration ?? state.entities?.get?.(line.targetId)?.occupantGeneration,
-  };
-}
-
-export function displayedPlayerLine(state) {
-  const committed = state?.render?.combatLine;
-  return committed?.managed === true ? committed.tether : activePlayerLine(state);
-}
-
-export function captureDisplayedLineIdentity(state) {
-  const line = displayedPlayerLine(state);
-  if (state?.render?.combatLine?.managed !== true) return captureLineIdentity(state);
-  if (!line) return null;
-  const { attachmentId, sourceId, sourceGeneration, targetId, targetGeneration, worldEpoch, remote } = line;
-  return { attachmentId, sourceId, sourceGeneration, targetId, targetGeneration, worldEpoch, remote };
-}
-
-function eventCaptureWallMs(event) {
-  const origin = globalThis.performance?.timeOrigin;
-  return event.isTrusted === true && Number.isFinite(origin) && Number.isFinite(event.timeStamp)
-    ? origin + event.timeStamp : null;
-}
-
-export function flightKeyDownDescriptor(state, e, aimSample) {
-  const d = {
-    type: 'keydown',
-    code: eventCode(e),
-    pressed: true,
-    repeat: e.repeat === true,
-    timeStamp: e.timeStamp,
-    capturedAt: eventCaptureWallMs(e),
-    blocked: modalInputActive() || isTextEntryTarget(e.target) || isUiCommandTarget(e.target)
-      || state?.render?.contextRecovery?.simPaused === true,
-  };
-  if (!d.blocked && !d.repeat && actionForCode(state, d.code) === 'tether') {
-    d.tetherAttachment = captureDisplayedLineIdentity(state);
-    if (d.capturedAt !== null) d.pressWallMs = d.capturedAt;
-    if (!d.tetherAttachment) {
-      // An empty submission is also authoritative for the press. Preserve it across the input lane.
-      if (massline2Flag('enabled') && typeof state?.render?.getSubmittedLineMark === 'function') {
-        d.tetherPreview = state.render.getSubmittedLineMark() ?? EMPTY_SUBMITTED_LINE_PREVIEW;
-        return d;
-      }
-      const preview = aimSample === undefined ? state?.masslineAcquisition : null;
-      const input = state?.input;
-      const aim = (typeof aimSample === 'function' ? aimSample() : aimSample) || (input?.aimWorld && {
-        ...input.aimWorld,
-        active: (input.aimIntentActive ?? input.pointerScreen?.active === true)
-          && !(input.autoFire && input.autoAim?.targetId != null),
-      });
-      d.tetherPreview = {
-        ...preview,
-        selected: preview?.selected ? { ...preview.selected } : null,
-        aim: Number.isFinite(aim?.x) && Number.isFinite(aim?.z) ? { ...aim } : { active: false },
-      };
-    }
-  }
-  return d;
-}
-
-export function flightKeyUpDescriptor(event) {
-  return { type: 'keyup', code: eventCode(event), pressed: false,
-    timeStamp: event.timeStamp, capturedAt: eventCaptureWallMs(event) };
-}
-
-export function flightMouseDownDescriptor(event, canvas, pointer, state = null, aimSample) {
-  const d = {
-    ...pointer,
-    type: 'mousedown',
-    offCanvas: !!(canvas && event.target !== canvas),
-    button: event.button,
-    timeStamp: event.timeStamp,
-    capturedAt: eventCaptureWallMs(event),
-  };
-  // R17: right mouse is the fixed mouse seat of the Line. Capture the same press picture as F.
-  if (event.button === 2 && state && !d.offCanvas) {
-    d.tetherAttachment = captureDisplayedLineIdentity(state);
-    if (d.capturedAt !== null) d.pressWallMs = d.capturedAt;
-    if (!d.tetherAttachment) {
-      if (massline2Flag('enabled') && typeof state?.render?.getSubmittedLineMark === 'function') {
-        d.tetherPreview = state.render.getSubmittedLineMark() ?? EMPTY_SUBMITTED_LINE_PREVIEW;
-      } else {
-        const preview = aimSample === undefined ? state?.masslineAcquisition : null;
-        const input = state?.input;
-        const aim = (typeof aimSample === 'function' ? aimSample() : aimSample) || (input?.aimWorld && {
-          ...input.aimWorld,
-          active: (input.aimIntentActive ?? input.pointerScreen?.active === true)
-            && !(input.autoFire && input.autoAim?.targetId != null),
-        });
-        d.tetherPreview = {
-          ...preview,
-          selected: preview?.selected ? { ...preview.selected } : null,
-          aim: Number.isFinite(aim?.x) && Number.isFinite(aim?.z) ? { ...aim } : { active: false },
-        };
-      }
-    }
-  }
-  return d;
-}
-
-export function bindFlightPointerSurface({ bus, canvas, windowTarget, onMouseDown, onCanvasChanged, suppressContextMenu }) {
-  let disposed = false;
-  const mouseDown = (event) => {
-    onMouseDown(event, canvas);
-    if (event.button === 1 && typeof event.preventDefault === 'function') event.preventDefault();
-  };
-  const contextMenu = (event) => event.preventDefault();
-  const attach = () => {
-    const surface = canvas || windowTarget;
-    surface.addEventListener?.('mousedown', mouseDown);
-    if (suppressContextMenu) surface.addEventListener?.('contextmenu', contextMenu);
-  };
-  const detach = () => {
-    const surface = canvas || windowTarget;
-    surface.removeEventListener?.('mousedown', mouseDown);
-    if (suppressContextMenu) surface.removeEventListener?.('contextmenu', contextMenu);
-  };
-  // Keep the binding on the node so Orrery's non-bubbling redispatch also reaches flight input.
-  attach();
-  const off = bus?.on?.('render:canvas-replaced', ({ previousCanvas, canvas: replacement }) => {
-    if (disposed || previousCanvas !== canvas || !replacement || replacement === canvas) return;
-    detach();
-    canvas = replacement;
-    onCanvasChanged?.(canvas);
-    attach();
-  });
-  return () => {
-    disposed = true;
-    if (typeof off === 'function') off();
-    detach();
-  };
-}
+// The descriptor builders, the line-identity reads and the pointer-surface binding live in
+// the capture leaf (src/core/inputCapture.js) — one owner for the lane wire contract, imported
+// at the top of this file and re-exported for the input system's existing readers.
 
 export function domKeyEvent(host, d = {}) {
   applyFlightKeyEvent(host, {
@@ -1153,11 +977,6 @@ export function domMouseUpEvent(host, d = {}) {
   }
 }
 
-function activePlayerLine(state) {
-  const player = state?.player;
-  return player?.tether?.active ? player.tether : (player?.remoteMassline?.active ? player.remoteMassline : null);
-}
-
 function isCurrentAttachment(line, tether, state) {
   if (!line || !tether?.active || line.targetId !== tether.targetId || line.attachmentId !== tether.attachmentId) return false;
   const attachment = state.combat?.attachments?.byId?.[line.attachmentId];
@@ -1189,7 +1008,7 @@ export const input = {
     const keys = (this._keys = Object.create(null));
     this._ndc = { x: 0, y: 0 };
     this._laneCursorProjection = null;
-    const initViewport = _laneViewport || null;
+    const initViewport = laneViewportOverride() || null;
     const viewportW = initViewport ? initViewport.width
       : (typeof innerWidth === 'number' ? innerWidth : 0);
     const viewportH = initViewport ? initViewport.height
@@ -2850,36 +2669,16 @@ function entityLabel(e) {
   return (e && (e.name || (e.data && e.data.name))) || (e && e.type) || 'target';
 }
 
-export function selectedWorldSiteTarget(state) {
-  const id = state && state.player && state.player.targetId;
-  const entity = id != null && state.entities && typeof state.entities.get === 'function'
-    ? state.entities.get(id)
-    : null;
-  return entity && entity.alive !== false && entity.data && entity.data.worldSiteTargetable === true
-    ? entity
-    : null;
-}
-
-function pointerBeamLane(state, entity) {
-  if (isBeamTargetEligible(entity, state)) return true;
-  if (!entity) return false;
-  const profile = interactionProfileForEntity(entity);
-  return !!(profile.beamExtractable === true
-    && !(entity.data && entity.data.opticMaterial));
-}
+// selectedWorldSiteTarget moved to the capture leaf (src/core/inputCapture.js, re-exported
+// above). initialMouseToolLane — a presentation-only read the input tick never consumed —
+// moved to src/ui/pointerToolLane.js so the target panel and object-interaction chips answer
+// the mouse-tool lane without evaluating this system. The throw-arm composition below is the
+// input tick's own verb arbitration and stays; the UI leaf reads the same two owning read
+// models (massline2Flag, masslineThrow.isThrowArmPayload), the same composition the massline
+// HUD and target panel already inline.
 
 function canAimAttachedThrow(state) {
   return massline2Flag('throw') && isThrowArmPayload(state);
-}
-
-export function initialMouseToolLane(state, id) {
-  // The active line offers an aimed release regardless of the object at the aim point.
-  if (canAimAttachedThrow(state)) return 'sling';
-  if (id != null) {
-    const entity = resolveWorldPresentationEntity(state, id);
-    if (entity && pointerBeamLane(state, entity)) return 'beam';
-  }
-  return 'inspect';
 }
 
 /**

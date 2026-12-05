@@ -67,6 +67,7 @@ import {
   swarmThreatEliteHullMult,
   swarmThreatSpeedMult,
 } from '../data/swarmThreats.js';
+import { queryTagged, registerEntityTag, syncEntityTags } from '../core/entityQuery.js';
 
 /** How often the stamp scan runs. Spawns also arrive as receipts, so 12 ticks is slack, not lag. */
 const SWARM_ELITE_SCAN_TICKS = 12;
@@ -153,6 +154,21 @@ export function affixHash(seed, wave, ordinal, salt = SWARM_AFFIX_SALT) {
 function bodyHasAffix(data, id) {
   return data.swarmAffix === id || data.swarmAffix2 === id;
 }
+
+/**
+ * Aura holders (magnetic or commander, primary or veteran second) as a tag lane. The aura pass
+ * used to walk the whole entity Map every tick only to learn whether any holder existed; that
+ * existence gate now asks the lane. Writers: _stampAffix is the only post-spawn writer of
+ * swarmAffix/swarmAffix2 and syncs after it; spawn literals and loaded bodies are tagged by the
+ * index append. The aura body itself still walks the Map: the magnetic branch emits
+ * swarm:chipStolen and moves chips cumulatively, so its iteration order is load-bearing.
+ */
+function isAuraHolder(e) {
+  const data = entityData(e);
+  return !!data && (bodyHasAffix(data, 'magnetic') || bodyHasAffix(data, 'commander'));
+}
+export const SWARM_AURA_TAG = registerEntityTag('swarmAuraHolder', isAuraHolder);
+const auraScratch = [];
 
 export const swarmElites = {
   name: 'swarmElites',
@@ -630,6 +646,7 @@ export const swarmElites = {
         data.swarmAffix2 = pick;
       }
     }
+    syncEntityTags(state, e);
     this._applyAffixStamp(e, affix);
     if (affix2) this._applyAffixStamp(e, affix2);
     if (affix === 'rider' || affix2 === 'rider') this._riders.add(e);
@@ -974,14 +991,11 @@ export const swarmElites = {
   _auraPass(state, run, dt) {
     const entities = state.entities;
     if (!entities || typeof entities.forEach !== 'function') return;
-    let hasAura = false;
-    entities.forEach((e) => {
-      if (hasAura) return;
-      const data = entityData(e);
-      if (e && e.alive !== false && data && (bodyHasAffix(data, 'magnetic') || bodyHasAffix(data, 'commander'))) {
-        hasAura = true;
-      }
-    });
+    // Existence only, so order-free: any live holder in the Map. Map order keeps the
+    // SF_QUERY_VERIFY cross-check against the same Map walk this gate used to run.
+    const holders = queryTagged(state, SWARM_AURA_TAG, auraScratch, 'map');
+    const hasAura = holders.length > 0;
+    holders.length = 0;
     if (!hasAura) return;
     entities.forEach((e) => {
       if (!e || e.alive === false || !e.pos) return;

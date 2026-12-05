@@ -1,6 +1,6 @@
 import { getPromptDeck } from '../../ui/promptDeck.js';
 import { getPromptDevice, getGamepadGlyphSet } from '../../ui/bindings.js';
-import { resolveActionLabel } from '../../systems/input.js';
+import { resolveActionLabel } from '../../data/inputBindingLabels.js';
 import { gamepadButtonLabels, resolveGamepadBindings } from '../../systems/gamepad.js';
 
 export const SHIPBREAKING_DECISION_ID = 'shipbreaking-yard:decision';

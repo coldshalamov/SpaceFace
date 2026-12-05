@@ -234,6 +234,15 @@ const APPROACH_HUM_FACTION_RATE = Object.freeze({
 // loops the same chirp. The stream is derived from stable identities, never the shared state
 // rng — a cosmetic voice must not move the replay hash (stationBroadcast's law).
 const POCKET_BEAT_HEARING_WU = 900;
+// LOOK-6: the presses are heard across the room, not across the sector.
+const FOUNDRY_PRESS_HEARING_WU = 600;
+const FOUNDRY_PRESS_CUES = Object.freeze({
+  // sfx_salvage_plate is the clamps' hydraulic release hiss under a panel clunk.
+  warning: Object.freeze({ recipeId: 'sfx_salvage_plate', rate: 0.7, gain: 0.55, caption: 'Press about to drop.' }),
+  // sfx_kill_sine is the 60 Hz sine thump (5 ms attack, ~0.12 s audible tail); the heavy station
+  // impact sample (sampleLibrary ladder_station_heavy) rides it as the clang at its asset gain.
+  surge: Object.freeze({ recipeId: 'sfx_kill_sine', gain: 1, ladderId: 'ladder_station_heavy' }),
+});
 const POCKET_BEAT_MIN_GAP_S = 6;
 const POCKET_BEAT_GAIN = 0.45;
 const POCKET_BEAT_RATE_LO = 0.92;
@@ -3448,6 +3457,9 @@ export const audio = {
     // up, the heavy 0.9 s grind under the leaves, a seat-thud when they land. The sim emits one
     // `foundry:gate` receipt per phase with the door's world point; the cue sits there.
     bus.on('foundry:gate', (p) => this._onFoundryGate(p));
+    // LOOK-6 — the presses are heard: a hydraulic hiss on the warning, a clang and thump on the
+    // drop. The sim emits one `audio:foundryPress` edge per phase per press (foundryGate.js).
+    bus.on('audio:foundryPress', (p) => this._onFoundryPress(p));
     bus.on('ship:boostStart', (p) => {
       // Boost activation: a dedicated breathy whoosh, distinct from explosions.
       // Player-only (NPCs spam this).
@@ -4893,6 +4905,9 @@ export const audio = {
     // X4 #4: the rotation for cues a player actually hears. Three form takes per body, advanced
     // per cue id, so a long fight does not replay one sample identically.
     const variant = cueVariantFor(rt, recipeId, opts);
+    // A shuffle-container take is per-play variation, not the recipe/caller's authored rate.
+    // synth.pickRate uses this marker so the take cannot suppress an authored pitchRange.
+    const rateIsVariation = !!variant && (opts.rate == null || opts.rate === 1);
     if (variant) {
       rate *= variant.rate;
       callGain *= variant.gain;
@@ -4976,7 +4991,7 @@ export const audio = {
     const voiceT0 = opts.startTime !== undefined ? opts.startTime : ctx.currentTime;
     if (bakedBuffer) {
       voice = this._playBakedVoice(ctx, recipe, targetBus, {
-        buffer: bakedBuffer, t0: voiceT0, rate, lockRate,
+        buffer: bakedBuffer, t0: voiceT0, rate, lockRate, rateIsVariation,
         detune: voiceDetune, peak: synthPeak, pan,
         sendLevel: (rt._environmentMix && Number.isFinite(recipe.reverbMix) && recipe.reverbMix > 0)
           ? Math.min(1, recipe.reverbMix) * 0.9 : 0,
@@ -4991,7 +5006,7 @@ export const audio = {
           dest = panner;
         }
         voice = playRecipe(ctx, recipe, dest, {
-          peakGain: synthPeak, detune: voiceDetune, rate, lockRate,
+          peakGain: synthPeak, detune: voiceDetune, rate, lockRate, rateIsVariation,
           id: rt._nextVoiceId++, trackId: opts.trackId || null,
           startTime: opts.startTime,
         }, rt._caches);
@@ -5000,7 +5015,7 @@ export const audio = {
       voice = this._thinSampleCarrier(ctx, recipe, dest, voiceT0, opts.trackId || null);
     } else {
       voice = playRecipe(ctx, recipe, dest, {
-        peakGain: synthPeak, detune: voiceDetune, rate, lockRate,
+        peakGain: synthPeak, detune: voiceDetune, rate, lockRate, rateIsVariation,
         id: rt._nextVoiceId++, trackId: opts.trackId || null,
         startTime: opts.startTime,
       }, rt._caches);
@@ -5274,7 +5289,7 @@ export const audio = {
     }
 
     const info = recipeBakeInfo(recipe, AUDIO_RECIPE_BY_ID) || { releaseS: 0.05 };
-    const layerRate = Math.max(0.25, bakedVoiceRate(recipe, { rate: o.rate, lockRate: o.lockRate }, AUDIO_RECIPE_BY_ID) || 1);
+    const layerRate = Math.max(0.25, bakedVoiceRate(recipe, { rate: o.rate, lockRate: o.lockRate, rateIsVariation: o.rateIsVariation }, AUDIO_RECIPE_BY_ID) || 1);
     let src;
     try { src = ctx.createBufferSource(); } catch (_) { src = null; }
     if (!src) {
@@ -6514,6 +6529,46 @@ export const audio = {
     });
   },
 
+  // LOOK-6 — the start press (and the round crusher) speaks on its own phase edges. Warning: the
+  // hydraulic release hiss, pitched down into a heavy machine. Surge: the heavy station impact
+  // sample at its asset gain riding a 60 Hz sine thump, as one voice. Calm is silent. Positional
+  // at the press, heard within FOUNDRY_PRESS_HEARING_WU, and one voice per press at a time: a new
+  // edge cuts the press's previous voice instead of stacking on it.
+  _onFoundryPress(p) {
+    if (!p || p.id == null || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return null;
+    const cue = FOUNDRY_PRESS_CUES[p.phase];
+    if (!cue) return null;
+    const position = { x: p.x, z: p.z };
+    const player = this._playerPos();
+    if (Math.hypot(position.x - player.x, position.z - player.z) > FOUNDRY_PRESS_HEARING_WU) return null;
+    const rt = this.rt;
+    if (!rt) return null;
+    const voices = rt._foundryPressVoices || (rt._foundryPressVoices = new Map());
+    const key = String(p.id);
+    const previous = voices.get(key);
+    if (previous) {
+      voices.delete(key);
+      const idx = Array.isArray(rt.voices) ? rt.voices.indexOf(previous) : -1;
+      if (idx >= 0) this._dropVoiceAt(idx);
+    }
+    // Same handedness as the gatehouse door: under the chase camera world +X is screen left.
+    const pan = position.x !== player.x ? clamp((player.x - position.x) / PAN_SPAN, -1, 1) : null;
+    // The borrowed recipes would caption themselves as a salvage plate and a kill; the press
+    // owns its words instead (only the warning, the beat a player can act on).
+    const voice = this.play(cue.recipeId, {
+      position, pan, warning: true, gain: cue.gain, captionOwned: true,
+      ...(cue.rate != null ? { rate: cue.rate } : {}),
+      ...(cue.ladderId ? { ladderId: cue.ladderId } : {}),
+    });
+    if (voice) {
+      voices.set(key, voice);
+      if (cue.caption && this.state?.settings?.accessibility?.captions !== false) {
+        this._emitPresentationCaption(cue.caption, { channel: 'cue', position });
+      }
+    }
+    return voice;
+  },
+
   // The rock calving's two audible beats, keyed off the chain's own receipts. One family: groan
   // (the seam flexing before the split) and calve (the split). The chain announces phase 0 through
   // the event_start receipt and later phases through phase transitions, so both kinds map here.
@@ -7396,6 +7451,7 @@ export const audio = {
     v.busName = busName;
     v.recipeId = recipeId;
     v.loop = true;
+    v.baseRate = baseLoopRate;
     v._baseLoopRate = baseLoopRate;
     if (entity) v._trackEntity = entity;
     if (position) v.dist = Math.hypot(position.x - this._playerPos().x, position.z - this._playerPos().z);
@@ -10131,9 +10187,13 @@ export const audio = {
       }
       if (!voice) continue;
       voice._remoteQuietSince = 0;
-      voice._remoteRate = rate;
+      // Membership/throttle sync owns only the authored base rate. _applyLoopPosition is
+      // the single writer of baseRate × Doppler on the actual playbackRate params, so a
+      // 10 Hz membership refresh cannot step or stomp the continuous pitch shift.
+      voice.baseRate = rate;
+      voice._baseLoopRate = rate;
       voice._baseGain = Math.max(0.0001, 0.45 * Math.min(1, row.throttle));
-      this._setVoiceRate(voice, rate);
+      rt._loopPositionDirty = true;
     }
     for (const key in loops) {
       if (!key.startsWith('eng_')) continue;
@@ -10264,7 +10324,7 @@ export const audio = {
       if (v._remoteEngine) {
         const playerEnt = this.state && this.state.playerId != null ? entities.get(this.state.playerId) : null;
         const factor = dopplerFactor(pp, playerEnt && playerEnt.vel, e.pos, e.vel);
-        const base = Number.isFinite(v._remoteRate) ? v._remoteRate : 1;
+        const base = Number.isFinite(v.baseRate) ? v.baseRate : 1;
         this._setVoiceRate(v, base * factor);
       }
   },

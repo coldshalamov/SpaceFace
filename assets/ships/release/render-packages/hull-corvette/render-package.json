@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "f673b59f829c92f8582e15568fc901b48e4e046c37b8822fccf3d9e69bdbba94",
+  "contentHash": "d4879d16806b27783fdfc317b629f4369776cfd786429408a59c73a80c868649",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -120,7 +120,7 @@
       "id": "sf.render.hull-corvette.mesh.lod0-det-bridge-super.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "989ab0b25199bd585da3836e9dd5395bdc6b37118ff589b52352488d2c92883e",
+      "materialHash": "d97cfc9d89b74d88a8ef061bd0a5cdbbe6b5501131fc87386bfffd4197fb7fbd",
       "materialPipelineKey": "opaque",
       "meshName": "Cube",
       "nodeId": "sf.render.hull-corvette.mesh.lod0-det-bridge-super",
@@ -145,7 +145,7 @@
       "id": "sf.render.hull-corvette.mesh.lod0-det-corporate-stencil.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "351249c76b0a13f6363548fd51fd140220803c164c9093afbb5edd80e207db77",
+      "materialHash": "8e3c315c97090718f1075684804608532544df504f3df64b1efcd1528b6f4518",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.001",
       "nodeId": "sf.render.hull-corvette.mesh.lod0-det-corporate-stencil",
@@ -170,7 +170,7 @@
       "id": "sf.render.hull-corvette.mesh.lod0-det-dock-wear.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "bcc3302df9018dd7e15ba02573e826d4b7c2a119288778600ce3ea15e992fd92",
+      "materialHash": "54374915bc7f7dcab963fa3f76c7f1618b5b346f935aae54dc17114a5bb2523f",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.003",
       "nodeId": "sf.render.hull-corvette.mesh.lod0-det-dock-wear",
@@ -195,7 +195,7 @@
       "id": "sf.render.hull-corvette.mesh.lod0-det-engine-vent.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "989ab0b25199bd585da3836e9dd5395bdc6b37118ff589b52352488d2c92883e",
+      "materialHash": "d97cfc9d89b74d88a8ef061bd0a5cdbbe6b5501131fc87386bfffd4197fb7fbd",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.006",
       "nodeId": "sf.render.hull-corvette.mesh.lod0-det-engine-vent",
@@ -220,7 +220,7 @@
       "id": "sf.render.hull-corvette.mesh.lod0-det-escort-nav-stripe.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "351249c76b0a13f6363548fd51fd140220803c164c9093afbb5edd80e207db77",
+      "materialHash": "8e3c315c97090718f1075684804608532544df504f3df64b1efcd1528b6f4518",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.002",
       "nodeId": "sf.render.hull-corvette.mesh.lod0-det-escort-nav-stripe",
@@ -245,7 +245,7 @@
       "id": "sf.render.hull-corvette.mesh.lod0-det-field-patch.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "bcc3302df9018dd7e15ba02573e826d4b7c2a119288778600ce3ea15e992fd92",
+      "materialHash": "54374915bc7f7dcab963fa3f76c7f1618b5b346f935aae54dc17114a5bb2523f",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.007",
       "nodeId": "sf.render.hull-corvette.mesh.lod0-det-field-patch",
@@ -270,7 +270,7 @@
       "id": "sf.render.hull-corvette.mesh.lod0-det-sensor-array.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "989ab0b25199bd585da3836e9dd5395bdc6b37118ff589b52352488d2c92883e",
+      "materialHash": "d97cfc9d89b74d88a8ef061bd0a5cdbbe6b5501131fc87386bfffd4197fb7fbd",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.005",
       "nodeId": "sf.render.hull-corvette.mesh.lod0-det-sensor-array",
@@ -295,7 +295,7 @@
       "id": "sf.render.hull-corvette.mesh.lod0-det-turret-collar.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "989ab0b25199bd585da3836e9dd5395bdc6b37118ff589b52352488d2c92883e",
+      "materialHash": "d97cfc9d89b74d88a8ef061bd0a5cdbbe6b5501131fc87386bfffd4197fb7fbd",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.004",
       "nodeId": "sf.render.hull-corvette.mesh.lod0-det-turret-collar",
@@ -320,7 +320,7 @@
       "id": "sf.render.hull-corvette.mesh.lod0-hull-corvette-main.primitive.0",
       "indexCount": 7128,
       "indexed": true,
-      "materialHash": "bcc3302df9018dd7e15ba02573e826d4b7c2a119288778600ce3ea15e992fd92",
+      "materialHash": "54374915bc7f7dcab963fa3f76c7f1618b5b346f935aae54dc17114a5bb2523f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_HULL_CORVETTE",
       "nodeId": "sf.render.hull-corvette.mesh.lod0-hull-corvette-main",
@@ -345,7 +345,7 @@
       "id": "sf.render.hull-corvette.mesh.lod1-hull-corvette-silhouette.primitive.0",
       "indexCount": 3918,
       "indexed": true,
-      "materialHash": "bcc3302df9018dd7e15ba02573e826d4b7c2a119288778600ce3ea15e992fd92",
+      "materialHash": "54374915bc7f7dcab963fa3f76c7f1618b5b346f935aae54dc17114a5bb2523f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_HULL_CORVETTE.001",
       "nodeId": "sf.render.hull-corvette.mesh.lod1-hull-corvette-silhouette",
@@ -370,7 +370,7 @@
       "id": "sf.render.hull-corvette.mesh.lod2-hull-corvette-silhouette.primitive.0",
       "indexCount": 150,
       "indexed": true,
-      "materialHash": "bcc3302df9018dd7e15ba02573e826d4b7c2a119288778600ce3ea15e992fd92",
+      "materialHash": "54374915bc7f7dcab963fa3f76c7f1618b5b346f935aae54dc17114a5bb2523f",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_HULL_CORVETTE.002",
       "nodeId": "sf.render.hull-corvette.mesh.lod2-hull-corvette-silhouette",
@@ -383,8 +383,40 @@
   "lods": [],
   "materials": [
     {
-      "hash": "351249c76b0a13f6363548fd51fd140220803c164c9093afbb5edd80e207db77",
-      "id": "material:351249c76b0a13f6363548fd",
+      "hash": "54374915bc7f7dcab963fa3f76c7f1618b5b346f935aae54dc17114a5bb2523f",
+      "id": "material:54374915bc7f7dcab963fa3f",
+      "name": "Material_Hull",
+      "pipelineKey": "opaque:double",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "hull_corvette_baseColor_1k",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "hull_corvette_hull_orm_1k",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "hull_corvette_hull_orm_1k",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "8e3c315c97090718f1075684804608532544df504f3df64b1efcd1528b6f4518",
+      "id": "material:8e3c315c97090718f1075684",
       "name": "Material_Accent",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -415,8 +447,8 @@
       ]
     },
     {
-      "hash": "989ab0b25199bd585da3836e9dd5395bdc6b37118ff589b52352488d2c92883e",
-      "id": "material:989ab0b25199bd585da3836e",
+      "hash": "d97cfc9d89b74d88a8ef061bd0a5cdbbe6b5501131fc87386bfffd4197fb7fbd",
+      "id": "material:d97cfc9d89b74d88a8ef061b",
       "name": "Material_Mechanical",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -441,38 +473,6 @@
         {
           "colorSpace": "linear",
           "name": "hull_corvette_mechanical_orm_1k",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "bcc3302df9018dd7e15ba02573e826d4b7c2a119288778600ce3ea15e992fd92",
-      "id": "material:bcc3302df9018dd7e15ba025",
-      "name": "Material_Hull",
-      "pipelineKey": "opaque:double",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "hull_corvette_baseColor_1k",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "hull_corvette_hull_orm_1k",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "hull_corvette_hull_orm_1k",
           "slot": "occlusion",
           "uri": null
         }
@@ -1073,27 +1073,27 @@
       "sha256": "f6305ffdd285e2aeebe280cd8135afeb0406de69a099ddcadf5831d6bdd980c0"
     },
     "sourceGlb": {
-      "bytes": 3404424,
-      "sha256": "86dd06cc15b252b03e40479e66a5ea7ca2e2e40a228e40dc3de9ad0176ee8499",
+      "bytes": 1118424,
+      "sha256": "cea958b45b58a43a872849455a8762b41ceedc0c59b8a69c901d6c4c334121f9",
       "uri": "hull_corvette.glb"
     },
     "sourceManifest": {
       "bytes": 8488,
-      "sha256": "3a6fdef619e88b0ecb1dd19118fdb6405e550cc703bfbbfa08a46a254ecb2d75",
+      "sha256": "bb15d9f3b8cd8b72ab62796ffc423aaf8b001f3b54dc7cc9474b9aede208fd7b",
       "uri": "assets/ships/render-packages/inputs/hull-corvette.json"
     }
   },
   "render": {
-    "bytes": 3357396,
+    "bytes": 1086192,
     "resources": [
       {
-        "bytes": 35770,
+        "bytes": 20967,
         "mimeType": "image/ktx2",
-        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
-        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+        "sha256": "e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5",
+        "uri": "../_shared/images/e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5.ktx2"
       }
     ],
-    "sha256": "87cb45d4061decad04eb8df2ba5a86ad4ead78d6c243c2e351ef9343fbbf0c86",
+    "sha256": "493aef116409e372321671a2d7c337e1b1993dd351aaa98d96681da31bb9c847",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1742,7 +1742,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/hulls/hull_corvette.glb"
   },
-  "runtimeHash": "e3a23e2dc51ea58c82e2f6cfe054d34afa3774a10b1a7fdc7f6a61ea09ae88e7",
+  "runtimeHash": "aa022ebd739a81523999173102ce64fbbf39159281da9174ca2144fc9ccd52be",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

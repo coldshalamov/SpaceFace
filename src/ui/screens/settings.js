@@ -1026,6 +1026,7 @@ export const settingsScreen = {
         // Access row below. It is now a read-only mirror pointing at the home.
         motionEffectsRow(build, s, false);
         rowSlider('Screen Shake', () => vd.screenShake != null ? vd.screenShake : 100, 0, 100, 1, (x) => Math.round(x) + '%', (v, persist) => this._set(ctx, 'video', 'screenShake', v, persist));
+        rowSlider('Brightness', () => vd.brightness != null ? vd.brightness : 1, 0.6, 1.6, 0.05, pct, (v, persist) => this._set(ctx, 'video', 'brightness', v, persist));
         // SWARM-02: the Swarm arcade layer's own volume. Reduced keeps the words (kills, chains,
         // boss calls) and drops the motion and hit-stop; Off drops the layer. Reduced motion and
         // reduced flash already read it down to Reduced for whoever set those.

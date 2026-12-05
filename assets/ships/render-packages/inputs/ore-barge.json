@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/ore-barge/render-package.json",
     "outputDir": "assets/ships/release/render-packages/ore-barge",
     "releaseAssetId": "wholeship_ore_barge",
-    "releaseBytes": 1288136,
-    "releaseSha256": "06fabcbb0cfcb509a500d72cc914d26f0de1d024343c12c17d94f2fb8b90b990",
+    "releaseBytes": 1329088,
+    "releaseSha256": "88b02f9cf6930a1d19c6604eccdfbaa28cda8f0dca1f5e9371be9559b517b142",
     "runtimeAssetId": "SF_WHOLESHIP_ORE_BARGE",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -61,8 +61,8 @@
     "ktx2Textures": 6,
     "meshoptBufferViews": 204,
     "release": "assets/ships/release/parts/wholeships/ore_barge.glb",
-    "releaseBytes": 1288136,
-    "releaseSha256": "06fabcbb0cfcb509a500d72cc914d26f0de1d024343c12c17d94f2fb8b90b990",
+    "releaseBytes": 1329088,
+    "releaseSha256": "88b02f9cf6930a1d19c6604eccdfbaa28cda8f0dca1f5e9371be9559b517b142",
     "source": "assets/ships/parts/wholeships/ore_barge.glb",
     "sourceBytes": 3893328,
     "sourceSha256": "cf2650ec9dfe29a78ef60e1a2b8e35f6fc03b2ea7138327f5c08c82ec5f53546",
@@ -1215,8 +1215,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 1288136,
-    "sha256": "06fabcbb0cfcb509a500d72cc914d26f0de1d024343c12c17d94f2fb8b90b990",
+    "bytes": 1329088,
+    "sha256": "88b02f9cf6930a1d19c6604eccdfbaa28cda8f0dca1f5e9371be9559b517b142",
     "uri": "assets/ships/release/parts/wholeships/ore_barge.glb"
   }
 }

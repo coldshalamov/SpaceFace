@@ -86,6 +86,7 @@ import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { hasExplicitPickupAcceptance, finiteWholePickupAmount } from '../core/pickupAcceptance.js';
 import { strideDt } from '../core/catchupPolicy.js';
 import { counted } from '../core/numberFormat.js';
+import { queryTagged, registerEntityTag } from '../core/entityQuery.js';
 
 
 const SPINE = (MTS.custom && MTS.custom.cargoSpine) || {};
@@ -186,6 +187,16 @@ const countState = (rows, s) => {
   for (const r of rows) if (r && r.state === s) n += 1;
   return n;
 };
+
+// ── Query tag (lean sim C3) ───────────────────────────────────────────────────
+// The exchange-desk census reads one tag lane (entityList order, live members): any station
+// (by type — its factionId and gate stamp are read at the site, since factionId is rewritten
+// after spawn elsewhere) or a body stamped meridianExchange, which only spawn literals write.
+// The spine and ticker passes in update stay list walks: spineId/spineIndex/cargoValueCr are
+// stamped after spawn by the 701 spine encounter and missionSpawningOps, which do not re-tag.
+export const MERIDIAN_DESK_TAG = registerEntityTag('meridianDesk',
+  (e) => e.type === 'station' || !!(e.data && e.data.meridianExchange === true));
+const deskRows = [];
 
 function entityListOf(state) {
   if (Array.isArray(state.entityList)) return state.entityList;
@@ -590,7 +601,9 @@ export const factionMeridian = {
   /** Live MTS exchange stations — transient, rebuilt each tick, never cached. */
   _desks(state, entities) {
     const out = [];
-    for (const e of entities) {
+    const rows = entities === state.entityList ? queryTagged(state, MERIDIAN_DESK_TAG, deskRows) : entities;
+    for (let i = 0; i < rows.length; i++) {
+      const e = rows[i];
       if (!e || e.alive === false || !e.pos) continue;
       const d = e.data || {};
       // Jump gates wear the sector's faction and spawn as type 'station' (world.js), but a
@@ -601,6 +614,7 @@ export const factionMeridian = {
         out.push(e);
       }
     }
+    if (rows === deskRows) deskRows.length = 0;
     return out;
   },
 

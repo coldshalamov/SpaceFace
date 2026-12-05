@@ -42,6 +42,7 @@ export {
 
 import { FIELD_DEFS, FIELD_KINDS, FIELD_MAX_ACTIVE, FIELD_END_REASONS, FIELD_PALETTE, FIELD_VOLUMES, FIELD_COUPLING, FIELD_FAMILY_READ, WELL_CLUSTER, WELL_GRIND, POWERS_PHYSICS_V2, fieldsFlag, fieldVolumeOf, powersPhysicsV2Enabled } from '../data/fields.js';
 import { createFieldKernel, couplingScale, fieldAffectsBody, fieldContainsPoint, fieldRawAcceleration, sampleFieldAcceleration } from '../core/fields/fieldKernel.js';
+import { createFieldStepAccelerator } from '../core/fields/fieldStepAccelerator.js';
 import {
   classifyClusterReceipt,
   mergeClusterSecondaries,
@@ -474,7 +475,8 @@ export const fields = {
     // (field, tick) is observably identical to the old fresh-object-per-entity evidence.
     this._evidenceRows = new WeakMap();
     this._evidenceAmbiguous = { kind: 'field', tick: 0, provenance: null };
-    this._affected = new Map();
+    this._fieldStepAccelerator = createFieldStepAccelerator();
+    this._affected = this._fieldStepAccelerator.affectedView;
     this._acceptedFieldAccel = new WeakMap();
     this._fieldForcePass = 0;
     this._massStateFields = new Map();
@@ -2059,6 +2061,7 @@ export const fields = {
     if (this._comboTouches) this._comboTouches.clear();
     if (this._comboQueue) this._comboQueue.length = 0;
     this._acceptedFieldAccel = new WeakMap();
+    if (this._fieldStepAccelerator) this._fieldStepAccelerator.reset();
     this._fieldForcePass++;
     this._seedLockFieldId = null;
     if (this._insideRing) this._insideRing.clear();
@@ -2207,9 +2210,10 @@ export const fields = {
   // the two public reads above; the entity-side guards stay with each caller.
   _acceptedSampleIfCurrent(entity) {
     const state = this.state;
-    const sample = this._acceptedFieldAccel?.get(entity);
+    const slot = this._fieldStepAccelerator && this._fieldStepAccelerator.peekSlot(entity);
+    const sample = slot && slot.feedback;
     const age = state.tick - sample?.tick;
-    if (!sample || sample.pass !== this._fieldForcePass || (age !== 0 && age !== 1)
+    if (!sample || !sample.fields || sample.pass !== this._fieldForcePass || (age !== 0 && age !== 1)
       || sample.generation !== entity.occupantGeneration) return null;
     const now = nowOf(state);
     for (let i = 0; i < sample.fields.length; i++) {
@@ -2374,341 +2378,36 @@ export const fields = {
     if (this._inertTouched) this._inertTouched.clear();
     this._pinWatch.length = 0;
     this._pinWatchSeen.clear();
-    const memberCache = this._tickMemberCache || (this._tickMemberCache = new Map());
-    memberCache.clear();
-    const memberPool = this._tickMemberPool || (this._tickMemberPool = []);
-    let memberPoolIdx = 0;
-    const queryRadius = this.helpers && this.helpers.queryRadius;
-    const affected = this._affected;
-    affected.clear();
     this._massStateFields.clear();
     this._massStateStrengths.clear();
-    let queries = 0;
-    const membershipPool = (pass & 1)
-      ? (this._membershipPoolOdd || (this._membershipPoolOdd = []))
-      : (this._membershipPoolEven || (this._membershipPoolEven = []));
-    membershipPool.length = 0;
-    // One bounded spatial-hash query per active field, then union cargo/debris/wrecks that the
-    // hash never stored because they spawn with collides:false (jettisoned cargo). A well that
-    // only tugs colliding hulls is a toy for ships, not a pile-maker.
-    const maxUnionSpanWu = 4000;
-    let useBatch = false;
-    let minFx = Infinity, maxFx = -Infinity, minFz = Infinity, maxFz = -Infinity;
-    const forceFields = this._forceFieldsScratch || (this._forceFieldsScratch = []);
-    const fieldEnvs = this._forceFieldEnvsScratch || (this._forceFieldEnvsScratch = []);
-    const fieldEnvSq = this._forceFieldEnvSqScratch || (this._forceFieldEnvSqScratch = []);
-    forceFields.length = 0;
-    fieldEnvs.length = 0;
-    fieldEnvSq.length = 0;
-    for (let i = 0; i < fieldsList.length; i++) {
-      const f = fieldsList[i];
-      if (!f || f.thermal || !f.center) continue;
-      const env = (f.kind === FIELD_KINDS.SHEET || f.kind === FIELD_KINDS.LANE)
-        ? Math.hypot(finite(f.radius, 0), finite(f.halfWidth, 0)) : finite(f.radius, 0);
-      if (!(env > 0)) continue;
-      forceFields.push(f);
-      fieldEnvs.push(env);
-      fieldEnvSq.push(env * env);
-      const cx = finite(f.center.x, 0), cz = finite(f.center.z, 0);
-      if (cx - env < minFx) minFx = cx - env;
-      if (cx + env > maxFx) maxFx = cx + env;
-      if (cz - env < minFz) minFz = cz - env;
-      if (cz + env > maxFz) maxFz = cz + env;
-    }
-    if (forceFields.length >= 2 && (maxFx - minFx) <= maxUnionSpanWu && (maxFz - minFz) <= maxUnionSpanWu) {
-      useBatch = true;
-    }
-    if (useBatch) {
-      const ux = (minFx + maxFx) * 0.5;
-      const uz = (minFz + maxFz) * 0.5;
-      const ur = Math.hypot((maxFx - minFx) * 0.5, (maxFz - minFz) * 0.5);
-      const unionCenter = this._unionCenterScratch || (this._unionCenterScratch = { x: 0, z: 0 });
-      unionCenter.x = ux;
-      unionCenter.z = uz;
-      const unionOpts = this._unionQueryOpts || (this._unionQueryOpts = {
-        sort: false,
-        contains: (e) => {
-          const ex = e.pos.x, ez = e.pos.z;
-          for (let fi = 0; fi < forceFields.length; fi++) {
-            const f = forceFields[fi];
-            const dx = ex - f.center.x, dz = ez - f.center.z;
-            if (dx * dx + dz * dz <= fieldEnvSq[fi] && fieldContainsPoint(f, ex, ez)) return true;
-          }
-          return false;
-        },
-      });
-      const unionOut = this._unionQueryOut || (this._unionQueryOut = []);
-      if (phOn) { ph.record('fields.prep', nowNs() - phT); phT = nowNs(); }
-      queryPhysicalBodies(state, unionCenter, ur, this.helpers, unionOut, unionOpts);
-      if (phOn) { ph.record('fields.query', nowNs() - phT); phT = nowNs(); }
-      if (typeof queryRadius === 'function') queries += forceFields.length;
-      const perFieldOut = this._queryOut;
-      for (let i = 0; i < forceFields.length; i++) {
-        const field = forceFields[i];
-        const fcx = field.center.x, fcz = field.center.z;
-        const envSq = fieldEnvSq[i];
-        perFieldOut.length = 0;
-        for (let k = 0; k < unionOut.length; k++) {
-          const e = unionOut[k];
-          const dx = e.pos.x - fcx, dz = e.pos.z - fcz;
-          if (dx * dx + dz * dz <= envSq && fieldContainsPoint(field, e.pos.x, e.pos.z)) {
-            this._noteFamilyPin(field, e, true);
-            perFieldOut.push(e);
-          }
-        }
-        const maxAffected = Number.isFinite(field.maxAffected) ? field.maxAffected : Infinity;
-        if (perFieldOut.length > maxAffected) {
-          perFieldOut.sort((a, b) => {
-            const ad = (a.pos.x - fcx) * (a.pos.x - fcx) + (a.pos.z - fcz) * (a.pos.z - fcz);
-            const bd = (b.pos.x - fcx) * (b.pos.x - fcx) + (b.pos.z - fcz) * (b.pos.z - fcz);
-            return ad - bd || (a.id - b.id);
-          });
-        }
-        let fieldAffected = 0;
-        for (let j = 0; j < perFieldOut.length; j++) {
-          const e = perFieldOut[j];
-          if (this._forceableBody(e)) {
-            let profile = memberCache.get(e);
-            if (!profile) {
-              profile = memberPoolIdx < memberPool.length
-                ? memberPool[memberPoolIdx++]
-                : (memberPool[memberPoolIdx++] = {});
-              fieldBodyMembershipProfile(e, profile);
-              memberCache.set(e, profile);
-            }
-            if (fieldExcludesMaterial(field, profile.materialCategory)) {
-              this._noteInertFieldPass(e, field, state);
-              continue;
-            }
-            if (!fieldAffectsBody(field, profile)) continue;
-            let membership = affected.get(e);
-            if (!membership) {
-              membership = this._membershipSpare?.pop() || [];
-              membership.length = 0;
-              affected.set(e, membership);
-              membershipPool.push(membership);
-            }
-            membership.push(field);
-            this._considerMassState(field, e);
-            fieldAffected++;
-            if (fieldAffected >= maxAffected) break;
-          }
-        }
-      }
-    } else {
-      for (let i = 0; i < fieldsList.length; i++) {
-        const field = fieldsList[i];
-        if (field.thermal) continue;
-        this._collectFieldCandidates(field, state, this._queryOut);
-        if (typeof queryRadius === 'function') queries++;
-        let fieldAffected = 0;
-        const maxAffected = Number.isFinite(field.maxAffected) ? field.maxAffected : Infinity;
-        for (let j = 0; j < this._queryOut.length; j++) {
-          const e = this._queryOut[j];
-          this._noteFamilyPin(field, e);
-          if (this._forceableBody(e)) {
-            let profile = memberCache.get(e);
-            if (!profile) {
-              profile = memberPoolIdx < memberPool.length
-                ? memberPool[memberPoolIdx++]
-                : (memberPool[memberPoolIdx++] = {});
-              fieldBodyMembershipProfile(e, profile);
-              memberCache.set(e, profile);
-            }
-            // Excluded matter slips the face. It is not a member of this field's
-            // force set, so the impulse below cannot include it.
-            if (fieldExcludesMaterial(field, profile.materialCategory)) {
-              this._noteInertFieldPass(e, field, state);
-              continue;
-            }
-            if (!fieldAffectsBody(field, profile)) continue;
-            let membership = affected.get(e);
-            if (!membership) {
-              membership = this._membershipSpare?.pop() || [];
-              membership.length = 0;
-              affected.set(e, membership);
-              membershipPool.push(membership);
-            }
-            membership.push(field);
-            this._considerMassState(field, e);
-            fieldAffected++;
-            if (fieldAffected >= maxAffected) break;
-          }
-        }
-      }
-    }
-    if (phOn) { ph.record('fields.members', nowNs() - phT); phT = nowNs(); }
-    const spare = this._membershipSpare || (this._membershipSpare = []);
-    const stalePool = (pass & 1) ? this._membershipPoolEven : this._membershipPoolOdd;
-    if (stalePool && stalePool.length) {
-      for (let i = 0; i < stalePool.length; i++) {
-        stalePool[i].length = 0;
-        spare.push(stalePool[i]);
-      }
-      stalePool.length = 0;
-    }
-    // Publish the claimed set — including bodies at convergence equilibrium whose net accel is
-    // ~0 this tick. The field owns their motion until they leave the radius; the classifier pin
-    // keeps their physics body alive for exactly that window.
+
+    // Data-oriented hot path: one shared membership gather, cached body admission rows,
+    // and a flat force pass. The accelerator owns only discovery/sampling; the gameplay
+    // consequence methods below remain the single owners of tumble, well debt and cluster reads.
+    const accelerator = this._fieldStepAccelerator;
+    accelerator.clearAffected();
     const affectedIds = this._affectedIds || (this._affectedIds = new Set());
-    // R11 / 03 §5: bodies moved by active player/combat fields are energised for 3 s so
-    // what they slam into is a consequence. Passive ambient room fields (tag: 'environmental',
-    // zero-strength occupancy markers, gentle sags) do NOT energise the entire arena.
-    const energisedUntil = nowOf(state) + 3;
-    const playerId = state.playerId;
-    const playerTether = state.player && state.player.tether;
-    const tetheredId = playerTether && playerTether.active ? playerTether.targetId : null;
-    const conveyorRuleset = state.run && state.run.ruleset === 'powered_conveyor';
-    for (const [e, mf] of affected) {
-      affectedIds.add(e.id);
-      // OVH-01c2 conjurer_combo — field membership is the power's touch, equilibrium or not.
-      this._noteFieldComboTouches(state, rt, e, mf);
-    }
-    const accel = this._accel;
-    const impulseOpts = this._impulseOptsScratch || (this._impulseOptsScratch = {
-      scaleEnvironment: false, continuous: true, dt: 0,
-    });
-    impulseOpts.dt = dt;
+    const metaSummary = accelerator.prepareFieldMetas(this, fieldsList, state.playerId, state.tick);
+    const membership = accelerator.runMembershipPass(
+      this, state, rt, fieldsList, metaSummary, affectedIds,
+      pilotHas(state, 'conjurer_combo'), ph, phOn, phT,
+    );
+    const queries = membership.queries;
+    phT = membership.phT;
+    if (phOn) { ph.record('fields.members', nowNs() - phT); phT = nowNs(); }
+
     const leanDelivery = simCoreFlag('fieldLeanDelivery');
-    const deliveredScratch = this._deliveredScratch || (this._deliveredScratch = { accepted: false, x: 0, y: 0, z: 0 });
-    let hasAnyWell = false;
-    let hasClusterWell = false;
-    let hasTumbleField = false;
-    for (let fi = 0; fi < fieldsList.length; fi++) {
-      const f = fieldsList[fi];
-      if (!f) continue;
-      if (f.kind === FIELD_KINDS.WELL) {
-        hasAnyWell = true;
-        if (f.tag == null && f.strength > 0) hasClusterWell = true;
-      } else if (f.kind === FIELD_KINDS.CONE || f.kind === FIELD_KINDS.REPULSOR) {
-        hasTumbleField = true;
-      }
-    }
-    let affectedCount = 0, accelSum = 0;
-    for (const [e, mf] of affected) {
-      const massStateField = this._massStateFields.get(e);
-      if (massStateField) this._refreshMassState(state, e, massStateField);
-      const cachedMember = memberCache.get(e);
-      const profile = cachedMember
-        ? fieldBodyProfile(e, state, cachedMember, true)
-        : fieldBodyProfile(e, state, this._bodyProfile);
-      profile.primed = this._isPrimedLight(e, state);
-      const passiveEnv = allPassiveOrEnemyTerrainFields(mf, playerId);
-      const ambientTerrain = passiveEnv && !conveyorRuleset && AMBIENT_TERRAIN_TYPES.has(e.type);
-      const playerHandledTerrain = ambientTerrain && (
-        (tetheredId != null && e.id === tetheredId)
-        || (playerId != null && readRecentImpulseProvenance(e, state.tick)?.actorId === playerId)
-      );
-      const velSample = (fieldVelocityTermApplies(e, profile)
-        || (ambientTerrain && !playerHandledTerrain && passiveEnvironmentalHasDamping(mf)))
-        ? e.vel : null;
-      sampleFieldAcceleration(e.pos, velSample, mf, now, profile, accel, this._wellContributions);
-      // POWERS-PHYSICS-1 v2 — the shove's pressure front lands once on the body it reaches.
-      if (hasTumbleField) this._applyPressureFront(state, rt, e, mf, profile, dt, now);
-      if (ambientTerrain && isFloorLawBody(e)) {
-        // FLOOR-GRAVITY-1: under an arena floor law loose terrain lies on the deck and gravity
-        // and the floor's friction govern it. The fields this branch covers — the passive room
-        // current and enemy fields, which only ever drift terrain gently (the capped drift below)
-        // — are a zero-g drift: they neither slide a resting body across the floor (creep) nor
-        // keep it from sleeping, and that holds for a body the player just shot or threw too (it
-        // flies its arc; it does not drift on the current). Ships still feel them, and a player's
-        // own power still moves a floor body in full (its field is not in this branch).
-        accel.ax = 0;
-        accel.az = 0;
-      }
-      if (ambientTerrain && !playerHandledTerrain && (accel.ax !== 0 || accel.az !== 0)) {
-        const amag = Math.hypot(accel.ax, accel.az);
-        if (amag > 1e-6) {
-          const driftCap = passiveEnvironmentalHasCone(mf)
-            ? AMBIENT_TERRAIN_CONE_DRIFT_CAP_WU_S
-            : AMBIENT_TERRAIN_DRIFT_CAP_WU_S;
-          const vx = finite(e.vel && e.vel.x);
-          const vz = finite(e.vel && e.vel.z);
-          const ux = accel.ax / amag;
-          const uz = accel.az / amag;
-          const vAlong = vx * ux + vz * uz;
-          if (vAlong >= driftCap) {
-            accel.ax = 0;
-            accel.az = 0;
-          } else if (dt > 0 && vAlong + amag * dt > driftCap) {
-            const capped = Math.max(0, (driftCap - vAlong) / dt);
-            accel.ax = ux * capped;
-            accel.az = uz * capped;
-          }
-        }
-      }
-      if (accel.ax === 0 && accel.az === 0) continue;
-      // p = a·m·dt, where m must be the mass the SOLVER will use this tick — not the authored one.
-      // A Well pins the very bodies it pulls (massScale 6) and a Repulsor unmoors the ones it shoves
-      // (massScale 0.3), both applied in this same tick by the combat kernel. Authoring the impulse
-      // against the base mass therefore delivered a/6 to a pinned body (the Intake crept instead of
-      // clumping) and a/0.3 to an unmoored one — 300 wu/s^2 realized as 1000, straight through the
-      // FIELD_MAX_ACCEL 820 safety bound the kernel had already clamped. Scaling here restores the
-      // data contract ("Δv per tick = a·dt, MASS-INDEPENDENT") and makes the cap mean what it says.
-      // Same seam momentumSink.js uses for effective mass; still one additive membrane write.
-      const mass = positive(e.physicsBody && e.physicsBody.mass, positive(e.mass, 1))
-        * positive(profile.physicsMassScale, 1);
-      // Scratch input: queuePhysicsImpulse copies x/y/z into its pooled command vector before
-      // returning, so the literal does not need to be fresh per affected body.
-      const impulse = this._impulseScratch;
-      impulse.x = accel.ax * mass * dt;
-      impulse.y = 0;
-      impulse.z = accel.az * mass * dt;
-      const evidence = this._fieldEvidenceFromMembership(mf, state);
-      let deliveredX, deliveredZ;
-      if (leanDelivery) {
-        const delivered = deliverContinuousImpulseInto(state, e, impulse, evidence, dt, deliveredScratch);
-        if (!delivered.accepted) continue;
-        deliveredX = delivered.x; deliveredZ = delivered.z;
-      } else {
-        const delivered = deliverPhysicalImpulseDetailed(state, e, impulse, evidence, impulseOpts);
-        if (!delivered.accepted) continue;
-        deliveredX = delivered.impulse.x; deliveredZ = delivered.impulse.z;
-      }
-      if (e.data && e.id !== playerId) {
-        for (let fi = 0; fi < mf.length; fi++) {
-          if (fieldEnergisesBody(mf[fi], e, playerId)) {
-            e.data.energisedUntil = energisedUntil;
-            e.data.energisedHop = 0;
-            e.data.energisedBy = mf[fi].ownerId != null ? mf[fi].ownerId : null;
-            if (playerId != null && mf[fi].ownerId === playerId) {
-              // Per body per tick: refresh the hop-0 root without minting a record every tick.
-              refreshAssistChainRoot(e, playerId, 'power_field', nowOf(state), state.tick | 0);
-            }
-            break;
-          }
-        }
-      }
-      let feedback = this._acceptedFieldAccel.get(e);
-      if (!feedback) { feedback = {}; this._acceptedFieldAccel.set(e, feedback); }
-      feedback.ax = deliveredX / (mass * dt);
-      feedback.az = deliveredZ / (mass * dt);
-      feedback.tick = state.tick; feedback.pass = pass;
-      feedback.generation = e.occupantGeneration;
-      if (feedback.fields) {
-        feedback.fields.length = 0;
-        if (mf) for (let fi = 0; fi < mf.length; fi++) feedback.fields.push(mf[fi]);
-      } else {
-        feedback.fields = mf.slice();
-      }
-      if (evidence?.provenance?.actorId != null) recordImpulseProvenance(e, {
-        ...evidence.provenance, magnitude: Math.hypot(impulse.x, impulse.z), appliedTick: state.tick,
-      });
-      if (hasTumbleField) this._applyFieldTumble(e, mf, profile, accel, dt, state, this._wellContributions);
-      if (hasAnyWell) this._accumulateWellDelta(e, mf, profile, accel, dt, state);
-      if (hasClusterWell || rt.cluster) this._noteWellClusterBody(e, hasClusterWell ? fieldsList : null, profile, accel, state);
-      affectedCount++;
-      accelSum += Math.hypot(accel.ax, accel.az);
-    }
+    const result = accelerator.runForcePass(
+      this, state, rt, fieldsList, metaSummary, dt, now, pass, leanDelivery,
+    );
     if (phOn) { ph.record('fields.forces', nowNs() - phT); phT = nowNs(); }
     this._detectWellGrind(state);
     this._flushEndedWells(state);
     this._publishClusterWatch(state);
     this._flushInertOccupancy();
     if (phOn) ph.record('fields.post', nowNs() - phT);
-    return { queries, affected: affectedCount, accelSum };
+    return { queries, affected: result.affected, accelSum: result.accelSum };
   },
-
   // One stamp per crossing. A body that stays inside does not stamp again.
   // Leaving clears the slot so the next entry can. The set is capped so a
   // crowd of ore cannot fill the bus.

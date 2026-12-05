@@ -20,7 +20,12 @@ import {
   CombatDoctrineRuntime,
   DOCTRINE_TELEGRAPH_TICKS,
   SWARM_TELL_FLOOR_TICKS,
+  doctrineTellTicks,
 } from '../src/ai/combatDoctrine.js';
+import * as counterplayCatalog from '../src/ai/counterplay/catalog.js';
+import { COUNTERPLAY_POLICIES } from '../src/ai/counterplay/policies.js';
+import { createCounterplayMemory } from '../src/ai/counterplay/memory.js';
+import { counterplaySensorInput } from '../src/ai/counterplay/live.js';
 import { committedAttackLaneReceipt } from '../src/render/vfx/actionEventRecipes.js';
 import { ActionVfx } from '../src/render/actionVfx.js';
 import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
@@ -62,6 +67,115 @@ test('CW-TELLS 3: the tell clock reads the design\'s 0.6 s floor in every owner'
     assert.equal(grammarForDoctrine(doctrineId).telegraphTicks, 36,
       `${doctrineId} telegraph stage holds the 0.6 s floor`);
   }
+});
+
+test('CW-TELLS 3: every counterplay doctrine winds up on the one doctrine tell clock', () => {
+  assert.equal('TELEGRAPH_TICKS' in counterplayCatalog, false,
+    'counterplay no longer owns a second tell clock');
+  assert.equal(doctrineTellTicks(null), DOCTRINE_TELEGRAPH_TICKS);
+  assert.equal(doctrineTellTicks({ swarmTellFloor: true }),
+    Math.max(DOCTRINE_TELEGRAPH_TICKS, SWARM_TELL_FLOOR_TICKS),
+    'the Swarm floor helper is the same clock, not a second constant');
+
+  const contact = (id, role, x, z, extra = {}) => ({
+    id, role, kind: 'ship', team: 0, pos: { x, z }, vel: { x: 0, z: 0 }, rot: 0,
+    radius: 12, alive: true, hull: 100, shield: 0, ...extra,
+  });
+  const obstacle = (id, role, x, z, radius = 30) => ({
+    id, role, kind: 'hazard', pos: { x, z }, vel: { x: 0, z: 0 }, radius, alive: true,
+  });
+  const fixtures = {
+    cp_heavy_anchor_grappler: {
+      self: { x: 0, z: 90 },
+      objective: { anchor: { x: 0, z: 0 }, flank: { x: 20, z: -120 } },
+    },
+    cp_feint_break_courier: {
+      self: { x: 0, z: 0 },
+      objective: { feint: { x: 150, z: 0 }, gate: { x: -200, z: 0 } },
+    },
+    cp_corridor_pack_leader: {
+      self: { x: 0, z: 0 },
+      objective: { leaderPark: { x: 0, z: 0 }, lane: { x: 80, z: 0 }, exit: { x: 200, z: 0 } },
+      contacts: [contact(2, 'packmate', 20, 0)],
+    },
+    cp_rescue_tow: {
+      self: { x: 0, z: 0 },
+      objective: { patient: { x: 30, z: 0 }, gate: { x: 200, z: 0 } },
+      contacts: [contact(2, 'patient', 30, 0)],
+    },
+    cp_prize_runner: {
+      self: { x: 0, z: 0 },
+      contacts: [contact(2, 'prize', 30, 0)],
+    },
+    cp_release_orbit_hunter: {
+      self: { x: 0, z: 0 },
+      contacts: [contact(2, 'orbit_body', 100, 0), contact(3, 'orbit_anchor', 0, 0)],
+    },
+    cp_tether_bait_decoy: {
+      self: { x: 0, z: 0 },
+      tethers: [{ id: 'line', ownerId: 9, targetId: 1, length: 240, restLength: 240 }],
+    },
+    cp_collateral_hold: {
+      self: { x: 0, z: 0 },
+      contacts: [contact(2, 'player', 120, 0), contact(3, 'civilian', 60, 0, { radius: 20 })],
+    },
+    cp_cover_peel: {
+      self: { x: 0, z: 0 },
+      contacts: [contact(2, 'player', 140, 0)],
+      obstacles: [obstacle(3, 'cover', 70, 0, 30)],
+    },
+    cp_field_mechanic: {
+      self: { x: 0, z: 0 },
+      objective: { patient: { x: 36, z: 0 } },
+      contacts: [contact(2, 'patient', 36, 0)],
+    },
+  };
+
+  assert.equal(counterplayCatalog.COUNTERPLAY_DOCTRINES.length, 10,
+    'the readable-attacks fixture covers every counterplay doctrine');
+  for (const doctrine of counterplayCatalog.COUNTERPLAY_DOCTRINES) {
+    const fixture = fixtures[doctrine.id];
+    assert.ok(fixture, `${doctrine.id} has a wind-up fixture`);
+    const policy = COUNTERPLAY_POLICIES[doctrine.id];
+    assert.equal(typeof policy, 'function', `${doctrine.id} has a live policy`);
+    const memory = createCounterplayMemory(doctrine.id);
+    const self = {
+      id: 1, team: 1, pos: fixture.self, vel: { x: 0, z: 0 }, rot: 0,
+      radius: 10, hull: 100, shield: 0, alive: true,
+    };
+    const input = {
+      doctrine,
+      self,
+      objective: fixture.objective || {},
+      memory,
+      sensed: {
+        contacts: fixture.contacts || [],
+        obstacles: fixture.obstacles || [],
+        tethers: fixture.tethers || [],
+      },
+    };
+    const first = policy({ ...input, tick: 0 });
+    assert.ok(first.telegraph, `${doctrine.id} shows its wind-up tell immediately`);
+    assert.equal(first.telegraph.kind, doctrine.telegraphKind);
+    assert.equal(first.telegraph.durationTicks, DOCTRINE_TELEGRAPH_TICKS,
+      `${doctrine.id} reads the doctrine tell clock`);
+    const at35 = policy({ ...input, tick: DOCTRINE_TELEGRAPH_TICKS - 1 });
+    assert.ok(at35.telegraph, `${doctrine.id} is still winding up one tick before 0.6 s`);
+    assert.equal(at35.telegraph.sinceTick, 0,
+      `${doctrine.id} has held the same tell since the wind-up began`);
+    assert.equal(at35.telegraph.durationTicks, DOCTRINE_TELEGRAPH_TICKS);
+  }
+});
+
+test('CW-TELLS 3: the live counterplay sensor carries the Swarm tell-floor marker', () => {
+  const entity = {
+    id: 5, type: 'ship', team: 1, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0,
+    radius: 8, hull: 10, shield: 0, alive: true,
+    data: { ai: { swarmTellFloor: true } },
+  };
+  const input = counterplaySensorInput({ playerId: 1, entities: new Map([[5, entity]]) }, entity, { contacts: [] });
+  assert.equal(input.self.swarmTellFloor, true);
+  assert.equal(doctrineTellTicks(input.self), Math.max(DOCTRINE_TELEGRAPH_TICKS, SWARM_TELL_FLOOR_TICKS));
 });
 
 test('CW-TELLS 3: the adventure doctrine machine holds the flare for the full 36-tick beat', () => {

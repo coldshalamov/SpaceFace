@@ -7,9 +7,12 @@
   "compiler": {
     "externalizeKtx2": true,
     "externalizeKtx2Hashes": [
-      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+      "2af7f3f66bc5e354930d8f5135b33c663244b9491bed2b74542d98f15cc107eb",
+      "385cc3def03ad8996ed63b185554fa92ab5957dda068f24fcb586e32252d9ce0",
+      "a0ebada40614db1ede3279ffd0f6a6f326aaaddf4e067c41841aa98d8024d71e",
+      "c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c",
+      "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+      "f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151"
     ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
@@ -30,14 +33,17 @@
     "metadataUrl": "assets/ships/release/render-packages/fin-radiator-grid/render-package.json",
     "outputDir": "assets/ships/release/render-packages/fin-radiator-grid",
     "releaseAssetId": "fin_radiator_grid",
-    "releaseBytes": 449892,
-    "releaseSha256": "9fb66cec023b2dd7d5929c3249350432fec81d5b0333b875c72ad3a75af63b5d",
+    "releaseBytes": 127584,
+    "releaseSha256": "9e405aa350a0aabef390ad3d17cf05f5a75fff534f5adba8ebd6622a6963d126",
     "rootNode": "fin_radiator_grid",
     "runtimeAssetId": "SF_FIN_RADIATOR_GRID",
     "sharedKtx2Hashes": [
-      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+      "2af7f3f66bc5e354930d8f5135b33c663244b9491bed2b74542d98f15cc107eb",
+      "385cc3def03ad8996ed63b185554fa92ab5957dda068f24fcb586e32252d9ce0",
+      "a0ebada40614db1ede3279ffd0f6a6f326aaaddf4e067c41841aa98d8024d71e",
+      "c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c",
+      "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+      "f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151"
     ],
     "slot": "fin",
     "sourceUrl": "assets/ships/release/parts/fins/fin_radiator_grid.glb"
@@ -49,8 +55,8 @@
     "ktx2Textures": 6,
     "meshoptBufferViews": 10,
     "release": "assets/ships/release/parts/fins/fin_radiator_grid.glb",
-    "releaseBytes": 449892,
-    "releaseSha256": "9fb66cec023b2dd7d5929c3249350432fec81d5b0333b875c72ad3a75af63b5d",
+    "releaseBytes": 127584,
+    "releaseSha256": "9e405aa350a0aabef390ad3d17cf05f5a75fff534f5adba8ebd6622a6963d126",
     "source": "assets/ships/parts/fins/fin_radiator_grid.glb",
     "sourceBytes": 272360,
     "sourceSha256": "bd87adb67d1fc0ad79c039c7a1f3bf3b0dda9ab17e37bcfcdb9bf162c3b31ff3",
@@ -125,8 +131,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 449892,
-    "sha256": "9fb66cec023b2dd7d5929c3249350432fec81d5b0333b875c72ad3a75af63b5d",
+    "bytes": 127584,
+    "sha256": "9e405aa350a0aabef390ad3d17cf05f5a75fff534f5adba8ebd6622a6963d126",
     "uri": "assets/ships/release/parts/fins/fin_radiator_grid.glb"
   }
 }

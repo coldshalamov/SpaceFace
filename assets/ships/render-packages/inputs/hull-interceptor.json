@@ -7,7 +7,7 @@
   "compiler": {
     "externalizeKtx2": true,
     "externalizeKtx2Hashes": [
-      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+      "e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5"
     ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
@@ -28,12 +28,12 @@
     "metadataUrl": "assets/ships/release/render-packages/hull-interceptor/render-package.json",
     "outputDir": "assets/ships/release/render-packages/hull-interceptor",
     "releaseAssetId": "hull_interceptor",
-    "releaseBytes": 3362648,
-    "releaseSha256": "867643768f9ff2a5d41ef5241f4fb9c9e6c02641200f86d6c732570cb3d7536c",
+    "releaseBytes": 1100660,
+    "releaseSha256": "7d7dbe09457d118d36d6cdde448a5ac8c7044235962da5c0b12ca5f29fe4b890",
     "rootNode": "HULL_INTERCEPTOR_ROOT",
     "runtimeAssetId": "SF_HULL_INTERCEPTOR",
     "sharedKtx2Hashes": [
-      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+      "e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5"
     ],
     "slot": "hull",
     "sourceUrl": "assets/ships/release/parts/hulls/hull_interceptor.glb"
@@ -45,8 +45,8 @@
     "ktx2Textures": 5,
     "meshoptBufferViews": 34,
     "release": "assets/ships/release/parts/hulls/hull_interceptor.glb",
-    "releaseBytes": 3362648,
-    "releaseSha256": "867643768f9ff2a5d41ef5241f4fb9c9e6c02641200f86d6c732570cb3d7536c",
+    "releaseBytes": 1100660,
+    "releaseSha256": "7d7dbe09457d118d36d6cdde448a5ac8c7044235962da5c0b12ca5f29fe4b890",
     "source": "assets/ships/parts/hulls/hull_interceptor.glb",
     "sourceBytes": 3292456,
     "sourceSha256": "fad9a67f2b9e0ade51b58e1dd801313bec427a2ece3280ad5a1e72a44213f981",
@@ -230,8 +230,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 3362648,
-    "sha256": "867643768f9ff2a5d41ef5241f4fb9c9e6c02641200f86d6c732570cb3d7536c",
+    "bytes": 1100660,
+    "sha256": "7d7dbe09457d118d36d6cdde448a5ac8c7044235962da5c0b12ca5f29fe4b890",
     "uri": "assets/ships/release/parts/hulls/hull_interceptor.glb"
   }
 }

@@ -7,9 +7,10 @@
   "compiler": {
     "externalizeKtx2": true,
     "externalizeKtx2Hashes": [
-      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+      "616904c7e93961c78bd83ef53c3208ba61732930f4c179c32da733a949b8d34f",
+      "c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c",
+      "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+      "f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151"
     ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
@@ -30,14 +31,15 @@
     "metadataUrl": "assets/ships/release/render-packages/skid-quad/render-package.json",
     "outputDir": "assets/ships/release/render-packages/skid-quad",
     "releaseAssetId": "skid_quad",
-    "releaseBytes": 292868,
-    "releaseSha256": "be575ff54778aa527f78b5de5b9537d0425c15b51ef3627b96dec0c36f2f8a27",
+    "releaseBytes": 105284,
+    "releaseSha256": "36b58aa0115d1bb00382c78f0c0eea375e390ce1354d8af272d489dcf6b96a7b",
     "rootNode": "skid_quad",
     "runtimeAssetId": "SF_SKID_QUAD",
     "sharedKtx2Hashes": [
-      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+      "616904c7e93961c78bd83ef53c3208ba61732930f4c179c32da733a949b8d34f",
+      "c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c",
+      "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+      "f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151"
     ],
     "slot": "gear",
     "sourceUrl": "assets/ships/release/parts/gear/skid_quad.glb"
@@ -49,8 +51,8 @@
     "ktx2Textures": 6,
     "meshoptBufferViews": 12,
     "release": "assets/ships/release/parts/gear/skid_quad.glb",
-    "releaseBytes": 292868,
-    "releaseSha256": "be575ff54778aa527f78b5de5b9537d0425c15b51ef3627b96dec0c36f2f8a27",
+    "releaseBytes": 105284,
+    "releaseSha256": "36b58aa0115d1bb00382c78f0c0eea375e390ce1354d8af272d489dcf6b96a7b",
     "source": "assets/ships/parts/gear/skid_quad.glb",
     "sourceBytes": 364460,
     "sourceSha256": "254cc26511df109e51cfac65b99025eb7f01eb317d126010c0b9c60babc41f2d",
@@ -125,8 +127,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 292868,
-    "sha256": "be575ff54778aa527f78b5de5b9537d0425c15b51ef3627b96dec0c36f2f8a27",
+    "bytes": 105284,
+    "sha256": "36b58aa0115d1bb00382c78f0c0eea375e390ce1354d8af272d489dcf6b96a7b",
     "uri": "assets/ships/release/parts/gear/skid_quad.glb"
   }
 }

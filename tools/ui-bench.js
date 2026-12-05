@@ -1253,9 +1253,10 @@ function benchCrucibleResult(shot) {
   return BENCH_CRUCIBLE_RESULT;
 }
 
-/** The Market quotes through the game's own economy owner, over the bench state and bus (built on first
- *  ask, once per page): the docked station's exchange is real, so a commodity is buyable at rest and a
- *  confirmed trade settles through the same ui:buy / ui:sell intents the game handles. */
+/** The Market and the berth's Service strip quote through the game's own economy owner, over the
+ *  bench state and bus (built on first ask, once per page): the docked station's exchange is real,
+ *  so a commodity is buyable at rest and confirmed trades/services settle through the same ui:buy,
+ *  ui:sell and ui:service intents the game handles. */
 let benchEconomy = null;
 function benchEconomyOwner() {
   if (!benchEconomy) {
@@ -1523,6 +1524,10 @@ async function goto(rawId) {
         state.ui.docked = false;
         state.ui.dockedStationId = null;
       }
+      // Every station door can return to the hub's live Service strip. Mount the same economy
+      // owner the game keeps registered so a bench click on Rearm/Refuel/Repair settles through
+      // ui:service instead of only logging the intent.
+      if (shot.screen === 'station') benchEconomyOwner();
       // Fixture: ?soldout=<cmdtyId> leaves the docked exchange with zero stock so the market
       // row and hero print the authored SOLD OUT state (economy.marketStockStatus sells out
       // under 2 units). Must run after the dock id is set: the table materializes on

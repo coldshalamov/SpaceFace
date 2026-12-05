@@ -8,7 +8,8 @@
 // two pitch/form takes, which is what AUDIO_BRIEF.md permits ("a body plus two authored pitch/form
 // variants") — so a 60 s fight does not machine-gun one sample.
 //
-// Pure. The caller owns the bag (the audio runtime); this module only reads/advances a counter.
+// Pure except for the container draw, which takes an injectable random for tests. The caller owns
+// the bag (the audio runtime); this module only reads/advances that transient shuffle state.
 
 export const CUE_VARIANTS = Object.freeze([
   Object.freeze({ index: 0, rate: 1, gain: 1 }),
@@ -57,17 +58,40 @@ export function hasCueVariants(recipeId) {
   return VARIANT_CUE_SET.has(String(recipeId || ''));
 }
 
+function shuffledVariantOrder(random, previousLast) {
+  const order = CUE_VARIANTS.map((variant) => variant.index);
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor((typeof random === 'function' ? random() : 0.5) * (i + 1));
+    const tmp = order[i];
+    order[i] = order[j];
+    order[j] = tmp;
+  }
+  // A shuffle container never machine-guns the same take across the bag boundary either.
+  if (order.length > 1 && order[0] === previousLast) {
+    const swap = order[1];
+    order[1] = order[0];
+    order[0] = swap;
+  }
+  return order;
+}
+
 /**
- * Advance the rotation for one cue and return its take. `bag` is any object with a `_cueVariants`
- * slot (the audio runtime in production). Returns null for a cue outside the authored set.
+ * Advance the shuffle-no-repeat container for one cue and return its take. `bag` is any object
+ * with a `_cueVariants` slot (the audio runtime in production). Returns null outside the authored
+ * set. Old numeric runtime rows are accepted and upgraded; the row itself remains transient.
  */
-export function nextCueVariant(bag, recipeId) {
+export function nextCueVariant(bag, recipeId, random = Math.random) {
   const id = String(recipeId || '');
   if (!bag || !VARIANT_CUE_SET.has(id)) return null;
   if (!bag._cueVariants || typeof bag._cueVariants !== 'object') bag._cueVariants = Object.create(null);
-  const turn = ((Number(bag._cueVariants[id]) || 0) + 1) % CUE_VARIANTS.length;
-  bag._cueVariants[id] = turn;
-  return CUE_VARIANTS[turn];
+  let row = bag._cueVariants[id];
+  if (!row || typeof row !== 'object') row = { order: [], last: Number.isInteger(row) ? row : -1 };
+  if (!Array.isArray(row.order)) row.order = [];
+  if (!row.order.length) row.order = shuffledVariantOrder(random, Number.isInteger(row.last) ? row.last : -1);
+  const turn = row.order.shift();
+  row.last = turn;
+  bag._cueVariants[id] = row;
+  return CUE_VARIANTS[turn] || null;
 }
 
 /**

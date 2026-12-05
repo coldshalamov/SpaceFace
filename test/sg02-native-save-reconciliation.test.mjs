@@ -7,6 +7,8 @@ import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
 import { save } from '../src/save/saveSystem.js';
 import { writePhysicsBodyResponse } from '../src/core/physicsAuthority.js';
+import { TransformTable } from '../src/core/transformTable.js';
+import { makeEntity } from '../src/core/entity.js';
 
 const DT = 1 / 60;
 const clone = value => JSON.parse(JSON.stringify(value));
@@ -435,6 +437,21 @@ test('repeated native restore preserves contact episode budget and exact subsequ
     for (let i = 0; i < 30; i++) { source.step(DT); target.step(DT); }
     assert.deepEqual(incoming.map(e => [e.pos, e.vel, e.rot]), entities.map(e => [e.pos, e.vel, e.rot]));
   } finally { source.dispose(); target.dispose(); }
+});
+
+test('scalar rebuild publishes coincident-spawn mirrors into table-backed transform views', async () => {
+  const transforms = new TransformTable({ capacity: 8 });
+  const entities = [actor(1), actor(2)].map(spec => makeEntity(spec, transforms));
+  const descriptor = Object.getOwnPropertyDescriptor(entities[1].pos, 'x');
+  assert.equal('value' in descriptor, false, 'the transform table exposes x through an accessor');
+  assert.equal(typeof descriptor.set, 'function', 'that accessor is writable');
+  const target = await ownerFor([]);
+  try {
+    target.rebuildWorldFromEntities(entities);
+    assert.equal(target.world.bodies.len(), 2);
+    assert.ok(entities[1].pos.x > 0, 'the coincident second body keeps its staged nudge');
+    assert.equal(entities[1].prevPos.x, entities[1].pos.x);
+  } finally { target.dispose(); }
 });
 
 test('scalar rebuild publication failure rolls back staged coincident positions and all live ownership', async () => {

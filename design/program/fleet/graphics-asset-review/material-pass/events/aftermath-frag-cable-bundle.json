@@ -1,15 +1,17 @@
 {
   "packageKey": "aftermath-frag-cable-bundle",
   "packageSha256": "6eb292e45899f1bf24aa3c32fe7c294bad82d3a96aaa4c2c50599f1262b3419c",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Bundle reads as angular dark rods with occasional bands; close view needed to judge surface detail.",
+  "status": "passed",
+  "reviewed": "Isolated packaged inspect view. Bundle reads as angular dark rods with occasional bands; close view needed to judge surface detail. | Packaged preview of 6eb292e45899 at chase (2 draws), close (2 draws), inspect (2 draws), side (2 draws). | Asset pass 2026-12-05 (ZCode builder, batch 07): Opened inspect, close, side and chase frames. Bent cable bundle: ribbed bronze-orange segments in a kinked loop with a grey connector block. Segment seams and the shaded underside read at close range. At the chase camera it is a small dark speck with one warm edge, which is what loose debris should be; 172 triangles in 2 draws.",
   "changes": "None.",
   "evidence": [
-    ".devshots/aftermath-material-review-b/place_aftermath_frag_cable_bundle_inspect.png",
-    ".devshots/aftermath-material-review-b/_sheet_inspect.png"
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-cable-bundle-chase-6eb292e45899f1bf.png",
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-cable-bundle-close-6eb292e45899f1bf.png",
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-cable-bundle-inspect-6eb292e45899f1bf.png",
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-cable-bundle-side-6eb292e45899f1bf.png"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-05).",
+  "performance": "No shipping changes in this inspection. Packaged preview submitted 2 draws in the chase view, 2 draws in the close view, 2 draws in the inspect view, 2 draws in the side view. asset-cost.mjs 2026-12-05: lod0 tier 172 triangles, 2 draws, 2 materials, 2.00 MB unique texture GPU over 6 images, 56 KB package; LOD0/1/2 triangles 172/0/0; extent 8 m.",
   "textureDelivery": {
     "previousPackageSha256": "d03f71a089dd1e40363fe9df69916bd956c7a18283d099e15fdd29ef9a23e6dc",
     "renderBytesBefore": 86648,
@@ -17,5 +19,54 @@
     "sharedImageCountAdded": 3,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Forge_ore_barge_wk_cut 0.16/0.12/0.09, Forge_ore_barge_wk_frame 0.05/0.05/0.06",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 2 materials, 2 draws in the chase view, 2 draws in the close view, 2 draws in the inspect view, 2 draws in the side view",
+    "R22 3 uncompressed buffer views",
+    "R5/R6 map sizes in use: 512x512"
+  ],
+  "assetPass": {
+    "date": "2026-12-05",
+    "batch": "07",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-cable-bundle-chase-6eb292e45899f1bf.png",
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-cable-bundle-close-6eb292e45899f1bf.png",
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-cable-bundle-inspect-6eb292e45899f1bf.png",
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-cable-bundle-side-6eb292e45899f1bf.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 172,
+      "drawsActive": 2,
+      "materials": 2,
+      "images": 6,
+      "gpuMB": 2,
+      "fileKB": 56,
+      "tris": {
+        "lod0": 172,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 2,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "extentM": 8,
+      "vertex": {
+        "tangentWithoutNormal": 0,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "6eb292e45899f1bf24aa3c32fe7c294bad82d3a96aaa4c2c50599f1262b3419c"
   }
 }

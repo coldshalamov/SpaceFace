@@ -6,27 +6,16 @@
 // deletes the key and its branch (the new behaviour becomes the only behaviour) and the lead
 // re-records the replays in that same commit. A key that has landed must not linger here.
 //
-// Turning a key on while building:
-//   node tests:            globalThis.__SF_FEEL__ = { bowlingKills: true }
-//   behaviour-lock / sims: SF_FEEL=bowlingKills,pressTrap node scripts/engine/behaviour-lock.mjs ...
+// Turning a key on while building (example name — add it to DEFAULTS first):
+//   node tests:            globalThis.__SF_FEEL__ = { myChange: true }
+//   behaviour-lock / sims: SF_FEEL=myChange node scripts/engine/behaviour-lock.mjs ...
 // Deterministic code only reads the key; it never reads wall time or Math.random.
+//
+// No keys are in flight right now. R13-1 (bowling kills), R13-6 (press trap), LOOK-6 (press
+// audio), R45-MAW-CREDIT, R45-MAW-END (boss rout), ADVENTURE-1 (Wasp warm) and ADVENTURE-5
+// (first-haul copy) all landed as the only behaviour on 2026-12-05.
 
-const DEFAULTS = Object.freeze({
-  /** R13-1: a Line-thrown hull strikes a hull under the terrain crumple law a thrown rock uses. */
-  bowlingKills: false,
-  /** R13-6: the start press bites a hostile or a throw that enters its bed. */
-  pressTrap: false,
-  /** R45-MAW-CREDIT: the Maw pays full only for what the player fed it. */
-  mawCredit: false,
-  /** R45-MAW-END: when a Swarm boss dies its pack routs and the round closes. */
-  bossRout: false,
-  /** LOOK-6: the start press is heard (only if it moves a replay digest). */
-  pressAudio: false,
-  /** ADVENTURE-1: the Wasp hull is warm before the first haul (only if it moves a replay digest). */
-  waspWarm: false,
-  /** ADVENTURE-5: one short first-haul hint and a receipt that tells the truth. */
-  firstHaulCopy: false,
-});
+const DEFAULTS = Object.freeze({});
 
 let envOverrides = null;
 function readEnvOverrides() {

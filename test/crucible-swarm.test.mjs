@@ -652,21 +652,24 @@ test('a living champion prevents a round clear even after a minute', () => {
   assert.equal(named(h.emitted, 'run:waveCleared').length, 1);
 });
 
-test('killing the champion first still leaves the rest of its round to defeat', () => {
+test('killing the champion first routs its pack and closes the round', () => {
   const h = boot(); beginSwarm(h); forceWave(h, 5); tick(h, 30);
   for (const boss of liveBosses(h, 5)) {
     boss.alive = false; h.state.entities.delete(boss.id);
     h.bus.emit('entity:destroyed', { id: boss.id });
   }
   tick(h, 5);
-  assert.equal(named(h.emitted, 'run:waveCleared').length, 0);
-  for (let i = 0; i < 4000 && !named(h.emitted, 'run:waveCleared').length; i++) {
-    if (i % 5 === 0) killOne(h); tick(h);
-  }
   const cleared = named(h.emitted, 'run:waveCleared');
-  assert.equal(cleared.length, 1);
+  assert.equal(cleared.length, 1, 'the boss death closes the round without a pack hunt');
   assert.equal(cleared[0].payload.completionKind, 'cohort');
-  assert.equal(liveHostiles(h).length, 0);
+  assert.equal(survivalWave._pendingBodies(), 0, 'arrivals the boss round still owed are cancelled');
+  assert.equal(survivalWave._plannedBodies, survivalWave._admittedTotal, 'the quota closes at what landed');
+  const routed = liveHostiles(h);
+  assert.ok(routed.length > 0, 'the pack is not instantly despawned');
+  for (const hull of routed) {
+    assert.equal(hull.data?.ai?.forceFlee, true, `hull ${hull.id} breaks off`);
+    assert.equal(hull.data?.ai?.swarmPanicked, true, `hull ${hull.id} carries the rout stamp`);
+  }
 });
 
 test('a refused champion remains owed until the spawn budget has room', () => {

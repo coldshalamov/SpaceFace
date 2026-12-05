@@ -36,6 +36,7 @@ export { makeEnemySpawnSpec, scaleCombatant, readEnemySpawnRepeatWork, resetEnem
 const WHIP_DAMAGE_TYPES = new Set(['ship', 'station', 'drone']);
 const WHIP_DAMAGE_MOMENTUM_SCALE = 1 / 1600; // 640-mass rock at 60 wu/s (solid) -> 24 damage
 const WHIP_DAMAGE_MAX = 45;                  // ceiling for the heaviest slings
+const WHIP_HULL_TYPES = new Set(['ship', 'drone']);
 const RECOVERY_BERTH_CLEARANCE_WU = 140;
 // Row 463 "Retry act": the staging point must sit outside the score's 900 WU suspend radius
 // (data/encounters/capital-boss scores) so the rewound act re-arms by approach, not in place.
@@ -875,6 +876,9 @@ export const combat = {
     const victim = this.state.entities.get(payload.victimId);
     if (!victim || victim.alive === false || !WHIP_DAMAGE_TYPES.has(victim.type)) return null;
     if (payload.victimGeneration != null && victim.occupantGeneration !== payload.victimGeneration) return null;
+    // Hull-into-hull is owned by the collision consequence below: one terrain-crumple verdict,
+    // not this small momentum packet plus a second multiplier. Rocks and other masses keep it.
+    if (WHIP_HULL_TYPES.has(mass?.type) && WHIP_HULL_TYPES.has(victim.type)) return null;
     const momentum = Number.isFinite(payload.momentum) ? Math.max(0, payload.momentum) : 0;
     const damage = Math.min(WHIP_DAMAGE_MAX, momentum * WHIP_DAMAGE_MOMENTUM_SCALE);
     if (damage <= 0) return null;
@@ -1014,7 +1018,9 @@ export const combat = {
       // A lethal whip need not leave an impulse record; keep its damage-owned cause. A DoT end
       // carries its own attrition label so the room can say the end honestly (killEndLabelFor).
       ...(lethal?.origin?.kind === 'massline_whip' ? { cause: 'massline_whip' }
-        : killEndLabelFor(lethal) ? { cause: killEndLabelFor(lethal) } : {}),
+        : killEndLabelFor(lethal) ? { cause: killEndLabelFor(lethal) }
+          // R13-6: the press names its own end so a harness can class it as a room kill.
+          : lethal?.origin?.kind === 'crusher_jaws' ? { cause: 'crusher' } : {}),
       // The collision partner — law's witness sightline must not let it occlude its own kill.
       impactorId: killImpactorId(lethal),
       impactorGeneration: killImpactorGeneration(lethal),

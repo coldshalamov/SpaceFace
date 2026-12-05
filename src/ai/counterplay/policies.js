@@ -3,7 +3,7 @@
 // window ends; that is the mistake a counter is allowed to punish.
 
 import { wrapAngle } from '../contracts.js';
-import { TELEGRAPH_TICKS } from './catalog.js';
+import { doctrineTellTicks } from '../combatDoctrine.js';
 import { contactByRole, predictReleasePoint, segmentBlocked } from './observe.js';
 import {
   holdManeuver,
@@ -25,8 +25,8 @@ function enter(memory, tick, phase) {
   return age(memory, tick);
 }
 
-function telegraph(kind, sinceTick) {
-  return { kind, sinceTick, readable: true };
+function telegraph(kind, sinceTick, self) {
+  return { kind, sinceTick, readable: true, durationTicks: doctrineTellTicks(self) };
 }
 
 function goal(kind, progress) {
@@ -71,6 +71,7 @@ function relSpeed(a, b) {
 
 export function policyHeavyAnchorGrappler(ctx) {
   const { doctrine, tick, self, objective, memory } = ctx;
+  const tellTicks = doctrineTellTicks(self);
   const anchor = pointOf(objective && objective.anchor);
   const flank = pointOf(objective && objective.flank);
   const approach = anchor ? { x: anchor.x, z: anchor.z + 90 } : null;
@@ -95,11 +96,11 @@ export function policyHeavyAnchorGrappler(ctx) {
   }
   if (!memory.commit) {
     const lived = enter(memory, tick, 'spool');
-    if (lived < TELEGRAPH_TICKS) {
+    if (lived < tellTicks) {
       return pack(doctrine, tick, 'spool', {
         self,
         maneuver: holdManeuver(self),
-        telegraph: telegraph(doctrine.telegraphKind, memory.phaseSince),
+        telegraph: telegraph(doctrine.telegraphKind, memory.phaseSince, self),
         cue: { kind: doctrine.telegraphKind, anchor },
         explain: 'Spooling onto the heavy anchor. The swing has not started.',
         goal: goal('rope', 0.2),
@@ -125,7 +126,7 @@ export function policyHeavyAnchorGrappler(ctx) {
         ? steerToward(self, flankPoint, { boost: true, arrive: 18, boostDist: 24 })
         : steerHeading(self, memory.commit.snapshot.heading, 1),
       verb: issue ? { kind: 'latch', targetRole: 'anchor', restScale: 1, maxRange: 200 } : null,
-      telegraph: lived < 8 ? telegraph(doctrine.telegraphKind, memory.phaseSince) : null,
+      telegraph: lived < 8 ? telegraph(doctrine.telegraphKind, memory.phaseSince, self) : null,
       cue: { kind: doctrine.telegraphKind, anchor, flank },
       explain: 'Committed swing on the anchor line. The flank is fixed for this window.',
       goal: goal('rope', Math.min(1, lived / doctrine.commitTicks)),
@@ -142,6 +143,7 @@ export function policyHeavyAnchorGrappler(ctx) {
 
 export function policyFeintBreakCourier(ctx) {
   const { doctrine, tick, self, objective, memory } = ctx;
+  const tellTicks = doctrineTellTicks(self);
   const feint = pointOf(objective && objective.feint);
   const gate = pointOf(objective && objective.gate);
   if (!feint || !gate) {
@@ -157,13 +159,13 @@ export function policyFeintBreakCourier(ctx) {
   const gateProgress = Math.max(0, 1 - dist(self.pos, gate) / memory.notes.startGate);
   if (!memory.commit) {
     const lived = enter(memory, tick, 'feint');
-    if (lived < TELEGRAPH_TICKS + doctrine.commitTicks) {
+    if (lived < tellTicks + doctrine.commitTicks) {
       return pack(doctrine, tick, 'feint', {
         self,
-        maneuver: steerToward(self, feint, { boost: lived > TELEGRAPH_TICKS, arrive: 80 }),
-        telegraph: lived < TELEGRAPH_TICKS ? telegraph(doctrine.telegraphKind, memory.phaseSince) : null,
-        cue: { kind: doctrine.telegraphKind, feint, gateVisible: lived >= TELEGRAPH_TICKS },
-        explain: lived < TELEGRAPH_TICKS
+        maneuver: steerToward(self, feint, { boost: lived > tellTicks, arrive: 80 }),
+        telegraph: lived < tellTicks ? telegraph(doctrine.telegraphKind, memory.phaseSince, self) : null,
+        cue: { kind: doctrine.telegraphKind, feint, gateVisible: lived >= tellTicks },
+        explain: lived < tellTicks
           ? 'Showing the false burn.'
           : 'Committed to the feint heading.',
         goal: goal('momentum', gateProgress * 0.25),
@@ -197,6 +199,7 @@ export function policyFeintBreakCourier(ctx) {
 
 export function policyCorridorPackLeader(ctx) {
   const { doctrine, tick, self, objective, memory } = ctx;
+  const tellTicks = doctrineTellTicks(self);
   const park = pointOf(objective && objective.leaderPark);
   const lane = pointOf(objective && objective.lane);
   const exit = pointOf(objective && objective.exit);
@@ -212,11 +215,11 @@ export function policyCorridorPackLeader(ctx) {
   }
   const lived = enter(memory, tick, memory.commit ? 'hold_park' : 'show_lane');
   if (!memory.commit) {
-    if (lived < TELEGRAPH_TICKS || dist(self.pos, park) > 50) {
+    if (lived < tellTicks || dist(self.pos, park) > 50) {
       return pack(doctrine, tick, 'show_lane', {
         self,
         maneuver: steerToward(self, park, { arrive: 24, brakeDist: 30 }),
-        telegraph: telegraph(doctrine.telegraphKind, memory.phaseSince),
+        telegraph: telegraph(doctrine.telegraphKind, memory.phaseSince, self),
         cue: { kind: doctrine.telegraphKind, lane, park },
         companions: companionHold(packmate) ? [companionHold(packmate)] : [],
         explain: 'Showing the open lane before parking off it.',
@@ -233,7 +236,7 @@ export function policyCorridorPackLeader(ctx) {
   return pack(doctrine, tick, 'hold_park', {
     self,
     maneuver: steerToward(self, park, { arrive: 22, brakeDist: 34, brakeSpeed: 6 }),
-    telegraph: age(memory, tick) < 6 ? telegraph(doctrine.telegraphKind, memory.phaseSince) : null,
+    telegraph: age(memory, tick) < 6 ? telegraph(doctrine.telegraphKind, memory.phaseSince, self) : null,
     cue: { kind: doctrine.telegraphKind, lane, park, exit },
     companions: [{ role: 'packmate', waypoint }],
     explain: 'Holding off the lane so the packmate can take the telegraphed mouth.',
@@ -248,6 +251,7 @@ function companionHold(contact) {
 
 export function policyRescueTow(ctx) {
   const { doctrine, tick, self, objective, memory } = ctx;
+  const tellTicks = doctrineTellTicks(self);
   const patientPoint = pointOf(objective && objective.patient);
   const gate = pointOf(objective && objective.gate);
   const patient = contactByRole(ctx.sensed, 'patient') || (patientPoint && { pos: patientPoint, id: objective.patientId });
@@ -272,11 +276,11 @@ export function policyRescueTow(ctx) {
       });
     }
     const lived = enter(memory, tick, 'spool');
-    if (lived < TELEGRAPH_TICKS) {
+    if (lived < tellTicks) {
       return pack(doctrine, tick, 'spool', {
         self,
         maneuver: steerToward(self, patient.pos || patientPoint, { arrive: 36, brakeDist: 40 }),
-        telegraph: telegraph(doctrine.telegraphKind, memory.phaseSince),
+        telegraph: telegraph(doctrine.telegraphKind, memory.phaseSince, self),
         cue: { kind: doctrine.telegraphKind, patient: patient.pos || patientPoint, gate },
         explain: 'Spooling the tow. The patient has not moved yet.',
         goal: goal('rescue', 0.15),
@@ -311,6 +315,7 @@ export function policyRescueTow(ctx) {
 
 export function policyPrizeRunner(ctx) {
   const { doctrine, tick, self, memory } = ctx;
+  const tellTicks = doctrineTellTicks(self);
   const prize = contactByRole(ctx.sensed, 'prize');
   if (!prize) {
     const lived = enter(memory, tick, 'search');
@@ -340,11 +345,11 @@ export function policyPrizeRunner(ctx) {
       });
     }
     const lived = enter(memory, tick, 'show_match');
-    if (lived < TELEGRAPH_TICKS) {
+    if (lived < tellTicks) {
       return pack(doctrine, tick, 'show_match', {
         self,
         maneuver: steerToward(self, prize.pos, { arrive: 22, brakeDist: 34, brakeSpeed: 8 }),
-        telegraph: telegraph(doctrine.telegraphKind, memory.phaseSince),
+        telegraph: telegraph(doctrine.telegraphKind, memory.phaseSince, self),
         cue: { kind: doctrine.telegraphKind, prizeId: prize.id },
         explain: 'Velocity match is visible. The latch is not closed.',
         goal: goal('momentum', 0.45),
@@ -376,6 +381,7 @@ export function policyPrizeRunner(ctx) {
 
 export function policyReleaseOrbitHunter(ctx) {
   const { doctrine, tick, self, objective, memory } = ctx;
+  const tellTicks = doctrineTellTicks(self);
   const body = contactByRole(ctx.sensed, 'orbit_body');
   const anchor = contactByRole(ctx.sensed, 'orbit_anchor')
     || (objective && objective.anchor ? { pos: objective.anchor, id: objective.anchorId } : null);
@@ -392,11 +398,11 @@ export function policyReleaseOrbitHunter(ctx) {
       });
     }
     const lived = enter(memory, tick, 'mark');
-    if (lived < TELEGRAPH_TICKS) {
+    if (lived < tellTicks) {
       return pack(doctrine, tick, 'mark', {
         self,
         maneuver: steerToward(self, body.pos, { arrive: 120, brakeDist: 80 }),
-        telegraph: telegraph(doctrine.telegraphKind, memory.phaseSince),
+        telegraph: telegraph(doctrine.telegraphKind, memory.phaseSince, self),
         cue: { kind: doctrine.telegraphKind, bodyId: body.id },
         explain: 'Marking the release. The station point is not frozen yet.',
         goal: goal('orbit', 0.2),
@@ -436,6 +442,7 @@ export function policyReleaseOrbitHunter(ctx) {
 
 export function policyTetherBaitDecoy(ctx) {
   const { doctrine, tick, self, memory } = ctx;
+  const tellTicks = doctrineTellTicks(self);
   const long = (ctx.sensed.tethers || []).find((tether) => (
     tether && (tether.targetId === self.id || tether.ownerId === self.id) && tether.length > 180
   ));
@@ -445,17 +452,17 @@ export function policyTetherBaitDecoy(ctx) {
       return pack(doctrine, tick, 'drift', {
         self,
         maneuver: { ...holdManeuver(self), brake: true, forward: 0.05 },
-        telegraph: lived < TELEGRAPH_TICKS ? telegraph(doctrine.telegraphKind, memory.phaseSince) : null,
+        telegraph: lived < tellTicks ? telegraph(doctrine.telegraphKind, memory.phaseSince, self) : null,
         cue: { kind: doctrine.telegraphKind, wantLongTether: true },
         explain: 'Drifting as bait. No long tether is in the delayed picture.',
         goal: goal('rope', 0.05),
       });
     }
-    if (lived < TELEGRAPH_TICKS) {
+    if (lived < tellTicks) {
       return pack(doctrine, tick, 'drift', {
         self,
         maneuver: holdManeuver(self),
-        telegraph: telegraph(doctrine.telegraphKind, memory.phaseSince),
+        telegraph: telegraph(doctrine.telegraphKind, memory.phaseSince, self),
         cue: { kind: doctrine.telegraphKind, tetherId: long.id },
         explain: 'Long tether seen. Still showing the drift before the burn.',
         goal: goal('rope', 0.2),
@@ -494,6 +501,7 @@ function laneClear(self, target, blocker, radiusPad) {
 
 export function policyCollateralHold(ctx) {
   const { doctrine, tick, self, memory } = ctx;
+  const tellTicks = doctrineTellTicks(self);
   const player = contactByRole(ctx.sensed, 'player');
   const civilian = contactByRole(ctx.sensed, 'civilian');
   if (!player) {
@@ -520,18 +528,18 @@ export function policyCollateralHold(ctx) {
     delete memory.notes.clearSince;
     return pack(doctrine, tick, 'show_flank', {
       self,
-      maneuver: lived < TELEGRAPH_TICKS ? holdManeuver(self) : steerToward(self, flank, { arrive: 20, brakeDist: 28 }),
-      telegraph: telegraph(doctrine.telegraphKind, memory.phaseSince),
+      maneuver: lived < tellTicks ? holdManeuver(self) : steerToward(self, flank, { arrive: 20, brakeDist: 28 }),
+      telegraph: telegraph(doctrine.telegraphKind, memory.phaseSince, self),
       cue: { kind: doctrine.telegraphKind, flank, flankSign },
       explain: 'Civilian owns the live segment. The gun stays dark.',
       goal: goal('collateral', 0.15),
     });
   }
   if (!Number.isInteger(memory.notes.clearSince)) memory.notes.clearSince = tick;
-  if (tick - memory.notes.clearSince < TELEGRAPH_TICKS) {
+  if (tick - memory.notes.clearSince < tellTicks) {
     enter(memory, tick, 'show_clear_lane');
     return pack(doctrine, tick, 'show_clear_lane', { self, maneuver: holdManeuver(self),
-      telegraph: telegraph(doctrine.telegraphKind, memory.notes.clearSince),
+      telegraph: telegraph(doctrine.telegraphKind, memory.notes.clearSince, self),
       explain: 'Showing the clear lane before requesting a shot.', goal: goal('collateral', 0.3) });
   }
   enter(memory, tick, 'fire');
@@ -547,6 +555,7 @@ export function policyCollateralHold(ctx) {
 
 export function policyCoverPeel(ctx) {
   const { doctrine, tick, self, memory, objective } = ctx;
+  const tellTicks = doctrineTellTicks(self);
   const player = contactByRole(ctx.sensed, 'player');
   const rock = (ctx.sensed.obstacles || []).find((row) => row && row.role === 'cover')
     || (objective && objective.cover ? { pos: objective.cover, radius: objective.coverRadius || 26, role: 'cover' } : null);
@@ -554,8 +563,8 @@ export function policyCoverPeel(ctx) {
     const lived = enter(memory, tick, 'probe_peel');
     return pack(doctrine, tick, 'probe_peel', {
       self, attack: null,
-      maneuver: lived < TELEGRAPH_TICKS ? holdManeuver(self) : steerToward(self, objective.peel, { arrive: 24, brakeDist: 32 }),
-      telegraph: lived < TELEGRAPH_TICKS ? telegraph(doctrine.telegraphKind, memory.phaseSince) : null,
+      maneuver: lived < tellTicks ? holdManeuver(self) : steerToward(self, objective.peel, { arrive: 24, brakeDist: 32 }),
+      telegraph: lived < tellTicks ? telegraph(doctrine.telegraphKind, memory.phaseSince, self) : null,
       cue: { kind: doctrine.telegraphKind, peel: objective.peel },
       explain: 'No sighting through cover. Probing the charted peek without firing.',
       goal: goal('cover', Math.max(0, 1 - dist(self.pos, objective.peel) / 200) * 0.3),
@@ -581,7 +590,7 @@ export function policyCoverPeel(ctx) {
   if (hidden && !memory.commit) {
     const lived = enter(memory, tick, 'show_peel');
     if (!memory.notes.peelSign) memory.notes.peelSign = 1;
-    if (lived < TELEGRAPH_TICKS) {
+    if (lived < tellTicks) {
       const hide = {
         x: rock.pos.x + (self.pos.x >= rock.pos.x ? 55 : -55),
         z: rock.pos.z,
@@ -589,7 +598,7 @@ export function policyCoverPeel(ctx) {
       return pack(doctrine, tick, 'show_peel', {
         self,
         maneuver: steerToward(self, hide, { arrive: 20, brakeDist: 24 }),
-        telegraph: telegraph(doctrine.telegraphKind, memory.phaseSince),
+        telegraph: telegraph(doctrine.telegraphKind, memory.phaseSince, self),
         cue: { kind: doctrine.telegraphKind, peel, peelSign: side },
         explain: 'Behind the rock. Showing which side the peel will take.',
         goal: goal('cover', 0.15),
@@ -622,12 +631,12 @@ export function policyCoverPeel(ctx) {
   if (!hidden) {
     if (!Number.isInteger(memory.notes.clearSince)) memory.notes.clearSince = tick;
     const shown = tick - memory.notes.clearSince;
-    if (shown < TELEGRAPH_TICKS) {
+    if (shown < tellTicks) {
       enter(memory, tick, 'show_peel');
       return pack(doctrine, tick, 'show_peel', {
         self,
         maneuver: steerToward(self, player.pos, { arrive: 140, brakeDist: 80 }),
-        telegraph: telegraph(doctrine.telegraphKind, memory.notes.clearSince),
+        telegraph: telegraph(doctrine.telegraphKind, memory.notes.clearSince, self),
         cue: { kind: doctrine.telegraphKind, peelSign: memory.notes.peelSign || 1 },
         explain: 'Line of sight is open. Showing the peel before any shot.',
         goal: goal('cover', 0.2),
@@ -649,7 +658,7 @@ export function policyCoverPeel(ctx) {
   return pack(doctrine, tick, 'show_peel', {
     self,
     maneuver: holdManeuver(self),
-    telegraph: telegraph(doctrine.telegraphKind, tick),
+    telegraph: telegraph(doctrine.telegraphKind, tick, self),
     explain: 'Back in shadow. Holding fire.',
     goal: goal('cover', 0.2),
   });
@@ -657,6 +666,7 @@ export function policyCoverPeel(ctx) {
 
 export function policyFieldMechanic(ctx) {
   const { doctrine, tick, self, memory, objective } = ctx;
+  const tellTicks = doctrineTellTicks(self);
   const patient = contactByRole(ctx.sensed, 'patient');
   const patientPoint = pointOf(objective && objective.patient) || (patient && patient.pos);
   if (memory.notes.aborted === true) {
@@ -690,11 +700,11 @@ export function policyFieldMechanic(ctx) {
       });
     }
     const lived = enter(memory, tick, 'show_work');
-    if (lived < TELEGRAPH_TICKS) {
+    if (lived < tellTicks) {
       return pack(doctrine, tick, 'show_work', {
         self,
         maneuver: steerToward(self, workPoint, { arrive: 12, brakeDist: 18, brakeSpeed: 4 }),
-        telegraph: telegraph(doctrine.telegraphKind, memory.phaseSince),
+        telegraph: telegraph(doctrine.telegraphKind, memory.phaseSince, self),
         cue: { kind: doctrine.telegraphKind, patient: patientPoint },
         explain: 'Work telegraph. The drive is not being written yet.',
         goal: goal('repair', 0.15),

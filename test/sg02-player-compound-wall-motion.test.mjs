@@ -6,6 +6,7 @@ import { installRealmFs } from '../scripts/lib/simRealm.mjs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { writePhysicsControl } from '../src/core/physicsAuthority.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
+import { POST_V_DIRTY } from '../src/core/physicsBodyTable.js';
 
 test('a player thrusting against an authored fixed compound hull publishes actual native stop/slide motion', async () => {
   installRealmFs({ readFileSync, resolve });
@@ -177,7 +178,7 @@ test('a fixed-wall stop keeps paired solver momentum and still caps a fixed-only
     };
     const applySolvedMotion = receipts => {
       rec.body.setLinvel({ x: 130, y: 0, z: 0 }, true);
-      rec.postStep.vDirty = true;
+      owner._markPostDirty(rec, POST_V_DIRTY);
       owner._stepContactReceipts = receipts;
       rec._playerContactCumulativeDeltaV = 0;
       const applied = owner._applyPlayerStructuralGive(rec);
@@ -216,7 +217,7 @@ test('a glancing fixed-wall stop keeps a small finite rebound when the pose rewr
     // 1 WU/s rebound. raw Δv is 51 (> MAX_CONTACT_DV), while the residual 1 fits the 5 WU/s
     // event budget, so the fixed-wall pose rewrite runs with an infinite budget sentinel.
     rec.body.setLinvel({ x: 100, y: 0, z: 1 }, true);
-    rec.postStep.vDirty = true;
+    owner._markPostDirty(rec, POST_V_DIRTY);
     owner._stepContactReceipts = [{
       aId: player.id, bId: wall.id, normal: { x: 0, z: -1 },
       preSolveClosingNormal: { x: 0, z: -1 }, preSolveClosingSpeed: 50,
@@ -250,7 +251,7 @@ test('a partial fixed-surface deflection stays inside the ordinary graze budget'
     // Seed 8008's native graze: the surface removes only part of the incoming normal
     // velocity. It deflects the moving hull; it has not stopped it against a wall.
     rec.body.setLinvel({ x: rec.expected.vx - 8.6659, y: 0, z: 30.1344 }, true);
-    rec.postStep.vDirty = true;
+    owner._markPostDirty(rec, POST_V_DIRTY);
     owner._stepContactReceipts = [{
       aId: player.id, bId: rock.id,
       normal: { x: 0.2763726, z: -0.9610506 },

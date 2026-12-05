@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "a1662fc57d5e8653fccd03c131fcc51ceadb6cf4df6d1b75ee7bdd41556fb549",
+  "contentHash": "499aa31c9b70a546d68806e1db2ceb1f2ed3eacec18acbfe7f604a749de2fc82",
   "dynamicGroups": [
     {
       "id": "sf.render.mule-production-v1-lod2.node.lod0-motion-hull-core-hook-armor-bumper-mechanical.dynamic",
@@ -618,7 +618,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1650473590fd6f63947165412cb2c53f3f93accc90eebd9bd61011bacb6a4371",
+      "geometryHash": "174e14040af0a00837caa92d1630265ee8b36a229659a1d43a368762cf1cd37c",
       "id": "sf.render.mule-production-v1-lod2.node.collision-hull.primitive.0",
       "indexCount": 822,
       "indexed": true,
@@ -643,7 +643,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7c0b7976b2c412e8b1dab50d8bc559be26e3540220952ad41d11b5d8bd598331",
+      "geometryHash": "af8ab37a69a08aa55080a3fa343a89f52b9a596c632858701125ffc7d27e66f0",
       "id": "sf.render.mule-production-v1-lod2.node.lod0-motion-hull-core-armor.primitive.0",
       "indexCount": 1881,
       "indexed": true,
@@ -652,7 +652,7 @@
       "meshName": "LOD0_MOTION_HULL_CORE_Armor.002",
       "nodeId": "sf.render.mule-production-v1-lod2.node.lod0-motion-hull-core-armor",
       "primitiveIndex": 0,
-      "vertexCount": 1012
+      "vertexCount": 1101
     },
     {
       "bounds": {
@@ -693,7 +693,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "64cb3ddb02c3273ebf25aea2fca453444bb4826fb4650a83cba4c578acd27e32",
+      "geometryHash": "4268e3dce9e48742069ce6eccc38ccb40290a10a6017c11d43c480d1db1bf7d8",
       "id": "sf.render.mule-production-v1-lod2.node.lod0-motion-hull-core-canopy.primitive.0",
       "indexCount": 474,
       "indexed": true,
@@ -818,7 +818,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "229e4bb1fa7f5c54ec88c54d9d0f11a9a2697c56cd617205c410aa61f27d5863",
+      "geometryHash": "383219a97b8a7fd0affe8ee2d950b8e6ae3abee33feb2232607a58cda63be90e",
       "id": "sf.render.mule-production-v1-lod2.node.lod0-motion-hull-core-hook-secondary-turret-hull.primitive.0",
       "indexCount": 150,
       "indexed": true,
@@ -843,7 +843,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "229caddafb5e36d94e32520f16046662256593b6dfe8a39c4602e4420c677570",
+      "geometryHash": "8fb0fe67258c75fcd700858826cfd1476948d65109042986ebe44af82994756a",
       "id": "sf.render.mule-production-v1-lod2.node.lod0-motion-hull-core-hook-secondary-turret-mechanical.primitive.0",
       "indexCount": 513,
       "indexed": true,
@@ -893,7 +893,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c788b2a33102fc40d8c425f78da5e7cd3ee67e9fb737d58e7bcf13e9c7f0c68f",
+      "geometryHash": "fabd1c5e7c65fdd563066547fef211f0068937e8eae3646883eae633fc1d7958",
       "id": "sf.render.mule-production-v1-lod2.node.lod0-motion-hull-core-hull.primitive.0",
       "indexCount": 2091,
       "indexed": true,
@@ -918,7 +918,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "6a0898e33b3e23f4a4f4fdca95f03eef7aa9636fa924878036370482319fb569",
+      "geometryHash": "e1e791001bfb618f3f4e7468d496258df00e65ad559b6942d21d84498f17e59f",
       "id": "sf.render.mule-production-v1-lod2.node.lod0-motion-hull-core-lights-cyan-cream.primitive.0",
       "indexCount": 204,
       "indexed": true,
@@ -968,7 +968,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "2bfc87fd366599df1c8a6dcaccd1ffea4979d314424e38682e11421644688f78",
+      "geometryHash": "9c891aabca97dee7acd5588fd9b5f87e4d1887076bd268cca71b12105091a38e",
       "id": "sf.render.mule-production-v1-lod2.node.lod0-motion-hull-core-mechanical.primitive.0",
       "indexCount": 4095,
       "indexed": true,
@@ -993,7 +993,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "61c8f2ef278e051fb1e8a062e461ef1dc75f276c841680be8f2d7e084e51b05a",
+      "geometryHash": "f0b092b63f84289925587e43e2f6648549db8244db44888e172d4b6c4361fb35",
       "id": "sf.render.mule-production-v1-lod2.node.lod0-motion-hull-core-mechanicaldark.primitive.0",
       "indexCount": 1383,
       "indexed": true,
@@ -1018,7 +1018,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a08be0d887e0dc720e920ad5307196fab5e0b547bf08e00a479eccaf256f5a89",
+      "geometryHash": "4adecb62a31e533377de58139de9edc02843a4b3477fe1ea12b8c3e9fac4f5ee",
       "id": "sf.render.mule-production-v1-lod2.node.lod0-motion-hull-core-warning.primitive.0",
       "indexCount": 504,
       "indexed": true,
@@ -2785,18 +2785,18 @@
       "sha256": "550f919b898e9378d4c84d02ec2af183e811f173e87a4746edfe78261a87ab94"
     },
     "sourceGlb": {
-      "bytes": 420952,
-      "sha256": "c16f6aea997212abaa4507c883465584ec40182b7026484b89c47f8a6e2ef6dc",
+      "bytes": 423952,
+      "sha256": "ba69e3dee9adfbb4b66db11bc68ab450e733a3699e0222bd6715551fd71c74e7",
       "uri": "mule_production_v1_lod2.glb"
     },
     "sourceManifest": {
       "bytes": 25309,
-      "sha256": "63ccc026ad63db4d519a0bb2c537a6b4a04bad8d2d6b933c2f1fc69cfc913536",
+      "sha256": "962048ab0788518882d6ee9d828a1f93cd5c27425fdb068aebe13ee2f62774d3",
       "uri": "assets/ships/render-packages/inputs/mule-production-v1-lod2.json"
     }
   },
   "render": {
-    "bytes": 135248,
+    "bytes": 138936,
     "resources": [
       {
         "bytes": 5381,
@@ -2835,7 +2835,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "af853a221d412880a27ab0a5e6860e1db2e52b9bca686f43335b9f6ab318ab0b",
+    "sha256": "997035437f1d0a332b7226bd033de19b87b7f89c4f845c7056cd779b3e91fc1f",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4394,7 +4394,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/mule_production_v1_lod2.glb"
   },
-  "runtimeHash": "3bc6b8933472c1b1d28fc4f7b5cac77e4aa77e1d0979c48b836f840c0ecad1ef",
+  "runtimeHash": "6530c316d9142200ad570b083806aadbafa089d60ffbbe3809f7e5862804dd77",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

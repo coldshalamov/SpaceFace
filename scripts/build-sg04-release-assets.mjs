@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { copyFile, mkdir, rename, rm, writeFile } from 'node:fs/promises';
@@ -139,12 +140,66 @@ const SG04_TEXTURE_EDGE_BUDGET = Object.freeze({
   engine_resonator: 512,
   pod_47a_evidence_spindle: 512,
   pod_cargo_container: 512,
+  // Modular hull cores (asset pass, 2026-12-05). Each core shipped its own 1024 px albedo and three
+  // own 1024 px ORM maps: about 5.3 MB of GPU texture and 1.3-3.4 MB of package for a 10-14 m body,
+  // which covers 136-186 px at the closest normal framing. 512 is still 2.7x that framing. The ten
+  // together held 52 MB of the fleet's 177 MB of unique texture GPU.
+  hull_capital: 512,
+  hull_corvette: 512,
+  hull_fighter: 512,
+  hull_freighter: 512,
+  hull_frigate: 512,
+  hull_gunship: 512,
+  hull_interceptor: 512,
+  hull_miner: 512,
+  hull_multirole: 512,
+  hull_starter: 512,
+  // Modular parts under 8 m (at most 104 px at the closest framing). Their kit images are shared
+  // across a whole family, so every member of a family is listed: a partly budgeted family would
+  // keep both sizes resident in the shared bank. The Wedge fin and the Gatling keep 512: their
+  // trim and wear sheets are the most detailed atlases in the kit.
+  cockpit_slab: 256,
+  engine_industrial: 256,
+  engine_ion_small: 256,
+  engine_ion_twin: 256,
+  fin_crystalline: 256,
+  fin_delta: 256,
+  fin_radiator_grid: 256,
+  fin_stabilator: 256,
+  fin_swept_smuggler: 256,
+  fin_wedge: 512,
+  greeble_antennas: 256,
+  greeble_armor_plates: 256,
+  greeble_hatches: 256,
+  greeble_nav_lights: 256,
+  greeble_pipes: 256,
+  greeble_rcs: 256,
+  greeble_vents: 256,
+  // Landing skids (4.4 m, about 35 px at the chase camera). At 256 the deck's micro-grain is a little
+  // softer in a close-up several times gameplay size; nothing shows at the chase camera.
+  skid_quad: 256,
+  skid_trio: 256,
+  weapon_gatling: 512,
+  weapon_heavy_cannon: 256,
+  weapon_lance: 256,
+  weapon_pulse_cannon: 256,
+  weapon_railgun: 256,
+  weapon_turret_dual: 256,
 });
 
 /** Longest edge this asset's maps may ship at, or 0 for "leave authored". */
 function sg04TextureEdgeBudget(assetId) {
   return Number(SG04_TEXTURE_EDGE_BUDGET[assetId]) || 0;
 }
+// Small bolt-on parts whose release is slimmed after the encode by scripts/fleet/simplify-part.mjs
+// (weld, simplify within a tight error bound, drop the unused second UV set). The step used to be run
+// by hand on the release file, so the next rebuild from the untouched source silently restored full
+// detail (landing skids: 1,486 and 1,202 triangles shipped, then 3,516 and 3,280 after a rebuild on
+// 2026-12-05). Folded into the build so source -> release reproduces the slim file.
+const SG04_POST_BUILD_SLIM = Object.freeze({
+  skid_quad: { ratio: 0.4, error: 0.01 },
+  skid_trio: { ratio: 0.4, error: 0.01 },
+});
 const manifestPartFiles = new Set((partManifest.parts || []).map((part) => part.file));
 // A part's lodFamily siblings (lod1/lod2/…) are independent release files the distance selector
 // loads on demand. They are not top-level part rows, so without this expansion a manifest part can
@@ -327,6 +382,13 @@ for (let index = 0; index < assets.length; index++) {
     const pair = inspectReleaseAssetPair(asset.source, outputReleasePath, { root: ROOT });
     if (!pair.ok) {
       throw new Error(`release asset failed SG-04 validation: ${outputReleasePath}\n${JSON.stringify(pair.issues, null, 2)}`);
+    }
+
+    const slim = SG04_POST_BUILD_SLIM[asset.id];
+    if (slim && !SCRATCH) {
+      const report = execFileSync(process.execPath, [resolve(ROOT, 'scripts/fleet/simplify-part.mjs'), releaseAbs,
+        `--ratio=${slim.ratio}`, `--error=${slim.error}`], { cwd: ROOT, encoding: 'utf8' });
+      console.log(`[sg04] ${index + 1}/${assets.length} ${asset.id}: slimmed, triangles ${report.trim().split(' ').slice(-3).join(' ')}`);
     }
 
     const sourceBytes = readFileSync(sourceAbs);

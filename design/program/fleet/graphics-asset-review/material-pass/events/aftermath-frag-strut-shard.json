@@ -1,15 +1,17 @@
 {
   "packageKey": "aftermath-frag-strut-shard",
   "packageSha256": "821d45e61361c5d9d3091fc8dbd8f91b827b9cf733dda9fb31f38555da86c60f",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Long strut and loose panels have fine ribbed detail; inspect additional faces.",
+  "status": "passed",
+  "reviewed": "Isolated packaged inspect view. Long strut and loose panels have fine ribbed detail; inspect additional faces. | Packaged preview of 821d45e61361 at chase (1 draws), close (1 draws), inspect (1 draws), side (1 draws). | Asset pass 2026-12-05 (ZCode builder, batch 07): Opened inspect, close, side and chase frames. Long ribbed beam shard with bracket ends and a pale underside; a clean thrown length of wreckage. At the chase camera it is a small dark speck with one warm edge, which is what loose debris should be; 84 triangles in 1 draw.",
   "changes": "None.",
   "evidence": [
-    ".devshots/aftermath-material-review-b/place_aftermath_frag_strut_shard_inspect.png",
-    ".devshots/aftermath-material-review-b/_sheet_inspect.png"
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-strut-shard-chase-821d45e61361c5d9.png",
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-strut-shard-close-821d45e61361c5d9.png",
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-strut-shard-inspect-821d45e61361c5d9.png",
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-strut-shard-side-821d45e61361c5d9.png"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-05).",
+  "performance": "No shipping changes in this inspection. Packaged preview submitted 1 draws in the chase view, 1 draws in the close view, 1 draws in the inspect view, 1 draws in the side view. asset-cost.mjs 2026-12-05: lod0 tier 84 triangles, 1 draws, 1 materials, 1.00 MB unique texture GPU over 3 images, 11 KB package; LOD0/1/2 triangles 84/0/0; extent 11 m.",
   "textureDelivery": {
     "previousPackageSha256": "e190dacd004d1857c07e029eebc650fd04f568de801b45f561d805db5293468c",
     "renderBytesBefore": 40300,
@@ -17,5 +19,54 @@
     "sharedImageCountAdded": 3,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Forge_ore_barge_wk_frame 0.05/0.05/0.06",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 1 materials, 1 draws in the chase view, 1 draws in the close view, 1 draws in the inspect view, 1 draws in the side view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-05",
+    "batch": "07",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-strut-shard-chase-821d45e61361c5d9.png",
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-strut-shard-close-821d45e61361c5d9.png",
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-strut-shard-inspect-821d45e61361c5d9.png",
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-strut-shard-side-821d45e61361c5d9.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 84,
+      "drawsActive": 1,
+      "materials": 1,
+      "images": 3,
+      "gpuMB": 1,
+      "fileKB": 11,
+      "tris": {
+        "lod0": 84,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 1,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "extentM": 11,
+      "vertex": {
+        "tangentWithoutNormal": 0,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "821d45e61361c5d9d3091fc8dbd8f91b827b9cf733dda9fb31f38555da86c60f"
   }
 }

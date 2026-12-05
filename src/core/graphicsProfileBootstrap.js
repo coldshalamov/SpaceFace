@@ -4,6 +4,7 @@
 
 import { DEFAULT_VIDEO_FRAME_CAP, qualityModeForVideo } from '../render/adaptiveQuality.js';
 import { normalizeWorldResolution } from '../render/worldResolution.js';
+import { normalizeVideoBrightness } from '../render/brightness.js';
 
 export const PROFILE_SETTINGS_KEY = 'sf.settings.profile.v1';
 export const MASSLINE_BINDING_PROFILE_SPACE = 'space-v1';
@@ -173,6 +174,9 @@ export function mergeProfileSettings(baseSettings, profileSettings) {
       && qualityModeForVideo({ ...incomingVideo, frameCap: undefined }) === 'auto') {
       merged.video.frameCap = DEFAULT_VIDEO_FRAME_CAP;
     }
+    // Brightness is a player multiplier introduced after older profiles were written. Absent
+    // inherits the neutral default; malformed hand edits are clamped to the shipped range.
+    merged.video.brightness = normalizeVideoBrightness(merged.video.brightness);
     merged.video.qualityMode = 'manual';
     merged.video.resolution = normalizeWorldResolution(merged.video.resolution);
   }

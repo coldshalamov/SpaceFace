@@ -690,9 +690,22 @@ export function createShipMicroMotionTracker() {
   const spiralAudioPayload = { id: '' };
   const contactSquashPayload = { entityId: null, dv: 0, mass: 0, normal: { x: 1, z: 0 }, pos: null };
 
+  // feel.js classifies these receipts in a DEFERRED presentation listener, so a burst of
+  // emissions queues before any listener runs — every queued tail must read the fields its
+  // own emit carried, not the values the latest emit refilled into the shared record. The
+  // bus's pooled-payload contract (same one physics:impact uses) clones pos/normal at emit
+  // time; everything else on the payload is scalar.
+  function snapshotContactSquashPayload(p) {
+    return { ...p, normal: { ...p.normal }, pos: p.pos ? { ...p.pos } : null };
+  }
+
   const contactSquashPos = { x: 0, z: 0 };
   function emitContactSquash(entityId, nx, nz, dv, mass, pos = null) {
     if (!busRef || typeof busRef.emit !== 'function' || entityId == null) return;
+    // Re-arm on every emit on purpose: setPayloadSnapshot is idempotent inside the bus (a
+    // Map.get + identity compare) and bus.clear() wipes payloadSnapshots while this tracker
+    // cannot observe it — the physics:impact pooled-payload pattern.
+    if (busRef.setPayloadSnapshot) busRef.setPayloadSnapshot('ship:contactSquash', snapshotContactSquashPayload);
     contactSquashPayload.entityId = entityId;
     contactSquashPayload.dv = Number(dv) || 0;
     contactSquashPayload.mass = Number(mass) || 0;

@@ -7,7 +7,7 @@
   "compiler": {
     "externalizeKtx2": true,
     "externalizeKtx2Hashes": [
-      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+      "e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5"
     ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
@@ -28,12 +28,12 @@
     "metadataUrl": "assets/ships/release/render-packages/hull-freighter/render-package.json",
     "outputDir": "assets/ships/release/render-packages/hull-freighter",
     "releaseAssetId": "hull_freighter",
-    "releaseBytes": 3216656,
-    "releaseSha256": "ebfd1ef69eb04428580a610eb5812e79455f144b6be9a43fd59712ab4360b6f6",
+    "releaseBytes": 1077060,
+    "releaseSha256": "5521ff225f7099aa17fdeda060a8e293df4a9396248b41190174e0dd0294d410",
     "rootNode": "HULL_FREIGHTER_ROOT",
     "runtimeAssetId": "SF_HULL_FREIGHTER",
     "sharedKtx2Hashes": [
-      "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3"
+      "e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5"
     ],
     "slot": "hull",
     "sourceUrl": "assets/ships/release/parts/hulls/hull_freighter.glb"
@@ -45,8 +45,8 @@
     "ktx2Textures": 5,
     "meshoptBufferViews": 34,
     "release": "assets/ships/release/parts/hulls/hull_freighter.glb",
-    "releaseBytes": 3216656,
-    "releaseSha256": "ebfd1ef69eb04428580a610eb5812e79455f144b6be9a43fd59712ab4360b6f6",
+    "releaseBytes": 1077060,
+    "releaseSha256": "5521ff225f7099aa17fdeda060a8e293df4a9396248b41190174e0dd0294d410",
     "source": "assets/ships/parts/hulls/hull_freighter.glb",
     "sourceBytes": 3242892,
     "sourceSha256": "eb4043034fc6a45e1b72d2313a08a1263600cdec2b9765b3ca3c0b619146efd5",
@@ -230,8 +230,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 3216656,
-    "sha256": "ebfd1ef69eb04428580a610eb5812e79455f144b6be9a43fd59712ab4360b6f6",
+    "bytes": 1077060,
+    "sha256": "5521ff225f7099aa17fdeda060a8e293df4a9396248b41190174e0dd0294d410",
     "uri": "assets/ships/release/parts/hulls/hull_freighter.glb"
   }
 }

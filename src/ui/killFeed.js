@@ -83,7 +83,7 @@ const CAUSE_LABELS = Object.freeze({
   thermal: 'Burn',
   plasma: 'Plasma',
   furnace: 'Furnace',
-  crusher: 'Rock slam',
+  crusher: 'Pressed',
   sinkhole: 'Rock slam',
   explosive: 'Blast',
   shockwave: 'Blast',

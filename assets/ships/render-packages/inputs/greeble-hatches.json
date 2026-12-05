@@ -7,12 +7,12 @@
   "compiler": {
     "externalizeKtx2": true,
     "externalizeKtx2Hashes": [
-      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-      "830f03af281802085a1ccabfb9abdb7cb736c593a0bafb0ac595d153613867dd",
-      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-      "bc15ce72e7c570bf275bddce59a1cc72313b287161e2bcaaea93a7edca66142c",
-      "c83d93e155a49edddc5c3ffccba87aff7963f04502375c743fa8d5acd464ebba",
-      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+      "7a4c3c6073b1a9ae7995025d030abf30d2ac3bdf1e2872b054f23e461d610ae1",
+      "c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c",
+      "c9d284bead456d0a20a2f2c66bf9aa2dc3c7dac1558fa3999f2cbe5b03993c7b",
+      "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+      "f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151",
+      "f76508f0aa08a8934ffcd5d5c37aef759652d5e35f429ee369461ac369dfd8ac"
     ],
     "name": "spaceface-render-package-compiler",
     "positionPrecisionPolicy": "standard",
@@ -33,17 +33,17 @@
     "metadataUrl": "assets/ships/release/render-packages/greeble-hatches/render-package.json",
     "outputDir": "assets/ships/release/render-packages/greeble-hatches",
     "releaseAssetId": "greeble_hatches",
-    "releaseBytes": 508840,
-    "releaseSha256": "5d4607dc0ce169ef17cccffafecba16af9a5f6cb2ec13b6a2b0201d60ae74f82",
+    "releaseBytes": 157964,
+    "releaseSha256": "9fc2c30078d9ae1a1ff82ecc1eff8fae4cea30af522a4382a6b259f01f4b6069",
     "rootNode": "greeble_hatches",
     "runtimeAssetId": "SF_GREEBLE_HATCHES",
     "sharedKtx2Hashes": [
-      "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
-      "830f03af281802085a1ccabfb9abdb7cb736c593a0bafb0ac595d153613867dd",
-      "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
-      "bc15ce72e7c570bf275bddce59a1cc72313b287161e2bcaaea93a7edca66142c",
-      "c83d93e155a49edddc5c3ffccba87aff7963f04502375c743fa8d5acd464ebba",
-      "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065"
+      "7a4c3c6073b1a9ae7995025d030abf30d2ac3bdf1e2872b054f23e461d610ae1",
+      "c07ac8f9a715dab98c9d5dfe1d25143db51d40eac9cd332be16fdc360399f11c",
+      "c9d284bead456d0a20a2f2c66bf9aa2dc3c7dac1558fa3999f2cbe5b03993c7b",
+      "d77b0b5ff69216c310225376753e27073e65d55c7c07397056118d4e0245832d",
+      "f4a0dab7d5cd9f6f9f57620e4454e17b87ae98638ea37995b43bb2931bf16151",
+      "f76508f0aa08a8934ffcd5d5c37aef759652d5e35f429ee369461ac369dfd8ac"
     ],
     "slot": "greeble",
     "sourceUrl": "assets/ships/release/parts/greebles/greeble_hatches.glb"
@@ -55,8 +55,8 @@
     "ktx2Textures": 6,
     "meshoptBufferViews": 12,
     "release": "assets/ships/release/parts/greebles/greeble_hatches.glb",
-    "releaseBytes": 508840,
-    "releaseSha256": "5d4607dc0ce169ef17cccffafecba16af9a5f6cb2ec13b6a2b0201d60ae74f82",
+    "releaseBytes": 157964,
+    "releaseSha256": "9fc2c30078d9ae1a1ff82ecc1eff8fae4cea30af522a4382a6b259f01f4b6069",
     "source": "assets/ships/parts/greebles/greeble_hatches.glb",
     "sourceBytes": 320096,
     "sourceSha256": "a37886cbb5c86c87d6712403918e04d9609372e3be5154b66006fad9cc6d6fe4",
@@ -131,8 +131,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 508840,
-    "sha256": "5d4607dc0ce169ef17cccffafecba16af9a5f6cb2ec13b6a2b0201d60ae74f82",
+    "bytes": 157964,
+    "sha256": "9fc2c30078d9ae1a1ff82ecc1eff8fae4cea30af522a4382a6b259f01f4b6069",
     "uri": "assets/ships/release/parts/greebles/greeble_hatches.glb"
   }
 }

@@ -23,7 +23,7 @@
 // nothing but its own DOM. Runs late in UPDATE_ORDER; every update exits immediately when the
 // master flag is off or the DOM is absent (headless-safe by construction).
 import { createSelectorRects } from './hudAvoidRects.js';
-import { displayedPlayerLine } from '../systems/input.js';
+import { displayedPlayerLine } from '../core/inputCapture.js';
 import { representativeActorForId, representativePlayer, structuralActorIsSuperseded } from '../render/representativeCombatActors.js';
 import { massline2Flag } from '../data/featureFlags.js';
 import {
@@ -58,6 +58,8 @@ import { releaseWindowOpen, throwActionCue } from './throwCue.js';
 import { lineRelationWord, lineBodyMassT } from './lineRelation.js';
 import { isAdventureFlight } from './attentionGlass.js';
 import { openingHushesLatchVerb } from './openingLatchVerbRule.js';
+import { isHudPresentationLean } from './hudLeanInputs.js';
+import { masslineMarkRecord, tweenedMarkPoint } from './markerCanvas.js';
 
 // Lead moving intercept targets by half a fixed sim step. The 60 ms CSS tween then bridges the
 // slower real-time cadence when bullet time reduces sim updates to ~21 Hz.
@@ -542,7 +544,7 @@ function higherWorldPromptActive() {
   return false;
 }
 
-const LIVE_HUD_PANEL_SELECTORS = '.orr-hud-cluster, .sf-rightdock, .sf-leftcontext, #sf-prompt-deck, .sf-visor-utility-row';
+export const LIVE_HUD_PANEL_SELECTORS = '.orr-hud-cluster, #hud .orr-cluster__legend, .sf-rightdock, .sf-leftcontext, #sf-prompt-deck, .sf-visor-utility-row';
 
 // One cached snapshot of the live HUD panels (TTL, resize and HUD layout invalidation) per
 // document: the acquisition preview re-places every frame and used to query + measure the panels
@@ -826,6 +828,9 @@ export const MASSLINE_HUD_CSS = `
   color:var(--dp-lamp, #f2b950); }
 #sf-ml2 .ml2-snag-mark i { position:absolute; inset:0; border:2px solid currentColor;
   border-right-style:dashed; box-shadow:0 0 8px currentColor; }
+/* Lean (D3): the cut and snag glyphs, the ghost, ink and corner ticks draw on the HUD marker
+   canvas; the marks keep only their words here. */
+#sf-ml2.ml2-lean .ml2-threat-mark > i, #sf-ml2.ml2-lean .ml2-snag-mark > i { display:none; }
 #sf-ml2 svg.ml2-ring { position:absolute; left:0; top:0; overflow:visible; }
 #sf-ml2 .ml2-ring path, #sf-ml2 .ml2-ring circle { fill:none; stroke:var(--dp-lamp, #f2b950); stroke-width:1.4;
   opacity:0.62; }
@@ -1454,6 +1459,8 @@ export const masslineHud = {
   init(ctx) {
     this.state = ctx.state;
     this.helpers = ctx.helpers;
+    // Lean presentation (track D, step D3): world marks become records for the HUD marker canvas.
+    this._lean = isHudPresentationLean();
     this.registry = ctx.registry;
     this._flightTextObstacles = EMPTY_FLIGHT_OBSTACLES;
     this._dartCaptionObstacles = [];
@@ -1635,6 +1642,7 @@ export const masslineHud = {
   },
 
   destroy() {
+    if (this._lean) clearMasslineMarkRecord();
     this._clearLinePress();
     this._submittedPreviewAt = -Infinity;
     for (const off of this._receiptLifecycleUnsubs || []) if (typeof off === 'function') off();
@@ -1703,6 +1711,10 @@ export const masslineHud = {
     const reducedFlash = !!(state.settings && state.settings.accessibility
       && state.settings.accessibility.flashReduce);
     setClass(dom.root, 'ml2-reduced-flash', reducedFlash);
+    if (this._lean) {
+      masslineMarkRecord.active = true;
+      masslineMarkRecord.reducedMotion = reducedMotion;
+    }
     this._updateThrowMark(dom, ml2.throw, state, w2s);
     this._updateSelfMark(dom, ml2.throw, state, w2s);
     this._updateThreatMark(dom, state, w2s);
@@ -1763,6 +1775,7 @@ export const masslineHud = {
 
   _hideSwarmJargon(dom) {
     setStyle(dom.snagMark, 'display', 'none');
+    if (this._lean) masslineMarkRecord.snag.show = false;
     setStyle(dom.btPill, 'display', 'none');
     setStyle(dom.ckPill, 'display', 'none');
     if (dom.strainPill) setStyle(dom.strainPill, 'display', 'none');
@@ -2331,7 +2344,7 @@ export const masslineHud = {
     const solution = throwState && throwState.armed ? throwState.solution : null;
     if (!solution || !solution.valid || meetingDiamondHidden(throwState, state)) {
       setStyle(dom.throwEl, 'display', 'none');
-      if (dom.ghostSvg) setStyle(dom.ghostSvg, 'display', 'none');
+      this._hideGhost(dom);
       return;
     }
     // Place the diamond on the intercept ray at either the aim entity or a fixed reach — the
@@ -2339,7 +2352,7 @@ export const masslineHud = {
     const mark = resolveThrowMarkWorldPoint(throwState, state);
     if (!mark) {
       setStyle(dom.throwEl, 'display', 'none');
-      if (dom.ghostSvg) setStyle(dom.ghostSvg, 'display', 'none');
+      this._hideGhost(dom);
       return;
     }
     const proj = projectWorld(w2s, mark.x, mark.z);
@@ -2354,11 +2367,11 @@ export const masslineHud = {
     // no tag, no path. The aim comes back the moment the solution does.
     if (!cue.visible || solution.degraded === true) {
       setStyle(dom.throwEl, 'display', 'none');
-      if (dom.ghostSvg) setStyle(dom.ghostSvg, 'display', 'none');
+      this._hideGhost(dom);
       return;
     }
     setStyle(dom.throwEl, 'display', 'block');
-    setStyle(dom.throwEl, 'transform', `translate3d(${cue.x}px, ${cue.y}px, 0)`);
+    this._placeMarkEl(dom.throwEl, cue.x, cue.y);
     const hot = !!solution.onSolution;
     setClass(dom.throwEl, 'ml2-hot', hot);
     setClass(dom.throwEl, 'ml2-offscreen', cue.offscreen);
@@ -2424,12 +2437,30 @@ export const masslineHud = {
         points[1] = predicted;
       }
     }
-    if (stale || !points) { setStyle(svg, 'display', 'none'); return; }
+    if (stale || !points) { this._hideGhost(dom); return; }
     const impactIndex = solution.impactPathIndex;
     const stopsAtContact = points === projected && solution.onSolution
       && Number.isInteger(impactIndex) && impactIndex >= 0 && impactIndex < points.length;
     const last = stopsAtContact ? impactIndex : points.length - 1;
     const stride = Math.max(1, Math.ceil((last + 1) / GHOST_MAX_POINTS));
+    if (this._lean) {
+      // The same decimated world samples, re-projected by the canvas on every frame.
+      const ghost = masslineMarkRecord.ghost;
+      let n = 0;
+      const keep = (p) => {
+        if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return;
+        const slot = ghost.points[n] || (ghost.points[n] = { x: 0, z: 0 });
+        slot.x = p.x;
+        slot.z = p.z;
+        n += 1;
+      };
+      for (let i = 0; i < last; i += stride) keep(points[i]);
+      keep(stopsAtContact ? solution.predicted : points[last]);
+      ghost.count = n;
+      ghost.hot = !!hot;
+      ghost.show = n >= 2;
+      return;
+    }
     let d = '';
     let count = 0;
     for (let i = 0; i < last; i += stride) {
@@ -2461,7 +2492,7 @@ export const masslineHud = {
     // throw path painted it in _updateThrowMark and this mark must leave it alone.
     const hideSelf = () => {
       setStyle(dom.selfEl, 'display', 'none');
-      if (selfDomain && dom.ghostSvg) setStyle(dom.ghostSvg, 'display', 'none');
+      if (selfDomain) this._hideGhost(dom);
     };
     if (!self) { hideSelf(); return; }
     const target = self.targetId != null ? state.entities.get(self.targetId) : null;
@@ -2478,7 +2509,7 @@ export const masslineHud = {
     // The self-sling degrades exactly like the throw: a degraded solution paints nothing.
     if (!cue.visible || self.degraded === true) { hideSelf(); return; }
     setStyle(dom.selfEl, 'display', 'block');
-    setStyle(dom.selfEl, 'transform', `translate3d(${cue.x}px, ${cue.y - 26}px, 0)`);
+    this._placeMarkEl(dom.selfEl, cue.x, cue.y - 26);
     setClass(dom.selfEl, 'ml2-hot', !!self.onSolution);
     setClass(dom.selfEl, 'ml2-offscreen', cue.offscreen);
     setCssVar(dom.selfEl, '--ml2-c', rampColor(self.errorRad, self.tolRad, self.onSolution));
@@ -2497,31 +2528,35 @@ export const masslineHud = {
   _updateThreatMark(dom, state, w2s) {
     const commit = state.player && state.player.masslineThreats
       && state.player.masslineThreats.sweepCommit;
-    if (!this._updateWorldMark(dom.threatMark, dom.threatMarkLabel, commit, 'CUT', w2s)) return;
+    if (!this._updateWorldMark(dom.threatMark, dom.threatMarkLabel, commit, 'CUT', w2s,
+      this._lean ? masslineMarkRecord.threat : null)) return;
     setAttr(dom.threatMark, 'aria-label',
       'Enemy cutter committed to your Massline — the mark sits where the line will be cut.');
   },
 
   _updateSnagMark(dom, state, w2s) {
     const snag = state.player && state.player.tether && state.player.tether.snag;
-    if (!this._updateWorldMark(dom.snagMark, dom.snagMarkLabel, snag, 'SNAGGED', w2s)) return;
+    if (!this._updateWorldMark(dom.snagMark, dom.snagMarkLabel, snag, 'SNAGGED', w2s,
+      this._lean ? masslineMarkRecord.snag : null)) return;
     setAttr(dom.snagMark, 'aria-label',
       'Massline snagged — haul through, reposition, or cut free.');
   },
 
   // Shared placement for a world-anchored live-line mark: project, pin to the cue ring when it
   // leaves the viewport, paint the label once. Returns false when the mark is hidden.
-  _updateWorldMark(markEl, labelEl, point, label, w2s) {
+  _updateWorldMark(markEl, labelEl, point, label, w2s, rec = null) {
     if (!markEl) return false;
     const px = point && point.x;
     const pz = point && point.z;
     if (!Number.isFinite(px) || !Number.isFinite(pz)) {
       setStyle(markEl, 'display', 'none');
+      if (rec) rec.show = false;
       return false;
     }
     const screen = projectWorld(w2s, px, pz);
     if (!finiteProjection(screen)) {
       setStyle(markEl, 'display', 'none');
+      if (rec) rec.show = false;
       return false;
     }
     const viewportWidth = viewportExtent('innerWidth', 'clientWidth', 1440);
@@ -2533,13 +2568,45 @@ export const masslineHud = {
     const cueX = pinned ? pinned.x : screen.x;
     const cueY = pinned ? pinned.y : screen.y;
     setStyle(markEl, 'display', 'block');
-    setStyle(markEl, 'transform', `translate3d(${Math.round(cueX)}px, ${Math.round(cueY)}px, 0)`);
+    if (rec) {
+      // The glyph is canvas paint riding the same rounded seat (and 60 ms tween) as the DOM words:
+      // it moves exactly when the words' transform is rewritten.
+      const moved = this._placeMarkEl(markEl, cueX, cueY, true);
+      if (moved || !rec.show) {
+        // The seat the words were last written at (unchanged when this pass did not move them).
+        const x = Math.round(Number.isFinite(markEl._sfLeanWx) ? markEl._sfLeanWx : cueX);
+        const y = Math.round(Number.isFinite(markEl._sfLeanWy) ? markEl._sfLeanWy : cueY);
+        if (!rec.show) {
+          rec.movedAt = 0;
+        } else if (x !== rec.x || y !== rec.y) {
+          const now = typeof performance !== 'undefined' ? performance.now() : 0;
+          const [fx, fy] = tweenedMarkPoint(rec, now, masslineMarkRecord.reducedMotion);
+          rec.fromX = fx;
+          rec.fromY = fy;
+          rec.movedAt = now;
+        }
+        rec.x = x;
+        rec.y = y;
+      }
+      rec.offscreen = offscreen;
+      rec.show = true;
+    } else {
+      setStyle(markEl, 'transform', `translate3d(${Math.round(cueX)}px, ${Math.round(cueY)}px, 0)`);
+    }
     setClass(markEl, 'ml2-offscreen', offscreen);
     if (labelEl && labelEl.textContent !== label) labelEl.textContent = label;
     return true;
   },
 
   _updateCloakRing(dom, cloakState, player, w2s) {
+    if (this._lean) {
+      // Corner ticks drawn by the canvas from the world centre and radius, re-projected each frame.
+      const ring = masslineMarkRecord.cloak;
+      ring.show = !!(cloakState && cloakState.active && cloakState.radius > 0
+        && player && player.pos && Number.isFinite(player.pos.x) && Number.isFinite(player.pos.z));
+      if (ring.show) { ring.x = player.pos.x; ring.z = player.pos.z; ring.radius = cloakState.radius; }
+      return;
+    }
     if (!cloakState || !cloakState.active || !(cloakState.radius > 0)) {
       setStyle(dom.ringSvg, 'display', 'none');
       return;
@@ -2569,13 +2636,16 @@ export const masslineHud = {
     const svg = dom.inkSvg;
     if (!svg) return;
     const ink = resolveDrawFlightInk(state);
+    const leanInk = this._lean ? masslineMarkRecord.ink : null;
     if (!ink) {
       if (state && state.masslineInk) state.masslineInk = null;
+      if (leanInk) { leanInk.show = false; return; }
       paintInkGrade(svg, '');
       setStyle(svg, 'display', 'none');
       return;
     }
     if (ink.fade <= 0) {
+      if (leanInk) { leanInk.show = false; return; }
       setStyle(svg, 'display', 'none');
       return;
     }
@@ -2583,6 +2653,14 @@ export const masslineHud = {
       state.masslineInk = { fadeStart: finite(state.simTime) };
       // The follower published the band and never said it. One announce, on the frame it lands.
       announceStrokeGrade(ink.stroke);
+    }
+    if (leanInk) {
+      leanInk.flown = ink.flown;
+      leanInk.ahead = ink.ahead;
+      leanInk.grade = ink.grade || '';
+      leanInk.opacity = ink.stroke ? Math.max(0, Math.min(1, ink.fade)) : 1;
+      leanInk.show = true;
+      return;
     }
     paintInkGrade(svg, ink.grade);
     const paint = (path, points) => {
@@ -2613,6 +2691,12 @@ export const masslineHud = {
   // VERB-29: the ring the orbit assist is holding the pilot to, centered on the tether anchor.
   _updateOrbitRing(dom, player, state, w2s) {
     const ring = resolveOrbitAssistRing(state, player);
+    if (this._lean) {
+      const orbit = masslineMarkRecord.orbit;
+      orbit.show = !!(ring && Number.isFinite(ring.x) && Number.isFinite(ring.z) && ring.radius > 0);
+      if (orbit.show) { orbit.x = ring.x; orbit.z = ring.z; orbit.radius = ring.radius; }
+      return;
+    }
     if (!ring) {
       setStyle(dom.orbitSvg, 'display', 'none');
       return;
@@ -2735,7 +2819,28 @@ export const masslineHud = {
     this._cadenceReadout.update(state);
   },
 
+  // Lean: the ghost is a canvas record; legacy hides its SVG.
+  _hideGhost(dom) {
+    if (this._lean) { masslineMarkRecord.ghost.show = false; return; }
+    if (dom.ghostSvg) setStyle(dom.ghostSvg, 'display', 'none');
+  },
+
+  // A mark element's seat. Lean writes the transform only after a half-pixel move.
+  _placeMarkEl(el, x, y, rounded = false) {
+    if (!el) return false;
+    if (this._lean) {
+      if (el._sfLeanWx !== undefined && Math.abs(x - el._sfLeanWx) < 0.5 && Math.abs(y - el._sfLeanWy) < 0.5) return false;
+      el._sfLeanWx = x;
+      el._sfLeanWy = y;
+    }
+    const tx = rounded ? Math.round(x) : x;
+    const ty = rounded ? Math.round(y) : y;
+    setStyle(el, 'transform', `translate3d(${tx}px, ${ty}px, 0)`);
+    return true;
+  },
+
   _hideAll() {
+    if (this._lean) clearMasslineMarkRecord();
     this._clearLineReceipt();
     this._lineStrainReadout?.hide();
     const dom = this._dom;
@@ -2786,6 +2891,7 @@ export const masslineHud = {
     }
     const root = document.createElement('div');
     root.id = 'sf-ml2';
+    if (this._lean) root.className = 'ml2-lean';
 
     // Remote-head previews show the proposed cable. Ready acquisition uses the same surface
     // for a short label leader from the body to its flight caption.
@@ -3105,6 +3211,19 @@ function applyCueState(element, label, cue) {
   setAttr(element, 'aria-label', cue.ariaLabel);
   setAttr(element, 'data-window-state', cue.state);
   setAttr(element, 'data-direction', cue.direction);
+}
+
+function clearMasslineMarkRecord() {
+  const rec = masslineMarkRecord;
+  rec.active = false;
+  rec.ghost.show = false;
+  rec.ink.show = false;
+  rec.ink.flown = null;
+  rec.ink.ahead = null;
+  rec.threat.show = false;
+  rec.snag.show = false;
+  rec.cloak.show = false;
+  rec.orbit.show = false;
 }
 
 function setStyle(element, property, value) {

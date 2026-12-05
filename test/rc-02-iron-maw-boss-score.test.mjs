@@ -21,6 +21,7 @@ import { createRunState } from '../src/core/runState.js';
 import { createSimulation } from '../src/core/sim.js';
 import { circleIntersectsBossShape, readIronMawMouth } from '../src/combat/capitalBossGeometry.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
+import { stampAssistChain } from '../src/combat/impulseKernel.js';
 import { capitalBossReadouts } from '../src/presentation/capitalBossPresentation.js';
 import { solveCadenceRelease } from '../src/combat/masslineReleaseGeometry.js';
 import { applyFeatureConfigToMaps, COMBAT_FLAGS, restoreFeatureMaps, snapshotFeatureMaps } from '../src/data/featureFlags.js';
@@ -621,6 +622,7 @@ test('the shared jaw consumes ordinary throws, spent Darts, and live Darts acros
       assert.equal(body.alive, false, 'the swallow commits the Dart removal');
       const meals = swallows.filter(event => event.bodyId === body.id);
       assert.equal(meals.length, 1);
+      assert.equal(meals[0].credit, 'full', 'a body released from the player\'s Line is the full feed');
       assert.equal(meals[0].damage, boss.hullMax * (liveDart ? 0.25 : 0.10));
       if (lethal) {
         step(true);
@@ -664,8 +666,8 @@ test('the shared jaw consumes ordinary throws, spent Darts, and live Darts acros
         boss.prevRot = boss.rot;
         swings.update(DT, state);
         swings.update(DT, state);
-        assert.deepEqual(swallowBites(swallows, [slag, plate]), [boss.hullMax * 0.14, boss.hullMax * 0.20]);
-        assert.ok(!slag.alive && !plate.alive && creeping.alive, 'swept crossings count without a Line; slow bodies stay');
+        assert.deepEqual(swallowBites(swallows, [slag, plate]), [boss.hullMax * 0.14 * 0.12, boss.hullMax * 0.20 * 0.12]);
+        assert.ok(!slag.alive && !plate.alive && creeping.alive, 'swept crossings count without a Line at drift credit; slow bodies stay');
 
         const stationary = shove({ ironMawSlug: true }, 0);
         boss.prevPos.set(boss.pos.x - 100 * jaw.forwardX, 0, boss.pos.z - 100 * jaw.forwardZ);
@@ -675,6 +677,107 @@ test('the shared jaw consumes ordinary throws, spent Darts, and live Darts acros
       }
     } finally { sim.dispose(); }
   }
+});
+
+function bootOpenMawCredit() {
+  const h = boot(5);
+  const boss = {
+    id: 900, alive: true, type: 'ship', pos: { x: 0, z: 0 }, prevPos: { x: 0, z: 0 },
+    vel: { x: 0, z: 0 }, rot: 0, prevRot: 0, radius: 28, mass: 420,
+    hull: 680, hullMax: 680, occupantGeneration: 1,
+    data: { lootTableId: 'dreadnought_boss' },
+  };
+  h.state.entities.set(boss.id, boss);
+  h.state.entityList.push(boss);
+  fightStore(h).fights['swarm:w5'] = {
+    fightId: 'swarm:w5', encounterId: 'capital_boss_hulk', bossId: boss.id,
+    terminal: null, bossKilled: false, suspended: false, phase: 'recovery', clock: 10,
+    recovery: { beatId: 'port_battery', startedAt: 10, durationTicks: 300 },
+    nextAt: 310, wings: {},
+  };
+  const routed = [];
+  h.ctx.helpers.routeCombatDamage = (request) => {
+    routed.push(request);
+    return { hullDamage: request.packet.channels.kinetic };
+  };
+  h.ctx.helpers.removeEntity = (id) => {
+    const entity = h.state.entities.get(id);
+    if (!entity || entity.alive === false) return false;
+    entity.alive = false;
+    h.state.entities.delete(id);
+    return true;
+  };
+  h.state.player = h.state.player || {};
+  const mouth = readIronMawMouth(h.state);
+  assert.ok(mouth, 'the authored aperture is open for the intake credit fixture');
+  return { ...h, boss, mouth, routed, fight: fightStore(h).fights['swarm:w5'] };
+}
+
+function mawCrossingBody(h, data = {}) {
+  const { mouth } = h;
+  const id = h.state.nextEntityId++;
+  const body = {
+    id, alive: true, type: 'asteroid', mass: 20, radius: 8, occupantGeneration: 1,
+    pos: { x: mouth.x - mouth.forwardX * 2, z: mouth.z - mouth.forwardZ * 2 },
+    prevPos: { x: mouth.x + mouth.forwardX * 2, z: mouth.z + mouth.forwardZ * 2 },
+    vel: { x: -mouth.forwardX * 120, z: -mouth.forwardZ * 120 },
+    data,
+  };
+  h.state.entities.set(id, body);
+  h.state.entityList.push(body);
+  return body;
+}
+
+function swallowCreditFixture(bodySetup = null, data = {}) {
+  const h = bootOpenMawCredit();
+  const body = mawCrossingBody(h, data);
+  if (bodySetup) bodySetup(h, body);
+  const before = { durationTicks: h.fight.recovery.durationTicks, nextAt: h.fight.nextAt };
+  h.capSys.scanSwarmMawIntake(DT);
+  const event = named(h, 'capitalBoss:mawSwallowed').at(-1)?.payload;
+  return { ...h, body, event, before };
+}
+
+test('Maw intake credit: drift pays 0.12, never extends the jaw, and owns no kill', () => {
+  const h = swallowCreditFixture(null, { detonator: true });
+  assert.equal(h.event?.bite, 'liveDart');
+  assert.equal(h.event?.credit, 'none');
+  assert.equal(h.event?.rootVerb, null);
+  assert.equal(h.event?.damage, h.boss.hullMax * 0.25 * 0.12, 'an unfed live Dart is 3% of the bar');
+  assert.equal(h.routed[0]?.attackerId, null, 'drift carries no player kill attribution');
+  assert.equal(h.fight.recovery.durationTicks, h.before.durationTicks, 'drift does not extend the open jaw');
+  assert.equal(h.fight.nextAt, h.before.nextAt);
+  assert.equal(named(h, 'toast').length, 0, 'drift earns no Kiln lesson line');
+  assert.equal(h.body.alive, false, 'the jaw still eats the drifting body');
+});
+
+test('Maw intake credit: a weapon-hit feed pays 0.35 and keeps its player chain', () => {
+  const h = swallowCreditFixture((hh, body) => {
+    stampAssistChain(body, {
+      rootActorId: hh.state.playerId, rootVerb: 'weapon_hit',
+      startedAt: hh.state.simTime, startedTick: hh.state.tick, hops: 0,
+    });
+  }, { ironMawSlug: true });
+  assert.equal(h.event?.bite, 'slugOrSlag');
+  assert.equal(h.event?.credit, 'shot');
+  assert.equal(h.event?.rootVerb, 'weapon_hit');
+  assert.equal(h.event?.damage, h.boss.hullMax * 0.14 * 0.35, 'a shot-in slug is 4.9% of the bar');
+  assert.equal(h.routed[0]?.attackerId, h.state.playerId, 'the shot-in body remains the player\'s damage');
+});
+
+test('Maw intake credit: a latched feed pays full even after a weapon-hit stamp', () => {
+  const h = swallowCreditFixture((hh, body) => {
+    stampAssistChain(body, {
+      rootActorId: hh.state.playerId, rootVerb: 'weapon_hit',
+      startedAt: hh.state.simTime, startedTick: hh.state.tick, hops: 0,
+    });
+    hh.state.player.tether = { active: true, targetId: body.id, attachmentId: 'line-fixture' };
+  }, { capitalPlate: { plateId: 'fixture_plate' } });
+  assert.equal(h.event?.bite, 'palletOrPlate');
+  assert.equal(h.event?.credit, 'full');
+  assert.equal(h.event?.rootVerb, 'weapon_hit', 'the freshest chain is reported while the Line decides credit');
+  assert.equal(h.event?.damage, h.boss.hullMax * 0.20, 'a latched pallet is the full 20% feed');
+  assert.equal(h.routed[0]?.attackerId, h.state.playerId);
 });
 
 function swallowBites(swallows, bodies) {

@@ -11,6 +11,7 @@ import { COMBAT_FLAGS, MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { combat } from '../src/systems/combat.js';
+import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { aftermathWrecks } from '../src/systems/aftermathWrecks.js';
 import { masslineImpacts } from '../src/systems/masslineImpacts.js';
 import { masslineThrow, isThrowArmPayload } from '../src/systems/masslineThrow.js';
@@ -71,6 +72,8 @@ function makeSwarmRig() {
     on: rawBus.on.bind(rawBus),
     off: rawBus.off.bind(rawBus),
     once: rawBus.once.bind(rawBus),
+    queue: rawBus.queue?.bind(rawBus),
+    flush: rawBus.flush?.bind(rawBus),
     emit(name, payload) {
       events.push({ name, payload });
       return rawBus.emit(name, payload);
@@ -144,6 +147,7 @@ function makeSwarmRig() {
   noteSwarmPilotAction(state);
 
   const combatSys = Object.create(combat);
+  const consequencesSys = Object.create(collisionConsequences);
   const wrecksSys = Object.create(aftermathWrecks);
   const impactsSys = Object.create(masslineImpacts);
   const throwSys = Object.create(masslineThrow);
@@ -167,6 +171,7 @@ function makeSwarmRig() {
 
   const ctx = { state, bus, helpers, registry };
   combatSys.init(ctx);
+  consequencesSys.init(ctx);
   wrecksSys.init(ctx);
   impactsSys.init(ctx);
   throwSys.init(ctx);
@@ -175,6 +180,7 @@ function makeSwarmRig() {
 
   const destroy = () => {
     combatSys.destroy?.();
+    consequencesSys.destroy?.();
     wrecksSys.destroy?.();
     impactsSys.destroy?.();
     throwSys.destroy?.();
@@ -184,7 +190,7 @@ function makeSwarmRig() {
 
   return {
     state, bus, events, helpers, player, spawnEntity,
-    combatSys, wrecksSys, impactsSys, throwSys, chainSys, juiceSys, destroy,
+    combatSys, consequencesSys, wrecksSys, impactsSys, throwSys, chainSys, juiceSys, destroy,
   };
 }
 
@@ -311,6 +317,9 @@ test('CX-018 Gap 2: gun-killed Wasp leaves a latchable, throwable hulk within 1 
 }));
 
 test('CX-018 Gap 3: one thrown body killing two Wasps inside 0.6 s announces Pile-up 2 and chains as Thrown', () => withMasslineFlags(() => {
+  // R13-1: hull-on-hull whip kills are the collision owner's crumple verdict, so this rig runs
+  // the consequence path for real (withMasslineFlags already restores every flag afterwards).
+  COMBAT_FLAGS.weaponImpulseConsequences = true;
   const rig = makeSwarmRig();
   try {
     const ammo = rig.spawnEntity({
@@ -361,18 +370,33 @@ test('CX-018 Gap 3: one thrown body killing two Wasps inside 0.6 s announces Pil
     rig.state.simTime += DT;
     rig.impactsSys.update(DT, rig.state); // arms sling
 
-    // Hit victim 1.
-    ammo.pos.z = victim1.pos.z - (ammo.radius + victim1.radius - 0.5);
+    // Hit victim 1. R13-1: hull-on-hull is the collision owner's terrain-crumple verdict now,
+    // not combat's small whip packet — physics publishes the receipt, the whip observer claims
+    // the same overlap, and collisionConsequences pays the struck hull.
+    const strike = (victim, closingSpeed) => {
+      ammo.pos.z = victim.pos.z - (ammo.radius + victim.radius - 0.5);
+      ammo.vel.z = closingSpeed;
+      victim.vel.z = 0;
+      rig.bus.emit('physics:impact', {
+        consequenceKernelVersion: 1, backend: 'rapier-dynamic', tick: rig.state.tick,
+        aId: ammo.id, bId: victim.id,
+        dp: Math.min(ammo.mass, victim.mass) * Math.min(40, closingSpeed / 2),
+        impulse: Math.min(ammo.mass, victim.mass) * Math.min(40, closingSpeed / 2),
+        preSolveClosingSpeed: closingSpeed,
+        pos: { x: victim.pos.x, z: victim.pos.z - victim.radius }, normal: { x: 0, z: 1 },
+      });
+      rig.impactsSys.update(DT, rig.state);
+      rig.bus.flush();
+    };
     rig.state.tick += 1;
     rig.state.simTime += DT;
-    rig.impactsSys.update(DT, rig.state);
+    strike(victim1, 140);
     assert.equal(victim1.alive, false, 'victim 1 killed by thrown Wasp');
 
     // Hit victim 2 within 0.2 s (< 0.6 s window).
     rig.state.tick += 12;
     rig.state.simTime += 12 * DT;
-    ammo.pos.z = victim2.pos.z - (ammo.radius + victim2.radius - 0.5);
-    rig.impactsSys.update(DT, rig.state);
+    strike(victim2, 140);
     assert.equal(victim2.alive, false, 'victim 2 killed by the same thrown Wasp');
 
     const announces = rig.events.filter((e) => e.name === 'swarm:announce');

@@ -122,7 +122,8 @@ export function createPipSpannerPreview({ canvas, doc = canvas?.ownerDocument,
   renderer.debug && (renderer.debug.checkShaderErrors = false);
   renderer.setPixelRatio(Math.min(win.devicePixelRatio || 1, 2));
   renderer.setClearColor(0x000000, 0);
-  renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  // Flight's tone curve (Khronos PBR Neutral) at flight's base exposure: the crew is lit by LOOK_BASE's rig.
+  renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1;
   const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera();
   camera.position.set(-1.8, 33, 19); camera.lookAt(-1.8, .7, -1); camera.near = .1; camera.far = 100;
   scene.add(new THREE.AmbientLight(LOOK_BASE.rig.ambientHex, .85));

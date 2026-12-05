@@ -610,27 +610,21 @@ export function swarmQuickStartSetup({
 }
 
 /**
- * AGAIN, from Run Over (04_SWARM.md §8): the same picks, back into round 1. A ladder run replays
- * its Course (the seed that banks stars); a run on any other seed — a side room, a typed seed —
- * gets a fresh layout, with `sameSeed` carrying the exact replay for the secondary key. Shared
- * challenges (daily, weekly, ghost, practice) and checkpoint starts always replay as they began.
- * Returns { setup, ruleset, sameSeed } or null before any launch.
+ * AGAIN, from Run Over: one same-seed retry. Every Swarm debrief — ordinary, daily, weekly,
+ * ghost, practice or checkpoint — replays the seed, room, ruleset and opening kit the run began
+ * with through the ordinary New Game route. There is no second same-seed/fresh-seed fork here;
+ * the debrief owns exactly one retry action.
  */
 export function buildSwarmAgainRequest(result = null, setup = lastCrucibleSetup(), ruleset = lastCrucibleRuleset()) {
   const retry = buildCrucibleRetryRequest(setup, ruleset, result);
   if (!retry) return null;
+  // Run Over can launch before the result arrives. A PLAY run already sent its starting fit,
+  // so preserve it while the results recorder catches up.
   const s = retry.setup;
-  const replay = { ...retry, sameSeed: null };
-  if (retry.ruleset !== SWARM_RULESET || s.dailyDateKey || s.weeklyMutatorId || s.ghostHash != null
-    || s.practice || (Number.isInteger(s.wave) && s.wave > 1)) return replay;
-  // Run Over can launch before the result arrives. A PLAY run already sent its
-  // starting fit, so preserve it while the results recorder catches up.
   if (!result && s.zeroScrapOpening === true && setup.retryOpeningEquipment?.hullId === s.hullId) {
     s.retryOpeningEquipment = copyOpeningEquipment(setup.retryOpeningEquipment);
   }
-  const ladderSeed = swarmArcadeSeedFor(s.arenaId);
-  if (ladderSeed != null && s.seed === ladderSeed) return replay;
-  return { setup: { ...s, seed: freshSeed() }, ruleset: retry.ruleset, sameSeed: retry };
+  return { ...retry, sameSeed: null };
 }
 
 /** The title's Swarm press: build the quick-start setup and send it down the ordinary New Game route. */

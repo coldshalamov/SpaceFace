@@ -28,8 +28,8 @@
     "metadataUrl": "assets/ships/release/render-packages/fin-wedge/render-package.json",
     "outputDir": "assets/ships/release/render-packages/fin-wedge",
     "releaseAssetId": "fin_wedge",
-    "releaseBytes": 2533168,
-    "releaseSha256": "6804c50d94ef436ffe9929f44af96e0039b62870b6bf3087a0b0e01479044f9c",
+    "releaseBytes": 695140,
+    "releaseSha256": "fa67155f6d65ae3a28ec44e641aa9e0bad9311e531d408fefdb699b6b42e3b5c",
     "runtimeAssetId": "SF_FIN_WEDGE",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -45,8 +45,8 @@
     "ktx2Textures": 6,
     "meshoptBufferViews": 22,
     "release": "assets/ships/release/parts/fins/fin_wedge.glb",
-    "releaseBytes": 2533168,
-    "releaseSha256": "6804c50d94ef436ffe9929f44af96e0039b62870b6bf3087a0b0e01479044f9c",
+    "releaseBytes": 695140,
+    "releaseSha256": "fa67155f6d65ae3a28ec44e641aa9e0bad9311e531d408fefdb699b6b42e3b5c",
     "source": "assets/ships/parts/fins/fin_wedge.glb",
     "sourceBytes": 2977900,
     "sourceSha256": "113d450c116926b64bf14c3a949621f9499923f660461fcfa99a6196f70286aa",
@@ -277,8 +277,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 2533168,
-    "sha256": "6804c50d94ef436ffe9929f44af96e0039b62870b6bf3087a0b0e01479044f9c",
+    "bytes": 695140,
+    "sha256": "fa67155f6d65ae3a28ec44e641aa9e0bad9311e531d408fefdb699b6b42e3b5c",
     "uri": "assets/ships/release/parts/fins/fin_wedge.glb"
   }
 }

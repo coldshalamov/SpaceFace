@@ -83,6 +83,13 @@ import { applySharedPlayerStoreCapability, collectLocalSharedStoreKeys, isShared
 import { RACING_RECORD_STORAGE_KEY } from '../systems/racingSteer.js';
 import { RACING_GHOST_STORAGE_KEY } from '../systems/racingGhosts.js';
 import { PRESENTATION_JOURNAL_KINDS } from './presentationJournal.js';
+import {
+  createRenderTable, createRenderTableReader, getActiveRenderTable, setActiveRenderTable, TRANSPORT_LEAN_DEFAULT,
+} from './renderTable.js';
+import { createSimEventRingBuffer, SimEventRingConsumer } from './simEventRing.js';
+import { LEAN_DURABLE_KIND } from './simGameplayFactChannel.js';
+import { createLeanTransport } from './leanTransport.js';
+import { leanEnabled } from '../runtime/renderPath.js';
 import { registerActivityPresentationMirror } from './worldActivityManager.js';
 import { applyAsteroidFieldPresentationDelta } from '../world/asteroidField.js';
 import {
@@ -96,7 +103,7 @@ import {
   laneCameraFramePayload,
   clearLanePendingTarget,
 } from './simLaneCommands.js';
-import { bindFlightPointerSurface, modalInputActive, captureDisplayedLineIdentity, flightKeyDownDescriptor, flightKeyUpDescriptor, flightMouseDownDescriptor } from '../systems/input.js';
+import { bindFlightPointerSurface, modalInputActive, captureDisplayedLineIdentity, flightKeyDownDescriptor, flightKeyUpDescriptor, flightMouseDownDescriptor } from './inputCapture.js';
 import { shouldNeutralizeFlightInput, isUiCommandTarget } from '../data/inputCapturePredicates.js';
 import {
   advanceFixedTimestep,
@@ -776,10 +783,34 @@ export function createSimLaneRuntime({
     }
   }
 
+  // ---- lean transport (Track A, step A4; leanTransport.js) --------------------------
+  // The render table is created in both modes: the worker writes it after every fixed step and
+  // the renderer can read it (setActiveRenderTable). The event ring is created only when the lean
+  // path is asked for (SF_RENDER_PATH=lean, or the track default once it flips). Main switches to
+  // the lean reader only when the worker's `ready` says its lean publication is on: a worker (or a
+  // test channel) that answers without it keeps the legacy reply + ACK protocol, unchanged.
+  const renderTableDescriptor = workerClockMode === 'worker-local' ? createRenderTable({ shared: true }) : null;
+  // A plain-buffer table is invisible to a worker realm (it would be copied, not shared).
+  const renderTableForWorker = renderTableDescriptor?.shared === true ? renderTableDescriptor : null;
+  if (renderTableDescriptor) setActiveRenderTable(renderTableDescriptor);
+  const leanRequested = workerClockMode === 'worker-local' && leanEnabled(TRANSPORT_LEAN_DEFAULT);
+  const leanRingBuffer = leanRequested ? createSimEventRingBuffer({ shared: true }) : null;
+  const leanRingShared = !!leanRingBuffer && typeof SharedArrayBuffer === 'function'
+    && leanRingBuffer instanceof SharedArrayBuffer && globalThis.crossOriginIsolated !== false;
+  let leanActive = false;
+  let lean = null;
+  let leanReady = null;
+  let leanDrainTimer = null;
+  let leanFrameDrainAtMs = -Infinity;
+  let leanCompletedSequence = 0;
+  let leanTableEpoch = null;
+  const leanSpawnScratch = [null];
+
   // ---- transport journal ---------------------------------------------------------
   const journal = createSimLaneJournal();
   let pendingAckEnd = 0;
-  journal.onAck((end) => { pendingAckEnd = Math.max(pendingAckEnd, end); });
+  // Lean sends no acknowledgements: the worker trims its own journal.
+  journal.onAck((end) => { if (!leanActive) pendingAckEnd = Math.max(pendingAckEnd, end); });
   // A presentation-side rebuild request maps onto the worker's own rebuild —
   // locally minted records would produce sequences the worker never shipped.
   journal.onRebuildRequest(() => {
@@ -1851,6 +1882,9 @@ export function createSimLaneRuntime({
     }
     newerLegacyPoseIds.clear();
     poseFacadeRows = 0;
+    // Lean: the newest render-table slot's hot fields first (rows the combat packet draws keep
+    // their own writer); the pose feed below still owns the combat bookkeeping.
+    if (leanActive) poseFacadeRows += lean.copyTableToFacade(leanFacadeRowOwnedElsewhere);
     if (poseFeed.active) {
       applyPoseFeedToFacade(poseFeed.snapshot);
       if (!combatDrawEnabled) flyProjectilesTo(poseFeed.snapshot.simTime);
@@ -2100,6 +2134,10 @@ export function createSimLaneRuntime({
       receiveContinuePicture(msg);
       return;
     }
+    if (msg.kind === LEAN_DURABLE_KIND) {
+      receiveLeanDurable(msg);
+      return;
+    }
     if (msg.kind === 'clockTick' && !releasingHeldReply
         && (heldReplies.length > 0 || laneForce.holdRepliesUntilMs > nowMs())) {
       // A reply arriving before the release task joins the held FIFO, even after the deadline.
@@ -2203,6 +2241,8 @@ export function createSimLaneRuntime({
           state.weaponVfxProjectiles = combatDrawView.entities;
         }
         applyInitReply(msg);
+        if (leanRequested && msg.leanTransport?.enabled === true) startLeanTransport(msg);
+        else leanReady = msg.leanTransport ?? null;
         ready = true;
         tracked.resolve?.(msg);
         startWorkerPump();
@@ -2365,6 +2405,16 @@ export function createSimLaneRuntime({
     const authoritativeSim = poseFeed.active && poseFeed.snapshot && Number.isFinite(poseFeed.snapshot.simTime)
       ? poseFeed.snapshot.simTime
       : (Number.isFinite(msg.simTime) ? msg.simTime : null);
+    const drops = staleCosmeticDrops(msg.events, authoritativeSim, replyStale);
+    if (!drops) return;
+    const kept = msg.events.filter((_, i) => !drops.has(i));
+    replyCosmeticShed += msg.events.length - kept.length;
+    msg.events = kept;
+  }
+  // The indices of `events` that are stale cosmetics: one rule for the legacy reply (above) and
+  // the lean ring drain (leanTransport.js, measured against the newest render-table sim time).
+  // Null when nothing is stale.
+  function staleCosmeticDrops(events, authoritativeSim, replyStale) {
     const staleEvent = (ev) => {
       if (!ev) return false;
       if (Number.isFinite(ev.s) && authoritativeSim != null) {
@@ -2373,10 +2423,10 @@ export function createSimLaneRuntime({
       return replyStale;
     };
     let anyStale = false;
-    for (const ev of msg.events) {
+    for (const ev of events) {
       if (staleEvent(ev)) { anyStale = true; break; }
     }
-    if (!anyStale) return;
+    if (!anyStale) return null;
     // Backward scan: the LAST copy of each (type, entity) key is the freshest;
     // every earlier copy is superseded and never needs dispatch. Keys resolve the
     // entity from shipId/id/entityId; a payload that names the player or carries
@@ -2384,8 +2434,8 @@ export function createSimLaneRuntime({
     let superseded = null;
     const playerId = state && state.playerId;
     const seen = new Set();
-    for (let i = msg.events.length - 1; i >= 0; i--) {
-      const ev = msg.events[i];
+    for (let i = events.length - 1; i >= 0; i--) {
+      const ev = events[i];
       if (!ev || !REPLY_SUPERSEDED_COSMETIC_EVENTS.has(ev.t) || !staleEvent(ev)) continue;
       const p = ev.p;
       if (p && (p.playerInvolved === true || p.playerId != null)) continue;
@@ -2395,15 +2445,16 @@ export function createSimLaneRuntime({
       if (seen.has(key)) (superseded || (superseded = new Set())).add(i);
       else seen.add(key);
     }
-    const kept = msg.events.filter((ev, i) => {
-      if (!ev) return true;
-      if (!staleEvent(ev)) return true;
-      if (superseded && superseded.has(i)) return false;
-      if (ev.t === 'physics:impact') return ev.p?.playerInvolved === true;
-      return !REPLY_STALE_COSMETIC_EVENTS.has(ev.t);
-    });
-    replyCosmeticShed += msg.events.length - kept.length;
-    msg.events = kept;
+    let drops = null;
+    for (let i = 0; i < events.length; i++) {
+      const ev = events[i];
+      if (!ev || !staleEvent(ev)) continue;
+      const keep = superseded && superseded.has(i) ? false
+        : ev.t === 'physics:impact' ? ev.p?.playerInvolved === true
+          : !REPLY_STALE_COSMETIC_EVENTS.has(ev.t);
+      if (!keep) (drops || (drops = new Set())).add(i);
+    }
+    return drops;
   }
   function drainClockReplies(frameBoundary = false, limit = Infinity) {
     if (frameBoundary) { replyFrameCounter++; }
@@ -2620,6 +2671,12 @@ export function createSimLaneRuntime({
   }
 
   function postWorkerClockAck() {
+    if (leanActive) {
+      // Lean: nothing on this path is acknowledged.
+      workerClockAckPending = null;
+      pendingAckEnd = 0;
+      return false;
+    }
     if (laneClosed || !ready || workerClockMode !== 'worker-local'
       || (!workerClockAckPending && pendingAckEnd <= 0)) return false;
     if (acksWithheld()) return false;
@@ -2918,6 +2975,457 @@ export function createSimLaneRuntime({
       || (Number.isSafeInteger(event.es) && event.es !== state.world?.enterSerial));
   }
 
+  function applyLaneInputPublishes(inputPublishes, inputPublishCount) {
+    boundaryCaptureCount += inputPublishCount ?? inputPublishes?.length ?? 0;
+    if (inputSnapshots && Array.isArray(inputPublishes)) {
+      for (const pub of inputPublishes) {
+        const slotSeq = ++nextInputSequence;
+        inputSnapshots.publish(slotSeq, pub.actualTick, lifecycleGeneration, pub.input);
+        const observerError = inputSnapshots.consume(slotSeq, snapshotObserver);
+        if (observerError) snapshotObserverErrors++;
+      }
+    }
+  }
+
+  // The worker's clock diagnostics, bounded (legacy replies and lean durable messages).
+  function noteWorkerClockDiagnostics(d) {
+    const bounded = (value, max = 0xffffffff) => Number.isFinite(value)
+      ? Math.max(0, Math.min(max, value)) : null;
+    workerClockLastDiagnostics = {
+      active: d.active === true,
+      scale: bounded(d.scale, 4),
+      accumulator: bounded(d.accumulator, 1),
+      timerPending: d.timerPending === true,
+      timerFires: bounded(d.timerFires),
+      directiveTicks: bounded(d.directiveTicks),
+      steps: bounded(d.steps),
+      shedSteps: bounded(d.shedSteps),
+      budgetDeferredSteps: bounded(d.budgetDeferredSteps),
+      detailDirectives: bounded(d.detailDirectives),
+      detailForcedByCommands: bounded(d.detailForcedByCommands),
+      detailSkippedHandOnly: bounded(d.detailSkippedHandOnly),
+      heartbeatAgeMs: bounded(d.heartbeatAgeMs),
+      heartbeatProductionGapMs: bounded(d.heartbeatProductionGapMs, Number.MAX_SAFE_INTEGER),
+      heartbeatProcessingLagMs: bounded(d.heartbeatProcessingLagMs, Number.MAX_SAFE_INTEGER),
+      heartbeatSilences: bounded(d.heartbeatSilences),
+      heartbeatSilenceMs: bounded(d.heartbeatSilenceMs, Number.MAX_SAFE_INTEGER),
+      owedTicks: bounded(d.owedTicks, Number.MAX_SAFE_INTEGER),
+      continueAdmission: d.continueAdmission ? {
+        status: typeof d.continueAdmission.status === 'string' ? d.continueAdmission.status.slice(0, 64) : null,
+        source: d.continueAdmission.source,
+        admission: bounded(d.continueAdmission.admission),
+        requestedAdmission: bounded(d.continueAdmission.requestedAdmission),
+        lifecycleGeneration: bounded(d.continueAdmission.lifecycleGeneration),
+        mode: d.continueAdmission.mode,
+        tick: bounded(d.continueAdmission.tick),
+        playerId: d.continueAdmission.playerId,
+        playerGeneration: bounded(d.continueAdmission.playerGeneration),
+        sectorId: d.continueAdmission.sectorId,
+        enterSerial: bounded(d.continueAdmission.enterSerial),
+        clockActive: d.continueAdmission.clockActive === true,
+        clockScale: bounded(d.continueAdmission.clockScale, 4),
+        effectiveScale: bounded(d.continueAdmission.effectiveScale, 4),
+        pauseSources: Array.isArray(d.continueAdmission.pauseSources) ? d.continueAdmission.pauseSources.slice(0, 8) : [],
+      } : workerClockLastDiagnostics?.continueAdmission ?? null,
+      perfWindow: laneBoundedPerfWindow(d.perfWindow),
+      flightStep: d.flightStep ? {
+        service: bounded(d.flightStep.service),
+        gameplay: bounded(d.flightStep.gameplay),
+        physics: bounded(d.flightStep.physics),
+        publication: bounded(d.flightStep.publication),
+        blockedPhysics: bounded(d.flightStep.blockedPhysics),
+        missingPhysics: bounded(d.flightStep.missingPhysics),
+        publicationFailures: bounded(d.flightStep.publicationFailures),
+        publicationError: typeof d.flightStep.publicationError === 'string' ? d.flightStep.publicationError.slice(0, 240) : null,
+      } : workerClockLastDiagnostics?.flightStep ?? null,
+      requiredOutcomes: d.requiredOutcomes ? {
+        epoch: bounded(d.requiredOutcomes.epoch),
+        sequence: bounded(d.requiredOutcomes.sequence),
+        posted: bounded(d.requiredOutcomes.posted),
+        acknowledged: bounded(d.requiredOutcomes.acknowledged),
+        retained: bounded(d.requiredOutcomes.retained, 256),
+        overflow: bounded(d.requiredOutcomes.overflow),
+        postFailures: bounded(d.requiredOutcomes.postFailures),
+      } : workerClockLastDiagnostics?.requiredOutcomes ?? null,
+      commands: bounded(d.commands),
+      pendingCommands: bounded(d.pendingCommands, 4096),
+      appliedCommandSequence: bounded(d.appliedCommandSequence),
+      awaitingAck: d.awaitingAck === true,
+      unacked: bounded(d.unacked, 64),
+      backpressured: d.backpressured === true,
+      retainedRows: bounded(d.retainedRows),
+      retainedVitals: bounded(d.retainedVitals),
+      retainedDomainUpdates: bounded(d.retainedDomainUpdates),
+      backpressureEpisodes: bounded(d.backpressureEpisodes),
+      backpressureMs: bounded(d.backpressureMs, Number.MAX_SAFE_INTEGER),
+      shedEvents: bounded(d.shedEvents),
+      shedInputPublishes: bounded(d.shedInputPublishes),
+      shedCommands: bounded(d.shedCommands),
+      rejectedContextInputs: bounded(d.rejectedContextInputs),
+      staleAckRecoveries: bounded(d.staleAckRecoveries),
+      stallApplications: bounded(d.stallApplications),
+      stallTotalMs: bounded(d.stallTotalMs, Number.MAX_SAFE_INTEGER),
+    };
+  }
+
+  // One worker bus event onto the main bus: the legacy reply replay and the lean ring drain
+  // (leanTransport.js) both go through here, so the routing is one rule: kill-fact claim ->
+  // emitGameplayFact, presentation-only impacts -> emitPresentationOnly, settings replace, player
+  // store capability, sector ids, kinetic turret shot presentation, occupant generation check.
+  function replayLaneEvent(ev) {
+    if (ev?.shipAppearanceGeneration !== undefined) {
+      // The mirror has applied the reply's births already, so this slot may
+      // now belong to a different ship than the one that emitted the refresh.
+      const generation = state.entities?.get(ev.p?.id)?.occupantGeneration;
+      if (Number.isSafeInteger(generation) && generation > 0
+          && generation !== ev.shipAppearanceGeneration) return;
+    }
+    if (ev && typeof ev.t === 'string') {
+      const eventStartedAtMs = nowMs();
+      try {
+        let p = ev.t === 'physics:impact' && ev.nativeImpact === true
+          ? ev.p : remapEventPayload(ev.p);
+        // Gameplay-only when the worker captured its frame-timed picture copy. An
+        // uncaptured receipt paints from this reliable copy: late beats never.
+        p = reliableImpactCuePayload(ev, p);
+        if (ev.t === 'save:store-synced') {
+          // Main-owned achievement mirrors must honor the worker's definitive boot probe
+          // before synchronous store-synced listeners can schedule another mirror.
+          applySharedPlayerStoreCapability(p?.storeCapability);
+        }
+        if (ev.t === 'sector:enter' && p && typeof p === 'object') {
+          // The bridge ships a lite {id,name,seed} shell; renderer sector
+          // visuals need the full sector — resolve it from the world
+          // mirror (world.sectors is a mirrored leaf).
+          const sid = String(p.sectorId || (p.sector && p.sector.id) || '');
+          const full = sid && state.world && state.world.sectors
+            ? state.world.sectors[sid] : null;
+          if (full && typeof full === 'object') p.sector = full;
+        } else if (ev.t === 'settings:restored' && p && typeof p === 'object') {
+          // Save restore replaced state.settings inside the worker
+          // wholesale; the mirror is main-owned so the restore must be
+          // grafted back here for the facade to answer correctly.
+          if (p.settings && typeof p.settings === 'object') {
+            state.settings = canonicalClone(p.settings);
+          }
+        }
+        // The worker stamps each envelope with the sim's mode/enterSerial
+        // at capture (emit) time. Replay sees the reply's END state
+        // otherwise: a batch applying domain updates first would hand a
+        // mid-batch emit the wrong mode — e.g. a boot sector:enter
+        // minted under 'loading' replaying under 'flight', which mints
+        // the heavy post-jump cook instead of the opening skip. Shim the
+        // emit-time values for the synchronous dispatch window.
+        const emitMode = typeof ev.m === 'string' ? ev.m : null;
+        const emitSerial = Number.isSafeInteger(ev.es) ? ev.es : null;
+        const prevMode = state.mode;
+        const world = state.world;
+        const prevSerial = world ? world.enterSerial : undefined;
+        const stampMode = emitMode != null;
+        const stampSerial = emitSerial != null && world;
+        if (stampMode && prevMode !== emitMode) state.mode = emitMode;
+        if (stampSerial && prevSerial !== emitSerial) world.enterSerial = emitSerial;
+        // Type-scoped echo suppression (the worker-side suppressedEmitTypes
+        // twin): while THIS type replays, its re-emit is the echo and must
+        // not cross back — a different forwarded type raised inside the
+        // same listener (dock:committed → ui:buy cascades) still ships.
+        const previousSuppression = suppressedForwardTypes.get(ev.t) | 0;
+        suppressedForwardTypes.set(ev.t, previousSuppression + 1);
+        try {
+          if (ev.t === 'combat:fire') applyKineticTurretShotPresentation(readModel.entities, p);
+          if (ev.t === 'physics:impact' && ev.presentationOnly === true) bus.emitPresentationOnly(ev.t, p);
+          else if (ev.t !== 'entity:killed') bus.emit(ev.t, p);
+          else if (claimKillFact(p)) {
+            if (ev.pictureCaptured === true && typeof bus.emitGameplayFact === 'function') {
+              bus.emitGameplayFact(ev.t, p);
+            } else bus.emit(ev.t, p);
+          } else if (ev.pictureCaptured !== true && typeof bus.emitPresentationOnly === 'function') {
+            // The early fact already ran XP/feed/score; this copy still owes the explosion.
+            bus.emitPresentationOnly(ev.t, p);
+          }
+        } finally {
+          suppressedForwardTypes.set(ev.t, previousSuppression);
+          if (stampMode && state.mode !== prevMode) state.mode = prevMode;
+          if (stampSerial && world.enterSerial !== prevSerial) world.enterSerial = prevSerial;
+        }
+      } catch (_) { boundaryErrorCount++; }
+      const eventMs = Math.max(0, nowMs() - eventStartedAtMs);
+      if (eventMs >= WORKER_SLOW_EVENT_MS) {
+        if (workerSlowEvents.length >= 16) workerSlowEvents.shift();
+        workerSlowEvents.push({ t: ev.t, ms: eventMs, atMs: nowMs(), wallMs: Date.now() });
+      }
+    }
+  }
+
+  // ---- lean transport reader (A4) ------------------------------------------------------
+  // The same lane functions applyTickReply drives, as hooks for leanTransport.js (which drains the
+  // worker's ring in order and calls them record by record, in the legacy apply order).
+  function createLeanLaneHooks() {
+    const spawnWindowApi = () => bus && typeof bus.beginSpawnedBatchWindow === 'function'
+      && typeof bus.endSpawnedBatchWindow === 'function';
+    let windowOpen = false;
+    return {
+      lifecycleGeneration: () => lifecycleGeneration,
+      applyOpen(d) {
+        // Save bytes before anything else of the turn (legacy: before mirrors and events).
+        applyLaneSaveStorageOps(d.storageOps, laneSaveRelayFallback, laneSaveStorageFailures, acknowledgeLaneSaveStorage);
+        applyLaneInputPublishes(d.inputPublishes, d.inputPublishCount);
+      },
+      applySpawnInfo(info, lg, ag) {
+        leanSpawnScratch[0] = info;
+        try {
+          applyLaneSpawnInfos(leanSpawnScratch, lg === lifecycleGeneration ? state : null, lg, ag);
+        } finally {
+          leanSpawnScratch[0] = null;
+        }
+      },
+      destroyEntities: destroyLaneEntities,
+      retireMissingFullRebuild(start, end) { retireMissingFullRebuildEntities(start, end, true); },
+      applyWeaponVfx(rows, simTime) {
+        if (!Array.isArray(rows)) return;
+        applyWeaponVfxProjectiles(readModel, rows);
+        stampProjectileBases(simTime);
+      },
+      applyVitals(rows, lg) {
+        applyLaneEntityVitals(rows, lg === lifecycleGeneration ? state : null, lg);
+      },
+      applyPre(d, spawnInfos) {
+        if (!d) return;
+        const lg = d.lifecycleGeneration;
+        applyLaneAuxDelta({ auxUpserts: d.auxUpserts, auxRemovals: d.auxRemovals, spawnInfos, lifecycleGeneration: lg });
+        applyDomainUpdates(d.domainUpdates, lg);
+        applyReplyTimeEffects(d);
+      },
+      reconcile: reconcileEntities,
+      coalescedSkips(events) {
+        // The coalesce set is shared scratch: a turn sliced across frames keeps its own copy.
+        const skip = coalescedEventSkips(events);
+        return skip ? new Set(skip) : null;
+      },
+      // Cosmetic cues already a quarter second old against the newest table tick (the legacy
+      // reply shed, same rule): dropped rather than replayed late. Never gameplay events.
+      staleCosmeticSkips(events, newestSimTime) {
+        return Number.isFinite(newestSimTime) ? staleCosmeticDrops(events, newestSimTime, false) : null;
+      },
+      noteEvents(events) {
+        // Lane-applied ring: debug telemetry only (as the legacy reply apply keeps it).
+        if (typeof window !== 'undefined'
+          && ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) || window.__SF_DEBUG_LANE__ === true)) {
+          const log = window.__SF_LANE_APPLIED || (window.__SF_LANE_APPLIED = []);
+          for (const ev of events) { if (ev && typeof ev.t === 'string') log.push(ev.t); }
+          if (log.length > 96) log.splice(0, log.length - 96);
+        }
+      },
+      beginEvents() {
+        if (windowOpen || !spawnWindowApi()) return;
+        bus.beginSpawnedBatchWindow();
+        windowOpen = true;
+      },
+      endEvents() {
+        if (!windowOpen) return;
+        windowOpen = false;
+        bus.endSpawnedBatchWindow();
+      },
+      replayEvent(ev) {
+        if (bus && typeof bus.emit === 'function') replayLaneEvent(ev);
+      },
+      applyPost: applyLeanPost,
+      closeTurn({ lifecycleGeneration: lg, tick, vitals, durable }) {
+        const stateTick = Number.isSafeInteger(durable?.stateTick) ? durable.stateTick : tick;
+        if (vitals.length && lg === lifecycleGeneration && Number.isFinite(stateTick) && stateTick >= ceresActuationTick) {
+          applyCeresWorkfleetActuation(readModel, vitals, state, lg);
+          ceresActuationTick = stateTick;
+        }
+      },
+      pushCompletedTick(fields) {
+        pushCompletedTick({
+          sequence: ++leanCompletedSequence,
+          tick: Number.isFinite(fields.tick) ? fields.tick : (Number.isSafeInteger(state.tick) ? state.tick : lastShippedTick),
+          simTime: Number.isFinite(fields.simTime) ? fields.simTime : state.simTime,
+          stateDigestMarker: 0,
+          inputSequence: 0,
+          inputCommandSeq: 0,
+          inputWallMs: 0,
+          lifecycleGeneration,
+          journalStart: fields.journalStart,
+          journalEnd: fields.journalEnd,
+          fullRebuild: fields.fullRebuild === true,
+          rebuildGeneration: fields.rebuildGeneration || 0,
+          fullRebuildStart: fields.fullRebuildStart,
+        });
+      },
+    };
+  }
+
+  // The 'post' items of one turn, in the legacy order: acks, the clock, the worker's diagnostics,
+  // then the applied-command watermark (it releases the command flight) and the directive flush.
+  function applyLeanPost(d) {
+    if (!d) return;
+    if (Array.isArray(d.rpcAcks) && d.rpcAcks.length) {
+      for (const ack of d.rpcAcks) {
+        const tracked = ack && pendingRpcs.get(ack.id);
+        if (!tracked) continue;
+        pendingRpcs.delete(ack.id);
+        if (ack.ok === false) {
+          const error = new Error(ack.reason || `lane rpc ${ack.op || ''} failed`);
+          if (typeof ack.code === 'string') error.code = ack.code;
+          if (typeof ack.stage === 'string') error.stage = ack.stage;
+          tracked.reject(error);
+        } else tracked.resolve(ack);
+      }
+    }
+    if (Array.isArray(d.spawnAcks) && d.spawnAcks.length) laneNotifySpawnAcks(d.spawnAcks);
+    // The table moves the clock every frame; a turn's own end only moves it forward (or starts a
+    // new lifecycle's count).
+    if (Number.isSafeInteger(d.stateTick) && d.lifecycleGeneration === lifecycleGeneration
+      && !(Number.isSafeInteger(state.tick) && d.stateTick < state.tick)) {
+      state.tick = d.stateTick;
+      if (Number.isFinite(d.simTime)) state.simTime = d.simTime;
+    }
+    if (Number.isSafeInteger(d.stateTick)) lastShippedTick = d.stateTick;
+    if (Number.isFinite(d.clockAccumulator)) state.accumulator = Math.max(0, d.clockAccumulator);
+    if (d.clockDiagnostics && typeof d.clockDiagnostics === 'object') noteWorkerClockDiagnostics(d.clockDiagnostics);
+    if (d.systemProfile && typeof d.systemProfile === 'object') workerSystemProfile = d.systemProfile;
+    if (d.work && typeof d.work === 'object') {
+      const w = d.work;
+      const cost = (value) => Number.isFinite(value) && value >= 0 ? value : null;
+      const stallTotalMs = d.clockDiagnostics && Number.isFinite(d.clockDiagnostics.stallTotalMs)
+        ? d.clockDiagnostics.stallTotalMs : null;
+      const previousStallTotalMs = workerLastReplyWork && Number.isFinite(workerLastReplyWork.stallTotalMs)
+        ? workerLastReplyWork.stallTotalMs : 0;
+      workerLastReplyWork = {
+        workMs: cost(w.workMs), drainMs: cost(w.drainMs), stepsMs: cost(w.stepsMs), tailMs: cost(w.tailMs),
+        packMs: cost(w.packMs), domainDiffMs: cost(w.domainDiffMs), boundaryMs: cost(w.boundaryMs),
+        stallMs: stallTotalMs == null ? null : Math.max(0, stallTotalMs - previousStallTotalMs),
+        stallTotalMs,
+        journalRecords: Number.isSafeInteger(w.journalRecords) ? w.journalRecords : 0,
+        stepsExecuted: Number.isSafeInteger(w.stepsExecuted) ? w.stepsExecuted : null,
+        stepsRequested: Number.isSafeInteger(w.stepsRequested) ? w.stepsRequested : null,
+        entityVitals: Number.isSafeInteger(w.entityVitals) ? w.entityVitals : 0,
+        domainUpdates: Array.isArray(d.domainUpdates) ? d.domainUpdates.length : 0,
+        domainShipBytes: cost(w.domainShipBytes),
+        events: Number.isSafeInteger(w.events) ? w.events : 0,
+      };
+    }
+    replyCount++;
+    lastAppliedAtMs = nowMs();
+    const appliedCommandSequence = Number.isSafeInteger(d.clockDiagnostics?.appliedCommandSequence)
+      ? d.clockDiagnostics.appliedCommandSequence
+      : (Number.isSafeInteger(d.commandSequence) ? d.commandSequence : 0);
+    if (appliedCommandSequence > workerClockLastAppliedCommandSequence) {
+      workerClockLastAppliedCommandSequence = appliedCommandSequence;
+    }
+    releaseWorkerClockCommand(appliedCommandSequence);
+    flushDirectives();
+  }
+
+  function startLeanTransport(readyMsg) {
+    const ringBuffer = readyMsg.leanTransport.ringMode === 'ring' && leanRingShared ? leanRingBuffer : null;
+    const tableReader = renderTableForWorker && readyMsg.leanTransport.renderTable === true
+      ? createRenderTableReader(renderTableForWorker) : null;
+    lean = createLeanTransport({
+      consumer: new SimEventRingConsumer(ringBuffer),
+      tableReader,
+      journal,
+      entities: readModel.entities,
+      lane: createLeanLaneHooks(),
+      now: nowMs,
+    });
+    // The init rebuild (applied above through the legacy init path) is what the journal presents.
+    const rebuild = readyMsg.initRebuild;
+    if (rebuild && Number.isSafeInteger(rebuild.start) && Number.isSafeInteger(rebuild.end)) {
+      lean.adoptJournalRange(rebuild.start, rebuild.end);
+    }
+    leanActive = true;
+    // No ACK ever leaves this lane now.
+    pendingAckEnd = 0;
+    workerClockAckPending = null;
+    armLeanDrainTimer(16);
+  }
+
+  // Rows the committed combat packet draws keep their own facade writer.
+  function leanFacadeRowOwnedElsewhere(row) {
+    return actorPoseForFacade(row) !== null;
+  }
+
+  function receiveLeanDurable(msg) {
+    if (!leanActive || !lean) return;
+    lean.receiveDurable(msg);
+    // The worker applied these commands: a lagging drain must not let the watchdog call it dead
+    // (the pose table's watermark does the same for the legacy path).
+    const applied = Number.isSafeInteger(msg.clockDiagnostics?.appliedCommandSequence)
+      ? msg.clockDiagnostics.appliedCommandSequence
+      : (Number.isSafeInteger(msg.commandSequence) ? msg.commandSequence : 0);
+    if (applied > 0) releaseWorkerClockCommand(applied);
+    if (drainingSabReplies) {
+      // The frame drains right after pulling the reply ring; outside a frame the timer does.
+      armLeanDrainTimer(0);
+      return;
+    }
+    if (frameOwnsReplyApply()) {
+      replyDeferredToFrame++;
+      armLeanDrainTimer(REPLY_FRAME_FALLBACK_MS);
+      return;
+    }
+    drainLeanTransport(false);
+  }
+
+  // Live flight with frames arriving drains inside the small frame budget; anywhere else (loading,
+  // menus, a headless run, a hidden tab) everything available applies now, as legacy did.
+  function leanBudgetMs() {
+    if (!state || state.mode !== 'flight' || nowMs() - replyFramePumpAtMs > 500) return Infinity;
+    return lean.frameBudgetMs();
+  }
+
+  function drainLeanTransport(frameBoundary) {
+    if (!leanActive || !lean || laneClosed) return;
+    if (frameBoundary) leanFrameDrainAtMs = nowMs();
+    try {
+      const slot = lean.readTable();
+      if (slot) noteLeanTableClock(slot);
+      lean.drain(leanBudgetMs());
+    } catch (error) {
+      failLane(`sim worker lean apply failed: ${(error && error.message) || error}`,
+        error && error.stack ? String(error.stack) : null);
+      return;
+    }
+    if (lean.hasPendingWork()) armLeanDrainTimer(frameOwnsReplyApply() ? REPLY_FRAME_FALLBACK_MS : 16);
+    // A frame keeps one slow fallback armed for when frames stop (a ring-only turn carries no
+    // message to wake main).
+    else if (frameBoundary) armLeanDrainTimer(REPLY_FRAME_FALLBACK_MS);
+  }
+
+  // The newest table tick moves the facade clock every frame (a turn without a durable message has
+  // no other carrier for it). A new table epoch is a new run: its count starts again.
+  function noteLeanTableClock(slot) {
+    const restarted = leanTableEpoch !== null && slot.epoch !== leanTableEpoch;
+    leanTableEpoch = slot.epoch;
+    if (restarted || !Number.isSafeInteger(state.tick) || slot.tick > state.tick) {
+      state.tick = slot.tick;
+      if (Number.isFinite(slot.simTime)) state.simTime = slot.simTime;
+    }
+  }
+
+  // Fallback when no frame is drawing: frames drain while they arrive; otherwise this timer stands
+  // in for the frame (records with no durable message carry no other wake-up). While frames keep
+  // draining and nothing waits, it lapses: the next frame arms it again.
+  function armLeanDrainTimer(delayMs = 16) {
+    if (leanDrainTimer !== null || laneClosed || !leanActive) return;
+    const armedAtMs = nowMs();
+    leanDrainTimer = setTimeout(() => {
+      leanDrainTimer = null;
+      if (laneClosed || !leanActive) return;
+      const framesDraining = leanFrameDrainAtMs >= armedAtMs;
+      if (!framesDraining && !frameOwnsReplyApply()) {
+        drainSabRepliesNow(true);
+        drainLeanTransport(false);
+      }
+      if (framesDraining && !lean.hasPendingWork()) return;
+      armLeanDrainTimer(frameOwnsReplyApply() || framesDraining ? REPLY_FRAME_FALLBACK_MS : 16);
+    }, delayMs);
+    if (typeof leanDrainTimer?.unref === 'function') leanDrainTimer.unref();
+  }
+
   // Returns null when the reply is fully applied, or a parked record when the reply ran out
   // of budget: the caller resumes it with applyTickReply(msg, parked, budgets) before any
   // later reply is touched, so events stay in order and still see exactly their own reply's rows.
@@ -3018,16 +3526,7 @@ export function createSimLaneRuntime({
     // (capture requires the slot to be the newest reserved). The main lane
     // runs the same publish→consume pair inside stepSimulation; here the
     // worker already stepped, so the pair replays at reply time.
-    const inputPublishes = msg.inputPublishes;
-    boundaryCaptureCount += msg.inputPublishCount ?? inputPublishes?.length ?? 0;
-    if (inputSnapshots && Array.isArray(inputPublishes)) {
-      for (const pub of inputPublishes) {
-        const slotSeq = ++nextInputSequence;
-        inputSnapshots.publish(slotSeq, pub.actualTick, lifecycleGeneration, pub.input);
-        const observerError = inputSnapshots.consume(slotSeq, snapshotObserver);
-        if (observerError) snapshotObserverErrors++;
-      }
-    }
+    applyLaneInputPublishes(msg.inputPublishes, msg.inputPublishCount);
 
     phaseStart = nowMs();
     if (msg.journalFullRebuild === true && msg.pack) {
@@ -3128,81 +3627,7 @@ export function createSimLaneRuntime({
             };
           }
         }
-        if (ev && typeof ev.t === 'string') {
-          const eventStartedAtMs = nowMs();
-          try {
-            let p = ev.t === 'physics:impact' && ev.nativeImpact === true
-              ? ev.p : remapEventPayload(ev.p);
-            // Gameplay-only when the worker captured its frame-timed picture copy. An
-            // uncaptured receipt paints from this reliable copy: late beats never.
-            p = reliableImpactCuePayload(ev, p);
-            if (ev.t === 'save:store-synced') {
-              // Main-owned achievement mirrors must honor the worker's definitive boot probe
-              // before synchronous store-synced listeners can schedule another mirror.
-              applySharedPlayerStoreCapability(p?.storeCapability);
-            }
-            if (ev.t === 'sector:enter' && p && typeof p === 'object') {
-              // The bridge ships a lite {id,name,seed} shell; renderer sector
-              // visuals need the full sector — resolve it from the world
-              // mirror (world.sectors is a mirrored leaf).
-              const sid = String(p.sectorId || (p.sector && p.sector.id) || '');
-              const full = sid && state.world && state.world.sectors
-                ? state.world.sectors[sid] : null;
-              if (full && typeof full === 'object') p.sector = full;
-            } else if (ev.t === 'settings:restored' && p && typeof p === 'object') {
-              // Save restore replaced state.settings inside the worker
-              // wholesale; the mirror is main-owned so the restore must be
-              // grafted back here for the facade to answer correctly.
-              if (p.settings && typeof p.settings === 'object') {
-                state.settings = canonicalClone(p.settings);
-              }
-            }
-            // The worker stamps each envelope with the sim's mode/enterSerial
-            // at capture (emit) time. Replay sees the reply's END state
-            // otherwise: a batch applying domain updates first would hand a
-            // mid-batch emit the wrong mode — e.g. a boot sector:enter
-            // minted under 'loading' replaying under 'flight', which mints
-            // the heavy post-jump cook instead of the opening skip. Shim the
-            // emit-time values for the synchronous dispatch window.
-            const emitMode = typeof ev.m === 'string' ? ev.m : null;
-            const emitSerial = Number.isSafeInteger(ev.es) ? ev.es : null;
-            const prevMode = state.mode;
-            const world = state.world;
-            const prevSerial = world ? world.enterSerial : undefined;
-            const stampMode = emitMode != null;
-            const stampSerial = emitSerial != null && world;
-            if (stampMode && prevMode !== emitMode) state.mode = emitMode;
-            if (stampSerial && prevSerial !== emitSerial) world.enterSerial = emitSerial;
-            // Type-scoped echo suppression (the worker-side suppressedEmitTypes
-            // twin): while THIS type replays, its re-emit is the echo and must
-            // not cross back — a different forwarded type raised inside the
-            // same listener (dock:committed → ui:buy cascades) still ships.
-            const previousSuppression = suppressedForwardTypes.get(ev.t) | 0;
-            suppressedForwardTypes.set(ev.t, previousSuppression + 1);
-            try {
-              if (ev.t === 'combat:fire') applyKineticTurretShotPresentation(readModel.entities, p);
-              if (ev.t === 'physics:impact' && ev.presentationOnly === true) bus.emitPresentationOnly(ev.t, p);
-              else if (ev.t !== 'entity:killed') bus.emit(ev.t, p);
-              else if (claimKillFact(p)) {
-                if (ev.pictureCaptured === true && typeof bus.emitGameplayFact === 'function') {
-                  bus.emitGameplayFact(ev.t, p);
-                } else bus.emit(ev.t, p);
-              } else if (ev.pictureCaptured !== true && typeof bus.emitPresentationOnly === 'function') {
-                // The early fact already ran XP/feed/score; this copy still owes the explosion.
-                bus.emitPresentationOnly(ev.t, p);
-              }
-            } finally {
-              suppressedForwardTypes.set(ev.t, previousSuppression);
-              if (stampMode && state.mode !== prevMode) state.mode = prevMode;
-              if (stampSerial && world.enterSerial !== prevSerial) world.enterSerial = prevSerial;
-            }
-          } catch (_) { boundaryErrorCount++; }
-          const eventMs = Math.max(0, nowMs() - eventStartedAtMs);
-          if (eventMs >= WORKER_SLOW_EVENT_MS) {
-            if (workerSlowEvents.length >= 16) workerSlowEvents.shift();
-            workerSlowEvents.push({ t: ev.t, ms: eventMs, atMs: nowMs(), wallMs: Date.now() });
-          }
-        }
+        replayLaneEvent(ev);
       }
       } finally {
         // Balanced on every exit: loop completion, a parked slice, or a throw.
@@ -3242,86 +3667,7 @@ export function createSimLaneRuntime({
       ceresActuationTick = msg.stateTick;
     }
     if (Number.isFinite(msg.clockAccumulator)) state.accumulator = Math.max(0, msg.clockAccumulator);
-    if (msg.clockDiagnostics && typeof msg.clockDiagnostics === 'object') {
-      const d = msg.clockDiagnostics;
-      const bounded = (value, max = 0xffffffff) => Number.isFinite(value)
-        ? Math.max(0, Math.min(max, value)) : null;
-      workerClockLastDiagnostics = {
-        active: d.active === true,
-        scale: bounded(d.scale, 4),
-        accumulator: bounded(d.accumulator, 1),
-        timerPending: d.timerPending === true,
-        timerFires: bounded(d.timerFires),
-        directiveTicks: bounded(d.directiveTicks),
-        steps: bounded(d.steps),
-        shedSteps: bounded(d.shedSteps),
-        budgetDeferredSteps: bounded(d.budgetDeferredSteps),
-        detailDirectives: bounded(d.detailDirectives),
-        detailForcedByCommands: bounded(d.detailForcedByCommands),
-        detailSkippedHandOnly: bounded(d.detailSkippedHandOnly),
-        heartbeatAgeMs: bounded(d.heartbeatAgeMs),
-        heartbeatProductionGapMs: bounded(d.heartbeatProductionGapMs, Number.MAX_SAFE_INTEGER),
-        heartbeatProcessingLagMs: bounded(d.heartbeatProcessingLagMs, Number.MAX_SAFE_INTEGER),
-        heartbeatSilences: bounded(d.heartbeatSilences),
-        heartbeatSilenceMs: bounded(d.heartbeatSilenceMs, Number.MAX_SAFE_INTEGER),
-        owedTicks: bounded(d.owedTicks, Number.MAX_SAFE_INTEGER),
-        continueAdmission: d.continueAdmission ? {
-          status: typeof d.continueAdmission.status === 'string' ? d.continueAdmission.status.slice(0, 64) : null,
-          source: d.continueAdmission.source,
-          admission: bounded(d.continueAdmission.admission),
-          requestedAdmission: bounded(d.continueAdmission.requestedAdmission),
-          lifecycleGeneration: bounded(d.continueAdmission.lifecycleGeneration),
-          mode: d.continueAdmission.mode,
-          tick: bounded(d.continueAdmission.tick),
-          playerId: d.continueAdmission.playerId,
-          playerGeneration: bounded(d.continueAdmission.playerGeneration),
-          sectorId: d.continueAdmission.sectorId,
-          enterSerial: bounded(d.continueAdmission.enterSerial),
-          clockActive: d.continueAdmission.clockActive === true,
-          clockScale: bounded(d.continueAdmission.clockScale, 4),
-          effectiveScale: bounded(d.continueAdmission.effectiveScale, 4),
-          pauseSources: Array.isArray(d.continueAdmission.pauseSources) ? d.continueAdmission.pauseSources.slice(0, 8) : [],
-        } : workerClockLastDiagnostics?.continueAdmission ?? null,
-        perfWindow: laneBoundedPerfWindow(d.perfWindow),
-        flightStep: d.flightStep ? {
-          service: bounded(d.flightStep.service),
-          gameplay: bounded(d.flightStep.gameplay),
-          physics: bounded(d.flightStep.physics),
-          publication: bounded(d.flightStep.publication),
-          blockedPhysics: bounded(d.flightStep.blockedPhysics),
-          missingPhysics: bounded(d.flightStep.missingPhysics),
-          publicationFailures: bounded(d.flightStep.publicationFailures),
-          publicationError: typeof d.flightStep.publicationError === 'string' ? d.flightStep.publicationError.slice(0, 240) : null,
-        } : workerClockLastDiagnostics?.flightStep ?? null,
-        requiredOutcomes: d.requiredOutcomes ? {
-          epoch: bounded(d.requiredOutcomes.epoch),
-          sequence: bounded(d.requiredOutcomes.sequence),
-          posted: bounded(d.requiredOutcomes.posted),
-          acknowledged: bounded(d.requiredOutcomes.acknowledged),
-          retained: bounded(d.requiredOutcomes.retained, 256),
-          overflow: bounded(d.requiredOutcomes.overflow),
-          postFailures: bounded(d.requiredOutcomes.postFailures),
-        } : workerClockLastDiagnostics?.requiredOutcomes ?? null,
-        commands: bounded(d.commands),
-        pendingCommands: bounded(d.pendingCommands, 4096),
-        appliedCommandSequence: bounded(d.appliedCommandSequence),
-        awaitingAck: d.awaitingAck === true,
-        unacked: bounded(d.unacked, 64),
-        backpressured: d.backpressured === true,
-        retainedRows: bounded(d.retainedRows),
-        retainedVitals: bounded(d.retainedVitals),
-        retainedDomainUpdates: bounded(d.retainedDomainUpdates),
-        backpressureEpisodes: bounded(d.backpressureEpisodes),
-        backpressureMs: bounded(d.backpressureMs, Number.MAX_SAFE_INTEGER),
-        shedEvents: bounded(d.shedEvents),
-        shedInputPublishes: bounded(d.shedInputPublishes),
-        shedCommands: bounded(d.shedCommands),
-        rejectedContextInputs: bounded(d.rejectedContextInputs),
-        staleAckRecoveries: bounded(d.staleAckRecoveries),
-        stallApplications: bounded(d.stallApplications),
-        stallTotalMs: bounded(d.stallTotalMs, Number.MAX_SAFE_INTEGER),
-      };
-    }
+    if (msg.clockDiagnostics && typeof msg.clockDiagnostics === 'object') noteWorkerClockDiagnostics(msg.clockDiagnostics);
 
     // The renderer compares against its own applied-pack generation. A parked
     // reply carries that exact stamp through both mirror and event slices.
@@ -3934,8 +4280,8 @@ export function createSimLaneRuntime({
     const cameraFrame = frameSamplePending ? sampleCameraFrame() : null;
     if (samplePresentation) frameSamplePending = false;
     const hasCameraChange = cameraFrameChanged(cameraFrame);
-    const hasJournalAck = pendingAckEnd > 0;
-    const hasClockAck = !!workerClockAckPending;
+    const hasJournalAck = !leanActive && pendingAckEnd > 0;
+    const hasClockAck = !leanActive && !!workerClockAckPending;
     const restore = currentContinue();
     const continueAdmissionReady = nowMs() >= (restore?.nextAcknowledgementAt ?? 0) ? readyContinuePicture() : undefined;
     if (commands.length === 0 && pendingSteps <= 0 && !hasJournalAck && !hasClockAck && !hasCameraChange && !continueAdmissionReady) return;
@@ -3953,7 +4299,8 @@ export function createSimLaneRuntime({
     // commandAck row per post): the per-frame presentation flush picks the
     // changed camera up within a frame anyway.
     if (hasCameraChange) appendCameraFrame(commands, cameraFrame || sampleCameraFrame());
-    const withholding = acksWithheld();
+    // Lean sends no ACKs: both watermarks stay zero on its commands.
+    const withholding = acksWithheld() || leanActive;
     const ack = withholding ? null : workerClockAckPending;
     // A worker reply can have advanced its retained journal beyond the last
     // presentation ACK by the time a queued command is ready. Keep the larger
@@ -4422,6 +4769,7 @@ export function createSimLaneRuntime({
       advanceResult.catchupPresentationSkips = Math.max(0, (advanceResult.steps | 0) - 1);
       state.accumulator = advanceResult.accumulator;
       serviceFrameBoundary();
+      drainLeanTransport(true);
       drainClockReplies(true);
       sampleLaneUiFold();
       flushDirectives({ projectCursor: workerClockMode === 'worker-local', frame: true });
@@ -4481,6 +4829,7 @@ export function createSimLaneRuntime({
       }
       serviceFrameBoundary();
       const applyInline = () => {
+        drainLeanTransport(true);
         drainClockReplies(true);
         // Send any modal fold or ACK produced by reply playback.
         sampleLaneUiFold();
@@ -4840,6 +5189,14 @@ export function createSimLaneRuntime({
         replyOnFrame: { deferredToFrame: replyDeferredToFrame, deferredForPicture: compatibilityRepliesDeferred,
           fallbackDrains: replyFallbackDrains },
         replySlices: { parked: replySlicesParked, resumed: replySlicesResumed, open: parkedReply != null, maxOpenMs: replySliceMaxParkedMs },
+        lean: {
+          requested: leanRequested,
+          active: leanActive,
+          ringShared: leanRingShared,
+          renderTable: renderTableDescriptor ? (renderTableForWorker ? 'shared' : 'local') : null,
+          ready: leanActive ? null : leanReady,
+          transport: lean ? lean.diagnostics() : null,
+        },
         msSinceLastAppliedReply: lastAppliedAtMs >= 0
           ? Math.max(0, nowMs() - lastAppliedAtMs) : null,
         postedDirectives,
@@ -4929,6 +5286,10 @@ export function createSimLaneRuntime({
     // Shared table, or a dedicated transferable latest-state port without shared memory.
     poseTable: poseShared,
     gameplayFactChannel: gameplayFactShared,
+    // Lean transport (A4): the shared render table in both modes; the event ring and the lean
+    // switch only when lean is asked for (spill-only when this realm cannot share the ring).
+    ...(renderTableForWorker ? { renderTable: renderTableForWorker } : {}),
+    ...(leanRequested ? { renderPath: 'lean', eventRing: leanRingShared ? leanRingBuffer : { spillOnly: true } } : {}),
     combatDrawTransport: workerClockMode === 'worker-local'
       ? (poseShared && resolved.sab !== false ? 'shared' : 'transfer') : null,
     ...(poseChannel ? { posePort: poseChannel.port2 } : {}),
@@ -5025,6 +5386,16 @@ export function createSimLaneRuntime({
     parkedReply = null;
     for (const msg of replyQueue.splice(0)) applyClosingStorage(msg);
     for (const msg of heldReplies.splice(0)) applyClosingStorage(msg);
+    // Lean: save writes of durable messages the ring drain has not reached yet, in order.
+    if (leanDrainTimer !== null) {
+      clearTimeout(leanDrainTimer);
+      leanDrainTimer = null;
+    }
+    if (lean) {
+      const leanStorage = lean.takeUnappliedStorage();
+      if (leanStorage.length) applyClosingStorage({ storageOps: leanStorage });
+    }
+    if (renderTableDescriptor && getActiveRenderTable() === renderTableDescriptor) setActiveRenderTable(null);
     poseFeed.active = false;
     closeCombatPictureSource();
     poseChannel?.port1.close();

@@ -26,8 +26,8 @@
     "metadataUrl": "assets/ships/release/render-packages/engine-ion-twin/render-package.json",
     "outputDir": "assets/ships/release/render-packages/engine-ion-twin",
     "releaseAssetId": "engine_ion_twin",
-    "releaseBytes": 648552,
-    "releaseSha256": "b233b4b11645730d7cc095d7efcf795e7f113420032774d15b7d19caa8600ae7",
+    "releaseBytes": 247804,
+    "releaseSha256": "02a7b25a9f60351d1fca7bf669e6dc53f28e8e2525e5d360e88e5d7ed7130b84",
     "runtimeAssetId": "SF_ENGINE_ION_TWIN",
     "sceneRoot": true,
     "slot": "engine",
@@ -40,8 +40,8 @@
     "ktx2Textures": 3,
     "meshoptBufferViews": 52,
     "release": "assets/ships/release/parts/engines/engine_ion_twin.glb",
-    "releaseBytes": 648552,
-    "releaseSha256": "b233b4b11645730d7cc095d7efcf795e7f113420032774d15b7d19caa8600ae7",
+    "releaseBytes": 247804,
+    "releaseSha256": "02a7b25a9f60351d1fca7bf669e6dc53f28e8e2525e5d360e88e5d7ed7130b84",
     "source": "assets/ships/parts/engines/engine_ion_twin.glb",
     "sourceBytes": 1168500,
     "sourceSha256": "1fa8feef68205b4a50bdcc297270643bf13fd59435db44202444262bc3227c22",
@@ -392,8 +392,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 648552,
-    "sha256": "b233b4b11645730d7cc095d7efcf795e7f113420032774d15b7d19caa8600ae7",
+    "bytes": 247804,
+    "sha256": "02a7b25a9f60351d1fca7bf669e6dc53f28e8e2525e5d360e88e5d7ed7130b84",
     "uri": "assets/ships/release/parts/engines/engine_ion_twin.glb"
   }
 }

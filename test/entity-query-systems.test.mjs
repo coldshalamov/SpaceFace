@@ -18,6 +18,12 @@ import {
 import { lawWitnessesNear, SENSOR_BLOCKING_TAG } from '../src/systems/lawSecurity.js';
 import { LATCH_NINE_TENDER_TAG, resolveLatchNinePresenceByQuery } from '../src/systems/latchNine.js';
 import { resolveLatchNinePresence } from '../src/data/latchNine.js';
+import { archiveRedaction, ARCHIVE_TAG } from '../src/systems/faction_archive.js';
+import { vaelLiens, VAEL_TAG, lienAnchorFor } from '../src/systems/faction_vael.js';
+import { factionHelix, HELIX_TAG } from '../src/systems/faction_helix.js';
+import { factionMeridian, MERIDIAN_DESK_TAG } from '../src/systems/faction_meridian.js';
+import { ARCHIVE_INDEX_HEAD } from '../src/data/factions/archive.js';
+import { VAEL_LIEN, VAEL_OVERRIDE_HEAD } from '../src/data/factions/vael.js';
 
 const ids = (rows) => rows.map((e) => e.id);
 
@@ -289,4 +295,299 @@ test('latchNine: presence over the tender tag lane answers like the list walk', 
       sim.dispose();
     }
   });
+});
+
+// ── C3: faction systems ─────────────────────────────────────────────────────
+// Each faction scenario runs its own system by hand (no core step, so nothing else moves) once
+// over fresh lanes with SF_QUERY_VERIFY on and once with the index forced stale, which drives
+// every converted read (and the censor and lien-mass corpse passes) down the list walk.
+
+function factionRig(seed, sector) {
+  const sim = createSimulation({ seed });
+  const { state } = sim;
+  state.mode = 'flight';
+  state.world.currentSectorId = sector;
+  const spawn = (spec) => sim.spawn({
+    vel: { x: 0, z: 0 }, radius: 8, mass: 20, hull: 50, hullMax: 50, collides: true, team: 1, ...spec,
+  });
+  return { sim, state, spawn };
+}
+
+function driveSystem(state, system, { stale, verify }) {
+  const dt = 1 / 60;
+  return (n) => {
+    for (let i = 0; i < n; i++) {
+      if (stale) forceStale(state);
+      state.tick += 1;
+      state.simTime += dt;
+      system.update(dt, state);
+      if (verify) auditEntityQueries(state);
+    }
+  };
+}
+
+function rowsOf(state, fields) {
+  const rows = [];
+  for (const e of state.entityList) {
+    const d = e.data || {};
+    rows.push([e.id, e.type, e.alive !== false, e.pos.x, e.pos.z, e.vel.x, e.vel.z, e.mass,
+      ...fields.map((f) => (d[f] === undefined ? null : d[f]))]);
+  }
+  rows.sort((a, b) => a[0] - b[0]);
+  return JSON.stringify(rows);
+}
+
+function archiveScenario({ stale }) {
+  const { sim, state, spawn } = factionRig(611, 'sector_pallas_drift');
+  const player = spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 }, radius: 12,
+    data: { name: 'PLAYER', lineHeadId: ARCHIVE_INDEX_HEAD.id } });
+  state.playerId = player.id;
+  const relic = spawn({ type: 'payload', pos: { x: 60, z: 0 }, data: { name: 'Folio', worldRecordId: 'rec_folio' } });
+  player.tether = { active: true, targetId: relic.id };
+  spawn({ type: 'station', factionId: 'faction_archive', pos: { x: 300, z: 0 }, radius: 40, data: { name: 'Reading Room' } });
+  spawn({ type: 'station', factionId: 'faction_reach', pos: { x: 4000, z: 0 }, radius: 40, data: { name: 'Elsewhere' } });
+  for (let i = 0; i < 6; i++) spawn({ type: 'asteroid', pos: { x: 1000 + i * 50, z: 500 } });
+  const censorA = spawn({ type: 'ship', factionId: 'faction_archive', pos: { x: 200, z: 100 },
+    data: { censorFrigate: true, archiveFieldCast: true, fieldUntil: 1e9 } });
+  const censorB = spawn({ type: 'ship', pos: { x: -200, z: 100 }, data: { censorFrigate: true } });
+  spawn({ type: 'drone', pos: { x: 600, z: 0 }, radius: 5, mass: 2, data: { pageDrone: true } });
+  spawn({ type: 'drone', factionId: 'faction_archive', pos: { x: 320, z: 60 },
+    data: { archiveCourier: true, courierName: 'SKIFF', courierUntil: 1e9 } });
+  sim.step();
+  const system = Object.create(archiveRedaction);
+  system.init({ state, bus: sim.bus, helpers: sim.helpers });
+  const reads = [];
+  sim.bus.on('archive:indexRead', (p) => reads.push(p.targetId));
+  const run = driveSystem(state, system, { stale, verify: !stale });
+  const fields = ['redacted', 'enginesDark', 'departing', 'droneCopies', 'copyT', 'indexScanT', 'indexScanId'];
+  const trace = [];
+  const snap = (label) => trace.push([label, rowsOf(state, fields), JSON.stringify(state.archive),
+    JSON.stringify([...system._pulseAt])]);
+  run(60); snap('pulsed');
+  const keyB = `${censorB.id}:${censorB.occupantGeneration}`;
+  const pulsedB = system._pulseAt.has(keyB);
+  censorB.alive = false; // a corpse in the list drops its pulse latch
+  run(9); snap('corpse');
+  const droppedB = !system._pulseAt.has(keyB);
+  sim.helpers.removeEntity(censorB.id, { immediate: true });
+  censorA.data.fieldUntil = state.simTime + 1; // the cast ages out through the field pass
+  run(240); snap('aged');
+  const marks = { pulsedB, droppedB, reads: reads.length, redacted: state.archive.accessions.some((r) => r.kind === 'redacted') };
+  sim.dispose();
+  return { trace, marks };
+}
+
+test('C3 archive: desks, censors (corpse latch cleanup), page drones, couriers, field cast and Index Head match the walk', () => {
+  const lean = withVerify(() => archiveScenario({ stale: false }));
+  const walk = archiveScenario({ stale: true });
+  assert.deepEqual(lean.trace, walk.trace);
+  assert.deepEqual(lean.marks, walk.marks);
+  assert.equal(lean.marks.pulsedB, true, 'the second censor pulsed');
+  assert.equal(lean.marks.droppedB, true, 'its corpse dropped the latch');
+  assert.ok(lean.marks.reads >= 1, 'the Index Head read its held body');
+  assert.ok(lean.marks.redacted, 'a censor redacted the pilot');
+});
+
+test('C3 archive: the dormant-arena gate answers like the old list walk', () => {
+  withVerify(() => {
+    const { sim, state, spawn } = factionRig(613, 'arena');
+    try {
+      const player = spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 }, data: {} });
+      state.playerId = player.id;
+      for (let i = 0; i < 5; i++) spawn({ type: 'asteroid', pos: { x: 100 * i, z: 300 } });
+      sim.step();
+      const system = Object.create(archiveRedaction);
+      system.init({ state, bus: sim.bus, helpers: sim.helpers });
+      const oldGate = () => state.entityList.some((e) => e && e.alive !== false
+        && (e.data?.lineHeadId === ARCHIVE_INDEX_HEAD.id || e.data?.pageDrone || e.data?.archiveFieldCast === true
+          || e.data?.redacted === true || e.data?.enginesDark === true || system._deskKind(e)));
+      const check = (want) => {
+        assert.equal(oldGate(), want);
+        assert.equal(system._anyArchiveBody(state), want);
+        forceStale(state);
+        assert.equal(system._anyArchiveBody(state), want);
+        sim.spawn({ type: 'fx', pos: { x: 0, z: 0 }, radius: 1 }); // a core spawn re-syncs the index
+      };
+      check(false);
+      const plain = spawn({ type: 'station', factionId: 'faction_reach', pos: { x: 900, z: 0 }, data: {} });
+      check(false);
+      system._redact(state, player, plain); // writes the crumbs on the pilot, then re-tags it
+      check(true);
+      system._lift(state, false);
+      check(false);
+      const drone = spawn({ type: 'drone', pos: { x: 50, z: 0 }, data: { pageDrone: true } });
+      check(true);
+      drone.alive = false;
+      check(false);
+      spawn({ type: 'ship', pos: { x: 70, z: 0 }, data: { lineHeadId: ARCHIVE_INDEX_HEAD.id } });
+      check(true);
+    } finally {
+      sim.dispose();
+    }
+  });
+});
+
+function vaelScenario({ stale }) {
+  const { sim, state, spawn } = factionRig(612, 'sector_veil_nebula');
+  const player = spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 }, radius: 12, mass: 24, data: { name: 'PLAYER' } });
+  state.playerId = player.id;
+  state.missions.active = [{ id: 'm_contract', kind: 'contract' }];
+  spawn({ type: 'ship', factionId: 'faction_vael', pos: { x: 100, z: 0 }, radius: 18, mass: 60,
+    data: { overrideTender: true, role: 'override-tender', name: 'Override Tender' } });
+  const mark = spawn({ type: 'ship', team: 2, pos: { x: 400, z: 0 }, data: { name: 'Mark' } });
+  spawn({ type: 'ship', team: 2, pos: { x: -600, z: 0 }, mass: 30, data: { lienMass: 7 } }); // phantom tonnes
+  const holder = spawn({ type: 'ship', pos: { x: 0, z: 900 }, data: { lineHeadId: VAEL_OVERRIDE_HEAD.id } });
+  const held = spawn({ type: 'wreck', pos: { x: 60, z: 900 } });
+  holder.tether = { active: true, targetId: held.id };
+  for (let i = 0; i < 6; i++) spawn({ type: 'asteroid', pos: { x: -1000 - i * 50, z: 500 } });
+  sim.step();
+  const system = Object.create(vaelLiens);
+  system.init({ state, bus: sim.bus, helpers: sim.helpers });
+  const transfers = [];
+  sim.bus.on('vael:lienTransferred', (p) => transfers.push(p.toId));
+  const run = driveSystem(state, system, { stale, verify: !stale });
+  const fields = ['lienMass', 'lienAnchor', 'hostId', 'detached', 'lienReleased'];
+  const trace = [];
+  const snap = (label) => trace.push([label, rowsOf(state, fields), JSON.stringify(state.vael)]);
+  run(Math.ceil(VAEL_LIEN.telegraphS * 60) + 12); snap('clamped');
+  const anchor = lienAnchorFor(state, player.id);
+  const clamped = !!anchor;
+  if (anchor) {
+    // Fling it into the mark: one step to tear free, one to land the debt.
+    anchor.pos.x = mark.pos.x - 10; anchor.pos.z = mark.pos.z;
+    anchor.vel.x = 80; anchor.vel.z = 0;
+  }
+  run(3); snap('flung');
+  run(30); snap('riding');
+  const marks = { clamped, transfers: transfers.slice(), markMass: mark.data.lienMass ?? null };
+  sim.dispose();
+  return { trace, marks };
+}
+
+test('C3 vael: tenders, anchors, the transfer hunt, the phantom sweep and Override Heads match the walk', () => {
+  const lean = withVerify(() => vaelScenario({ stale: false }));
+  const walk = vaelScenario({ stale: true });
+  assert.deepEqual(lean.trace, walk.trace);
+  assert.deepEqual(lean.marks, walk.marks);
+  assert.equal(lean.marks.clamped, true, 'the tender clamped the pilot');
+  assert.equal(lean.marks.transfers.length, 1, 'the flung anchor passed the debt on');
+  assert.ok(lean.marks.markMass > 0, 'the mark carries the tonnes');
+});
+
+function lienCorpseScenario({ stale }) {
+  const { sim, state, spawn } = factionRig(614, 'sector_veil_nebula');
+  const player = spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 }, data: {} });
+  state.playerId = player.id;
+  const host = spawn({ type: 'ship', team: 2, pos: { x: 500, z: 0 }, mass: 40, data: {} });
+  sim.step();
+  const system = Object.create(vaelLiens);
+  system.init({ state, bus: sim.bus, helpers: sim.helpers });
+  const anchor = system._clampLien(state, host, null);
+  system._tickAnchors(state, 1 / 60);
+  // Hull and metal die together, and a foreign list write makes core rebuild the lanes before
+  // the next pass: the rebuild drops both corpses from every lane, yet they still sit in the list.
+  host.alive = false;
+  anchor.alive = false;
+  state.entityIndex._sourceLength = -1;
+  sim.spawn({ type: 'fx', pos: { x: 0, z: 0 }, radius: 1 });
+  if (stale) forceStale(state);
+  else assert.equal(entityIndexFresh(state), true);
+  system._tickAnchors(state, 1 / 60);
+  const out = [host.mass, host.data.lienMass];
+  sim.dispose();
+  return out;
+}
+
+test('C3 vael: a clamped corpse a lane rebuild dropped still sheds its phantom tonnes', () => {
+  const lean = withVerify(() => lienCorpseScenario({ stale: false }));
+  const walk = lienCorpseScenario({ stale: true });
+  assert.deepEqual(lean, walk);
+  assert.deepEqual(walk, [40, 0], 'the walk strips the corpse');
+});
+
+function helixScenario({ stale }) {
+  const { sim, state, spawn } = factionRig(615, 'sector_helix_test');
+  const player = spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 }, radius: 12, data: { name: 'PLAYER' } });
+  state.playerId = player.id;
+  spawn({ type: 'ship', factionId: 'faction_helix', pos: { x: 2000, z: 0 }, radius: 30,
+    data: { helixAudit: true, helixDeskId: 'desk:authored', name: 'DESK' } });
+  spawn({ type: 'ship', factionId: 'faction_reach', pos: { x: 510, z: 0 }, data: { name: 'Hauler' } });
+  spawn({ type: 'ship', factionId: 'faction_reach', pos: { x: 520, z: 10 }, data: { name: 'Twin' } });
+  spawn({ type: 'drone', factionId: 'faction_helix', pos: { x: 500, z: 20 }, radius: 3, mass: 2, data: { lienDrone: true } });
+  spawn({ type: 'drone', factionId: 'faction_helix', pos: { x: 25, z: 0 }, radius: 3, mass: 2, data: { lienDrone: true } });
+  spawn({ type: 'ship', factionId: 'faction_reach', pos: { x: -300, z: 0 }, data: { lienStuck: 99999, lienMassT: 6 } });
+  for (let i = 0; i < 6; i++) spawn({ type: 'asteroid', pos: { x: -1000 - i * 50, z: 500 } });
+  sim.step();
+  const system = Object.create(factionHelix);
+  system.init({ state, bus: sim.bus, helpers: sim.helpers });
+  const filed = [];
+  sim.bus.on('helix:lienFiled', (p) => filed.push(p.shipId));
+  const run = driveSystem(state, system, { stale, verify: !stale });
+  const fields = ['lienStuck', 'lienMassT', 'lienFiledCr', 'lienOn', 'lienAtS', 'helixDeskId'];
+  const trace = [];
+  const snap = (label) => trace.push([label, rowsOf(state, fields), JSON.stringify(state.helix)]);
+  run(5); snap('stuck');
+  run(12 * 60 + 10); snap('filed');
+  const marks = { filed: filed.slice(), desks: Object.keys(state.helix.desks) };
+  sim.dispose();
+  return { trace, marks };
+}
+
+test('C3 helix: stale stamps, lien drones, the hull hunt and desk discovery match the walk', () => {
+  const lean = withVerify(() => helixScenario({ stale: false }));
+  const walk = helixScenario({ stale: true });
+  assert.deepEqual(lean.trace, walk.trace);
+  assert.deepEqual(lean.marks, walk.marks);
+  assert.equal(lean.marks.filed.length, 2, 'both drones stuck and filed');
+  assert.ok(lean.marks.desks.includes('desk:authored'), 'the authored desk was discovered');
+});
+
+test('C3 helix: a pilot that is not a ship keeps the hunt on the list walk', () => {
+  const { sim, state, spawn } = factionRig(616, 'sector_helix_test');
+  try {
+    const ship = spawn({ type: 'ship', pos: { x: 10, z: 0 }, data: {} });
+    const pilot = spawn({ type: 'drone', team: 0, pos: { x: 0, z: 0 }, data: {} });
+    sim.step();
+    const system = Object.create(factionHelix);
+    system.init({ state, bus: sim.bus, helpers: sim.helpers });
+    state.playerId = ship.id;
+    assert.deepEqual(ids(system._lienHuntRows(state, state.entityList)), [ship.id]);
+    state.playerId = pilot.id;
+    assert.equal(system._lienHuntRows(state, state.entityList), state.entityList);
+  } finally {
+    sim.dispose();
+  }
+});
+
+test('C3 meridian: the desk census over the station/exchange lane matches the walk', () => {
+  withVerify(() => {
+    const { sim, state, spawn } = factionRig(617, 'sector_mts_test');
+    try {
+      spawn({ type: 'station', factionId: 'faction_mts', pos: { x: 100, z: 0 }, radius: 30, data: { name: 'A' } });
+      spawn({ type: 'station', factionId: 'faction_reach', pos: { x: 200, z: 0 }, radius: 30, data: {} });
+      spawn({ type: 'station', factionId: 'faction_mts', pos: { x: 300, z: 0 }, radius: 30, data: { isGate: true } });
+      spawn({ type: 'payload', pos: { x: 400, z: 0 }, data: { meridianExchange: true } });
+      const dead = spawn({ type: 'station', factionId: 'faction_mts', pos: { x: 500, z: 0 }, radius: 30, data: {} });
+      for (let i = 0; i < 5; i++) spawn({ type: 'asteroid', pos: { x: i * 60, z: 400 } });
+      sim.step();
+      dead.alive = false;
+      const system = Object.create(factionMeridian);
+      system.init({ state, bus: sim.bus, helpers: sim.helpers });
+      const lean = ids(system._desks(state, state.entityList));
+      forceStale(state);
+      assert.deepEqual(lean, ids(system._desks(state, state.entityList)));
+      assert.equal(lean.length, 2, 'the MTS station and the flagged exchange');
+      assert.deepEqual(ids(system._desks(state, [...state.entityList])), lean, 'a copied list keeps its own rows');
+    } finally {
+      sim.dispose();
+    }
+  });
+});
+
+test('C3 registers one tag lane per faction and stays inside the tag budget', () => {
+  const tags = registeredEntityTags();
+  for (const tag of [ARCHIVE_TAG, VAEL_TAG, HELIX_TAG, MERIDIAN_DESK_TAG]) {
+    assert.equal(tags.filter((t) => t === tag).length, 1, `${tag} registered once`);
+  }
+  assert.ok(tags.length <= 30, `tag lanes ${tags.length} within the 30-bit mask`);
 });

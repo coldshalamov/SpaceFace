@@ -6,6 +6,7 @@ import { createBotWorldSnapshot, createPilotBot } from './pilotBot.js';
 import { IRON_MAW } from '../../data/encounters/capital-boss/iron-maw.js';
 import { lineBodyMassT, lineRelationWord } from '../../ui/lineRelation.js';
 import { isHostileToPlayer } from '../../systems/scannerReadModel.js';
+import { swarmKillClass } from '../../systems/survivalRewards.js';
 
 const SHIPLIKE = new Set(['ship', 'drone']);
 
@@ -101,19 +102,17 @@ function createMetricState() {
   };
 }
 
-function classifyKill(payload, playerId) {
+// R13-1: the harness reads the class the run pays (survivalRewards' swarmKillClass)
+// instead of guessing from the cause string: a player-owned room kill, a player-owned gun
+// kill (the bullet counter), or nobody's (the other counter).
+const SWARM_CLASS_TO_METRIC = Object.freeze({ room: 'room', gun: 'bullets', unowned: 'other' });
+
+function classifyKill(payload, state) {
+  const playerId = state.playerId;
   if (!payload || payload.id === playerId) return null;
   if (!SHIPLIKE.has(payload.type)) return null;
-  const cause = String(payload.cause || '').toLowerCase();
-  const roomish = payload.impactorId != null
-    || cause.includes('collision')
-    || cause.includes('impact')
-    || cause.includes('massline')
-    || cause.includes('rock')
-    || cause.includes('hazard');
-  if (roomish) return 'room';
-  if (payload.killerId === playerId) return 'bullets';
-  return 'other';
+  const victim = state.entities && typeof state.entities.get === 'function' ? state.entities.get(payload.id) : null;
+  return SWARM_CLASS_TO_METRIC[swarmKillClass(payload, victim, state)] || 'other';
 }
 
 function windowIndex(simTime) {
@@ -428,7 +427,7 @@ export async function runBotSession({
     maw.swallowed.push({ tick: state.tick, t: round3(state.simTime), ...p });
   });
   on('entity:killed', (p) => {
-    const cls = classifyKill(p, state.playerId);
+    const cls = classifyKill(p, state);
     if (!cls) return;
     const maw = metrics.ironMaw;
     const victim = entityFrame(state.entities.get(p.id));

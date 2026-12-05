@@ -301,35 +301,51 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
     const recovery = fight.recovery;
     const stunUntil = fight.mawStunUntil;
     const chain = readPlayerAssistChain(body, state, { observeOnly: true });
+    // R45-MAW-CREDIT: the jaw still eats anything that reaches it, but the boss is beaten by
+    // the player's verb. A body on or released from the Line pays in full; one the player shot
+    // in pays at 0.35; drift pays at 0.12. A currently latched or tracked body is the player's
+    // feed even when its freshest assist stamp came from the shot that knocked it loose.
+    const tether = state.player?.tether;
+    const impacts = state.player?.masslineImpacts;
+    const onPlayerLine = (tether?.active === true && tether.targetId === body.id)
+      || (impacts?.tracking === true && impacts.massId === body.id);
+    const credit = onPlayerLine || (chain && chain.rootVerb !== 'weapon_hit') ? 'full'
+      : chain ? 'shot' : 'none';
+    const creditScale = credit === 'full' ? 1 : credit === 'shot' ? 0.35 : 0.12;
     const hit = helpers.routeCombatDamage({
       attackerId: chain?.rootActorId ?? null,
       targetId: boss.id,
-      packet: { channels: { kinetic: boss.hullMax * mawSpec.bites[bite].open }, subsystemShare: 0,
+      packet: { channels: { kinetic: boss.hullMax * mawSpec.bites[bite].open * creditScale }, subsystemShare: 0,
         flags: { structuralHull: true, ignoreFriendlyFire: true },
-        source: { kind: 'iron_maw_intake', entityId: body.id, ...(chain && { assistChain: chain }) } },
+        source: { kind: 'iron_maw_intake', entityId: body.id, credit, ...(chain && { assistChain: chain }) } },
       origin: { kind: 'iron_maw_intake', id: body.id },
     });
     if (!(hit?.hullDamage > 0) || !helpers.removeEntity(body.id, { reason: 'iron_maw_swallowed' })) return false;
     if (bite === 'liveDart') {
       // Damage can finish the fight synchronously. Extend only the still-live opening that
-      // admitted this Dart. The jaw that stays open after 120 seconds needs no timer.
-      if (!stuckOpen && boss.alive !== false && liveSwarmIronMaw(state) === fight) {
-        const extraTicks = mawSpec.liveDartExtensionTicks;
-        if (jawOpen && recovery && fight.recovery === recovery) {
-          recovery.durationTicks += extraTicks;
-          fight.nextAt += extraTicks;
-        } else if (stunnedOpen && fight.mawStunUntil === stunUntil) {
-          fight.mawStunUntil += extraTicks;
-          fight.nextAt = Math.max(fight.nextAt, fight.mawStunUntil);
-          if (recovery?.stunned && fight.recovery === recovery) recovery.durationTicks += extraTicks;
+      // admitted this Dart. The jaw that stays open after 120 seconds needs no timer. Drift is
+      // the room feeding the boss, not the player's answer, so it neither extends the opening
+      // nor earns Kiln's lesson line.
+      if (credit !== 'none') {
+        if (!stuckOpen && boss.alive !== false && liveSwarmIronMaw(state) === fight) {
+          const extraTicks = mawSpec.liveDartExtensionTicks;
+          if (jawOpen && recovery && fight.recovery === recovery) {
+            recovery.durationTicks += extraTicks;
+            fight.nextAt += extraTicks;
+          } else if (stunnedOpen && fight.mawStunUntil === stunUntil) {
+            fight.mawStunUntil += extraTicks;
+            fight.nextAt = Math.max(fight.nextAt, fight.mawStunUntil);
+            if (recovery?.stunned && fight.recovery === recovery) recovery.durationTicks += extraTicks;
+          }
         }
+        sayMawLine(fight, 'liveDartSwallow');
       }
-      sayMawLine(fight, 'liveDartSwallow');
-    } else {
+    } else if (credit !== 'none') {
       sayMawLine(fight, 'firstSwallow');
     }
     ctx.bus.emit('capitalBoss:mawSwallowed', { fightId: fight.fightId, bossId: boss.id, bodyId: body.id,
       occupantGeneration: body.occupantGeneration, bite, damage: hit.hullDamage,
+      credit, rootVerb: chain?.rootVerb ?? null,
       pos: { x: mouth.x, z: mouth.z }, bossPos: { x: boss.pos.x, z: boss.pos.z },
       bossRot: Number(boss.rot) || 0, bossRadius: Number(boss.radius) || 0 });
     return true;

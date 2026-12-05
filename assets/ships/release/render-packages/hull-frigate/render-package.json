@@ -99,7 +99,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "e6992cac8a60a65b93d016ad8f869109b359fbd50d223688f81280d69763c24d",
+  "contentHash": "a8fa05429fa10aeb286c9eb5edfadf2f2cc3a8d3b0142f0b8a62ae905db363aa",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -120,7 +120,7 @@
       "id": "sf.render.hull-frigate.mesh.lod0-det-authority-stencil.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "e62075f0bb301c4d287da9b2f38eb0f9724a87b6237488903505a90dedd09bf1",
+      "materialHash": "1ed4b9c50e1e9bb60aa99e1f734d5d4f1ffac11b55fad5ff901faadbc63e7c9b",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.002",
       "nodeId": "sf.render.hull-frigate.mesh.lod0-det-authority-stencil",
@@ -145,7 +145,7 @@
       "id": "sf.render.hull-frigate.mesh.lod0-det-bridge-super.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "c08e13f9fbba9f76f69631f6e30184376866d223ab437fc822550b20badc5b40",
+      "materialHash": "da10209f9d27347df8630a61e4e93163a57112190f0dfb8252391351e7595d87",
       "materialPipelineKey": "opaque",
       "meshName": "Cube",
       "nodeId": "sf.render.hull-frigate.mesh.lod0-det-bridge-super",
@@ -170,7 +170,7 @@
       "id": "sf.render.hull-frigate.mesh.lod0-det-disciplined-wear.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "c08e13f9fbba9f76f69631f6e30184376866d223ab437fc822550b20badc5b40",
+      "materialHash": "da10209f9d27347df8630a61e4e93163a57112190f0dfb8252391351e7595d87",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.003",
       "nodeId": "sf.render.hull-frigate.mesh.lod0-det-disciplined-wear",
@@ -195,7 +195,7 @@
       "id": "sf.render.hull-frigate.mesh.lod0-det-engine-vent.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "7cef6e353c3a287ec7b5af1fbb34967660048281c3a787b9fe41bca2d84ec25e",
+      "materialHash": "664f7c72cf0a88407b2d44c2bcbfe5abea481141cab761463fe4a6e5ba4499cd",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.006",
       "nodeId": "sf.render.hull-frigate.mesh.lod0-det-engine-vent",
@@ -220,7 +220,7 @@
       "id": "sf.render.hull-frigate.mesh.lod0-det-field-insignia.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "e62075f0bb301c4d287da9b2f38eb0f9724a87b6237488903505a90dedd09bf1",
+      "materialHash": "1ed4b9c50e1e9bb60aa99e1f734d5d4f1ffac11b55fad5ff901faadbc63e7c9b",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.007",
       "nodeId": "sf.render.hull-frigate.mesh.lod0-det-field-insignia",
@@ -245,7 +245,7 @@
       "id": "sf.render.hull-frigate.mesh.lod0-det-sensor-mast.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "7cef6e353c3a287ec7b5af1fbb34967660048281c3a787b9fe41bca2d84ec25e",
+      "materialHash": "664f7c72cf0a88407b2d44c2bcbfe5abea481141cab761463fe4a6e5ba4499cd",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.005",
       "nodeId": "sf.render.hull-frigate.mesh.lod0-det-sensor-mast",
@@ -270,7 +270,7 @@
       "id": "sf.render.hull-frigate.mesh.lod0-det-squadron-stripe.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "e62075f0bb301c4d287da9b2f38eb0f9724a87b6237488903505a90dedd09bf1",
+      "materialHash": "1ed4b9c50e1e9bb60aa99e1f734d5d4f1ffac11b55fad5ff901faadbc63e7c9b",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.001",
       "nodeId": "sf.render.hull-frigate.mesh.lod0-det-squadron-stripe",
@@ -295,7 +295,7 @@
       "id": "sf.render.hull-frigate.mesh.lod0-det-turret-collar.primitive.0",
       "indexCount": 324,
       "indexed": true,
-      "materialHash": "7cef6e353c3a287ec7b5af1fbb34967660048281c3a787b9fe41bca2d84ec25e",
+      "materialHash": "664f7c72cf0a88407b2d44c2bcbfe5abea481141cab761463fe4a6e5ba4499cd",
       "materialPipelineKey": "opaque",
       "meshName": "Cube.004",
       "nodeId": "sf.render.hull-frigate.mesh.lod0-det-turret-collar",
@@ -320,7 +320,7 @@
       "id": "sf.render.hull-frigate.mesh.lod0-hull-frigate-main.primitive.0",
       "indexCount": 7308,
       "indexed": true,
-      "materialHash": "c08e13f9fbba9f76f69631f6e30184376866d223ab437fc822550b20badc5b40",
+      "materialHash": "da10209f9d27347df8630a61e4e93163a57112190f0dfb8252391351e7595d87",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_HULL_CORVETTE.003",
       "nodeId": "sf.render.hull-frigate.mesh.lod0-hull-frigate-main",
@@ -345,7 +345,7 @@
       "id": "sf.render.hull-frigate.mesh.lod1-hull-frigate-silhouette.primitive.0",
       "indexCount": 4017,
       "indexed": true,
-      "materialHash": "c08e13f9fbba9f76f69631f6e30184376866d223ab437fc822550b20badc5b40",
+      "materialHash": "da10209f9d27347df8630a61e4e93163a57112190f0dfb8252391351e7595d87",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_HULL_CORVETTE.001",
       "nodeId": "sf.render.hull-frigate.mesh.lod1-hull-frigate-silhouette",
@@ -370,7 +370,7 @@
       "id": "sf.render.hull-frigate.mesh.lod2-hull-frigate-silhouette.primitive.0",
       "indexCount": 138,
       "indexed": true,
-      "materialHash": "c08e13f9fbba9f76f69631f6e30184376866d223ab437fc822550b20badc5b40",
+      "materialHash": "da10209f9d27347df8630a61e4e93163a57112190f0dfb8252391351e7595d87",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_HULL_CORVETTE.002",
       "nodeId": "sf.render.hull-frigate.mesh.lod2-hull-frigate-silhouette",
@@ -383,8 +383,40 @@
   "lods": [],
   "materials": [
     {
-      "hash": "7cef6e353c3a287ec7b5af1fbb34967660048281c3a787b9fe41bca2d84ec25e",
-      "id": "material:7cef6e353c3a287ec7b5af1f",
+      "hash": "1ed4b9c50e1e9bb60aa99e1f734d5d4f1ffac11b55fad5ff901faadbc63e7c9b",
+      "id": "material:1ed4b9c50e1e9bb60aa99e1f",
+      "name": "Material_Accent",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "hull_frigate_baseColor_1k",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "hull_frigate_accent_orm_1k",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "hull_frigate_accent_orm_1k",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "664f7c72cf0a88407b2d44c2bcbfe5abea481141cab761463fe4a6e5ba4499cd",
+      "id": "material:664f7c72cf0a88407b2d44c2",
       "name": "Material_Mechanical",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -415,8 +447,8 @@
       ]
     },
     {
-      "hash": "c08e13f9fbba9f76f69631f6e30184376866d223ab437fc822550b20badc5b40",
-      "id": "material:c08e13f9fbba9f76f69631f6",
+      "hash": "da10209f9d27347df8630a61e4e93163a57112190f0dfb8252391351e7595d87",
+      "id": "material:da10209f9d27347df8630a61",
       "name": "Material_Hull",
       "pipelineKey": "opaque:double",
       "textures": [
@@ -441,38 +473,6 @@
         {
           "colorSpace": "linear",
           "name": "hull_frigate_hull_orm_1k",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "e62075f0bb301c4d287da9b2f38eb0f9724a87b6237488903505a90dedd09bf1",
-      "id": "material:e62075f0bb301c4d287da9b2",
-      "name": "Material_Accent",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "hull_frigate_baseColor_1k",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "hull_frigate_accent_orm_1k",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "hull_frigate_accent_orm_1k",
           "slot": "occlusion",
           "uri": null
         }
@@ -1073,27 +1073,27 @@
       "sha256": "7036d952d51ef1875dc2b85a232e21f7e5fc1d70e6d62078deb9eac8ded2c2c7"
     },
     "sourceGlb": {
-      "bytes": 3247232,
-      "sha256": "6004c88d1112bd6729efa9d3e5fd44257ac5f8b29a936928d0c5d7c15b8b648d",
+      "bytes": 1006948,
+      "sha256": "7d562ca6a73c91f46f4dcc6703cf3a523c860948dfc4e2e8d500a76e2c4ba2c0",
       "uri": "hull_frigate.glb"
     },
     "sourceManifest": {
       "bytes": 8444,
-      "sha256": "5d01e1c09e341a4925826f06f01c49b6a0d148a0331dda725300c498ffcf114b",
+      "sha256": "1a48ab3dfbfd72a73cd34c510f44150a4b601ff058f6d7e571a1d08ba4e07efc",
       "uri": "assets/ships/render-packages/inputs/hull-frigate.json"
     }
   },
   "render": {
-    "bytes": 3218040,
+    "bytes": 992548,
     "resources": [
       {
-        "bytes": 35770,
+        "bytes": 20967,
         "mimeType": "image/ktx2",
-        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
-        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+        "sha256": "e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5",
+        "uri": "../_shared/images/e1f28afced262dce432ec140c095db44dd71d88bed5b6f984fbe24423d91a2e5.ktx2"
       }
     ],
-    "sha256": "c46fdcc3a67f91c892a22a5aec01d4fac7a31c097053291cadf02eaf267380fa",
+    "sha256": "77d89f768797e171608660d17aa3c20301737a2c17c215a9c73ec39262098cf0",
     "uri": "render.glb"
   },
   "runtime": {
@@ -1742,7 +1742,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/hulls/hull_frigate.glb"
   },
-  "runtimeHash": "1743a59c717433c90efcbdc0e1ef7928144b6a081da23aac3037a8e04f58b74f",
+  "runtimeHash": "64c3582536f264390c492980c05c8d86cff719c93fb2de455bd81aeab5b9bd02",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

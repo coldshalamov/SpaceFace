@@ -1,15 +1,17 @@
 {
   "packageKey": "aftermath-wreck-corvette-engine",
   "packageSha256": "9839b5c6fc33a9a9530b6c4515aa32417d9865873b2e4450da9f3f3dc3158cfe",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Damaged engine section shows painted bands, layered mechanics and lit details; inspect its broken end.",
+  "status": "passed",
+  "reviewed": "Isolated packaged inspect view. Damaged engine section shows painted bands, layered mechanics and lit details; inspect its broken end. | Packaged preview of 9839b5c6fc33 at chase (12 draws), close (12 draws), inspect (12 draws), side (12 draws). | Asset pass 2026-12-05 (ZCode builder, batch 07): Opened inspect, close, side and chase frames. Corvette stern section: bronze hull with navy panels, red marker strips, an amber lamp and a bank of engine bells; panel seams and lit markers hold at the chase camera, where it reads as a powered wreck. 12 draws for a 73 m section is the fleet standard.",
   "changes": "None.",
   "evidence": [
-    ".devshots/aftermath-material-review-b/place_aftermath_wreck_corvette_engine_inspect.png",
-    ".devshots/aftermath-material-review-b/_sheet_inspect.png"
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-wreck-corvette-engine-chase-9839b5c6fc33a9a9.png",
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-wreck-corvette-engine-close-9839b5c6fc33a9a9.png",
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-wreck-corvette-engine-inspect-9839b5c6fc33a9a9.png",
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-wreck-corvette-engine-side-9839b5c6fc33a9a9.png"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-05).",
+  "performance": "No shipping changes in this inspection. Packaged preview submitted 12 draws in the chase view, 12 draws in the close view, 12 draws in the inspect view, 12 draws in the side view. asset-cost.mjs 2026-12-05: lod0 tier 14,164 triangles, 12 draws, 12 materials, 5.00 MB unique texture GPU over 6 images, 224 KB package; LOD0/1/2 triangles 14164/0/0; extent 73 m.",
   "textureDelivery": {
     "previousPackageSha256": "421e7872b04ef77c765e823f9a646a3951c4b342b5a551f31b83bc39008ca837",
     "renderBytesBefore": 332648,
@@ -17,5 +19,54 @@
     "sharedImageCountAdded": 6,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Forge_bastion_paint 0.02/0.02/0.04, Forge_bastion_stripe 0.19/0.02/0.01, Forge_bastion_wk_scorch_edge 0.03/0.02/0.01, Forge_bastion_wk_scorch 0.01/0.01/0.01, Forge_bastion_paint.upper 0.04/0.06/0.08, Forge_bastion_paint2 0.01/0.01/0.01, Forge_bastion_dark 0.01/0.01/0.01, Forge_bastion_gunmetal 0.07/0.08/0.10",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 12 materials, 12 draws in the chase view, 12 draws in the close view, 12 draws in the inspect view, 12 draws in the side view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-05",
+    "batch": "07",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-wreck-corvette-engine-chase-9839b5c6fc33a9a9.png",
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-wreck-corvette-engine-close-9839b5c6fc33a9a9.png",
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-wreck-corvette-engine-inspect-9839b5c6fc33a9a9.png",
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-wreck-corvette-engine-side-9839b5c6fc33a9a9.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 14164,
+      "drawsActive": 12,
+      "materials": 12,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 224,
+      "tris": {
+        "lod0": 14164,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 12,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "extentM": 73,
+      "vertex": {
+        "tangentWithoutNormal": 0,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "9839b5c6fc33a9a9530b6c4515aa32417d9865873b2e4450da9f3f3dc3158cfe"
   }
 }
