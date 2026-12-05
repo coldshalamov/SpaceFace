@@ -204,6 +204,10 @@ const CSS = `
   animation:orr-visor-detonate 0.95s ease-in-out infinite;
 }
 .orr-cluster--visor .orr-cluster__key.is-detonate .orr-cluster__keyword { color:#ffd99c; font-weight:700; }
+/* The armed press is the one verb the pilot must not misread. Detonate is wider than every
+   resting power name, so its tile takes a larger share of the same row rather than shrinking
+   the word or letting the flex box ellipsize it. */
+.orr-cluster.orr-cluster--visor .orr-cluster__key.is-detonate { flex:1.35 1 0; }
 @keyframes orr-visor-detonate {
   0%, 100% { transform:scale(1); opacity:1; }
   50% { transform:scale(1.1); opacity:.62; }

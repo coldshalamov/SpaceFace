@@ -537,6 +537,99 @@ test('flight reveal requires the first world draw even after its pre-roll cap', 
   }
 });
 
+test('the exact Adventure opening paint receipt does not require a later renderer frame', () => {
+  const rafQueue = new Map();
+  let nextRaf = 0;
+  const prevRaf = globalThis.requestAnimationFrame;
+  const prevCancel = globalThis.cancelAnimationFrame;
+  globalThis.requestAnimationFrame = (fn) => { rafQueue.set(++nextRaf, fn); return nextRaf; };
+  globalThis.cancelAnimationFrame = (id) => { rafQueue.delete(id); };
+  try {
+    const bus = createBus();
+    const overlay = fakeElement();
+    const document = { getElementById: () => overlay, querySelector: () => null };
+    const info = { render: { frame: 10 } };
+    const state = { mode: 'loading', render: { renderer: { info }, firstPlayableFrameAt: null, worldSubmittedFrames: 0 } };
+    const presenter = createLoadingPresenter({ document, bus, state });
+    bus.emit('game:new', { name: 'Pilot', shipId: 'kestrel' });
+    bus.emit('game:loadingProgress', { id: 'entering-flight', progress: 0.96 });
+    state.mode = 'flight';
+    bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
+    state.render.firstPlayableFrameAt = 100;
+    for (let i = 0; i < PREROLL_SMOOTH_FRAMES + 1; i++) {
+      const current = [...rafQueue.values()];
+      rafQueue.clear();
+      for (const fn of current) fn(i * 16.7);
+    }
+    assert.equal(overlay.classList.contains('hidden'), true,
+      'the opening paint receipt is enough even when the mode handoff baselined that same frame');
+    presenter.destroy();
+  } finally {
+    globalThis.requestAnimationFrame = prevRaf;
+    globalThis.cancelAnimationFrame = prevCancel;
+  }
+});
+
+test('an Adventure exact opening drains and pre-rolls like every launch, then skips only the finish beat', () => {
+  const rafQueue = new Map();
+  let nextRaf = 0;
+  const prevRaf = globalThis.requestAnimationFrame;
+  const prevCancel = globalThis.cancelAnimationFrame;
+  globalThis.requestAnimationFrame = (fn) => { rafQueue.set(++nextRaf, fn); return nextRaf; };
+  globalThis.cancelAnimationFrame = (id) => { rafQueue.delete(id); };
+  const pump = (frames) => {
+    for (let i = 0; i < frames; i++) {
+      const current = [...rafQueue.values()];
+      rafQueue.clear();
+      for (const fn of current) fn(i * 16.7);
+    }
+  };
+  const runCase = (kind) => {
+    const bus = createBus();
+    const overlay = fakeElement();
+    const document = { getElementById: () => overlay, querySelector: () => null };
+    const info = { render: { frame: 10 } };
+    const state = {
+      mode: 'loading',
+      run: { kind },
+      render: {
+        renderer: { info },
+        firstPlayableFrameAt: null,
+        worldSubmittedFrames: 0,
+        pendingPipelineAdmissions: () => 1,
+      },
+    };
+    const presenter = createLoadingPresenter({ document, bus, state });
+    if (kind !== 'survival') bus.emit('game:new', { name: 'Pilot', shipId: 'kestrel' });
+    bus.emit('game:loadingProgress', { id: 'entering-flight', progress: 0.96 });
+    state.mode = 'flight';
+    bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
+    info.render.frame = 11;
+    state.render.firstPlayableFrameAt = 100;
+    pump(PREROLL_SMOOTH_FRAMES + 1);
+    const hidden = overlay.classList.contains('hidden');
+    presenter.destroy();
+    rafQueue.clear();
+    return hidden;
+  };
+  try {
+    // Smooth play over a fast lift (owner R27): pending pipeline work keeps the first steerable
+    // seconds behind the veil on every launch, the exact Adventure opening included.
+    assert.equal(runCase('adventure'), false,
+      'an exact Adventure opening still drains pending admissions behind the veil');
+    assert.equal(runCase('survival'), false,
+      'a broad tail admission still holds a non-Adventure opening inside its drain window');
+    const source = readFileSync(new URL('../src/ui/loadingPresenter.js', import.meta.url), 'utf8');
+    assert.ok(source.includes('exactAdventureOpening ? 0 : admission.finishMs()'),
+      'an exact Adventure opening skips only the decorative finish beat');
+    assert.equal(source.includes('exactAdventureOpening || preroll.settled(now)'), false,
+      'an exact Adventure opening never skips the smooth-frame pre-roll');
+  } finally {
+    globalThis.requestAnimationFrame = prevRaf;
+    globalThis.cancelAnimationFrame = prevCancel;
+  }
+});
+
 test('the flight veil holds the sim: presentationRunner advances nothing while flightVeilHoldsSim', async () => {
   const { readFileSync } = await import('node:fs');
   const src = readFileSync(new URL('../src/core/presentationRunner.js', import.meta.url), 'utf8');

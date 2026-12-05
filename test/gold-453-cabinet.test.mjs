@@ -174,6 +174,9 @@ test('actual results screen saves, refreshes card, retries refused storage, skip
     assert.ok(findAll(root,n=>n.tagName==='button' && n.dataset?.action==='again')[0]); assert.ok(findButton(root,'Menu'));
     screen.dispose(); screen.mount(root,ctx);
     assert.equal(root.querySelector('input[aria-label="Your initials"]').value,'CD8');
+    const field = root.querySelector('input[aria-label="Your initials"]'); field.value = 'ef9';
+    for (const fn of field.listeners.keydown || []) fn({ key: 'Enter', target: field, preventDefault() {}, stopPropagation() {} });
+    assert.equal(loadCrucibleMeta().cabinet.entries[0].initials,'EF9','Enter in the initials field saves them');
     findButton(root,'Menu').click(); assert.ok(emitted.length); screen.dispose();
   });
 });
