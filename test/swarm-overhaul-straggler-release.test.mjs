@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as mod from '../src/systems/survivalWave.js';
+import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
+import { foundryHallContains } from '../src/data/foundryHall.js';
+import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
+import { SWARM_RULESET } from '../src/data/swarmMode.js';
 
 const proto = Object.values(mod).find((v) => v && typeof v === 'object' && typeof v._commitStragglers === 'function');
 
@@ -37,8 +41,59 @@ test('a distant straggler commits after the grace window and stays alive in the 
   assert.equal(enemy.data.ai.activity?.targetId, 1);
 });
 
+
+test('a live straggler commits during the arrival phase instead of waiting out the round clock', () => {
+  const { sys, enemy } = wave({ x: 2000, z: 0 });
+  sys._admittedTotal = 14;
+  sys._plannedBodies = 15;
+  sys._pending = [{ id: 'inbound' }];
+  for (let i = 0; i < 8 * 60; i++) sys._commitStragglers();
+  assert.equal(enemy.data.ai.swarmHunt, true);
+  assert.equal(enemy.data.ai.activity?.kind, 'attack_run');
+  assert.equal(enemy.data.ai.activity?.reason, 'swarm_hunt:6');
+});
+
+test('a last-stand straggler still receives the missing hunt order', () => {
+  const { sys, enemy } = wave({ x: 700, z: 0 });
+  enemy.data.ai.swarmLastStand = true;
+  enemy.data.ai.combatDoctrineId = 'brawler_commit';
+  for (let i = 0; i < 8 * 60; i++) sys._commitStragglers();
+  assert.equal(enemy.data.ai.swarmHunt, true);
+  assert.equal(enemy.data.ai.activity?.kind, 'attack_run');
+  assert.equal(enemy.data.ai.activity?.reason, 'swarm_hunt:6');
+  assert.equal(enemy.data.ai.activity?.targetId, 1);
+});
+
+
+test('a hunted straggler that still cannot reach the fight is re-admitted inside it', () => {
+  const { sys, enemy } = wave({ x: 2000, z: 0 });
+  enemy.radius = 12;
+  enemy.vel = { x: 90, y: 0, z: 0 };
+  for (let i = 0; i < 10 * 60 - 1; i++) sys._commitStragglers();
+  assert.equal(enemy.pos.x, 2000, 'the grace window still belongs to the hunt order');
+  sys._commitStragglers();
+  const d = Math.hypot(enemy.pos.x, enemy.pos.z);
+  assert.ok(d <= 320, `the re-admitted hull lands inside fighting reach, not across the room (${d.toFixed(1)})`);
+  assert.equal(enemy.vel.x, 0);
+  assert.equal(enemy.data.ai.swarmHunt, true);
+  assert.equal(enemy.data.ai.activity?.reason, 'swarm_hunt:6');
+});
+
+
+test('the Foundry re-admission seat stays inside the closed hall', () => {
+  const { sys, enemy } = wave({ x: 2000, z: 0 });
+  enemy.radius = 12;
+  sys.state.run = { kind: 'survival', phase: 'active', arenaId: FOUNDRY_ARENA_ID, ruleset: SWARM_RULESET };
+  const hall = ensureFoundryHall(sys.state);
+  for (let i = 0; i < 10 * 60; i++) sys._commitStragglers();
+  const d = Math.hypot(enemy.pos.x, enemy.pos.z);
+  assert.ok(d <= 420, `the seat is in the pilot's fight (${d.toFixed(1)})`);
+  assert.equal(foundryHallContains(hall, enemy.pos.x, enemy.pos.z, enemy.radius, 4), true,
+    'the seat is not behind the outer wall');
+});
+
 test('a straggler in range keeps the round open', () => {
-  const { sys, removed } = wave({ x: 600, z: 0 });
+  const { sys, removed } = wave({ x: 300, z: 0 });
   for (let i = 0; i < 20 * 60; i++) sys._commitStragglers();
   assert.deepEqual(removed, []);
 });
