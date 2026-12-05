@@ -1146,6 +1146,9 @@ export function createResidencyManager(options = {}) {
     node.__sfResidencyRefusalReason = null;
     node.__sfPresentedRefusalCounted = false;
     node.__sfResidencyProtected = false;
+    // A lean draw proof (leanDrawProof.js) covers the old binding's presented bookkeeping too;
+    // the next binding proves itself again.
+    node.__sfLeanProven = null;
     closePresentedEpisode(node, 'cancel');
   }
 
