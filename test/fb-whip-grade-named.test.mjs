@@ -49,10 +49,10 @@ function fakeBus() {
   };
 }
 
-test('a crushing whip on seed 4242 names the grade and the speed; an unrated hit stays quiet', () => {
+test('a crushing whip on seed 4242 names the outcome in plain words; an unrated hit stays quiet', () => {
   assert.equal(impactGradeLine('tether:whipImpact', { rating: 'missed', relSpeed: 100 }), null);
-  assert.equal(impactGradeLine('tether:whipImpact', { rating: 'glance' }).name, 'GLANCE');
-  assert.equal(impactGradeLine('massline:sweepImpact', { rating: 'solid', transverseSpeed: 60 }).name, 'SOLID SWEEP');
+  assert.equal(impactGradeLine('tether:whipImpact', { rating: 'glance' }).name, 'Glancing hit');
+  assert.equal(impactGradeLine('massline:sweepImpact', { rating: 'solid', transverseSpeed: 60 }).name, 'Solid sweep');
   const doc = fakeDocument();
   const bus = fakeBus();
   const state = {
@@ -69,15 +69,13 @@ test('a crushing whip on seed 4242 names the grade and the speed; an unrated hit
   });
   callout.update(0);
   const text = calloutTextFor(callout.root);
-  assert.match(text, /CRUSHING/);
-  assert.match(text, /96/);
+  assert.match(text, /Smashed into wall/);
   assert.doesNotMatch(text, /SWEEP/);
   bus.emit('massline:sweepImpact', {
     rating: 'glance', transverseSpeed: 31.2, victimId: 8, tick: SEED,
   });
   callout.update(0);
   const both = calloutTextFor(callout.root);
-  assert.match(both, /GLANCE SWEEP/);
-  assert.match(both, /31/);
+  assert.match(both, /Glancing sweep/);
   callout.destroy();
 });
