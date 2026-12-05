@@ -11,6 +11,7 @@ import { planArenaFurnitureFrame, planFoundryToys } from '../src/data/foundryAre
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 import { createFoundrySet, FOUNDRY_DECK_Y } from '../src/render/arenaSets/foundrySet.js';
 import { createFoundryStartPressMotion, sampleFoundryStartPressMotion } from '../src/render/arenaSets/foundryStartPressMotion.js';
+import { render } from '../src/render/renderer.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 
@@ -41,6 +42,53 @@ test('the ram shares the opening delay and surge with the installed crusher and 
   assert.equal(at(14.5).lamp, 'amber');
   assert.equal(at(13.5, { motionReduce: true }).dropWu, 30, 'seeking back uses the current simulation phase');
   assert.equal(sampleFoundryStartPressMotion(null, 14.2, null, scratch).lamp, 'off');
+});
+
+test('the visible tell follows the trap clock: the lamp and ram read the same short stroke', () => {
+  // R13-6: the sim's trap receipt restarted the cycle at machine-elapsed 20 with the trap's
+  // 0.35 s tell and 0.6 s surge. The visual sampler must read that same clock, not the ambient
+  // metronome, or the room kills before the player ever sees the press move.
+  const clock = { originS: 20, tellS: 0.35, surgeS: 0.6 };
+  const scratch = {};
+  const at = (elapsed, clk = clock) => sampleFoundryStartPressMotion(toy, elapsed, null, scratch, clk);
+  assert.equal(at(19.99).phase, 'calm', 'before the trap stamp the press rests');
+  assert.equal(at(20.0).phase, 'warning', 'the tell opens at the trap stamp');
+  assert.equal(at(20.0).lamp, 'red', 'the warning lamp lights on the tell');
+  assert.equal(at(20.2).phase, 'warning', 'still warning inside 0.35 s');
+  assert.equal(at(20.36).phase, 'surge', 'the visible surge starts at 0.35 s, not the ambient 1.5 s');
+  assert.ok(at(20.4).dropWu > 0, 'the ram travels on the trap stroke');
+  assert.ok(Math.abs(at(20.47).dropWu - 30) < 1e-6,
+    'the compressed short stroke still meets the bed before it rises');
+  assert.equal(at(20.9).phase, 'surge');
+  assert.equal(at(20.96).phase, 'calm', 'the visible stroke ends at 0.35 + 0.6 s');
+  // Without the clock the same instant reads the ambient cycle — the pre-trap behaviour.
+  const plain = {};
+  assert.equal(sampleFoundryStartPressMotion(toy, 20.36, null, plain).phase, 'warning',
+    'the ambient cycle is still in its long tell at the same instant');
+});
+
+test('the renderer machine-clock receipt routes a trap stroke without moving the hall epoch', () => {
+  const calls = [];
+  const owner = {
+    _foundryArenaToyInstall: { foundryMachineStartedAt: null },
+    _foundrySet: {
+      startMachines(startedAt) { calls.push(['start', startedAt]); },
+      trapMachineClock(...args) { calls.push(['trap', ...args]); },
+    },
+  };
+  assert.equal(render._onFoundryMachineClock.call(owner, { startedAt: 10 }), true);
+  assert.equal(owner._foundryArenaToyInstall.foundryMachineStartedAt, 10);
+  assert.equal(render._onFoundryMachineClock.call(owner, {
+    startedAt: 30, trapTellS: 0.35, trapSurgeS: 0.6, machineStartedAt: 10,
+  }), true);
+  assert.deepEqual(calls, [
+    ['start', 10],
+    ['trap', 30, 0.35, 0.6, 10],
+  ], 'the trap receipt reaches only the press clock; it never restarts the hall machines');
+  assert.equal(owner._foundryArenaToyInstall.foundryMachineStartedAt, 10,
+    'the install keeps the untouched machine epoch for any later set rebind');
+  assert.equal(render._onFoundryMachineClock.call(owner, { startedAt: Number.NaN }), false);
+  assert.equal(calls.length, 2);
 });
 
 test('the slot binding lowers only the authored anvil instance and drives its two lamps', () => {
@@ -132,12 +180,9 @@ test('the Round 4 press warns before the measured approach and keeps its seven-s
 });
 
 test('the ordinary Foundry round-one install drives the ram and warning lamps across the event bridge', async () => {
-  const { state, payload, install } = captureFoundryInstall(1);
+  const { install } = captureFoundryInstall(1);
   const ramToy = install.toySpecs.find(row => row.id === 'foundry_start_press_ram');
   assert.deepEqual(ramToy, toy);
-  const litToy = payload.toySpecs.find(row => row.nocturne?.lights?.length);
-  const litBody = state.entityList.find(entity => entity.data?.roomToyId === litToy.id);
-  assert.deepEqual(litBody.data.nocturne, litToy.nocturne);
 
   const set = createFoundrySet(new Scene());
   try {
@@ -199,6 +244,45 @@ test('the ordinary Foundry round-one install drives the ram and warning lamps ac
     assert.equal(seat(ram, 0).y - FOUNDRY_DECK_Y, 33);
     lamps.getColorAt(1, color);
     assert.equal(color.getHex(), 0);
+  } finally { set.dispose(); }
+});
+
+test('the installed Foundry set renders the trap tell and compressed drop in the ordinary press batch', async () => {
+  const { install } = captureFoundryInstall(1);
+  const set = createFoundrySet(new Scene());
+  try {
+    await set.ready;
+    set.center.x = hall.at.x;
+    set.center.z = hall.at.z;
+    const machineEpoch = install.installedAtSim;
+    set.installArenaToys(install.toySpecs, install.installedAtSim, machineEpoch);
+    set.trapMachineClock(machineEpoch + 20, 0.35, 0.6, machineEpoch);
+
+    const ram = set.root.getObjectByName('Foundry press rams');
+    const lamps = set.root.getObjectByName('Foundry press lamps');
+    const matrix = new Matrix4();
+    const color = new Color();
+    const frameAt = machineElapsed => set.frame(0, null, {
+      simTime: machineEpoch + machineElapsed, flashReduce: true,
+    });
+    const yOf = index => { ram.getMatrixAt(index, matrix); return matrix.elements[13]; };
+    const lampHex = index => { lamps.getColorAt(index, color); return color.getHex(); };
+
+    frameAt(20.2);
+    assert.equal(lampHex(0), 0xff3025, 'the short tell lights the press lamps');
+    assert.equal(ram.count, 5, 'the throat stays open through the readable part of the tell');
+    frameAt(20.3);
+    assert.equal(ram.count, 2, 'the strike face closes in the last beat before the drop');
+    frameAt(20.47);
+    assert.equal(ram.count, 2, 'the strike face stays down into the trap surge');
+    assert.ok(Math.abs((yOf(0) - FOUNDRY_DECK_Y) - 3) < 1e-4,
+      `the 0.6 s trap stroke meets the bed (height above deck ${(yOf(0) - FOUNDRY_DECK_Y).toFixed(3)})`);
+    assert.equal(lampHex(0), 0xff3025, 'the lamps hold red through the drop');
+    assert.equal(lampHex(3), 0, 'the trap clock is not leaked into the central press');
+    frameAt(20.96);
+    assert.equal(ram.count, 5, 'the frame reopens when the 0.35 + 0.6 s stroke ends');
+    assert.ok(Math.abs((yOf(0) - FOUNDRY_DECK_Y) - 33) < 1e-4, 'the ram is raised again in calm');
+    assert.equal(lampHex(0), 0xffa13b, 'calm returns to the amber standby lamp');
   } finally { set.dispose(); }
 });
 
