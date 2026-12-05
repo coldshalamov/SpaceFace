@@ -2530,7 +2530,8 @@ html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-ber
 }
 html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-mkt-brief__grid {
   display: grid !important;
-  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  /* four across where the card is wide, two by two where it is narrow: the labels never clip */
+  grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)) !important;
   gap: 8px 6px !important;
   margin: 0 !important;
   padding: 0 !important;
