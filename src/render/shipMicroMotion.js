@@ -71,6 +71,8 @@
 //      the solver IS turning over reads as a body rolling, never a static mannequin.
 
 import { resolveRcsFirings, resolveActuatorScale } from './rcsJets.js';
+import { massYieldScale } from './bodyImpactCompression.js';
+export { massYieldScale } from './bodyImpactCompression.js';
 import {
   hullBankAuthorityFor,
   integrateHullBank,
@@ -124,7 +126,6 @@ function craftCosmeticSettled(rec, entity, options, speed, isBoosting) {
   if (Math.abs(rec.flinchVelRoll) > SETTLED_SPRING_EPS || Math.abs(rec.flinchVelPitch) > SETTLED_SPRING_EPS) return false;
   if ((rec.flinchShudder || 0) > SETTLED_SPRING_EPS) return false;
   if (Math.abs(rec.impactYaw) > SETTLED_SPRING_EPS || Math.abs(rec.impactVelYaw) > SETTLED_SPRING_EPS) return false;
-  if ((rec.yieldAmt || 0) > SETTLED_SPRING_EPS || Math.abs(rec.yieldVel || 0) > SETTLED_SPRING_EPS) return false;
   if ((rec.lineLean || 0) > SETTLED_SPRING_EPS || (rec.lineStrain || 0) > SETTLED_SPRING_EPS) return false;
   if (Math.abs(rec.accelSurge || 0) > SETTLED_SPRING_EPS) return false;
   if (Math.abs(rec.turnBank || 0) > SETTLED_SPRING_EPS) return false;
@@ -615,98 +616,6 @@ export function resolveContactKick(kind, massT, amountScale = 1) {
   });
 }
 
-// --- Contact yield: the hull is a body, so a shove changes its shape -------------------
-// A scrape (under the floor) must not twitch the silhouette — ordinary flying stays clean.
-// Above it, compression is Δv past the floor, scaled by mass: the same momentum that folds a
-// fighter leaves a hauler almost square. The spring is slightly underdamped so the shape
-// compresses, rebounds once, and settles. Render-only; the solver's velocity is untouched.
-export const CONTACT_YIELD_DV_FLOOR = 10;     // wu/s — below this the hit is a touch
-export const CONTACT_YIELD_DV_FULL = 34;      // wu/s — a fighter reads a full crumple here
-export const CONTACT_YIELD_MAX = 0.12;        // shorten fraction along the push
-export const CONTACT_YIELD_REBOUND = 0.032;   // brief elastic stretch on the way back
-export const CONTACT_YIELD_REF_MASS = 280;    // tonnes — a light hull takes the authored pose
-export const CONTACT_YIELD_POISSON = 0.42;    // cross-axis bulge per unit of compression
-const YIELD_SPRING_K = 82;
-const YIELD_SPRING_C = 10.5;
-const YIELD_VEL_KICK = 1.8;
-const YIELD_VEL_LIMIT = 3.2;
-
-export function massYieldScale(massT) {
-  const mass = Number(massT);
-  const m = Number.isFinite(mass) && mass > 0 ? mass : CONTACT_YIELD_REF_MASS;
-  return clamp(Math.sqrt(CONTACT_YIELD_REF_MASS / m), 0.14, 1.4);
-}
-
-/** 0..1.35 crumple impulse. Zero under the scrape floor. Heavier hulls return less. */
-export function contactYieldImpulse(dv, massT) {
-  const v = Number(dv);
-  if (!Number.isFinite(v) || v < CONTACT_YIELD_DV_FLOOR) return 0;
-  const span = CONTACT_YIELD_DV_FULL - CONTACT_YIELD_DV_FLOOR;
-  const u = clamp((v - CONTACT_YIELD_DV_FLOOR) / span, 0, 1.35);
-  return u * massYieldScale(massT);
-}
-
-/**
- * Hull-local scale and center shift for a yield along (axisFwd, axisLat).
- * Positive amount shortens along the push and bulges across it. `out` is reused
- * by the per-ship record so the frame path does not allocate.
- */
-export function hullYieldPose(amount, axisFwd, axisLat, out) {
-  const c = clamp(Number(amount) || 0, -CONTACT_YIELD_REBOUND, CONTACT_YIELD_MAX);
-  let fx = Number(axisFwd) || 0;
-  let fz = Number(axisLat) || 0;
-  const len = Math.hypot(fx, fz);
-  if (len < 1e-5) { fx = 1; fz = 0; }
-  else { fx /= len; fz /= len; }
-  const ux2 = fx * fx;
-  const uz2 = fz * fz;
-  const x = 1 - c * ux2 + c * CONTACT_YIELD_POISSON * uz2;
-  const y = 1 + c * CONTACT_YIELD_POISSON * 0.7;
-  const z = 1 - c * uz2 + c * CONTACT_YIELD_POISSON * ux2;
-  const shiftX = fx * c * 0.9;
-  const shiftZ = fz * c * 0.9;
-  if (out) {
-    out.x = x; out.y = y; out.z = z; out.shiftX = shiftX; out.shiftZ = shiftZ;
-    return out;
-  }
-  return { x, y, z, shiftX, shiftZ };
-}
-
-function noteContactYield(rec, pushFwd, pushLat, dv, mass) {
-  if (!rec) return;
-  const impulse = contactYieldImpulse(dv, mass);
-  if (!(impulse > 0)) return;
-  const len = Math.hypot(pushFwd, pushLat);
-  if (len > 1e-4) {
-    const fx = pushFwd / len;
-    const fz = pushLat / len;
-    const have = Math.hypot(rec.yieldFwd || 0, rec.yieldLat || 0);
-    if (have < 0.2) {
-      rec.yieldFwd = fx;
-      rec.yieldLat = fz;
-    } else {
-      const blend = clamp(0.4 + impulse * 0.6, 0, 1);
-      rec.yieldFwd += (fx - rec.yieldFwd) * blend;
-      rec.yieldLat += (fz - rec.yieldLat) * blend;
-    }
-  }
-  rec.yieldVel = clamp((rec.yieldVel || 0) + impulse * YIELD_VEL_KICK, -1.8, YIELD_VEL_LIMIT);
-}
-
-function stepYieldSpring(rec, dt) {
-  rec.yieldVel += (-YIELD_SPRING_K * rec.yieldAmt - YIELD_SPRING_C * rec.yieldVel) * dt;
-  const next = rec.yieldAmt + rec.yieldVel * dt;
-  if (next > CONTACT_YIELD_MAX) {
-    rec.yieldAmt = CONTACT_YIELD_MAX;
-    if (rec.yieldVel > 0) rec.yieldVel *= 0.35;
-  } else if (next < -CONTACT_YIELD_REBOUND) {
-    rec.yieldAmt = -CONTACT_YIELD_REBOUND;
-    if (rec.yieldVel < 0) rec.yieldVel *= 0.35;
-  } else {
-    rec.yieldAmt = next;
-  }
-}
-
 // --- Line haul: a taut tether is a force you can see in both hulls ---------------------
 export const LINE_HAUL_STRETCH = 0.14;  // light-hull elongate at full strain
 export const LINE_HAUL_BANK = 0.11;     // rad, lean into a line off the bow
@@ -779,6 +688,25 @@ export function createShipMicroMotionTracker() {
   const deathFlashPayload = { x: 0, z: 0, radius: 6, shipId: 0 };
   const spiralShakePayload = { amount: 0, position: { x: 0, z: 0 }, cause: 'explosion' };
   const spiralAudioPayload = { id: '' };
+  const contactSquashPayload = { entityId: null, dv: 0, mass: 0, normal: { x: 1, z: 0 }, pos: null };
+
+  const contactSquashPos = { x: 0, z: 0 };
+  function emitContactSquash(entityId, nx, nz, dv, mass, pos = null) {
+    if (!busRef || typeof busRef.emit !== 'function' || entityId == null) return;
+    contactSquashPayload.entityId = entityId;
+    contactSquashPayload.dv = Number(dv) || 0;
+    contactSquashPayload.mass = Number(mass) || 0;
+    contactSquashPayload.normal.x = Number.isFinite(nx) ? nx : 1;
+    contactSquashPayload.normal.z = Number.isFinite(nz) ? nz : 0;
+    if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.z)) {
+      contactSquashPos.x = pos.x;
+      contactSquashPos.z = pos.z;
+      contactSquashPayload.pos = contactSquashPos;
+    } else {
+      contactSquashPayload.pos = null;
+    }
+    busRef.emit('ship:contactSquash', contactSquashPayload);
+  }
 
   function getRecord(entityId) {
     let rec = craftMotion.get(entityId);
@@ -833,12 +761,6 @@ export function createShipMicroMotionTracker() {
         tumbleReadPhase: 0,
         // Per-frame sim stamp so the settled fast path can see a live tumble without a clock arg.
         frameSim: 0,
-        // Contact yield spring. Amount > 0 shortens the hull along (yieldFwd, yieldLat).
-        yieldAmt: 0,
-        yieldVel: 0,
-        yieldFwd: 1,
-        yieldLat: 0,
-        yieldPose: null,
         // Taut-line haul. lineStrain is the mass-scaled stretch; lineLean is the shared nose-in.
         lineStrain: 0,
         lineLean: 0,
@@ -1077,8 +999,6 @@ export function createShipMicroMotionTracker() {
       const sf = Math.sin(rot);
       const nx = hitNormal ? (Number(hitNormal.x) || 0) : 0;
       const nz = hitNormal ? (Number(hitNormal.z) || 0) : 0;
-      const pushFwd = nx * cf + nz * sf;
-      const pushLat = nx * -sf + nz * cf;
       // Delivered impulse sets the crumple when the receipt knows its weapon; damage alone is
       // the fallback for directionless/legacy receipts. Same law, same floor, same mass scaling:
       // momentum ÷ struck mass is a Δv, so the same shot folds a fighter and nudges a hauler.
@@ -1090,7 +1010,7 @@ export function createShipMicroMotionTracker() {
         ) * reaction.yield
         : Math.min(80, dmg * 0.55) * reaction.yield;
       // The field takes a shield hit; the hull only shivers.
-      noteContactYield(rec, pushFwd, pushLat, payload.shieldHit && !payload.hullHit ? dv * 0.3 : dv, rec.mass);
+      emitContactSquash(payload.targetId, nx, nz, payload.shieldHit && !payload.hullHit ? dv * 0.3 : dv, rec.mass, payload.pos || null);
     }
   }
 
@@ -1159,7 +1079,7 @@ export function createShipMicroMotionTracker() {
     rec.flinchX += pushFwd * intensity * 0.30;
     rec.flinchZ += pushLat * intensity * 0.30;
     rec.flinchShudder = Math.min(0.4, rec.flinchShudder + intensity * 0.3);
-    noteContactYield(rec, pushFwd, pushLat, dv, mass);
+    emitContactSquash(id, pushX, pushZ, dv, mass, cx != null ? { x: cx, z: cz } : null);
   }
 
   // A witnessed solver tumble: the physics body owns the spin and the helm loss. This only
@@ -1209,7 +1129,7 @@ export function createShipMicroMotionTracker() {
       rec.flinchZ = clamp((rec.flinchZ || 0) + pushLat * jolt * 0.55, -1.2, 1.2);
       rec.flinchShudder = Math.min(0.45, Math.max(rec.flinchShudder || 0, 0.22 + u01 * 0.2));
       const dv = Number(payload.deltaV);
-      if (Number.isFinite(dv) && dv > 0) noteContactYield(rec, pushFwd, pushLat, dv, rec.mass);
+      if (Number.isFinite(dv) && dv > 0) emitContactSquash(payload.victimId, nx, nz, dv, rec.mass, null);
     }
   }
 
@@ -1445,12 +1365,6 @@ export function createShipMicroMotionTracker() {
     rec.lineSnapStamp = stamp;
     rec.lineRelease = 0.28;
     rec.lineLatched = false;
-    const kick = 0.55 + rec.lineStrain * 1.5 + rec.lineLean * 0.35;
-    rec.yieldVel = clamp(rec.yieldVel + kick, -1.8, YIELD_VEL_LIMIT);
-    if (Math.hypot(rec.linePullFwd, rec.linePullLat) > 0.2) {
-      rec.yieldFwd = -rec.linePullFwd;
-      rec.yieldLat = -rec.linePullLat;
-    }
     rec.impactVelYaw += (rec.linePullLat || 0) * (0.35 + rec.lineStrain);
     rec.flinchShudder = Math.min(0.45, Math.max(rec.flinchShudder, 0.14 + rec.lineStrain * 0.3));
   }
@@ -2080,8 +1994,7 @@ export function createShipMicroMotionTracker() {
     const cYaw = 15.0;
     rec.impactVelYaw += (-kYaw * rec.impactYaw - cYaw * rec.impactVelYaw) * dt;
     rec.impactYaw = clamp(rec.impactYaw + rec.impactVelYaw * dt, -0.38, 0.38);
-    stepYieldSpring(rec, dt);
-    // Sub-tumble weapon beat + live solver-tumble precession (bounded pose, retained fields).
+      // Sub-tumble weapon beat + live solver-tumble precession (bounded pose, retained fields).
     stepSubTumbleReaction(rec, dt, simTime, reducedMotion);
 
     // 3. Environmental hazard atmospheric buffet
@@ -2434,16 +2347,11 @@ export function createShipMicroMotionTracker() {
     rec.lineLean += (haulTargetLean - rec.lineLean) * haulBlend;
     rec.lineStrain += (haulTargetStretch - rec.lineStrain) * haulBlend;
 
-    const yieldVis = rec.yieldAmt * (reducedMotion ? 0.4 : 1);
-    if (!rec.yieldPose) rec.yieldPose = { x: 1, y: 1, z: 1, shiftX: 0, shiftZ: 0 };
-    hullYieldPose(yieldVis, rec.yieldFwd, rec.yieldLat, rec.yieldPose);
     const haulVis = reducedMotion ? 0.45 : 1;
     if (!rec.haulPose) {
       rec.haulPose = { x: 1, y: 1, z: 1, shiftX: 0, shiftZ: 0, bank: 0, yaw: 0 };
     }
     lineHaulPose(rec.lineStrain * haulVis, rec.lineLean * haulVis, rec.linePullFwd, rec.linePullLat, rec.haulPose);
-    const yieldShiftX = rec.yieldPose.shiftX;
-    const yieldShiftZ = rec.yieldPose.shiftZ;
     const haulShiftX = rec.haulPose.shiftX;
     const haulShiftZ = rec.haulPose.shiftZ;
 
@@ -2467,14 +2375,14 @@ export function createShipMicroMotionTracker() {
     const surgeSquatX = rec.accelSurge * 0.8;
     if (!reducedMotion) {
       hull.position.x = rec.recoilX + rec.flinchX + boostJitterX + surgeSquatX + jumpShudderX + rcsKickFwd
-        + yieldShiftX + haulShiftX;
+        + haulShiftX;
       hull.position.y = idleBreathHeave + boostJitterY + rec.subTumbleHeave + rec.tumbleLoft;
       hull.position.z = rec.flinchZ + shudderOffset + jumpShudderZ + rcsKickLat
-        + yieldShiftZ + haulShiftZ;
+        + haulShiftZ;
     } else {
-      hull.position.x = rec.recoilX * 0.3 + rcsKickFwd * 0.3 + yieldShiftX + haulShiftX;
+      hull.position.x = rec.recoilX * 0.3 + rcsKickFwd * 0.3 + haulShiftX;
       hull.position.y = 0;
-      hull.position.z = rcsKickLat * 0.3 + yieldShiftZ + haulShiftZ;
+      hull.position.z = rcsKickLat * 0.3 + haulShiftZ;
     }
 
     if (rec.deathSlideT >= 0 && entity.pos && mesh && mesh.position) {
@@ -2558,9 +2466,9 @@ export function createShipMicroMotionTracker() {
       }
     }
     if (swingStretch > 0) scaleX += swingStretch;
-    scaleX *= rec.yieldPose.x * rec.haulPose.x;
-    scaleY *= rec.yieldPose.y * rec.haulPose.y;
-    scaleZ *= rec.yieldPose.z * rec.haulPose.z;
+    scaleX *= rec.haulPose.x;
+    scaleY *= rec.haulPose.y;
+    scaleZ *= rec.haulPose.z;
     if (rec.shieldBreathT0 >= 0) {
       const k = (simTime - rec.shieldBreathT0) / SHIELD_BREATH_S;
       if (!Number.isFinite(k) || k < 0 || k >= 1) {

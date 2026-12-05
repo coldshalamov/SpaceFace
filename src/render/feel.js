@@ -44,6 +44,7 @@ import { fillSpeedLineStreak, speedLineStreakGradient } from './speedLineStrokeC
 import { LINE_RATING_TIER_MAX, lineThrowTierForBody } from '../data/lineRating.js';
 import {
   createBodyImpactCompressionBook,
+  resolveContactSquashTier,
   resolvePlayerHeavyStrikeTier,
 } from './bodyImpactCompression.js';
 
@@ -1873,6 +1874,15 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     bus.on('massline:tumbleEnd', (p) => {
       this._applyMasslineFeelPunch({ type: 'massline.tumbleEnd' }, p);
     });
+
+    // Child-hull Contact Yield was retired: its old damage/impact/tumble triggers arrive here
+    // as squash receipts and are classified by the single body-impact deformation owner.
+    bus.on('ship:contactSquash', (p) => {
+      if (!p || p.entityId == null) return;
+      const tier = resolveContactSquashTier(p.dv, p.mass);
+      if (!tier) return;
+      this._recordBodyImpactCompression(p.entityId, tier, p.normal, p.pos);
+    }, { presentation: true });
     bus.on('tether:whipImpact', (p) => {
       if (p && p.victimId != null) {
         this._recordBodyImpactCompression(p.victimId, p.rating, p.normal || p.approach, p.pos);

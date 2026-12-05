@@ -227,7 +227,7 @@ test('a sub-tumble concussive hit staggers the hull without setting a tumble or 
   assert.ok(Math.abs(hull.rotation.y) < 1e-3, `heading returns to the authored base: ${hull.rotation.y}`);
 });
 
-test('the same concussive shot crumples a light hull and barely flexes a hauler', () => {
+test('the same concussive shot tilts both hulls without owning body deformation', () => {
   function reactionFor(mass) {
     const tracker = createShipMicroMotionTracker();
     const { mesh, hull } = createCraft();
@@ -246,8 +246,8 @@ test('the same concussive shot crumples a light hull and barely flexes a hauler'
   }
   const light = reactionFor(16);
   const hauler = reactionFor(2200);
-  assert.ok(light.minX < 0.97, `a fighter folds under the shot's delivered momentum: ${light.minX}`);
-  assert.ok(hauler.minX > 0.995, `the same momentum barely flexes a hauler: ${hauler.minX}`);
+  assert.ok(light.minX > 0.999, `child hull deformation is not owned here: ${light.minX}`);
+  assert.ok(hauler.minX > 0.999, `the hauler child hull likewise stays undeformed: ${hauler.minX}`);
   assert.ok(light.peakTilt > 0.05, `the fighter visibly tilts: ${light.peakTilt}`);
   assert.ok(hauler.peakTilt > 0.02, `the hauler still reads the hit: ${hauler.peakTilt}`);
   assert.ok(light.pitchAmp > hauler.pitchAmp * 2,
@@ -487,11 +487,10 @@ test('the reaction reuses retained state: no per-frame objects, lights or pools'
   presentFrame(tracker, entity, mesh, mesh.userData.hull, 0.3);
 
   const rec = tracker.getRecord(11);
-  const poseRef = rec.yieldPose;
   const scratchRef = rec.subTumbleScratch;
   const bellsRef = rec.bells;
   const keyCount = Object.keys(rec).length;
-  assert.ok(poseRef && scratchRef, 'retained scratch records exist');
+  assert.ok(scratchRef, 'retained reaction scratch exists');
 
   // Same retained output object every hit: the pure resolver never allocates for the live path.
   const out = {};
@@ -506,7 +505,6 @@ test('the reaction reuses retained state: no per-frame objects, lights or pools'
   }
   assert.equal(graphWalk(mesh), nodesBefore, 'the presented object graph did not grow');
   assert.equal(Object.keys(rec).length, keyCount, 'the record gained no per-hit/per-frame keys');
-  assert.equal(rec.yieldPose, poseRef, 'the yield pose scratch is reused');
   assert.equal(rec.subTumbleScratch, scratchRef, 'the reaction scratch is reused');
   assert.equal(rec.bells, bellsRef, 'the bell pivot list is reused');
   assert.equal(tracker.peekRecord(999), null, 'no record fabricated for an untouched id');

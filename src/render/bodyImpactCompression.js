@@ -12,8 +12,43 @@ export const BODY_IMPACT_COMPRESSION_CAP = 12;
 export const BODY_IMPACT_COMPRESSION_TIERS = Object.freeze({
   glance: Object.freeze({ comp: 0, brace: 0, inS: 0, outS: 0, overshoot: 0 }),
   solid: Object.freeze({ comp: 0.08, brace: 0.032, inS: 0.060, outS: 0.140, overshoot: 0.03 }),
+  contact: Object.freeze({ comp: 0.12, brace: 0.048, inS: 0.060, outS: 0.160, overshoot: 0.04 }),
   crushing: Object.freeze({ comp: 0.16, brace: 0.064, inS: 0.060, outS: 0.180, overshoot: 0.05 }),
 });
+
+
+// Contact-trigger severity carried over from the retired child-hull yield channel. The
+// body-impact owner classifies it into the shared deformation tiers; systems may trigger it,
+// but no other system may deform the hull.
+export const CONTACT_SQUASH_DV_FLOOR = 10;
+export const CONTACT_SQUASH_DV_FULL = 34;
+export const CONTACT_SQUASH_REF_MASS = 280;
+
+function impactClamp(v, lo, hi) {
+  return v < lo ? lo : v > hi ? hi : v;
+}
+
+export function massYieldScale(massT) {
+  const mass = Number(massT);
+  const m = Number.isFinite(mass) && mass > 0 ? mass : CONTACT_SQUASH_REF_MASS;
+  return impactClamp(Math.sqrt(CONTACT_SQUASH_REF_MASS / m), 0.14, 1.4);
+}
+
+export function contactSquashImpulse(dv, massT) {
+  const v = Number(dv);
+  if (!Number.isFinite(v) || v < CONTACT_SQUASH_DV_FLOOR) return 0;
+  const span = CONTACT_SQUASH_DV_FULL - CONTACT_SQUASH_DV_FLOOR;
+  const u = impactClamp((v - CONTACT_SQUASH_DV_FLOOR) / span, 0, 1.35);
+  return u * massYieldScale(massT);
+}
+
+export function resolveContactSquashTier(dv, massT) {
+  const impulse = contactSquashImpulse(dv, massT);
+  if (!(impulse > 0)) return null;
+  if (impulse >= 1.0) return 'crushing';
+  if (impulse >= 0.42) return 'contact';
+  return 'solid';
+}
 
 // Thresholds matching masslineImpacts.js (glance < 55, solid 55..94.9, crushing >= 95 WU/s).
 export const PLAYER_HEAVY_STRIKE_SOLID_SPEED = 55;
