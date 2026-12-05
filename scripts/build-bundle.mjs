@@ -133,7 +133,7 @@ async function build() {
     // ...and the existing GLTFLoader alias remains pinned to its vendor copy.
     alias: retailBundleAliases(ROOT),
     plugins: [retailThreeCorePlugin(ROOT)],
-    metafile: !!METAFILE_OUT,
+    metafile: true,
     logLevel: 'info',
     // Treat dynamic imports of literal strings as code-splittable chunks (default).
     legalComments: 'none',
@@ -157,6 +157,12 @@ async function build() {
     await writeFile(METAFILE_OUT, `${JSON.stringify(result.metafile, null, 2)}\n`, 'utf8');
     console.log('[bundle] esbuild metafile → ' + METAFILE_OUT);
   }
+
+  // L1-16 boot-diet gate: the title's main thread must not evaluate the simulation. Count the
+  // src/(systems|sim|ai|combat)/ inputs inside the main entry closure and the presentationRegistry
+  // chunk closure; the count only goes down as presentation helpers move leafward. Fail the build
+  // when it rises above the ratchet — the number in the gate is the current measured ceiling.
+  assertBootDietBudget(result.metafile);
 
   // Copy every URL-fetched runtime root from one canonical map. Ship authoring sources, Blender
   // files, evidence, rejected candidates, and previous exports are intentionally excluded: normal
@@ -276,6 +282,84 @@ async function publishOutputDir() {
     throw error;
   }
   if (existsSync(PREVIOUS_OUT)) await rm(PREVIOUS_OUT, { recursive: true, force: true });
+}
+
+// ---- L1-16 boot-diet gate ---------------------------------------------------
+// Sim domains that belong in the worker, never on the title's main thread. The short allowlist is
+// the row's own: input devices, telemetry and achievements read sim shape but are main-thread
+// citizens by design.
+const BOOT_DIET_SIM_PREFIXES = ['src/systems/', 'src/sim/', 'src/ai/', 'src/combat/'];
+const BOOT_DIET_ALLOWLIST = /src\/(systems\/(gamepad|telemetry|achievements)(\/|\.|$)|systems\/mobile\/)/;
+// Ratchet: the measured ceiling at gate introduction. Only ever lower this number.
+const BOOT_DIET_MAX_SIM_INPUTS = 260;
+
+function bootDietClosureChunkNames(metafile, entryKey) {
+  const outputs = metafile && metafile.outputs ? metafile.outputs : {};
+  const allKeys = Object.keys(outputs).filter((name) => name.endsWith('.js'));
+  let prefix = '';
+  if (allKeys.length) {
+    prefix = allKeys[0].slice(0, allKeys[0].lastIndexOf('/') + 1);
+    for (const name of allKeys) {
+      while (prefix && !name.startsWith(prefix)) {
+        prefix = prefix.slice(0, prefix.lastIndexOf('/', prefix.length - 2) + 1);
+      }
+    }
+  }
+  const files = new Map();
+  for (const name of allKeys) files.set(name.slice(prefix.length), outputs[name]);
+  const seen = new Set();
+  const walk = (name, includeDynamicHop) => {
+    const info = files.get(name);
+    if (!info) return;
+    for (const imp of info.imports || []) {
+      if (!imp.path) continue;
+      const target = imp.path.startsWith(prefix) ? imp.path.slice(prefix.length) : imp.path;
+      if (!files.has(target)) continue;
+      if (imp.kind === 'import-statement' || (includeDynamicHop && imp.kind === 'dynamic-import')) {
+        if (!seen.has(target)) {
+          seen.add(target);
+          walk(target, false);
+        }
+      }
+    }
+  };
+  seen.add(entryKey);
+  walk(entryKey, true);
+  return { chunks: seen, files, prefix };
+}
+
+function bootDietSimInputs(metafile) {
+  const outputs = metafile && metafile.outputs ? metafile.outputs : {};
+  const offenders = new Map();
+  const closures = [];
+  const main = bootDietClosureChunkNames(metafile, 'main.js');
+  closures.push(main);
+  const pregKey = [...main.files.keys()].find((name) => name.startsWith('presentationRegistry-'));
+  if (pregKey) closures.push(bootDietClosureChunkNames(metafile, pregKey));
+  for (const { chunks, files, prefix } of closures) {
+    for (const chunk of chunks) {
+      const info = files.get(chunk) || outputs[prefix + chunk];
+      if (!info) continue;
+      for (const inputName of Object.keys(info.inputs || {})) {
+        if (!BOOT_DIET_SIM_PREFIXES.some((p) => inputName.startsWith(p))) continue;
+        if (BOOT_DIET_ALLOWLIST.test(inputName)) continue;
+        offenders.set(inputName, true);
+      }
+    }
+  }
+  return [...offenders.keys()];
+}
+
+function assertBootDietBudget(metafile) {
+  const offenders = bootDietSimInputs(metafile);
+  console.log(`[bundle] boot-diet gate: ${offenders.length} sim-domain inputs on the title's main thread (budget ${BOOT_DIET_MAX_SIM_INPUTS})`);
+  if (offenders.length > BOOT_DIET_MAX_SIM_INPUTS) {
+    const sample = offenders.sort().slice(0, 12).join('\n  ');
+    throw new Error(
+      `[bundle] boot-diet gate FAILED: ${offenders.length} sim-domain inputs in the title closures, over the ${BOOT_DIET_MAX_SIM_INPUTS} ratchet.\n`
+      + 'The title must not evaluate the simulation — move the read-only helper the presentation side needs into a leaf module instead of importing the sim system.\n'
+      + `  ${sample}\n  …and ${offenders.length - 12} more`);
+  }
 }
 
 // Build the production index.html: same DOM shell as the dev index.html, but loads the bundled
