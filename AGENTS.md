@@ -80,6 +80,9 @@ Several agents edit this one folder at the same time.
 - Builders launched by the director do not commit or push unless the brief says to. The director
   lands the work.
 - If you do commit, stage exact paths (never `git add -A` or `commit -a`) and merge, never rebase.
+- Search with `git grep` or the Grep tool; both skip ignored folders. Never `grep -r` from the repo root:
+  `.devshots/` holds gigabytes of captures and the search runs for hours. Never `git log --all -S`
+  (gigabytes of memory, hours). On 12-05 eleven such searches had the shared machine swapping.
 
 ## Where things are
 
