@@ -450,6 +450,10 @@ try {
   browser = await (engine === 'webkit' ? webkit : chromium).launch({ headless: !headed,
     ...(channel ? { channel } : {}),
     ...(engine === 'chromium' ? { args: ['--enable-webgl', '--ignore-gpu-blocklist', '--mute-audio',
+      // A probe host with a real GPU (the T4 VM) asks for it explicitly; without this chromium
+      // falls to SwiftShader and every number is CPU raster, which no phone GPU resembles.
+      ...(process.env.MOBILE_PROBE_ANGLE ? [`--use-angle=${process.env.MOBILE_PROBE_ANGLE}`, '--enable-gpu',
+        '--disable-background-timer-throttling', '--disable-renderer-backgrounding'] : []),
       ...(isLoopbackTarget ? [`--host-resolver-rules=MAP ${LOOPBACK_PROBE_HOST} 127.0.0.1`] : [])] } : {}) });
   const context = await browser.newContext({ ...mobileDeviceProfile, serviceWorkers: checkContinue ? 'allow' : 'block',
     // Official Vercel E2E header: exclude preview-only feedback UI, not game code
