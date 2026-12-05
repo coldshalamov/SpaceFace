@@ -3096,6 +3096,10 @@ export function createHud(ctx, alerts) {
   targetEdge.innerHTML = arrow.innerHTML;
   const targetEdgeLabel = targetEdge.querySelector('.sf-objarrow__label');
   const targetMarkerRecord = {};
+  // These edge markers are presenters, not detached model objects. They must enter the HUD tree
+  // when the HUD mounts; otherwise perfect edge geometry is written into nodes nobody can see.
+  root.appendChild(arrow);
+  root.appendChild(targetEdge);
   // TEACH-1: first-use hints no longer draw here. The Swarm teaching lane is the one teaching
   // owner for both doors (src/ui/swarmTeaching.js): it subscribes to hud:firstUse on the bus,
   // seats one card at a time in the margin and retires it on its read clock. What used to be
