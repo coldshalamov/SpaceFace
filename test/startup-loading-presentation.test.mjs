@@ -303,6 +303,66 @@ test('flight handoff keeps the shell up until the renderer presents past the mod
   }
 });
 
+test('a resident Again does not wait out the fixed admission quiet window', () => {
+  const rafQueue = new Map();
+  let nextRaf = 0;
+  const prevRaf = globalThis.requestAnimationFrame;
+  const prevCancel = globalThis.cancelAnimationFrame;
+  const prevPerfNow = performance.now;
+  globalThis.requestAnimationFrame = (fn) => { rafQueue.set(++nextRaf, fn); return nextRaf; };
+  globalThis.cancelAnimationFrame = (id) => { rafQueue.delete(id); };
+  performance.now = () => 1000;
+  const pump = (frames) => {
+    for (let i = 0; i < frames; i++) {
+      const current = [...rafQueue.values()];
+      rafQueue.clear();
+      for (const fn of current) fn(i * 16.7);
+    }
+  };
+  const runCase = (ledgerKind) => {
+    const bus = createBus();
+    const overlay = fakeElement();
+    const document = { getElementById: () => overlay, querySelector: () => null };
+    const info = { render: { frame: 10 } };
+    const state = {
+      mode: 'loading',
+      run: { kind: 'survival', ruleset: 'swarm', phase: 'fight', wave: 1 },
+      render: {
+        renderer: { info },
+        firstPlayableFrameAt: null,
+        worldSubmittedFrames: 0,
+        openingCookLedger: [{ step: 'begin', kind: ledgerKind }],
+        pendingPipelineAdmissions: () => 1,
+      },
+    };
+    const presenter = createLoadingPresenter({ document, bus, state });
+    bus.emit('game:new', { crucibleLaunch: true });
+    bus.emit('game:loadingProgress', { id: 'entering-flight', progress: 0.96, destination: 'Crucible' });
+    state.mode = 'flight';
+    bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
+    info.render.frame = 11;
+    state.render.firstPlayableFrameAt = 100;
+    pump(PREROLL_SMOOTH_FRAMES + 1);
+    const hidden = overlay.classList.contains('hidden');
+    presenter.destroy();
+    rafQueue.clear();
+    return hidden;
+  };
+  try {
+    assert.equal(runCase('opening-recook'), true,
+      'the resident picture does not wait on broad tail admissions');
+    assert.equal(runCase('opening'), false,
+      'a cold opening still waits for the quiet window');
+    const source = readFileSync(new URL('../src/ui/loadingPresenter.js', import.meta.url), 'utf8');
+    assert.ok(source.includes('ring?.mounted && !residentAgain'),
+      'a resident Again also skips the fixed finish-instrument delay');
+  } finally {
+    globalThis.requestAnimationFrame = prevRaf;
+    globalThis.cancelAnimationFrame = prevCancel;
+    performance.now = prevPerfNow;
+  }
+});
+
 test('a mounted opening Swarm armory releases the veil without a world submission', () => {
   const bus = createBus();
   const overlay = fakeElement();

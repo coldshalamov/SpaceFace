@@ -99,6 +99,11 @@ export const SWARM_ADMISSION_DRAIN_CAP_MS = 500;
 // Needle settle before the shell starts its fade.
 export const REVEAL_FINISH_MS = 200;
 
+export function isResidentOpeningRecook(render) {
+  const ledger = render?.openingCookLedger;
+  return Array.isArray(ledger) && ledger[0]?.kind === 'opening-recook';
+}
+
 /** One presenter for browser/Electron, boot/New Game/Continue; rendering never authorizes flight. */
 // Sets the flight-veil sim hold and tells the presentation runner at once, so a worker-owned sim
 // clock stops when the veil arms instead of at the next (possibly seconds-late) rAF.
@@ -893,10 +898,17 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     const clockNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
       ? performance.now() : Date.now());
     let firstDrawSeenAt = null;
+    const residentAgain = destinationRoute === 'Crucible'
+      && state?.run?.kind === 'survival'
+      && state?.run?.ruleset === SWARM_RULESET
+      && isResidentOpeningRecook(render);
     const admissionsSettled = () => {
       // The drain has its own short cap past the first draw: smooth-from-the-first-second must
       // not cost a long load. Whatever is still pending then links after the lift.
       if (firstDrawSeenAt === null) firstDrawSeenAt = clockNow();
+      // A resident Again's exact-picture gate has already admitted what the camera can see;
+      // broader tail admissions must not hold the veil for another fixed beat.
+      if (residentAgain) return true;
       // A Swarm round arrives with its pack at once: its veil lifts after a short drain, not the full cap,
       // so the player never fights behind it (the sim stays held until the lift either way).
       const drainCap = destinationRoute === 'Crucible' ? SWARM_ADMISSION_DRAIN_CAP_MS : ADMISSION_DRAIN_CAP_MS;
@@ -906,6 +918,8 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       let pending = 0;
       try { pending = Number(pendingFn()) || 0; } catch (_) { return true; }
       if (pending > 0) { admissionsQuietSince = null; return false; }
+      // A cold opening keeps the short quiet window: its zero-pending sample can precede
+      // one more compile arriving from the broad cook.
       if (admissionsQuietSince === null) admissionsQuietSince = clockNow();
       return clockNow() - admissionsQuietSince >= ADMISSION_QUIET_MS;
     };
@@ -985,8 +999,8 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
           }
           hide({ releaseAfterReveal: !armoryPresented });
         };
-        if (ring?.mounted) revealDeadlineTimer = setTimeout(reveal, REVEAL_FINISH_MS);
-        else reveal(); // no decorative instrument to finish on minimal shells
+        if (ring?.mounted && !residentAgain) revealDeadlineTimer = setTimeout(reveal, REVEAL_FINISH_MS);
+        else reveal(); // no decorative instrument to finish on minimal shells or a resident Again
         if (render) render.veilPollCost = { source, calls: 1, worstMs: ms(clockNow() - tPoll),
           lastMs: ms(clockNow() - tPoll), sceneMs: ms(tScene - tPoll) };
         return;
