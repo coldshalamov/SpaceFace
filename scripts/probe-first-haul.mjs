@@ -988,6 +988,34 @@ try {
   let jumpArmed = false;
   let arrivalAt = 0;
   let gateReachedAt = 0;
+  let lastReplotAt = 0;
+  // The chart re-plot is the player-real recovery the let-go toast names: open the chart, find the
+  // gate, Set Waypoint, verify the lane computer took the helm. Boot5 plotted a wreck because the
+  // result list was trusted blind — now the armed waypoint label must read as the gate/ceres or the
+  // attempt counts as failed and is retried next pass.
+  const armCeresGate = async () => {
+    hand.releaseAll();
+    const gate = await TRAVEL_PUBLIC_HELPERS.readNearestGate(page, 'sector_ceres_belt').catch(() => null);
+    if (!gate?.name) return false;
+    await page.keyboard.press('KeyN').catch(() => {});
+    if (!await TRAVEL_PUBLIC_HELPERS.waitVisibleSafe(page, '[data-screen="galaxyMap"]', 8000)) return false;
+    await TRAVEL_PUBLIC_HELPERS.searchAndSelect(page, gate.name, /gate/i).catch(() => {});
+    const setWaypoint = page.getByRole('button', { name: 'Set Waypoint', exact: true }).first();
+    if (!await setWaypoint.isVisible().catch(() => false)) { await page.keyboard.press('Escape').catch(() => {}); return false; }
+    await TRAVEL_PUBLIC_HELPERS.clickPersistentButton(page, setWaypoint).catch(() => {});
+    const armed = await page.waitForFunction(() => {
+      const ap = window.SF?.state?.nav?.autopilot;
+      return !!(ap && ap.active === true && ap.target);
+    }, null, { timeout: 8000 }).then(() => true).catch(() => false);
+    await page.locator('[data-screen="galaxyMap"]').waitFor({ state: 'hidden', timeout: 6000 }).catch(() => {});
+    await page.locator('#gl-canvas').focus().catch(() => {});
+    if (!armed) return false;
+    // verify the plot names the gate run, not a wreck or cache on the same chart
+    const wpLabel = await page.evaluate(() => window.SF?.state?.nav?.waypoint?.label || '').catch(() => '');
+    if (wpLabel && !/gate|ceres/i.test(wpLabel)) { mark('replot-wrong-target', { label: wpLabel }); return false; }
+    return true;
+  };
+
   let combatSince = 0;
   let manualAt = 0;
   let lastAimTarget = null;
@@ -1017,24 +1045,6 @@ try {
     beatTimes[key] = { wallS: +((Date.now() - (report.times.playToControl.pressedAt || Date.now())) / 1000).toFixed(2), simS: s?.sim ?? null, objective: s?.objective || '', ...extra };
     mark(`beat-${key}`, beatTimes[key]);
     await shot(`beat-${key}`, { beat: key });
-  };
-  const armCeresGate = async () => {
-    hand.releaseAll();
-    const gate = await TRAVEL_PUBLIC_HELPERS.readNearestGate(page, 'sector_ceres_belt').catch(() => null);
-    if (!gate?.name) return false;
-    await page.keyboard.press('KeyN').catch(() => {});
-    if (!await TRAVEL_PUBLIC_HELPERS.waitVisibleSafe(page, '[data-screen="galaxyMap"]', 8000)) return false;
-    await TRAVEL_PUBLIC_HELPERS.searchAndSelect(page, gate.name, /gate/i).catch(() => {});
-    const setWaypoint = page.getByRole('button', { name: 'Set Waypoint', exact: true }).first();
-    if (!await setWaypoint.isVisible().catch(() => false)) return false;
-    await TRAVEL_PUBLIC_HELPERS.clickPersistentButton(page, setWaypoint).catch(() => {});
-    const armed = await page.waitForFunction(() => {
-      const ap = window.SF?.state?.nav?.autopilot;
-      return !!(ap && ap.active === true && ap.target);
-    }, null, { timeout: 8000 }).then(() => true).catch(() => false);
-    await page.locator('[data-screen="galaxyMap"]').waitFor({ state: 'hidden', timeout: 6000 }).catch(() => {});
-    await page.locator('#gl-canvas').focus().catch(() => {});
-    return armed;
   };
 
   while (Date.now() < wallCap) {
@@ -1296,12 +1306,30 @@ try {
       }
       phase = 'gate-approach'; phaseAt = now;
     } else if (phase === 'gate-approach') {
-      // Combat interrupts travel by design. Instead of the map UI (its clicks plotted a wrong
-      // waypoint in boot5) the probe flies the painted waypoint by hand, like a pilot would.
+      // Combat interrupts travel by design. The recovery the let-go toast names is the chart
+      // re-plot; the probe takes that same path. While the computer is down and the re-plot is on
+      // cooldown, fly the lane by hand with real bearing steering: st.nav is a WORLD position (an
+      // earlier revision aimed the mouse at it as if it were screen pixels, which is why boot6
+      // drifted dead into lawless space — the aim never happened at all).
       if (st.autopilot && st.autopilot.active !== true && st.mode === 'flight' && !st.docked) {
-        if (st.nav && Number.isFinite(st.nav.x) && Number.isFinite(st.nav.y)) aimGoal.x = st.nav.x, aimGoal.y = st.nav.y;
+        if (now - lastReplotAt > 25_000) {
+          lastReplotAt = now;
+          const armed = await armCeresGate();
+          mark('replot-attempt', { armed });
+          if (armed) { phaseAt = now; continue; }
+        }
+        const rot = st.player?.rot;
+        if (st.nav && Number.isFinite(st.nav.x) && Number.isFinite(st.nav.z) && Number.isFinite(rot) && st.player?.pos) {
+          const dx = st.nav.x - st.player.pos.x;
+          const dz = st.nav.z - st.player.pos.z;
+          const bearing = Math.atan2(dz, dx);
+          const err = Math.atan2(Math.sin(bearing - rot), Math.cos(bearing - rot));
+          if (err > 0.12) { hand.down('KeyD'); hand.up('KeyA'); }
+          else if (err < -0.12) { hand.down('KeyA'); hand.up('KeyD'); }
+          else { hand.up('KeyA'); hand.up('KeyD'); }
+        }
         hand.down('KeyW');
-      }
+      } else { hand.up('KeyA'); hand.up('KeyD'); }
       if (now - lastGateRead > 900) {
         lastGateRead = now;
         gateRead = await TRAVEL_PUBLIC_HELPERS.readNearestGate(page, 'sector_ceres_belt').catch(() => null);
