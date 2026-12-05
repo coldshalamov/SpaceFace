@@ -1011,6 +1011,8 @@ const CSS_TAIL = `
   ${MP} { overflow-x:hidden !important; overflow-y:auto !important; padding-bottom:0 !important; scroll-padding-bottom:0 !important; }
   ${MP} .dp-frame__body--station, ${MP} .dp-frame__body--station > .sx-screen__body { flex:none !important; overflow:visible !important; }
   ${MP} footer.sxb-ops { position:sticky !important; bottom:0 !important; z-index:2; background:rgb(5 7 10) !important; }
+  /* a focused or jumped-to row stops clear of that pinned foot, not under it (see the phone-on-its-side rule) */
+  ${MP} #sx-panel * { scroll-margin-bottom:80px; }
 }
 /* ---- ≤650 × ≤400 desktop (phone landscape, e.g. 568×320 or 640×360): the tab body is ~120–200px tall. The family
    ladder stood beside the register and pushed the names down to ~50px ("Iron / Ore"), the analysis column got ~20px
