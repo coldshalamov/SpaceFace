@@ -133,7 +133,7 @@ async function build() {
     // ...and the existing GLTFLoader alias remains pinned to its vendor copy.
     alias: retailBundleAliases(ROOT),
     plugins: [retailThreeCorePlugin(ROOT)],
-    metafile: !!METAFILE_OUT,
+    metafile: true,
     logLevel: 'info',
     // Treat dynamic imports of literal strings as code-splittable chunks (default).
     legalComments: 'none',
@@ -176,7 +176,8 @@ async function build() {
 
   // Write a bundled index.html (no importmap — the bundle resolves everything).
   const bundledHtml = await buildBundledHtml();
-  await writeFile(join(OUT, 'index.html'), bundledHtml, 'utf8');
+  const preloadedHtml = injectBootModulePreloads(bundledHtml, result.metafile);
+  await writeFile(join(OUT, 'index.html'), preloadedHtml, 'utf8');
 
   // Deterministic, hash-bound receipt: no timestamps, sorted file records, exact declared
   // projection parity for every copied runtime root. Identical inputs reproduce the same digest.
@@ -276,6 +277,63 @@ async function publishOutputDir() {
     throw error;
   }
   if (existsSync(PREVIOUS_OUT)) await rm(PREVIOUS_OUT, { recursive: true, force: true });
+}
+
+// A phone on a throttled CPU parses slowly enough that the browser cannot even REQUEST the deep
+// chunks until their parents have parsed — the network starves behind parse and the menu takes
+// minutes on a handset. Preloading the boot-critical closure lets the download run ahead of the
+// parser instead of behind it. Boot-critical is the entry's static closure plus its own first
+// dynamic hop (bootEntry's import of the game module — nothing boots until it lands); deeper
+// dynamic imports (screens, modes) stay lazy on purpose.
+function bootCriticalChunkFiles(metafile) {
+  const outputs = metafile && metafile.outputs ? metafile.outputs : {};
+  const allKeys = Object.keys(outputs).filter((name) => name.endsWith('.js'));
+  // esbuild keys outputs with the outdir prefix (build/web.__building/chunk-X.js); strip the
+  // longest shared leading directory once — chunk hrefs must be retail-relative.
+  let prefix = '';
+  if (allKeys.length) {
+    prefix = allKeys[0].slice(0, allKeys[0].lastIndexOf('/') + 1);
+    for (const name of allKeys) {
+      while (prefix && !name.startsWith(prefix)) {
+        prefix = prefix.slice(0, prefix.lastIndexOf('/', prefix.length - 2) + 1);
+      }
+    }
+  }
+  const files = new Map();
+  for (const name of allKeys) {
+    files.set(name.slice(prefix.length), outputs[name]);
+  }
+  const entry = files.get('main.js') ? 'main.js'
+    : Object.keys(files).find((name) => files.get(name)?.entryPoint) || null;
+  if (!entry) return [];
+  const critical = new Set();
+  const walk = (name, includeDynamicHop) => {
+    const info = files.get(name);
+    if (!info) return;
+    for (const imp of info.imports || []) {
+      if (!imp.path) continue;
+      const target = imp.path.startsWith(prefix) ? imp.path.slice(prefix.length) : imp.path;
+      if (!files.has(target)) continue;
+      if (imp.kind === 'import-statement' || (includeDynamicHop && imp.kind === 'dynamic-import')) {
+        if (!critical.has(target)) {
+          critical.add(target);
+          walk(target, false);
+        }
+      }
+    }
+  };
+  critical.add(entry);
+  walk(entry, true);
+  return [...critical].filter((name) => name !== entry);
+}
+
+function injectBootModulePreloads(html, metafile) {
+  const chunks = bootCriticalChunkFiles(metafile);
+  if (!chunks.length) return html;
+  const links = chunks.map((name) => `<link rel="modulepreload" href="./${name}">`).join('\n    ');
+  const marker = '<script type="module" src="./main.js"></script>';
+  if (!html.includes(marker)) return html;
+  return html.replace(marker, `${links}\n    ${marker}`);
 }
 
 // Build the production index.html: same DOM shell as the dev index.html, but loads the bundled
