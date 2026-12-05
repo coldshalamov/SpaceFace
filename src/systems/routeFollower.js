@@ -973,7 +973,7 @@ export const routeFollower = {
     this.interrupt('combat');
     // A shield can absorb the whole hit: hullDamage stays 0, _onHullStrike never fires, and without
     // this line the route let go in silence — the pilot drifts dead in the lane with no idea why.
-    this._emit('toast', { text: 'Under fire — the route let go', kind: 'warn', ttl: 2.4 });
+    this._emit('toast', { text: 'Under fire — the route let go · re-plot it on the chart (N)', kind: 'warn', ttl: 3.5 });
   },
 
   /** A hull breach lets go of an engaged route. A shield graze does not. */
@@ -985,7 +985,7 @@ export const routeFollower = {
     const executor = state.nav && state.nav.executor;
     if (!executor || executor.engaged !== true) return;
     this.interrupt('hull-strike');
-    this._emit('toast', { text: 'Hull hit — the route let go', kind: 'warn', ttl: 1.6 });
+    this._emit('toast', { text: 'Hull hit — the route let go · re-plot it on the chart (N)', kind: 'warn', ttl: 3.5 });
   },
 
   _onSaveLoaded() {
