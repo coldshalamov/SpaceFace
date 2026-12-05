@@ -223,6 +223,10 @@ test('wired fast radial sampling matches the kernel profile for a physical missi
     assert.ok(accepted, 'physical mission fx accepted the field impulse');
     assert.equal(accepted.ax, expected.ax);
     assert.equal(accepted.az, expected.az);
+    assert.equal(fieldsSys._wellContributions.count, 1, 'fast radial sampling still writes the well receipt');
+    assert.equal(fieldsSys._wellContributions.entries[0].field, field);
+    assert.equal(fieldsSys._wellContributions.entries[0].ax, expected.ax);
+    assert.equal(fieldsSys._wellContributions.entries[0].az, expected.az);
   } finally {
     FIELD_FLAGS.enabled = priorEnabled;
   }

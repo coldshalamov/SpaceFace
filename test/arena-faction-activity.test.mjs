@@ -87,6 +87,31 @@ test('real run transitions resume Adventure field clocks and preserve pending ca
   } finally { f.sim.dispose(); }
 });
 
+test('an in-step Survival kill reaches the Archive listener', () => {
+  const emission = { bus: null, victim: null, killerId: null, done: false };
+  const emitter = {
+    name: 'arenaFactionTestKillEmitter',
+    update() {
+      if (emission.done || !emission.bus || !emission.victim) return;
+      emission.done = true;
+      emission.victim.alive = false;
+      emission.bus.emit('entity:killed', {
+        id: emission.victim.id, type: 'ship', factionId: 'faction_archive', killerId: emission.killerId,
+      });
+    },
+  };
+  const f = boot([archiveRedaction, emitter]);
+  try {
+    emission.bus = f.bus;
+    emission.killerId = f.player.id;
+    emission.victim = body(f.sim, { censorFrigate: true }, 20, 'ship');
+    f.sim.step();
+    assert.equal(emission.done, true);
+    assert.ok(f.state.archive.marks.some((row) => row.kind === 'censor' && row.victimId === emission.victim.id),
+      'a kill emitted inside the Swarm step is still Archive causality');
+  } finally { f.sim.dispose(); }
+});
+
 test('Adventure homestead admission resumes after Survival without resetting campaign state', () => {
   const f = boot([frontierHomesteads]);
   try {
