@@ -159,9 +159,12 @@ export function createBodyImpactCompressionBook(cap = BODY_IMPACT_COMPRESSION_CA
 
     record(entityId, rating, normal, state = null, reducedMotion = false, pos = null) {
       if (entityId == null) return false;
-      const tierName = rating === 'crushing' ? 'crushing' : (rating === 'solid' ? 'solid' : 'glance');
-      const tier = BODY_IMPACT_COMPRESSION_TIERS[tierName];
+      // The tier table owns the rating vocabulary: any tier with real compression records,
+      // including the mid-tier 'contact' resolveContactSquashTier returns. Unknown and
+      // zero-compression ratings ('glance') record nothing.
+      const tier = typeof rating === 'string' ? BODY_IMPACT_COMPRESSION_TIERS[rating] : null;
       if (!tier || !(tier.comp > 0)) return false;
+      const tierName = rating;
 
       const dir = normal ? unitXZ(normal.x, normal.z) : null;
       const nx = dir ? dir.x : 1;
