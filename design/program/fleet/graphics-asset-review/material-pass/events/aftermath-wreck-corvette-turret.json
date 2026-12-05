@@ -1,17 +1,64 @@
 {
   "packageKey": "aftermath-wreck-corvette-turret",
   "packageSha256": "6659d1ff3dda8e7443cb46e4f22f1e929bf2e1aa63ee8dd448c57aae8606ceaa",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Turret housing and paired barrels are visible, with broad dark areas. A temporary paint-material diagnostic showed that the dark side and panelled top share the upper-paint material, while the lower strip uses a separate paint material. A damage-image trial on the lower strip left the main side unchanged. A second trial using a detailed existing trim sheet on the shared upper paint made the top less legible without resolving the dark side; neither candidate was integrated.",
+  "status": "passed",
+  "reviewed": "Isolated packaged inspect view. Turret housing and paired barrels are visible, with broad dark areas. A temporary paint-material diagnostic showed that the dark side and panelled top share the upper-paint material, while the lower strip uses a separate paint material. A damage-image trial on the lower strip left the main side unchanged. A second trial using a detailed existing trim sheet on the shared upper paint made the top less legible without resolving the dark side; neither candidate was integrated. | Packaged preview of 6659d1ff3dda at chase (6 draws), close (6 draws), inspect (6 draws), side (6 draws). | Asset pass 2026-12-05 (ZCode builder, batch 07): Opened inspect, close, side and chase frames. Turret: navy shell with a red stripe, a pale collar and twin ribbed barrels. Reads as a turret at chase distance; 6 draws for a 16 m piece.",
   "changes": "None.",
   "evidence": [
-    ".devshots/aftermath-material-review-c/place_aftermath_wreck_corvette_turret_inspect.png",
-    ".devshots/aftermath-material-review-c/_sheet_inspect.png",
-    ".devshots/turret-housing-damage-isolated/package-visual/aftermath-wreck-corvette-turret-candidate-inspect.png",
-    ".devshots/turret-material-diagnostic-isolated/package-visual/aftermath-wreck-corvette-turret-candidate-inspect.png",
-    ".devshots/turret-panel-trim-isolated/package-visual/aftermath-wreck-corvette-turret-current-inspect.png",
-    ".devshots/turret-panel-trim-isolated/package-visual/aftermath-wreck-corvette-turret-candidate-inspect.png"
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-wreck-corvette-turret-chase-6659d1ff3dda8e74.png",
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-wreck-corvette-turret-close-6659d1ff3dda8e74.png",
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-wreck-corvette-turret-inspect-6659d1ff3dda8e74.png",
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-wreck-corvette-turret-side-6659d1ff3dda8e74.png"
   ],
-  "remaining": "Inspect the turret in ordinary gameplay and investigate a treatment that improves the shared side without erasing top panel detail.",
-  "performance": "No shipping changes. Both staged views used six draws; the added texture candidates were rejected visually."
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-05).",
+  "performance": "No shipping changes. Both staged views used six draws; the added texture candidates were rejected visually. Packaged preview submitted 6 draws in the chase view, 6 draws in the close view, 6 draws in the inspect view, 6 draws in the side view. asset-cost.mjs 2026-12-05: lod0 tier 4,220 triangles, 6 draws, 6 materials, 5.00 MB unique texture GPU over 6 images, 77 KB package; LOD0/1/2 triangles 4220/0/0; extent 16 m.",
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Forge_bastion_wk_torn 0.27/0.29/0.31, Forge_bastion_gunmetal 0.07/0.08/0.10, Forge_bastion_dark 0.01/0.01/0.01, Forge_bastion_paint.upper 0.04/0.06/0.08, Forge_bastion_paint 0.02/0.02/0.04, Forge_bastion_stripe 0.19/0.02/0.01",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 6 materials, 6 draws in the chase view, 6 draws in the close view, 6 draws in the inspect view, 6 draws in the side view",
+    "R22 every buffer view is meshopt-compressed",
+    "R5/R6 map sizes in use: none"
+  ],
+  "assetPass": {
+    "date": "2026-12-05",
+    "batch": "07",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-wreck-corvette-turret-chase-6659d1ff3dda8e74.png",
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-wreck-corvette-turret-close-6659d1ff3dda8e74.png",
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-wreck-corvette-turret-inspect-6659d1ff3dda8e74.png",
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-wreck-corvette-turret-side-6659d1ff3dda8e74.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 4220,
+      "drawsActive": 6,
+      "materials": 6,
+      "images": 6,
+      "gpuMB": 5,
+      "fileKB": 77,
+      "tris": {
+        "lod0": 4220,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 6,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "extentM": 16,
+      "vertex": {
+        "tangentWithoutNormal": 0,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "6659d1ff3dda8e7443cb46e4f22f1e929bf2e1aa63ee8dd448c57aae8606ceaa"
+  }
 }

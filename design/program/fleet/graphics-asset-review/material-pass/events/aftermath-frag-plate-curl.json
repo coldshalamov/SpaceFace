@@ -1,8 +1,8 @@
 {
   "packageKey": "aftermath-frag-plate-curl",
   "packageSha256": "61b6a6eaafd8e316f3475c8eade34684848c18099c6aefd9502534e4b815692c",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Bent plate shows ribbed panels and rivets with a dark plain fragment alongside. A candidate reused the generated damaged-bulkhead image in the scorch material. The matched packaged preview showed that this material covers the already detailed main plate rather than the plain neighboring shard; the swap obscured its ribs and rivets, so it was rejected. A second candidate applied the existing generated damaged-bulkhead image to the separate torn material. In matched isolated views the side pieces gained wear while the ribbed main plate retained its detail; the broad floating shard remains dark and subdued. The authoring helper reproduced the staged image and material. | Material-pass re-capture 2026-11-29: inspect (2 draws) through the packaged-file look harness, package sha256 2da439cf72bb.",
+  "status": "passed",
+  "reviewed": "Isolated packaged inspect view. Bent plate shows ribbed panels and rivets with a dark plain fragment alongside. A candidate reused the generated damaged-bulkhead image in the scorch material. The matched packaged preview showed that this material covers the already detailed main plate rather than the plain neighboring shard; the swap obscured its ribs and rivets, so it was rejected. A second candidate applied the existing generated damaged-bulkhead image to the separate torn material. In matched isolated views the side pieces gained wear while the ribbed main plate retained its detail; the broad floating shard remains dark and subdued. The authoring helper reproduced the staged image and material. | Material-pass re-capture 2026-11-29: inspect (2 draws) through the packaged-file look harness, package sha256 2da439cf72bb. | Packaged preview of 61b6a6eaafd8 at chase (2 draws), close (2 draws), inspect (2 draws), side (2 draws). | Asset pass 2026-12-05 (ZCode builder, batch 07): Opened inspect, close, side and chase frames. Curled hull plate: ribbed plating on one face, a scorched inner face with warm speckle where it tore. At the chase camera it is a small dark speck with one warm edge, which is what loose debris should be; 36 triangles in 2 draws.",
   "changes": "Replaced the torn material base-color image with the generated damaged surface in its existing texture slot, removed the mismatched old normal map, and added the treatment to the Blender export hook.",
   "ruleAnswers": [
     "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
@@ -15,19 +15,14 @@
     "R5/R6 map sizes in use: 256x256"
   ],
   "evidence": [
-    ".devshots/aftermath-material-review-b/place_aftermath_frag_plate_curl_inspect.png",
-    ".devshots/aftermath-material-review-b/_sheet_inspect.png",
-    ".devshots/plate-curl-damage-isolated/package-visual/aftermath-frag-plate-curl-current-inspect.png",
-    ".devshots/plate-curl-damage-isolated/package-visual/aftermath-frag-plate-curl-candidate-inspect.png",
-    ".devshots/plate-curl-damage/build.mjs",
-    ".devshots/plate-curl-torn-isolated/package-visual/aftermath-frag-plate-curl-current-inspect.png",
-    ".devshots/plate-curl-torn-isolated/package-visual/aftermath-frag-plate-curl-candidate-inspect.png",
-    ".devshots/verify-plate-curl-geometry.mjs",
     "scripts/texture-plate-curl-torn.mjs",
-    ".devshots/material-pass-capture/frames/aftermath-frag-plate-curl-inspect.png"
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-plate-curl-chase-61b6a6eaafd8e316.png",
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-plate-curl-close-61b6a6eaafd8e316.png",
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-plate-curl-inspect-61b6a6eaafd8e316.png",
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-plate-curl-side-61b6a6eaafd8e316.png"
   ],
-  "remaining": "Inspect the floating shard and the integrated fragment in ordinary gameplay; evaluate whether the muted surface needs a lighting-aware treatment and measure gameplay cost.",
-  "performance": "Both isolated views use two draws. Release texture count falls from six to five after removing the torn normal texture; release GLB grows from 46172 to 65044 bytes. Source and release positions, normals and transforms are unchanged. GPU residency and gameplay frame time are unmeasured.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-05).",
+  "performance": "Both isolated views use two draws. Release texture count falls from six to five after removing the torn normal texture; release GLB grows from 46172 to 65044 bytes. Source and release positions, normals and transforms are unchanged. GPU residency and gameplay frame time are unmeasured. Packaged preview submitted 2 draws in the chase view, 2 draws in the close view, 2 draws in the inspect view, 2 draws in the side view. asset-cost.mjs 2026-12-05: lod0 tier 36 triangles, 2 draws, 2 materials, 0.50 MB unique texture GPU over 6 images, 80 KB package; LOD0/1/2 triangles 36/0/0; extent 6 m.",
   "textureDelivery": {
     "previousPackageSha256": "2da439cf72bb6731bc00173fc679b858f83624d87870aa07c4d5fceb94f500b3",
     "renderBytesBefore": 119048,
@@ -44,5 +39,46 @@
     "renderGlbBytesSaved": 24404,
     "sharedImageCountAdded": 1,
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+  },
+  "assetPass": {
+    "date": "2026-12-05",
+    "batch": "07",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-plate-curl-chase-61b6a6eaafd8e316.png",
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-plate-curl-close-61b6a6eaafd8e316.png",
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-plate-curl-inspect-61b6a6eaafd8e316.png",
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-plate-curl-side-61b6a6eaafd8e316.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 36,
+      "drawsActive": 2,
+      "materials": 2,
+      "images": 6,
+      "gpuMB": 0.5,
+      "fileKB": 80,
+      "tris": {
+        "lod0": 36,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 2,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "extentM": 6,
+      "vertex": {
+        "tangentWithoutNormal": 0,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "61b6a6eaafd8e316f3475c8eade34684848c18099c6aefd9502534e4b815692c"
   }
 }

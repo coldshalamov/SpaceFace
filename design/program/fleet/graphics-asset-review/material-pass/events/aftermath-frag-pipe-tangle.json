@@ -1,15 +1,17 @@
 {
   "packageKey": "aftermath-frag-pipe-tangle",
   "packageSha256": "4e04a86a7983c756f6c38c62eeb37ea8e3fba95bd4cff40026c0b1cdf0078db5",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Tangled dark pipes have joints and edge highlights; assess their readability at gameplay scale.",
+  "status": "passed",
+  "reviewed": "Isolated packaged inspect view. Tangled dark pipes have joints and edge highlights; assess their readability at gameplay scale. | Packaged preview of 4e04a86a7983 at chase (2 draws), close (2 draws), inspect (2 draws), side (2 draws). | Asset pass 2026-12-05 (ZCode builder, batch 07): Opened inspect, close, side and chase frames. Tangle of bent brown-orange pipes with a blue-grey ladder strip; the pipe joints catch the light at close range. At the chase camera it is a small dark speck with one warm edge, which is what loose debris should be; 144 triangles in 2 draws.",
   "changes": "None.",
   "evidence": [
-    ".devshots/aftermath-material-review-b/place_aftermath_frag_pipe_tangle_inspect.png",
-    ".devshots/aftermath-material-review-b/_sheet_inspect.png"
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-pipe-tangle-chase-4e04a86a7983c756.png",
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-pipe-tangle-close-4e04a86a7983c756.png",
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-pipe-tangle-inspect-4e04a86a7983c756.png",
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-pipe-tangle-side-4e04a86a7983c756.png"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-05).",
+  "performance": "No shipping changes in this inspection. Packaged preview submitted 2 draws in the chase view, 2 draws in the close view, 2 draws in the inspect view, 2 draws in the side view. asset-cost.mjs 2026-12-05: lod0 tier 144 triangles, 2 draws, 2 materials, 0.50 MB unique texture GPU over 6 images, 37 KB package; LOD0/1/2 triangles 144/0/0; extent 5 m.",
   "textureDelivery": {
     "previousPackageSha256": "4fe28892605186420e76c9f6404ab8cf3e01957cdd1d0b1f94b99aa80fc238c0",
     "renderBytesBefore": 49812,
@@ -17,5 +19,54 @@
     "sharedImageCountAdded": 3,
     "visualBasis": "The inspected package uses the same meshes, materials, sampling and exact image bytes. The current package resolves the shared images by digest.",
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/shared-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 tinted albedo on Forge_ore_barge_wk_cut 0.16/0.12/0.09, Forge_ore_barge_wk_frame 0.05/0.05/0.06",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 2 materials, 2 draws in the chase view, 2 draws in the close view, 2 draws in the inspect view, 2 draws in the side view",
+    "R22 3 uncompressed buffer views",
+    "R5/R6 map sizes in use: 256x256"
+  ],
+  "assetPass": {
+    "date": "2026-12-05",
+    "batch": "07",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-pipe-tangle-chase-4e04a86a7983c756.png",
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-pipe-tangle-close-4e04a86a7983c756.png",
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-pipe-tangle-inspect-4e04a86a7983c756.png",
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-pipe-tangle-side-4e04a86a7983c756.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 144,
+      "drawsActive": 2,
+      "materials": 2,
+      "images": 6,
+      "gpuMB": 0.5,
+      "fileKB": 37,
+      "tris": {
+        "lod0": 144,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 2,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "extentM": 5,
+      "vertex": {
+        "tangentWithoutNormal": 0,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "4e04a86a7983c756f6c38c62eeb37ea8e3fba95bd4cff40026c0b1cdf0078db5"
   }
 }

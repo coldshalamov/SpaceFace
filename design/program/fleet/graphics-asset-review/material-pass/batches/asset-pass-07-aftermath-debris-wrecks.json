@@ -1,0 +1,10 @@
+{
+  "scope": "Asset pass batch 07 (2026-12-05, ZCode builder): Aftermath loose debris and corvette/liner wreck sections that had frames against their current package bytes: 14 packages.",
+  "method": "One renderer session shot inspect, close, side and chase frames through the live material path (capture-material-pass, frames in .devshots/asset-pass/b10-aftermath-b, tied to the package hash). Every sheet was opened. Cost from scripts/engine/asset-cost.mjs. No package bytes changed in this batch.",
+  "coverage": { "total": 14, "passed": 14, "needs follow-up": 0 },
+  "findings": [
+    "All 14 pass. The seven loose debris pieces (cable bundle, two grating sheets, pipe tangle, curled plate, rib cluster, strut shard) are finished small props at 36-232 triangles and 1-4 draws.",
+    "The corvette stern, three bows and turret and the two liner boat-bay sections keep their panel seams and lit markers at the chase camera, at 5-15 draws for 16-89 m sections. The liner boat bay's 15 draws and 12 materials is in line with hulls already passed.",
+    "The remaining Aftermath keys (six aft pieces and the wrecks without current frames) are recaptured in the k10-aftermath session; the lead's lane has already named the blocker on the three deb pieces."
+  ]
+}

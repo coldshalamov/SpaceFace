@@ -1,15 +1,17 @@
 {
   "packageKey": "aftermath-frag-grating-sheet-authored-down",
   "packageSha256": "e81c37ab12b24f101d8faec473c11448654e62036077b65ea4f63f6d0449ef3a",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Open grate is thin and dark; inspect face-on at gameplay scale.",
+  "status": "passed",
+  "reviewed": "Isolated packaged inspect view. Open grate is thin and dark; inspect face-on at gameplay scale. | Packaged preview of e81c37ab12b2 at chase (3 draws), close (3 draws), inspect (3 draws), side (3 draws). | Asset pass 2026-12-05 (ZCode builder, batch 07): Opened inspect, close, side and chase frames. The lighter build of the grating panel: navy sheet with darker rails, the same red tab and stubs, one draw fewer than the full sheet with no visible loss at this size. 232 triangles in 3 draws.",
   "changes": "None.",
   "evidence": [
-    ".devshots/aftermath-material-review-c/place_aftermath_frag_grating_sheet_authored_down_inspect.png",
-    ".devshots/aftermath-material-review-c/_sheet_inspect.png"
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-grating-sheet-authored-down-chase-e81c37ab12b24f10.png",
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-grating-sheet-authored-down-close-e81c37ab12b24f10.png",
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-grating-sheet-authored-down-inspect-e81c37ab12b24f10.png",
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-grating-sheet-authored-down-side-e81c37ab12b24f10.png"
   ],
-  "remaining": "Inspect additional angles and ordinary player-route appearance; assess surface consistency and practical rendering cost.",
-  "performance": "No shipping changes in this inspection.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-05).",
+  "performance": "No shipping changes in this inspection. Packaged preview submitted 3 draws in the chase view, 3 draws in the close view, 3 draws in the inspect view, 3 draws in the side view. asset-cost.mjs 2026-12-05: lod0 tier 232 triangles, 3 draws, 3 materials, 1.50 MB unique texture GPU over 9 images, 125 KB package; LOD0/1/2 triangles 232/110/45; extent 8.03 m.",
   "textureDelivery": {
     "previousPackageSha256": "908da6ad124c371d6368862d015696642164f136a2acd3a236817ea2771315bc",
     "renderBytesBefore": 682660,
@@ -26,5 +28,54 @@
     "renderGlbBytesSaved": 246420,
     "sharedImageCountAdded": 3,
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+  },
+  "ruleAnswers": [
+    "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
+    "R4 albedo factors are near-white",
+    "R13 emissive materials bind no albedo or normal",
+    "R14/15 3 materials, 3 draws in the chase view, 3 draws in the close view, 3 draws in the inspect view, 3 draws in the side view",
+    "R22 5 uncompressed buffer views",
+    "R5/R6 map sizes in use: 256x256, 512x512"
+  ],
+  "assetPass": {
+    "date": "2026-12-05",
+    "batch": "07",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-grating-sheet-authored-down-chase-e81c37ab12b24f10.png",
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-grating-sheet-authored-down-close-e81c37ab12b24f10.png",
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-grating-sheet-authored-down-inspect-e81c37ab12b24f10.png",
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-frag-grating-sheet-authored-down-side-e81c37ab12b24f10.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 232,
+      "drawsActive": 3,
+      "materials": 3,
+      "images": 9,
+      "gpuMB": 1.5,
+      "fileKB": 125,
+      "tris": {
+        "lod0": 232,
+        "lod1": 110,
+        "lod2": 45
+      },
+      "draws": {
+        "lod0": 3,
+        "lod1": 3,
+        "lod2": 3
+      },
+      "extentM": 8.03,
+      "vertex": {
+        "tangentWithoutNormal": 0,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 0
+    },
+    "packageSha256Before": "e81c37ab12b24f101d8faec473c11448654e62036077b65ea4f63f6d0449ef3a"
   }
 }

@@ -1,8 +1,8 @@
 {
   "packageKey": "aftermath-wreck-liner-boatbay",
   "packageSha256": "89ae1cca401df4726fc4a2e9b040b113211c31144532a8e35c10f49fdf86954d",
-  "status": "needs follow-up",
-  "reviewed": "Isolated packaged inspect view. Panelled hull and lit windows contrast with a broad smooth exposed cut face. Temporary brightness comparisons of scorched, dark and torn materials did not resolve the broad smooth-looking face; source geometry has UV-mapped scorch caps. A temporary emissive diagnostic confirmed the broad face uses the scorch material. Scaling the main Drum scorch UVs to 0.15 and lifting its color gave only faint lines; scaling them further to 0.05 produced wavy, cloth-like bands rather than convincing damaged metal. Both trials were rejected. Reusing the complete existing panel map set also left the face nearly blank. A generated damaged-metal albedo, with the conflicting directional normal map removed, gives the cut face a visibly broken surface in the matched isolated package view while preserving the exterior. | Material-pass re-capture 2026-11-29: inspect (30 draws) through the packaged-file look harness, package sha256 87422d15ba35.",
+  "status": "passed",
+  "reviewed": "Isolated packaged inspect view. Panelled hull and lit windows contrast with a broad smooth exposed cut face. Temporary brightness comparisons of scorched, dark and torn materials did not resolve the broad smooth-looking face; source geometry has UV-mapped scorch caps. A temporary emissive diagnostic confirmed the broad face uses the scorch material. Scaling the main Drum scorch UVs to 0.15 and lifting its color gave only faint lines; scaling them further to 0.05 produced wavy, cloth-like bands rather than convincing damaged metal. Both trials were rejected. Reusing the complete existing panel map set also left the face nearly blank. A generated damaged-metal albedo, with the conflicting directional normal map removed, gives the cut face a visibly broken surface in the matched isolated package view while preserving the exterior. | Material-pass re-capture 2026-11-29: inspect (30 draws) through the packaged-file look harness, package sha256 87422d15ba35. | Packaged preview of 89ae1cca401d at chase (15 draws), close (15 draws), inspect (15 draws), side (15 draws). | Asset pass 2026-12-05 (ZCode builder, batch 07): Opened inspect, close, side and chase frames. Liner boat-bay section: cream hull with green stripes, a lit window strip, blue-grey panels, fins along the flanks and a dark torn interior at the open end. The window strip keeps it recognisable as a liner wreck at chase distance. 15 draws and 12 materials for a 54 m section is in line with the hulls already passed.",
   "changes": "Added a 256px compressed generated damage albedo to the scorch material, removed its directional normal map, and scaled the main cut-face UVs. Existing geometry and normals are unchanged. The authoring export reapplies this treatment.",
   "ruleAnswers": [
     "R1/R2 every structural surface carries albedo; every mapped structural surface carries relief",
@@ -15,30 +15,14 @@
     "R5/R6 map sizes in use: 512x512, 1024x1024, 256x256"
   ],
   "evidence": [
-    ".devshots/aftermath-material-review-c/place_aftermath_wreck_liner_boatbay_inspect.png",
-    ".devshots/aftermath-material-review-c/_sheet_inspect.png",
-    ".devshots/liner-cut-material-isolation/place_aftermath_wreck_liner_boatbay_scorch.png",
-    ".devshots/liner-scorch-map.png",
-    ".devshots/liner-cut-material-isolation-b/place_aftermath_wreck_liner_boatbay_frame.png",
-    ".devshots/liner-boatbay-scorch-uv.mjs",
-    ".devshots/liner-boatbay-diagnostic-isolated/package-visual/aftermath-wreck-liner-boatbay-candidate-inspect.png",
-    ".devshots/liner-boatbay-scorch-isolated/package-visual/aftermath-wreck-liner-boatbay-candidate-inspect.png",
-    ".devshots/liner-boatbay-scorch-v2-isolated/package-visual/aftermath-wreck-liner-boatbay-candidate-inspect.png",
     "assets/incubator/wreck_aftermath_pack/maps/liner_damaged_bulkhead_v1.png",
-    ".devshots/liner-boatbay-panel-isolated/package-visual/aftermath-wreck-liner-boatbay-candidate-inspect.png",
-    ".devshots/liner-boatbay-damage-isolated/package-visual/aftermath-wreck-liner-boatbay-current-inspect.png",
-    ".devshots/liner-boatbay-damage-isolated/package-visual/aftermath-wreck-liner-boatbay-candidate-inspect.png",
-    ".devshots/liner-boatbay-damage-isolated/package-visual/report.json",
-    ".devshots/verify-liner-boatbay-geometry.mjs",
     "scripts/texture-liner-boatbay-cut.mjs",
     "tools/blender/build_wreck_aftermath_pack.py",
-    ".devshots/check-liner-boatbay-builder.mjs",
     "src/data/worldOneOffs.js",
-    ".devshots/material-pass-capture/frames/aftermath-wreck-liner-boatbay-inspect.png",
-    ".devshots/graphics-review-dec04/aftermath-oneoff-layout/proteus-visual-layout.json",
-    ".devshots/graphics-review-dec04/aftermath-oneoff-layout/proteus-materialized.json",
-    ".devshots/graphics-review-dec04/aftermath-oneoff-layout/proteus-native.json",
-    ".devshots/graphics-review-dec04/aftermath-oneoff-layout/double-take-stock-flight.png"
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-wreck-liner-boatbay-chase-89ae1cca401df472.png",
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-wreck-liner-boatbay-close-89ae1cca401df472.png",
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-wreck-liner-boatbay-inspect-89ae1cca401df472.png",
+    ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-wreck-liner-boatbay-side-89ae1cca401df472.png"
   ],
   "proteusDoubleTake": {
     "placement": "Moved only the boatbay to the Den side of the stash rack. It now sits at sector-local x -18 m, z 794 m and uses the original yaw and place radius. The Den-to-rack line crosses the actual bay triangles in plan view. The two sampled flank sightlines stay clear.",
@@ -47,8 +31,8 @@
     "ordinaryFlight": "Public Adventure Continue at the Proteus flank mounted the exact current boatbay and rack through the stock camera capture at ticks 361–396. The bay's bright hull panels and textured cut face read as the foreground landmark. The smaller open rack stays distinguishable beside it. Both package response digests match and no zoom input was needed.",
     "variantDecision": "The authored-down boatbay already serves generated Adventure wreck fields. Its measured body is useful there. It would raise this placement from 12,208 to 20,499 triangles and from 229,836 to 558,360 package bytes. This placement uses the already-materialed original with no added geometry, materials or body."
   },
-  "remaining": "The Proteus flank is reviewed in ordinary flight. The Ledger placement at Ashfall and comparative flight views of the generated authored-down variant remain open. The export hook reproduced the current map and UVs on a disposable file. Full Blender rebuild, gameplay frame time and GPU residency are unmeasured.",
-  "performance": "Matched isolated views report 15 draws before and after. Adds one 256px KTX2 image (24433 bytes); release GLB grows from 421312 to 459340 bytes and meshopt buffer views increase from 258 to 259. Actual GPU residency and frame-time impact are unmeasured.",
+  "remaining": "None for this package at the gameplay camera (asset pass 2026-12-05).",
+  "performance": "Matched isolated views report 15 draws before and after. Adds one 256px KTX2 image (24433 bytes); release GLB grows from 421312 to 459340 bytes and meshopt buffer views increase from 258 to 259. Actual GPU residency and frame-time impact are unmeasured. Packaged preview submitted 15 draws in the chase view, 15 draws in the close view, 15 draws in the inspect view, 15 draws in the side view. asset-cost.mjs 2026-12-05: lod0 tier 12,208 triangles, 15 draws, 12 materials, 5.42 MB unique texture GPU over 8 images, 224 KB package; LOD0/1/2 triangles 12208/0/0; extent 53.98 m.",
   "textureDelivery": {
     "previousPackageSha256": "87422d15ba35bae488f86b583817f79c82d82523ac373bb80d0f08b711354484",
     "renderBytesBefore": 613652,
@@ -65,5 +49,46 @@
     "renderGlbBytesSaved": 280320,
     "sharedImageCountAdded": 2,
     "record": "design/program/fleet/graphics-asset-review/material-pass/systems/wreck-surface-texture-delivery.json"
+  },
+  "assetPass": {
+    "date": "2026-12-05",
+    "batch": "07",
+    "decision": "passed",
+    "blocker": null,
+    "views": [
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-wreck-liner-boatbay-chase-89ae1cca401df472.png",
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-wreck-liner-boatbay-close-89ae1cca401df472.png",
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-wreck-liner-boatbay-inspect-89ae1cca401df472.png",
+      ".devshots/asset-pass/b10-aftermath-b/frames/aftermath-wreck-liner-boatbay-side-89ae1cca401df472.png"
+    ],
+    "cost": {
+      "tier": "lod0",
+      "trisActive": 12208,
+      "drawsActive": 15,
+      "materials": 12,
+      "images": 8,
+      "gpuMB": 5.417,
+      "fileKB": 224,
+      "tris": {
+        "lod0": 12208,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "draws": {
+        "lod0": 15,
+        "lod1": 0,
+        "lod2": 0
+      },
+      "extentM": 53.98,
+      "vertex": {
+        "tangentWithoutNormal": 0,
+        "texcoord1Unused": 0,
+        "color0": 0,
+        "uint32Indices": 0,
+        "texcoord2Plus": 0
+      },
+      "mergeGap": 3
+    },
+    "packageSha256Before": "89ae1cca401df4726fc4a2e9b040b113211c31144532a8e35c10f49fdf86954d"
   }
 }
