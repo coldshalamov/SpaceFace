@@ -23626,11 +23626,7 @@ export const render = {
         this._foundrySet?.setFurnaceFlare(p.verb === 'spend');
       }
     });
-    onBus('foundry:machineClock', p => {
-      if (!Number.isFinite(p?.startedAt)) return;
-      if (this._foundryArenaToyInstall) this._foundryArenaToyInstall.foundryMachineStartedAt = p.startedAt;
-      this._foundrySet?.startMachines(p.startedAt);
-    });
+    onBus('foundry:machineClock', p => { this._onFoundryMachineClock(p); });
     onBus('entity:killed', p => {
       if (p?.presentation?.playerCaused && p.presentation.cause === 'terrain_collision') {
         this._foundrySet?.pulseHouse();
@@ -35076,6 +35072,19 @@ export const render = {
       disposeObject(obj, null, this.state);
     }
     this._hazardVisuals = [];
+  },
+
+  _onFoundryMachineClock(p) {
+    if (!Number.isFinite(p?.startedAt)) return false;
+    // R13-6: a trap receipt carries the trap's short tell/surge and the hall's untouched
+    // machine epoch. The press's cycle restarts at the trap stamp; the epoch does not move.
+    if (Number.isFinite(p?.trapTellS) && Number.isFinite(p?.machineStartedAt)) {
+      this._foundrySet?.trapMachineClock(p.startedAt, p.trapTellS, p.trapSurgeS, p.machineStartedAt);
+      return true;
+    }
+    if (this._foundryArenaToyInstall) this._foundryArenaToyInstall.foundryMachineStartedAt = p.startedAt;
+    this._foundrySet?.startMachines(p.startedAt);
+    return true;
   },
 
   _syncFoundrySet(event, run) {
