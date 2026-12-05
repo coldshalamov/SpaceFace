@@ -71,10 +71,12 @@ export async function buildCommittedHead({
   projectRoot = ROOT,
   publish = false,
   buildTimeoutMs = BUILD_LIMIT_MS,
+  // Any committed revision, e.g. origin/master when this checkout carries unpublished commits.
+  revision = 'HEAD',
 } = {}) {
   const root = resolve(projectRoot);
   const deadline = Date.now() + buildTimeoutMs;
-  const commit = await runStep('Resolve committed HEAD', [{ command: 'git', args: ['rev-parse', '--verify', 'HEAD^{commit}'], cwd: root }],
+  const commit = await runStep('Resolve committed HEAD', [{ command: 'git', args: ['rev-parse', '--verify', `${revision}^{commit}`], cwd: root }],
     { deadline, capture: true });
   if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit)) throw new Error('Resolve committed HEAD: invalid Git object ID');
   const short = commit.slice(0, 12);
@@ -148,10 +150,14 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   try {
     const args = process.argv.slice(2);
     if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) {
-      console.log('Usage: npm run release:candidate\nBuild and verify committed HEAD, then write build/rc-<sha>.');
+      console.log('Usage: npm run release:candidate [-- --commit=<rev>]\nBuild and verify a committed revision (default HEAD), then write build/rc-<sha>.');
     } else {
-      if (args.length) throw new Error(`unexpected argument: ${args[0]}`);
-      const result = await buildCommittedHead({ publish: true });
+      const commitArg = args.find(arg => arg.startsWith('--commit='));
+      const extra = args.find(arg => arg !== commitArg);
+      if (extra) throw new Error(`unexpected argument: ${extra}`);
+      const revision = commitArg ? commitArg.slice('--commit='.length) : 'HEAD';
+      if (!/^[\w./~^-]+$/.test(revision)) throw new Error(`invalid --commit: ${revision}`);
+      const result = await buildCommittedHead({ publish: true, revision });
       console.log(`[release] ${result.sourceCommit} ${result.buildDigest} -> ${result.target}`);
     }
   } catch (error) {
