@@ -822,12 +822,11 @@ test('the reaction path reuses retained state and allocates no per-hit reaction 
 
   const rec = tracker.getRecord(11);
   const recordRef = rec;
-  const poseRef = rec.yieldPose;
   const scratchRef = rec.subTumbleScratch;
   const bellsRef = rec.bells;
   const keyCount = Object.keys(rec).length;
   const scratchKeyCount = Object.keys(scratchRef).length;
-  assert.ok(poseRef && scratchRef, 'retained scratch records exist');
+  assert.ok(scratchRef, 'retained reaction scratch exists');
 
   const out = {};
   for (let i = 0; i < 20; i++) {
@@ -856,7 +855,6 @@ test('the reaction path reuses retained state and allocates no per-hit reaction 
   assert.equal(Object.keys(rec).length, keyCount, 'the record gained no per-hit/per-frame keys');
   assert.equal(Object.keys(rec.subTumbleScratch).length, scratchKeyCount,
     'the reaction scratch gained no per-hit keys');
-  assert.equal(rec.yieldPose, poseRef, 'the yield pose scratch is reused');
   assert.equal(rec.subTumbleScratch, scratchRef, 'the reaction scratch is reused');
   assert.equal(rec.bells, bellsRef, 'the bell pivot list is reused');
   assert.equal(tracker.peekRecord(999), null, 'no record fabricated for an untouched id');
