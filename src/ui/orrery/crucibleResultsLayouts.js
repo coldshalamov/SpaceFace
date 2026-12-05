@@ -506,6 +506,30 @@ ${RO} .sf-runover__quiet:hover { border-color:rgb(255 255 255 / .4); background-
 ${RO} .sf-runover__quiet:focus-visible { outline:2px solid var(--dp-lamp, #f2b950); outline-offset:2px; }
 ${RO} .sf-runover__quiet:active { transform:translateY(1px); box-shadow:var(--dp-fin-key-down); }
 ${RO} .sf-runover__quiet[hidden] { display:none !important; }
+/* Arcade initials are part of the plate, not a floating dialog: title and helper at the
+   secondary-key size, the two actions as quiet plate keys, and a bare three-character rule. */
+${RO} .sf-cabinet-entry { margin-top:18px; padding-top:12px; border-top:1px solid rgb(255 255 255 / .16); }
+${RO} .sf-cabinet-entry h2 { margin:0 0 8px; font:600 12px/1.2 var(--dp-face-read, "Instrument Sans", sans-serif) !important;
+  letter-spacing:0 !important; text-transform:none !important; color:var(--dp-ink-mute, #aeafb4) !important; }
+${RO} .sf-cabinet-entry label { display:flex; align-items:center; gap:10px; margin:0 0 8px;
+  font:400 13px/1.3 var(--dp-face-read, "Instrument Sans", sans-serif) !important; letter-spacing:0 !important;
+  text-transform:none !important; color:var(--dp-ink-dim, #b4b5ba) !important; }
+${RO} .sf-cabinet-entry .k-input { width:3.6em; height:32px; box-sizing:border-box; padding:0 7px;
+  border:1px solid rgb(255 255 255 / .32) !important; border-radius:4px !important; outline:none;
+  background:transparent !important; box-shadow:none !important; color:#ffffff !important;
+  font:700 16px/1 var(--dp-face-code, "Spline Sans Mono", ui-monospace, monospace) !important;
+  letter-spacing:.18em !important; text-transform:uppercase !important; text-align:center; }
+${RO} .sf-cabinet-entry .k-input:focus-visible { border-color:var(--dp-lamp, #f2b950) !important; box-shadow:0 0 0 2px rgb(242 185 80 / .18) !important; }
+${RO} .sf-cabinet-entry .k-words { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 6px; }
+${RO} .sf-cabinet-entry .k-word { min-height:32px; margin:0; padding:0 13px; display:inline-flex; align-items:center;
+  border:1px solid rgb(255 255 255 / .18) !important; border-radius:8px !important;
+  background:rgb(17 17 18 / .86) !important; box-shadow:none !important; cursor:pointer;
+  color:var(--dp-ink, #ffffff) !important; font:600 15px/1 var(--dp-face-read, "Instrument Sans", sans-serif) !important;
+  letter-spacing:0 !important; text-transform:none !important; }
+${RO} .sf-cabinet-entry .k-word:is(:hover, :focus-visible) { border-color:var(--dp-lamp, #f2b950) !important; color:var(--dp-lamp-hot, #ffd98c) !important; outline:none !important; }
+${RO} .sf-cabinet-entry .k-t-fine[role="status"] { margin:0 0 4px; font:400 12px/1.3 var(--dp-face-read, "Instrument Sans", sans-serif) !important;
+  color:var(--dp-ink-dim, #b4b5ba) !important; }
+${RO} .sf-cabinet-entry .k-t-fine[role="status"]:empty { display:none; }
 /* DEMO-SWARM-UX-2: Share opens the run code / ghost register in place of the short rows, so the
    ordinary Run Over plate never carries internal codes and the panel still fits the frame. */
 ${RO} .sf-runover__share { margin-top:20px; padding:12px 16px; box-sizing:border-box; max-height:46vh; overflow:auto;
