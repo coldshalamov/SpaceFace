@@ -391,7 +391,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "60f75f6fa1ab86c6fd0065fc07602c7b4fc03359d8ceac21629bb1a3211455fe",
+  "contentHash": "f910ebb7a24c9e5cd099a8f0d5f076a30700bc0ab7e54ac3e8418f6fe807aa48",
   "dynamicGroups": [
     {
       "id": "sf.render.kilnback-lod1.node.lod1-motion-kilnback-cask-port-armor.dynamic",
@@ -4983,7 +4983,7 @@
     },
     "sourceManifest": {
       "bytes": 44833,
-      "sha256": "1d7d1f2a43e15758bb772a2e813c0c7084b91323a7d2333d7392393d2fc255b9",
+      "sha256": "798c9d5137458eebc28e223f116f2cadb0d62b115839938231064c3aecca5925",
       "uri": "assets/ships/render-packages/inputs/kilnback-lod1.json"
     }
   },
@@ -7300,7 +7300,7 @@
     "motionBank": {
       "bytes": 6742,
       "rigId": "kilnback_controls",
-      "sha256": "f12941fce46ad04d4e298cb6f04abfcb13e3e3936e347c5f4575400fc187a2f6",
+      "sha256": "befbac1d01852743b0486b9f0d9e99dce16b6f52c612b25db846fc18db4e71e1",
       "uri": "assets/ships/motions/kilnback.motion.json"
     },
     "nodeCount": 90,
@@ -8494,7 +8494,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/kilnback_lod1.glb"
   },
-  "runtimeHash": "2c066f795dec63867ccbf8b410eac8cc2e64100214263cfedb49b9a9e5eda8ee",
+  "runtimeHash": "6903dbd7c8f3ecfd9fa89d4eeb3e1a9e822edfdb470bfbfc4aef4ed319e17d47",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

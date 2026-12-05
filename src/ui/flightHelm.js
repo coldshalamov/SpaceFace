@@ -312,9 +312,16 @@ export function createFlightHelm(root, state, hooks = {}) {
     }
     x = Math.round(Math.max(left, Math.min(right - offerW, x)));
     y = Math.round(Math.max(top, Math.min(bottom - offerH, y)));
-    // The objective card (and the hold line under it) own the top-left corner: a chip that would
-    // land there drops below it instead of printing over the objective.
-    if (x < Math.min(380, w * 0.3) && y < 200) y = Math.min(bottom - offerH, 200);
+    // The objective card, the hold readout and the market wire own the top-left column. Its depth
+    // varies with the wire, so no fixed line stays clear of it — a chip pushed to y 200 still
+    // printed over the hold line's own wrap (the wire cards reach further). The column's width is
+    // bounded though, and the space beside it is empty: a chip that lands in the column steps
+    // right of it, dropping deep only when the screen is too narrow to step.
+    const column = Math.min(380, w * 0.3);
+    if (x < column && y < 320) {
+      if (column + 8 + offerW <= right) x = column + 8;
+      else y = Math.min(bottom - offerH, 320);
+    }
     const t = `translate3d(${x}px,${y}px,0)`;
     if (t !== offerTransform) { offerTransform = t; offer.style.transform = t; }
     const showArrow = rot != null;

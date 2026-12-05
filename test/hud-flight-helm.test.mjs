@@ -254,3 +254,32 @@ test('each assist that steers is named in plain words, and the pilot flying alon
   docked.ui.docked = true;
   assert.equal(resolveFlightSteerer(docked), null);
 });
+
+test('a chip clamped toward the top-left column steps right of the furniture, never over it', () => {
+  // Minutes-15-40 evidence: the hold readout wraps to a second line and the market wire grows
+  // under it, so the old drop-to-y-200 still printed the chip over the hold text. The column is
+  // bounded in width, not in depth — the chip must step beside it.
+  const dom = installDom();
+  try {
+    const hub = station(10, 5000, 0, { stationId: 'station_helios' });
+    const state = world({ stations: [hub] });
+    const root = dom.document.createElement('div');
+    const helm = createFlightHelm(root, state, {
+      // The station sits off-screen toward the upper left: the chip edge-clamps into the column.
+      worldToScreen: () => ({ x: -800, y: -400, onScreen: false }),
+    });
+    helm.frame(1 / 60, 1280, 720);
+    const chip = root.querySelector('.sf-helm-offer');
+    assert.ok(chip, 'the chip is on the glass');
+    const m = /translate3d\((-?\d+)px,(-?\d+)px/.exec(chip.style.transform || '');
+    assert.ok(m, 'the chip placement is written');
+    const x = Number(m[1]);
+    const y = Number(m[2]);
+    assert.ok(x >= 388 || y >= 320,
+      `the chip clears the top-left column: x ${x} steps right of it or y ${y} drops below the wire's reach`);
+    assert.ok(!(x < 380 && y < 320), 'never inside the furniture column');
+    helm.destroy();
+  } finally {
+    dom.restore();
+  }
+});

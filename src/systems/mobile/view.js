@@ -557,6 +557,10 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
     lastMode = identity; lastTick = state.tick ?? lastTick; visible = permitted;
     flight.hidden = !visible; guideButton.hidden = portrait || visible || guide.open || !guideWanted();
     doc.documentElement.dataset.sfMobileFlight = visible ? '1' : '0';
+    // The portrait gate is a FLIGHT gate: it covers the screen only when the player would otherwise
+    // be flying (canFly, minus the portrait inversion itself). Menus, stations and screens stay
+    // reachable upright — sideways is the only playable frame, not the only readable one.
+    doc.documentElement.dataset.sfMobilePortraitGate = (portrait && canFly(state, doc)) ? '1' : '0';
     if (!visible) return;
     seedPhoneDefault();
     const p = model.pinch ? null : model.stick;

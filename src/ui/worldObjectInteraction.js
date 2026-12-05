@@ -748,7 +748,9 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     const disabledRaider = entity.data?.onboardingRaid === true && entity.data?.ai?.passive === true;
     const desktopVisor = isAdventureFlight(state) && document.body?.dataset?.hudSkin === 'orrery'
       && document.documentElement?.dataset?.sfMobileFlight !== '1';
-    const latchCue = (disabledRaider || desktopVisor) && !rawHint.sling
+    const masslineVisor = document.body?.dataset?.hudSkin === 'orrery'
+      && document.documentElement?.dataset?.sfMobileFlight !== '1';
+    const latchCue = (disabledRaider || masslineVisor) && !rawHint.sling
       ? ml2LatchCueElement() : null;
     const duplicateLatch = latchCue && latchCue.style.display !== 'none' && latchCue.dataset.targetId === String(entity.id)
       && (latchCue.textContent === rawHint.text
