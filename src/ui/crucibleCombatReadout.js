@@ -4,7 +4,7 @@ import { resolveHullBurst } from '../data/hullBurst.js';
 import { WEAPONS } from '../data/weapons.js';
 import { MODULES } from '../data/modules.js';
 import { ATTACK_TRAIT_BY_ID } from '../data/attackTraits.js';
-import { resolveActionLabel } from '../systems/input.js';
+import { resolveActionLabel } from '../data/inputBindingLabels.js';
 import { verbBindingLabel } from '../onboarding/verbSpeech.js';
 import { getPromptDevice } from './bindings.js';
 import { el } from './kit/index.js';

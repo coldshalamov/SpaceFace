@@ -2,6 +2,19 @@ import { isPlayerSaucer } from '../data/saucer.js';
 import { createInputEdgeBuffer, BUFFERED_FLIGHT_VERBS } from './inputEdgeBuffer.js';
 import { projectSaucerControls } from '../core/flight/saucerControl.js';
 import { createFlightActionLedger } from '../runtime/flightActionLedger.js';
+import {
+  DEFAULT_BINDINGS, SCHEME_BINDINGS, PILOT_BINDINGS, VERB_BINDINGS, activeScheme, binding,
+  resolveActionCodes, resolveActionLabel, formatBindingCode, MOUSE_ACTION_LABELS, DEFAULTS,
+} from '../data/inputBindingLabels.js';
+import { isTextEntryTarget, isUiCommandTarget, shouldNeutralizeFlightInput } from '../data/inputCapturePredicates.js';
+export { isTextEntryTarget, isUiCommandTarget, shouldNeutralizeFlightInput } from '../data/inputCapturePredicates.js';
+// The binding tables and label resolver live in the data leaf so presentation prints key labels
+// without evaluating the simulation; re-exported here so the input system's many readers keep
+// their imports.
+export {
+  DEFAULT_BINDINGS, SCHEME_BINDINGS, PILOT_BINDINGS, VERB_BINDINGS, activeScheme,
+  resolveActionCodes, resolveActionLabel, formatBindingCode, MOUSE_ACTION_LABELS, DEFAULTS,
+} from '../data/inputBindingLabels.js';
 // Input system: samples keyboard + mouse, projects the cursor to the world plane, and writes
 // state.input each tick. THREE control schemes, picked by settings.gameplay.controlScheme
 // ('pilot' default | 'helm-assist' | 'classic'):
@@ -281,117 +294,8 @@ function stepTravelLatch(host, state, inp, dt, lineOwnsAxis = false) {
 // Prompt answers still win the row while a decision is live: contactHail/promptDeck/wingmanRadial
 // capture and swallow their digits on document capture, and flight input is neutralized under
 // modals (`modalInputActive`) — the same slot-claim contract the rail was designed around.
-const VERB_BINDINGS = {
-  // G18-02 one set of keys: six inputs are the taught set — WASD move, mouse aim, LMB fire,
-  // F for the Line, Shift to boost, 1–5 for powers (E interact, M map stay UI-owned). Other verbs
-  // ships unbound by default and lives on the one context wheel held on Q (hold-Y on a pad);
-  // each is still rebindable, so a player who wants a dedicated key can put one back.
-  contextWheel:   ['KeyQ'],   // hold: the overflow wheel — tap slices are edges, level slices latch
-  siteBeam:       [],   // level: contextual beam for an explicitly selected World Site proxy
-  ...FLIGHT_CORE_KEYS,
-  // The five powers (edges). PULL deploys the Well; SHOVE the Repulsor plus a detonation of every
-  // armed charge and drift bomb; PIN the anchor Mass Seed; RIG the cone or, in a planet band, the
-  // skim scoop. BOMB is per scheme (the scheme tables below) because it inherits the old
-  // charge-throw letter, which differs between schemes.
-  pull:           ['Digit1'],
-  shove:          ['Digit2'],
-  pin:            ['Digit3'],
-  rig:            ['Digit5'],
-  scanPulse:      ['KeyC'], // edge: scanner pulse (8 s cd owned by scanner system) — R17: a real key
-  mine:           ['KeyG'], // level: hold to run the mining beam at the cursor — R17: a real key
-  scoop:          [],   // edge: the planet-band skim scoop (R17: its own wheel slice, not key 5)
-  cruise:         [],   // edge: toggle cruise charge (cruise system owns state)
-  autopursuit:    [],   // retired; retained as an inert save/input compatibility field.
-  // Linked shield pylons (Controlled Chaos packet 06): ONE labeled edge whose meaning is named by
-  // the HUD pill each time (PLACE FIRST ENDPOINT / LINK SECOND ENDPOINT / RECALL PAIR / CAPACITY
-  // REACHED) - it is not folded into another power. The shieldPylons system owns fitting, cost,
-  // placement and the pair lifecycle.
-  deployShieldPylon: [],
-  deployBeacon:   [],   // edge: drop a claim beacon in open space (beacons system owns cost/cap)
-  // Massline Physics Identity (Wave M2) level verbs — wheel latch slices; hold-to-toggle latch
-  // opt-in via accessibility.holdToToggle.{bulletTime,gyreSnare}.
-  bulletTime:     [],   // level: hold for time dilation (bulletTime system owns meter)
-  cloak:          ['KeyV'], // edge: toggle the cloak (module or the Stealth branch's Cloak; cloak system owns energy/gating)
-  // The Gyre Snare — held-key telekinetic katamari lash (gyreSnare system owns the state):
-  // hold to beam + hold the clump, release to bowl it.
-  gyreSnare:      [],   // level: hold to pull/snag/grow a ball, release to bowl it
-  // Drift-bomb bay (design/ORDNANCE_BOMBS_SPEC.md): the bay's cycle verb turns between the sticky
-  // impulse charge (the BOMB default while one is aboard) and the loaded drift bombs. The bombs
-  // system owns lifecycle/fuze/payload/selection.
-  cycleBomb:      [],   // edge: cycle the ordnance (the charge, then the loaded rack cells)
-  // VERB-13: dumps the selected hold lot as the payload body cargo already spawns. Cargo owns it.
-  jettisonLot:    [],
-  // The hull burst has NO verb of its own (owner principle 2026-09-30): the fitted boost upgrade
-  // rides the boost itself, and the hullBurst system polls the player's boost flag. There is no
-  // burst key to bind on keyboard, mouse or pad.
-  travelBurn:     [],   // edge: toggle the travel drive (latch owns the state machine)
-};
 
-const DEFAULT_BINDINGS = {   // CLASSIC scheme (1.x) + the new verbs
-  forward:  ['KeyW', 'ArrowUp'],
-  reverse:  ['KeyS', 'ArrowDown'],
-  yawRight: ['KeyD', 'ArrowRight'],
-  yawLeft:  ['KeyA', 'ArrowLeft'],
-  // G18-02: strafe leaves the letters — Q is the context wheel, E is interact. The verbs stay
-  // reachable as wheel latch slices and rebindable like every other action.
-  strafeLeft:  [],
-  strafeRight: [],
-  fire:     [],                 // LMB fires
-  brake:    ['KeyX'],           // R17: X is full stop; S/Down commands governed reverse thrust
-  autoFire: [],
-  countermeasure: [],          // deploy chaff/ECM (P1-7) — wheel tap by default, remappable
-  bomb: ['Digit4'],            // the BOMB power's hotbar seat
-  // The winch rides the wheel latch slices (or the Line's own hold grammar); both stay rebindable.
-  reelIn:  [],
-  reelOut: [],
-  ...VERB_BINDINGS,
-  // LMB fires; keyboard bindings are remappable.
-};
 
-const HELM_BINDINGS = {      // HELM ASSIST: mouse owns the nose, so A/D stay strafe here
-  forward:  ['KeyW', 'ArrowUp'],
-  reverse:  ['KeyS', 'ArrowDown'],
-  yawRight: [],                // nose follows cursor — yaw keys retired in this scheme
-  yawLeft:  [],
-  strafeLeft:  ['KeyA', 'ArrowLeft'],
-  strafeRight: ['KeyD', 'ArrowRight'],
-  fire:     [],                // LMB only
-  brake:    ['KeyX'],          // R17: X is full stop; S/Down commands governed reverse thrust
-  autoFire: [],
-  countermeasure: [],
-  bomb: ['Digit4'],
-  reelIn:  [],
-  reelOut: [],
-  ...VERB_BINDINGS,
-};
-
-export const PILOT_BINDINGS = {     // PILOT (default): keyboard flies, mouse fights
-  forward:  ['KeyW', 'ArrowUp'],
-  reverse:  ['KeyS', 'ArrowDown'],
-  yawRight: ['KeyD', 'ArrowRight'],  // yaw, including under thrust
-  yawLeft:  ['KeyA', 'ArrowLeft'],
-  // G18-02: Q is the context wheel and E is interact — strafe moves to wheel latch slices.
-  strafeLeft:  [],
-  strafeRight: [],
-  fire:     [],                      // LMB fires — the mouse is a weapon, not a rudder
-  brake:    ['KeyX'],                // R17: X is full stop; S/Down commands governed reverse thrust
-  autoFire: [],
-  countermeasure: [],
-  bomb: ['Digit4'],                  // the BOMB power's hotbar seat
-  reelIn:  [],
-  reelOut: [],
-  ...VERB_BINDINGS,
-};
-
-const SCHEME_BINDINGS = { pilot: PILOT_BINDINGS, classic: DEFAULT_BINDINGS, 'helm-assist': HELM_BINDINGS };
-
-// Active control scheme; pilot is the default — flight physics is the game's toy, and the toy
-// is played with the keyboard while the mouse targets/fires/grapples. Helm-assist (mouse-nose)
-// remains selectable for players who prefer cursor steering.
-function activeScheme(state) {
-  const s = state.settings && state.settings.gameplay && state.settings.gameplay.controlScheme;
-  return SCHEME_BINDINGS[s] ? s : 'helm-assist';
-}
 
 /**
  * Pure Pilot keyboard projection after rebind resolution.
@@ -424,48 +328,7 @@ export function projectPilotFlightControls({
   return projected;
 }
 
-// Resolve the live binding for an action: player rebinds (settings) win, then the active scheme's
-// table, then classic defaults. Always returns an array of codes.
-//
-// An old power verb name (deployWell, chargeDetonate, dropBomb, …) resolves to the power that now
-// owns its key, so every surface still asking "which key fires X" reads the live power key. A
-// custom code a player saved under an old name keeps driving its power (powerVerbs.js); settings
-// only ever stores the actions a player changed, so an untouched save simply reads the new row.
-function binding(state, action) {
-  const cfg = state.settings && state.settings.controls && state.settings.controls.bindings;
-  const scheme = SCHEME_BINDINGS[activeScheme(state)];
-  const power = powerVerbFor(action);
-  // X5 P0 — LABELS STAY HONEST. This resolver feeds the Help sheet, HUD prompts and the tick.
-  // Gating it by CONTEXT blanked every verb the player's current place refuses (a docked pilot
-  // read "-" for the whole flight sheet, a fighter lost Travel burn), so the Adventure contexts
-  // resolve the full binding here and the TICK gates in `_held` / `_heldExcept` / `_padEdge` /
-  // `_padHeld`. Swarm is the one exception: S5's compact arcade set IS the run's published
-  // contract, and `test/swarm-controls.test.mjs` pins that every Adventure-only verb is inert.
-  if (isSwarmControls(state) && !contextActionAllowed(state, power)) return [];
-  const saved = power === action ? (cfg && cfg[action]) : undefined;
-  const custom = saved || (POWER_VERBS.includes(power) ? savedCodesForPower(cfg, power) : undefined);
-  const list = custom
-    || (contextStockBindings(state)?.[power] || undefined)
-    || scheme[power] || DEFAULT_BINDINGS[power];
-  // A returning player's explicit use of a restored default key takes precedence over stock.
-  if (!custom && cfg && (power === 'boost' || power === 'tether')) {
-    return list.filter(code => !Object.entries(cfg).some(([owner, codes]) =>
-      owner !== power && (Array.isArray(codes) ? codes.includes(code) : codes === code)));
-  }
-  return Array.isArray(list) ? list : (list ? [list] : []);
-}
 
-export const DEFAULTS = { BINDINGS: DEFAULT_BINDINGS, SCHEMES: SCHEME_BINDINGS };
-
-const ARROW_GLYPHS = Object.freeze({
-  ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→',
-});
-const ARROW_WORDS = Object.freeze({
-  ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right',
-});
-
-/** Mouse buttons are not remappable; empty `fire` still means the left mouse button. */
-export const MOUSE_ACTION_LABELS = Object.freeze({ fire: 'LMB' });
 
 /** Flight actions the default route teaches. Interface keys live in `src/ui/bindings.js`. */
 export const TAUGHT_FLIGHT_ACTIONS = Object.freeze([
@@ -479,89 +342,6 @@ export const TAUGHT_FLIGHT_ACTIONS = Object.freeze([
  * Live bound KeyboardEvent.code list for a flight action.
  * Player rebinds win, then the active scheme, then classic defaults.
  */
-export function resolveActionCodes(state, action) {
-  return binding(state, action);
-}
-
-/** Short player-facing name for one KeyboardEvent.code. */
-export function formatBindingCode(code, { arrows = 'glyph' } = {}) {
-  if (!code) return '';
-  if (/^Key[A-Z]$/.test(code)) return code.slice(3);
-  if (/^Digit\d$/.test(code)) return code.slice(5);
-  if (/^Numpad\d$/.test(code)) return `Num ${code.slice(6)}`;
-  if (code.startsWith('Arrow')) {
-    const table = arrows === 'word' ? ARROW_WORDS : ARROW_GLYPHS;
-    return table[code] || code;
-  }
-  if (code === 'Space') return 'Space';
-  if (code === 'ShiftLeft') return 'L-Shift';
-  if (code === 'ShiftRight') return 'R-Shift';
-  if (code === 'ControlLeft') return 'L-Ctrl';
-  if (code === 'ControlRight') return 'R-Ctrl';
-  if (code === 'AltLeft') return 'L-Alt';
-  if (code === 'AltRight') return 'R-Alt';
-  if (code === 'NumLock') return 'Num Lock';
-  if (code === 'CapsLock') return 'Caps Lock';
-  if (code === 'Backquote') return '`';
-  if (code === 'Quote') return "'";
-  if (code === 'Backslash' || code === 'IntlBackslash') return '\\';
-  if (code === 'BracketLeft') return '[';
-  if (code === 'BracketRight') return ']';
-  if (code === 'Comma') return ',';
-  if (code === 'Period') return '.';
-  if (code === 'Minus') return '-';
-  if (code === 'Equal') return '=';
-  if (code === 'Semicolon') return ';';
-  if (code === 'Quote') return "'";
-  if (code === 'Slash') return '/';
-  if (code === 'MetaLeft') return 'L-Meta';
-  if (code === 'MetaRight') return 'R-Meta';
-  if (code === 'Enter') return 'Enter';
-  if (code === 'NumpadEnter') return 'Num Enter';
-  if (code === 'NumpadAdd') return 'Num +';
-  if (code === 'NumpadSubtract') return 'Num -';
-  if (code === 'NumpadMultiply') return 'Num *';
-  if (code === 'NumpadDivide') return 'Num /';
-  if (code === 'NumpadDecimal') return 'Num .';
-  if (code === 'PageUp') return 'Pg Up';
-  if (code === 'PageDown') return 'Pg Dn';
-  if (code === 'Insert') return 'Ins';
-  if (code === 'Delete') return 'Del';
-  if (code === 'Home') return 'Home';
-  if (code === 'End') return 'End';
-  if (code === 'Tab') return 'Tab';
-  if (code === 'Escape') return 'Esc';
-  if (code === 'Backspace') return 'Bksp';
-  if (code === 'PrintScreen') return 'PrtSc';
-  if (code === 'ScrollLock') return 'ScrLk';
-  if (code === 'Pause') return 'Pause';
-  if (code === 'ContextMenu') return 'Menu';
-  if (code === 'Mouse0' || code === 'mouse0') return MOUSE_ACTION_LABELS.fire;
-  if (code === 'Mouse2' || code === 'mouse2') return 'RMB';
-  // Last resort is never the raw DOM code: strip the mechanical prefix and split the camel case
-  // ('NumpadEnter' never reaches here, 'IntlRo' → 'Ro', 'LaunchApp1' → 'Launch App').
-  return code.replace(/^(Key|Digit|Numpad)/, '').replace(/([a-z])([A-Z])/g, '$1 $2') || code;
-}
-
-/**
- * The label every HUD / help / prompt surface must print for a flight action.
- * An empty `fire` binding still has its fixed left mouse button.
- */
-export function resolveActionLabel(state, action, { sep = '/', arrows = 'glyph', empty = '' } = {}) {
-  const codes = binding(state, action);
-  if (!codes.length) {
-    if (action === 'fire') return MOUSE_ACTION_LABELS.fire;
-    // R17: right mouse is the Line's fixed seat, so an unbound keyboard seat still has a key —
-    // never a blank or "unbound".
-    if (action === 'tether') return 'RMB';
-    return empty;
-  }
-  if (codes.length === 2 && codes.includes('ShiftLeft') && codes.includes('ShiftRight')) return 'Shift';
-  // Two codes that print the same glyph (Backslash / IntlBackslash) are one label, not "\/\\".
-  const keyboard = Array.from(new Set(codes.map((c) => formatBindingCode(c, { arrows })).filter(Boolean))).join(sep);
-  // R17: right mouse is the fixed Line seat; the keyboard half remains the remappable binding.
-  return action === 'tether' ? (keyboard ? `RMB / ${keyboard}` : 'RMB') : keyboard;
-}
 
 const KEY_CODE_FALLBACKS = {
   w: 'KeyW',
@@ -951,15 +731,6 @@ function dropUnreleasedHeldEdges(host, keys, reason) {
   queue.length = write;
 }
 
-export function isTextEntryTarget(target) {
-  if (!target || typeof target.closest !== 'function') return false;
-  return !!target.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""], [data-text-input]');
-}
-
-export function isUiCommandTarget(target) {
-  if (!target || typeof target.closest !== 'function') return false;
-  return !!target.closest('button, [role="button"], a[href], input, textarea, select, [contenteditable="true"], [contenteditable=""], #ui-root, #screens');
-}
 
 // --- sim-lane overrides ------------------------------------------------------
 // When the whole sim runs in a worker (simLane=worker), DOM facts the reducer
@@ -1020,11 +791,6 @@ function neutralAutoTargetVector() {
   return { active: false, screenX: 0, screenY: 0, worldX: 0, worldZ: 0, magnitude: 0 };
 }
 
-export function shouldNeutralizeFlightInput(state, modalActive = false) {
-  const stack = state && state.ui && state.ui.screenStack;
-  return !state || state.mode !== 'flight' || !!(stack && stack.length)
-    || modalActive === true || !!(state.input && state.input.blocked) || state.render?.contextRecovery?.simPaused === true;
-}
 
 function writeAutoTargetVector(
   inp,

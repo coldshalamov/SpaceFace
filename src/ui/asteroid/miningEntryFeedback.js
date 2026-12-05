@@ -1,4 +1,4 @@
-import { formatBindingCode } from '../../systems/input.js';
+import { formatBindingCode } from '../../data/inputBindingLabels.js';
 
 // The controller resolves overlapping bindings in this order; only advertise a key that it
 // will actually route to the suggested direction. Prefer inward at the surface.
