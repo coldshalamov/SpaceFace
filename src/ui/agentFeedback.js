@@ -11,7 +11,7 @@
 import { createTimeEffects, readTimeEffectsRequests } from '../core/timeEffects.js';
 import { recentRuntimeErrors } from '../core/errorBoundary.js';
 import { buildDiagnosticsReport, copyTextToClipboard } from './diagnosticsReport.js';
-import { isTextEntryTarget } from '../systems/input.js';
+import { isTextEntryTarget } from '../data/inputCapturePredicates.js';
 
 export const AGENT_FEEDBACK_HOTKEY = Object.freeze({
   code: 'BracketRight',

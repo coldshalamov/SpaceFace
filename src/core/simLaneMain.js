@@ -95,16 +95,8 @@ import {
   laneCameraFramePayload,
   clearLanePendingTarget,
 } from './simLaneCommands.js';
-import {
-  bindFlightPointerSurface,
-  modalInputActive,
-  shouldNeutralizeFlightInput,
-  captureDisplayedLineIdentity,
-  flightKeyDownDescriptor,
-  flightKeyUpDescriptor,
-  flightMouseDownDescriptor,
-  isUiCommandTarget,
-} from '../systems/input.js';
+import { bindFlightPointerSurface, modalInputActive, captureDisplayedLineIdentity, flightKeyDownDescriptor, flightKeyUpDescriptor, flightMouseDownDescriptor } from '../systems/input.js';
+import { shouldNeutralizeFlightInput, isUiCommandTarget } from '../data/inputCapturePredicates.js';
 import {
   advanceFixedTimestep,
   LOOP_FIXED_DT,

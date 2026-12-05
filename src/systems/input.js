@@ -6,6 +6,8 @@ import {
   DEFAULT_BINDINGS, SCHEME_BINDINGS, PILOT_BINDINGS, VERB_BINDINGS, activeScheme, binding,
   resolveActionCodes, resolveActionLabel, formatBindingCode, MOUSE_ACTION_LABELS, DEFAULTS,
 } from '../data/inputBindingLabels.js';
+import { isTextEntryTarget, isUiCommandTarget, shouldNeutralizeFlightInput } from '../data/inputCapturePredicates.js';
+export { isTextEntryTarget, isUiCommandTarget, shouldNeutralizeFlightInput } from '../data/inputCapturePredicates.js';
 // The binding tables and label resolver live in the data leaf so presentation prints key labels
 // without evaluating the simulation; re-exported here so the input system's many readers keep
 // their imports.
@@ -732,15 +734,6 @@ function dropUnreleasedHeldEdges(host, keys, reason) {
   queue.length = write;
 }
 
-export function isTextEntryTarget(target) {
-  if (!target || typeof target.closest !== 'function') return false;
-  return !!target.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""], [data-text-input]');
-}
-
-export function isUiCommandTarget(target) {
-  if (!target || typeof target.closest !== 'function') return false;
-  return !!target.closest('button, [role="button"], a[href], input, textarea, select, [contenteditable="true"], [contenteditable=""], #ui-root, #screens');
-}
 
 // --- sim-lane overrides ------------------------------------------------------
 // When the whole sim runs in a worker (simLane=worker), DOM facts the reducer
@@ -801,11 +794,6 @@ function neutralAutoTargetVector() {
   return { active: false, screenX: 0, screenY: 0, worldX: 0, worldZ: 0, magnitude: 0 };
 }
 
-export function shouldNeutralizeFlightInput(state, modalActive = false) {
-  const stack = state && state.ui && state.ui.screenStack;
-  return !state || state.mode !== 'flight' || !!(stack && stack.length)
-    || modalActive === true || !!(state.input && state.input.blocked) || state.render?.contextRecovery?.simPaused === true;
-}
 
 function writeAutoTargetVector(
   inp,
