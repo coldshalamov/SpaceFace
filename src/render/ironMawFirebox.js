@@ -7,10 +7,13 @@ const FIRE_OUT_S = 0.4;
 const GROUND_LENGTH_WU = 150;
 const GROUND_WIDTH_WU = 90;
 const GROUND_LEAD_WU = 55;
-// The hot core glows in the open jaw at the height the bow flies (the flight plane), and draws over
-// the bow hull: a core parked under the hull at deck height was hidden by the boss it belongs to.
-const CORE_FLIGHT_Y = 0;
+// The hot core belongs under the player's flight plane, not on top of it. The Maw's
+// measured hull top can pull it lower, but it never rides at y=0 where it covers the ship.
+const CORE_FALLBACK_Y = -0.05;
+const CORE_ABOVE_HULL_WU = 0.22;
+const CORE_BELOW_FLIGHT_Y = -0.05;
 const _mouth = {};
+const _bounds = new THREE.Box3();
 const _local = { x: 0, z: 0 };
 
 function radialTexture(inner, outer) {
@@ -48,7 +51,7 @@ function buildFirebox(scene) {
     map: coreTexture,
     transparent: true,
     opacity: 0,
-    depthTest: false,
+    depthTest: true,
     depthWrite: false,
     // Additive fire vanishes over the lamp-lit cream deck; the jaw core alpha-blends instead.
     blending: THREE.NormalBlending,
@@ -73,7 +76,46 @@ function buildFirebox(scene) {
   ground.renderOrder = 3;
   scene.add(ground);
   scene.add(core);
-  return { core, ground, alpha: 0, time: 0 };
+  return { core, ground, alpha: 0, time: 0, hullTopBossId: null, hullTopY: null };
+}
+
+export function ironMawCoreHeight(hullTopY) {
+  return Number.isFinite(hullTopY)
+    ? Math.min(hullTopY + CORE_ABOVE_HULL_WU, CORE_BELOW_FLIGHT_Y)
+    : CORE_FALLBACK_Y;
+}
+
+function meshHasOpaqueHullSurface(mesh) {
+  if (!mesh || mesh.visible === false || !mesh.material) return false;
+  const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+  return materials.some((mat) => mat && mat.transparent !== true && mat.opacity !== 0 && mat.depthWrite !== false);
+}
+
+function horizontalDistanceSqXZ(box, x, z) {
+  const dx = x < box.min.x ? box.min.x - x : x > box.max.x ? x - box.max.x : 0;
+  const dz = z < box.min.z ? box.min.z - z : z > box.max.z ? z - box.max.z : 0;
+  return dx * dx + dz * dz;
+}
+
+function measureMawHullTop(owner, fx, boss, x, z, radius) {
+  if (!boss || fx.hullTopBossId === boss.id) return fx.hullTopY;
+  const root = owner._meshes && typeof owner._meshes.get === 'function'
+    ? owner._meshes.get(boss.id)
+    : null;
+  fx.hullTopBossId = boss.id;
+  fx.hullTopY = null;
+  if (!root || !root.isObject3D) return fx.hullTopY;
+  root.updateWorldMatrix(true, true);
+  const reach = Math.max(1, Number(radius) || 1);
+  let top = -Infinity;
+  root.traverse((mesh) => {
+    if (!mesh.isMesh || !meshHasOpaqueHullSurface(mesh)) return;
+    _bounds.setFromObject(mesh);
+    if (!Number.isFinite(_bounds.max.y)) return;
+    if (horizontalDistanceSqXZ(_bounds, x, z) <= reach * reach) top = Math.max(top, _bounds.max.y);
+  });
+  if (top > -Infinity) fx.hullTopY = top;
+  return fx.hullTopY;
 }
 
 /**
@@ -101,7 +143,10 @@ export function updateIronMawFirebox(owner, dt = 0.016) {
   else { _local.x = mouth.x; _local.z = mouth.z; }
   const pulse = ironMawFirePulse(fx.time);
   const radius = mouth.radius * 0.9 * pulse;
-  fx.core.position.set(_local.x + mouth.forwardX * 6, CORE_FLIGHT_Y, _local.z + mouth.forwardZ * 6);
+  fx.core.position.set(_local.x + mouth.forwardX * 6,
+    ironMawCoreHeight(measureMawHullTop(owner, fx, mouth.boss,
+      _local.x + mouth.forwardX * 6, _local.z + mouth.forwardZ * 6, mouth.radius)),
+    _local.z + mouth.forwardZ * 6);
   fx.core.scale.set(radius * 2, radius * 2, 1);
   fx.core.material.opacity = 0.88 * fx.alpha;
 

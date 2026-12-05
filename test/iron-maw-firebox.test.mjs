@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { ironMawFireFade, ironMawFirePulse, updateIronMawFirebox } from '../src/render/ironMawFirebox.js';
+import { ironMawCoreHeight, ironMawFireFade, ironMawFirePulse, updateIronMawFirebox } from '../src/render/ironMawFirebox.js';
 
 function mockCanvas() {
   globalThis.document = {
@@ -78,9 +78,9 @@ test('Iron Maw firebox parks one hot core and one ground cookie at the open mout
   assert.ok(Math.abs(fx.ground.rotation.y) < 1e-12);
   assert.equal(fx.ground.material.blending, THREE.AdditiveBlending);
   assert.equal(fx.ground.material.depthTest, true);
-  assert.equal(fx.core.material.depthTest, false, 'the core glows in the jaw over the bow hull, not hidden under it');
+  assert.equal(fx.core.material.depthTest, true, 'the player hull can occlude the fire when it flies through the jaw');
   assert.equal(fx.core.material.blending, THREE.NormalBlending, 'the core stays visible over the lamp-lit deck');
-  assert.equal(fx.core.position.y, 0, 'the core sits at the height the bow flies');
+  assert.equal(fx.core.position.y, -0.05, 'the unmeasured core sits just below the player flight plane');
   assert.equal(scene.children.length, 2, 'one persistent core plus one persistent ground quad');
 
   owner.state.capitalBossEncounters.fights['swarm:w5'].phase = 'attack';
@@ -88,6 +88,24 @@ test('Iron Maw firebox parks one hot core and one ground cookie at the open mout
   assert.equal(fx.alpha, 0);
   assert.equal(fx.core.visible, false, 'closed jaw has no fire core');
   assert.equal(fx.ground.visible, false, 'closed jaw has no ground fire');
+});
+
+test('the Maw hull top seats the fire below flight but just over low hullwork', () => {
+  assert.equal(ironMawCoreHeight(null), -0.05);
+  assert.equal(ironMawCoreHeight(-4), -3.78);
+  assert.equal(ironMawCoreHeight(2), -0.05, 'high hullwork never lifts the core into the flight plane');
+
+  mockCanvas();
+  const scene = new THREE.Scene();
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(8, 2, 8));
+  hull.position.set(176, -4, 200);
+  const farHull = new THREE.Mesh(new THREE.BoxGeometry(8, 2, 8));
+  farHull.position.set(0, 20, 0);
+  scene.add(farHull);
+  scene.add(hull);
+  const owner = { scene, state: mawState(), _meshes: new Map([[1, hull]]) };
+  for (let i = 0; i < 13; i++) updateIronMawFirebox(owner, 1 / 60);
+  assert.equal(owner._ironMawFirebox.core.position.y, -2.78, 'measured low hull top plus the small fire lip');
 });
 
 test('a paused Iron Maw fight keeps its fire lit and still', () => {
