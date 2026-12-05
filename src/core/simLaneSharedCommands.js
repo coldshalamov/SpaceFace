@@ -49,6 +49,7 @@ export const LANE_SETTINGS_WRITERS = {
     layout[value.key] = { x: Number(value.x) || 0, y: Number(value.y) || 0 };
   },
   'settings.video.bloom': (s, v) => { if (s.settings && s.settings.video) s.settings.video.bloom = !!v; },
+  'settings.video.brightness': (s, v) => { if (s.settings && s.settings.video) s.settings.video.brightness = v; },
   'settings.video.exposure': (s, v) => { if (s.settings && s.settings.video) s.settings.video.exposure = v; },
   'settings.video.grade': (s, v) => { if (s.settings && s.settings.video) s.settings.video.grade = v; },
   'settings.video.vignette': (s, v) => { if (s.settings && s.settings.video) s.settings.video.vignette = v; },

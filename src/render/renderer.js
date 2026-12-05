@@ -1,4 +1,5 @@
 import { beginWorldFrame, getWorldFrame, noteWorldLayer, setWorldClockPublishTarget, worldPhase, worldTime } from './worldFrame.js';
+import { exposedWithVideoBrightness } from './brightness.js';
 import { createHiddenSubtreeLifecycleMethods } from './runtime/hiddenSubtreeLifecycle.js';
 import { assertCompleteAppearanceAdmission, isOwnerInactiveCancellation } from './appearanceAdmissionReceipt.js';
 import { rigidBatchDepthProvenOff, subscribeRigidBatchShadowWarm } from './rigidBatchShadowGate.js';
@@ -10959,7 +10960,7 @@ export const render = {
       this._domInstrumentation = installDomInstrumentation(perfCounters);
     }
 
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMapping = THREE.NeutralToneMapping;
     renderer.setClearColor(0x060912, 1);
     this._syncProjectionViewport();
     const drawSize = applyRendererSize(renderer, state);
@@ -29971,13 +29972,16 @@ export const render = {
 
   _applySectorPostTransitionOptions(options) {
     if (!options) return;
-    this._nocturne?.setExposureBase(options.exposure);
+    const transitionVideo = (this.state && this.state.settings && this.state.settings.video) || {};
+    const transitionExposure = exposedWithVideoBrightness(options.exposure, transitionVideo);
+    this._nocturne?.setExposureBase(transitionExposure);
+    options.exposure = transitionExposure;
     if (this.bloom) this.bloom.setOptions(options);
     if (this.renderer) {
-      this.renderer.toneMappingExposure = Number.isFinite(options.exposure) ? options.exposure : 1;
+      this.renderer.toneMappingExposure = transitionExposure;
       this.renderer.toneMapping = options.acesToneMapping === false
         ? THREE.NoToneMapping
-        : THREE.ACESFilmicToneMapping;
+        : THREE.NeutralToneMapping;
     }
     if (this._renderGraph) {
       const graphOptions = this._sectorPostTransition.graphOptions;
@@ -30050,14 +30054,15 @@ export const render = {
       + `|hdr-${packedHdr}`;
     if (!force && this._postOptionsSig === sig) return;
     this._postOptionsSig = sig;
-    this._nocturne?.setExposureBase(norm.exposure);
+    const displayExposure = exposedWithVideoBrightness(norm.exposure, vd);
+    this._nocturne?.setExposureBase(displayExposure);
     const postOpts = {
       bloom: norm.bloom,
       bloomStrength: norm.bloomStrength,
       strength: norm.bloomStrength,
       threshold: norm.bloomThreshold,
       bloomThreshold: norm.bloomThreshold,
-      exposure: norm.exposure,
+      exposure: displayExposure,
       acesToneMapping: norm.acesToneMapping,
       bloomLevels: norm.bloomLevels,
       compactBloom,
@@ -30073,17 +30078,17 @@ export const render = {
     // Native presentation is reserved for a degraded post-processor fallback. Keep Three's exposure
     // and tone mapper aligned so that exceptional route still degrades predictably.
     if (this.renderer) {
-      this.renderer.toneMappingExposure = Number.isFinite(norm.exposure) ? norm.exposure : 1;
+      this.renderer.toneMappingExposure = displayExposure;
       this.renderer.toneMapping = norm.acesToneMapping === false
         ? THREE.NoToneMapping
-        : THREE.ACESFilmicToneMapping;
+        : THREE.NeutralToneMapping;
     }
     if (this._renderGraph) {
       const graphOpts = {
         bloom: norm.bloom !== false,
         bloomStrength: norm.bloomStrength,
         bloomThreshold: norm.bloomThreshold,
-        exposure: norm.exposure,
+        exposure: displayExposure,
         acesToneMapping: norm.acesToneMapping,
         grade: norm.grade,
         vignette: norm.vignette,
@@ -39999,6 +40004,7 @@ export const render = {
       options.exposure = Math.max(PHOTO_EXPOSURE_MIN, Math.min(PHOTO_EXPOSURE_MAX, photo.exposure));
       if (this.bloom) this.bloom.setOptions(options);
       if (this._renderGraph) this._renderGraph.setOptions(options);
+      options.exposure = exposedWithVideoBrightness(options.exposure, this.state?.settings?.video);
       if (this.renderer) this.renderer.toneMappingExposure = options.exposure;
     }
     // All transform writes for the frame are complete before this dispatch. One explicit walk
