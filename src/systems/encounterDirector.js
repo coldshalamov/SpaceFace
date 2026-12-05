@@ -169,6 +169,10 @@ import { sectorScarcityTerm } from './fieldDepletion.js';
 import { DENIABLE_CAUSE_TAG } from '../data/economyContractTemplates.js';
 import { heatLevelFor } from './heat.js'; // READ-ONLY (C11 clause tier)
 import {
+  firstHaulBlocksEncounterShape,
+  firstHaulProtectionActive,
+} from './firstHaulProtection.js';
+import {
   DENIABLE_BURN_EPOCHS, DENIABLE_EMBOLDEN_EPOCHS, DENIABLE_EMBOLDEN_BONUS, DENIABLE_CLEAN_REP,
   DENIABLE_CLEAN_BARK, deniableBurnedRumor, deniableEmboldenedRumor,
   deniableBoardEpoch, emboldenedBonus,
@@ -562,6 +566,7 @@ export const encounterDirector = {
         this.emit(name, payload);
       },
       docked: isDocked(this.state),
+      firstHaulProtectionActive: firstHaulProtectionActive(this.state),
       spawnCargoPod: (s, spec) => spawnJettisonedCargoPod(s, spec, this.helpers),
       removeEntity: (id, opts) => (
         this.helpers && typeof this.helpers.removeEntity === 'function'
@@ -1350,6 +1355,10 @@ export const encounterDirector = {
     const item = dir.pending[dueIdx];
     const shape = ENCOUNTERS[item.shapeId];
     if (!shape || !encounterScriptFor(shape)) { dir.pending.splice(dueIdx, 1); return; }
+    if (firstHaulProtectionActive(state) && firstHaulBlocksEncounterShape(shape)) {
+      dir.pending.splice(dueIdx, 1);
+      return;
+    }
 
     const defer = () => { item.dueAt = now + DEFER_S; };
     const gateDefer = () => {
