@@ -16,6 +16,8 @@
 // `flyBatch` is the part the wasm crowd core also implements (engine/crowd-core, cc_fly_batch); this
 // file is the reference the cargo and node parity tests hold it to.
 
+import { laneCore } from './crowdCore/loader.js';
+
 export const GHOST_RESYNC_EPS2 = 1e-4;
 const fr = Math.fround;
 
@@ -50,22 +52,12 @@ export function wrapAngle(value) {
   return out;
 }
 
-// The wasm crowd core runs the same kernel (engine/crowd-core cc_fly_batch). It is loaded once, async,
-// from the committed .wasm; until it loads (or if it cannot) the JS reference above runs. Both are
-// bit-equal (test/projectile-flight-parity.test.mjs), so which one ran never changes a replay.
-let wasmFly = null;
-let wasmTried = false;
-export async function initProjectileFlightCore() {
-  if (wasmTried) return wasmFly !== null;
-  wasmTried = true;
-  try {
-    const { loadCrowdCore } = await import('./crowdCore/loader.js');
-    const core = await loadCrowdCore({ maxXf: 8, maxShips: 8, maxRocks: 8, maxBullets: 8192, maxPickups: 8, maxHits: 8, maxCellEntries: 64, cols: 2, rows: 2 });
-    wasmFly = core.fly;
-  } catch { wasmFly = null; }
-  return wasmFly !== null;
-}
-export function projectileFlightBackend() { return wasmFly ? 'wasm' : 'js'; }
+// The lane's wasm crowd core runs the same kernel (engine/crowd-core cc_fly_batch) over its flight
+// columns. The lane core is loaded once (src/core/crowdCore/loader.js preloadLaneCore, awaited by
+// physics.prepareBackend and the new-game boot); until it loads (or if it cannot) the JS reference
+// above runs. Both are bit-equal (test/projectile-flight-parity.test.mjs), so which one ran never
+// changes a replay.
+export function projectileFlightBackend() { return laneCore() ? 'wasm' : 'js'; }
 
 let cap = 0;
 let X, Z, VX, VZ;
@@ -122,17 +114,17 @@ export function flyProjectiles(list, ctx) {
   }
   const n = batch.length;
   if (n === 0) return;
-  grow(n);
-  for (let i = 0; i < n; i++) { const b = batch[i]._ghost; X[i] = b.x; Z[i] = b.z; VX[i] = b.vx; VZ[i] = b.vz; }
-  if (wasmFly && n <= wasmFly.capacity) {
-    wasmFly.x.set(X.subarray(0, n)); wasmFly.z.set(Z.subarray(0, n));
-    wasmFly.vx.set(VX.subarray(0, n)); wasmFly.vz.set(VZ.subarray(0, n));
-    wasmFly.run(n, steps, substeps, h);
-    X.set(wasmFly.x.subarray(0, n)); Z.set(wasmFly.z.subarray(0, n));
-  } else (ctx.fly || flyBatch)(X, Z, VX, VZ, n, steps, substeps, h);
+  // Fly in the lane core's flight columns in place; the JS scratch columns only when it is absent.
+  const core = laneCore();
+  const lane = core !== null && n <= core.fly.capacity ? core.fly : null;
+  let x, z, vx, vz;
+  if (lane !== null) { x = lane.x; z = lane.z; vx = lane.vx; vz = lane.vz; } else { grow(n); x = X; z = Z; vx = VX; vz = VZ; }
+  for (let i = 0; i < n; i++) { const b = batch[i]._ghost; x[i] = b.x; z[i] = b.z; vx[i] = b.vx; vz[i] = b.vz; }
+  if (lane !== null) lane.run(n, steps, substeps, h);
+  else (ctx.fly || flyBatch)(x, z, vx, vz, n, steps, substeps, h);
   for (let i = 0; i < n; i++) {
     const e = batch[i], b = e._ghost;
-    b.x = X[i]; b.z = Z[i];
+    b.x = x[i]; b.z = z[i];
     e.pos.x = b.x + ox; e.pos.z = b.z + oz;
     e.vel.x = b.vx; e.vel.z = b.vz;
     e.rot = b.rot;

@@ -1372,7 +1372,17 @@ ${A} .orr-armory-budget__spend { stroke:#f2b950 !important; stroke-width:6px !im
   ${A} .sf-cru-dealt .sf-cru-name { grid-area:2 / 2 !important; margin:0 !important; font-size:16px !important; }
   ${A} .sf-cru-dealt .sf-cru-card--dealt :is(.sf-cru-blurb,.sf-cru-activation,.sf-cru-slot,.sf-cru-afford) { display:none !important; }
   ${A} .sf-cru-stage > .sf-cru-cards:not([hidden]) { min-height:80px !important; height:auto !important; flex:1 1 auto !important; }
-  ${A} .orr-armory-reading.orr-armory-reading { grid-area:2 / 2 !important; min-height:0 !important; height:100% !important; overflow:auto !important; padding:10px 12px !important; }
+  /* the three dealt offers stand whole beside the inspector: the stage's fade and its 64px tail are for the
+     Browse-all catalog, and over three cards they half-dissolved the second and hid the third (bench 844x390);
+     the screen's title already names the shelf, so the section word stands down while the three are dealt */
+  ${A} .sf-cru-stage:has(> .sf-cru-dealt:not([hidden])) { padding-bottom:0 !important; -webkit-mask-image:none !important; mask-image:none !important; }
+  ${A} .sf-cru-stage:has(> .sf-cru-dealt:not([hidden])) > .orr-armory-section { display:none !important; }
+  ${A} .sf-cru-dealt { gap:4px !important; }
+  ${A} .sf-cru-dealt .sf-cru-card.sf-cru-card--dealt { padding-top:3px !important; padding-bottom:3px !important; }
+  /* the inspector runs the full right column down to the frame's foot, so the Install key stands inside it
+     on arrival: sharing a row with the foot left it a 134px panel whose key sat under its own fade (bench
+     844x390). The foot keeps the left column under the three offers; its loadout line is one scrolling row. */
+  ${A} .orr-armory-reading.orr-armory-reading { grid-area:2 / 2 / 4 / 3 !important; min-height:0 !important; height:100% !important; overflow:auto !important; padding:10px 12px !important; }
   /* landscape handheld: this branch scrolls the reading again, so the dissolve comes back —
      the ≤760 stand-down above would otherwise leave the hardest-scrolling branch a hard cut
      (REVIEW-FIX05-BATCH finding 4) */
@@ -1382,12 +1392,16 @@ ${A} .orr-armory-budget__spend { stroke:#f2b950 !important; stroke-width:6px !im
   ${A} .orr-armory-reading__name { order:-2; font-size:22px !important; margin:2px 0 5px !important; }
   ${A} .orr-armory-reading__buy { order:-1; margin:2px 0 7px !important; }
   ${A} .orr-armory-purchase { min-height:35px; padding:6px 10px; }
-  ${A} > .k-foot { grid-area:3 / 1 / 4 / -1 !important; position:relative !important; padding:5px 0 0 !important; background:#0f0f10 !important; border:0; border-top:1px solid var(--armory-rule); box-shadow:none !important; }
+  ${A} > .k-foot { grid-area:3 / 1 / 4 / 2 !important; position:relative !important; padding:5px 0 0 !important; background:#0f0f10 !important; border:0; border-top:1px solid var(--armory-rule); box-shadow:none !important; }
   ${A} .k-foot .k-words { flex:1 0 100% !important; gap:4px !important; justify-content:flex-start !important; }
   ${A} .k-foot .k-words > li { flex:0 1 auto !important; }
   ${A} .k-foot .k-words > li:has(.k-word--primary), ${A} .k-foot .k-words > li:has([aria-expanded]) { order:-1; }
   ${A} .k-foot .k-words .k-word { min-height:34px !important; padding:4px 8px !important; font-size:12px !important; }
   ${A} .k-foot .sf-cru-fine, ${A} .k-foot .sf-cru-kbd { display:none !important; }
+  ${A} .k-foot .orr-armory-launch-summary { flex:1 0 100% !important; flex-wrap:nowrap !important; overflow-x:auto !important; overflow-y:hidden !important; scrollbar-width:none;
+    -webkit-mask-image:linear-gradient(90deg, #000 calc(100% - 28px), transparent) !important; mask-image:linear-gradient(90deg, #000 calc(100% - 28px), transparent) !important; }
+  ${A} .k-foot .orr-armory-launch-summary::-webkit-scrollbar { display:none; }
+  ${A} .k-foot .orr-armory-launch-summary > * { flex:none !important; }
 }
 @media (forced-colors:active) {
   ${A} :is(.orr-armory-reading,.sf-cru-dealtface,.orr-armory-wallet) { border-color:CanvasText; }

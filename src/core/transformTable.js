@@ -24,15 +24,7 @@ export class TransformTable {
 
   constructor({ capacity = 4096, buffer = null, byteOffset = 0 } = {}) {
     this.capacity = capacity;
-    const buf = buffer || new ArrayBuffer(TransformTable.byteLength(capacity));
-    this.buffer = buf;
-    this.byteOffset = byteOffset;
-    let o = byteOffset;
-    const col = () => { const a = new Float64Array(buf, o, capacity); o += capacity * 8; return a; };
-    this.pos = { x: col(), y: col(), z: col() };
-    this.prevPos = { x: col(), y: col(), z: col() };
-    this.vel = { x: col(), y: col(), z: col() };
-    this.entityIds = col();
+    this._carve(buffer || new ArrayBuffer(TransformTable.byteLength(capacity)), byteOffset);
     this._next = new Int32Array(capacity).fill(-1);
     this._prev = new Int32Array(capacity).fill(-1);
     this._live = new Uint8Array(capacity);
@@ -42,6 +34,19 @@ export class TransformTable {
     this.head = -1;
     this.tail = -1;
     this.count = 0;
+  }
+
+  /** Point the 10 columns at `buf` from `byteOffset` (pos xyz | prevPos xyz | vel xyz | entityId). */
+  _carve(buf, byteOffset) {
+    const capacity = this.capacity;
+    this.buffer = buf;
+    this.byteOffset = byteOffset;
+    let o = byteOffset;
+    const col = () => { const a = new Float64Array(buf, o, capacity); o += capacity * 8; return a; };
+    this.pos = { x: col(), y: col(), z: col() };
+    this.prevPos = { x: col(), y: col(), z: col() };
+    this.vel = { x: col(), y: col(), z: col() };
+    this.entityIds = col();
   }
 
   allocSlot(entityId) {
@@ -148,6 +153,14 @@ export class ColumnVec3 {
     v.#s = 0; v.#T = null;
   }
 
+  /**
+   * The view's table moved its columns (a lane-core table handing its storage back,
+   * coreTransformTable.js evict): keep the slot, read and write `columnSet` from now on.
+   */
+  static rebind(v, table, columnSet) {
+    v.#T = table; v.#X = columnSet.x; v.#Y = columnSet.y; v.#Z = columnSet.z;
+  }
+
   set(x, y, z) { const s = this.#s; this.#X[s] = x; this.#Y[s] = y; this.#Z[s] = z; return this; }
   setScalar(v) { const s = this.#s; this.#X[s] = v; this.#Y[s] = v; this.#Z[s] = v; return this; }
   setX(v) { this.#X[this.#s] = v; return this; }
@@ -232,15 +245,32 @@ export function releaseEntityTransform(table, entity) {
 /** Slots per GameState: far above the worst fight (60 ships, 300 rocks, 2,000 bullets) with headroom. */
 export const ENTITY_TRANSFORM_CAPACITY = 16384;
 
-/** The table a GameState owns. */
-export function createEntityTransforms() {
-  return new TransformTable({ capacity: ENTITY_TRANSFORM_CAPACITY });
+// The lane's crowd core owns the transform table once it has loaded (TARGET.md section 1): its
+// columns are core memory and its slot allocator / spawn order are the core's. The core module
+// registers itself here (src/core/crowdCore/coreTransformTable.js) so this file never imports it:
+// CoreTransformTable extends TransformTable, and a static import back would be a load-order cycle.
+let laneTables = null;
+/** `make(claim)` returns a core-backed table, or null when the core is not ready or not free. */
+export function registerLaneTransforms(make) { laneTables = typeof make === 'function' ? make : null; }
+
+/**
+ * The table a GameState owns: the lane core's when it is loaded and no other table holds it, else
+ * a plain JS table. Both follow the same slot and order rules with the same f64 values, so which
+ * one a state got never changes a replay. `claim: true` takes the core from whoever holds it (the
+ * previous holder keeps working on a JS copy of its slots).
+ */
+export function createEntityTransforms({ claim = false } = {}) {
+  const t = laneTables !== null ? laneTables(claim === true) : null;
+  return t || new TransformTable({ capacity: ENTITY_TRANSFORM_CAPACITY });
 }
 
 /**
  * Call right after state.entities.clear(): every entity is gone, so the whole table starts over.
- * Old corpses keep their views onto the old table's arrays, which stay alive while referenced.
+ * This is where a state adopts the lane core (a table made before the core loaded included).
+ * Old corpses keep their views onto the old table's arrays, which stay alive while referenced:
+ * when the old table was the core's, it first moves its slots to JS arrays of its own and rebinds
+ * every view, so a corpse never reads the next run's tenant of its slot.
  */
 export function resetEntityTransforms(state) {
-  if (state) state.transforms = createEntityTransforms();
+  if (state) state.transforms = createEntityTransforms({ claim: true });
 }

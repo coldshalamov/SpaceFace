@@ -400,6 +400,13 @@ export const MOBILE_SCREEN_CSS = `
     overflow-wrap:anywhere !important; color:rgb(236 230 216 / .82) !important;
   }
   ${B} :is(.sx-fac__stage, .sx-bar__stage, .sx-ct__stage) { grid-template-columns:minmax(0,1fr) !important; }
+  /* a sideways phone keeps the faction orbit beside its reading (the reading is placed in column 2), and the
+     orbit's column is wide enough for its flank names: left the implicit leftover 277px, the ring's minimum
+     radius pushed FULFILLMENT and VERGE-LAYERS 60px off the glass (bench 844x390); the standing ladder beside
+     it draws its compact scale */
+  @media (orientation:landscape) and (min-width:700px) {
+    ${B} .sx-fac__stage { grid-template-columns:minmax(0, 460px) minmax(0, 1fr) !important; column-gap:12px !important; }
+  }
   /* Contract dossier: a phone-sized title and reward, and ACCEPT docks on a full-width opaque band so the
      dossier scrolls under it instead of through it. Over 800px tall only:
      shorter phones already keep ACCEPT in flow with the compact title. */
@@ -692,8 +699,10 @@ export const MOBILE_SCREEN_CSS = `
      the ring on a desktop, not after the whole stats sheet */
   ${W} .sx-sw__main > .sx-sw-verbs { order:1 !important; }
   ${W} .sx-sw__main > .sx-sw__stats { order:2 !important; }
+  /* the flat finish draws the nameplate as a filled, ruled plate (stationFlatLayouts PLATE), so it keeps an
+     inner margin: at padding 0 the ship's name and the rename field ran into the plate's edge (bench 844x390) */
   ${W} .sx-sw__nameplate { position:relative !important; inset:auto !important; max-width:100% !important;
-    width:100% !important; margin:0 !important; padding:0 !important; flex:none; }
+    width:100% !important; margin:0 !important; padding:10px 14px 12px !important; box-sizing:border-box !important; flex:none; }
   /* Flight host has no space for this sentence beside the desktop stage, but the phone layout
      stacks the nameplate above it. Keep the handling/heat readings available in that flow. */
   html:root[data-sf-mobile="1"] body #screens#screens#screens #sf-ship .sx-sw__nameplate .sx-sw__blurb {
