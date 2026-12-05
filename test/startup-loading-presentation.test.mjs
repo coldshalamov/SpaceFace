@@ -537,6 +537,66 @@ test('flight reveal requires the first world draw even after its pre-roll cap', 
   }
 });
 
+test('an Adventure exact opening does not wait on broad tail admissions', () => {
+  const rafQueue = new Map();
+  let nextRaf = 0;
+  const prevRaf = globalThis.requestAnimationFrame;
+  const prevCancel = globalThis.cancelAnimationFrame;
+  globalThis.requestAnimationFrame = (fn) => { rafQueue.set(++nextRaf, fn); return nextRaf; };
+  globalThis.cancelAnimationFrame = (id) => { rafQueue.delete(id); };
+  const pump = (frames) => {
+    for (let i = 0; i < frames; i++) {
+      const current = [...rafQueue.values()];
+      rafQueue.clear();
+      for (const fn of current) fn(i * 16.7);
+    }
+  };
+  const runCase = (kind) => {
+    const bus = createBus();
+    const overlay = fakeElement();
+    const document = { getElementById: () => overlay, querySelector: () => null };
+    const info = { render: { frame: 10 } };
+    const state = {
+      mode: 'loading',
+      run: { kind },
+      render: {
+        renderer: { info },
+        firstPlayableFrameAt: null,
+        worldSubmittedFrames: 0,
+        pendingPipelineAdmissions: () => 1,
+      },
+    };
+    const presenter = createLoadingPresenter({ document, bus, state });
+    if (kind !== 'survival') bus.emit('game:new', { name: 'Pilot', shipId: 'kestrel' });
+    bus.emit('game:loadingProgress', { id: 'entering-flight', progress: 0.96 });
+    state.mode = 'flight';
+    bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
+    info.render.frame = 11;
+    state.render.firstPlayableFrameAt = 100;
+    pump(PREROLL_SMOOTH_FRAMES + 1);
+    const hidden = overlay.classList.contains('hidden');
+    presenter.destroy();
+    rafQueue.clear();
+    return hidden;
+  };
+  try {
+    assert.equal(runCase('adventure'), true,
+      'the exact Adventure opening lifts when its picture is up');
+    assert.equal(runCase(null), true,
+      'the Adventure launch latch does not depend on the simulation run mirror');
+    assert.equal(runCase('survival'), false,
+      'a broad tail admission still holds a non-Adventure opening inside its drain window');
+    const source = readFileSync(new URL('../src/ui/loadingPresenter.js', import.meta.url), 'utf8');
+    assert.ok(source.includes('ring?.mounted && !exactAdventureOpening'),
+      'an exact Adventure opening also skips the fixed finish-instrument delay');
+    assert.ok(source.includes('exactAdventureOpening || preroll.settled(now)'),
+      'an exact Adventure opening does not wait for broad-tail frames to become smooth');
+  } finally {
+    globalThis.requestAnimationFrame = prevRaf;
+    globalThis.cancelAnimationFrame = prevCancel;
+  }
+});
+
 test('the flight veil holds the sim: presentationRunner advances nothing while flightVeilHoldsSim', async () => {
   const { readFileSync } = await import('node:fs');
   const src = readFileSync(new URL('../src/core/presentationRunner.js', import.meta.url), 'utf8');

@@ -254,6 +254,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   // Adventure world); once latched, sector/scene refreshes cannot rename it.
   let destinationText = '';
   let destinationRoute = null;
+  let ordinaryAdventureLaunch = false;
   let destinationEl = null;
   let ordinarySectorName = '';
   let ordinarySectorUnnamed = false;
@@ -505,6 +506,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     restoredNamed = false;
     loadingSlot = null;
     destinationRoute = null;
+    ordinaryAdventureLaunch = false;
     const mark = Object.keys(SPECIALIZED_ROUTES).find((key) => opts[key] === true);
     if (mark) {
       // A Crucible launch names its ruleset, not just its route: both modes ride the same
@@ -528,6 +530,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     // embark picks: it is not the Adventure opening and not one of the named modes, so it reads
     // the friendly generic slate.
     if (!looksLikeAdventureEmbark(opts)) { setDestination(null, UNKNOWN_DESTINATION); setScene('space'); return; }
+    ordinaryAdventureLaunch = true;
     refreshOrdinaryDestination();
     setScene('adventure');
   }
@@ -934,10 +937,15 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     const clockNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
       ? performance.now() : Date.now());
     let firstDrawSeenAt = null;
+    // Adventure's exact first-picture gate has already admitted every leaf the opening camera
+    // can see. Optional tail admissions must not hold the veil for another fixed beat; they
+    // finish behind live flight through the ordinary paced lane.
+    const exactAdventureOpening = ordinaryAdventureLaunch || state?.run?.kind === 'adventure';
     const admissionsSettled = () => {
       // The drain has its own short cap past the first draw: smooth-from-the-first-second must
       // not cost a long load. Whatever is still pending then links after the lift.
       if (firstDrawSeenAt === null) firstDrawSeenAt = clockNow();
+      if (exactAdventureOpening) return true;
       // A Swarm round arrives with its pack at once: its veil lifts after a short drain, not the full cap,
       // so the player never fights behind it (the sim stays held until the lift either way).
       const drainCap = destinationRoute === 'Crucible' ? SWARM_ADMISSION_DRAIN_CAP_MS : ADMISSION_DRAIN_CAP_MS;
@@ -1007,7 +1015,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       const tScene = clockNow();
       const now = clockNow();
       if (source === 'raf') preroll.frame(now, sceneReady);
-      if (armoryPresented || (firstDrawReady && (capped || (sceneReady && preroll.settled(now))))) {
+      if (armoryPresented || (firstDrawReady && (capped || (sceneReady && (exactAdventureOpening || preroll.settled(now)))))) {
         if (render) render.veilLiftReason = armoryPresented ? 'opening-armory' : 'first-draw';
         if (render) render.veilPreroll = { ...preroll.snapshot(now), capped: preroll.capped(now) };
         // HITCH-HUNT-3: the exact instant the picture is uncovered. The soak reads its frames from
@@ -1026,8 +1034,8 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
           }
           hide({ releaseAfterReveal: !armoryPresented });
         };
-        if (ring?.mounted) revealDeadlineTimer = setTimeout(reveal, REVEAL_FINISH_MS);
-        else reveal(); // no decorative instrument to finish on minimal shells
+        if (ring?.mounted && !exactAdventureOpening) revealDeadlineTimer = setTimeout(reveal, REVEAL_FINISH_MS);
+        else reveal(); // no decorative instrument to finish on minimal shells or an exact Adventure opening
         if (render) render.veilPollCost = { source, calls: 1, worstMs: ms(clockNow() - tPoll),
           lastMs: ms(clockNow() - tPoll), sceneMs: ms(tScene - tPoll) };
         return;
