@@ -276,6 +276,25 @@ ${PF} .sf-play-ship.is-inline .orr-yard__model.is-rear { opacity:0 !important; v
   ${PF} .sf-play__back { margin-left:auto; }
   ${PF} :is(.sf-play__quiet-sub, .sf-play__key) { display:none; }
 }
+/* a sideways phone (844x390): the panel is a half-width column, not the portrait phone's full-width sheet, and the
+   inline ship stage made it ~880px tall. Centred, it overflowed above the scroll top, where no scroll reaches: the
+   kicker, the Swarm title and its pitch were gone and the door opened on the ship's stat sheet with Launch 300px
+   down. The column starts at the top and reads tighter, and the Launch key rides the column's foot on its own
+   band until its place in the column scrolls in. */
+@media (orientation:landscape) and (max-height:500px) {
+  ${PF} .sf-play__panel { justify-content:flex-start !important; padding-top:14px; padding-bottom:0; }
+  ${PF} .sf-play__kicker { margin:0; }
+  ${PF} .sf-play__title { font-size:34px; line-height:1.05; }
+  /* the ship and its names come straight under the title, so arrival shows the hull pick above the Launch band; the
+     three-line pitch follows the ship (the yard keeps its height: it seats its ring 96px above its own foot) */
+  ${PF} :is(.sf-play__kicker, .sf-play__title) { order:-2; }
+  ${PF} .sf-play-ship.is-inline { order:-1; margin:8px 0 6px; }
+  ${PF} .sf-play__pitch { margin:0 0 10px; font-size:13px; line-height:1.4; }
+  ${PF} .sf-play-ship.is-inline .sf-play-ship__yard { height:196px; }
+  ${PF} .sf-play__go { position:sticky; bottom:12px; z-index:3; flex-shrink:0; margin-top:12px; height:46px;
+    box-shadow:var(--dp-fin-key), 0 0 0 12px #0c0c0d, 0 -16px 16px 4px #0c0c0d; }
+  ${PF} .sf-play__alt { padding-bottom:14px; }
+}
 @media (prefers-reduced-motion:reduce) {
   ${PF} .sf-play__img.is-on { animation:none; }
   ${PF} :is(.sf-play__img, .sf-play-pick, .sf-play-pick__step, .sf-play-pick__opt, .sf-play__go, .sf-play__quiet) { transition:none; }
