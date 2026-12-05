@@ -277,12 +277,11 @@ html.sf-reduce-motion .orr-counter__digit > span { transition:none; }
     outline-offset:3px !important;
   }
   /* Tabs and list keys sit in strips that scroll and would clip a ring drawn outside them, so theirs
-     stays inside — but it is the same soft light as every other key, on softened corners, not the
-     hard square gold box each screen drew for itself. */
+     stays inside: a ring of pale light set in from the edge with a dark gap, so it still reads on a
+     selected key's gold edge — not the hard gold box each screen drew for itself on top of it. */
   :is(${FIN_TAB_FOCUS}):focus-visible {
-    outline:1.5px solid var(--dp-fin-focus) !important;
-    outline-offset:-1.5px !important;
-    border-radius:4px !important;
+    outline:2px solid rgb(255 238 210 / .82) !important;
+    outline-offset:-5px !important;
   }
   /* A sideways phone's Swarm door pins Launch over a dark band so the list scrolls under it; the band
      rides under the key's own finish. */

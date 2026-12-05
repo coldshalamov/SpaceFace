@@ -116,6 +116,8 @@ const HOLO_PREP_BUDGET_MS = 2.5;
 const HOLO_MIN_PX = 5;
 
 const HOLO_BODY_TYPES = new Set(['station', 'asteroid', 'wreck', 'gate', 'structure', 'prop', 'derelict']);
+/** Bodies that never move under their own physics: drawn once into the settled layer. */
+const HOLO_FIXED_TYPES = new Set(['station', 'gate', 'structure']);
 
 function nowMsDefault() {
   return typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
@@ -139,14 +141,20 @@ export function createHoloField() {
   let sectorKey = '';
   let rangeWU = HOLO_RANGE_WU;
   let gathered = 0;
+  let sweepSpanWU = Infinity;
   const layer = {
     canvas: null, key: '', s: NaN, refX: 0, refZ: 0, cx: 0, cy: 0, baseX: 0, baseY: 0, w: 0, h: 0,
-    at: -Infinity, shipX: NaN, shipZ: NaN, marks: null, lastScale: NaN, builds: 0, pending: false,
+    at: -Infinity, marks: null, lastScale: NaN, scaleSince: -Infinity, builds: 0, pending: false,
   };
 
   function resolve(item) {
     const entity = item.entity;
     const pos = entity.pos;
+    if (item.record) {
+      // A dormant field rock: a plain rock, no hull outline to read.
+      item.shape = { x: pos.x, z: pos.z, rot: 0, primitives: [], plan: null, outer: Number(entity.radius) || 12 };
+      return;
+    }
     const saved = resolved.get(entity);
     if (saved && saved.x === pos.x && saved.z === pos.z && saved.rot === entity.rot) {
       item.shape = saved;
@@ -180,7 +188,7 @@ export function createHoloField() {
    * Draw the resolved bodies. `reachWU` culls by distance from the sweep's centre while it runs
    * (Infinity once settled: the caller's disc clip is the edge then); `box` is the drawable area.
    */
-  function drawBodies(g, project, scale, reachWU, box, rockMinPx) {
+  function drawBodies(g, project, scale, reachWU, box, rockMinPx, which = 'all') {
     // Pass 1: rocks, one path for all of them.
     g.fillStyle = COLOR_ROCK_MONOLITH_FILL;
     g.strokeStyle = COLOR_ROCK_MONOLITH_STROKE;
@@ -189,27 +197,29 @@ export function createHoloField() {
     let rocks = 0;
     for (let i = 0; i < next; i += 1) {
       const item = queue[i];
+      if (which !== 'all' && (which === 'live') !== item.live) continue;
       const entity = item.entity;
-      if (entity.type !== 'asteroid' || entity.alive === false || (item.shape && item.shape.primitives.length)) continue;
+      if (!item.rock || entity.alive === false || (item.shape && item.shape.primitives.length)) continue;
       if (item.dist > reachWU + (Number(entity.radius) || 0)) continue;
       const rawPx = (Number(entity.radius) || 10) * scale;
       if (rawPx < rockMinPx) continue;
       const at = project(entity.pos.x, entity.pos.z);
       if (at.x < box.left || at.x > box.right || at.y < box.top || at.y > box.bottom) continue;
       const r = Math.max(1.6, rawPx);
-      drawDeterministicRockPolygon(g, at.x, at.y, r, entity.id, r > 10 ? 8 : 6);
+      drawDeterministicRockPolygon(g, at.x, at.y, r, entity.id ?? i, r > 10 ? 8 : 6);
       rocks += 1;
     }
     if (rocks) { g.fill(); g.stroke(); }
     // Pass 2: stations, walls, wrecks — their proxies, and a trade hub's deck plan.
     for (let i = 0; i < next; i += 1) {
       const item = queue[i];
+      if (which !== 'all' && (which === 'live') !== item.live) continue;
       const shape = item.shape;
       if (!shape) continue;
       if (item.dist - shape.outer > reachWU) continue;
       const entity = item.entity;
       if (entity.alive === false) continue;
-      if (entity.type === 'asteroid' && !shape.primitives.length) continue;
+      if (item.rock && !shape.primitives.length) continue;
       const at = project(entity.pos.x, entity.pos.z);
       const outerPx = shape.outer * scale;
       if (at.x + outerPx < box.left || at.x - outerPx > box.right || at.y + outerPx < box.top || at.y - outerPx > box.bottom) continue;
@@ -238,12 +248,12 @@ export function createHoloField() {
     }
   }
 
-  /** True when any body (or the ship) has moved since the layer was drawn. */
-  function movedSinceLayer(ship) {
+  /** True when a body baked into the layer has moved since it was drawn (moving bodies are live). */
+  function movedSinceLayer() {
     const marks = layer.marks;
     if (!marks || marks.length !== next * 2) return true;
-    if (Math.abs(ship.x - layer.shipX) > 0.5 || Math.abs(ship.z - layer.shipZ) > 0.5) return true;
     for (let i = 0; i < next; i += 1) {
+      if (queue[i].live) continue;
       const pos = queue[i].entity.pos;
       if (Math.abs(pos.x - marks[i * 2]) > 0.5 || Math.abs(pos.z - marks[i * 2 + 1]) > 0.5) return true;
     }
@@ -278,7 +288,22 @@ export function createHoloField() {
         if (!entity || !entity.pos || entity.alive === false || !HOLO_BODY_TYPES.has(entity.type)) continue;
         const d = Math.hypot(entity.pos.x - center.x, entity.pos.z - center.z);
         if (d > reach) continue;
-        queue.push({ entity, dist: d, shape: null });
+        // Stations, gates and walls hold still and are baked into the settled layer; rocks, wrecks
+        // and props can be thrown about, so they are drawn live over it each frame.
+        queue.push({ entity, dist: d, shape: null, rock: entity.type === 'asteroid', live: !HOLO_FIXED_TYPES.has(entity.type), record: false });
+      }
+      // The sector's dormant field rocks (records, not entities, until something wakes them): the
+      // radar and the chart's rock layer read them the same way.
+      const field = state?.world?.asteroidField;
+      if (field && Array.isArray(field.rocks)) {
+        for (const rec of field.rocks) {
+          if (!rec || rec.alive === false || rec.liveEntityId != null || !rec.pos) continue;
+          const home = rec.homeSectorId || (rec.data && rec.data.homeSectorId);
+          if (home && sectorKey && home !== sectorKey) continue;
+          const d = Math.hypot(rec.pos.x - center.x, rec.pos.z - center.z);
+          if (d > reach) continue;
+          queue.push({ entity: rec, dist: d, shape: null, rock: true, live: false, record: true });
+        }
       }
       queue.sort((a, b) => a.dist - b.dist);
     },
@@ -315,7 +340,7 @@ export function createHoloField() {
     reachWU(nowMs = nowMsDefault(), reduced = false) {
       if (!center) return 0;
       const t = reduced ? 1 : Math.max(0, Math.min(1, (nowMs - sweepStart) / HOLO_SWEEP_MS));
-      return rangeWU * (1 - Math.pow(1 - t, 3));
+      return t >= 1 ? rangeWU : Math.min(rangeWU, sweepSpanWU) * (1 - Math.pow(1 - t, 3));
     },
 
     /** The ring a station's name must keep outside of, in WU (its traced outer edge). */
@@ -342,9 +367,18 @@ export function createHoloField() {
       const shipAt = project(ship.x, ship.z);
       const t = reduced ? 1 : Math.max(0, Math.min(1, (nowMs - sweepStart) / HOLO_SWEEP_MS));
       const ease = 1 - Math.pow(1 - t, 3);
-      const reachWU = rangeWU * ease;
-      const reachPx = reachWU * scale;
       const rangePx = rangeWU * scale;
+      // The sweep runs across what is on screen (out to the farthest corner of the chart, or the range
+      // if that is nearer), so at any zoom it is seen crossing the chart rather than gone in a blink.
+      let spanPx = rangePx;
+      if (clip) {
+        const fx = Math.max(Math.abs(clip.x - shipAt.x), Math.abs(clip.x + clip.width - shipAt.x));
+        const fy = Math.max(Math.abs(clip.y - shipAt.y), Math.abs(clip.y + clip.height - shipAt.y));
+        spanPx = Math.min(rangePx, Math.hypot(fx, fy));
+      }
+      sweepSpanWU = spanPx / scale;
+      const reachPx = t >= 1 ? rangePx : spanPx * ease;
+      const reachWU = reachPx / scale;
       const settled = t >= 1 && next >= queue.length;
       // Allocate the settled layer's canvas while the sweep runs, so the frame it settles on only
       // draws into it (a fresh full-chart canvas is the costly part of its first build).
@@ -360,15 +394,19 @@ export function createHoloField() {
       g.save();
       if (clip) { g.beginPath(); g.rect(clip.x, clip.y, clip.width, clip.height); g.clip(); }
       if (settled && clip && clip.width > 0 && clip.height > 0) {
-        // The settled console: one cached layer, slid and scaled until the view settles anew.
+        // The settled console: what holds still is one cached layer, slid and scaled until the view
+        // settles anew; what moves is drawn live over it; the range disc is clipped as it is shown,
+        // so a flying ship never forces a redraw.
         const pad = 160;
         const L = layer;
         const lw = clip.width + pad * 2;
         const lh = clip.height + pad * 2;
         const key = `${sectorKey}|${gathered}|${Math.round(lw)}|${Math.round(lh)}|${dpr}|${rockMinPx}|${rangeWU}`;
         const ratio = scale / L.s;
-        const steady = scale === L.lastScale;
-        L.lastScale = scale;
+        // The view has settled when its scale has held for a beat: a zoom glide can repeat a scale
+        // for a frame or two, and redrawing on each of those would redraw all the way through it.
+        if (scale !== L.lastScale) { L.lastScale = scale; L.scaleSince = nowMs; }
+        const steady = nowMs - L.scaleSince >= 90;
         const anchorX = view.cx + axis * (L.refX - view.refX) * scale;
         const anchorY = view.cy + axis * (L.refZ - view.refZ) * scale;
         let drawX = anchorX - (L.cx - L.baseX) * ratio;
@@ -376,8 +414,11 @@ export function createHoloField() {
         const covers = drawX <= clip.x && drawY <= clip.y
           && drawX + L.w * ratio >= clip.x + clip.width && drawY + L.h * ratio >= clip.y + clip.height;
         const rescaled = !(Math.abs(ratio - 1) < 0.004);
-        const stale = !L.canvas || key !== L.key || !covers || (rescaled && (steady || !(ratio > 0.5 && ratio < 2)))
-          || (nowMs - L.at > 250 && movedSinceLayer(ship));
+        // Mid-glide (the scale still moving) the old layer is stretched, even if an edge shows
+        // short for a few frames; it is redrawn once the scale holds. A pan redraws past the pad.
+        const stale = !L.canvas || key !== L.key
+          || (steady ? (rescaled || !covers) : !(ratio > 0.5 && ratio < 2))
+          || (nowMs - L.at > 250 && movedSinceLayer());
         if (stale) {
           const c = L.canvas || (L.canvas = makeCanvas(doc));
           const lg = c && c.getContext ? c.getContext('2d') : null;
@@ -392,10 +433,7 @@ export function createHoloField() {
             const baseX = clip.x - pad;
             const baseY = clip.y - pad;
             const local = (x, z) => { const q = project(x, z); q.x -= baseX; q.y -= baseY; return q; };
-            lg.save();
-            lg.beginPath(); lg.arc(shipAt.x - baseX, shipAt.y - baseY, rangePx, 0, TAU); lg.clip();
-            drawBodies(lg, local, scale, Infinity, { left: -40, right: lw + 40, top: -40, bottom: lh + 40 }, rockMinPx);
-            lg.restore();
+            drawBodies(lg, local, scale, Infinity, { left: -40, right: lw + 40, top: -40, bottom: lh + 40 }, rockMinPx, 'fixed');
             const marks = L.marks && L.marks.length === next * 2 ? L.marks : new Float64Array(next * 2);
             for (let i = 0; i < next; i += 1) {
               marks[i * 2] = queue[i].entity.pos.x;
@@ -403,17 +441,24 @@ export function createHoloField() {
             }
             Object.assign(L, {
               key, s: scale, refX: view.refX, refZ: view.refZ, cx: view.cx, cy: view.cy, baseX, baseY, w: lw, h: lh,
-              at: nowMs, shipX: ship.x, shipZ: ship.z, marks, builds: L.builds + 1,
+              at: nowMs, marks, builds: L.builds + 1,
             });
             drawX = baseX;
             drawY = baseY;
           }
         }
+        g.save();
+        g.beginPath(); g.arc(shipAt.x, shipAt.y, rangePx, 0, TAU); g.clip();
         if (L.canvas && L.key === key) {
           const r = scale / L.s;
-          L.pending = !(Math.abs(r - 1) < 0.004);
+          L.pending = !(Math.abs(r - 1) < 0.004)
+            || !(drawX <= clip.x && drawY <= clip.y && drawX + L.w * r >= clip.x + clip.width && drawY + L.h * r >= clip.y + clip.height);
           g.drawImage(L.canvas, drawX, drawY, L.w * r, L.h * r);
         }
+        drawBodies(g, project, scale, Infinity, {
+          left: clip.x - 40, right: clip.x + clip.width + 40, top: clip.y - 40, bottom: clip.y + clip.height + 40,
+        }, rockMinPx, 'live');
+        g.restore();
       } else if (reachPx > 1) {
         // The sweep running out: what it has reached, drawn live.
         g.save();
