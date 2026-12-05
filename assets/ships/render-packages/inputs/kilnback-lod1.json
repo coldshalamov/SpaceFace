@@ -76,7 +76,7 @@
     "motionBank": {
       "bytes": 6742,
       "rigId": "kilnback_controls",
-      "sha256": "f12941fce46ad04d4e298cb6f04abfcb13e3e3936e347c5f4575400fc187a2f6",
+      "sha256": "befbac1d01852743b0486b9f0d9e99dce16b6f52c612b25db846fc18db4e71e1",
       "uri": "assets/ships/motions/kilnback.motion.json"
     },
     "slot": "hull",
