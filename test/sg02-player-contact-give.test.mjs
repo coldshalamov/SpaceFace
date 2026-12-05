@@ -11,6 +11,7 @@ import {
   PLAYER_CONTACT_EVENT_BRIDGE_TICKS,
   createSg02DynamicBodyOwner,
 } from '../src/core/sg02DynamicBodyOwner.js';
+import { POST_V_DIRTY } from '../src/core/physicsBodyTable.js';
 
 const DT = 1 / 60;
 const VISION = 'The owner\'s own ship is never knocked around';
@@ -362,7 +363,7 @@ test('ordinary knock budget does not rewrite a live rope contact response', asyn
     owner._stepContactReceipts = [{ aId: player.id, bId: anchor.id, preSolveClosingSpeed: 0 }];
     const response = () => {
       rec.body.setLinvel({ x: rec.expected.vx + 20, y: 0, z: rec.expected.vz }, true);
-      rec.postStep.vDirty = true;
+      owner._markPostDirty(rec, POST_V_DIRTY);
       return owner._applyPlayerStructuralGive(rec);
     };
     assert.equal(response(), 20, 'the rope keeps the solver response below the numerical safety bound');
@@ -391,7 +392,7 @@ test('a receiptless grind on a touching hull is contact work; uncoupled delta-V 
     owner._stepContactReceipts = [];
     const response = () => {
       rec.body.setLinvel({ x: rec.expected.vx + 20, y: 0, z: rec.expected.vz }, true);
-      rec.postStep.vDirty = true;
+      owner._markPostDirty(rec, POST_V_DIRTY);
       return owner._applyPlayerStructuralGive(rec);
     };
     const nativeContactPairsWith = owner.world.contactPairsWith;

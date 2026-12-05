@@ -19,10 +19,15 @@
 // yaw rate is -wy. The centre of mass is the body origin.
 //
 // Rows are dense (0..count) and order-free: removal moves the last row into the hole and reports
-// which transform slot moved. Not wired into the game yet (lean physics track B, step B3 hands
-// free rocks, wrecks, payloads and debris over to it).
+// which transform slot moved.
+//
+// B3 (behind SF_PHYS_CORE=1, src/core/physics.js): an asteroid, wreck, payload, debris or pickup
+// body with nothing near it flies here instead of in Rapier. FreeFlightSet below holds those rows;
+// each fixed step copies them into the core's free table, flies them and reads them back, and the
+// near test (cc_near_run, twin nearPair) decides which of them Rapier must hold.
 
 import { compileCrowdCore } from './loader.js';
+import { wrapAngle } from '../projectileFlight.js';
 
 export const FREE_NO_XF = 0xffffffff;
 /** cc_ptr / cc_count table id of the free-body table. */
@@ -166,12 +171,323 @@ export function freeTableOf(exports) {
   };
 }
 
-/** A standalone crowd-core instance sized for free flight only, and its free-body table. */
-export async function loadFreeFlightCore(capacity = 1024, bytes = null) {
+// ---------------------------------------------------------------------------------------------
+// B3: who flies here. Read per call, like SF_PHYS_CHAOS; default off.
+// ---------------------------------------------------------------------------------------------
+
+/** SF_PHYS_CORE=1 turns on the lean-physics core paths (each track reads it in its own modules). */
+export function physicsCoreEnabled() {
+  return globalThis.process?.env?.SF_PHYS_CORE === '1';
+}
+
+/** Rapier's default contact prediction distance (WU): contacts form this far apart. */
+export const FREE_PREDICTION = 3.5;
+/** Look-ahead in fixed ticks: relative speed times this covers the owner's per-tick mint budget. */
+export const FREE_LOOKAHEAD_TICKS = 8;
+/** A body in Rapier is offered back to free flight once every this many ticks ((tick + id) % 32). */
+export const FREE_RECHECK_TICKS = 32;
+/** Range scale to leave Rapier (hysteresis): twice the range that sends a body back. */
+export const FREE_LEAVE_SCALE = 2;
+/** Near-test hash cell (WU). */
+export const NEAR_CELL = 128;
+/** The body kinds that may fly here. */
+export const FREE_FLIGHT_TYPES = Object.freeze(new Set(['asteroid', 'wreck', 'payload', 'debris', 'pickup']));
+
+// Data stamps that bind a body to a job, set piece, line or feature owner that reads the body's
+// native record or drives it. A body carrying any of them stays in Rapier.
+const BOUND_DATA_KEYS = Object.freeze([
+  'jobId', 'activityActorSlotId', 'ceresActivityCast', 'roomSolidId', 'worldRecordId',
+  'tethered', 'tetherRole', 'tetherPayload', 'towTargetId', 'towlineMemberId', 'towlineBody',
+  'latchedBy', 'latchNine', 'holdfastAnchored', 'holdfastClamp', 'fieldAnchor', 'rigWorkshopOwner',
+  'cinderglassRole', 'salvageOutfitsVariant', 'orchardCollars',
+]);
+
+/**
+ * The body-level half of the free-flight rule (the owner-level half, attachments and record
+ * state, lives in physics.js): a loose planar body of a free kind, solid, centred on its origin,
+ * with no presentation pin, telemetry reader or binding stamp. `ghost` is the material's flag.
+ */
+export function freeFlightKind(entity, spec, ghost = false) {
+  if (!entity || entity.alive === false || entity.physicsBody === false || entity.isPlayer === true) return false;
+  if (!FREE_FLIGHT_TYPES.has(entity.type)) return false;
+  if (!spec || spec.dynamic !== true || !(spec.radius > 0) || spec.material === 'projectile' || ghost) return false;
+  const com = spec.centerOfMass;
+  if (com && ((com.x !== 0 && com.x != null) || (com.z !== 0 && com.z != null))) return false;
+  if (entity.collides === false || entity.physicsTelemetryRequested === true) return false;
+  if (entity.flags && entity.flags.noInterp) return false;
+  const data = entity.data;
+  if (data) {
+    for (let i = 0; i < BOUND_DATA_KEYS.length; i++) {
+      const v = data[BOUND_DATA_KEYS[i]];
+      if (v !== undefined && v !== null && v !== false) return false;
+    }
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Near test. A solid is a rounded box (centre cx cz, half extents hx hz, grown by rr) moving at
+// (vx, vz); a query names a solid (a circle) and a range scale k. Exactly flight.rs near_pair:
+// keep the two expressions identical, so the answer never depends on which backend ran.
+// ---------------------------------------------------------------------------------------------
+
+/** cc_ptr table id of the near test; columns cx cz hx hz rr vx vz (f64), qSolid (u32), qK (f64), qOut (u8). */
+export const NEAR_TABLE = 9;
+export const NEAR_SOLID_COLUMNS = Object.freeze(['cx', 'cz', 'hx', 'hz', 'rr', 'vx', 'vz']);
+
+/** True when solid b is within k * (ra + pred + |va - vb| * horizon) + k * rb of circle a. */
+export function nearPair(ax, az, ar, avx, avz, k, bx, bz, bhx, bhz, brr, bvx, bvz, pred, horizon) {
+  let dx = Math.abs(ax - bx) - bhx;
+  if (dx < 0) dx = 0;
+  let dz = Math.abs(az - bz) - bhz;
+  if (dz < 0) dz = 0;
+  const d = Math.sqrt(dx * dx + dz * dz);
+  const rvx = avx - bvx, rvz = avz - bvz;
+  const rel = Math.sqrt(rvx * rvx + rvz * rvz);
+  const lim = k * (ar + pred + rel * horizon) + k * brr;
+  return d <= lim;
+}
+
+function nearBrute(c, n, nq, pred, horizon) {
+  const { cx, cz, hx, hz, rr, vx, vz, qSolid, qK, qOut } = c;
+  let count = 0;
+  for (let q = 0; q < nq; q++) {
+    const a = qSolid[q], k = qK[q];
+    let hit = 0;
+    if (a < n) {
+      const ax = cx[a], az = cz[a], ar = rr[a], avx = vx[a], avz = vz[a];
+      for (let b = 0; b < n; b++) {
+        if (b !== a && nearPair(ax, az, ar, avx, avz, k, cx[b], cz[b], hx[b], hz[b], rr[b], vx[b], vz[b], pred, horizon)) { hit = 1; break; }
+      }
+    }
+    qOut[q] = hit;
+    count += hit;
+  }
+  return count;
+}
+
+/** A JS near-test table (brute force over the exact predicate): the twin backend. */
+export function createNearTable(capacity) {
+  const cols = {};
+  for (const name of NEAR_SOLID_COLUMNS) cols[name] = new Float64Array(capacity);
+  cols.qSolid = new Uint32Array(capacity);
+  cols.qK = new Float64Array(capacity);
+  cols.qOut = new Uint8Array(capacity);
+  return {
+    backend: 'js', capacity, cols,
+    run(n, nq, pred, horizon) {
+      if (n > capacity || nq > capacity) throw new Error('near test past capacity');
+      return nearBrute(cols, n, nq, pred, horizon);
+    },
+  };
+}
+
+/** The near-test table of a crowd-core instance (views onto its memory; cc_near_run). */
+export function nearTableOf(exports) {
+  const x = exports;
+  const buf = x.memory.buffer;
+  const capacity = x.cc_near_capacity();
+  const cols = {};
+  NEAR_SOLID_COLUMNS.forEach((name, c) => { cols[name] = new Float64Array(buf, x.cc_ptr(NEAR_TABLE, c), capacity); });
+  cols.qSolid = new Uint32Array(buf, x.cc_ptr(NEAR_TABLE, 7), capacity);
+  cols.qK = new Float64Array(buf, x.cc_ptr(NEAR_TABLE, 8), capacity);
+  cols.qOut = new Uint8Array(buf, x.cc_ptr(NEAR_TABLE, 9), capacity);
+  return {
+    backend: 'wasm', capacity, cols,
+    run: (n, nq, pred, horizon) => x.cc_near_run(n, nq, pred, horizon, NEAR_CELL),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// The free-flight core of this realm: one small crowd-core instance whose free table and near
+// test are per-step scratch (copy in, run, read back), so any number of game states in one realm
+// can use it without a holder. Until it loads (or if it cannot) the JS twins run; both are
+// bit-equal, so which one ran never changes a replay.
+// ---------------------------------------------------------------------------------------------
+
+/** A standalone crowd-core instance sized for free flight (and the near test), and its free-body table. */
+export async function loadFreeFlightCore(capacity = 1024, bytes = null, nearCapacity = 4096) {
   const module = bytes ? await WebAssembly.compile(bytes) : await compileCrowdCore();
   const instance = await WebAssembly.instantiate(module, {});
   const x = instance.exports;
-  // Free capacity is max_ships + max_rocks; the other tables are minimal.
-  x.cc_init(8, 1, Math.max(1, capacity - 1), 1, 1, 1, 64, 0, 0, 1, 1, 1);
-  return freeTableOf(x);
+  // Free capacity is max_ships + max_rocks; the near test is max_xf solids and max_cell_entries
+  // hash entries; the other tables are minimal.
+  x.cc_init(Math.max(8, nearCapacity), 1, Math.max(1, capacity - 1), 1, 1, 1, 32768, 0, 0, 1, 1, 1);
+  const table = freeTableOf(x);
+  table.load = x.cc_free_load;
+  table.near = nearTableOf(x);
+  return table;
 }
+
+let realmCore = null;
+let realmCorePromise = null;
+/** Load this realm's free-flight core once. Resolves to it, or null (the JS twins run). Never rejects. */
+export function preloadFreeFlightCore() {
+  if (!realmCorePromise) {
+    realmCorePromise = loadFreeFlightCore(2048, null, 4096).then((t) => { realmCore = t; return t; }, () => null);
+  }
+  return realmCorePromise;
+}
+/** The realm's free-flight core if loaded, else null. Synchronous. */
+export function freeFlightCore() { return realmCore; }
+
+// ---------------------------------------------------------------------------------------------
+// FreeFlightSet: the bodies one physics system is flying here. Rows are dense and order-free.
+// The persistent per-row state is the velocity (vx vz wy, f32) and the mass properties; pose and
+// rotation are rebuilt from the entity at the start of every step (x = f32(pos - origin), the
+// quaternion from entity.rot), so a body rebuilt from a save flies exactly like the one that never
+// left. Every value the kernel reads is an f32, as Rapier holds it.
+// ---------------------------------------------------------------------------------------------
+
+const FLY_BACK = ['x', 'z', 'qy', 'qw', 'vx', 'vz', 'wy'];
+const _quat = { qy: 0, qw: 1 };
+
+export class FreeFlightSet {
+  constructor(capacity = 32) {
+    this.count = 0;
+    this.capacity = 0;
+    this.cols = null;
+    /** Row -> entity, and the global pose last published (resync check). */
+    this.entities = [];
+    this.pubX = null;
+    this.pubZ = null;
+    /** Row -> spec inertia about Y (the owner's yaw kick divides by it in f64). */
+    this.inertiaY = null;
+    this.rowById = new Map();
+    this._grow(capacity);
+  }
+
+  _grow(capacity) {
+    const old = this.cols, oldX = this.pubX, oldZ = this.pubZ, oldI = this.inertiaY;
+    const cols = { xf: new Uint32Array(capacity).fill(FREE_NO_XF) };
+    for (const name of FREE_COLUMNS) if (name !== 'xf') cols[name] = new Float32Array(capacity);
+    cols.qw.fill(1);
+    this.pubX = new Float64Array(capacity);
+    this.pubZ = new Float64Array(capacity);
+    this.inertiaY = new Float64Array(capacity);
+    if (old) {
+      for (const name of FREE_COLUMNS) cols[name].set(old[name].subarray(0, this.count));
+      this.pubX.set(oldX.subarray(0, this.count));
+      this.pubZ.set(oldZ.subarray(0, this.count));
+      this.inertiaY.set(oldI.subarray(0, this.count));
+    }
+    this.cols = cols;
+    this.capacity = capacity;
+  }
+
+  get size() { return this.count; }
+  rowOf(id) { const r = this.rowById.get(id); return r === undefined ? -1 : r; }
+  has(id) { return this.rowById.has(id); }
+  entityAt(row) { return this.entities[row]; }
+
+  /**
+   * Fly `entity` from its current state: pose from the entity, velocity (vx, vz) and Rapier yaw
+   * rate (wy = -angVel) given, all rounded to f32. Returns the row.
+   */
+  add(entity, vx, vz, wy, spec, angDamp, xf = FREE_NO_XF) {
+    if (this.rowById.has(entity.id)) throw new Error('free flight: body already flying');
+    if (this.count >= this.capacity) this._grow(this.capacity * 2);
+    const r = this.count++;
+    const c = this.cols;
+    c.xf[r] = xf;
+    // The attitude is minted from entity.rot as the owner mints a body, then kept exactly (f32
+    // quaternion) while the body flies; only a gameplay move (resyncAttitude) rebuilds it.
+    freeQuatFromYaw(finiteOr0(entity.rot), true, _quat);
+    c.x[r] = 0; c.z[r] = 0; c.qy[r] = _quat.qy; c.qw[r] = _quat.qw;
+    c.vx[r] = vx; c.vz[r] = vz; c.wy[r] = wy;
+    c.linDamp[r] = 0;
+    c.angDamp[r] = angDamp > 0 ? angDamp : 0;
+    c.invMass[r] = fr(1 / fr(spec.mass));
+    c.invInertia[r] = fr(1 / fr(spec.inertiaY));
+    this.inertiaY[r] = spec.inertiaY;
+    this.pubX[r] = +entity.pos.x;
+    this.pubZ[r] = +entity.pos.z;
+    this.entities[r] = entity;
+    this.rowById.set(entity.id, r);
+    return r;
+  }
+
+  /** Remove a row (the last row moves into it). */
+  remove(row) {
+    if (!(row >= 0 && row < this.count)) throw new Error('free flight: remove of a dead row');
+    const e = this.entities[row];
+    if (e) this.rowById.delete(e.id);
+    const last = --this.count;
+    if (row !== last) {
+      const c = this.cols;
+      for (const name of FREE_COLUMNS) c[name][row] = c[name][last];
+      this.pubX[row] = this.pubX[last];
+      this.pubZ[row] = this.pubZ[last];
+      this.inertiaY[row] = this.inertiaY[last];
+      const moved = this.entities[last];
+      this.entities[row] = moved;
+      this.rowById.set(moved.id, row);
+    }
+    this.entities[last] = undefined;
+    this.cols.xf[last] = FREE_NO_XF;
+  }
+
+  clear() {
+    for (let r = 0; r < this.count; r++) this.entities[r] = undefined;
+    this.count = 0;
+    this.rowById.clear();
+  }
+
+  /** applyImpulse on the plane (Rapier f32 math). */
+  impulse(row, jx, jz) { freeImpulse(this.cols, row, jx, jz); }
+
+  /** The owner's yaw kick: wy = f32(wy - torque / inertiaY) in f64. */
+  yawKick(row, torque) { freeYawKick(this.cols, row, torque, this.inertiaY[row]); }
+
+  /** applyImpulseAtPoint's angular half: the torque impulse (r x j).y about +Y, through the row's f32 quaternion. */
+  torqueImpulse(row, torque) { freeTorqueImpulse(this.cols, row, torque); }
+
+  /** The owner's pose resync: a gameplay move rebuilds the attitude from entity.rot. */
+  resyncAttitude(row) {
+    const e = this.entities[row];
+    freeQuatFromYaw(finiteOr0(e && e.rot), true, _quat);
+    this.cols.qy[row] = _quat.qy; this.cols.qw[row] = _quat.qw;
+  }
+
+  /** Restore an exact saved attitude (the f32 quaternion the body flew with). */
+  setAttitude(row, qy, qw) {
+    this.cols.qy[row] = fr(qy); this.cols.qw[row] = fr(qw);
+  }
+
+  /**
+   * Fly every row `steps` Rapier steps and publish pos, vel, rot and angVel to its entity (pos and
+   * vel are the entity's transform-slot columns). Position is re-read from the entity (exact: the
+   * published f32 local plus the origin); the attitude is the row's own, as Rapier keeps its own. `ox, oz` is the owner's frame origin; `core` the
+   * realm free-flight core or null for the JS twin.
+   */
+  fly(steps, substeps, h, dt, ox, oz, core = null) {
+    const n = this.count;
+    if (n === 0 || !(steps > 0)) return;
+    const c = this.cols, ents = this.entities;
+    for (let r = 0; r < n; r++) {
+      const e = ents[r];
+      c.x[r] = fr((+e.pos.x || 0) - ox);
+      c.z[r] = fr((+e.pos.z || 0) - oz);
+    }
+    if (core !== null && typeof core.load === 'function' && n <= core.capacity) {
+      const w = core.cols;
+      for (const name of FREE_COLUMNS) w[name].set(c[name].subarray(0, n));
+      core.load(n);
+      core.fly(n, steps, substeps, h, dt);
+      for (const name of FLY_BACK) c[name].set(w[name].subarray(0, n));
+    } else {
+      freeFlyBatch(c, n, steps, substeps, h, dt);
+    }
+    for (let r = 0; r < n; r++) {
+      const e = ents[r];
+      const gx = c.x[r] + ox, gz = c.z[r] + oz;
+      e.pos.x = gx; e.pos.z = gz;
+      e.vel.x = c.vx[r]; e.vel.z = c.vz[r];
+      e.rot = wrapAngle(freeYawOf(c.qy[r], c.qw[r]));
+      e.angVel = -c.wy[r] || 0; // the owner publishes -w.y || 0 (never -0)
+      this.pubX[r] = gx; this.pubZ[r] = gz;
+    }
+  }
+}
+
+function finiteOr0(v) { return Number.isFinite(v) ? v : 0; }

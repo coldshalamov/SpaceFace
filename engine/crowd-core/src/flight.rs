@@ -204,3 +204,231 @@ impl Free {
         self.wy[row] = (self.wy[row] as f64 - t / inertia_y) as f32;
     }
 }
+
+impl Free {
+    /// Treat rows 0..n as live (the caller has just written their columns). This is how a JS owner
+    /// uses the table as per-step scratch: copy its own rows in, fly them, read them back.
+    pub fn load(&mut self, n: usize) {
+        assert!(n <= self.cap, "crowd-core: free load past capacity");
+        self.count = n;
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Near test: which free-flight candidates have another solid close enough that Rapier must hold
+// them (lean physics B3). One exact f64 predicate per pair, the same expression as the JS twin
+// (src/core/crowdCore/coreFreeFlight.js nearPair), so the answer never depends on which backend
+// ran. The cell hash below is only a strictly conservative prefilter.
+//
+// A solid is a rounded box: centre (cx, cz), half extents (hx, hz) (0 for a circle) grown by a
+// radius rr, moving at (vx, vz). A query names one solid (a circle: its hx = hz = 0) and a range
+// scale k (1 to stay out of Rapier, 2 to leave it). It is near when another solid b satisfies
+//     dist(a centre, b box) <= k * (ra + pred + |va - vb| * horizon) + k * rb
+// i.e. centre distance <= k * (ra + rb + pred + relative speed * horizon) for two circles.
+// ---------------------------------------------------------------------------------------------
+
+/// Hash buckets of the near-test cell hash (power of two).
+pub const NEAR_BUCKETS: usize = 4096;
+/// A solid or query wider than this many cells skips the hash (big solids are tested by every
+/// query; a wide query tests every solid).
+pub const NEAR_MAX_CELLS: i64 = 64;
+/// Largest scale a query may use; solids are inserted wide enough for it.
+pub const NEAR_MAX_K: f64 = 2.0;
+
+/// The exact pair predicate (the JS twin is nearPair in coreFreeFlight.js; keep them identical).
+#[inline]
+#[allow(clippy::too_many_arguments)]
+pub fn near_pair(ax: f64, az: f64, ar: f64, avx: f64, avz: f64, k: f64,
+    bx: f64, bz: f64, bhx: f64, bhz: f64, brr: f64, bvx: f64, bvz: f64, pred: f64, horizon: f64) -> bool {
+    let mut dx = (ax - bx).abs() - bhx;
+    if dx < 0.0 {
+        dx = 0.0;
+    }
+    let mut dz = (az - bz).abs() - bhz;
+    if dz < 0.0 {
+        dz = 0.0;
+    }
+    let d = (dx * dx + dz * dz).sqrt();
+    let rvx = avx - bvx;
+    let rvz = avz - bvz;
+    let rel = (rvx * rvx + rvz * rvz).sqrt();
+    let lim = k * (ar + pred + rel * horizon) + k * brr;
+    d <= lim
+}
+
+pub struct Near {
+    pub cap: usize,
+    pub cx: Vec<f64>,
+    pub cz: Vec<f64>,
+    pub hx: Vec<f64>,
+    pub hz: Vec<f64>,
+    pub rr: Vec<f64>,
+    pub vx: Vec<f64>,
+    pub vz: Vec<f64>,
+    /// Query rows: the solid each query is, its range scale, and the answer (1 near, 0 clear).
+    pub q_solid: Vec<u32>,
+    pub q_k: Vec<f64>,
+    pub q_out: Vec<u8>,
+    bucket_start: Vec<u32>,
+    bucket_fill: Vec<u32>,
+    entries: Vec<u32>,
+    big: Vec<u32>,
+    lo_i: Vec<i32>,
+    hi_i: Vec<i32>,
+    lo_j: Vec<i32>,
+    hi_j: Vec<i32>,
+}
+
+#[inline]
+fn near_cell(v: f64, inv: f64) -> i32 {
+    let c = (v * inv).floor();
+    if c < -1.0e9 {
+        -1_000_000_000
+    } else if c > 1.0e9 {
+        1_000_000_000
+    } else {
+        c as i32
+    }
+}
+
+#[inline]
+fn near_bucket(i: i32, j: i32) -> usize {
+    (((i as u32).wrapping_mul(73_856_093)) ^ ((j as u32).wrapping_mul(19_349_663))) as usize & (NEAR_BUCKETS - 1)
+}
+
+impl Near {
+    pub fn new(cap: usize, entry_cap: usize) -> Near {
+        Near {
+            cap,
+            cx: vec![0.0; cap],
+            cz: vec![0.0; cap],
+            hx: vec![0.0; cap],
+            hz: vec![0.0; cap],
+            rr: vec![0.0; cap],
+            vx: vec![0.0; cap],
+            vz: vec![0.0; cap],
+            q_solid: vec![0; cap],
+            q_k: vec![0.0; cap],
+            q_out: vec![0; cap],
+            bucket_start: vec![0; NEAR_BUCKETS + 1],
+            bucket_fill: vec![0; NEAR_BUCKETS],
+            entries: vec![0; entry_cap.max(1)],
+            big: vec![0; cap],
+            lo_i: vec![0; cap],
+            hi_i: vec![0; cap],
+            lo_j: vec![0; cap],
+            hi_j: vec![0; cap],
+        }
+    }
+
+    #[inline]
+    fn test(&self, a: usize, k: f64, b: usize, pred: f64, horizon: f64) -> bool {
+        b != a && near_pair(self.cx[a], self.cz[a], self.rr[a], self.vx[a], self.vz[a], k,
+            self.cx[b], self.cz[b], self.hx[b], self.hz[b], self.rr[b], self.vx[b], self.vz[b], pred, horizon)
+    }
+
+    fn any_brute(&self, n: usize, a: usize, k: f64, pred: f64, horizon: f64) -> bool {
+        (0..n).any(|b| self.test(a, k, b, pred, horizon))
+    }
+
+    /// Answer queries 0..nq over solids 0..n (q_out[q] = 1 when near). `cell` is the hash cell
+    /// size in world units. Returns how many queries are near.
+    pub fn run(&mut self, n: usize, nq: usize, pred: f64, horizon: f64, cell: f64) -> u32 {
+        assert!(n <= self.cap && nq <= self.cap, "crowd-core: near test past capacity");
+        let inv = if cell > 0.0 && cell.is_finite() { 1.0 / cell } else { 1.0 / 128.0 };
+        // Insert every solid into the cells its box covers, grown by everything a query at the
+        // largest scale can add on its side (plus one unit of slack for rounding).
+        for b in self.bucket_fill.iter_mut() {
+            *b = 0;
+        }
+        let mut nbig = 0usize;
+        let mut total: usize = 0;
+        for b in 0..n {
+            let speed = (self.vx[b] * self.vx[b] + self.vz[b] * self.vz[b]).sqrt();
+            let e = NEAR_MAX_K * (self.rr[b] + speed * horizon) + 1.0;
+            let (x0, x1) = (self.cx[b] - self.hx[b] - e, self.cx[b] + self.hx[b] + e);
+            let (z0, z1) = (self.cz[b] - self.hz[b] - e, self.cz[b] + self.hz[b] + e);
+            let ok = x0.is_finite() && x1.is_finite() && z0.is_finite() && z1.is_finite();
+            let (i0, i1, j0, j1) = if ok {
+                (near_cell(x0, inv), near_cell(x1, inv), near_cell(z0, inv), near_cell(z1, inv))
+            } else {
+                (0, -1, 0, -1)
+            };
+            let cells = if ok { (i1 as i64 - i0 as i64 + 1) * (j1 as i64 - j0 as i64 + 1) } else { i64::MAX };
+            if !ok || cells > NEAR_MAX_CELLS || total + cells as usize > self.entries.len() {
+                self.big[nbig] = b as u32;
+                nbig += 1;
+                self.lo_i[b] = 0;
+                self.hi_i[b] = -1;
+                continue;
+            }
+            self.lo_i[b] = i0;
+            self.hi_i[b] = i1;
+            self.lo_j[b] = j0;
+            self.hi_j[b] = j1;
+            total += cells as usize;
+            for i in i0..=i1 {
+                for j in j0..=j1 {
+                    self.bucket_fill[near_bucket(i, j)] += 1;
+                }
+            }
+        }
+        let mut acc = 0u32;
+        for k in 0..NEAR_BUCKETS {
+            self.bucket_start[k] = acc;
+            acc += self.bucket_fill[k];
+            self.bucket_fill[k] = self.bucket_start[k];
+        }
+        self.bucket_start[NEAR_BUCKETS] = acc;
+        for b in 0..n {
+            for i in self.lo_i[b]..=self.hi_i[b] {
+                for j in self.lo_j[b]..=self.hi_j[b] {
+                    let h = near_bucket(i, j);
+                    let at = self.bucket_fill[h] as usize;
+                    self.entries[at] = b as u32;
+                    self.bucket_fill[h] += 1;
+                }
+            }
+        }
+        let mut near_count = 0u32;
+        for q in 0..nq {
+            let a = self.q_solid[q] as usize;
+            let k = self.q_k[q];
+            let mut hit = false;
+            if a < n {
+                let speed = (self.vx[a] * self.vx[a] + self.vz[a] * self.vz[a]).sqrt();
+                let half = k * (self.rr[a] + pred + speed * horizon) + 1.0;
+                let (x0, x1) = (self.cx[a] - half, self.cx[a] + half);
+                let (z0, z1) = (self.cz[a] - half, self.cz[a] + half);
+                let ok = k <= NEAR_MAX_K && x0.is_finite() && x1.is_finite() && z0.is_finite() && z1.is_finite();
+                let (i0, i1, j0, j1) = if ok {
+                    (near_cell(x0, inv), near_cell(x1, inv), near_cell(z0, inv), near_cell(z1, inv))
+                } else {
+                    (0, -1, 0, -1)
+                };
+                let cells = if ok { (i1 as i64 - i0 as i64 + 1) * (j1 as i64 - j0 as i64 + 1) } else { i64::MAX };
+                if !ok || cells > NEAR_MAX_CELLS {
+                    hit = self.any_brute(n, a, k, pred, horizon);
+                } else {
+                    'cells: for i in i0..=i1 {
+                        for j in j0..=j1 {
+                            let h = near_bucket(i, j);
+                            for e in self.bucket_start[h]..self.bucket_start[h + 1] {
+                                if self.test(a, k, self.entries[e as usize] as usize, pred, horizon) {
+                                    hit = true;
+                                    break 'cells;
+                                }
+                            }
+                        }
+                    }
+                    if !hit {
+                        hit = (0..nbig).any(|t| self.test(a, k, self.big[t] as usize, pred, horizon));
+                    }
+                }
+            }
+            self.q_out[q] = hit as u8;
+            near_count += hit as u32;
+        }
+        near_count
+    }
+}

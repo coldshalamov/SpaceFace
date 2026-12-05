@@ -23,11 +23,34 @@
 // (proxyFingerprintMatchesFastDynamic). The owner only reaches this cache after its binding
 // check has proven the entity, body object, body revision and type unchanged, so those are not
 // keyed again. Kind 0 bodies (outside the resolver's fast-dynamic classes) are never cached.
+//
+// POST-SOLVE COLUMNS (step A2): `post` holds each row's last Rapier readback in the planar layout
+// rapierBodyIO.js reads and writes (PLANAR_STRIDE f32 per row: translation xyz, rotation xyzw,
+// linvel xyz, angvel xyz). `postFlags` says which parts are still the body's values: POST_HAS is
+// set by the first readback of the row's record, and a dirty bit is set when the owner writes that
+// part of the body after the readback (Rapier rounds and normalizes, so a written value is re-read,
+// never mirrored). `staged` is the matching f64 block the owner fills before a batched write.
+//
+// KINEMATICS COLUMNS: the planar motion the owner last published for the row (local x/z, velocity,
+// yaw, yaw rate), f64 because the published values are the owner's math, not Rapier's f32.
+// ROW_FLAG_KIN_KNOWN says the row holds them. `RowKinematics` is the record's read/write view of
+// them for code outside the owner; a record whose row is reclaimed keeps its last kinematics in
+// its view and hands them to the row it is adopted into.
 
 export const ROW_FLAG_POSE_KNOWN = 1;       // poseX/poseZ mirror the body's f32 translation
 export const ROW_FLAG_PROXY_CACHED = 2;     // proxyId + proxy key hold a selector answer
 export const ROW_FLAG_WORKFLEET = 4;        // last Ceres workfleet role evaluation found a role
 export const ROW_FLAG_WORKFLEET_CACHED = 8; // workfleet inputs hold the last evaluation's inputs
+export const ROW_FLAG_KIN_KNOWN = 16;       // kin* columns hold the record's published kinematics
+
+/** Floats per row in `post` / `staged` (rapierBodyIO.js planar layout). */
+export const POST_STRIDE = 13;
+export const POST_HAS = 1;       // the row's record has been read back at least once
+export const POST_P_DIRTY = 2;   // translation written since the readback
+export const POST_V_DIRTY = 4;   // linvel written since the readback
+export const POST_W_DIRTY = 8;   // angvel written since the readback
+export const POST_Q_DIRTY = 16;  // rotation written since the readback
+export const POST_Q_READ = 32;   // the readback included the rotation
 
 // Proxy key: one flat slot block per row, in the resolver's compare order.
 const PK_SPEC = 0;
@@ -84,6 +107,15 @@ export class PhysicsBodyTable {
     this.flags = new Uint8Array(0);
     this.proxyKind = new Uint8Array(0);
     this.stamp = new Int32Array(0);
+    this.post = new Float32Array(0);
+    this.staged = new Float64Array(0);
+    this.postFlags = new Uint8Array(0);
+    this.kinX = new Float64Array(0);
+    this.kinZ = new Float64Array(0);
+    this.kinVx = new Float64Array(0);
+    this.kinVz = new Float64Array(0);
+    this.kinYaw = new Float64Array(0);
+    this.kinWy = new Float64Array(0);
     this._live = new Uint8Array(0);
     this._heap = new Int32Array(0);
     this._heapSize = 0;
@@ -96,8 +128,8 @@ export class PhysicsBodyTable {
     let next = this.capacity || INITIAL_CAPACITY;
     while (next < min) next *= 2;
     if (next === this.capacity) return;
-    const copy = (Ctor, old, fill = 0) => {
-      const a = new Ctor(next);
+    const copy = (Ctor, old, fill = 0, stride = 1) => {
+      const a = new Ctor(next * stride);
       if (fill !== 0) a.fill(fill);
       a.set(old);
       return a;
@@ -108,6 +140,15 @@ export class PhysicsBodyTable {
     this.flags = copy(Uint8Array, this.flags);
     this.proxyKind = copy(Uint8Array, this.proxyKind);
     this.stamp = copy(Int32Array, this.stamp, -1);
+    this.post = copy(Float32Array, this.post, 0, POST_STRIDE);
+    this.staged = copy(Float64Array, this.staged, 0, POST_STRIDE);
+    this.postFlags = copy(Uint8Array, this.postFlags);
+    this.kinX = copy(Float64Array, this.kinX);
+    this.kinZ = copy(Float64Array, this.kinZ);
+    this.kinVx = copy(Float64Array, this.kinVx);
+    this.kinVz = copy(Float64Array, this.kinVz);
+    this.kinYaw = copy(Float64Array, this.kinYaw);
+    this.kinWy = copy(Float64Array, this.kinWy);
     this._live = copy(Uint8Array, this._live);
     this._heap = copy(Int32Array, this._heap);
     const added = next - this.capacity;
@@ -138,6 +179,7 @@ export class PhysicsBodyTable {
     this.reach[row] = 0;
     this.proxyKind[row] = 0;
     this.stamp[row] = -1;
+    this.postFlags[row] = 0;
     const p = row * PROXY_KEY_SLOTS;
     for (let i = 0; i < PROXY_KEY_SLOTS; i++) this.proxyKey[p + i] = undefined;
     const w = row * WORKFLEET_INPUT_SLOTS;
@@ -154,12 +196,19 @@ export class PhysicsBodyTable {
     return row;
   }
 
-  /** A row for a member record that arrived without one (pose unknown: the next read is live). */
+  /**
+   * A row for a member record that arrived without one (pose unknown: the next read is live).
+   * Kinematics the record kept in its view while it had no row move into the row.
+   */
   adopt(rec, entity) {
     const row = this._take(rec, entity);
     this.poseX[row] = 0;
     this.poseZ[row] = 0;
     this.flags[row] = 0;
+    const view = rec && rec.kinematics;
+    if (view instanceof RowKinematics && view._known) {
+      this.setKinematics(row, view._x, view._z, view._vx, view._vz, view._yaw, view._wy);
+    }
     return row;
   }
 
@@ -171,6 +220,9 @@ export class PhysicsBodyTable {
   }
 
   _release(row) {
+    const rec = this.records[row];
+    const view = rec && rec.kinematics;
+    if (view instanceof RowKinematics && view.rec === rec) view._keep(this, row);
     this._live[row] = 0;
     this.count--;
     this.records[row] = null;
@@ -181,6 +233,7 @@ export class PhysicsBodyTable {
     this.flags[row] = 0;
     this.proxyKind[row] = 0;
     this.stamp[row] = -1;
+    this.postFlags[row] = 0;
     const p = row * PROXY_KEY_SLOTS;
     for (let i = 0; i < PROXY_KEY_SLOTS; i++) this.proxyKey[p + i] = undefined;
     const w = row * WORKFLEET_INPUT_SLOTS;
@@ -219,6 +272,30 @@ export class PhysicsBodyTable {
   forgetPose(row) { this.flags[row] &= ~ROW_FLAG_POSE_KNOWN; }
 
   poseKnown(row) { return (this.flags[row] & ROW_FLAG_POSE_KNOWN) !== 0; }
+
+  // ---- published kinematics ----
+
+  setKinematics(row, x, z, vx, vz, yaw, wy) {
+    this.kinX[row] = x;
+    this.kinZ[row] = z;
+    this.kinVx[row] = vx;
+    this.kinVz[row] = vz;
+    this.kinYaw[row] = yaw;
+    this.kinWy[row] = wy;
+    this.flags[row] |= ROW_FLAG_KIN_KNOWN;
+  }
+
+  kinKnown(row) { return (this.flags[row] & ROW_FLAG_KIN_KNOWN) !== 0; }
+
+  /** The record's kinematics view (rec.kinematics) for readers outside the owner. */
+  kinematicsView(rec) { return new RowKinematics(this, rec); }
+
+  // ---- post-solve readback flags ----
+
+  /** Mark `bits` dirty when the row has a readback (a write after it must be re-read). */
+  markPostDirty(row, bits) {
+    if ((this.postFlags[row] & POST_HAS) !== 0) this.postFlags[row] |= bits;
+  }
 
   // ---- proxy selector cache ----
 
@@ -350,4 +427,63 @@ export class PhysicsBodyTable {
     }
     return top;
   }
+}
+
+// A record's published kinematics (x, z, vx, vz, yaw, wy) read and written through its body-table
+// row, for code outside the owner (the owner reads the columns). Every field reads undefined while
+// the record has no known kinematics, which is what `rec.kinematics && rec.kinematics.yaw` read
+// when the record carried no kinematics object. While the record has no row of its own the view
+// holds the values itself.
+export class RowKinematics {
+  constructor(table, rec) {
+    this.table = table;
+    this.rec = rec;
+    this._known = false;
+    this._x = 0; this._z = 0; this._vx = 0; this._vz = 0; this._yaw = 0; this._wy = 0;
+  }
+
+  _row() {
+    const rec = this.rec;
+    const row = rec._row;
+    return this.table.owns(row, rec) ? row : -1;
+  }
+
+  // The row is being released: keep its kinematics here until the record is adopted again.
+  _keep(table, row) {
+    this._known = table.kinKnown(row);
+    if (!this._known) return;
+    this._x = table.kinX[row]; this._z = table.kinZ[row];
+    this._vx = table.kinVx[row]; this._vz = table.kinVz[row];
+    this._yaw = table.kinYaw[row]; this._wy = table.kinWy[row];
+  }
+
+  _get(column, own) {
+    const row = this._row();
+    if (row >= 0) return this.table.kinKnown(row) ? this.table[column][row] : undefined;
+    return this._known ? this[own] : undefined;
+  }
+
+  _set(column, own, value) {
+    const row = this._row();
+    if (row >= 0) {
+      if (this.table.kinKnown(row)) this.table[column][row] = value;
+    } else if (this._known) {
+      this[own] = value;
+    }
+  }
+
+  get x() { return this._get('kinX', '_x'); }
+  set x(v) { this._set('kinX', '_x', v); }
+  get z() { return this._get('kinZ', '_z'); }
+  set z(v) { this._set('kinZ', '_z', v); }
+  get vx() { return this._get('kinVx', '_vx'); }
+  set vx(v) { this._set('kinVx', '_vx', v); }
+  get vz() { return this._get('kinVz', '_vz'); }
+  set vz(v) { this._set('kinVz', '_vz', v); }
+  get yaw() { return this._get('kinYaw', '_yaw'); }
+  set yaw(v) { this._set('kinYaw', '_yaw', v); }
+  get wy() { return this._get('kinWy', '_wy'); }
+  set wy(v) { this._set('kinWy', '_wy', v); }
+
+  toJSON() { return { x: this.x, z: this.z, vx: this.vx, vz: this.vz, yaw: this.yaw, wy: this.wy }; }
 }

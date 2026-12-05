@@ -15,7 +15,6 @@ import {
 } from '../src/core/physicsAuthority.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { createSimulation } from '../src/core/sim.js';
-import { setSimCoreFlags } from '../src/core/simCoreFlags.js';
 import { FOUNDRY_FLOOR_LAW } from '../src/data/arenaFloorLaw.js';
 import { SIM_TIER } from '../src/world/activityClassification.js';
 
@@ -203,8 +202,6 @@ test('layered SG-02 sync skips per-body recovery lookups while there are no pend
 });
 
 test('lightweight SG-02 reports use the last completed publication without rescanning bodies', async (t) => {
-  setSimCoreFlags({ nativeActiveReadback: true });
-  t.after(() => setSimCoreFlags(null));
   const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false, fixedDt: DT });
   const records = owner.records;
   try {
@@ -241,7 +238,7 @@ test('lightweight SG-02 reports use the last completed publication without resca
     };
     const caughtUp = owner.step(2 * DT, 1, options);
     assert.equal(substeps, 2);
-    assert.equal(activeReadback.mock.callCount(), 2, 'the retained sleepers took the compact path');
+    assert.equal(activeReadback.mock.callCount(), 0, 'publication never asks Rapier for its active set');
     assert.equal(firstNative.isSleeping(), false, 'the next native substep wakes the body');
     assert.equal(caughtUp.dynamicSleeping, 4, 'only the final substep supplies the report');
     assert.equal(iterators.mock.callCount(), iteratorsAtPublish);

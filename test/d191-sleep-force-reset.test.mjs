@@ -4,6 +4,7 @@ import test from 'node:test';
 import { queuePhysicsImpulse, writePhysicsControl } from '../src/core/physicsAuthority.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { SIM_TIER } from '../src/world/activityClassification.js';
+import { POST_P_DIRTY } from '../src/core/physicsBodyTable.js';
 
 const DT = 1 / 60;
 
@@ -165,7 +166,7 @@ test('final island state reflects contact wakes and corrective writes before sav
       rec.body.sleep();
       rec.body.setTranslation({ x: corrected.pos.x, y: 2, z: corrected.pos.z }, false);
       assert.equal(rec.body.isSleeping(), true);
-      rec.postStep.pDirty = true;
+      this._markPostDirty(rec, POST_P_DIRTY);
     };
 
     owner.step(DT, 1);

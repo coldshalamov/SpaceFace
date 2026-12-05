@@ -11,7 +11,20 @@ import { claimsOrchardFrame, claimsOrchardPod, prepareOrchardFrameConstruction, 
 // steps real Rapier dynamic bodies, and mirrors the post-solve state back to entities.
 
 import { stepLatchNative } from './latchNineNative.js';
-import { PhysicsBodyTable, ROW_FLAG_POSE_KNOWN } from './physicsBodyTable.js';
+import {
+  PhysicsBodyTable, RowKinematics, ROW_FLAG_POSE_KNOWN, POST_STRIDE, POST_HAS, POST_P_DIRTY,
+  POST_V_DIRTY, POST_W_DIRTY, POST_Q_DIRTY, POST_Q_READ,
+} from './physicsBodyTable.js';
+import {
+  BODY_ANGVEL, BODY_LINVEL, BODY_ROTATION, BODY_TRANSLATION,
+  PLANAR_QW, PLANAR_QX, PLANAR_QY, PLANAR_QZ, PLANAR_TX, PLANAR_TY, PLANAR_TZ,
+  PLANAR_VX, PLANAR_VY, PLANAR_VZ, PLANAR_WX, PLANAR_WY, PLANAR_WZ,
+  readRow, readRows, writeRow, writeRows,
+  bodyTranslation, bodyRotation, bodyLinvel, bodyAngvel,
+  setBodyTranslation, setBodyRotation, setBodyLinvel, setBodyAngvel,
+  applyBodyImpulse, applyBodyTorqueImpulse, setBodyNextKinematicTranslation, setBodyType,
+  wakeBody, sleepBody,
+} from './rapierBodyIO.js';
 import { ColumnVec3 } from './transformTable.js';
 import { LATCH_BODY_ID } from '../data/latchNineBody.js';
 import { stepCeresWorkfleetSlides, syncCeresWorkfleetColliders } from './ceresWorkfleetArticulation.js';
@@ -81,6 +94,10 @@ export const SG02_DYNAMIC_BODY_OWNER_QUANTUM = 1e-4;
 // response itself stays bit-for-bit inside Rapier.
 export const SG02_CONTACT_FORCE_EVENT_THRESHOLD_N = 60;
 const POSE_RESYNC_EPS2 = 1e-4;
+// Post-solve readback masks (rapierBodyIO.js): every awake body, and the player with its rotation.
+const POST_READ_BODY = BODY_TRANSLATION | BODY_LINVEL | BODY_ANGVEL;
+const POST_READ_PLAYER = POST_READ_BODY | BODY_ROTATION;
+const KIN_VIEW_FIELD = Object.freeze({ kinX: 'x', kinZ: 'z', kinVx: 'vx', kinVz: 'vz', kinYaw: 'yaw', kinWy: 'wy' });
 const SNAPSHOT_SCALARS = Symbol('snapshotScalars');
 // Read-only contact observations are issued by this owner, never by gameplay proximity tests.
 const ISSUED_SOLID_CONTACTS = new WeakMap();
@@ -597,9 +614,9 @@ export class Sg02DynamicBodyOwner {
       // A current sleep skip can stand in for readback only while Rapier still reports sleep.
       if (rec.spec.dynamic && rec._postStepReadTick !== this.tick
         && !(rec._postStepSleepSkip && body.isSleeping())) return null;
-      const p = body.translation();
-      const v = body.linvel();
-      const rot = yawFromQuat(body.rotation());
+      const p = bodyTranslation(body);
+      const v = bodyLinvel(body);
+      const rot = yawFromQuat(bodyRotation(body));
       const x = p.x + this._frameOrigin.x, z = p.z + this._frameOrigin.z;
       if (![x, z, v.x, v.z, rot].every(Number.isFinite)) return null;
       return { pos: { x, z }, vel: { x: v.x, z: v.z }, rot };
@@ -1360,10 +1377,10 @@ export class Sg02DynamicBodyOwner {
   _adoptRecord(entity, spec, body, colliders) {
     const material = contactMaterialFor(entity, spec);
     const proxyManifest = proxyManifestForBody(entity, spec);
-    const translation = body.translation();
-    const linvel = body.linvel();
-    const angvel = body.angvel();
-    const yaw = wrapAngle(yawFromQuat(body.rotation()));
+    const translation = bodyTranslation(body);
+    const linvel = bodyLinvel(body);
+    const angvel = bodyAngvel(body);
+    const yaw = wrapAngle(yawFromQuat(bodyRotation(body)));
     const posX = translation.x;
     const posZ = translation.z;
     const global = frameToGlobal({ x: posX, z: posZ }, this._frameOrigin, this._globalScratch);
@@ -1419,14 +1436,9 @@ export class Sg02DynamicBodyOwner {
       _forcesDirty: true,
       expected: { vx: 0, vz: 0, wy: 0, yaw: 0, x: 0, z: 0 },
       _row: -1,
-      kinematics: {
-        x: posX,
-        z: posZ,
-        vx: linvel.x,
-        vz: linvel.z,
-        yaw,
-        wy,
-      },
+      // The published kinematics live in the body table's kin* columns; this is the record's
+      // view of them for readers outside the owner (physicsBodyTable.js RowKinematics).
+      kinematics: null,
       maxSpeed: Infinity,
       effectiveMass: spec.mass,
       effectiveInertiaY: spec.inertiaY,
@@ -1437,6 +1449,8 @@ export class Sg02DynamicBodyOwner {
       ),
     };
     record._row = this._bodyTable.alloc(record, entity, posX, posZ);
+    record.kinematics = this._bodyTable.kinematicsView(record);
+    this._bodyTable.setKinematics(record._row, posX, posZ, linvel.x, linvel.z, yaw, wy);
     retainAdoptedOrchardFrame(this, record);
     for (const owned of colliders) this._colliderOwners.set(owned.handle, { rec: record, collider: owned });
     this.records.set(entity.id, record);
@@ -1550,7 +1564,7 @@ export class Sg02DynamicBodyOwner {
         row = record._row;
         // A member record that arrived without a row of its own (swapped in outside the owner)
         // gets one now, its pose unknown until the next live read.
-        if (!table.owns(row, record)) row = record._row = table.adopt(record, record.entity);
+        if (!table.owns(row, record)) row = this._ensureRow(record);
       }
       const live = (row >= 0 && table.stamp[row] === serial) || dynamicLive.has(id);
       // `orderedEntities` preserves canonical cross-layer body creation order when a static
@@ -1701,21 +1715,22 @@ export class Sg02DynamicBodyOwner {
     if (!rec || rec.spec.dynamic || recordBelongsToPriorLife(rec, entity)
       || !recordMatchesSpec(rec, spec)) return false;
     if (rec.proxyId !== proxyIdForEntity(entity, spec)) return false;
-    const kinematics = rec.kinematics;
-    if (!kinematics || (entity.flags && entity.flags.noInterp)) return false;
+    const kinRow = this._ensureRow(rec);
+    const table = this._bodyTable;
+    if (!table.kinKnown(kinRow) || (entity.flags && entity.flags.noInterp)) return false;
     const localX = finite(entity.pos && entity.pos.x) - this._frameOrigin.x;
     const localZ = finite(entity.pos && entity.pos.z) - this._frameOrigin.z;
-    const dx = localX - finite(kinematics.x);
-    const dz = localZ - finite(kinematics.z);
+    const dx = localX - finite(table.kinX[kinRow]);
+    const dz = localZ - finite(table.kinZ[kinRow]);
     if (dx * dx + dz * dz > POSE_RESYNC_EPS2) return false;
     if (entity.dressingResident === true && entity.collides === true) {
       const yaw = finite(entity.rot);
       // Spinning solid dressing publishes a live yaw for projectile sweeps.
       // Keep its retained collider aligned without translating or reminting it.
-      if (yaw !== kinematics.yaw && !claimsOrchardFrame(entity) && !claimsOrchardPod(entity)) {
-        rec.body.setRotation(quatFromYawInto(yaw, _quatWriteScratch), true);
+      if (yaw !== table.kinYaw[kinRow] && !claimsOrchardFrame(entity) && !claimsOrchardPod(entity)) {
+        setBodyRotation(rec.body, quatFromYawInto(yaw, _quatWriteScratch), true);
         invalidatePreStepYaw(rec);
-        kinematics.yaw = yaw;
+        table.kinYaw[kinRow] = yaw;
         rec.snapshot[SNAPSHOT_SCALARS].yaw = yaw;
       }
     }
@@ -1879,7 +1894,7 @@ export class Sg02DynamicBodyOwner {
     const protectedImpulse = prepareExternalPhysicsImpulse(rec.entity, input.impulse, { ...input, isPlayerTarget: rec.entity.isPlayer === true }, this._simTick);
     if (!protectedImpulse || Math.hypot(protectedImpulse.x, protectedImpulse.z) === 0) return false;
     const impulse = planeForceInto(protectedImpulse, _planeForceScratch);
-    const evidenceBefore = journalFor() ? rec.body.linvel() : null;
+    const evidenceBefore = journalFor() ? bodyLinvel(rec.body) : null;
     // PQ-137.11 C. A hit may not spin the player's hull (owner ruling; the player is already
     // excluded from tumble and hitstun in tumbleStates.js / collisionConsequences.js). An impulse
     // applied at a point OFF the centre of mass IS an angular impulse: measured 2026-09-05, one
@@ -1889,15 +1904,15 @@ export class Sg02DynamicBodyOwner {
     // torque arm is dropped, and only for the player.
     if (recordTakesOffCentreImpulse(rec) && input.point && typeof rec.body.applyImpulseAtPoint === 'function') {
       const localPoint = floorBodyPointAtHeight(rec,
-        this._globalPointToFrameLocal(input.point, rec.body.translation(), _vecWriteScratch));
+        this._globalPointToFrameLocal(input.point, bodyTranslation(rec.body), _vecWriteScratch));
       const maxTorque = Number.isFinite(input.maxTorque) ? Math.max(0, input.maxTorque) : null;
       if (maxTorque != null) {
-        const trans = rec.body.translation();
+        const trans = bodyTranslation(rec.body);
         const rx = localPoint.x - trans.x;
         const rz = localPoint.z - trans.z;
         const torqueY = rx * impulse.z - rz * impulse.x;
         const clampedTorqueY = Math.max(-maxTorque, Math.min(maxTorque, torqueY));
-        rec.body.applyImpulse(impulse, true);
+        applyBodyImpulse(rec.body, impulse, true);
         if (clampedTorqueY !== 0) {
           applyYawTorqueImpulse(rec, { y: clampedTorqueY }, input);
         }
@@ -1906,7 +1921,7 @@ export class Sg02DynamicBodyOwner {
       }
     } else {
       if (input.point) rec._playerOffCentreImpulsesCentred = (rec._playerOffCentreImpulsesCentred || 0) + 1;
-      rec.body.applyImpulse(impulse, true);
+      applyBodyImpulse(rec.body, impulse, true);
     }
     if (rec.floorBody === true && this._floorLaw && input.reason !== 'swarm_round_settle') {
       // FLOOR-GRAVITY-1: a hit on a body sitting on the floor kicks it up as well as out (the
@@ -1914,7 +1929,7 @@ export class Sg02DynamicBodyOwner {
       applyFloorLift(rec, impulse, this._floorLaw);
     }
     if (rec.floorBody === true && this._floorLaw) boundFloorBodyMotion(rec);
-    if (evidenceBefore) observeAppliedImpulse(rec.entity, evidenceBefore, rec.body.linvel(), input.provenance, input.tick, input.reason);
+    if (evidenceBefore) observeAppliedImpulse(rec.entity, evidenceBefore, bodyLinvel(rec.body), input.provenance, input.tick, input.reason);
     return true;
   }
 
@@ -1943,7 +1958,7 @@ export class Sg02DynamicBodyOwner {
       rec = this._syncRecord(entity, spec);
     }
     if (!rec?.spec.dynamic) return false;
-    const velocity = rec.body.linvel();
+    const velocity = bodyLinvel(rec.body);
     if (Math.hypot(velocity.x, velocity.z) < minSpeed) return false;
     const mass = rec.body.mass();
     if (!(Number.isFinite(mass) && mass > 0)) return false;
@@ -1954,7 +1969,7 @@ export class Sg02DynamicBodyOwner {
     const snapshot = rec.snapshot[SNAPSHOT_SCALARS];
     snapshot.vx = rec.entity.vel.x;
     snapshot.vz = rec.entity.vel.z;
-    if (rec.postStep) rec.postStep.vDirty = true;
+    this._markPostDirty(rec, POST_V_DIRTY);
     return true;
   }
 
@@ -2038,8 +2053,8 @@ export class Sg02DynamicBodyOwner {
     const owner = this.records.get(input.ownerId);
     const target = this.records.get(input.targetId);
     if (!owner || !target || owner === target || owner.entity.physicsBody === false || target.entity.physicsBody === false) return false;
-    const sourceWorld = this._globalPointToFrameLocal(input.sourceWorld, owner.body.translation());
-    const targetWorld = this._globalPointToFrameLocal(input.targetWorld, target.body.translation());
+    const sourceWorld = this._globalPointToFrameLocal(input.sourceWorld, bodyTranslation(owner.body));
+    const targetWorld = this._globalPointToFrameLocal(input.targetWorld, bodyTranslation(target.body));
     const sourceAnchorLocal = normalizeLocalAnchor(input.sourceAnchorLocal);
     const targetAnchorLocal = normalizeLocalAnchor(input.targetAnchorLocal);
     const restLength = positive(input.restLength, distance2d(sourceWorld, targetWorld));
@@ -2114,9 +2129,9 @@ export class Sg02DynamicBodyOwner {
     const loadBreak = !!(attachment.springState && attachment.springState.breakRequested);
     if (usesElasticWhipSpring(attachment.spring)) {
       if (!loadBreak && PLAYER_WHIP_RELEASE_REASONS.has(reason)) {
-        const evidenceBefore=journalFor()?attachment.target.body.linvel():null;
+        const evidenceBefore=journalFor()?bodyLinvel(attachment.target.body):null;
         this._spendElasticWhipStoredEnergy(attachment);
-        if(evidenceBefore)observeAppliedImpulse(attachment.target.entity,evidenceBefore,attachment.target.body.linvel(),
+        if(evidenceBefore)observeAppliedImpulse(attachment.target.entity,evidenceBefore,bodyLinvel(attachment.target.body),
           {actorId:attachment.ownerId,weaponId:attachment.defId,attachmentId:attachment.id},input.tick??this.tick,'constraint');
       } else if (attachment.springState) {
         attachment.springState.lastStoredEnergy = 0;
@@ -2134,7 +2149,7 @@ export class Sg02DynamicBodyOwner {
       for (const rec of [attachment.target, attachment.owner]) {
         if (!rec || rec.floorBody !== true || !rec.body) continue;
         _vecWriteScratch.x = finite(pv.x); _vecWriteScratch.y = Math.max(0, finite(pv.y)); _vecWriteScratch.z = finite(pv.z);
-        rec.body.setLinvel(_vecWriteScratch, true);
+        setBodyLinvel(rec.body, _vecWriteScratch, true);
       }
     }
     if (this._floorLaw) {
@@ -2156,8 +2171,8 @@ export class Sg02DynamicBodyOwner {
     const distance = Math.hypot(dx, dz);
     const nx = distance > 1e-9 ? dx / distance : 1;
     const nz = distance > 1e-9 ? dz / distance : 0;
-    const ownerVelocity = attachment.owner.body.linvel();
-    const targetVelocity = attachment.target.body.linvel();
+    const ownerVelocity = bodyLinvel(attachment.owner.body);
+    const targetVelocity = bodyLinvel(attachment.target.body);
     const relativeVelocityX = targetVelocity.x - ownerVelocity.x;
     const relativeVelocityZ = targetVelocity.z - ownerVelocity.z;
     const relativeSpeed = relativeVelocityX * nx + relativeVelocityZ * nz;
@@ -2234,8 +2249,6 @@ export class Sg02DynamicBodyOwner {
     preStepRecords.length = 0;
     const tumbleChanges = this._tumbleChangesScratch || (this._tumbleChangesScratch = []);
     tumbleChanges.length = 0;
-    const sleepers = simCoreFlag('nativeActiveReadback') && typeof this.world.forEachActiveRigidBody === 'function'
-      ? this._nativeReadbackSleepers || (this._nativeReadbackSleepers = new Set()) : null;
     // E2 sub-phase attribution (off unless the realm profiler is on).
     const sph = getSimStepProfiler();
     const sphOn = sph.active;
@@ -2260,7 +2273,7 @@ export class Sg02DynamicBodyOwner {
       // body when the cache is invalid, then subsequent owner writes update that sample.
       rec._preStepAngularCaptureOpen = true;
       rec._preStepAngularValid = false;
-      openPreStepYaw(rec);
+      openPreStepYaw(rec, this._kinOf(rec, 'kinYaw'));
       preStepRecords.push(rec);
       if (lean) {
         // The step asks "is this the player" four times per body; nothing inside the fixed step
@@ -2333,19 +2346,15 @@ export class Sg02DynamicBodyOwner {
     for (const rec of this.dynamicRecords) {
       const command = this._stepPlayerFlag(rec) ? consumeSaucerVelocity(rec.entity, this._simTick) : null;
       if (command) {
-        rec.body.setLinvel({ x: command.x, y: 0, z: command.z }, true);
+        setBodyLinvel(rec.body, { x: command.x, y: 0, z: command.z }, true);
         if (command.haltYaw) {
-          rec.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+          setBodyAngvel(rec.body, { x: 0, y: 0, z: 0 }, true);
           cachePreStepAngular(rec, 0, 0, 0);
         }
       }
       // The work between the two passes can wake a body. Only reuse the first
       // native awake result, and only for the same body before the solve.
       if (rec._preStepAwakeBody !== rec.body && this._sleepingRecordSkipsCpu(rec, false)) {
-        if (sleepers && rec._postStepSleepSkip === true && rec._skippedSleepKinematics === true
-          && rec.entity.physicsSleeping === true && rec.entity.physicsIslandId === rec.body.handle) {
-          sleepers.add(rec.body);
-        }
         closePreStepAngular(rec);
         invalidatePreStepYaw(rec);
         closePreStepYaw(rec);
@@ -2367,51 +2376,34 @@ export class Sg02DynamicBodyOwner {
       if (sphOn) { sph.record('sg02.worldStep', nowNs() - sphT); sphT = nowNs(); }
     }
     this.tick++;
-    // Bound solver contact spikes before publishing the authoritative motion snapshot. Each
-    // body's post-step WASM kinematics are read ONCE into a retained per-record scratch shared
-    // by the give pass and _enforcePlane; fields a give rewrites are flagged so the plane pass
-    // re-reads the authoritative value instead of the stale scratch.
+    // Bound solver contact spikes before publishing the authoritative motion snapshot. Every
+    // awake body's post-solve state is read ONCE, in one row batch, into the body table's post
+    // columns shared by the give pass and the plane pass; parts a give rewrites are flagged dirty
+    // so the plane pass re-reads the authoritative value instead of the stale column.
     this._stepContactReceipts = stepReceipts;
     const looseContactIds = this._looseContactIds || (this._looseContactIds = new Set());
     looseContactIds.clear();
-    const compact = sleepers && sleepers.size * 2 > this.dynamicRecords.size;
-    const publishRecords = compact
-      ? this._nativeReadbackRecords || (this._nativeReadbackRecords = []) : this.dynamicRecords;
-    if (compact) {
-      // Only omit bodies that were already published asleep, remained asleep after all
-      // pre-solve writes, and did not enter Rapier's active set during this solve.
-      this.world.forEachActiveRigidBody(body => sleepers.delete(body));
-    }
     for (let i = 0; i < stepReceipts.length; i++) {
       const receipt = stepReceipts[i];
       const ra = this.records.get(receipt.aId);
       const rb = this.records.get(receipt.bId);
       if (ra) ra._hadContactTick = this.tick;
       if (rb) rb._hadContactTick = this.tick;
-      if (compact) {
-        sleepers.delete(ra?.body);
-        sleepers.delete(rb?.body);
-      }
       if ((ra && ra._tumbling === true) || (rb && rb._tumbling === true)) {
         looseContactIds.add(receipt.aId);
         looseContactIds.add(receipt.bId);
       }
     }
-    let publishedSleeping = 0;
+    const table = this._bodyTable;
+    const batch = this._postStepBatch(this.dynamicRecords.size);
+    const rows = batch.rows;
+    const masks = batch.masks;
+    let readCount = 0;
     for (const rec of this.dynamicRecords) {
-      if (compact) {
-        if (sleepers.has(rec.body)) {
-          // Omitted bodies keep their published mirrors after native wakes and contact
-          // endpoints have been removed from the retained set.
-          if (rec.entity?.physicsSleeping === true) publishedSleeping++;
-          continue;
-        }
-        publishRecords.push(rec);
-      }
       // The post-step sleep verdict is authoritative for the rest of the step: world.step is
       // the only sleeper (a body Rapier reports asleep here cannot wake until the next step
       // except via an explicit wake path, and _wakeSleepingBody clears this flag). A sleeping
-      // island's kinematics did not move, so neither the WASM readback nor the give pass — which
+      // island's kinematics did not move, so neither the readback nor the give pass — which
       // would only compare that frozen pose against a stale prediction — has anything to do.
       rec._postStepAwakeConfirmed = false;
       rec._postStepSleepSkip = this._sleepingRecordSkipsCpu(rec, true);
@@ -2422,7 +2414,20 @@ export class Sg02DynamicBodyOwner {
         closePreStepYaw(rec);
         continue;
       }
-      this._readPostStepKinematics(rec);
+      rec._postStepReadTick = this.tick;
+      rows[readCount] = this._ensureRow(rec);
+      masks[readCount] = this._stepIsPlayer(rec) ? POST_READ_PLAYER : POST_READ_BODY;
+      readCount++;
+    }
+    // Reads are pure, so the batch reads every row before any give write: each give still sees
+    // its own body exactly as the solver left it.
+    readRows(this.world, table, rows, readCount, masks);
+    const postFlags = table.postFlags;
+    for (let i = 0; i < readCount; i++) {
+      postFlags[rows[i]] = masks[i] === POST_READ_PLAYER ? POST_HAS | POST_Q_READ : POST_HAS;
+    }
+    for (let i = 0; i < readCount; i++) {
+      const rec = table.records[rows[i]];
       if (rec.floorBody !== true) this._applyStructuralGive(rec);
     }
     this._stepContactReceipts = null;
@@ -2431,13 +2436,13 @@ export class Sg02DynamicBodyOwner {
     if (journalFor()) for (const receipt of stepReceipts) {
       const a = this.records.get(receipt.aId), b = this.records.get(receipt.bId);
       if (a && b) {
-        const pa=a.body.translation(),pb=b.body.translation();
+        const pa=bodyTranslation(a.body),pb=bodyTranslation(b.body);
         observeContact(a.entity, b.entity, {
         ...receipt,
         positionA:{x:pa.x+this._frameOrigin.x,z:pa.z+this._frameOrigin.z},
         positionB:{x:pb.x+this._frameOrigin.x,z:pb.z+this._frameOrigin.z},
         beforeA: { x: a.expected.vx, z: a.expected.vz }, beforeB: { x: b.expected.vx, z: b.expected.vz },
-        afterA: a.body.linvel(), afterB: b.body.linvel(),
+        afterA: bodyLinvel(a.body), afterB: bodyLinvel(b.body),
       });
       }
     }
@@ -2452,7 +2457,12 @@ export class Sg02DynamicBodyOwner {
       }
     }
 
-    for (const rec of publishRecords) {
+    let publishedSleeping = 0;
+    // Plane + speed clamp as one column pass over every published row, staging writes; the
+    // staged rows are written to Rapier in one batch (row order), then the entity publication
+    // and sleep stamps run against the written bodies.
+    let n = 0;
+    for (const rec of this.dynamicRecords) {
       if (rec._postStepSleepSkip === true) {
         rec._skippedSleepKinematics = true;
         this._stampIslandSleep(rec, true);
@@ -2461,26 +2471,27 @@ export class Sg02DynamicBodyOwner {
       }
       rec._skippedSleepKinematics = false;
       // A body woken after the verdict was cached (a receipt endpoint roused by
-      // _wakeSleepingBody) skipped the post-step read; its scratch must be fresh before
-      // _enforcePlane/_clampSpeed consult it, not residue from an earlier step.
+      // _wakeSleepingBody) skipped the readback; read it before the plane pass.
       if (rec._postStepReadTick !== this.tick) this._readPostStepKinematics(rec);
-      const floorBody = rec.floorBody === true;
-      const kinematics = floorBody ? this._floorKinematics(rec) : this._enforcePlane(rec);
-      if (!floorBody) this._clampSpeed(rec, kinematics);
-      if (!floorBody && this._sleepReeled.has(rec)) this._canonicalizeManualSpringBody(rec, kinematics);
-      this._syncEntityFromKinematics(rec, kinematics);
-      this._publishTelemetry(rec);
-      // Contact wakes already invalidated the first verdict, and corrections and
-      // replay writes above can wake this body too. An awake post-step body cannot
-      // fall back asleep mid-step, so only re-query WASM when sleep was not ruled out.
-      if (rec.entity && rec.body && typeof rec.body.isSleeping === 'function') {
-        const sleeping = rec._sleepAllowed !== false && rec._postStepAwakeConfirmed !== true
-          && rec.body.isSleeping() === true;
-        this._stampIslandSleep(rec, sleeping);
-        if (sleeping) publishedSleeping++;
-      } else if (rec.entity?.physicsSleeping === true) {
-        publishedSleeping++;
+      const row = this._ensureRow(rec);
+      rows[n] = row;
+      if (rec.floorBody === true) {
+        // FLOOR-GRAVITY-1 bodies publish their full 3D pose with their writes landing at once.
+        this._floorKinematics(rec);
+        masks[n] = 0;
+      } else {
+        masks[n] = this._planeRow(rec, row) | this._clampSpeed(rec, row);
       }
+      n++;
+    }
+    writeRows(this.world, table, rows, n, masks);
+    for (let i = 0; i < n; i++) {
+      const row = rows[i];
+      const rec = table.records[row];
+      if (rec.floorBody !== true && this._sleepReeled.has(rec)) this._canonicalizeManualSpringBody(rec, row);
+      this._syncEntityFromKinematics(rec, row);
+      this._publishTelemetry(rec);
+      publishedSleeping += this._stampPublishedSleep(rec);
     }
     for (const rec of recoilRecords) this._syncEntityFromKinematics(rec, rec.floorBody === true ? this._floorKinematics(rec) : this._enforcePlane(rec));
     preStepRecords.length = 0;
@@ -2495,8 +2506,6 @@ export class Sg02DynamicBodyOwner {
       throw error;
     } finally {
       tumbleChanges.length = 0;
-      if (sleepers) sleepers.clear();
-      if (this._nativeReadbackRecords) this._nativeReadbackRecords.length = 0;
       // The once-per-step player reads expire with the step; any later caller reads live.
       this._stepSerial++;
     }
@@ -2544,17 +2553,17 @@ export class Sg02DynamicBodyOwner {
         active.delete(rec);
         if (rec.body.isKinematic()) {
           const rest = globalToFrame({ x: recoil.rest.x, z: recoil.rest.z }, this._frameOrigin);
-          rec.body.setTranslation({ x: rest.x, y: 0, z: rest.z }, true);
-          rec.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+          setBodyTranslation(rec.body, { x: rest.x, y: 0, z: rest.z }, true);
+          setBodyLinvel(rec.body, { x: 0, y: 0, z: 0 }, true);
         }
         if (rec.entity.pos) { rec.entity.pos.x = recoil.rest.x; rec.entity.pos.z = recoil.rest.z; }
         if (rec.entity.vel) { rec.entity.vel.x = 0; rec.entity.vel.z = 0; }
         continue;
       }
       recoil.settled = false;
-      if (!rec.body.isKinematic()) rec.body.setBodyType(this.RAPIER.RigidBodyType.KinematicPositionBased, true);
+      if (!rec.body.isKinematic()) setBodyType(rec.body, this.RAPIER.RigidBodyType.KinematicPositionBased, true);
       const p = globalToFrame({ x: recoil.rest.x + recoil.x, z: recoil.rest.z + recoil.z }, this._frameOrigin);
-      rec.body.setNextKinematicTranslation({ x: p.x, y: 0, z: p.z });
+      setBodyNextKinematicTranslation(rec.body, { x: p.x, y: 0, z: p.z });
       moved.push(rec);
     }
     return moved;
@@ -2583,6 +2592,30 @@ export class Sg02DynamicBodyOwner {
     return false;
   }
 
+  // Row and mask scratch for the post-step batches, grown to the dynamic record count.
+  _postStepBatch(size) {
+    let batch = this._postStepBatchScratch;
+    if (!batch || batch.rows.length < size) {
+      const capacity = Math.max(64, size * 2);
+      batch = this._postStepBatchScratch = { rows: new Int32Array(capacity), masks: new Uint8Array(capacity) };
+    }
+    return batch;
+  }
+
+  // Sleep stamp for a published (awake-path) body, after its writes landed. Contact wakes already
+  // invalidated the first verdict, and corrections and replay writes can wake this body too. An
+  // awake post-step body cannot fall back asleep mid-step, so Rapier is only asked when sleep
+  // was not ruled out. Returns 1 when the body is published asleep.
+  _stampPublishedSleep(rec) {
+    if (rec.entity && rec.body && typeof rec.body.isSleeping === 'function') {
+      const sleeping = rec._sleepAllowed !== false && rec._postStepAwakeConfirmed !== true
+        && rec.body.isSleeping() === true;
+      this._stampIslandSleep(rec, sleeping);
+      return sleeping ? 1 : 0;
+    }
+    return rec.entity?.physicsSleeping === true ? 1 : 0;
+  }
+
   // The raw entity.isPlayer value as the fixed step reads it. The lean step reads it once per
   // body per step (nothing inside the step writes it) and stamps the record with the step serial;
   // any other caller, or a record the step did not stamp, reads the entity live.
@@ -2600,7 +2633,7 @@ export class Sg02DynamicBodyOwner {
     if (!rec || !rec.body) return;
     // Explicit wakes between the post-step passes invalidate the cached skip verdict.
     rec._postStepSleepSkip = false;
-    if (typeof rec.body.wakeUp === 'function') rec.body.wakeUp();
+    if (typeof rec.body.wakeUp === 'function') wakeBody(rec.body);
     if (typeof rec.body.setCanSleep === 'function') rec.body.setCanSleep(false);
     if (rec.entity) rec.entity.physicsSleeping = false;
   }
@@ -2643,7 +2676,7 @@ export class Sg02DynamicBodyOwner {
       // A body created with canSleep=false can never sleep; the hammer was always a no-op for it.
       if (!allow && rec._createdCanSleep === true
           && rec.body && typeof rec.body.wakeUp === 'function') {
-        rec.body.wakeUp();
+        wakeBody(rec.body);
       }
     }
   }
@@ -2691,44 +2724,40 @@ export class Sg02DynamicBodyOwner {
     if (entity.physicsIslandId !== islandId) entity.physicsIslandId = islandId;
   }
 
-  _canonicalizeManualSpringBody(rec, kinematics) {
+  _canonicalizeManualSpringBody(rec, row) {
     // A save/load rebuild necessarily discards Rapier's private solver history. Manual springs are
     // otherwise fully serialized, so keep their participating bodies on a deterministic lattice
     // 1,000x finer than SG-02's published snapshot quantum. This prevents reconstruction noise from
     // accumulating into replay-visible drift without quantizing unrelated or unreelled bodies.
-    const x = quantize(kinematics.x, REELED_ATTACHMENT_REPLAY_QUANTUM);
-    const z = quantize(kinematics.z, REELED_ATTACHMENT_REPLAY_QUANTUM);
-    const yaw = quantize(kinematics.yaw, REELED_ATTACHMENT_REPLAY_QUANTUM);
-    const vx = quantize(kinematics.vx, REELED_ATTACHMENT_REPLAY_QUANTUM);
-    const vz = quantize(kinematics.vz, REELED_ATTACHMENT_REPLAY_QUANTUM);
-    const wy = quantize(kinematics.wy, REELED_ATTACHMENT_REPLAY_QUANTUM);
+    const table = this._bodyTable;
+    const x = quantize(table.kinX[row], REELED_ATTACHMENT_REPLAY_QUANTUM);
+    const z = quantize(table.kinZ[row], REELED_ATTACHMENT_REPLAY_QUANTUM);
+    const yaw = quantize(table.kinYaw[row], REELED_ATTACHMENT_REPLAY_QUANTUM);
+    const vx = quantize(table.kinVx[row], REELED_ATTACHMENT_REPLAY_QUANTUM);
+    const vz = quantize(table.kinVz[row], REELED_ATTACHMENT_REPLAY_QUANTUM);
+    const wy = quantize(table.kinWy[row], REELED_ATTACHMENT_REPLAY_QUANTUM);
     _vecWriteScratch.x = x;
     _vecWriteScratch.y = 0;
     _vecWriteScratch.z = z;
-    rec.body.setTranslation(_vecWriteScratch, true);
+    setBodyTranslation(rec.body, _vecWriteScratch, true);
     this._setBodyPose(rec, x, z);
-    if (rec.postStep) rec.postStep.pDirty = true;
-    rec.body.setRotation(quatFromYawInto(yaw, _quatWriteScratch), true);
+    table.markPostDirty(row, POST_P_DIRTY);
+    setBodyRotation(rec.body, quatFromYawInto(yaw, _quatWriteScratch), true);
     invalidatePreStepYaw(rec);
     _vecWriteScratch.x = vx;
     _vecWriteScratch.y = 0;
     _vecWriteScratch.z = vz;
-    rec.body.setLinvel(_vecWriteScratch, true);
+    setBodyLinvel(rec.body, _vecWriteScratch, true);
     _vecWriteScratch.x = 0;
     _vecWriteScratch.y = -wy;
     _vecWriteScratch.z = 0;
-    rec.body.setAngvel(_vecWriteScratch, true);
-    kinematics.x = x;
-    kinematics.z = z;
-    kinematics.yaw = yaw;
-    kinematics.vx = vx;
-    kinematics.vz = vz;
-    kinematics.wy = wy;
+    setBodyAngvel(rec.body, _vecWriteScratch, true);
+    table.setKinematics(row, x, z, vx, vz, yaw, wy);
   }
 
   _captureExpectedKinematics(rec) {
     if (rec.floorBody === true) return this._captureFloorExpected(rec);
-    const v = rec.body.linvel();
+    const v = bodyLinvel(rec.body);
     // A controlled body was sampled while its command torque was clamped, and queued yaw
     // impulses update that retained sample. Reusing it removes a second Rapier vector wrapper in
     // the same pre-step interval. Bodies without a pre-step angular sample still take the native
@@ -2741,7 +2770,7 @@ export class Sg02DynamicBodyOwner {
       wy = rec._preStepAngvelY;
       wz = rec._preStepAngvelZ;
     } else {
-      const w = rec.body.angvel();
+      const w = bodyAngvel(rec.body);
       wx = w.x;
       wy = w.y;
       wz = w.z;
@@ -2755,7 +2784,7 @@ export class Sg02DynamicBodyOwner {
       _vecWriteScratch.x = 0;
       _vecWriteScratch.y = boundedYawRate(wy);
       _vecWriteScratch.z = 0;
-      rec.body.setAngvel(_vecWriteScratch, true);
+      setBodyAngvel(rec.body, _vecWriteScratch, true);
       cachePreStepAngular(rec, 0, _vecWriteScratch.y, 0);
     }
     const wyBody = yawClampedByWrite ? boundedYawRate(wy) : wy;
@@ -2787,7 +2816,7 @@ export class Sg02DynamicBodyOwner {
     if (rec._preStepYawCaptureOpen === true && rec._preStepYawValid === true) {
       baseYaw = rec._preStepYaw;
     } else {
-      baseYaw = yawFromQuat(rec.body.rotation());
+      baseYaw = yawFromQuat(bodyRotation(rec.body));
       cachePreStepYaw(rec, baseYaw);
     }
     e.yaw = wrapAngle(baseYaw + e.wy * dt);
@@ -2796,7 +2825,7 @@ export class Sg02DynamicBodyOwner {
     let px = row >= 0 && (table.flags[row] & ROW_FLAG_POSE_KNOWN) !== 0 ? table.poseX[row] : NaN;
     let pz = row >= 0 && (table.flags[row] & ROW_FLAG_POSE_KNOWN) !== 0 ? table.poseZ[row] : NaN;
     if (!Number.isFinite(px) || !Number.isFinite(pz)) {
-      const p = rec.body.translation();
+      const p = bodyTranslation(rec.body);
       px = Math.fround(p.x);
       pz = Math.fround(p.z);
       if (row >= 0) table.setPose(row, px, pz);
@@ -2809,50 +2838,16 @@ export class Sg02DynamicBodyOwner {
     closePreStepYaw(rec);
   }
 
-  // Reads pose/linvel/angvel (and rotation for the player, whose give rule needs solver yaw) into a
-  // retained scratch. Rapier's getters allocate fresh objects with no out-parameter API, so the
-  // per-record object absorbs the per-tick allocation; dirty flags mark components a give pass
-  // rewrote so _enforcePlane re-reads the authoritative WASM value.
+  // One record's post-solve readback (the batched step reads every row at once, see
+  // _readPostStepRows): pose, linvel and angvel, plus rotation for the player, whose give rule
+  // needs solver yaw, into the row's post columns. Returns the row.
   _readPostStepKinematics(rec) {
     rec._postStepReadTick = this.tick;
-    const post = rec.postStep || (rec.postStep = {
-      p: { x: 0, y: 0, z: 0 },
-      v: { x: 0, y: 0, z: 0 },
-      w: { x: 0, y: 0, z: 0 },
-      q: { x: 0, y: 0, z: 0, w: 1 },
-      qRead: false,
-      pDirty: false,
-      vDirty: false,
-      wDirty: false,
-      qDirty: false,
-    });
-    const p = rec.body.translation();
-    const pp = post.p || (post.p = { x: 0, y: 0, z: 0 });
-    pp.x = p.x;
-    pp.y = p.y;
-    pp.z = p.z;
-    post.pDirty = false;
-    const v = rec.body.linvel();
-    const w = rec.body.angvel();
-    post.v.x = v.x;
-    post.v.y = v.y;
-    post.v.z = v.z;
-    post.w.x = w.x;
-    post.w.y = w.y;
-    post.w.z = w.z;
-    post.vDirty = false;
-    post.wDirty = false;
-    post.qDirty = false;
-    post.qRead = false;
-    if (this._stepIsPlayer(rec)) {
-      const q = rec.body.rotation();
-      post.q.x = q.x;
-      post.q.y = q.y;
-      post.q.z = q.z;
-      post.q.w = q.w;
-      post.qRead = true;
-    }
-    return post;
+    const row = this._ensureRow(rec);
+    const player = this._stepIsPlayer(rec);
+    readRow(this.world, this._bodyTable, row, player ? POST_READ_PLAYER : POST_READ_BODY);
+    this._bodyTable.postFlags[row] = player ? POST_HAS | POST_Q_READ : POST_HAS;
+    return row;
   }
 
   // S1/P2 — does a contact partner qualify as a projectile under the profile? Tumbling, or
@@ -2931,15 +2926,13 @@ export class Sg02DynamicBodyOwner {
           const other = this.records.get(r.aId === own ? r.bId : r.aId);
           const e = rec.expected;
           const oe = other && other.expected;
-          const at = rec.kinematics;
-          const from = other && other.kinematics;
           // Older/custom receipts can omit the measurement; use the same pre-solve
           // relative motion and body positions as the native contact recorder.
           closing = other ? preSolveRadialClosingSpeed(
             finite(e && e.vx), finite(e && e.vz),
             finite(oe && oe.vx), finite(oe && oe.vz),
-            finite(from && from.x) - finite(at && at.x),
-            finite(from && from.z) - finite(at && at.z),
+            finite(this._kinOf(other, 'kinX')) - finite(this._kinOf(rec, 'kinX')),
+            finite(this._kinOf(other, 'kinZ')) - finite(this._kinOf(rec, 'kinZ')),
           ) : 0;
         }
         if (closing > maxClosing) maxClosing = closing;
@@ -2963,10 +2956,10 @@ export class Sg02DynamicBodyOwner {
     if (!receipts || !receipts.length) return false;
     const own = rec.entity && rec.entity.id;
     const e = rec.expected;
-    const post = rec.postStep && rec.postStep.vDirty !== true
-      ? rec.postStep.v : rec.body.linvel();
-    const postVx = finite(post && post.x);
-    const postVz = finite(post && post.z);
+    const row = this._ensureRow(rec);
+    const ov = this._postLinvel(row);
+    const postVx = finite(this._bodyTable.post[ov + PLANAR_VX]);
+    const postVz = finite(this._bodyTable.post[ov + PLANAR_VZ]);
     for (let i = 0; i < receipts.length; i++) {
       const r = receipts[i];
       if (r.aId !== own && r.bId !== own) continue;
@@ -3115,20 +3108,29 @@ export class Sg02DynamicBodyOwner {
   _applyPlayerStructuralGive(rec) {
     const e = rec.expected;
     if (!e) return 0;
-    const post = rec.postStep;
-    const v = post && post.vDirty !== true ? post.v : rec.body.linvel();
-    const vx = finite(v.x);
-    const vz = finite(v.z);
+    const table = this._bodyTable;
+    const post = table.post;
+    const row = this._ensureRow(rec);
+    const ov = this._postLinvel(row);
+    const vRawX = post[ov + PLANAR_VX];
+    const vRawZ = post[ov + PLANAR_VZ];
+    const vx = finite(vRawX);
+    const vz = finite(vRawZ);
 
     // OWNER RECEIPTS (PQ-137.11 A). Before restoring anything, record what the SOLVER tried to do
     // to the player's heading and course. The rule's own answer is published beside it, so a
     // receipt can show both "what a rock tried to do to my nose" and "what I let through" instead
     // of only the second. Measured here and nowhere else: after the yaw restore below the evidence
     // is gone. Nothing on this path changes what the rule does.
-    const w = post && post.wDirty !== true ? post.w : rec.body.angvel();
-    const solverYaw = wrapAngle(yawFromQuat(post && post.qRead === true && post.qDirty !== true ? post.q : rec.body.rotation()));
+    const wRawY = post[this._postAngvel(row) + PLANAR_WY];
+    const oq = this._postRotation(row);
+    _quatReadScratch.x = post[oq + PLANAR_QX];
+    _quatReadScratch.y = post[oq + PLANAR_QY];
+    _quatReadScratch.z = post[oq + PLANAR_QZ];
+    _quatReadScratch.w = post[oq + PLANAR_QW];
+    const solverYaw = wrapAngle(yawFromQuat(_quatReadScratch));
     const solverHeadingKickRad = Number.isFinite(e.yaw) ? wrapAngle(solverYaw - e.yaw) : 0;
-    const solverYawRateKick = -finite(w.y) - finite(e.wy);
+    const solverYawRateKick = -finite(wRawY) - finite(e.wy);
     const expectedSpeedForCourse = Math.hypot(e.vx, e.vz);
     const solverSpeed = Math.hypot(vx, vz);
     // A course is only defined when there is motion to have a direction. Two hulls at rest touching
@@ -3138,8 +3140,8 @@ export class Sg02DynamicBodyOwner {
       ? wrapAngle(Math.atan2(vz, vx) - Math.atan2(e.vz, e.vx))
       : 0;
 
-    const rawDvx = Number(v.x) - e.vx;
-    const rawDvz = Number(v.z) - e.vz;
+    const rawDvx = Number(vRawX) - e.vx;
+    const rawDvz = Number(vRawZ) - e.vz;
     const rawDv = Math.hypot(rawDvx, rawDvz);
     const hasNativeFixedBraking = this._playerHasNativeFixedContactBraking(rec);
     const nativeFixedBrakingX = hasNativeFixedBraking ? this._playerFixedBrakingScratch.x : 0;
@@ -3257,7 +3259,7 @@ export class Sg02DynamicBodyOwner {
       _vecWriteScratch.x = acceptedVx;
       _vecWriteScratch.y = 0;
       _vecWriteScratch.z = acceptedVz;
-      rec.body.setLinvel(_vecWriteScratch, true);
+      setBodyLinvel(rec.body, _vecWriteScratch, true);
       if (preservesSolverPose) {
         const predictedX = Number.isFinite(e.x)
           ? e.x : finite(this._bodyPose(rec).x) + e.vx * this.fixedDt;
@@ -3266,18 +3268,17 @@ export class Sg02DynamicBodyOwner {
         _vecWriteScratch.x = predictedX + (acceptedVx - e.vx) * this.fixedDt;
         _vecWriteScratch.y = 0;
         _vecWriteScratch.z = predictedZ + (acceptedVz - e.vz) * this.fixedDt;
-        rec.body.setTranslation(_vecWriteScratch, true);
+        setBodyTranslation(rec.body, _vecWriteScratch, true);
         this._setBodyPose(rec, _vecWriteScratch.x, _vecWriteScratch.z);
-        if (post) post.pDirty = true;
+        table.markPostDirty(row, POST_P_DIRTY);
       } else {
         // The episode ceiling bounds the kick, never the wall: the budgeted branch keeps the
         // solver's post-solve translation so contact de-penetration still carries the hull out
         // of solids — rewriting it to predicted + accepted·dt made ordinary contact tunnel.
-        const pose = post && post.pDirty !== true && rec._postStepReadTick === this.tick
-          ? post.p : rec.body.translation();
-        this._setBodyPose(rec, finite(pose && pose.x), finite(pose && pose.z));
+        const op = this._postPose(rec, row);
+        this._setBodyPose(rec, finite(post[op + PLANAR_TX]), finite(post[op + PLANAR_TZ]));
       }
-      if (post) post.vDirty = true;
+      table.markPostDirty(row, POST_V_DIRTY);
     }
 
     // Only contact work draws on the cruise budget: receipted ordinary contact, and
@@ -3300,16 +3301,13 @@ export class Sg02DynamicBodyOwner {
     }
 
     const yaw = Number.isFinite(e.yaw) ? e.yaw : 0;
-    rec.body.setRotation(quatFromYawInto(yaw, _quatWriteScratch), true);
+    setBodyRotation(rec.body, quatFromYawInto(yaw, _quatWriteScratch), true);
     invalidatePreStepYaw(rec);
     _vecWriteScratch.x = 0;
     _vecWriteScratch.y = -finite(e.wy);
     _vecWriteScratch.z = 0;
-    rec.body.setAngvel(_vecWriteScratch, true);
-    if (post) {
-      post.qDirty = true;
-      post.wDirty = true;
-    }
+    setBodyAngvel(rec.body, _vecWriteScratch, true);
+    table.markPostDirty(row, POST_Q_DIRTY | POST_W_DIRTY);
 
     rec._lastAppliedPlayerDeltaV = actualPlayerDeltaV;
     // What the solver asked for, and what the rule answered. Heading applied is ZERO BY
@@ -3385,11 +3383,10 @@ export class Sg02DynamicBodyOwner {
   // would hold a stretched pair in place while its velocity stays.
   _repairSolverPoseJump(rec, e) {
     if (!rec.body || typeof rec.body.translation !== 'function') return;
-    const post = rec.postStep;
-    const pose = (post && post.p && post.pDirty !== true && rec._postStepReadTick === this.tick)
-      ? post.p : rec.body.translation();
-    const px = Number(pose && pose.x);
-    const pz = Number(pose && pose.z);
+    const row = this._ensureRow(rec);
+    const op = this._postPose(rec, row);
+    const px = Number(this._bodyTable.post[op + PLANAR_TX]);
+    const pz = Number(this._bodyTable.post[op + PLANAR_TZ]);
     if (!Number.isFinite(e.x) || !Number.isFinite(e.z)) return;
     const jx = Number.isFinite(px) ? px - e.x : SANE_MAX_SOLVER_POSE_JUMP * 2;
     const jz = Number.isFinite(pz) ? pz - e.z : SANE_MAX_SOLVER_POSE_JUMP * 2;
@@ -3399,9 +3396,9 @@ export class Sg02DynamicBodyOwner {
     _vecWriteScratch.x = e.x;
     _vecWriteScratch.y = 0;
     _vecWriteScratch.z = e.z;
-    rec.body.setTranslation(_vecWriteScratch, true);
+    setBodyTranslation(rec.body, _vecWriteScratch, true);
     this._setBodyPose(rec, e.x, e.z);
-    if (post) post.pDirty = true;
+    this._bodyTable.markPostDirty(row, POST_P_DIRTY);
   }
 
   // True when a live impulse joint solves this record inside world.step — the one motion source
@@ -3423,15 +3420,18 @@ export class Sg02DynamicBodyOwner {
       this._applyPlayerStructuralGive(rec);
       return;
     }
-    const post = rec.postStep;
-    const v = post && post.vDirty !== true ? post.v : rec.body.linvel();
-    const w = post && post.wDirty !== true ? post.w : rec.body.angvel();
-    let vx = finite(v.x);
-    let vz = finite(v.z);
-    let wy = -finite(w.y) || 0;
+    const table = this._bodyTable;
+    const row = this._ensureRow(rec);
+    const ov = this._postLinvel(row);
+    const vRawX = table.post[ov + PLANAR_VX];
+    const vRawZ = table.post[ov + PLANAR_VZ];
+    const wRawY = table.post[this._postAngvel(row) + PLANAR_WY];
+    let vx = finite(vRawX);
+    let vz = finite(vRawZ);
+    let wy = -finite(wRawY) || 0;
     let touched = false;
-    const rawDvx = Number(v.x) - e.vx;
-    const rawDvz = Number(v.z) - e.vz;
+    const rawDvx = Number(vRawX) - e.vx;
+    const rawDvz = Number(vRawZ) - e.vz;
     if (!(Math.abs(rawDvx) + Math.abs(rawDvz) <= CONTACT_DV_NO_CORRECTION)) {
       const rawDv = Math.hypot(rawDvx, rawDvz);
       const rawDvFinite = Number.isFinite(rawDv);
@@ -3453,9 +3453,9 @@ export class Sg02DynamicBodyOwner {
         _vecWriteScratch.x = predictedX + acceptedDvx * this.fixedDt;
         _vecWriteScratch.y = 0;
         _vecWriteScratch.z = predictedZ + acceptedDvz * this.fixedDt;
-        rec.body.setTranslation(_vecWriteScratch, true);
+        setBodyTranslation(rec.body, _vecWriteScratch, true);
         this._setBodyPose(rec, _vecWriteScratch.x, _vecWriteScratch.z);
-        if (post) post.pDirty = true;
+        table.markPostDirty(row, POST_P_DIRTY);
         if (!rawDvFinite) {
           vx = e.vx;
           vz = e.vz;
@@ -3489,9 +3489,9 @@ export class Sg02DynamicBodyOwner {
       touched = true;
     }
     if (contactYaw && Number.isFinite(e.yaw)) {
-      rec.body.setRotation(quatFromYawInto(e.yaw, _quatWriteScratch), true);
+      setBodyRotation(rec.body, quatFromYawInto(e.yaw, _quatWriteScratch), true);
       invalidatePreStepYaw(rec);
-      if (post) post.qDirty = true;
+      table.markPostDirty(row, POST_Q_DIRTY);
       touched = true;
     }
     if (Math.abs(wy) > SANE_MAX_YAW_RATE) {
@@ -3507,8 +3507,8 @@ export class Sg02DynamicBodyOwner {
         if (otherId == null) continue;
         const other = this.records.get(otherId);
         if (!other || other.spec.dynamic) continue; // hull-on-hull stays with the solver + raised bounds
-        const at = rec.body.translation();
-        const from = other.body.translation();
+        const at = bodyTranslation(rec.body);
+        const from = bodyTranslation(other.body);
         let nx = finite(receipt.normal && receipt.normal.x);
         let nz = finite(receipt.normal && receipt.normal.z);
         // Orient the contact normal from the fixed body toward this hull.
@@ -3529,15 +3529,12 @@ export class Sg02DynamicBodyOwner {
     _vecWriteScratch.x = vx;
     _vecWriteScratch.y = 0;
     _vecWriteScratch.z = vz;
-    rec.body.setLinvel(_vecWriteScratch, true);
+    setBodyLinvel(rec.body, _vecWriteScratch, true);
     _vecWriteScratch.x = 0;
     _vecWriteScratch.y = -wy;
     _vecWriteScratch.z = 0;
-    rec.body.setAngvel(_vecWriteScratch, true);
-    if (post) {
-      post.vDirty = true;
-      post.wDirty = true;
-    }
+    setBodyAngvel(rec.body, _vecWriteScratch, true);
+    table.markPostDirty(row, POST_V_DIRTY | POST_W_DIRTY);
   }
 
   // A tumbling hull swaps to the projectile contact material and back. Rapier reads the collider's
@@ -3704,10 +3701,10 @@ export class Sg02DynamicBodyOwner {
       if (pooled) {
         body = pooled.body;
         colliders = pooled.colliders;
-        body.setTranslation({ x: posX, y: 0, z: posZ }, true);
-        body.setRotation(quatFromYaw(finite(entity.rot)), true);
-        body.setLinvel({ x: vel.x, y: 0, z: vel.z }, true);
-        body.setAngvel({ x: 0, y: -yawRate, z: 0 }, true);
+        setBodyTranslation(body, { x: posX, y: 0, z: posZ }, true);
+        setBodyRotation(body, quatFromYaw(finite(entity.rot)), true);
+        setBodyLinvel(body, { x: vel.x, y: 0, z: vel.z }, true);
+        setBodyAngvel(body, { x: 0, y: -yawRate, z: 0 }, true);
         body.setEnabled(true);
         this._conformPooledBody(pooled, spec, poolGeo);
       } else {
@@ -3772,7 +3769,7 @@ export class Sg02DynamicBodyOwner {
       if (!floorBody && entity.physicsSleeping === true && mayRapierIslandSleep(entity, spec)
         && yawRate === 0
         && typeof body.sleep === 'function') {
-        body.sleep();
+        sleepBody(body);
       }
       initializeOrchardFrame(this, entity, body, colliders, orchardPreparation);
     } catch (error) {
@@ -3840,14 +3837,8 @@ export class Sg02DynamicBodyOwner {
       expected: { vx: 0, vz: 0, wy: 0, yaw: 0, x: 0, z: 0 },
       // Body-table row (physicsBodyTable.js): the f32 pose mirror, proxy selector cache, flags.
       _row: -1,
-      kinematics: {
-        x: posX,
-        z: posZ,
-        vx: vel.x,
-        vz: vel.z,
-        yaw: finite(entity.rot),
-        wy: finite(entity.angVel),
-      },
+      // Published kinematics: body-table kin* columns, viewed through rec.kinematics.
+      kinematics: null,
       maxSpeed: Infinity,
       effectiveMass: spec.mass,
       effectiveInertiaY: spec.inertiaY,
@@ -3860,6 +3851,8 @@ export class Sg02DynamicBodyOwner {
     if (simCoreFlag('physicsBookkeeping')) declareSteppedRecordFields(record);
     // The pose mirror starts at the f32 translation the body was built with.
     record._row = this._bodyTable.alloc(record, entity, posX, posZ);
+    record.kinematics = this._bodyTable.kinematicsView(record);
+    this._bodyTable.setKinematics(record._row, posX, posZ, vel.x, vel.z, finite(entity.rot), finite(entity.angVel));
     // Old saves may carry a mirrored entity.playerContactGive episode record; nothing reads it —
     // contact velocity is the solver's answer now, so a rebuilt body simply keeps solving from
     // its live pose.
@@ -4329,7 +4322,7 @@ export class Sg02DynamicBodyOwner {
   // builds, and a fresh desc is always awake.
   _conformPooledBody(pooled, spec, geo) {
     const body = pooled.body;
-    if (typeof body.wakeUp === 'function') body.wakeUp();
+    if (typeof body.wakeUp === 'function') wakeBody(body);
     const stored = pooled.geo;
     const collider = Array.isArray(pooled.colliders) ? pooled.colliders[0] : null;
     if (!collider || !geo || !stored || stored.kind !== geo.kind) return;
@@ -4594,14 +4587,12 @@ export class Sg02DynamicBodyOwner {
       const b = aFirst ? recB : recA;
       const aExpected = a.expected;
       const bExpected = b.expected;
-      const aKinematics = a.kinematics;
-      const bKinematics = b.kinematics;
       const aVx = a.spec.dynamic ? finite(aExpected && aExpected.vx) : 0;
       const aVz = a.spec.dynamic ? finite(aExpected && aExpected.vz) : 0;
       const bVx = b.spec.dynamic ? finite(bExpected && bExpected.vx) : 0;
       const bVz = b.spec.dynamic ? finite(bExpected && bExpected.vz) : 0;
-      const nABx = finite(bKinematics && bKinematics.x) - finite(aKinematics && aKinematics.x);
-      const nABz = finite(bKinematics && bKinematics.z) - finite(aKinematics && aKinematics.z);
+      const nABx = finite(this._kinOf(b, 'kinX')) - finite(this._kinOf(a, 'kinX'));
+      const nABz = finite(this._kinOf(b, 'kinZ')) - finite(this._kinOf(a, 'kinZ'));
       const rawNormal = normalizePlanarDirection(direction);
       const normal = rawNormal.x * nABx + rawNormal.z * nABz < 0
         ? { x: -rawNormal.x, z: -rawNormal.z }
@@ -4721,8 +4712,8 @@ export class Sg02DynamicBodyOwner {
     // A solver point normally supplies both coordinates. For a missing coordinate only,
     // fall back to the midpoint of the native body centers.
     if (!Number.isFinite(point.x) || !Number.isFinite(point.z)) {
-      const a = ownedA.rec.body.translation();
-      const b = ownedB.rec.body.translation();
+      const a = bodyTranslation(ownedA.rec.body);
+      const b = bodyTranslation(ownedB.rec.body);
       point.x = finite(point.x, (finite(a.x) + finite(b.x)) * 0.5);
       point.z = finite(point.z, (finite(a.z) + finite(b.z)) * 0.5);
     }
@@ -4735,6 +4726,92 @@ export class Sg02DynamicBodyOwner {
   _rowOf(rec) {
     const row = rec._row;
     return this._bodyTable.owns(row, rec) ? row : -1;
+  }
+
+  // The record's row, adopting one for a record the table does not hold yet (a record built or
+  // swapped in outside the owner). A record without a kinematics view gets one, carrying any plain
+  // kinematics object it arrived with into the row.
+  _ensureRow(rec) {
+    const table = this._bodyTable;
+    const row = rec._row;
+    if (table.owns(row, rec)) return row;
+    const view = rec.kinematics;
+    const ownView = view instanceof RowKinematics && view.table === table;
+    // A foreign view (another table) or a plain kinematics object: read it before the record's
+    // _row moves, since a foreign view resolves its values through that field.
+    let known = false;
+    let x = 0;
+    let z = 0;
+    let vx = 0;
+    let vz = 0;
+    let yaw = 0;
+    let wy = 0;
+    if (!ownView && view && typeof view === 'object' && view.x !== undefined) {
+      known = true;
+      x = view.x; z = view.z; vx = view.vx; vz = view.vz; yaw = view.yaw; wy = view.wy;
+    }
+    const next = rec._row = table.adopt(rec, rec.entity);
+    if (!ownView) {
+      if (known) table.setKinematics(next, x, z, vx, vz, yaw, wy);
+      rec.kinematics = table.kinematicsView(rec);
+    }
+    return next;
+  }
+
+  // The record's kin row, zero-filled when it holds no kinematics yet (what the old
+  // `rec.kinematics || (rec.kinematics = { x: 0, ... })` created).
+  _kinRow(rec) {
+    const row = this._ensureRow(rec);
+    const table = this._bodyTable;
+    if (!table.kinKnown(row)) table.setKinematics(row, 0, 0, 0, 0, 0, 0);
+    return row;
+  }
+
+  // One published kinematics field of a record (column kinX, kinZ, kinVx, kinVz, kinYaw or kinWy),
+  // or undefined when it has none. A record the table does not hold answers from its own view.
+  _kinOf(rec, column) {
+    const row = this._rowOf(rec);
+    const table = this._bodyTable;
+    if (row >= 0) return table.kinKnown(row) ? table[column][row] : undefined;
+    const k = rec && rec.kinematics;
+    return k ? k[KIN_VIEW_FIELD[column]] : undefined;
+  }
+
+  // Mark post-solve readback parts the owner just wrote (a record without a readback has none).
+  _markPostDirty(rec, bits) {
+    const row = this._rowOf(rec);
+    if (row >= 0) this._bodyTable.markPostDirty(row, bits);
+  }
+
+  // Offsets into table.post with the named part current. A part is used from the readback while
+  // the readback holds it unwritten (translation: only within the tick it was read); otherwise it
+  // is read live into the column, leaving the flags as they were (the old per-record scratch read
+  // a dirty or absent part live every time).
+  _postPose(rec, row) {
+    const table = this._bodyTable;
+    if ((table.postFlags[row] & (POST_HAS | POST_P_DIRTY)) !== POST_HAS
+      || rec._postStepReadTick !== this.tick) readRow(this.world, table, row, BODY_TRANSLATION);
+    return row * POST_STRIDE;
+  }
+
+  _postLinvel(row) {
+    const table = this._bodyTable;
+    if ((table.postFlags[row] & (POST_HAS | POST_V_DIRTY)) !== POST_HAS) readRow(this.world, table, row, BODY_LINVEL);
+    return row * POST_STRIDE;
+  }
+
+  _postAngvel(row) {
+    const table = this._bodyTable;
+    if ((table.postFlags[row] & (POST_HAS | POST_W_DIRTY)) !== POST_HAS) readRow(this.world, table, row, BODY_ANGVEL);
+    return row * POST_STRIDE;
+  }
+
+  _postRotation(row) {
+    const table = this._bodyTable;
+    if ((table.postFlags[row] & (POST_HAS | POST_Q_READ | POST_Q_DIRTY)) !== (POST_HAS | POST_Q_READ)) {
+      readRow(this.world, table, row, BODY_ROTATION);
+    }
+    return row * POST_STRIDE;
   }
 
   // Mirror the f32 translation just written to (or read from) the record's body. The Float32
@@ -4755,7 +4832,7 @@ export class Sg02DynamicBodyOwner {
       _bodyPoseScratch.z = table.poseZ[row];
       return _bodyPoseScratch;
     }
-    const p = rec.body.translation();
+    const p = bodyTranslation(rec.body);
     _bodyPoseScratch.x = p.x;
     _bodyPoseScratch.z = p.z;
     if (row >= 0) table.setPose(row, p.x, p.z);
@@ -4798,7 +4875,7 @@ export class Sg02DynamicBodyOwner {
     }
     const local = globalToFrame(entity.pos, this._frameOrigin, this._frameScratch);
     if (!known) {
-      const p = rec.body.translation();
+      const p = bodyTranslation(rec.body);
       const px = p.x;
       const pz = p.z;
       if (row >= 0) table.setPose(row, px, pz);
@@ -4841,33 +4918,27 @@ export class Sg02DynamicBodyOwner {
     // attitude, fall and tumble stay the solver's.
     const floorBody = rec.floorBody === true;
     _vecWriteScratch.x = resyncX;
-    _vecWriteScratch.y = floorBody ? finite(rec.body.translation().y) : 0;
+    _vecWriteScratch.y = floorBody ? finite(bodyTranslation(rec.body).y) : 0;
     _vecWriteScratch.z = resyncZ;
-    rec.body.setTranslation(_vecWriteScratch, true);
+    setBodyTranslation(rec.body, _vecWriteScratch, true);
     this._setBodyPose(rec, resyncX, resyncZ);
-    if (rec.postStep) rec.postStep.pDirty = true;
-    if (!floorBody) rec.body.setRotation(quatFromYawInto(yaw, _quatWriteScratch), true);
+    this._markPostDirty(rec, POST_P_DIRTY);
+    if (!floorBody) setBodyRotation(rec.body, quatFromYawInto(yaw, _quatWriteScratch), true);
     invalidatePreStepYaw(rec);
-    const vyKeep = floorBody ? finite(rec.body.linvel().y) : 0;
+    const vyKeep = floorBody ? finite(bodyLinvel(rec.body).y) : 0;
     _vecWriteScratch.x = vx;
     _vecWriteScratch.y = vyKeep;
     _vecWriteScratch.z = vz;
-    rec.body.setLinvel(_vecWriteScratch, true);
+    setBodyLinvel(rec.body, _vecWriteScratch, true);
     if (!floorBody) {
       _vecWriteScratch.x = 0;
       _vecWriteScratch.y = -wy;
       _vecWriteScratch.z = 0;
-      rec.body.setAngvel(_vecWriteScratch, true);
+      setBodyAngvel(rec.body, _vecWriteScratch, true);
     }
-    if (typeof rec.body.wakeUp === 'function') rec.body.wakeUp();
+    if (typeof rec.body.wakeUp === 'function') wakeBody(rec.body);
     if (rec.entity) rec.entity.physicsSleeping = false;
-    const kin = rec.kinematics || (rec.kinematics = { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, wy: 0 });
-    kin.x = resyncX;
-    kin.z = resyncZ;
-    kin.vx = vx;
-    kin.vz = vz;
-    kin.yaw = yaw;
-    kin.wy = wy;
+    this._bodyTable.setKinematics(this._ensureRow(rec), resyncX, resyncZ, vx, vz, yaw, wy);
     rec.snapshot.id = entity.id;
     const snapshot = rec.snapshot[SNAPSHOT_SCALARS];
     snapshot.x = entity.pos && entity.pos.x;
@@ -4886,14 +4957,14 @@ export class Sg02DynamicBodyOwner {
       if (!rec.entity || !rec.body) continue;
       const local = globalToFrame(rec.entity.pos, this._frameOrigin, this._frameScratch);
       _vecWriteScratch.x = local.x;
-      _vecWriteScratch.y = rec.floorBody === true ? finite(rec.body.translation().y) : 0;
+      _vecWriteScratch.y = rec.floorBody === true ? finite(bodyTranslation(rec.body).y) : 0;
       _vecWriteScratch.z = local.z;
-      rec.body.setTranslation(_vecWriteScratch, true);
+      setBodyTranslation(rec.body, _vecWriteScratch, true);
       this._setBodyPose(rec, local.x, local.z);
-      if (rec.postStep) rec.postStep.pDirty = true;
-      const kin = rec.kinematics || (rec.kinematics = { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, wy: 0 });
-      kin.x = local.x;
-      kin.z = local.z;
+      this._markPostDirty(rec, POST_P_DIRTY);
+      const kinRow = this._kinRow(rec);
+      this._bodyTable.kinX[kinRow] = local.x;
+      this._bodyTable.kinZ[kinRow] = local.z;
       const snapshot = rec.snapshot[SNAPSHOT_SCALARS];
       snapshot.x = rec.entity.pos && rec.entity.pos.x;
       snapshot.z = rec.entity.pos && rec.entity.pos.z;
@@ -4950,7 +5021,7 @@ export class Sg02DynamicBodyOwner {
       const force = planeForceInto(command.control.force, _planeForceScratch);
       const torque = yawTorqueInto(command.control.torque, _yawTorqueScratch);
       rec.body.addForce(force, true);
-      const angular = rec.body.angvel();
+      const angular = bodyAngvel(rec.body);
       cachePreStepAngular(rec, angular.x, angular.y, angular.z);
       const currentGameWy = boundedYawRate(-angular.y);
       const inertiaY = positive(rec.effectiveInertiaY, rec.spec.inertiaY);
@@ -4975,12 +5046,12 @@ export class Sg02DynamicBodyOwner {
       rec._tumbling = command.control.mode === 'tumbling' && combatFlag('tumbleFling');
     }
     for (const impulse of command.impulses || []) {
-      const before = journalFor() ? rec.body.linvel() : null;
-      rec.body.applyImpulse(planeForceInto(impulse, _planeForceScratch), true);
+      const before = journalFor() ? bodyLinvel(rec.body) : null;
+      applyBodyImpulse(rec.body, planeForceInto(impulse, _planeForceScratch), true);
       // S1: impulse provenance — a queued impulse moved this body, so it reads as "thrown"
       // for the bowling-pin rule inside the provenance window. Cost is one int per impulse.
       if (Math.hypot(finite(impulse.x), finite(impulse.z)) > 0) rec._impulseStampTick = this.tick;
-      if (before) observeAppliedImpulse(rec.entity, before, rec.body.linvel(), impulse.provenance, impulse.tick ?? this.tick, impulse.kind);
+      if (before) observeAppliedImpulse(rec.entity, before, bodyLinvel(rec.body), impulse.provenance, impulse.tick ?? this.tick, impulse.kind);
     }
     for (const impulse of command.torqueImpulses || []) {
       // A hull already loose in the previous native solve received the contact's angular
@@ -5012,30 +5083,31 @@ export class Sg02DynamicBodyOwner {
     } else {
       const ox = finite(continuation.offset && continuation.offset.x);
       const oz = finite(continuation.offset && continuation.offset.z);
-      const pose = rec.body.translation();
+      const pose = bodyTranslation(rec.body);
       px = finite(pose.x) + ox;
       pz = finite(pose.z) + oz;
     }
     _vecWriteScratch.x = px;
     _vecWriteScratch.y = 0;
     _vecWriteScratch.z = pz;
-    rec.body.setTranslation(_vecWriteScratch, true);
+    setBodyTranslation(rec.body, _vecWriteScratch, true);
     this._setBodyPose(rec, px, pz);
-    if (rec.postStep) rec.postStep.pDirty = true;
-    rec.body.setRotation(quatFromYawInto(yaw, _quatWriteScratch), true);
+    this._markPostDirty(rec, POST_P_DIRTY);
+    setBodyRotation(rec.body, quatFromYawInto(yaw, _quatWriteScratch), true);
     invalidatePreStepYaw(rec);
     _vecWriteScratch.x = vx;
     _vecWriteScratch.y = 0;
     _vecWriteScratch.z = vz;
-    rec.body.setLinvel(_vecWriteScratch, true);
-    if (typeof rec.body.wakeUp === 'function') rec.body.wakeUp();
+    setBodyLinvel(rec.body, _vecWriteScratch, true);
+    if (typeof rec.body.wakeUp === 'function') wakeBody(rec.body);
     if (rec.entity) rec.entity.physicsSleeping = false;
-    const kin = rec.kinematics || (rec.kinematics = { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, wy: 0 });
-    kin.x = px;
-    kin.z = pz;
-    kin.vx = vx;
-    kin.vz = vz;
-    kin.yaw = yaw;
+    const kinRow = this._kinRow(rec);
+    const table = this._bodyTable;
+    table.kinX[kinRow] = px;
+    table.kinZ[kinRow] = pz;
+    table.kinVx[kinRow] = vx;
+    table.kinVz[kinRow] = vz;
+    table.kinYaw[kinRow] = yaw;
     return true;
   }
 
@@ -5146,7 +5218,7 @@ export class Sg02DynamicBodyOwner {
     const floor = this._floorStatic;
     if (!law || !floor) return;
     const local = globalToFrame(law.at, this._frameOrigin, this._frameScratch);
-    floor.body.setTranslation({ x: local.x, y: 0, z: local.z }, true);
+    setBodyTranslation(floor.body, { x: local.x, y: 0, z: local.z }, true);
   }
 
   _removeFloorStatic() {
@@ -5159,27 +5231,27 @@ export class Sg02DynamicBodyOwner {
   _captureFloorExpected(rec) {
     if (rec._floorCarried === true && this._floorLaw) {
       // Critically damped lift to the line's height (about half a second from the floor).
-      const p0 = rec.body.translation();
-      const v0 = rec.body.linvel();
+      const p0 = bodyTranslation(rec.body);
+      const v0 = bodyLinvel(rec.body);
       const dt = this.fixedDt;
       const ay = -FLOOR_CARRY_STIFFNESS * (finite(p0.y) - this._floorLaw.hoverY) - FLOOR_CARRY_DAMPING * finite(v0.y);
       _vecWriteScratch.x = finite(v0.x);
       _vecWriteScratch.y = finite(v0.y) + ay * dt;
       _vecWriteScratch.z = finite(v0.z);
-      rec.body.setLinvel(_vecWriteScratch, true);
+      setBodyLinvel(rec.body, _vecWriteScratch, true);
       // The line's lift is gameplay-owned: it may rise faster than a contact squeeze.
       rec._floorRiseAllow = Math.max(finite(rec._floorRiseAllow), finite(_vecWriteScratch.y));
     }
-    const v = rec.body.linvel();
-    const w = rec.body.angvel();
-    const p = rec.body.translation();
+    const v = bodyLinvel(rec.body);
+    const w = bodyAngvel(rec.body);
+    const p = bodyTranslation(rec.body);
     const e = rec.expected || (rec.expected = { vx: 0, vz: 0, wy: 0, x: 0, z: 0 });
     const dt = this.fixedDt;
     const mass = positive(rec.effectiveMass, rec.spec.mass);
     e.vx = finite(v.x) + rec.controlForce.x / mass * dt;
     e.vz = finite(v.z) + rec.controlForce.z / mass * dt;
     e.wy = -finite(w.y);
-    e.yaw = wrapAngle(yawFromQuat(rec.body.rotation()) + e.wy * dt);
+    e.yaw = wrapAngle(yawFromQuat(bodyRotation(rec.body)) + e.wy * dt);
     e.x = finite(p.x) + e.vx * dt;
     e.z = finite(p.z) + e.vz * dt;
     closePreStepAngular(rec);
@@ -5188,27 +5260,42 @@ export class Sg02DynamicBodyOwner {
 
   // The floor body's post-step publication: full 3D pose from the solver, no plane. The entity's
   // rot stays its heading (gameplay reads x/z and heading); pos.y and quat carry the picture.
+  // Writes land at once; returns the row whose kin columns now hold the published motion.
   _floorKinematics(rec) {
     const law = this._floorLaw;
-    const post = rec.postStep;
-    const p = post && post.pDirty !== true && rec._postStepReadTick === this.tick ? post.p : rec.body.translation();
-    const v = post && post.vDirty !== true ? post.v : rec.body.linvel();
-    const w = post && post.wDirty !== true ? post.w : rec.body.angvel();
-    const q = rec.body.rotation();
-    let vx = finite(v.x);
-    let vy = finite(v.y);
-    let vz = finite(v.z);
-    let py = finite(p.y);
+    const table = this._bodyTable;
+    const post = table.post;
+    const row = this._ensureRow(rec);
+    const o = this._postPose(rec, row);
+    const pX = post[o + PLANAR_TX];
+    const pY = post[o + PLANAR_TY];
+    const pZ = post[o + PLANAR_TZ];
+    this._postLinvel(row);
+    this._postAngvel(row);
+    // The floor publication always takes the solver's live attitude.
+    readRow(this.world, table, row, BODY_ROTATION);
+    const q = _quatReadScratch;
+    q.x = post[o + PLANAR_QX];
+    q.y = post[o + PLANAR_QY];
+    q.z = post[o + PLANAR_QZ];
+    q.w = post[o + PLANAR_QW];
+    const wX = post[o + PLANAR_WX];
+    const wY = post[o + PLANAR_WY];
+    const wZ = post[o + PLANAR_WZ];
+    let vx = finite(post[o + PLANAR_VX]);
+    let vy = finite(post[o + PLANAR_VY]);
+    let vz = finite(post[o + PLANAR_VZ]);
+    let py = finite(pY);
     if (law && py < law.floorTopY - FLOOR_OUT_OF_WORLD_DEPTH) {
       // A body below the deck has left the world (a solver fault or a place the floor does not
       // reach). It never falls forever: it is put back on the deck where it is, at rest, and
       // counted, so a rescue that ever fires shows in the physics diagnostics.
       py = law.floorTopY + floorBodyHalfExtents(rec.entity, rec.spec).hy + 0.01;
-      _vecWriteScratch.x = finite(p.x); _vecWriteScratch.y = py; _vecWriteScratch.z = finite(p.z);
-      rec.body.setTranslation(_vecWriteScratch, true);
+      _vecWriteScratch.x = finite(pX); _vecWriteScratch.y = py; _vecWriteScratch.z = finite(pZ);
+      setBodyTranslation(rec.body, _vecWriteScratch, true);
       _vecWriteScratch.x = 0; _vecWriteScratch.y = 0; _vecWriteScratch.z = 0;
-      rec.body.setLinvel(_vecWriteScratch, true);
-      rec.body.setAngvel(_vecWriteScratch, true);
+      setBodyLinvel(rec.body, _vecWriteScratch, true);
+      setBodyAngvel(rec.body, _vecWriteScratch, true);
       vx = 0; vy = 0; vz = 0;
       rec._floorPrevVy = 0;
       this._diagnostics.floorRescues = (this._diagnostics.floorRescues | 0) + 1;
@@ -5219,26 +5306,20 @@ export class Sg02DynamicBodyOwner {
       const k = ceiling / speed;
       vx *= k; vy *= k; vz *= k;
       _vecWriteScratch.x = vx; _vecWriteScratch.y = vy; _vecWriteScratch.z = vz;
-      rec.body.setLinvel(_vecWriteScratch, true);
+      setBodyLinvel(rec.body, _vecWriteScratch, true);
     }
     const riseMax = Math.min(FLOOR_RISE_MAX,
       Math.max(FLOOR_CONTACT_RISE_MAX, finite(rec._floorRiseAllow)));
-    if (law && (vy > riseMax || Math.hypot(finite(w.x), finite(w.y), finite(w.z)) > FLOOR_SPIN_MAX)) {
+    if (law && (vy > riseMax || Math.hypot(finite(wX), finite(wY), finite(wZ)) > FLOOR_SPIN_MAX)) {
       boundFloorBodyMotion(rec, riseMax);
       if (vy > riseMax) vy = riseMax;
     }
     if (rec._floorRiseAllow > 0) {
       rec._floorRiseAllow = Math.max(0, rec._floorRiseAllow - (law ? positive(law.gravity, 0) : 0) * this.fixedDt);
     }
-    this._setBodyPose(rec, p.x, p.z);
+    this._setBodyPose(rec, pX, pZ);
     invalidatePreStepYaw(rec);
-    const out = rec.kinematics || (rec.kinematics = { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, wy: 0 });
-    out.x = finite(p.x);
-    out.z = finite(p.z);
-    out.vx = vx;
-    out.vz = vz;
-    out.yaw = wrapAngle(yawFromQuat(q));
-    out.wy = -finite(w.y) || 0;
+    table.setKinematics(row, finite(pX), finite(pZ), vx, vz, wrapAngle(yawFromQuat(q)), -finite(wY) || 0);
     const entity = rec.entity;
     if (entity) {
       const y = py;
@@ -5257,7 +5338,7 @@ export class Sg02DynamicBodyOwner {
       }
       rec._floorPrevVy = vy;
     }
-    return out;
+    return row;
   }
 
   /** Landings since the last drain (FLOOR-GRAVITY-1): the presentation's dust, sparks and clang. */
@@ -5297,75 +5378,112 @@ export class Sg02DynamicBodyOwner {
     }
   }
 
+  // The plane pass for one record, writes landing at once (recoil records, tests, hooks). The
+  // fixed step runs the same kernel over every published row and writes them in one batch.
+  // Returns the row whose kin columns hold the published motion.
   _enforcePlane(rec) {
-    // Reuse the post-step batch read: untouched components still hold the body's values. A give
-    // pass that rewrote a component flags it dirty so this pass re-reads the authoritative WASM
-    // value (Rapier stores f32, so mirroring the written f64 would diverge by an ulp).
-    const post = rec.postStep;
-    const p = post && post.pDirty !== true && rec._postStepReadTick === this.tick
-      ? post.p : rec.body.translation();
-    const v = post && post.vDirty !== true ? post.v : rec.body.linvel();
-    const w = post && post.wDirty !== true ? post.w : rec.body.angvel();
+    const row = this._ensureRow(rec);
+    const mask = this._planeRow(rec, row);
+    if (mask !== 0) writeRow(this.world, this._bodyTable, row, mask);
+    return row;
+  }
+
+  // Plane kernel: hold the body in y = 0 with yaw-only rotation, stage the writes that requires
+  // into table.staged and return their mask, and publish the row's kinematics. Inputs come from
+  // the row's readback where it is still the body's value: a give pass that rewrote a part marks
+  // it dirty and it is read live (Rapier stores f32 and normalizes rotations, so a written value
+  // is never mirrored).
+  _planeRow(rec, row) {
+    const table = this._bodyTable;
+    const post = table.post;
+    const staged = table.staged;
+    const o = this._postPose(rec, row);
+    const pX = post[o + PLANAR_TX];
+    const pY = post[o + PLANAR_TY];
+    const pZ = post[o + PLANAR_TZ];
+    this._postLinvel(row);
+    const vX = post[o + PLANAR_VX];
+    const vY = post[o + PLANAR_VY];
+    const vZ = post[o + PLANAR_VZ];
+    this._postAngvel(row);
+    const wX = post[o + PLANAR_WX];
+    const wY = post[o + PLANAR_WY];
+    const wZ = post[o + PLANAR_WZ];
     // Non-craft planar bodies with a trusted yaw mirror, zero pre/post angular velocity, no torque
-    // and no contact this step did not rotate inside world.step(); skip the WASM quaternion wrap.
-    const entType = rec.entity ? rec.entity.type : null;
+    // and no contact this step did not rotate inside world.step(); skip the quaternion read.
+    const entity = rec.entity;
+    const entType = entity ? entity.type : null;
     const skipQuatRead = rec._preStepYawTrusted === true
       && rec._preStepYawDirty !== true
       && rec._hadContactTick !== this.tick
       && rec._postStepReadTick === this.tick
-      && post != null && post.qRead !== true && post.qDirty !== true && post.wDirty !== true
-      && w.x === 0 && w.y === 0 && w.z === 0
+      && (table.postFlags[row] & (POST_HAS | POST_Q_READ | POST_Q_DIRTY | POST_W_DIRTY)) === POST_HAS
+      && wX === 0 && wY === 0 && wZ === 0
       && rec.expected != null && rec.expected.wy === 0
       && rec.controlTorque.y === 0 && rec.appliedTorque.y === 0
       && entType !== 'ship' && entType !== 'drone'
-      && rec.kinematics != null && rec.entity.rot === rec.kinematics.yaw
+      && table.kinKnown(row) && entity.rot === table.kinYaw[row]
       && !this._sleepReeled.has(rec);
-    const q = skipQuatRead ? null : (post && post.qRead === true && post.qDirty !== true ? post.q : rec.body.rotation());
-    const yaw = skipQuatRead ? rec._preStepYaw : wrapAngle(yawFromQuat(q));
-    let rotationRewritten = false;
-    const x = finite(p.x);
-    const z = finite(p.z);
-    const vx = finite(v.x);
-    const vz = finite(v.z);
-    const wy = -finite(w.y) || 0;
-    // The body table's pose columns mirror the body's stored f32 pose (write sites store the
-    // f32-rounded value) so _maybeResyncBodyPose can compare without a WASM translation() read.
-    if (Math.abs(finite(p.y)) > 1e-9 || x !== p.x || z !== p.z) {
-      _vecWriteScratch.x = x;
-      _vecWriteScratch.y = 0;
-      _vecWriteScratch.z = z;
-      rec.body.setTranslation(_vecWriteScratch, true);
-      this._setBodyPose(rec, x, z);
-      if (post) post.pDirty = true;
+    let qX = 0;
+    let qY = 0;
+    let qZ = 0;
+    let yaw;
+    if (skipQuatRead) {
+      yaw = rec._preStepYaw;
     } else {
-      this._setBodyPose(rec, p.x, p.z);
+      this._postRotation(row);
+      const q = _quatReadScratch;
+      qX = q.x = post[o + PLANAR_QX];
+      qY = q.y = post[o + PLANAR_QY];
+      qZ = q.z = post[o + PLANAR_QZ];
+      q.w = post[o + PLANAR_QW];
+      yaw = wrapAngle(yawFromQuat(q));
     }
-    if (Math.abs(finite(v.y)) > 1e-9 || vx !== v.x || vz !== v.z) {
-      _vecWriteScratch.x = vx;
-      _vecWriteScratch.y = 0;
-      _vecWriteScratch.z = vz;
-      rec.body.setLinvel(_vecWriteScratch, true);
+    const qW = _quatReadScratch.w;
+    let mask = 0;
+    let rotationRewritten = false;
+    const x = finite(pX);
+    const z = finite(pZ);
+    const vx = finite(vX);
+    const vz = finite(vZ);
+    const wy = -finite(wY) || 0;
+    // The body table's pose columns mirror the body's stored f32 pose (write sites store the
+    // f32-rounded value) so _maybeResyncBodyPose can compare without a translation() read.
+    if (Math.abs(finite(pY)) > 1e-9 || x !== pX || z !== pZ) {
+      staged[o + PLANAR_TX] = x;
+      staged[o + PLANAR_TY] = 0;
+      staged[o + PLANAR_TZ] = z;
+      mask |= BODY_TRANSLATION;
+      this._setBodyPose(rec, x, z);
+      table.markPostDirty(row, POST_P_DIRTY);
+    } else {
+      this._setBodyPose(rec, pX, pZ);
     }
-    if (!skipQuatRead && (Math.abs(finite(q.x)) > 1e-9 || Math.abs(finite(q.z)) > 1e-9 || !Number.isFinite(q.y) || !Number.isFinite(q.w))) {
-      rec.body.setRotation(quatFromYawInto(yaw, _quatWriteScratch), true);
+    if (Math.abs(finite(vY)) > 1e-9 || vx !== vX || vz !== vZ) {
+      staged[o + PLANAR_VX] = vx;
+      staged[o + PLANAR_VY] = 0;
+      staged[o + PLANAR_VZ] = vz;
+      mask |= BODY_LINVEL;
+    }
+    if (!skipQuatRead && (Math.abs(finite(qX)) > 1e-9 || Math.abs(finite(qZ)) > 1e-9 || !Number.isFinite(qY) || !Number.isFinite(qW))) {
+      const q = quatFromYawInto(yaw, _quatWriteScratch);
+      staged[o + PLANAR_QX] = q.x;
+      staged[o + PLANAR_QY] = q.y;
+      staged[o + PLANAR_QZ] = q.z;
+      staged[o + PLANAR_QW] = q.w;
+      mask |= BODY_ROTATION;
       invalidatePreStepYaw(rec);
       rotationRewritten = true;
     }
-    if (Math.abs(finite(w.x)) > 1e-9 || Math.abs(finite(w.z)) > 1e-9 || w.y !== -wy) {
-      _vecWriteScratch.x = 0;
-      _vecWriteScratch.y = -wy;
-      _vecWriteScratch.z = 0;
-      rec.body.setAngvel(_vecWriteScratch, true);
+    if (Math.abs(finite(wX)) > 1e-9 || Math.abs(finite(wZ)) > 1e-9 || wY !== -wy) {
+      staged[o + PLANAR_WX] = 0;
+      staged[o + PLANAR_WY] = -wy;
+      staged[o + PLANAR_WZ] = 0;
+      mask |= BODY_ANGVEL;
     }
-    const out = rec.kinematics || (rec.kinematics = { x: 0, z: 0, vx: 0, vz: 0, yaw: 0, wy: 0 });
-    out.x = x;
-    out.z = z;
-    out.vx = vx;
-    out.vz = vz;
-    out.yaw = yaw;
-    out.wy = wy;
+    table.setKinematics(row, x, z, vx, vz, yaw, wy);
     if (!rotationRewritten) markPreStepYawAuthoritative(rec, yaw);
-    return out;
+    return mask;
   }
 
   // The command's maxSpeed bounds what the body's OWN drive may produce. It never truncates
@@ -5376,12 +5494,15 @@ export class Sg02DynamicBodyOwner {
   // added; only the thrust-added part is subject to the cap. Impulses mutate linvel before the
   // step, so they land in the "before" part by construction (same split _captureExpectedKinematics
   // relies on).
-  _clampSpeed(rec, kinematics = null) {
-    if (!Number.isFinite(rec.maxSpeed)) return;
-    const vx = kinematics ? kinematics.vx : finite(rec.body.linvel().x);
-    const vz = kinematics ? kinematics.vz : finite(rec.body.linvel().z);
+  // Column kernel over the row's published velocity: stages the clamped linvel into table.staged
+  // and returns BODY_LINVEL when it clamps, else 0. The caller writes the staged row.
+  _clampSpeed(rec, row) {
+    if (!Number.isFinite(rec.maxSpeed)) return 0;
+    const table = this._bodyTable;
+    const vx = table.kinVx[row];
+    const vz = table.kinVz[row];
     const speed = Math.hypot(vx, vz);
-    if (speed <= rec.maxSpeed || speed <= 1e-12) return;
+    if (speed <= rec.maxSpeed || speed <= 1e-12) return 0;
     const mass = effectiveMass(rec);
     const dt = this.fixedDt;
     const cx = Number.isFinite(mass) && mass > 0 ? rec.controlForce.x / mass * dt : 0;
@@ -5397,7 +5518,7 @@ export class Sg02DynamicBodyOwner {
       const ux = bx / base;
       const uz = bz / base;
       const along = cx * ux + cz * uz;
-      if (!(along > 0)) return;
+      if (!(along > 0)) return 0;
       nextVx = vx - along * ux;
       nextVz = vz - along * uz;
     } else {
@@ -5406,66 +5527,61 @@ export class Sg02DynamicBodyOwner {
       nextVx = vx * scale;
       nextVz = vz * scale;
     }
-    _vecWriteScratch.x = nextVx;
-    _vecWriteScratch.y = 0;
-    _vecWriteScratch.z = nextVz;
-    rec.body.setLinvel(_vecWriteScratch, true);
-    if (kinematics) {
-      kinematics.vx = nextVx;
-      kinematics.vz = nextVz;
-    }
+    const o = row * POST_STRIDE;
+    table.staged[o + PLANAR_VX] = nextVx;
+    table.staged[o + PLANAR_VY] = 0;
+    table.staged[o + PLANAR_VZ] = nextVz;
+    table.kinVx[row] = nextVx;
+    table.kinVz[row] = nextVz;
+    return BODY_LINVEL;
   }
 
-  _syncEntityFromKinematics(rec, kinematics) {
-    if (LEAN_STEP) {
-      // Same writes as below with each entity field touched once: the snapshot takes the values
-      // just written instead of reading them back off the entity.
-      const entity = rec.entity;
-      const pos = entity.pos || (entity.pos = { x: 0, z: 0 });
-      const vel = entity.vel || (entity.vel = { x: 0, z: 0 });
-      const global = frameToGlobal(kinematics, this._frameOrigin, this._globalScratch);
-      const gx = global.x;
-      const gz = global.z;
-      const vx = kinematics.vx;
-      const vz = kinematics.vz;
-      const yaw = kinematics.yaw;
-      const wy = kinematics.wy;
+  // Publish the row's kin columns to the entity (through its transform slots when it has them)
+  // and stamp the snapshot scalars.
+  _syncEntityFromKinematics(rec, row) {
+    const table = this._bodyTable;
+    const entity = rec.entity;
+    const pos = entity.pos || (entity.pos = { x: 0, z: 0 });
+    const vel = entity.vel || (entity.vel = { x: 0, z: 0 });
+    _kinGlobalScratch.x = table.kinX[row];
+    _kinGlobalScratch.z = table.kinZ[row];
+    const global = frameToGlobal(_kinGlobalScratch, this._frameOrigin, this._globalScratch);
+    const gx = global.x;
+    const gz = global.z;
+    const vx = table.kinVx[row];
+    const vz = table.kinVz[row];
+    const yaw = table.kinYaw[row];
+    const wy = table.kinWy[row];
+    const posColumns = ColumnVec3.tableOf(pos);
+    if (posColumns !== null) {
+      const slot = ColumnVec3.slotOf(pos);
+      posColumns.pos.x[slot] = gx;
+      posColumns.pos.z[slot] = gz;
+    } else {
       pos.x = gx;
       pos.z = gz;
+    }
+    const velColumns = ColumnVec3.tableOf(vel);
+    if (velColumns !== null) {
+      const slot = ColumnVec3.slotOf(vel);
+      velColumns.vel.x[slot] = vx;
+      velColumns.vel.z[slot] = vz;
+    } else {
       vel.x = vx;
       vel.z = vz;
-      entity.rot = yaw;
-      entity.angVel = wy;
-      const snapshotRecord = rec.snapshot;
-      snapshotRecord.id = entity.id;
-      const snapshot = snapshotRecord[SNAPSHOT_SCALARS];
-      snapshot.x = gx;
-      snapshot.z = gz;
-      snapshot.yaw = yaw;
-      snapshot.vx = vx;
-      snapshot.vz = vz;
-      snapshot.wy = wy;
-      snapshotRecord.revision = rec.revision;
-      return;
     }
-    const pos = rec.entity.pos || (rec.entity.pos = { x: 0, z: 0 });
-    const vel = rec.entity.vel || (rec.entity.vel = { x: 0, z: 0 });
-    const global = frameToGlobal(kinematics, this._frameOrigin, this._globalScratch);
-    pos.x = global.x;
-    pos.z = global.z;
-    vel.x = kinematics.vx;
-    vel.z = kinematics.vz;
-    rec.entity.rot = kinematics.yaw;
-    rec.entity.angVel = kinematics.wy;
-    rec.snapshot.id = rec.entity.id;
-    const snapshot = rec.snapshot[SNAPSHOT_SCALARS];
-    snapshot.x = pos.x;
-    snapshot.z = pos.z;
-    snapshot.yaw = kinematics.yaw;
-    snapshot.vx = vel.x;
-    snapshot.vz = vel.z;
-    snapshot.wy = rec.entity.angVel;
-    rec.snapshot.revision = rec.revision;
+    entity.rot = yaw;
+    entity.angVel = wy;
+    const snapshotRecord = rec.snapshot;
+    snapshotRecord.id = entity.id;
+    const snapshot = snapshotRecord[SNAPSHOT_SCALARS];
+    snapshot.x = gx;
+    snapshot.z = gz;
+    snapshot.yaw = yaw;
+    snapshot.vx = vx;
+    snapshot.vz = vz;
+    snapshot.wy = wy;
+    snapshotRecord.revision = rec.revision;
   }
 
   _publishTelemetry(rec) {
@@ -5494,9 +5610,9 @@ export class Sg02DynamicBodyOwner {
   _applyAttachmentSprings() {
     for (const attachment of this.attachments.values()) {
       if (usesLegacyRopeSpring(attachment.spring)) continue;
-      const before = journalFor() ? attachment.target.body.linvel() : null;
+      const before = journalFor() ? bodyLinvel(attachment.target.body) : null;
       this._applyAttachmentSpring(attachment);
-      if (before) observeConstraint(attachment, before, attachment.target.body.linvel(), this.tick);
+      if (before) observeConstraint(attachment, before, bodyLinvel(attachment.target.body), this.tick);
     }
     // reelSlip is an edge signal: setAttachmentReel sets it on each tick it actually shortens the
     // line (i.e. the player is still holding G this tick). Clearing it after the spring pass means
@@ -5709,8 +5825,8 @@ export class Sg02DynamicBodyOwner {
       return;
     }
 
-    const velocityA = attachment.owner.body.linvel();
-    const velocityB = attachment.target.body.linvel();
+    const velocityA = bodyLinvel(attachment.owner.body);
+    const velocityB = bodyLinvel(attachment.target.body);
     const rvx = finite(velocityB.x) - finite(velocityA.x);
     const rvz = finite(velocityB.z) - finite(velocityA.z);
     const relativeSpeed = rvx * nx + rvz * nz;
@@ -5867,7 +5983,6 @@ function declareSteppedRecordFields(record) {
   record._preStepAngvelY = undefined;
   record._preStepAngvelZ = undefined;
   record._playerYawCeilingApplied = undefined;
-  record.postStep = undefined;
   record._stepIsPlayer = undefined;
   record._stepIsPlayerSerial = -1;
 }
@@ -5885,8 +6000,8 @@ function worldPoint(source, fallback = zero3()) {
 }
 
 function localAnchorFromWorld(rec, world) {
-  const p = rec.body.translation();
-  const yaw = yawFromQuat(rec.body.rotation());
+  const p = bodyTranslation(rec.body);
+  const yaw = yawFromQuat(bodyRotation(rec.body));
   const dx = finite(world.x) - p.x;
   const dz = finite(world.z) - p.z;
   const c = Math.cos(yaw);
@@ -5900,8 +6015,8 @@ function normalizeLocalAnchor(value) {
 }
 
 function worldAnchor(rec, local) {
-  const p = rec.body.translation();
-  const yaw = yawFromQuat(rec.body.rotation());
+  const p = bodyTranslation(rec.body);
+  const yaw = yawFromQuat(bodyRotation(rec.body));
   const c = Math.cos(yaw);
   const s = Math.sin(yaw);
   return {
@@ -6121,8 +6236,8 @@ function distance2d(a, b) {
 }
 
 function worldAnchorInto(out, rec, local) {
-  const p = rec.body.translation();
-  const yaw = yawFromQuat(rec.body.rotation());
+  const p = bodyTranslation(rec.body);
+  const yaw = yawFromQuat(bodyRotation(rec.body));
   const c = Math.cos(yaw);
   const s = Math.sin(yaw);
   out.x = p.x + c * local.x - s * local.z;
@@ -6139,7 +6254,7 @@ function velocityAtPointInto(out, rec, point) {
     out.z = finite(v.z);
     return out;
   }
-  const v = rec.body.linvel();
+  const v = bodyLinvel(rec.body);
   out.x = finite(v.x);
   out.y = 0;
   out.z = finite(v.z);
@@ -6160,12 +6275,12 @@ function applyAttachmentImpulse(attachment, impulseA, impulseB, source, target) 
 
 function applyCenterImpulse(rec, impulse) {
   if (!rec || !rec.spec || !rec.spec.dynamic || !rec.body) return;
-  rec.body.applyImpulse(impulse, true);
+  applyBodyImpulse(rec.body, impulse, true);
 }
 
 function writeEntityVelFromBody(rec) {
   if (!rec || !rec.body || !rec.entity) return;
-  const v = rec.body.linvel();
+  const v = bodyLinvel(rec.body);
   const vel = rec.entity.vel || (rec.entity.vel = { x: 0, z: 0 });
   vel.x = finite(v.x);
   vel.z = finite(v.z);
@@ -6191,7 +6306,7 @@ const _floorPointScratch = { x: 0, y: 0, z: 0 };
 function floorBodyPointAtHeight(rec, point) {
   if (!point || !rec || rec.floorBody !== true || !rec.body) return point;
   _floorPointScratch.x = finite(point.x);
-  _floorPointScratch.y = finite(rec.body.translation().y);
+  _floorPointScratch.y = finite(bodyTranslation(rec.body).y);
   _floorPointScratch.z = finite(point.z);
   return _floorPointScratch;
 }
@@ -6205,7 +6320,7 @@ function applyImpulseAtPoint(rec, impulse, point) {
   if (!recordTakesOffCentreImpulse(rec)) {
     rec._playerOffCentreImpulsesCentred = (rec._playerOffCentreImpulsesCentred || 0) + 1;
   }
-  rec.body.applyImpulse(impulse, true);
+  applyBodyImpulse(rec.body, impulse, true);
 }
 
 function accumulateForce(rec, impulse, dt) {
@@ -6233,6 +6348,8 @@ const _yawTorqueScratch = { x: 0, y: 0, z: 0 };
 const _vecWriteScratch = { x: 0, y: 0, z: 0 };
 const _bodyPoseScratch = { x: 0, z: 0 };
 const _quatWriteScratch = { x: 0, y: 0, z: 0, w: 1 };
+const _quatReadScratch = { x: 0, y: 0, z: 0, w: 1 };
+const _kinGlobalScratch = { x: 0, z: 0 };
 
 function planeForceInto(value, out) {
   out.x = finite(value && value.x);
@@ -6268,7 +6385,7 @@ function applyYawTorqueImpulse(rec, value, evidence = null) {
     // and update it below instead of allocating another Rapier vector wrapper.
     current = finite(rec._preStepAngvelY);
   } else {
-    const angular = rec.body.angvel && rec.body.angvel();
+    const angular = rec.body.angvel && bodyAngvel(rec.body);
     current = finite(angular && angular.y);
     cachePreStepAngular(rec, angular && angular.x, angular && angular.y, angular && angular.z);
   }
@@ -6280,7 +6397,7 @@ function applyYawTorqueImpulse(rec, value, evidence = null) {
   let keepX = 0;
   let keepZ = 0;
   if (rec.floorBody === true) {
-    const full = rec.body.angvel();
+    const full = bodyAngvel(rec.body);
     keepX = finite(full && full.x);
     keepZ = finite(full && full.z);
   }
@@ -6288,11 +6405,11 @@ function applyYawTorqueImpulse(rec, value, evidence = null) {
   const nextY = current - impulseY / inertiaY;
   _vecWriteScratch.y = nextY;
   _vecWriteScratch.z = keepZ;
-  rec.body.setAngvel(_vecWriteScratch, true);
+  setBodyAngvel(rec.body, _vecWriteScratch, true);
   cachePreStepAngular(rec, keepX, nextY, keepZ);
   // The post-write angvel() allocates a fresh Rapier vector; observeAppliedSurfaceTorque
   // returns early without a journal, so only pay the read when a journal exists.
-  if (journalFor()) observeAppliedSurfaceTorque(rec.entity, -current, -rec.body.angvel().y, evidence);
+  if (journalFor()) observeAppliedSurfaceTorque(rec.entity, -current, -bodyAngvel(rec.body).y, evidence);
   return true;
 }
 
@@ -6313,7 +6430,7 @@ function closePreStepAngular(rec) {
   rec._preStepAngularValid = false;
 }
 
-function openPreStepYaw(rec) {
+function openPreStepYaw(rec, publishedYaw) {
   if (!rec) return;
   rec._preStepYawCaptureOpen = true;
   rec._preStepYawValid = false;
@@ -6325,7 +6442,7 @@ function openPreStepYaw(rec) {
       || rec._postStepSleepSkip === true
       || rec._skippedSleepKinematics === true
       || rec.entity?.physicsSleeping === true) return;
-  const yaw = rec.kinematics && rec.kinematics.yaw;
+  const yaw = publishedYaw;
   if (Number.isFinite(yaw)) {
     rec._preStepYaw = yaw;
     rec._preStepYawValid = true;
@@ -7040,11 +7157,11 @@ const THROW_LOFT_FULL = 90;
 
 function loftFloorBodyOnRelease(rec, law, aim = null) {
   if (!rec || !rec.body) return;
-  const v = rec.body.linvel();
+  const v = bodyLinvel(rec.body);
   const planar = Math.hypot(finite(v.x), finite(v.z));
   if (!(planar > THROW_LOFT_FROM)) return;
   const g = positive(law.gravity, 150);
-  const p = rec.body.translation();
+  const p = bodyTranslation(rec.body);
   let loft;
   if (aim && Number.isFinite(aim.distance) && aim.distance > 0) {
     // A throw aimed at a craft: arrive at the craft's own height at its near edge, so a medium
@@ -7069,7 +7186,7 @@ function loftFloorBodyOnRelease(rec, law, aim = null) {
   _vecWriteScratch.x = finite(v.x);
   _vecWriteScratch.y = loft;
   _vecWriteScratch.z = finite(v.z);
-  rec.body.setLinvel(_vecWriteScratch, true);
+  setBodyLinvel(rec.body, _vecWriteScratch, true);
 }
 
 // A free body's motion has the same kind of sanity bound a planar body's has (its yaw-rate
@@ -7089,17 +7206,17 @@ const FLOOR_SPIN_MAX = 24;    // rad/s, about four turns a second
 
 function boundFloorBodyMotion(rec, riseMax = FLOOR_RISE_MAX) {
   if (!rec || !rec.body) return;
-  const v = rec.body.linvel();
+  const v = bodyLinvel(rec.body);
   if (finite(v.y) > riseMax) {
     _vecWriteScratch.x = finite(v.x); _vecWriteScratch.y = riseMax; _vecWriteScratch.z = finite(v.z);
-    rec.body.setLinvel(_vecWriteScratch, true);
+    setBodyLinvel(rec.body, _vecWriteScratch, true);
   }
-  const w = rec.body.angvel();
+  const w = bodyAngvel(rec.body);
   const spin = Math.hypot(finite(w.x), finite(w.y), finite(w.z));
   if (spin > FLOOR_SPIN_MAX) {
     const k = FLOOR_SPIN_MAX / spin;
     _vecWriteScratch.x = finite(w.x) * k; _vecWriteScratch.y = finite(w.y) * k; _vecWriteScratch.z = finite(w.z) * k;
-    rec.body.setAngvel(_vecWriteScratch, true);
+    setBodyAngvel(rec.body, _vecWriteScratch, true);
   }
 }
 
@@ -7108,7 +7225,7 @@ function applyFloorLift(rec, impulse, law) {
   if (!(mass > 0)) return;
   const kick = Math.hypot(finite(impulse && impulse.x), finite(impulse && impulse.z)) / mass;
   if (!(kick > 1)) return;
-  const v = rec.body.linvel();
+  const v = bodyLinvel(rec.body);
   const lift = Math.min(FLOOR_LIFT_MAX, kick * FLOOR_LIFT_FRACTION);
   if (finite(v.y) >= lift) return;
   // A gameplay hit's lift is allowed past the contact bound; the allowance decays with gravity.
@@ -7116,7 +7233,7 @@ function applyFloorLift(rec, impulse, law) {
   _vecWriteScratch.x = 0;
   _vecWriteScratch.y = (lift - Math.max(0, finite(v.y))) * mass;
   _vecWriteScratch.z = 0;
-  rec.body.applyImpulse(_vecWriteScratch, true);
+  applyBodyImpulse(rec.body, _vecWriteScratch, true);
 }
 
 // Compound planar collision proxies (PQ-008 / SF-08 → F18). Manifest primitives are authored in
@@ -7361,10 +7478,10 @@ function snapshotBodyPoseMatches(owner, body, entity, spec) {
 
 function bodyStateMatchesEntity(rec, entity, frameOrigin, frameScratch) {
   if (!rec || !rec.body || !entity) return false;
-  const p = rec.body.translation();
-  const v = rec.body.linvel();
-  const q = rec.body.rotation();
-  const w = rec.body.angvel();
+  const p = bodyTranslation(rec.body);
+  const v = bodyLinvel(rec.body);
+  const q = bodyRotation(rec.body);
+  const w = bodyAngvel(rec.body);
   const local = globalToFrame(entity.pos, frameOrigin, frameScratch);
   const dx = local.x - finite(p && p.x);
   const dz = local.z - finite(p && p.z);
