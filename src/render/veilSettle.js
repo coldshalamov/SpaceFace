@@ -14,6 +14,12 @@
 // ADMISSION_DRAIN_CAP_MS, so the lift can never stick. The frame gates that also read
 // pendingPipelineAdmissions only do so before the first picture, where this term is always 0.
 
+// LAUNCH-4: a resident lift (a later Again whose picture compiled no program and admitted nothing:
+// the loading presenter decides it at first draw and sets render.veilResidentLift) skips the
+// minimum veiled time. It still waits its idle periods, so restart garbage still collects under
+// the veil, and the cap still bounds it. The presenter is the flag's only writer. The term this
+// returns is published as render.veilSettleTerm so the presenter can read pipeline admissions
+// without it (pendingPipelineAdmissions() is admissions + this term).
 export const VEIL_SETTLE_MIN_MS = 1200;
 export const VEIL_SETTLE_CAP_MS = 2600;
 export const VEIL_SETTLE_IDLE_MS = 16;
@@ -78,21 +84,28 @@ export function createVeilSettle(render, options = {}) {
       watchIdle();
     }, { timeout: 500 });
   };
+  const publish = (term) => {
+    if (render && typeof render === 'object' && render.veilSettleTerm !== term) render.veilSettleTerm = term;
+    return term;
+  };
   return function veilSettlePending() {
     const held = render && render.flightVeilHoldsSim === true;
     const drawn = held && Number.isFinite(render.firstPlayableFrameAt);
-    if (!drawn) { if (since !== null || settled) reset(); return 0; }
+    if (!drawn) { if (since !== null || settled) reset(); return publish(0); }
     const t = clock();
     if (since === null) { since = t; streak = 0; }
     const draining = drainStep(t, t - since);
-    if (settled) return draining;
+    if (settled) return publish(draining);
     if (!armed) watchIdle();
     const elapsed = t - since;
-    if (elapsed >= capMs || (elapsed >= minMs && (streak >= periods || !ric))) {
+    // Read on every call: the presenter decides residency on the same call that starts `since`.
+    const resident = render.veilResidentLift === true;
+    const floorMs = resident ? 0 : minMs;
+    if (elapsed >= capMs || (elapsed >= floorMs && (streak >= periods || !ric))) {
       settled = true;
-      render.veilSettle = { ms: Math.round(elapsed), idlePeriods: streak, capped: elapsed >= capMs };
-      return draining;
+      render.veilSettle = { ms: Math.round(elapsed), idlePeriods: streak, capped: elapsed >= capMs, resident };
+      return publish(draining);
     }
-    return 1;
+    return publish(1);
   };
 }

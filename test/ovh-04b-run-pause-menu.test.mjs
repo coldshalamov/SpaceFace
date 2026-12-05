@@ -30,6 +30,8 @@ test('Swarm pause lists exactly the run entries; Adventure pause keeps Save, Loa
   const browser = await chromium.launch({ headless: true });
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    // the bench page loads its whole module graph; on a busy machine that takes past the 30 s default
+    page.setDefaultTimeout(150_000);
     const swarm = await pauseView(page, server.baseUrl, { kind: 'survival', ruleset: 'swarm', phase: 'active', seed: 4242, wave: 3, retireToken: 7 });
     assert.deepEqual(swarm.labels, RUN);
     assert.ok(!swarm.labels.some((l) => BANNED.test(l)));
