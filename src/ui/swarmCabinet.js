@@ -204,6 +204,7 @@ export function createCabinetEntryBand({ doc, result, onSaved = () => {} }) {
   const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
   const cellsWrap = node(doc, 'div', 'sf-cabinet-entry__cells');
   cellsWrap.setAttribute('role', 'listbox'); cellsWrap.setAttribute('aria-label', 'Your initials');
+  cellsWrap.dataset.padOwnsArrows = 'true';
   const cells = [];
   const normalizeChar = (value, fallback = 'A') => {
     const ch = String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -252,8 +253,11 @@ export function createCabinetEntryBand({ doc, result, onSaved = () => {} }) {
       input.value = `${value.slice(0, index)}${next}${value.slice(index + 1)}`;
       syncCells();
     } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      const delta = event.key === 'ArrowLeft' ? -1 : 1;
+      // The end cells hand the pad back to the plate (Right from the last cell reaches Save initials).
+      if (index + delta < 0 || index + delta >= cells.length) return;
       event.preventDefault(); event.stopPropagation();
-      moveCellFocus(index, event.key === 'ArrowLeft' ? -1 : 1);
+      moveCellFocus(index, delta);
     }
   });
   cellsWrap.addEventListener('click', (event) => {

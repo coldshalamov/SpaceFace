@@ -1460,7 +1460,9 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
       const before = active;
       const keyEvent = new KeyboardEvent('keydown', { key: arrow, code: arrow, bubbles: true, cancelable: true });
       active.dispatchEvent(keyEvent);
-      if (keyEvent.defaultPrevented) return;
+      // Only a widget that opts in keeps the arrow: the kit's roving lists prevent it at their ends too,
+      // and the pad must still leave those lists by spatial targeting.
+      if (keyEvent.defaultPrevented && active.closest('[data-pad-owns-arrows="true"]')) return;
       const landed = document.activeElement;
       if (landed && landed !== before && (!root || root.contains(landed))) return;
     }

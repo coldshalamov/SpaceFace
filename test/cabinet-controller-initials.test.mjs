@@ -116,6 +116,18 @@ test('pad initials cells cycle A-Z then 0-9, move by cell, and save through the 
   assert.equal(input.value, 'B9B');
   assert.deepEqual(cells.map(cell => cell.textContent), ['B', '9', 'B']);
 
+  const outRight = { type: 'keydown', key: 'ArrowRight' };
+  cells[2].dispatchEvent(outRight);
+  assert.ok(!outRight.defaultPrevented, 'Right from the last cell hands the pad back to the plate (Save initials)');
+  const outLeft = { type: 'keydown', key: 'ArrowLeft' };
+  cells[0].dispatchEvent(outLeft);
+  assert.ok(!outLeft.defaultPrevented, 'Left from the first cell hands the pad back to the plate');
+  const inside = { type: 'keydown', key: 'ArrowRight' };
+  cells[0].dispatchEvent(inside);
+  assert.ok(inside.defaultPrevented, 'Right between cells stays inside the cells');
+  assert.equal(findAll(band, node => node.attributes.role === 'listbox')[0].dataset.padOwnsArrows, 'true',
+    'only the cells opt in to keeping the pad arrow; kit lists still let the pad leave at their ends');
+
   cells[2].click();
   assert.equal(savedInitials, 'B9B');
   assert.equal(status.textContent, 'Saved as B9B.');
