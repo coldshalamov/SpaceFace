@@ -430,6 +430,7 @@ export function injectCrucibleResultsLayouts(doc = globalThis.document) {
 const RUN_OVER_STYLE_ID = 'sf-run-over-style';
 const RUN_OVER_SCREEN = 'body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover';
 const RO = `html ${RUN_OVER_SCREEN}`;
+const PHONE_RO = `html[data-sf-mobile="1"][data-sf-phone="1"] ${RUN_OVER_SCREEN}`;
 export const RUN_OVER_CSS = `
 ${RO} { display:block !important; padding:0 !important; margin:0 !important; overflow:hidden !important;
   background:linear-gradient(90deg, rgb(9 9 10 / .95) 0%, rgb(9 9 10 / .9) 44%, rgb(9 9 10 / .62) 100%) !important;
@@ -604,6 +605,19 @@ ${RO} .sf-runover__summary-rematch { margin:0; color:var(--dp-ink-dim, #b4b5ba);
   ${RO} .sf-runover__again { flex-basis:100%; }
   ${RO} .sf-runover__quiet { flex:1 1 0; padding:0 12px; }
   ${RO} > .sf-runover__dial { display:none; }
+}
+@media (orientation:landscape) and (max-height:600px) {
+  /* the three figures read whole above the sticky action band: on a sideways phone the report ran ~20px past
+     it, so the band covered their Round / Kills / Best chain words (bench 844x390, an early end with its
+     unranked note) */
+  ${PHONE_RO} .sf-runover__title { font-size:38px; line-height:1.05; }
+  ${PHONE_RO} .sf-runover__quote { font-size:17px; }
+  ${PHONE_RO} .sf-runover__note { margin-top:4px; }
+  ${PHONE_RO} .sf-runover__rows { margin-top:10px; }
+  ${PHONE_RO} .sf-runover__figures { margin-top:10px; }
+  ${PHONE_RO} .sf-runover__figure { padding:6px 10px; }
+  ${PHONE_RO} .sf-runover__n { font-size:28px; }
+  ${PHONE_RO} .sf-runover__again { height:46px; }
 }
 @media (prefers-reduced-motion:reduce) {
   ${RO} :is(.sf-runover__again, .sf-runover__quiet, .sf-runover__build) { transition:none; }

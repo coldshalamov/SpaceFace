@@ -39,9 +39,21 @@ const DEFAULTS = {
   maxCellEntries: 65536, originX: -2000, originZ: -2000, cell: 100, cols: 40, rows: 40,
 };
 
+// The committed module is compiled once per lane (per JS realm: the sim worker, or the main thread
+// when the sim runs there); every instance after that is a cheap instantiate of the cached module.
+let compiled = null;
+export function compileCrowdCore() {
+  if (!compiled) {
+    compiled = readWasmBytes().then((b) => WebAssembly.compile(b));
+    compiled.catch(() => { compiled = null; }); // a failed read may retry on the next call
+  }
+  return compiled;
+}
+
 export async function loadCrowdCore(config = {}, bytes = null) {
   const cfg = { ...DEFAULTS, ...config };
-  const { instance } = await WebAssembly.instantiate(bytes || await readWasmBytes(), {});
+  const module = bytes ? await WebAssembly.compile(bytes) : await compileCrowdCore();
+  const instance = await WebAssembly.instantiate(module, {});
   const x = instance.exports;
   x.cc_init(cfg.maxXf, cfg.maxShips, cfg.maxRocks, cfg.maxBullets, cfg.maxPickups, cfg.maxHits,
     cfg.maxCellEntries, cfg.originX, cfg.originZ, cfg.cell, cfg.cols, cfg.rows);
@@ -106,3 +118,39 @@ export async function loadCrowdCore(config = {}, bytes = null) {
   };
   return core;
 }
+
+// ---------------------------------------------------------------------------------------------
+// The lane core: ONE instance per lane, sized up front, that owns the entity transform table
+// (state.transforms, src/core/crowdCore/coreTransformTable.js) and the bullet flight columns
+// (src/core/projectileFlight.js). It is allocated once in cc_init and its memory never grows, so
+// every typed-array view onto it stays valid for the life of the lane.
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Lane sizes. maxXf is ENTITY_TRANSFORM_CAPACITY (src/core/transformTable.js; a test holds them
+ * equal). Bullets size the flight columns (the old private flight instance held 8192). Ships and
+ * rocks are the sweep-target families, rocks also the free bodies; the grid covers the largest
+ * arena (+-16 km at 128 WU cells).
+ */
+export const LANE_CORE_CONFIG = Object.freeze({
+  maxXf: 16384, maxShips: 1024, maxRocks: 4096, maxBullets: 8192, maxPickups: 2048, maxHits: 8192,
+  maxCellEntries: 131072, originX: -16384, originZ: -16384, cell: 128, cols: 256, rows: 256,
+});
+
+let laneInstance = null;
+let lanePromise = null;
+
+/**
+ * Load the lane core once. Resolves to the core, or null when the wasm cannot load (every user
+ * then runs its JS twin, which is bit-equal). Never rejects.
+ */
+export function preloadLaneCore() {
+  if (!lanePromise) {
+    lanePromise = loadCrowdCore(LANE_CORE_CONFIG)
+      .then((core) => { laneInstance = core; return core; }, () => null);
+  }
+  return lanePromise;
+}
+
+/** The lane core if it has finished loading, else null. Synchronous: hot paths call this. */
+export function laneCore() { return laneInstance; }
