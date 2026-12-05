@@ -978,8 +978,16 @@ test('first-flight instruction yields space to the right target dock on narrow v
 
   const phoneHud = resolveObjectiveHudLayout(320, 900);
   const phone = tutorialFlightCardLayout(phoneHud);
-  assert.equal(phone.maxWidth, 275.2, 'the existing 86vw phone instruction width is preserved');
-  assert.equal(phone.centerX, 160, 'the existing centered phone placement is preserved');
+  // New rule (phone evidence 12-05): on compact panels the card seats right of the objective
+  // chip column — centered 86vw put its left edge over the chip's TAP affordance.
+  assert.ok(phone.centerX - phone.maxWidth / 2 >= 144, 'the card clears the objective chip column');
+  assert.ok(phone.centerX + phone.maxWidth / 2 <= 312, 'the card stays inside the viewport margin');
+
+  const phoneLandscapeHud = resolveObjectiveHudLayout(844, 390);
+  const phoneLand = tutorialFlightCardLayout(phoneLandscapeHud);
+  assert.ok(phoneLand.centerX - phoneLand.maxWidth / 2 >= 188,
+    'the landscape phone card clears the objective chip column');
+  assert.ok(phoneLand.maxWidth > 500, 'the landscape phone card keeps most of the width');
 });
 
 test('roster stays reachable and collapses to a count at rest', () => {
