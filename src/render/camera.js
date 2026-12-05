@@ -1385,6 +1385,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         _framingView.aspect = cam.aspect;
         _framingView.tiltDeg = c.tilt || 60;
         _framingView.motionReduced = isMotionReduced(state);
+        _framingView.anchorVelocityScale = worldDt > 0 && wallStepDt > 0 ? worldDt / wallStepDt : 0;
         _framingView.options = resolveCameraFramingOptions(state, _framingView.options);
         // Legacy compatibility: an explicit lookAhead of 0 disabled the old lead and is still
         // honoured by tests and any mode that wants a dead-centre frame. Production leaves it null.

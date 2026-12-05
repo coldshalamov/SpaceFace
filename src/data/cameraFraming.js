@@ -22,6 +22,7 @@ export const CAMERA_FRAMING_CONFIG = Object.freeze({
   // settleS is the 90% step-response time: (1 + w * settleS) * exp(-w * settleS) = 0.10.
   springs: Object.freeze({
     handoffSettleS: 0.35,     // smooth handoff decay when returning from a director mode
+    followSettleS: 0.35,      // player-anchor follow smoothing on the wall presentation clock
     leadSettleS: 0.40,        // velocity lead-ahead smoothing
     threatSettleS: 0.34,      // threat-centroid bias smoothing (single-stage, no double-lag)
     lineSettleS: 0.22,        // Line-frames-the-swing smoothing (keeps pace with hummingbird orbits)

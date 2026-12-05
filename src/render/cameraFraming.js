@@ -410,6 +410,9 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
     threats[i] = { x: 0, z: 0, radius: 0, imminent: false };
   }
   return {
+    // The presented player anchor is itself a wall-clock spring: it answers at full speed in
+    // slow motion and holds exactly still when no new world frame arrives.
+    playerSpring: createCriticalSpring2D(initialFocusX, initialFocusZ),
     // Critically damped residual handoff decay spring (zero steady-state ramp lag in FOLLOW).
     focusSpring: createCriticalSpring2D(0, 0),
     leadSpring: createCriticalSpring2D(0, 0),
@@ -458,6 +461,7 @@ export function resetCameraFramingState(framingState, focusX = 0, focusZ = 0, zo
   const fx = finiteOr(focusX, 0);
   const fz = finiteOr(focusZ, 0);
   const z = finiteOr(zoom, DEFAULT_ZOOM);
+  resetCriticalSpring2D(framingState.playerSpring, fx, fz);
   resetCriticalSpring2D(framingState.focusSpring, 0, 0);
   resetCriticalSpring2D(framingState.leadSpring, 0, 0);
   resetCriticalSpring2D(framingState.threatSpring, 0, 0);
@@ -840,9 +844,21 @@ export function stepCameraFraming(
     cfg.springs.maxFocusSpeedWu,
   );
 
-  // 4. Assemble desired focus and clamp to the central-70% player safe zone.
-  const rawFocusX = px + framingState.leadSpring.x + framingState.threatSpring.x + framingState.lineSpring.x;
-  const rawFocusZ = pz + framingState.leadSpring.z + framingState.threatSpring.z + framingState.lineSpring.z;
+  // 4. Assemble desired focus and clamp to the central-70% player safe zone. The base anchor
+  //    is the wall-clock player spring; the bias springs stay relative to the live hull.
+  const followSettleS = Math.max(1e-3, finiteOr(cfg.springs.followSettleS, 0.35));
+  const followLagS = Math.max(0, 2 / (CRITICAL_SETTLE_90 / followSettleS) - step * 0.5);
+  const presentedVelocityScale = clamp(finiteOr(view.anchorVelocityScale, 1), 0, 4);
+  stepCriticalSpring2D(
+    framingState.playerSpring,
+    px + pvx * presentedVelocityScale * followLagS,
+    pz + pvz * presentedVelocityScale * followLagS,
+    followSettleS,
+    step,
+    cfg.springs.maxFocusSpeedWu,
+  );
+  const rawFocusX = framingState.playerSpring.x + framingState.leadSpring.x + framingState.threatSpring.x + framingState.lineSpring.x;
+  const rawFocusZ = framingState.playerSpring.z + framingState.leadSpring.z + framingState.threatSpring.z + framingState.lineSpring.z;
   const clampedTarget = clampFocusToCentralView(
     rawFocusX, rawFocusZ, px, pz, framingState.zoomSpring.value, fov, aspect, tiltDeg, cfg, framingState._clamp,
   );
