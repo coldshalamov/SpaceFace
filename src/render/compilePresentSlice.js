@@ -61,8 +61,13 @@ export function collectUniqueCompileSubjects(root, keyFor) {
 
 export const COMPILE_PRESENT_SLICE_MS = 4;
 
-/** The result a subject reports when its colour compile was skipped as already linked (frozen). */
-export const LEAN_LINKED_COMPILE_RESULT = Object.freeze({ skipped: true, reason: 'lean-programs-linked' });
+/**
+ * The receipt a subject reports when its colour compile was not needed because every program it
+ * draws is already linked (frozen). A complete admission, not a skip: appearance-admission
+ * receipts (assertCompleteAppearanceAdmission) treat `skipped` as incomplete, and a linked body
+ * must release its pending latch exactly as a compiled one does.
+ */
+export const LEAN_LINKED_COMPILE_RESULT = Object.freeze({ ok: true, linked: true, reason: 'lean-programs-linked' });
 
 /**
  * LEAN PASSES C2: true when every material `subject` draws (its whole subtree) already has a live,

@@ -236,8 +236,12 @@ function nowMs() {
     : Date.now();
 }
 
-/** C2: the lean residency service's slow safety heartbeat in idle Swarm flight (ms). */
-export const LEAN_RESIDENCY_HEARTBEAT_MS = 1000;
+/**
+ * C2: the lean residency service's heartbeat in idle Swarm flight (ms). The distance poll it
+ * carries admits bodies RESIDENCY_LOOKAHEAD_S (2 s) before they reach the glass; half a second
+ * keeps 1.5 s of that runway for the build, compile and upload.
+ */
+export const LEAN_RESIDENCY_HEARTBEAT_MS = 500;
 
 /**
  * LEAN PASSES C2: does the renderer's residency-service frame task have work this frame?
@@ -256,9 +260,10 @@ export const LEAN_RESIDENCY_HEARTBEAT_MS = 1000;
  *   - the world streams neighbours that announce no spawn event (every mode but Swarm: the poll is
  *     how a neighbour-sector body flown toward is found, so it keeps running there);
  *   - the residency manager itself still owes uploads (managerOwesWork);
- *   - the slow heartbeat is due (sinceLastRunMs >= heartbeatMs): the idle body still runs about
- *     once a second, so its catch-all lanes (cache-lease decay, the self-healing poll, rebuild
- *     bridges, the census) keep working at a tenth of today's rate instead of starving.
+ *   - the heartbeat is due (sinceLastRunMs >= heartbeatMs): the idle body still runs twice a
+ *     second, so its catch-all lanes (the distance poll, cache-lease decay, the census) keep
+ *     working at a fifth of today's rate instead of starving; the renderer also counts a camera
+ *     move or zoom that would trigger the poll's early run as owed work.
  * Otherwise the run is skipped. Pure: the renderer passes every input.
  *
  * @param {object} input

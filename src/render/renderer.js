@@ -36588,6 +36588,24 @@ export const render = {
     return !!(env && env.length > 0);
   },
 
+  /**
+   * LEAN PASSES C2: the camera moved or zoomed out enough since the last distance poll that the
+   * service body would run its early poll (same thresholds as serviceRenderMeshResidency): the
+   * lean service then runs now instead of waiting for its heartbeat, so a body entering the
+   * runway is admitted on the same beat it is today.
+   */
+  _leanResidencyCameraMoved() {
+    if (!Number.isFinite(this._residencyPollZoom)) return false;
+    const state = this.state;
+    const camera = (state && state.camera) || {};
+    const focus = camera.focus || {};
+    const zoom = tablePrefetchZoomFromState(state);
+    if (zoom > this._residencyPollZoom + 12) return true;
+    const x = Number(focus.x) || 0;
+    const z = Number(focus.z) || 0;
+    return Math.hypot(x - this._residencyPollFocusX, z - this._residencyPollFocusZ) > 80;
+  },
+
   /** LEAN PASSES C2: does the residency-service frame task run its body now? Legacy: always. */
   _leanResidencyServiceDue(sinceLastRunMs) {
     if (!this._leanPassesOn()) return true;
@@ -36603,7 +36621,8 @@ export const render = {
       // Only Swarm rounds announce every body by a spawn event; every other world streams
       // neighbours the poll has to find.
       worldStreams: !(state.run && state.run.ruleset === SWARM_RULESET),
-      managerOwesWork: this._residencyManager?.serviceOwed?.() === true || this._leanResidencyOwed(),
+      managerOwesWork: this._residencyManager?.serviceOwed?.() === true || this._leanResidencyOwed()
+        || this._leanResidencyCameraMoved(),
       sinceLastRunMs,
     });
   },

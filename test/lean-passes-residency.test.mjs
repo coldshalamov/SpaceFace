@@ -52,9 +52,11 @@ import {
   stampGeometryGpuResident,
 } from '../src/render/residencyManager.js';
 import {
+  LEAN_LINKED_COMPILE_RESULT,
   compileSubjectsAcrossPresents,
   leanSubjectProgramsLinked,
 } from '../src/render/compilePresentSlice.js';
+import { assertCompleteAppearanceAdmission } from '../src/render/appearanceAdmissionReceipt.js';
 import {
   leanResidencyProofCurrent,
   prepareStartupGpuResidency,
@@ -322,7 +324,8 @@ test('lean residency service: idle poll skipped in Swarm flight, everything with
   assert.equal(leanResidencyServiceDue({ lean: true, flying: true, urgency: 0, sinceLastRunMs: 100 }), false,
     'idle poll skipped between heartbeats');
   assert.equal(leanResidencyServiceDue({ lean: true, flying: true, urgency: 0, sinceLastRunMs: LEAN_RESIDENCY_HEARTBEAT_MS }),
-    true, 'the heartbeat keeps the catch-all lanes (cache decay, self-healing poll) alive at ~1 Hz');
+    true, 'the heartbeat keeps the catch-all lanes (distance poll, cache decay) alive at ~2 Hz');
+  assert.ok(LEAN_RESIDENCY_HEARTBEAT_MS <= 500, 'the poll keeps most of its 2 s lookahead runway');
   assert.equal(leanResidencyServiceDue({ lean: true, flying: true, urgency: 1, sinceLastRunMs: 1 }), true, 'sliced pass in flight');
   assert.equal(leanResidencyServiceDue({ lean: true, flying: true, urgency: 2, sinceLastRunMs: 1 }), true, 'spawn/despawn work');
   assert.equal(leanResidencyServiceDue({ lean: true, flying: true, urgency: 0, manifestMiss: true, sinceLastRunMs: 1 }), true, 'a miss');
@@ -499,6 +502,9 @@ test('linked-program check: only a subject whose every material holds a live pro
   assert.equal(leanSubjectProgramsLinked(linked, renderer, LEAN_PASS_SCREEN), false);
   linked.material.version -= 1;
   assert.equal(leanSubjectProgramsLinked(linked, renderer, LEAN_PASS_SCREEN), true);
+
+  // A linked subject's receipt is a complete admission (its pending latch releases as compiled).
+  assert.doesNotThrow(() => assertCompleteAppearanceAdmission([LEAN_LINKED_COMPILE_RESULT, [LEAN_LINKED_COMPILE_RESULT]]));
 
   // No guard installed (no variant resolver), no materials, or nothing: never proven.
   assert.equal(leanSubjectProgramsLinked(linked, { properties: renderer.properties }, LEAN_PASS_SCREEN), false);
