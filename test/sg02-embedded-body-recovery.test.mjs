@@ -25,8 +25,9 @@ async function embedded({ dynamic = true, separation = 3, tethered = false, ship
     if (enterCoincidence) {
       const rec = owner.records.get(2), position = owner.records.get(1).body.translation();
       rec.body.setTranslation(position, true);
-      rec._bodyPoseX = rec.kinematics.x = rock.pos.x = position.x;
-      rec._bodyPoseZ = rec.kinematics.z = rock.pos.z = position.z;
+      rec.kinematics.x = rock.pos.x = position.x;
+      rec.kinematics.z = rock.pos.z = position.z;
+      owner._setBodyPose(rec, position.x, position.z);
     }
     if (tethered) owner.createAttachment({ attachmentId: 'held', defId: 'tether_standard',
       ownerId: player.id, targetId: rock.id, sourceWorld: player.pos, targetWorld: rock.pos, restLength: 18 });

@@ -266,6 +266,22 @@ export function shapeHeavyManeuverRequest(request, state) {
 }
 
 /**
+ * LEAN-SIM A2 (SF_SIM_LEAN): the post-steer shaper the maneuver port runs on the steering motor's
+ * live controls between plans (aiPorts setSteeringShaper). The other shapers judge world state
+ * the port wrapper re-reads every tick, so when they act the request no longer matches its plan
+ * and the motor already stands down; the heavy turn-carry rule judges the controls themselves,
+ * so it must see the live turn or a heavy would stop dead and rotate like a turret mid-slot.
+ * A capital boss whose score owns its attacks is never steered by the motor (returns null).
+ * `steered` is the motor's mutable view; flag off it is never called.
+ */
+export function shapeSteeredManeuver(steered, state) {
+  if (!steered) return steered;
+  if (state && state.capitalBossEncounters && capitalScoreControls(state, steered.entityId)) return null;
+  if (!HEAVY_TURN_MANEUVERS.has(steered.kind) || steered.brake) return steered;
+  return shapeHeavyManeuverRequest(steered, state);
+}
+
+/**
  * W2: Adventure senses steer the ship. A suspicious hostile turns onto the disturbance bearing
  * and closes at 0.45x forward with cold guns; a returning one slews back to its post at 0.75x.
  * Same contract as shapeHeavyManeuverRequest: shapes a normalized request clone, never mutates
@@ -548,6 +564,8 @@ export function createTacticalAISystem({
   const capitalLegPoint = { x: 0, z: 0, speed: Infinity };
   function heavyAwareManeuverPort(basePort, stateProvider) {
     if (!basePort || typeof basePort.request !== 'function') return basePort;
+    // LEAN-SIM A2: the steering motor's live controls pass the same heavy rule (flag off: unused).
+    if (typeof basePort.setSteeringShaper === 'function') basePort.setSteeringShaper(shapeSteeredManeuver);
     return {
       request(request) {
         const state = typeof stateProvider === 'function' ? stateProvider() : null;

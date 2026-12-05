@@ -32,7 +32,12 @@ import { loadModelTruthCensus } from '../data/modelTruth.js';
 import { rehearseSimWorkload } from '../../scripts/lib/simRehearsal.mjs';
 import { resetCrucibleMetaForTests as resetCrucibleRuntime } from '../systems/survivalRecords.js';
 import { createPoseTableWriter } from './simPoseTable.js';
-import { createGameplayFactWriter } from './simGameplayFactChannel.js';
+import {
+  createGameplayFactWriter, killFactClaimId, leanPayload, LEAN_DURABLE_KIND, LEAN_RECORD,
+} from './simGameplayFactChannel.js';
+import { createRenderTableWriter, TRANSPORT_LEAN_DEFAULT } from './renderTable.js';
+import { SimEventRingProducer, EVENT_KIND, HOT_KIND_FOR_EVENT } from './simEventRing.js';
+import { leanEnabled, setRenderPathFromInit } from '../runtime/renderPath.js';
 import {
   COMBAT_DRAW_PACKET_SCHEMA,
   createCombatDrawPacketWriter,
@@ -90,9 +95,13 @@ function writePoseTable(state, journal) {
     unacked: localClock.unackedSequences.length,
     // 1 + durable rows when a reply is being retained (not yet published), 0 otherwise.
     retained: localClock.latestReply ? 1 + (localClock.durableCount | 0) : 0,
-    omitPose: combatPoseState === state && combatPoseTick === state.tick
-      && combatDrawAdmission === requestedDrawAdmission ? appendCombatActorRows?.coversPose : null,
+    omitPose: combatOmitPoseFor(state),
   });
+}
+// Bodies the committed combat packet already carries this tick (it keeps drawing them).
+function combatOmitPoseFor(state) {
+  return combatPoseState === state && combatPoseTick === state.tick
+    && combatDrawAdmission === requestedDrawAdmission ? appendCombatActorRows?.coversPose : null;
 }
 function postPoseTableTransfer() {
   if (!poseWriter || poseWriter.shared || localClock.stopped || poseTransferInFlight) return;
@@ -114,6 +123,493 @@ function releasePoseTableTransfer(msg) {
   if (msg.kind !== 'poseTableAck' || msg.sequence !== poseTransferInFlight) return;
   poseTransferInFlight = 0;
   postPoseTableTransfer();
+}
+
+// ---- Lean transport (TARGET.md 3-4, Track A step A3) ------------------------------------------
+// The render table (renderTable.js) is written after every fixed step in BOTH modes whenever the
+// init message carries a table descriptor: one feed for the renderer whatever the transport. It is
+// read-only of sim state, latest wins, nobody replies.
+//
+// Under SF_RENDER_PATH=lean (the init's renderPath, setRenderPathFromInit) plus an event ring
+// descriptor, the worker stops replying. Each turn's projected reply is fanned out instead:
+// ordered records into the event ring (simEventRing.js), the rare ordered items onto the durable
+// channel (one `leanDurable` message, never merged, never dropped). The wire contract is written
+// out in simGameplayFactChannel.js. The worker's clock then runs free on its own fixed 60 Hz
+// accumulator, at most LOCAL_MAX_STEPS catch-up steps per wake: no tick replies, no unacked
+// window, no retained merged reply, no stale-ACK watchdog, no backpressure. It trims its own
+// presentation journal once the ring holds what main needs from it (births, retirements and
+// visual changes as records; poses live in the table). Pause, suspend and
+// the hidden tab stay with the existing clock control messages. Legacy keeps its reply and ACK
+// protocol byte for byte; its only addition is the table write.
+let renderTableWriter = null;
+let renderTableLifecycle = -1;
+let renderTableJournal = null;
+let renderTableOmit = null;
+let renderTableLastEntity = null;
+let renderTableLastGeneration = 0;
+
+const lean = {
+  enabled: false,
+  producer: null,
+  ringMode: null,
+  initError: null,
+  tableError: null,
+  // Flat [pendingEventsLength, tick, ...] per executed step of the current turn: the tick each
+  // queued event belongs to. Events are encoded only after projection (the ambient impact
+  // reservoir rewrites queued events in place until then).
+  boundaries: [],
+  journalEnd: 0,
+  ackedJournalEnd: 0,
+  durableSequence: 0,
+  durableQueue: [],
+  lastCommandSequence: -1,
+  lastTimeEffectsKey: null,
+  pendingInputPublishCount: 0,
+  turns: 0,
+  records: 0,
+  durablePosts: 0,
+  durableRetries: 0,
+  skippedRetiredSpawns: 0,
+  tableWriteFailures: 0,
+};
+
+function renderTableGeneration(e) {
+  const journal = renderTableJournal;
+  if (!journal) return 0;
+  return typeof journal.getActiveGenerationFor === 'function'
+    ? journal.getActiveGenerationFor(e) : journal.getActiveGeneration(e.id);
+}
+
+// The journal's identity, the same filter the pose table applies (simPoseTable write()): a body
+// is in the table when the journal presents this exact life, minus the combat packet's bodies.
+function renderTableInclude(e) {
+  const generation = renderTableGeneration(e);
+  renderTableLastEntity = e;
+  renderTableLastGeneration = generation;
+  if (!(generation > 0)) return false;
+  return !(renderTableOmit && e.occupantGeneration > 0 && renderTableOmit(e));
+}
+
+function renderTableGenerationOf(e) {
+  return e === renderTableLastEntity ? renderTableLastGeneration : renderTableGeneration(e);
+}
+
+function writeRenderTable(state, journal) {
+  if (!renderTableWriter || localClock.stopped || !state || !journal
+    || typeof journal.getActiveGeneration !== 'function') return;
+  if (renderTableLifecycle !== localClock.lifecycleGeneration) {
+    renderTableWriter.reset();
+    renderTableLifecycle = localClock.lifecycleGeneration;
+  }
+  renderTableJournal = journal;
+  renderTableOmit = combatOmitPoseFor(state);
+  try {
+    renderTableWriter.writeTick(state, state.tick, state.simTime, localWallNowMs());
+  } catch {
+    lean.tableWriteFailures++;
+  } finally {
+    renderTableJournal = null;
+    renderTableOmit = null;
+    renderTableLastEntity = null;
+  }
+}
+
+function onSimStep(state, journal) {
+  try { writePoseTable(state, journal); } catch (_) { /* the picture feed never breaks a step */ }
+  writeRenderTable(state, journal);
+  if (lean.enabled) lean.boundaries.push(host.pendingEvents.length, state.tick);
+}
+
+/**
+ * Save writes still owed by durable messages the reply path has not taken yet, in order. Empties
+ * the queue: the caller carries them on its own message (bye, or the next init's ready).
+ */
+function takeQueuedLeanStorageOps() {
+  if (!lean.durableQueue.length) return [];
+  const queued = lean.durableQueue.flatMap((queuedMsg) => queuedMsg.storageOps || []);
+  lean.durableQueue = [];
+  return queued;
+}
+
+/**
+ * Init: bind the table writer and, under lean, the ring producer. Returns the ready summary.
+ * `result` is the ready message body: save writes a previous init's durable queue still owed are
+ * prepended to its storageOps (main applies the ready's storageOps first), never dropped. (A
+ * production host refuses a second init without a shutdown today; this keeps the writes if that
+ * changes.)
+ */
+function configureLeanTransport(msg, result = null) {
+  const carriedStorage = takeQueuedLeanStorageOps();
+  if (carriedStorage.length && result) {
+    result.storageOps = Array.isArray(result.storageOps) && result.storageOps.length
+      ? carriedStorage.concat(result.storageOps) : carriedStorage;
+  }
+  // Every init sets the switch, an absent value included: renderPath.js is one module instance per
+  // realm, so a lean value must not leak into a later legacy init.
+  setRenderPathFromInit(msg.renderPath);
+  renderTableWriter = null;
+  renderTableLifecycle = localClock.lifecycleGeneration;
+  lean.enabled = false;
+  lean.producer = null;
+  lean.ringMode = null;
+  lean.initError = null;
+  lean.tableError = null;
+  lean.boundaries = [];
+  lean.journalEnd = 0;
+  lean.ackedJournalEnd = 0;
+  lean.durableSequence = 0;
+  lean.lastCommandSequence = -1;
+  lean.lastTimeEffectsKey = null;
+  lean.pendingInputPublishCount = 0;
+  if (localClock.enabled && msg.renderTable) {
+    try {
+      renderTableWriter = createRenderTableWriter(msg.renderTable, {
+        include: renderTableInclude, generationOf: renderTableGenerationOf,
+      });
+    } catch (error) {
+      lean.tableError = error?.message || String(error);
+    }
+  }
+  const ring = msg.eventRing;
+  if (localClock.enabled && ring && leanEnabled(TRANSPORT_LEAN_DEFAULT)) {
+    // A SharedArrayBuffer (or, for an in-page sim, the plain buffer itself) is the ring. A realm
+    // that cannot share memory sends { spillOnly: true }: every record then rides the turn's spill.
+    const spillOnly = ring === true || ring.spillOnly === true;
+    const buffer = spillOnly ? null : (ring.buffer ?? ring);
+    try {
+      lean.producer = new SimEventRingProducer(buffer);
+      lean.enabled = true;
+      lean.ringMode = buffer ? 'ring' : 'spill';
+    } catch (error) {
+      lean.initError = error?.message || String(error);
+    }
+  }
+  return {
+    enabled: lean.enabled, ringMode: lean.ringMode, renderTable: renderTableWriter !== null,
+    initError: lean.initError, tableError: lean.tableError,
+  };
+}
+
+function leanDiagnostics() {
+  return {
+    enabled: lean.enabled,
+    ringMode: lean.ringMode,
+    turns: lean.turns,
+    records: lean.records,
+    durableSequence: lean.durableSequence,
+    durablePosts: lean.durablePosts,
+    durableQueued: lean.durableQueue.length,
+    durableRetries: lean.durableRetries,
+    skippedRetiredSpawns: lean.skippedRetiredSpawns,
+    journalEnd: lean.journalEnd,
+    ring: lean.producer ? lean.producer.diagnostics() : null,
+    table: renderTableWriter ? renderTableWriter.getStats() : null,
+    tableWriteFailures: lean.tableWriteFailures,
+  };
+}
+
+// Journal facts one turn's pack carries for the lean reader: retirements in order, visual changes
+// in order, the journal generation and tick of each id's last birth, the rebuild roster, and ids
+// whose last record is a retirement (their spawn info would resurrect a body the same turn already
+// retired). TRANSFORM records are not carried: the render table holds every pose.
+const JOURNAL_KIND_SPAWN = 1;
+const JOURNAL_KIND_DESTROY = 2;
+const JOURNAL_KIND_VISUAL = 4;
+function journalTypeAt(typeTable, typeIndex, i) {
+  const type = typeTable[typeIndex?.[i]];
+  return typeof type === 'string' ? type : '';
+}
+function leanJournalFacts(pack) {
+  const facts = {
+    retired: { ids: [], generations: [], types: [], ticks: [] },
+    visual: { ids: [], generations: [], visualRevisions: [], types: [], ticks: [] },
+    births: new Map(), // id -> [journalGeneration, tick]
+    lastStructural: new Map(), // id -> JOURNAL_KIND_SPAWN | JOURNAL_KIND_DESTROY
+  };
+  if (!pack || !Number.isSafeInteger(pack.count) || pack.count <= 0
+    || !ArrayBuffer.isView(pack.scalars) || !ArrayBuffer.isView(pack.kinds)) return facts;
+  const { scalars, kinds, typeIndex } = pack;
+  const typeTable = Array.isArray(pack.typeTable) ? pack.typeTable : [];
+  for (let i = 0; i < pack.count; i++) {
+    const kind = kinds[i];
+    if (kind === JOURNAL_KIND_VISUAL) {
+      // Appearance changes (ship:appearanceChanged, snare cores, swarm-floor pad states, ...): the
+      // legacy publisher stored visualRevision and marked the body VISUAL-dirty from these.
+      const o = i * LOCAL_JOURNAL_SCALAR_STRIDE;
+      facts.visual.ids.push(scalars[o + 2]);
+      facts.visual.generations.push(scalars[o + 3]);
+      facts.visual.visualRevisions.push(scalars[o + 17]);
+      facts.visual.types.push(journalTypeAt(typeTable, typeIndex, i));
+      facts.visual.ticks.push(scalars[o]);
+      continue;
+    }
+    if (kind !== JOURNAL_KIND_SPAWN && kind !== JOURNAL_KIND_DESTROY) continue;
+    const o = i * LOCAL_JOURNAL_SCALAR_STRIDE;
+    const id = scalars[o + 2];
+    const generation = scalars[o + 3];
+    facts.lastStructural.set(id, kind);
+    if (kind === JOURNAL_KIND_SPAWN) {
+      facts.births.set(id, [generation, scalars[o]]);
+    } else {
+      facts.retired.ids.push(id);
+      facts.retired.generations.push(generation);
+      facts.retired.types.push(journalTypeAt(typeTable, typeIndex, i));
+      facts.retired.ticks.push(scalars[o]);
+    }
+  }
+  return facts;
+}
+
+function leanEventEnvelope(ev) {
+  const envelope = {};
+  for (const key in ev) {
+    if (key !== 't' && key !== 'p' && Object.hasOwn(ev, key)) envelope[key] = ev[key];
+  }
+  return envelope;
+}
+
+/**
+ * Write one turn's records into the ring producer, in the order the legacy reply applied them on
+ * main: durable 'open' marker (save bytes, input publishes), rebuild roster, retirements, spawns,
+ * visual changes, weapon VFX, vitals, durable 'pre' marker, bus events, durable 'post' marker.
+ * Pure of module state (the test seam). `boundaries` is the flat [pendingEventsLength, tick] list
+ * noted after each step; events past the last boundary (or with none) carry the reply's end tick.
+ * Returns { firstSeq, eventsSeq, endSeq, skippedSpawns }.
+ */
+export function writeLeanTurnRecords(producer, reply, { boundaries = null, durableSequence = 0 } = {}) {
+  const firstSeq = producer.seq;
+  const endTick = Number.isFinite(reply?.stateTick) ? reply.stateTick : (Number.isFinite(reply?.tick) ? reply.tick : 0);
+  const lifecycle = Number.isSafeInteger(reply?.lifecycleGeneration) ? reply.lifecycleGeneration : 0;
+  const facts = leanJournalFacts(reply?.pack);
+  if (durableSequence > 0) producer.writeBusEvent(LEAN_RECORD.DURABLE, endTick, { sequence: durableSequence, phase: 'open' });
+  if (reply?.journalFullRebuild === true) {
+    const ids = [];
+    const generations = [];
+    for (const [id, birth] of facts.births) { ids.push(id); generations.push(birth[0]); }
+    producer.writeBusEvent(LEAN_RECORD.JOURNAL_REBUILD, endTick, {
+      lifecycleGeneration: lifecycle,
+      generation: Number.isSafeInteger(reply.journalRebuildGeneration) ? reply.journalRebuildGeneration : 0,
+      ids, generations,
+    });
+  }
+  if (facts.retired.ids.length) {
+    producer.writeBusEvent(LEAN_RECORD.RETIRED, endTick, { lifecycleGeneration: lifecycle, ...facts.retired });
+  }
+  let skippedSpawns = 0;
+  if (Array.isArray(reply?.spawnInfos)) {
+    for (const info of reply.spawnInfos) {
+      const id = info?.entityId;
+      if (facts.lastStructural.get(id) === JOURNAL_KIND_DESTROY) { skippedSpawns++; continue; }
+      const birth = facts.births.get(id);
+      producer.writeRecord(EVENT_KIND.SPAWN, birth ? birth[1] : endTick, leanPayload(info, {
+        lg: lifecycle,
+        ag: Number.isSafeInteger(reply.admissionGeneration) ? reply.admissionGeneration : null,
+        // null: no birth in this pack, so this refreshes the live body's info (the player after a
+        // fit or hull change, a weapon pad whose offer changed); it is not a new life.
+        jg: birth ? birth[0] : null,
+      }));
+    }
+  }
+  if (facts.visual.ids.length) {
+    producer.writeBusEvent(LEAN_RECORD.VISUAL, endTick, { lifecycleGeneration: lifecycle, ...facts.visual });
+  }
+  if (Array.isArray(reply?.weaponVfxProjectiles)) {
+    producer.writeBusEvent(LEAN_RECORD.WEAPON_VFX, endTick, {
+      rows: reply.weaponVfxProjectiles, simTime: Number.isFinite(reply.simTime) ? reply.simTime : null,
+    });
+  }
+  if (Array.isArray(reply?.entityVitals)) {
+    for (const row of reply.entityVitals) {
+      producer.writeRecord(EVENT_KIND.VITALS, endTick, Array.isArray(row)
+        ? leanPayload(row[1], null, { entityId: row[0] })
+        : leanPayload(row));
+    }
+  }
+  if (durableSequence > 0) producer.writeBusEvent(LEAN_RECORD.DURABLE, endTick, { sequence: durableSequence, phase: 'pre' });
+  const eventsSeq = producer.seq;
+  const events = Array.isArray(reply?.events) ? reply.events : [];
+  let boundary = 0;
+  const marks = Array.isArray(boundaries) ? boundaries : [];
+  for (let i = 0; i < events.length; i++) {
+    const ev = events[i];
+    if (!ev || typeof ev.t !== 'string') continue;
+    while (boundary < marks.length && i >= marks[boundary]) boundary += 2;
+    const tick = boundary < marks.length ? marks[boundary + 1] : endTick;
+    const envelope = leanEventEnvelope(ev);
+    const p = ev.p;
+    if (p !== null && typeof p === 'object' && Object.getPrototypeOf(p) === Object.prototype) {
+      const claimId = ev.t === 'entity:killed' ? killFactClaimId(lifecycle, p) : null;
+      const payload = leanPayload(p, envelope, claimId != null ? { claimId } : null);
+      if (Object.hasOwn(HOT_KIND_FOR_EVENT, ev.t)) producer.writeEvent(ev.t, tick, payload);
+      else producer.writeBusEvent(ev.t, tick, payload);
+    } else {
+      // Not a plain object: wrapped, and always as a bus event so the type survives.
+      producer.writeBusEvent(ev.t, tick, leanPayload(p, envelope));
+    }
+  }
+  if (durableSequence > 0) producer.writeBusEvent(LEAN_RECORD.DURABLE, endTick, { sequence: durableSequence, phase: 'post' });
+  return { firstSeq, eventsSeq, endSeq: producer.seq, skippedSpawns };
+}
+
+/**
+ * Where every key of a projected clock reply goes under lean. 'ring': converted to ring records;
+ * 'durable': copied onto the leanDurable message (lists only when non-empty, scalars always);
+ * 'detail': on the durable message only on detail turns (~10 Hz); 'local': worker bookkeeping the
+ * reader does not need (the journal range itself). The pack's SPAWN, DESTROY and VISUAL records go
+ * to the ring (spawn records, lane:retired, lane:visual); its TRANSFORM records are the poses the
+ * render table carries. The worker test fails on any key missing here.
+ */
+export const LEAN_REPLY_CARRIERS = Object.freeze({
+  pack: 'ring', spawnInfos: 'ring', admissionGeneration: 'ring', entityVitals: 'ring', events: 'ring',
+  weaponVfxProjectiles: 'ring', journalFullRebuild: 'ring', journalRebuildGeneration: 'ring',
+  storageOps: 'durable', domainUpdates: 'durable', auxUpserts: 'durable', auxRemovals: 'durable',
+  timeEffectsSnapshot: 'durable', settingsAcks: 'durable', rpcAcks: 'durable', spawnAcks: 'durable',
+  commandAcks: 'durable', inputPublishes: 'durable', inputPublishCount: 'durable', warmStubs: 'durable',
+  commandSequence: 'durable', lifecycleGeneration: 'durable', tick: 'durable', stateTick: 'durable',
+  simTime: 'durable', clockAccumulator: 'durable', foldsApplied: 'durable',
+  systemProfile: 'durable', collectProbe: 'durable', domainProbe: 'durable', commandsProbe: 'durable',
+  commandProbe: 'durable', auxJournalBreaches: 'durable', probePad: 'durable',
+  clockDiagnostics: 'detail', workMs: 'detail', drainMs: 'detail', stepsMs: 'detail', tailMs: 'detail',
+  packMs: 'detail', boundaryMs: 'detail', stepsRequested: 'detail', stepsExecuted: 'detail',
+  domainShipBytes: 'detail', domainMarketShipBytes: 'detail', domainDiffMs: 'detail', clockShedSteps: 'detail',
+  kind: 'local', seq: 'local', clockSequence: 'local', arrivalNs: 'local', sendNs: 'local',
+  completedTick: 'local', completedTickCount: 'local', completedFullRebuildCount: 'local',
+  journalFullRebuildStart: 'local', journalStart: 'local', journalEnd: 'local', journalValid: 'local',
+});
+
+const LEAN_DURABLE_LISTS = Object.freeze([
+  'storageOps', 'domainUpdates', 'auxUpserts', 'auxRemovals', 'settingsAcks', 'rpcAcks', 'spawnAcks',
+  'commandAcks', 'inputPublishes', 'warmStubs', 'probePad',
+]);
+const LEAN_DURABLE_PROBES = Object.freeze([
+  'systemProfile', 'collectProbe', 'domainProbe', 'commandsProbe', 'commandProbe', 'auxJournalBreaches',
+]);
+const LEAN_DETAIL_WORK = Object.freeze([
+  'workMs', 'drainMs', 'stepsMs', 'tailMs', 'packMs', 'boundaryMs', 'stepsRequested', 'stepsExecuted',
+  'domainShipBytes', 'domainMarketShipBytes', 'domainDiffMs', 'clockShedSteps',
+]);
+
+/**
+ * The turn's durable message, or null when it has nothing the reader does not already hold.
+ * `memory` carries what was last posted ({ commandSequence, timeEffectsKey }) and is updated.
+ * Pure apart from that (the test seam). Sequence and ring stamps are added by the caller.
+ */
+export function buildLeanDurable(reply, { detail = false, memory = {} } = {}) {
+  const msg = {
+    kind: LEAN_DURABLE_KIND,
+    sequence: 0,
+    lifecycleGeneration: Number.isSafeInteger(reply?.lifecycleGeneration) ? reply.lifecycleGeneration : 0,
+    tick: reply?.tick,
+    stateTick: reply?.stateTick,
+    simTime: reply?.simTime,
+    clockAccumulator: reply?.clockAccumulator,
+    commandSequence: Number.isSafeInteger(reply?.commandSequence) ? reply.commandSequence : 0,
+  };
+  let needed = false;
+  for (const key of LEAN_DURABLE_LISTS) {
+    const list = reply?.[key];
+    if (Array.isArray(list) && list.length) { msg[key] = list; needed = true; }
+  }
+  for (const key of LEAN_DURABLE_PROBES) {
+    if (reply?.[key] != null) { msg[key] = reply[key]; needed = true; }
+  }
+  if (Number.isSafeInteger(reply?.foldsApplied) && reply.foldsApplied > 0) { msg.foldsApplied = reply.foldsApplied; needed = true; }
+  if (Number.isSafeInteger(reply?.inputPublishCount) && reply.inputPublishCount > 0) {
+    msg.inputPublishCount = reply.inputPublishCount;
+  }
+  if (reply?.timeEffectsSnapshot !== undefined) {
+    let key;
+    try { key = `${msg.lifecycleGeneration}|${JSON.stringify(reply.timeEffectsSnapshot)}`; } catch { key = null; }
+    if (key === null || key !== memory.timeEffectsKey) {
+      msg.timeEffectsSnapshot = reply.timeEffectsSnapshot;
+      memory.timeEffectsKey = key;
+      needed = true;
+    }
+  }
+  if (msg.commandSequence !== memory.commandSequence) {
+    memory.commandSequence = msg.commandSequence;
+    needed = true;
+  }
+  if (detail) {
+    if (reply?.clockDiagnostics) msg.clockDiagnostics = reply.clockDiagnostics;
+    const work = {};
+    for (const key of LEAN_DETAIL_WORK) if (reply?.[key] !== undefined) work[key] = reply[key];
+    work.journalRecords = Number.isSafeInteger(reply?.pack?.count) ? reply.pack.count : 0;
+    work.entityVitals = Array.isArray(reply?.entityVitals) ? reply.entityVitals.length : 0;
+    work.events = Array.isArray(reply?.events) ? reply.events.length : 0;
+    msg.work = work;
+    needed = true;
+  }
+  return needed ? msg : null;
+}
+
+// Post queued durable messages in order. A shared reply ring that is full refuses the post: the
+// message stays queued (never merged, never dropped) and the wire retry posts it later.
+function flushLeanDurable() {
+  const queue = lean.durableQueue;
+  while (queue.length) {
+    let posted;
+    try {
+      posted = postLaneRecord(queue[0]);
+    } catch (error) {
+      // An unpostable durable message cannot be skipped (it may hold save writes) and would fail
+      // again on every retry: stop the lane through its error path, as a refused legacy reply does.
+      localClock.active = false;
+      localClock.stopped = true;
+      cancelLocalClockWake();
+      throw error;
+    }
+    if (!posted) {
+      lean.durableRetries++;
+      scheduleWireRetry();
+      return false;
+    }
+    queue.shift();
+    lean.durablePosts++;
+  }
+  return true;
+}
+
+// One lean turn: ring records, then the durable message (with the ring's spill), then trim.
+function publishLeanTurn(reply, detail) {
+  const producer = lean.producer;
+  const boundaries = lean.boundaries;
+  lean.boundaries = [];
+  lean.pendingInputPublishCount += Number.isSafeInteger(reply.inputPublishCount) ? reply.inputPublishCount : 0;
+  const memory = { commandSequence: lean.lastCommandSequence, timeEffectsKey: lean.lastTimeEffectsKey };
+  const durable = buildLeanDurable(reply, { detail, memory });
+  if (durable) {
+    durable.sequence = ++lean.durableSequence;
+    if (lean.pendingInputPublishCount > 0) durable.inputPublishCount = lean.pendingInputPublishCount;
+    lean.pendingInputPublishCount = 0;
+  }
+  const stamps = writeLeanTurnRecords(producer, reply, { boundaries, durableSequence: durable ? durable.sequence : 0 });
+  lean.lastCommandSequence = memory.commandSequence;
+  lean.lastTimeEffectsKey = memory.timeEffectsKey;
+  lean.turns++;
+  lean.records += stamps.endSeq - stamps.firstSeq;
+  lean.skippedRetiredSpawns += stamps.skippedSpawns;
+  // The pack has been read: a shared journal slot goes back to the arena now (nobody else holds it).
+  localReleaseUnpublishedPack(reply.pack);
+  if (Number.isSafeInteger(reply.journalEnd) && reply.journalEnd > lean.journalEnd) lean.journalEnd = reply.journalEnd;
+  const spill = producer.takeSpill();
+  let message = durable;
+  if (spill && !message) {
+    message = { kind: LEAN_DURABLE_KIND, sequence: 0, lifecycleGeneration: durableLifecycle(reply),
+      tick: reply.tick, stateTick: reply.stateTick, simTime: reply.simTime };
+  }
+  if (!message) return;
+  message.ringEpoch = producer.epoch;
+  message.ringSeqStart = stamps.firstSeq;
+  message.ringSeqEvents = stamps.eventsSeq;
+  message.ringSeqEnd = stamps.endSeq;
+  if (spill) message.spill = spill;
+  lean.durableQueue.push(message);
+  flushLeanDurable();
+}
+
+function durableLifecycle(reply) {
+  return Number.isSafeInteger(reply?.lifecycleGeneration) ? reply.lifecycleGeneration : 0;
 }
 
 const combatPacketOptions = { attachmentCapacity: 1, cueCapacity: 0, beamCapacity: ACTIVE_COMBAT_BEAM_CAPACITY };
@@ -164,6 +660,11 @@ function scheduleWireRetry() {
     if (retryOutcomePost) postRequiredCombatOutcomes();
     if (retryInputReceiptPost) postFlightActionReceipts();
     if (pendingContinuePicture) postContinuePicture();
+    if (lean.durableQueue.length) {
+      try { flushLeanDurable(); } catch (error) {
+        postErrorToMain({ kind: 'error', message: error?.message || String(error), stack: error?.stack || null });
+      }
+    }
     if (wireRetry == null) wireRetryDelay = 25;
   }, wireRetryDelay);
 }
@@ -468,6 +969,8 @@ function captureRequiredCombatOutcome(state, event, receipt) {
         admissionGeneration: combatDrawAdmission, tick: state.tick,
         mode: event.m, enterSerial: event.es, payload: p,
       };
+      // Lean readers claim a kill once by this id; the ring's copy of the event carries the same.
+      if (lean.enabled) fact.claimId = killFactClaimId(localClock.lifecycleGeneration, p);
       if (!gameplayFactWriter?.write(fact) && !postLaneRecord(fact)) self.postMessage(fact);
     } catch { /* the reliable FIFO copy remains as the lossless fallback */ }
   }
@@ -697,7 +1200,7 @@ const { host, tick, init, finalize, shutdown, drainStorageOps, hasPendingDurable
   continueAdmissionHeld, inspectContinueAdmission, resolveContinueAdmission,
   openSimulationTurn, advanceSimulationTurn, projectSimulationTurn } = createSimHost({
   onAsyncSaveReady: requestAsyncSaveReply,
-  onStep: writePoseTable,
+  onStep: onSimStep,
   onFlightCommit(state, commits) {
     const committed = lastFlightPictureCommit;
     committed.state = state;
@@ -1939,7 +2442,10 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
       ));
       localClock.accumulator -= shedSteps * LOCAL_FIXED_DT;
     }
-    while (localClock.accumulator + 1e-12 >= LOCAL_FIXED_DT && steps < 2) {
+    // Lean runs free: up to LOCAL_MAX_STEPS catch-up steps per wake (still inside the work budget).
+    // Legacy keeps its two-step batches.
+    const catchUpCap = lean.enabled ? LOCAL_MAX_STEPS : 2;
+    while (localClock.accumulator + 1e-12 >= LOCAL_FIXED_DT && steps < catchUpCap) {
       localClock.accumulator -= LOCAL_FIXED_DT;
       steps++;
     }
@@ -1956,10 +2462,15 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
   localClock.pendingCommandSequence = 0;
   const coalescedForPublish = localClock.needsRebuildOnSend;
   if (coalescedForPublish) commands.push(localJournalRebuildEnvelope());
-  const ackJournalEnd = localClock.pendingAckJournalEnd;
+  const mainAckJournalEnd = lean.enabled ? 0 : localClock.pendingAckJournalEnd;
   localClock.pendingAckJournalEnd = 0;
-  const needsReply = force || steps > 0 || commands.length > 0 || ackJournalEnd > 0 || continueAdmissionReady != null;
+  const needsReply = force || steps > 0 || commands.length > 0 || mainAckJournalEnd > 0 || continueAdmissionReady != null;
   if (!needsReply) return;
+  // Lean trims its own journal: everything up to the last turn's end already went out on the ring.
+  const ackJournalEnd = lean.enabled
+    ? (lean.journalEnd > lean.ackedJournalEnd ? lean.journalEnd : 0)
+    : mainAckJournalEnd;
+  if (lean.enabled) lean.boundaries.length = 0;
 
   // NO-FREEZE world speed (allocation): the reliable read-model detail (entity vitals walk and
   // the domain diff) is the largest per-directive allocator (~180 KB/step measured). Both are
@@ -1999,6 +2510,7 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
   const traceId = localClock.directiveTick;
   if (traceTurn) markAuthorityPhase('sf.authority.open.begin', { turn: traceId, steps, detail: replyDetail });
   const turn = await openSimulationTurn(directive);
+  if (lean.enabled && ackJournalEnd > 0) lean.ackedJournalEnd = ackJournalEnd;
   if (traceTurn) markAuthorityPhase('sf.authority.step.begin', { turn: traceId });
   await advanceSimulationTurn(turn);
   if (traceTurn) markAuthorityPhase('sf.authority.project.begin', { turn: traceId, tick: host.state?.tick });
@@ -2116,6 +2628,14 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
     reply.completedFullRebuildCount = Math.max(1, localCompletedFullRebuildCount(reply));
   }
   localClock.needsRebuildOnSend = false;
+
+  if (lean.enabled) {
+    // No reply, no ACK window, no retained merge, no watchdog, no backpressure.
+    // clockDiagnostics only ship on detail turns (~10 Hz): build the lean block only then.
+    if (replyDetail) reply.clockDiagnostics.lean = leanDiagnostics();
+    publishLeanTurn(reply, replyDetail);
+    return;
+  }
 
   // An acknowledgement can require one authoritative journal trim even while
   // the game is paused. When no coalesced presentation/durable reply is
@@ -2342,6 +2862,8 @@ async function handleLocalClockControl(msg) {
 // publish pipeline moving while a heavy tick batch owns the chain; the
 // chained handler re-checks the sequence idempotently.
 async function localReleaseClockAck(clockSequence, ackJournalEnd) {
+  // Lean publishes nothing that waits for an ACK, and trims its own journal.
+  if (lean.enabled) return false;
   // Clock replies repeat the journal end even if they carry no records. Free
   // their reply credit, but never start another paused maintenance tick for a
   // journal range already trimmed by the host.
@@ -2408,7 +2930,7 @@ function recoverClockCreditFromHeartbeat(msg) {
 }
 
 async function handleLocalClockAck(msg) {
-  if (!localClock.enabled || localClock.stopped) return;
+  if (!localClock.enabled || localClock.stopped || lean.enabled) return;
   if (Number.isSafeInteger(msg.lifecycleGeneration)
     && msg.lifecycleGeneration !== localClock.lifecycleGeneration) return;
   // localReleaseClockAck clears whichever pipeline slots this cumulative ACK
@@ -2657,6 +3179,9 @@ async function dispatchDirective(msg) {
       localClock.lifecycleGeneration = Number.isSafeInteger(msg.generation) ? msg.generation : 0;
       localClock.anchorMs = localNowMs();
       localClock.deadlineMs = 0;
+      const leanTransport = configureLeanTransport(msg, result);
+      // Legacy ready stays byte for byte unless the init asked for the table or the ring.
+      if (msg.renderTable || msg.eventRing) result.leanTransport = leanTransport;
       self.postMessage({ kind: 'ready', seq: msg.seq, ...result });
       // Arm the envelope rings only after 'ready' posts — the channel contract
       // flips post-arm and stray pre-arm messages must drain first.
@@ -2712,7 +3237,10 @@ async function dispatchDirective(msg) {
       shutdown();
       // storageOps rides every reply kind — writes must not wait for a
       // tickDone that may never come (shutdown races a queued autosave).
-      const retainedStorage = localClock.latestReply?.storageOps;
+      let retainedStorage = localClock.latestReply?.storageOps;
+      // Lean: durable messages the shared reply ring has not taken yet still owe their writes.
+      const queued = takeQueuedLeanStorageOps();
+      if (queued.length) retainedStorage = queued.concat(retainedStorage || []);
       const pendingStorage = drainStorageOps();
       const storageOps = retainedStorage?.length ? retainedStorage.concat(pendingStorage || []) : pendingStorage;
       self.postMessage({ kind: 'bye', seq: msg.seq, storageOps });

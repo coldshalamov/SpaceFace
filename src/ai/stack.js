@@ -9,7 +9,7 @@ import {
   stableId,
 } from './contracts.js';
 import { EncounterDirector } from './director.js';
-import { ManeuverPlanner } from './maneuver.js';
+import { ManeuverPlanner, bindSteeringGoal } from './maneuver.js';
 import { PerceptionMemory, aggregatePerceivedTelemetry } from './perception.js';
 import { BehaviorExecutor, ShipUtilitySelector } from './shipDecision.js';
 import { SquadCommander } from './squad.js';
@@ -77,6 +77,10 @@ export class TacticalAIStack {
     this.friendlySeparationCell = Number.isFinite(configuredSeparation)
       ? null : { value: DEFAULT_FRIENDLY_SEPARATION_RADIUS, valueOf() { return this.value; } };
     if (this.friendlySeparationCell) maneuverConfig.friendlySeparationRadius = this.friendlySeparationCell;
+    // LEAN-SIM A2: under SF_SIM_LEAN the planner leaves a steering goal on every request and the
+    // off-slot lane below lets the maneuver port's steering motor fly it (no re-plan, no stale
+    // control replay). Read once per stack, like leanSchedule. Flag off: no goals.
+    if (maneuverConfig.steeringGoals === undefined && simCoreFlag('simLean')) maneuverConfig.steeringGoals = true;
     this.maneuver = new ManeuverPlanner({ seed: this.seed, trace: traceForLayer(activeTrace, TraceLayer.MANEUVER), config: maneuverConfig });
     this.combatDoctrine = new CombatDoctrineRuntime({ seed: this.seed });
     const runtimeConfig = config.runtime && typeof config.runtime === 'object' ? config.runtime : {};
@@ -305,6 +309,17 @@ export class TacticalAIStack {
         // no decision to replay — a fresh spawn — falls through and thinks immediately, off-slot.
         if (phasedThink && !due && priorDecision != null) {
           let cached = retickDecision(priorDecision, tick, priorDecision.combatDoctrine);
+          if (this.leanSchedule && this.maneuver.steeringGoals) {
+            // LEAN-SIM A2: no off-slot re-plan. The cached maneuver carries its plan's steering
+            // goal; the maneuver port's steering motor flies it from the live pose on this step
+            // (src/ai/steeringMotor.js). A goal restored from a save is re-bound to this planner.
+            // Gated on goals too: with config.maneuver.steeringGoals === false plans carry none,
+            // so the shipped off-slot branch below runs instead of a stale control replay.
+            bindSteeringGoal(cached.maneuver, this.maneuver);
+            this.ports.maneuver.request(cached.maneuver);
+            decisions.push(cached);
+            continue;
+          }
           const cachedPerception = perceptionsByEntity.get(member.id);
           const mind = cachedPerception && cachedPerception.self && cachedPerception.self.swarmHunt === true
             ? null

@@ -18,12 +18,8 @@ const DEFAULTS = Object.freeze({
   pressTrap: false,
   /** R45-MAW-CREDIT: the Maw pays full only for what the player fed it. */
   mawCredit: false,
-  /** R45-MAW-AIM: a throw aimed roughly at the open jaw bends into it. */
-  mawAim: false,
   /** R45-MAW-END: when a Swarm boss dies its pack routs and the round closes. */
   bossRout: false,
-  /** R45-RUNOVER-BOSS: Run Over says how much the boss had left (only if it moves a replay digest). */
-  runOverBossLine: false,
   /** LOOK-6: the start press is heard (only if it moves a replay digest). */
   pressAudio: false,
   /** ADVENTURE-1: the Wasp hull is warm before the first haul (only if it moves a replay digest). */

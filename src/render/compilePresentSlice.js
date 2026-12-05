@@ -61,6 +61,25 @@ export function collectUniqueCompileSubjects(root, keyFor) {
 
 export const COMPILE_PRESENT_SLICE_MS = 4;
 
+/** The result a load-proven subject reports instead of compiling (frozen, shared). */
+export const LEAN_PROVEN_COMPILE_RESULT = Object.freeze({ skipped: true, reason: 'lean-proven-at-load' });
+
+/**
+ * LEAN PASSES C2: the subjects that still need an in-flight compile. Proven subjects are dropped
+ * before any slicing decision, so a batch of only proven subjects never opens a slice at all (an
+ * empty list), and a batch with a miss keeps today's sliced path for that miss alone; slicing is
+ * never turned off (a whole-batch compile in one frame would be the hitch this file prevents).
+ */
+export function leanUnprovenCompileSubjects(subjects, isProven) {
+  const list = Array.isArray(subjects) ? subjects : [];
+  if (typeof isProven !== 'function') return list.slice();
+  const out = [];
+  for (const subject of list) {
+    if (subject && isProven(subject) !== true) out.push(subject);
+  }
+  return out;
+}
+
 export async function compileSubjectsAcrossPresents(subjects, compileOne, yieldFn, options = {}) {
   if (typeof compileOne !== 'function') {
     throw new TypeError('compileSubjectsAcrossPresents requires compileOne()');
@@ -80,11 +99,20 @@ export async function compileSubjectsAcrossPresents(subjects, compileOne, yieldF
   // min-1 progress is preserved verbatim.
   const shouldYield = typeof options.shouldYield === 'function' ? options.shouldYield : null;
   const debit = typeof options.debit === 'function' ? options.debit : null;
+  // LEAN PASSES C2: in lean flight the caller passes the load proof (contentManifest's
+  // leanFlightAdmission, or a C1 draw proof) as isProven. A proven subject was compiled for
+  // every pass variant behind the loading shell, so it issues no compile and takes no slice: the
+  // slicer only ever runs for misses. Default (no isProven): every subject compiles, as today.
+  const isProven = typeof options.isProven === 'function' ? options.isProven : null;
   const results = [];
   let sliceStarted = now();
   let lastDebitAt = sliceStarted;
   for (let i = 0; i < list.length; i++) {
     if (!list[i]) continue;
+    if (isProven && isProven(list[i]) === true) {
+      results.push(LEAN_PROVEN_COMPILE_RESULT);
+      continue;
+    }
     results.push(await compileOne(list[i]));
     const spent = now() - sliceStarted;
     if (i < list.length - 1 && typeof yieldFn === 'function'

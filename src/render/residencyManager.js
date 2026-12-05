@@ -237,6 +237,40 @@ function nowMs() {
 }
 
 /**
+ * LEAN PASSES C2: does the renderer's residency-service frame task have work this frame?
+ *
+ * Under lean every family the run's content manifest names was compiled and made resident behind
+ * the loading shell (contentManifest's proof ledger), so in steady Swarm flight the service's
+ * slow self-healing poll finds nothing. It runs only when
+ *   - lean is off, or the world is not in presented flight (loading, menus, docked): today;
+ *   - the service owes frame-exact or sliced work (urgency >= 1: a queued mesh build, a corpse to
+ *     dispose, a seam or first-flight hold, a reconcile or sliced pass in flight). Spawns and
+ *     despawns never wait on this predicate;
+ *   - a body missed the manifest proof and the service has not run for it yet (contentManifest
+ *     ledger.missPending(); the service calls ledger.consumeMisses() when it runs, so a miss raised
+ *     inside its own mesh-build drain wakes the next run instead of being cleared unread);
+ *   - the world streams neighbours that announce no spawn event (Adventure sectors: the poll is
+ *     how a neighbour-sector body flown toward is found, so it keeps running there);
+ *   - the residency manager itself still owes uploads (managerOwesWork).
+ * Otherwise the idle poll is skipped. Pure: the renderer passes every input.
+ *
+ * @param {object} input
+ * @param {boolean} input.lean            leanPassesEnabled()
+ * @param {boolean} input.flying          presented flight (first playable frame reached)
+ * @param {number}  input.urgency         renderer._residencyServiceUrgency(): 0 idle, 1 sliced, 2 exact
+ * @param {boolean} [input.manifestMiss]  contentManifest ledger.missPending()
+ * @param {boolean} [input.worldStreams]  the world streams spawn-less neighbours (Adventure)
+ * @param {boolean} [input.managerOwesWork] residencyManager.serviceOwed()
+ */
+export function leanResidencyServiceDue({
+  lean = false, flying = false, urgency = 0, manifestMiss = false, worldStreams = false, managerOwesWork = false,
+} = {}) {
+  if (lean !== true || flying !== true) return true;
+  if ((Number(urgency) || 0) >= 1) return true;
+  return manifestMiss === true || worldStreams === true || managerOwesWork === true;
+}
+
+/**
  * @param {object} options
  * @param {(roots: object[]) => any} [options.requestRoots] off-screen upload driver
  *        (renderer wires prepareStartupGeometryResidency). Called with a small batch.
@@ -373,6 +407,8 @@ export function createResidencyManager(options = {}) {
     expiredRequests: 0,
     expiredRetries: 0,
     uploadRetries: 0,
+    /** C2: residency-service frames the lean path skipped (nothing owed, no manifest miss). */
+    leanServiceSkips: 0,
     delaySamples: 0,
     delayP50Ms: 0,
     delayP95Ms: 0,
@@ -884,6 +920,21 @@ export function createResidencyManager(options = {}) {
 
   function hasTexturePreuploads() {
     return texturePreupload.length > 0 || texturePreuploadInFlight;
+  }
+
+  /**
+   * C2: whether this manager still owes the frame anything: queued or in-flight uploads, a held
+   * drawable waiting on its stamp, or texture preuploads. The lean residency service runs its
+   * frame task only while this (or a manifest miss) is true; see leanResidencyServiceDue.
+   */
+  function serviceOwed() {
+    if (disposed) return false;
+    return hasOutstandingWork() || heldRoots.size > 0 || hasTexturePreuploads();
+  }
+
+  /** C2: count a residency-service frame the lean path skipped (census only). */
+  function noteLeanServiceSkip() {
+    counters.leanServiceSkips += 1;
   }
 
   function noteTextureFault(object, material, fault, options = {}) {
@@ -1614,6 +1665,7 @@ export function createResidencyManager(options = {}) {
     return {
       frames: counters.frames,
       draws: counters.draws,
+      leanServiceSkips: counters.leanServiceSkips,
       admittedResident: counters.admittedResident,
       admittedInline: counters.admittedInline,
       admittedProtectedInline: counters.admittedProtectedInline,
@@ -1712,6 +1764,8 @@ export function createResidencyManager(options = {}) {
     preuploadTextures,
     drainTexturePreuploads,
     hasTexturePreuploads,
+    serviceOwed,
+    noteLeanServiceSkip,
     holdRoot,
     releaseRoot,
     cancelRoot,
