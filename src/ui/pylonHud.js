@@ -17,7 +17,7 @@ import {
   claimBottomLaneSeat,
   releaseBottomLaneClaim,
 } from './hudLayout.js';
-import { resolveActionLabel } from '../systems/input.js';
+import { resolveActionLabel } from '../data/inputBindingLabels.js';
 import { pylonNextOperation, pylonCapacity, pylonCapacityForSpan } from '../systems/shieldPylons.js';
 import { PYLON_STATES as S, PYLON_DENIALS as DENY, SHIELD_PYLON_DEF as DEF } from '../data/shieldPylons.js';
 import { pylonMirror } from '../combat/pylonShieldQuery.js';

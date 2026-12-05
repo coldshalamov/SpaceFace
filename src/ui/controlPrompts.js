@@ -1,11 +1,6 @@
 import { BINDINGS } from './bindings.js';
 import { gamepadGlyphForAction, getPromptDevice } from './bindings.js';
-import {
-  formatBindingCode,
-  resolveActionCodes,
-  resolveActionLabel,
-  MOUSE_ACTION_LABELS,
-} from '../systems/input.js';
+import { formatBindingCode, resolveActionCodes, resolveActionLabel, MOUSE_ACTION_LABELS } from '../data/inputBindingLabels.js';
 
 function defaultPromptState(scheme) {
   return {
