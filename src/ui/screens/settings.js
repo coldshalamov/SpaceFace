@@ -1100,11 +1100,11 @@ export const settingsScreen = {
       // beside, the orbit-assist row above.
       rowToggle('Pursuit slot assist', () => g.pursuitSlotAssist === true, (v) => this._set(ctx, 'gameplay', 'pursuitSlotAssist', v));
       rowSelect('Camera view', () => preferredSteeringView({ gameplay: g }), [
-        ['auto', 'Auto: third person in races and timed runs'],
+        ['auto', 'Auto · third person in races'],
         ['overhead', 'Overhead always'],
         ['racing', 'Third person always'],
       ], (v) => { this._set(ctx, 'gameplay', 'steeringViewChosen', true); this._set(ctx, 'gameplay', 'steeringView', v); });
-      build.note('Backslash toggles chase / overhead during flight; LB + View does the same on a controller and can be rebound under Controls. The View button works on touch. Mission camera locks release automatically. Reduced motion keeps the horizon steady.');
+      build.note('Auto flies third person in races and timed runs, overhead everywhere else. Backslash toggles chase / overhead during flight; LB + View does the same on a controller and can be rebound under Controls. The View button works on touch. Mission camera locks release automatically. Reduced motion keeps the horizon steady.');
       rowSlider('Racing camera distance', () => g.racingDistance == null ? 80 : g.racingDistance, 24, 140, 1, (x) => Math.round(x) + '', (v, persist) => this._set(ctx, 'gameplay', 'racingDistance', v, persist));
       rowSlider('Racing camera height', () => g.racingHeight == null ? 42 : g.racingHeight, 6, 64, 1, (x) => Math.round(x) + '', (v, persist) => this._set(ctx, 'gameplay', 'racingHeight', v, persist));
       rowSlider('Racing look-ahead', () => g.racingLookAhead == null ? 24 : g.racingLookAhead, 0, 120, 1, (x) => Math.round(x) + '', (v, persist) => this._set(ctx, 'gameplay', 'racingLookAhead', v, persist));

@@ -2790,22 +2790,22 @@ const PILOTS = [
   },
   {
     "assetId": "sf.render.skid-quad",
-    "expectedContentHash": "34e8feebe81e6aac2b756c2f1ec435408c378333cbc410664ff1703184b6cc74",
+    "expectedContentHash": "afb03099973fda666cc95c28af995f079a0308f0c26cd011039acf8f9cc2a3f1",
     "key": "skid-quad",
     "metadataUrl": "assets/ships/release/render-packages/skid-quad/render-package.json",
     "runtimeAssetId": "SF_SKID_QUAD",
     "slot": "gear",
-    "sourceSha256": "cd31c20dff1022ff9001b58c2b6c61114779052a8a548d360e04d1dc23fca52e",
+    "sourceSha256": "be575ff54778aa527f78b5de5b9537d0425c15b51ef3627b96dec0c36f2f8a27",
     "sourceUrl": "assets/ships/release/parts/gear/skid_quad.glb"
   },
   {
     "assetId": "sf.render.skid-trio",
-    "expectedContentHash": "2e000d1ab0fdcd56dc9603543cddc3c18f4e8c511efabdbd11468c974ada0927",
+    "expectedContentHash": "e0f5e751fd2fc0e11f00b1e2306e0c0ab072f90916fbfe2aabba8122e8d76dd9",
     "key": "skid-trio",
     "metadataUrl": "assets/ships/release/render-packages/skid-trio/render-package.json",
     "runtimeAssetId": "SF_SKID_TRIO",
     "slot": "gear",
-    "sourceSha256": "2c13d127269701575ec397f12e152c9f2d31f8a5637fc754a4031d2fe37fea9a",
+    "sourceSha256": "24836c35829d0a53849eba81ad890fda338306aca16efdd41ba9676630b6d14b",
     "sourceUrl": "assets/ships/release/parts/gear/skid_trio.glb"
   },
   {

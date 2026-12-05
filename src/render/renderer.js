@@ -1,6 +1,6 @@
 import { beginWorldFrame, getWorldFrame, noteWorldLayer, setWorldClockPublishTarget, worldPhase, worldTime } from './worldFrame.js';
 import { createHiddenSubtreeLifecycleMethods } from './runtime/hiddenSubtreeLifecycle.js';
-import { assertCompleteAppearanceAdmission } from './appearanceAdmissionReceipt.js';
+import { assertCompleteAppearanceAdmission, isOwnerInactiveCancellation } from './appearanceAdmissionReceipt.js';
 import { rigidBatchDepthProvenOff, subscribeRigidBatchShadowWarm } from './rigidBatchShadowGate.js';
 import { renderPackagePilotForSourceUrl } from './renderPackageManifest.js';
 import { createSectorArchetypeBank } from './sectorArchetypeBank.js';
@@ -510,22 +510,24 @@ import {
   syncShadowCasterPolicySteps,
 } from './shadowCasterPolicy.js';
 import { updateShipPitchPresentation } from './shipPitchPresentation.js';
-import { globalShipMicroMotion } from './shipMicroMotion.js';
+import { createShipMicroMotionTracker, globalShipMicroMotion } from './shipMicroMotion.js';
+import { asteroidVariantSpecs, createLeanBodies, leanBodiesEnabled, LEAN_BODY_TYPES } from './instanceLayer/leanBodies.js';
 import { installAuthoredMotionBus, createAuthoredClock, isAttestedRigidMotionOwner } from './authoredMotion.js';
 import { hasBoundRigidMotionNode } from '../contracts/motionBank.js';
-import { globalForgeCrown } from './forgeRegentCrown.js';
+import { createForgeCrownTracker, globalForgeCrown } from './forgeRegentCrown.js';
 import { updateIronMawFirebox } from './ironMawFirebox.js';
-import { globalLawArenaDressing } from './lawArenaDressing.js';
+import { createLawArenaDressing, globalLawArenaDressing } from './lawArenaDressing.js';
 import { installHazardTotemVisuals, updateHazardTotemVisuals } from './vfx/hazardArcVfx.js';
 import { createFlightOverheadPresentation } from './flightOverheadPresentation.js';
 import { writeSlipstreamState } from '../presentation/flightOverheadMath.js';
-import { globalAsteroidMotion } from './asteroidMotionPresentation.js';
-import { globalPickupMotion } from './pickupMotionPresentation.js';
-import { globalInfrastructureMotion } from './infrastructureMotion.js';
+import { createAsteroidMotionTracker, globalAsteroidMotion } from './asteroidMotionPresentation.js';
+import { createPickupMotionTracker, globalPickupMotion } from './pickupMotionPresentation.js';
+import { createInfrastructureMotionTracker, globalInfrastructureMotion } from './infrastructureMotion.js';
 import { globalProjectileMotion } from './projectileMotionPresentation.js';
-import { globalOrdnanceMotion } from './ordnanceMotionPresentation.js';
+import { createOrdnanceMotionTracker, globalOrdnanceMotion } from './ordnanceMotionPresentation.js';
 import { createLivingHullPresentation } from './livingHullPresentation.js';
 import { syncHullHitFlash, warmHullHitFlash } from './hullHitFlash.js';
+import { hitFlashLevel } from './vfx/bodyHitRead.js';
 import { applyBodyImpactCompression } from './bodyImpactCompression.js';
 import { resolveVfxAccessibilityProfile as resolveHitFlashAccessibility } from './vfxAccessibility.js';
 import { createCrucibleGhostPresentation } from './crucibleGhost.js';
@@ -9758,6 +9760,12 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   // Retained roster-prewarm roots share the prewarm lifecycle: release them with the rest so a
   // renderer swap mid-run cannot strand hidden admission subjects in the scene being retired.
   try { owner._releaseSurvivalRosterPrewarm?.('renderer-destroyed'); } catch (_) { /* best effort */ }
+  if (owner._leanBodies) {
+    try { owner._leanBodies.dispose({ releaseGpu: !contextLost }); } catch (_) { /* best effort */ }
+    owner._leanBodies = null;
+  }
+  // The next renderer gets its own attempt at the archetype registry.
+  owner._leanBodiesFailed = false;
   const residency = owner._assetResidency;
   if (contextLost) {
     try { residency?.handleContextLost?.(); } catch (_) { /* best effort */ }
@@ -17556,10 +17564,17 @@ export const render = {
                     && this._meshes.get(entity.id) === root,
                 });
               } catch (error) {
-                // The shared deadline lapsing mid-admit bails via owner-inactive —
-                // expected cancellation, not a barrier failure. Stop starting new
-                // admits; the exact-picture drain still covers whatever landed.
-                if (isOwnerInactiveTouchError(error)) { barrierDeadlineOpen = false; return; }
+                // An owner-inactive cancellation (any layer's code) is expected, not a
+                // barrier failure. While the barrier is still active it means only this
+                // body left: it died, or a slow authored upgrade republished a fresh root
+                // mid-admit. Skip it and admit the rest; the picture census takes the fresh
+                // root. Once the barrier itself is inactive (its cook went stale), stop
+                // starting new admits; the exact-picture drain still covers what landed.
+                if (isOwnerInactiveCancellation(error)) {
+                  if (barrierTimedIsActive()) continue;
+                  barrierDeadlineOpen = false;
+                  return;
+                }
                 if (error && typeof error.message === 'string' && !error.message.includes('while admitting ')) {
                   error.message += ` while admitting ${entity.type || 'entity'}:${entity.id}/${root?.name || root?.type || 'unnamed-root'}`;
                 }
@@ -17700,7 +17715,7 @@ export const render = {
                   isActive: barrierTimedIsActive,
                 });
               } catch (error) {
-                if (isOwnerInactiveTouchError(error)) { barrierDeadlineOpen = false; return; }
+                if (isOwnerInactiveCancellation(error)) { barrierDeadlineOpen = false; return; }
                 firstPoolAdmissionError ??= error;
                 return;
               }
@@ -24414,6 +24429,14 @@ export const render = {
     lifecycle.listenResize(window, this._resizeHandler);
     // Apply persisted video/post settings once bloom exists (createBloom defaults otherwise win).
     this._syncPostOptions();
+    // Lean bodies B1 (lean path only): a renderer that comes up inside a live Swarm flight (a
+    // renderer rebuilt mid-run after a lost context, or one attached to a replayed run) never
+    // passes the cook's roster warm that registers the crowd archetypes, so register them here.
+    if (leanBodiesEnabled() && !this._leanBodies && state.mode === 'flight' && survivalRunHoldsArena(state)) {
+      try { this._beginLeanBodyArchetypes(); } catch (error) {
+        stormWarn('lean-bodies-archetypes-begin-failed', '[render] lean body archetype registry begin failed', error);
+      }
+    }
   },
 
   destroy() {
@@ -25346,6 +25369,171 @@ export const render = {
   },
 
   /**
+   * Lean bodies B1 (SF_RENDER_PATH=lean only; the caller checks leanBodiesEnabled() first): build
+   * one detached exemplar per crowd visual key the run's content manifest can spawn, register its
+   * parts with the instance layer, freeze once, and mount the empty "sf-lean-bodies" group.
+   * Exemplars never enter the scene. Once per renderer; a key that cannot register stays on the
+   * per-entity path (this._leanBodies.fallbackKeys). The walk rides _rosterPrewarmPending so the
+   * loading shell holds until the layer is built, and hands the main thread back inside each body
+   * (between probe rows, LODs and the twin), so the longest task is one factory build. The walk
+   * starts once the surface libraries have landed, so exemplars carry the materials live bodies
+   * draw with. Reached from the Crucible roster warm (cook, loading, menu) and from init when the
+   * renderer comes up already in a Swarm flight.
+   * A walk that fails is torn down and not retried for this renderer.
+   */
+  _beginLeanBodyArchetypes() {
+    if (this._leanBodies || this._leanBodiesFailed || !this.vf || !this.scene) return null;
+    const vf = this.vf;
+    const scene = this.scene;
+    // Private trackers: the probe runs every per-type motion driver the per-entity frame runs,
+    // without touching the live trackers' records. Dropped when the walk ends.
+    let trackers = {
+      craft: createShipMicroMotionTracker(),
+      crown: createForgeCrownTracker(),
+      boss: createLawArenaDressing(),
+      asteroid: createAsteroidMotionTracker(),
+      pickup: createPickupMotionTracker(),
+      ordnance: createOrdnanceMotionTracker(),
+      infrastructure: createInfrastructureMotionTracker(),
+    };
+    const a11y = { reducedMotion: false, reducedFlash: false };
+    const craftOptions = {
+      motionReduce: false, playerMiningActive: false, playerId: null, playerTargetId: null,
+      entities: new Map(), tetherActive: false, tetherTargetId: null, tetherLoad: 0, tetherPhase: '',
+      flashReduce: false, arenaId: null,
+    };
+    const lean = createLeanBodies({
+      build: (spec) => vf.build(spec),
+      wreckFile: wreckPackagedFile,
+      // The per-entity mount adds contact-shadow metadata to ships (the shared shadow pool draws
+      // it); the archetype records the same radius.
+      decorate: (root, spec) => { if (spec && spec.type === 'ship') attachContactShadow(root, spec); },
+      state: () => this.state,
+      // The same per-type dispatch as the per-entity frame's motion block.
+      motion: (entity, root, t, dt) => {
+        if (!trackers) return;
+        const type = entity.type;
+        if (type === 'ship' || type === 'drone' || type === 'freighter') {
+          craftOptions.arenaId = this.state?.run?.arenaId || null;
+          trackers.craft.updateCraftMicroMotion(entity, root, t, dt, craftOptions);
+          trackers.crown.updateForgeCrown(entity, root, t, dt, craftOptions);
+          trackers.boss.updateBossDressing(entity, root, t, dt, craftOptions);
+        } else if (type === 'asteroid') {
+          trackers.asteroid.updateAsteroidMotion(entity, root, t, dt, a11y);
+        } else if (type === 'pickup') {
+          trackers.pickup.updatePickupMotion(entity, root, t, dt, null, a11y);
+        } else if (type === 'bomb' || type === 'mine' || type === 'vectormine' || type === 'charge'
+            || type === 'payload' || type === 'beacon') {
+          trackers.ordnance.updateOrdnanceMotion(entity, root, t, dt, null, a11y);
+        } else if (type === 'wreck') {
+          trackers.craft.updateDeathSpiral(entity, root, t, dt, a11y);
+          trackers.infrastructure.updateWreckMotion(entity, root, t, dt, a11y);
+        }
+      },
+      releaseProbe: (id, root) => {
+        if (!trackers) return;
+        for (const tracker of Object.values(trackers)) {
+          try {
+            if (typeof tracker.releaseEntityMesh === 'function') tracker.releaseEntityMesh(id);
+            if (root && typeof tracker.releaseMesh === 'function') tracker.releaseMesh(root);
+          } catch (_) { /* probe records only */ }
+        }
+      },
+      // The flash at its first-frame level, scaled for reduced flash exactly as the live book does.
+      hitFlash: (id, root, now, reduced, level) => syncHullHitFlash(id, root, now, reduced, {
+        level: (_id, _now, reducedFlash) => (level > 0 ? hitFlashLevel(0, level, reducedFlash) : 0),
+      }),
+      // The renderer's own teardown: userData hooks (authored motion, residency, skins, rigs)
+      // run exactly as they do when an entity view leaves.
+      disposeExemplar: (root) => disposeObject(root, null, this.state),
+    });
+    this._leanBodies = lean;
+    const crowd = new Set(LEAN_BODY_TYPES);
+    const buildSpecs = () => [
+      ...swarmRosterShipExemplarSpecs('lean-bodies:ship:'),
+      ...asteroidVariantSpecs(asteroidVisualExemplarSpecs('lean-bodies:asteroid:')),
+      ...combatSpawnableExemplarSpecs('lean-bodies:spawnable:').filter((spec) => spec && crowd.has(spec.type)),
+      ...wreckVisualExemplarSpecs('lean-bodies:wreck:'),
+    ];
+    // An exemplar is built once and its materials are what the crowd draws for the whole run, so
+    // it must be built with the surface libraries the live bodies get (rock PBR / family /
+    // triplanar maps, creature skins, the authored part library). Built earlier, a rock would
+    // register the bare material the in-scene reskin later replaces on live rocks only. Each
+    // library resolves (null on failure, exactly what live bodies then get); a library still out
+    // at the cap leaves the whole registry unbuilt (every body keeps the per-entity path) rather
+    // than registering a stand-in look.
+    const libraries = [
+      this.authoredPartLibraryReady, this.rockSurfaceLibraryReady, this.rockFamilyLibraryReady,
+      this.rockTriplanarLibraryReady, this.creatureSkinLibraryReady,
+    ].filter((p) => p && typeof p.then === 'function').map((p) => p.catch(() => null));
+    const LIBRARY_CAP_MS = 20000;
+    let libraryCap = null;
+    const librariesLanded = libraries.length === 0 ? Promise.resolve(true) : Promise.race([
+      Promise.all(libraries).then(() => true),
+      new Promise((resolve) => { libraryCap = setTimeout(() => resolve(false), LIBRARY_CAP_MS); }),
+    ]).finally(() => { if (libraryCap) clearTimeout(libraryCap); });
+    const retire = (reason, error = null) => {
+      if (error) stormWarn('lean-bodies-archetypes-failed', `[render] lean body archetype registry ${reason}`, error);
+      try { lean.dispose(); } catch (_) { /* best effort */ }
+      if (this._leanBodies === lean) {
+        this._leanBodies = null;
+        // A deterministic failure would repeat on every warm: one attempt per renderer.
+        if (error) this._leanBodiesFailed = true;
+      }
+    };
+    const walk = librariesLanded.then((landed) => {
+      if (this._leanBodies !== lean || lean.disposed) return false;
+      if (!landed) {
+        stormWarn('lean-bodies-libraries-late', `[render] lean body archetypes skipped: surface libraries still loading after ${LIBRARY_CAP_MS} ms`);
+        return false;
+      }
+      return lean.registerSpecs(buildSpecs(), {
+        yieldToMain: yieldToBrowser,
+        shouldContinue: () => this._leanBodies === lean && !lean.disposed,
+      });
+    }).then((completed) => {
+      if (!completed || this._leanBodies !== lean || lean.disposed) {
+        retire('abandoned');
+        return null;
+      }
+      lean.freeze();
+      lean.attach(scene);
+      if (globalThis.__verbose) {
+        try {
+          // Short lines (capture tools clip console text): the proof first, then reasons by count.
+          const s = lean.stats;
+          const a = lean.audit();
+          console.log(`[lean-bodies] registered ${s.registered}/${s.keys} parts ${s.parts} driven ${s.drivenParts} merged ${s.mergedGroups} mergeRejected ${s.mergeRejected} exemplarsInScene ${a.exemplarsWithParent} flashCloneParts ${a.flashCloneParts} authored ${JSON.stringify(a.authoredStates)}`);
+          console.log(`[lean-bodies] walk ${Math.round(s.buildMs)}ms maxSlice ${Math.round(s.maxSliceMs)}ms maxSpec ${Math.round(s.maxSpecMs)}ms drawKeys ${lean.layer.drawKeyCount()}`);
+          const byType = {};
+          for (const record of lean.archetypes.values()) byType[record.type] = (byType[record.type] || 0) + 1;
+          console.log(`[lean-bodies] registeredByType ${JSON.stringify(byType)}`);
+          const reasons = {};
+          for (const [key, why] of lean.fallbackKeys) {
+            const r = `${String(key).split('|')[0]}:${String(why).slice(0, 48)}`;
+            reasons[r] = (reasons[r] || 0) + 1;
+          }
+          for (const [r, n] of Object.entries(reasons)) console.log(`[lean-bodies] fallback ${n}x ${r}`);
+        } catch (_) { /* diagnostics only */ }
+      }
+      return lean;
+    }).catch((error) => {
+      retire('failed', error);
+      return null;
+    }).finally(() => {
+      trackers = null;
+    });
+    if (this._rosterPrewarmPending) {
+      this._rosterPrewarmPending.add(walk);
+      if (this._rosterPrewarmPendingLabels) this._rosterPrewarmPendingLabels.set(walk, 'lean-bodies');
+      observePipelineAdmission(walk.finally(() => {
+        if (this._rosterPrewarmPending) this._rosterPrewarmPending.delete(walk);
+      }));
+    }
+    return walk;
+  },
+
+  /**
    * PQ-210.00 — the bounded form of the roster warm, built on the live cook path with no bus
    * event and no contract sweep. The receipt (design/program/roadmap/receipts/
    * PQ-210.00-REPORT.md) measured the wired emitter as a launch regression because the part
@@ -25379,6 +25567,8 @@ export const render = {
     const { renderer, scene, state } = this;
     if (!renderer || !scene || !this.vf) return null;
     const profile = options.profile === 'opening' ? 'opening' : 'crucible';
+    // Lean bodies B1: the run's crowd archetypes register beside this warm (lean path only).
+    if (profile === 'crucible' && leanBodiesEnabled() && !this._leanBodies) this._beginLeanBodyArchetypes();
     const specPrefix = profile === 'opening' ? 'opening-warm:' : 'crucible-warm:';
     const warm = {
       root: new THREE.Group(),

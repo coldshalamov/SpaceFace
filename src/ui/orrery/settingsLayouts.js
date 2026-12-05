@@ -258,6 +258,9 @@ ${S} #sf-settings-pane .k-row:has(select:focus) .orr-set-stops > b.is-on { backg
 ${S} #sf-settings-pane select.k-select { display:inline-block !important; align-self:center !important; box-sizing:border-box !important;
   height:32px !important; min-width:118px !important; padding:0 30px 0 12px !important; line-height:30px !important;
   font-size:13px !important; text-transform:none !important; letter-spacing:0 !important; text-shadow:none !important;
+  /* one line inside its frame: the first rule's all:unset !important beat its own nowrap, so a long option
+     wrapped and its second line hung under the box (Gameplay: Camera view) */
+  white-space:nowrap !important; overflow:hidden !important; text-overflow:ellipsis !important;
   border:1px solid rgb(255 255 255 / .12) !important; border-radius:6px !important; box-shadow:var(--dp-fin-well) !important;
   background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='rgb(236 230 216 / .7)' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 11px center / 10px 6px,
     var(--dp-fin-well-bg, #0f1012) !important; }

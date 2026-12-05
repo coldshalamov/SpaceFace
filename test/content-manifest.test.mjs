@@ -8,7 +8,10 @@ import {
 import { swarmCastIdsFor } from '../src/data/swarmCourseCast.js';
 import {
   swarmContentManifest, adventureOpeningManifest, swarmRunEnemyIds, noteUnmanifestedFamily, manifestFamily,
+  manifestProofLedger, manifestStrict, setManifestStrict,
 } from '../src/render/contentManifest.js';
+import { resetRenderPathForTests } from '../src/runtime/renderPath.js';
+import '../src/render/precompile.js'; // installs the manifest's lean probe, as the renderer does
 import { swarmRosterShipExemplarSpecs, shipArchetypeKeyForDefId } from '../src/render/partsLibrary.js';
 import { allShipSpecsForPrecompile, shipSpecsForSector } from '../src/render/precompile.js';
 import { SECTORS } from '../src/data/sectors.js';
@@ -100,10 +103,40 @@ test('every hull a traffic role can field is manifested and prewarmed for Advent
   assert.deepEqual(cold, [], 'traffic hulls missing from the sector precompile');
 });
 
-test('an unmanifested body warns once, a manifest body never', () => {
-  const lines = [];
-  assert.equal(noteUnmanifestedFamily('ship|x', { data: { lootTableId: 'wasp_swarmer' } }, (m) => lines.push(m)), false);
-  assert.equal(noteUnmanifestedFamily('ship|y', { data: { lootTableId: 'no_such_hull' } }, (m) => lines.push(m)), true);
-  noteUnmanifestedFamily('ship|y', { data: { lootTableId: 'no_such_hull' } }, (m) => lines.push(m));
-  assert.equal(lines.length, 1);
+// C2 rule: node --test runs the manifest strict, so a gap fails the suite that found it. Outside
+// strict (the dev browser) an unmanifested body warns once per key; under lean every repeat also
+// latches a miss on the load-proof ledger, and legacy records nothing.
+test('under node --test an unmanifested body is a failure; a manifest body never is', () => {
+  assert.equal(manifestStrict(), true, 'node --test defaults the manifest to strict');
+  assert.throws(() => noteUnmanifestedFamily('ship|y', { data: { lootTableId: 'no_such_hull' } }, () => {}), /strict/);
+  assert.equal(noteUnmanifestedFamily('ship|x', { data: { lootTableId: 'wasp_swarmer' } }, () => {}), false);
+});
+
+test('outside strict mode an unmanifested body warns once; only lean records a miss', () => {
+  const was = manifestStrict();
+  const before = process.env.SF_RENDER_PATH;
+  setManifestStrict(false);
+  try {
+    const lines = [];
+    assert.equal(noteUnmanifestedFamily('ship|x', { data: { lootTableId: 'wasp_swarmer' } }, (m) => lines.push(m)), false);
+    assert.equal(noteUnmanifestedFamily('ship|y', { data: { lootTableId: 'no_such_hull' } }, (m) => lines.push(m)), true);
+    noteUnmanifestedFamily('ship|y', { data: { lootTableId: 'no_such_hull' } }, (m) => lines.push(m));
+    assert.equal(lines.length, 1);
+    const ledger = manifestProofLedger();
+    ledger.consumeMisses();
+    process.env.SF_RENDER_PATH = 'legacy';
+    resetRenderPathForTests();
+    noteUnmanifestedFamily('ship|y', { data: { lootTableId: 'no_such_hull' } }, (m) => lines.push(m));
+    assert.equal(ledger.missPending(), false, 'legacy records nothing');
+    process.env.SF_RENDER_PATH = 'lean';
+    resetRenderPathForTests();
+    noteUnmanifestedFamily('ship|y', { data: { lootTableId: 'no_such_hull' } }, (m) => lines.push(m));
+    assert.equal(lines.length, 1, 'the warning stays once per key');
+    assert.equal(ledger.missPending(), true, 'but under lean every repeat latches a miss');
+    ledger.consumeMisses();
+  } finally {
+    setManifestStrict(was);
+    if (before === undefined) delete process.env.SF_RENDER_PATH; else process.env.SF_RENDER_PATH = before;
+    resetRenderPathForTests();
+  }
 });

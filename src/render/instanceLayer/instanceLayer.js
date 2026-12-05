@@ -19,7 +19,8 @@
 //     and counts it in stats.overflow rather than growing.
 //   * Per-key bounding sphere (from the members' translations) feeds three's frustum test; there is
 //     no per-member culling object. Frustum culling is therefore per draw key, not per body.
-//   * castShadow / receiveShadow are part of the draw key identity: one shadow decision per key.
+//   * castShadow / receiveShadow / renderOrder are part of the draw key identity: one shadow
+//     decision and one sort order per key.
 //   * Materials are cloned once per source material (same maps, same lighting model) with the
 //     per-instance appearance hook installed; the source material is never mutated.
 import * as THREE from 'three';
@@ -109,8 +110,10 @@ export class InstanceLayer {
 
   /**
    * Declare a body family. parts: [{ geometry, material, localMatrix?, castShadow?, receiveShadow?,
-   * banks? }]. `banks` (default true) means the part hangs under the hull node that takes the
-   * bank/pitch rotation; a part that does not (contact shadow, boundary ring) passes banks:false.
+   * banks?, renderOrder? }]. `banks` (default true) means the part hangs under the hull node that
+   * takes the bank/pitch rotation; a part that does not (contact shadow, boundary ring) passes
+   * banks:false. `renderOrder` (default 0) is part of the draw key and lands on the key's mesh, so
+   * a plume or glow sorts where the leaf it came from sorted.
    */
   registerArchetype(name, parts, { budget = 16, group = 0 } = {}) {
     if (this.frozen) throw new Error(`InstanceLayer is frozen; archetype ${name} must register at load`);
@@ -123,11 +126,13 @@ export class InstanceLayer {
       const material = this._prepareMaterial(p.material);
       const castShadow = p.castShadow !== false;
       const receiveShadow = p.receiveShadow !== false;
-      const keyName = `${objectId(p.geometry)}:${objectId(material)}:${castShadow ? 1 : 0}${receiveShadow ? 1 : 0}`;
+      const renderOrder = Number.isFinite(p.renderOrder) ? p.renderOrder : 0;
+      const keyName = `${objectId(p.geometry)}:${objectId(material)}:${castShadow ? 1 : 0}${receiveShadow ? 1 : 0}`
+        + (renderOrder !== 0 ? `:o${renderOrder}` : '');
       let key = this.keys.get(keyName);
       if (!key) {
         key = {
-          name: keyName, index: this.keyList.length, geometry: p.geometry, material, castShadow, receiveShadow,
+          name: keyName, index: this.keyList.length, geometry: p.geometry, material, castShadow, receiveShadow, renderOrder,
           capacity: 0, count: 0, mesh: null, matrices: null, colors: null, params: null,
           slotMember: null, slotPart: null, sphere: new THREE.Sphere(), geomRadius: 0,
           mLo: Infinity, mHi: -1, aLo: Infinity, aHi: -1, boundsDirty: true,
@@ -194,6 +199,7 @@ export class InstanceLayer {
       mesh.visible = false;
       mesh.castShadow = key.castShadow;
       mesh.receiveShadow = key.receiveShadow;
+      mesh.renderOrder = key.renderOrder;
       mesh.matrixAutoUpdate = false;
       mesh.frustumCulled = true;
       mesh.boundingSphere = key.sphere;

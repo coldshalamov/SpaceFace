@@ -106,6 +106,7 @@ import {
 import { strideDt } from '../core/catchupPolicy.js';
 import { counted } from '../core/numberFormat.js';
 import { openingBeforeClaim } from '../onboarding/openingQuiet.js';
+import { queryTagged, queryTypes, registerEntityTag } from '../core/entityQuery.js';
 
 
 export const LAW_SECURITY_VERSION = 2;
@@ -8492,16 +8493,31 @@ function lawWitnessPlanInsert(plan, rec) {
   plan.dynamic.push(rec);
 }
 
+// The plan used to walk every entity in the Map each tick a sight line was asked. It now asks
+// the occluder types (Map order) and the sensorBlocking tag lane. Live members only: a corpse
+// row never blocks (lawWitnessRowBlocked rejects alive === false first). A blocked verdict is an
+// OR over rows, so the rows' order inside the plan cannot change it. data.sensorBlocking is
+// stamped only in spawn literals (the Cinderglass pod), so the tag lane holds every opt-in body.
+const LAW_WITNESS_OCCLUDER_QUERY_TYPES = Object.freeze(
+  [...LAW_WITNESS_OCCLUDER_TYPES].filter((type) => type !== 'asteroid'));
+export const SENSOR_BLOCKING_TAG = registerEntityTag('sensorBlocking',
+  (e) => !!(e.data && e.data.sensorBlocking === true));
+const lawWitnessOccluderScratch = [];
+
 function buildLawWitnessOccluderPlan(state) {
   const plan = { dynamic: [], grid: new Map() };
   const entities = state && state.entities;
   if (entities && typeof entities.values === 'function') {
-    for (const occ of entities.values()) {
-      if (!occ || occ.type === 'asteroid') continue; // every rock is walked by forEachFieldRock
-      if (!LAW_WITNESS_OCCLUDER_TYPES.has(occ.type)
-        && !(occ.data && occ.data.sensorBlocking === true)) continue;
+    // Every rock is walked by forEachFieldRock, so asteroids never come from the query.
+    const typed = queryTypes(state, LAW_WITNESS_OCCLUDER_QUERY_TYPES, lawWitnessOccluderScratch, 'map');
+    for (let i = 0; i < typed.length; i++) lawWitnessPlanInsert(plan, lawWitnessOccluderView(typed[i]));
+    const blocking = queryTagged(state, SENSOR_BLOCKING_TAG, lawWitnessOccluderScratch, 'map');
+    for (let i = 0; i < blocking.length; i++) {
+      const occ = blocking[i];
+      if (occ.type === 'asteroid' || LAW_WITNESS_OCCLUDER_TYPES.has(occ.type)) continue;
       lawWitnessPlanInsert(plan, lawWitnessOccluderView(occ));
     }
+    lawWitnessOccluderScratch.length = 0;
   }
   forEachFieldRock(state, (rec) => { lawWitnessPlanInsert(plan, lawWitnessOccluderView(rec)); });
   return plan;

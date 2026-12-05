@@ -74,6 +74,16 @@ export function throwAssistFor(state) {
   const id = raw === 'easy' ? 'casual' : raw;
   return (id && THROW_ASSIST_BY_DIFFICULTY[id]) || DEFAULT_THROW_ASSIST;
 }
+// R45-MAW-AIM: director rule 3 — a release aimed within this many degrees of the Iron Maw's open
+// jaw bends into it. Easy (Exhibition inside Swarm) gets 20, the rest 14.
+export const MAW_BEND_DEG_BY_DIFFICULTY = Object.freeze({ casual: 20, standard: 14, veteran: 14, ironman: 14 });
+export function mawBendDegFor(state) {
+  return throwAssistFor(state) === THROW_ASSIST_BY_DIFFICULTY.casual
+    ? MAW_BEND_DEG_BY_DIFFICULTY.casual : MAW_BEND_DEG_BY_DIFFICULTY.standard;
+}
+// The jaw only pulls a throw when the mouth is this close to the player.
+const MAW_BEND_RANGE_WU = 700;
+const MAW_MOUTH_SOURCE = 'maw-mouth';
 const SLING_RELEASE_SPEED_FRACTION = 0; // compatibility export: no free release energy
 const SLING_MIN_EXIT_SPEED = 25;    // "genuinely moving" bar (mirrors SNAP_CATCH_MIN_SPEED)
 const THROW_MIN_PAYLOAD_SPEED = 25; // don't auto-cut a parked payload — no throw below this
@@ -148,6 +158,8 @@ export const masslineThrow = {
     this._pointerEntityReleaseTarget = entityReleaseTarget(null, 'pointer');
     this._pointerPointReleaseTarget = pointReleaseTarget('point', 'pointer', 0, 0, 2);
     this._flickPointReleaseTarget = pointReleaseTarget('point', 'touch-flick', 0, 0, 2);
+    this._mawMouthReleaseTarget = null;
+    this._mawBoundReleaseTarget = null;
     this._windowWasOpen = false;
     this._windowOpenedAtS = null;
     this._windowAimGeneration = null;
@@ -200,6 +212,7 @@ export const masslineThrow = {
     this._releaseAttemptTick = -1; this._windowWasOpen = false;
     this._windowOpenedAtS = null;
     this._windowAimGeneration = null;
+    this._mawBoundReleaseTarget = null;
     // A held input across a menu/load/latch boundary is NOT a new throw press.
     this._throwArmWasHeld = !!(state && state.input && state.input.actions && state.input.actions.throwArm);
   },
@@ -467,6 +480,7 @@ export const masslineThrow = {
     this._releaseLatchActive = true;
     this._releaseLatchPayloadId = payload.id;
     this._releaseLatchAttachmentId = attachmentId;
+    this._mawBoundReleaseTarget = null;
     runtime.releaseTarget = seedReleaseTarget(state, player, payload);
   },
 
@@ -477,6 +491,63 @@ export const masslineThrow = {
   },
 
   _resolveThrowAim(state, player, payload, runtime, allowPointer = true) {
+    // The jaw pull is per tick. Last tick's mouth point hands the throw back to the bind it
+    // replaced, so a closing jaw resolves the original selection (stable stamp intact) again.
+    if (this._mawMouthReleaseTarget && runtime.releaseTarget === this._mawMouthReleaseTarget) {
+      runtime.releaseTarget = this._mawBoundReleaseTarget;
+    }
+    this._mawBoundReleaseTarget = null;
+    const aim = this._resolveThrowAimCore(state, player, payload, runtime, allowPointer);
+    return this._bendThrowAimToMaw(state, player, runtime, aim, allowPointer) || aim;
+  },
+
+  // R45-MAW-AIM — director rule 3: a release aimed within mawBendDeg of the open jaw bends to it,
+  // whichever device aimed it. The bearing is the pointer/stick/touch aim when one is active, else
+  // the bound target, else the ship's nose; a bind on the Maw hull itself always means the mouth.
+  _bendThrowAimToMaw(state, player, runtime, aim, allowPointer) {
+    if (!this._mawAimScratch) this._mawAimScratch = {};
+    const mouth = readIronMawMouth(state, this._mawAimScratch);
+    if (!mouth || !player || !player.pos) return null;
+    const px = finite(player.pos.x), pz = finite(player.pos.z);
+    const mdx = mouth.x - px, mdz = mouth.z - pz;
+    const mouthDistance = Math.hypot(mdx, mdz);
+    if (mouthDistance > MAW_BEND_RANGE_WU) return null;
+    const boss = mouth.boss;
+    const boundToMaw = !!(aim && aim.entity && aim.entity.id === boss.id);
+    if (!boundToMaw) {
+      const aimWorld = state.input && state.input.aimWorld;
+      const preciseAim = allowPointer && !!(state.input && state.input.aimIntentActive === true
+        && aimWorld && Number.isFinite(aimWorld.x) && Number.isFinite(aimWorld.z));
+      let bx = 0, bz = 0;
+      if (preciseAim) {
+        bx = aimWorld.x - px; bz = aimWorld.z - pz;
+      } else if (aim && aim.target && aim.target.pos) {
+        bx = finite(aim.target.pos.x) - px; bz = finite(aim.target.pos.z) - pz;
+      }
+      if (!(Math.hypot(bx, bz) > 1e-6)) {
+        const rot = finite(player.rot, 0);
+        bx = Math.cos(rot); bz = Math.sin(rot);
+      }
+      if (mouthDistance > 1e-6) {
+        const off = Math.abs(angleDelta(Math.atan2(bz, bx), Math.atan2(mdz, mdx)));
+        if (off > (mawBendDegFor(state) * Math.PI) / 180) return null;
+      }
+    }
+    let target = this._mawMouthReleaseTarget;
+    if (!target) {
+      target = pointReleaseTarget('point', MAW_MOUTH_SOURCE, mouth.x, mouth.z, mouth.radius);
+      this._mawMouthReleaseTarget = target;
+    }
+    target.pos.x = mouth.x;
+    target.pos.z = mouth.z;
+    target.radius = positive(mouth.radius, 2);
+    target.bossId = boss.id;
+    if (runtime.releaseTarget !== target) this._mawBoundReleaseTarget = runtime.releaseTarget;
+    runtime.releaseTarget = target;
+    return { entity: null, target: { pos: target.pos, vel: boss.vel || ZERO_VELOCITY, radius: target.radius } };
+  },
+
+  _resolveThrowAimCore(state, player, payload, runtime, allowPointer = true) {
     const aimWorld = state.input && state.input.aimWorld;
     const preciseAim = !!(state.input && state.input.aimIntentActive === true
       && aimWorld && Number.isFinite(aimWorld.x) && Number.isFinite(aimWorld.z));
@@ -1127,6 +1198,11 @@ function releasePredictionIdentity(payloadId, releaseTarget, aimGeneration) {
   if (!releaseTarget) return `${String(payloadId)}:none`;
   const kind = String(releaseTarget.kind || 'point');
   const source = String(releaseTarget.source || 'unknown');
+  // R45-MAW-AIM: the mouth rides the moving boss, so its point changes every tick. Name it by the
+  // boss so a held press and the open window survive the Maw's own motion.
+  if (source === MAW_MOUTH_SOURCE && releaseTarget.bossId != null) {
+    return `${String(payloadId)}:${kind}:${source}:boss:${String(releaseTarget.bossId)}`;
+  }
   if (releaseTarget.targetId != null) {
     return `${String(payloadId)}:${kind}:${source}:entity:${String(releaseTarget.targetId)}:${aimGeneration ?? ''}`;
   }

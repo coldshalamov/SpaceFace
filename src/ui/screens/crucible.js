@@ -5291,6 +5291,24 @@ function buildRunOverSummaryCard(result, hullId, hullName) {
   return card;
 }
 
+/** The champion's hull left at the death (0..1], or null when no champion was standing. */
+function runOverBossFrac(result) {
+  const frac = Number(result && result.boss && result.boss.frac);
+  return Number.isFinite(frac) && frac > 0 ? Math.min(1, frac) : null;
+}
+
+/** The Killed-by detail's boss segment: "Iron Maw · 18% left", or '' with no champion standing. */
+function runOverBossDetail(result, killerName) {
+  const frac = runOverBossFrac(result);
+  if (frac == null) return '';
+  const raw = result.boss.name;
+  const name = typeof raw === 'string' && raw.trim() ? raw.trim() : '';
+  const left = `${Math.max(1, Math.round(frac * 100))}% left`;
+  // The killer row already names the champion when it did the killing: just say what it had left.
+  if (!name || (killerName && String(killerName).toLowerCase() === name.toLowerCase())) return left;
+  return `${name} · ${left}`;
+}
+
 /** Madame Kiln's one line about what the pilot did — eight words or fewer, never a stat dump. */
 export function kilnRunOverLine(result) {
   const round = runOverRound(result);
@@ -5298,7 +5316,13 @@ export function kilnRunOverLine(result) {
   const chain = Number(result && result.bestChain) || 0;
   const moment = result && result.bestMoment;
   if (round <= 1 && kills < 5) return 'Round one. The doors barely opened.';
-  if (isSwarmBossWave(round)) return 'The boss sends its regards.';
+  if (isSwarmBossWave(round)) {
+    // R45-RUNOVER-BOSS: how close the pilot came is the reason to press Again — say it.
+    const frac = runOverBossFrac(result);
+    if (frac != null && frac <= 0.2) return 'One more bite, darling. One more.';
+    if (frac != null && frac <= 0.5) return 'Half fed. It wanted seconds.';
+    return 'The boss sends its regards.';
+  }
   // SWARM-FIRST-RUN-1 — "my room" is a host's claim, and she hosts the Foundry alone: the
   // same stunt elsewhere reads "the room", never "my room".
   if (moment && moment.kind === 'stunt' && kills >= 6) {
@@ -5333,7 +5357,11 @@ export function runOverKiller(result) {
   const lastSource = last ? hitSourceName(last) : null;
   if (!defeat) {
     const cause = result?.death?.causeText;
-    return { name: lastSource ? capFirst(lastSource) : 'The room', detail: typeof cause === 'string' && !/unknown|\?/i.test(cause) ? cause : '' };
+    const name = lastSource ? capFirst(lastSource) : 'The room';
+    const detail = typeof cause === 'string' && !/unknown|\?/i.test(cause) ? [cause] : [];
+    const boss = runOverBossDetail(result, name);
+    if (boss) detail.push(boss);
+    return { name, detail: detail.join(' · ') };
   }
   const environmental = defeat.source?.kind === 'environment';
   let name = environmental ? (defeat.source.label || null) : (defeat.attacker || defeat.source?.label || null);
@@ -5346,6 +5374,8 @@ export function runOverKiller(result) {
   if (bearing) detail.push(bearing);
   const layer = RUN_OVER_LAYER[String(defeat.dominantLayer || '').toLowerCase()];
   if (layer) detail.push(layer);
+  const boss = runOverBossDetail(result, name);
+  if (boss) detail.push(boss);
   return { name, detail: detail.join(' · ') };
 }
 
