@@ -924,10 +924,14 @@ export const SYSTEM_MODE_DECLARATIONS = Object.freeze({
   difficultyDirector: MODE_SCOPE_ADVENTURE,
   gateControlDirector: MODE_SCOPE_ADVENTURE,
   factions: MODE_SCOPE_ADVENTURE,
-  vaelLiens: MODE_SCOPE_ADVENTURE,
-  archiveRedaction: MODE_SCOPE_ADVENTURE,
-  vergeCourt: MODE_SCOPE_ADVENTURE,
-  frontierHomesteads: MODE_SCOPE_ADVENTURE,
+  // These five faction owners deliberately keep their physical work alive in a Swarm
+  // arena: equipped heads, cast/court/homestead/reef bodies and already-open obligations
+  // still tick there, while each owner's dormant gate keeps an empty book from starting
+  // Adventure traffic. Scoping them out of SWARM skips that gate entirely.
+  vaelLiens: MODE_SCOPE_COMBAT_FLIGHT,
+  archiveRedaction: MODE_SCOPE_COMBAT_FLIGHT,
+  vergeCourt: MODE_SCOPE_COMBAT_FLIGHT,
+  frontierHomesteads: MODE_SCOPE_COMBAT_FLIGHT,
   sectorSim: MODE_SCOPE_ADVENTURE,
   rigWorkshop: MODE_SCOPE_ADVENTURE,
   borrowedSun: MODE_SCOPE_ADVENTURE,
@@ -1074,7 +1078,9 @@ export const SYSTEM_MODE_DECLARATIONS = Object.freeze({
   faction_meridian: MODE_SCOPE_FLIGHT_ONLY,
   faction_helix: MODE_SCOPE_FLIGHT_ONLY,
   faction_drift: MODE_SCOPE_FLIGHT_ONLY,
-  understoryGardens: MODE_SCOPE_FLIGHT_ONLY,
+  // Real gardens, spore heads and quiet-market obligations survive into the arena;
+  // the owner's dormant gate, not the mode scheduler, decides whether there is work.
+  understoryGardens: MODE_SCOPE_COMBAT_FLIGHT,
   fulfillmentRoutes: MODE_SCOPE_FLIGHT_ONLY,
   pitbornCull: MODE_SCOPE_FLIGHT_ONLY,
   choirResonance: MODE_SCOPE_FLIGHT_ONLY,
@@ -1209,14 +1215,13 @@ const STRICT_EVENT_MODE_SCOPES = Object.freeze({
   faction_meridian: EVENT_SCOPE_ADVENTURE_SET,
   faction_helix: EVENT_SCOPE_ADVENTURE_SET,
   faction_drift: EVENT_SCOPE_ADVENTURE_SET,
-  understoryGardens: EVENT_SCOPE_ADVENTURE_SET,
+  // understoryGardens, vaelLiens, archiveRedaction, vergeCourt and frontierHomesteads
+  // are deliberately absent here: their kill/spawn listeners own cross-mode causality for
+  // work that survives into Swarm, so scoping them to Adventure would drop in-step arena
+  // receipts even though their updates now run there.
   fulfillmentRoutes: EVENT_SCOPE_ADVENTURE_SET,
   pitbornCull: EVENT_SCOPE_ADVENTURE_SET,
-  vaelLiens: EVENT_SCOPE_ADVENTURE_SET,
-  archiveRedaction: EVENT_SCOPE_ADVENTURE_SET,
   choirResonance: EVENT_SCOPE_ADVENTURE_SET,
-  vergeCourt: EVENT_SCOPE_ADVENTURE_SET,
-  frontierHomesteads: EVENT_SCOPE_ADVENTURE_SET,
   sectorSim: EVENT_SCOPE_ADVENTURE_SET,
   regionalEcology: EVENT_SCOPE_ADVENTURE_SET,
   tensionDirector: EVENT_SCOPE_ADVENTURE_SET,
