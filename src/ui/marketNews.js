@@ -320,6 +320,9 @@ export function createMarketNews(ctx) {
         bag.legendDay = day;
       } else {
         const evidence = Array.isArray(ev.evidence) ? ev.evidence : [];
+        // An achievement already owns its unlock moment. When the chronicler files that deed as a
+        // story, the market wire must not turn the personal receipt into a second headline.
+        if (evidence.some((fact) => fact && fact.event === 'achievement:unlocked')) return null;
         if (evidence.length === 0 && ev.witnessed !== true) return null;
       }
     }
