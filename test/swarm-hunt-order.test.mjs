@@ -272,6 +272,78 @@ test('two hostiles at 2.4 km hunted by the idle pilot close inside 900 WU in 10 
   }
 });
 
+
+test('a hunted Bruiser closes from the round-six standoff band and fights', async () => {
+  const sim = createSimulation({
+    seed: SEED,
+    systems: [combat, createTacticalAISystem(), actions, flightV3, weapons, aiPorts],
+    updateOrder: [],
+  });
+  const native = await createSg02DynamicBodyOwner({ publishTelemetry: false, fixedDt: DT });
+  sim.helpers.combatPhysics = native;
+  try {
+    const state = sim.state;
+    state.mode = 'flight';
+    state.run = Object.assign(
+      createRunState({ kind: 'survival', ruleset: 'swarm', seed: SEED }),
+      { wave: 6, phase: 'active' },
+    );
+    state.physicsRuntime = { diagnostics: { backend: 'rapier-dynamic', sg02Ready: true } };
+    const player = sim.spawn({
+      type: 'ship', isPlayer: true, team: 0, pos: { x: 0, z: 0 },
+      radius: 8, mass: 100, hull: 100, hullMax: 100, collides: true,
+      physicsBody: { schemaVersion: 1, dynamic: true, shape: 'ball', radius: 8, mass: 100, inertiaY: 3200 },
+    });
+    state.playerId = player.id;
+    const bruiser = sim.spawn(makeEnemySpawnSpec('bruiser_brawler', 1, { x: 700, z: 0 }, {}));
+    bruiser.data = bruiser.data || {};
+    bruiser.data.runCohort = 'survival';
+    bruiser.data.ai = bruiser.data.ai || {};
+    Object.assign(bruiser.data.ai, {
+      spawnContext: 'encounter', forcePlayerTarget: true, huntPlayer: true,
+      moraleImmune: true, surrenderImmune: true, swarmLastStand: true, swarmHunt: true,
+      activity: { kind: 'attack_run', reason: 'swarm_hunt:6', targetId: player.id, anchor: null },
+      wingId: 'swarm:6:test', lawful: false, roe: 'weapons_free', motive: 'arena_contract',
+      engagementTrigger: 'authorized_hostile_spawn', combatDoctrineId: 'brawler_commit',
+    });
+    bruiser.data.combat = { targetId: player.id };
+    native.syncFromEntities(state.entityList);
+    state.input.actions = {};
+    state.input.aimAngle = 0;
+    state.input.fire = false;
+    const tai = sim.registry.get('tacticalAI');
+    const fly = sim.registry.get(flightV3.name);
+    const ports = sim.registry.get('aiPorts');
+    const act = sim.registry.get('actions');
+    const startD = Math.hypot(bruiser.pos.x - player.pos.x, bruiser.pos.z - player.pos.z);
+    let minD = startD;
+    let maxSpeed = 0;
+    let fired = false;
+    const samples = [];
+    for (let t = 0; t < 12 * 60; t++) {
+      state.simTime += DT;
+      state.tick += 1;
+      state.spatialHash.rebuild(state.entityList);
+      tai.update(DT, state);
+      act.update(DT, state);
+      fly.update(DT, state);
+      ports.update(DT, state);
+      native.step(DT, state.tick);
+      const d = Math.hypot(bruiser.pos.x - player.pos.x, bruiser.pos.z - player.pos.z);
+      minD = Math.min(minD, d);
+      maxSpeed = Math.max(maxSpeed, Math.hypot(bruiser.vel.x || 0, bruiser.vel.z || 0));
+      fired ||= bruiser.data.intent?.fire === true;
+      if (t % 60 === 0) samples.push({ s: state.simTime, d, activity: bruiser.data.ai.activity?.kind, reason: bruiser.data.ai.activity?.reason });
+    }
+    assert.ok(minD <= 300,
+      `a hunt from the 600-800 WU standoff band must reach fighting range inside 12 s (min ${minD.toFixed(1)}; ${JSON.stringify(samples)})`);
+    assert.ok(maxSpeed > 100, `the Bruiser closes as a hunt, not a drift (max ${maxSpeed.toFixed(1)})`);
+    assert.equal(fired, true, 'the Bruiser opens fire after arriving');
+  } finally {
+    sim.dispose();
+  }
+});
+
 test('a marked straggler keeps its brawler attack through the recovery beat', () => {
   const entity = {
     data: {
