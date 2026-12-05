@@ -4905,6 +4905,9 @@ export const audio = {
     // X4 #4: the rotation for cues a player actually hears. Three form takes per body, advanced
     // per cue id, so a long fight does not replay one sample identically.
     const variant = cueVariantFor(rt, recipeId, opts);
+    // A shuffle-container take is per-play variation, not the recipe/caller's authored rate.
+    // synth.pickRate uses this marker so the take cannot suppress an authored pitchRange.
+    const rateIsVariation = !!variant && (opts.rate == null || opts.rate === 1);
     if (variant) {
       rate *= variant.rate;
       callGain *= variant.gain;
@@ -4988,7 +4991,7 @@ export const audio = {
     const voiceT0 = opts.startTime !== undefined ? opts.startTime : ctx.currentTime;
     if (bakedBuffer) {
       voice = this._playBakedVoice(ctx, recipe, targetBus, {
-        buffer: bakedBuffer, t0: voiceT0, rate, lockRate,
+        buffer: bakedBuffer, t0: voiceT0, rate, lockRate, rateIsVariation,
         detune: voiceDetune, peak: synthPeak, pan,
         sendLevel: (rt._environmentMix && Number.isFinite(recipe.reverbMix) && recipe.reverbMix > 0)
           ? Math.min(1, recipe.reverbMix) * 0.9 : 0,
@@ -5003,7 +5006,7 @@ export const audio = {
           dest = panner;
         }
         voice = playRecipe(ctx, recipe, dest, {
-          peakGain: synthPeak, detune: voiceDetune, rate, lockRate,
+          peakGain: synthPeak, detune: voiceDetune, rate, lockRate, rateIsVariation,
           id: rt._nextVoiceId++, trackId: opts.trackId || null,
           startTime: opts.startTime,
         }, rt._caches);
@@ -5012,7 +5015,7 @@ export const audio = {
       voice = this._thinSampleCarrier(ctx, recipe, dest, voiceT0, opts.trackId || null);
     } else {
       voice = playRecipe(ctx, recipe, dest, {
-        peakGain: synthPeak, detune: voiceDetune, rate, lockRate,
+        peakGain: synthPeak, detune: voiceDetune, rate, lockRate, rateIsVariation,
         id: rt._nextVoiceId++, trackId: opts.trackId || null,
         startTime: opts.startTime,
       }, rt._caches);
@@ -5286,7 +5289,7 @@ export const audio = {
     }
 
     const info = recipeBakeInfo(recipe, AUDIO_RECIPE_BY_ID) || { releaseS: 0.05 };
-    const layerRate = Math.max(0.25, bakedVoiceRate(recipe, { rate: o.rate, lockRate: o.lockRate }, AUDIO_RECIPE_BY_ID) || 1);
+    const layerRate = Math.max(0.25, bakedVoiceRate(recipe, { rate: o.rate, lockRate: o.lockRate, rateIsVariation: o.rateIsVariation }, AUDIO_RECIPE_BY_ID) || 1);
     let src;
     try { src = ctx.createBufferSource(); } catch (_) { src = null; }
     if (!src) {
@@ -7448,6 +7451,7 @@ export const audio = {
     v.busName = busName;
     v.recipeId = recipeId;
     v.loop = true;
+    v.baseRate = baseLoopRate;
     v._baseLoopRate = baseLoopRate;
     if (entity) v._trackEntity = entity;
     if (position) v.dist = Math.hypot(position.x - this._playerPos().x, position.z - this._playerPos().z);
@@ -10183,9 +10187,13 @@ export const audio = {
       }
       if (!voice) continue;
       voice._remoteQuietSince = 0;
-      voice._remoteRate = rate;
+      // Membership/throttle sync owns only the authored base rate. _applyLoopPosition is
+      // the single writer of baseRate × Doppler on the actual playbackRate params, so a
+      // 10 Hz membership refresh cannot step or stomp the continuous pitch shift.
+      voice.baseRate = rate;
+      voice._baseLoopRate = rate;
       voice._baseGain = Math.max(0.0001, 0.45 * Math.min(1, row.throttle));
-      this._setVoiceRate(voice, rate);
+      rt._loopPositionDirty = true;
     }
     for (const key in loops) {
       if (!key.startsWith('eng_')) continue;
@@ -10316,7 +10324,7 @@ export const audio = {
       if (v._remoteEngine) {
         const playerEnt = this.state && this.state.playerId != null ? entities.get(this.state.playerId) : null;
         const factor = dopplerFactor(pp, playerEnt && playerEnt.vel, e.pos, e.vel);
-        const base = Number.isFinite(v._remoteRate) ? v._remoteRate : 1;
+        const base = Number.isFinite(v.baseRate) ? v.baseRate : 1;
         this._setVoiceRate(v, base * factor);
       }
   },

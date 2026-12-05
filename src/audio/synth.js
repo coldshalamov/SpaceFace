@@ -176,14 +176,16 @@ function mergeLayerRecipe(parent, layer) {
   };
 }
 
-function pickRate(recipe, opts) {
+export function pickRate(recipe, opts = {}) {
   // Doppler and other authored rates lock the voice. A random pitchRange on top of that
   // wobbles the sample away from the closing-speed shift.
   if (opts.lockRate) return opts.rate == null ? 1 : opts.rate;
-  // An explicit non-unity rate overrides the recipe's pitchRange.
-  if (opts.rate != null && opts.rate !== 1) return opts.rate;
-  if (recipe.pitchRange) return randomInRange(recipe.pitchRange);
-  return opts.rate || 1;
+  const base = opts.rate == null ? 1 : opts.rate;
+  // An explicit non-unity rate overrides the recipe's pitchRange. A cue-container take is not
+  // authored pitch, though: it rides along while the recipe's own per-play pitchRange still varies.
+  if (base !== 1 && opts.rateIsVariation !== true) return base;
+  if (recipe.pitchRange) return base * randomInRange(recipe.pitchRange);
+  return base;
 }
 
 function buildRecipeVoice(ctx, recipe, dest, t0, rate, detune, peak, freqMult, caches) {
@@ -512,10 +514,11 @@ function widestPitchRange(recipe, recipeById, _seen) {
 export function bakedVoiceRate(recipe, opts, recipeById) {
   opts = opts || {};
   if (opts.lockRate) return opts.rate == null ? 1 : opts.rate;
-  if (opts.rate != null && opts.rate !== 1) return opts.rate;
+  const base = opts.rate == null ? 1 : opts.rate;
+  if (base !== 1 && opts.rateIsVariation !== true) return base;
   const range = widestPitchRange(recipe, recipeById);
-  if (range) return randomInRange(range);
-  return opts.rate || 1;
+  if (range) return base * randomInRange(range);
+  return base;
 }
 
 /**
