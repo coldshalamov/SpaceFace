@@ -1616,10 +1616,13 @@ export const survivalHud = {
       }
     }
     if (count === 0) return null;
+    // A living champion never rounds its meter to zero: an empty bar is the death read, and the
+    // Iron Maw keeps fighting after its last plate tears. Keep a half-percent ember so the
+    // player can see the fight is not over; one percent is also what the figure rounds to.
+    const livePct = (pct) => (pct == null ? null : Math.max(0.005, pct));
     // W-COLOSSI (row 547): a Colossus carries no HP bar — the bar is its parts. When a live
     // capital-score fight backs this wave's champion, the meter reads attached-plate parts
-    // instead of hull: it drains as the player tears the boss apart, and a fully stripped
-    // colossus reads empty while its bare hull still fights. Compositional boss rounds keep
+    // instead of hull: it drains as the player tears the boss apart. Compositional boss rounds keep
     // the shipped hull meter — only score-backed champions have parts to count.
     const fights = state.capitalBossEncounters && state.capitalBossEncounters.fights;
     if (fights && typeof fights === 'object') {
@@ -1632,11 +1635,11 @@ export const survivalHud = {
         const total = r.plates.length;
         let attached = 0;
         for (const rec of r.plates) if (rec && rec.attached === true) attached += 1;
-        return { count, pct: total > 0 ? attached / total : null,
+        return { count, pct: total > 0 ? livePct(attached / total) : null,
           name: name || null, parts: { attached, total } };
       }
     }
-    return { count, pct: max > 0 ? hull / max : null, name };
+    return { count, pct: max > 0 ? livePct(hull / max) : null, name };
   },
 
   // ---- DOM ------------------------------------------------------------------
