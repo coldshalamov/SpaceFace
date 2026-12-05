@@ -59,7 +59,7 @@ import { laneInputWrite, laneSetComponentSelection, laneTargetWritePending } fro
 import { occupantGenerationOf } from '../core/entity.js';
 import { targetIdentityGeneration } from '../ai/perception.js';
 import { concealedFromPlayer, selectionIsRecycled, selectionRetired } from '../combat/targetIdentity.js';
-import { ACQUISITION_PROTOTYPE, createAcquisitionTracker, resetAcquisitionTracker, stepAcquisition } from './targetAcquisition.js';
+import { ACQUISITION_PROTOTYPE, createAcquisitionTracker, resetAcquisitionTracker, stepAcquisition } from '../combat/targetAcquisition.js';
 import { flightCursorMode, installNativeFlightCursor } from './flightCursor.js';
 import { saveErrorText, saveSlotLabel, shouldToastSaveError } from './saveFeedback.js';
 import { installWindowTitle, readWindowTitleView } from './windowTitle.js';
@@ -2628,7 +2628,7 @@ function lockCursorPoint(state) {
 }
 
 function rememberLock(state, id) {
-  // The acquisition tracker (ui/targetAcquisition.js) survives the memo reset: it is what makes
+  // The acquisition tracker (combat/targetAcquisition.js) survives the memo reset: it is what makes
   // a contact that briefly drops out of legality (scanner edge, cloak ring) the preferred
   // re-acquisition instead of whichever contact happens to be cheapest this refresh.
   const prior = lockMemoByState.get(state);
@@ -2654,7 +2654,7 @@ function acquisitionTrackerFor(state) {
 
 /**
  * The legal automatic-lock candidates (hostile, observed, in scanner range, presentable), in the
- * shape ui/targetAcquisition.js scores. Allocation-free after warm-up.
+ * shape combat/targetAcquisition.js scores. Allocation-free after warm-up.
  */
 function collectAcquisitionCandidates(state, player) {
   let n = 0;
@@ -2742,7 +2742,7 @@ function targetNearestHostileToPlayer(state, bus, options = {}) {
   }
   // Packet 02 acquisition: intent (the cursor, else the aim ray), never the nearest hostile behind
   // the player, a stable id tie-break, and the contact that just dropped out of legality is the
-  // preferred re-acquisition (ui/targetAcquisition.js). Candidates are legal automatic locks.
+  // preferred re-acquisition (combat/targetAcquisition.js). Candidates are legal automatic locks.
   const candidates = collectAcquisitionCandidates(state, player);
   // Reaching this point means NO legal lock is held, so there is no incumbent to defend: a fresh
   // acquisition (the sticky-lock contract — only Tab, a click, or losing the lock changes a lock —

@@ -9,7 +9,7 @@ import {
   classifyPickIntent,
   createAcquisitionTracker,
   stepAcquisition,
-} from '../src/ui/targetAcquisition.js';
+} from '../src/combat/targetAcquisition.js';
 
 const STEP = 0.12; // AUTO_TARGET_REFRESH_S
 const ship = (id, x, z, extra = {}) => ({ id, gen: id * 10, x, z, radius: 8, ...extra });

@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { targetNearestHostileToPlayer, LOCK_REACQUIRE_GRACE_S, LOCK_PICK_RANGE_WEIGHT } from '../src/ui/uiRoot.js';
-import { ACQUISITION_PROTOTYPE } from '../src/ui/targetAcquisition.js';
+import { ACQUISITION_PROTOTYPE } from '../src/combat/targetAcquisition.js';
 import { applyFeatureConfigToMaps, PRODUCTION_FEATURES } from '../src/data/featureFlags.js';
 import { engageEntityCloak } from '../src/systems/cloak.js';
 import { bindSelection } from '../src/combat/targetIdentity.js';
