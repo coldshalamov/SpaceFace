@@ -691,6 +691,7 @@ test('the act structure is the authored one: act II calls the maw screen wing', 
 
   // Push the hull under act II's authored threshold — II · THE BROKEN RUDDER requests the
   // warden screen the score wrote for itself.
+  const plannedBeforeScreen = survivalWave._plannedBodies;
   boss.hull = Math.floor(boss.hullMax * 0.5);
   tick(h, 40);
   assert.equal(fight.actIndex, 1, 'act II entered on the hull threshold');
@@ -703,6 +704,8 @@ test('the act structure is the authored one: act II calls the maw screen wing', 
   assert.ok(joins.length > 0, 'wing members were registered into the wave cohort');
   const memberIds = joins.flatMap((e) => e.payload.ids);
   assert.equal(memberIds.length, 2, 'the maw screen is the authored two-ship wedge');
+  assert.equal(survivalWave._plannedBodies, plannedBeforeScreen + 2,
+    'the screen joins the visible round count instead of holding the round open at zero left');
 });
 
 test('killing the champion resolves the score as a victory, not a disappearance', () => {

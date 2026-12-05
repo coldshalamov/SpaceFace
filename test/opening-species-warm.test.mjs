@@ -399,6 +399,10 @@ test('the bounded warm decodes the rescue intro packaged bodies explicitly', () 
   assert.ok(releaseDef > finishDef);
   const finishBlock = RENDERER_SOURCE.slice(finishDef, releaseDef);
   assert.match(finishBlock, /rockSurfaceLibraryReady/);
+  const mountIndex = finishBlock.indexOf('root.add(holder);');
+  const compileIndex = finishBlock.indexOf("debugBy: 'opening-menu-census'");
+  assert.ok(mountIndex > 0 && compileIndex > mountIndex,
+    'ordinary opening menu dwell compiles each holder as soon as it mounts instead of waiting for the whole census');
 });
 
 test('Swarm arena warm leaves the campaign transit ring to its live admission owner', async (t) => {
