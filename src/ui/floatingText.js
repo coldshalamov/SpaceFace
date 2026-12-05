@@ -55,6 +55,14 @@ const FT_MARK_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
   + '<path class="sf-ft-shape sf-ft-shape-crit" stroke="currentColor" stroke-width="2.0" d="M2.5 7.5 V2.5 H7.5 M16.5 2.5 H21.5 V7.5 M21.5 16.5 V21.5 H16.5 M7.5 21.5 H2.5 V16.5"/>'
   + '</svg>';
 
+// Market alerts are for traders. Before the pilot's first dock the market is not yet part of
+// their world, and a shortage banner over the rope lesson is noise — phone evidence 12-05:
+// "Phosphor Crystal SHORTAGE at Echo Shrine" in minute one of a fresh game.
+export function shouldToastMarketAlert(state) {
+  const meta = state?.careers?.origins?.__meta;
+  return !!meta && meta.firstDockAt != null;
+}
+
 /** Direct-to-cargo yield names what the hold took. Loose ore keeps the released quantity. */
 export function miningYieldReportedAmount(payload) {
   if (!payload || typeof payload !== 'object') return 0;
@@ -901,6 +909,7 @@ export function createFloatingText(ctx) {
   // ---- economy events (market alerts) -------------------------------------------------------
   on('economy:eventStarted', (p) => {
     if (!p) return;
+    if (!shouldToastMarketAlert(state)) return;
     const cmdty = CMDTY_BY_ID[p.commodityId];
     const station = STATION_BY_ID[p.stationId];
     const cmdtyName = cmdty ? cmdty.name : (p.commodityId || 'Unknown');
