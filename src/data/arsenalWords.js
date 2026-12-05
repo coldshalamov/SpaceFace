@@ -95,7 +95,7 @@ export function rigWords(target, on) {
     range: { shape: 'wedge', radiusWu: cone.radius, reachWu: cone.originGap },
     cost: null, cooldownS: 0,
     combos: ['Sweep a lane with the wedge so loose rocks bunch up, then Pull or Gather collects them.'],
-    sources: { range: 'data/fields.FIELD_DEFS.cone', target: 'systems/powerVerbs.resolveRigTarget' },
+    sources: { range: 'data/fields.FIELD_DEFS.cone', target: 'data/powerVerbs.resolveRigTarget' },
   };
 }
 
@@ -110,7 +110,7 @@ export function bombWords(act) {
       cost: { kind: 'stock', unit: 'charge' }, cooldownS: c.armTimeS,
       combos: ['Throw a charge onto a body or rock, then press Bomb again to detonate it into the next thing.'],
       sources: { payload: 'data/impulseCharges.IMPULSE_CHARGES.charge_standard', stock: 'cargo.items.cmdty_impulse_charge',
-        selection: 'systems/powerVerbs.bombUsesCharge' },
+        selection: 'data/powerVerbs.bombUsesCharge' },
     };
   }
   if (act.action === 'callin') {
@@ -120,7 +120,7 @@ export function bombWords(act) {
       glyph: act.id, sentence: row ? row.blurb : 'A swarm call-in charge.',
       limits: ['A swarm call-in spends one charge from this run. With none left, Bomb falls back to your drift bomb.'],
       target: 'your aim', range: null, cost: { kind: 'stock', unit: 'call-in' }, cooldownS: 0,
-      combos: [], sources: { payload: 'data/swarmDraft.SWARM_CALLIN_CATALOG', selection: 'systems/powerVerbs.swarmBombSelection' },
+      combos: [], sources: { payload: 'data/swarmDraft.SWARM_CALLIN_CATALOG', selection: 'data/powerVerbs.swarmBombSelection' },
     };
   }
   if (act.action === 'drop') {
