@@ -1126,6 +1126,7 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
     // every star is a body: a disc 24-36 px across where the dial has room, smaller where its orbits
     // are crowded (the layout measured the nearest two); its button never reaches over a neighbour's
     const bodyR = Number.isFinite(geo.bodyR) ? geo.bodyR : Math.max(12, Math.min(18, R / 26));
+    const starGap = Number.isFinite(geo.gap) ? geo.gap : Infinity;
     host.style.setProperty('--con-focus', `${Math.round(bodyR * 2 + 12)}px`);
     host.style.setProperty('--con-btn', `${Math.floor(Math.max(bodyR * 2 + 2, Math.min(30, (geo.gap || 30) - 1)))}px`);
     // the orbits outermost first: Research's roots stand on the rim, the Pilot Tree's at the core
@@ -1337,9 +1338,12 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
       if (!s) continue;
       const g = delayed(svg('g', { class: 'con-star', 'data-node': n.id, transform: `translate(${f(s.x)} ${f(s.y)})` }), 200 + s.depth * 60);
       const art = data.art && data.art[s.branch];
-      // the produced star: its spikes stand out past the body when open, and it is the whole star once researched
-      const A = bodyR * 5.2;
-      g.appendChild(svg('circle', { r: f(bodyR * 2.4), class: 'con-star__halo', fill: 'url(#con-glow)' }));
+      // the produced star: its spikes stand out past the body when open, and it is the whole star once researched.
+      // Its spikes reach ~70% of the sprite's half-width, so on a crowded dial (the Pilot Tree's 76 stars at
+      // 960 wide sit 14 px apart) the sprite and its halo keep to the star's own cell — half-way to the
+      // nearest star — instead of running together into one glowing cloud; a roomy dial is unchanged.
+      const A = Math.min(bodyR * 5.2, Math.max(bodyR * 2.6, starGap * 1.55));
+      g.appendChild(svg('circle', { r: f(Math.min(bodyR * 2.4, Math.max(bodyR * 1.3, starGap * 0.62))), class: 'con-star__halo', fill: 'url(#con-glow)' }));
       if (art) g.appendChild(svg('image', { class: 'con-star__art', href: art, x: f(-A / 2), y: f(-A / 2), width: f(A), height: f(A), preserveAspectRatio: 'xMidYMid meet' }));
       g.appendChild(svg('circle', { r: f(bodyR + 5), class: 'con-star__need' }));
       g.appendChild(svg('circle', { r: f(bodyR), class: 'con-star__rim' }));
