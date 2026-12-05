@@ -55,6 +55,7 @@ jobs:
             test
             scripts
             assets/wreck-court
+            assets/ui/kit/assets/radar
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

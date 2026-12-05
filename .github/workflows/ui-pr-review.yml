@@ -111,7 +111,7 @@ jobs:
           route('src/ui/whyReveal.js', 'popup-tooltip')
           route('src/ui/comms.js', 'popup-story-choice')
           route('src/ui/promptDeck.js', 'popup-decision')
-          route('src/ui/hud.js src/ui/orrery/hudSkin.js src/ui/views/hudStyles.js', 'orrery-flight popup-cargo popup-receipt')
+          route('src/ui/hud.js src/ui/orrery/hudSkin.js src/ui/views/hudStyles.js src/ui/ceresNinthMouthPrompt.js src/ui/masslineHud.js src/ui/orrery/flightPreview.js src/ui/planetHud.js src/ui/prompts/bulkHaulTag.js src/ui/pylonHud.js src/ui/survivalHud.js', 'orrery-flight popup-cargo popup-receipt')
           route('src/ui/screens/automationPanel.js', 'automation automation-outposts')
           route('src/ui/screens/base.js src/ui/orrery/baseLayouts.js', 'base base-claimed')
           route('src/ui/screens/manifest.js src/ui/orrery/manifestLayouts.js', 'manifest manifest-hand')
