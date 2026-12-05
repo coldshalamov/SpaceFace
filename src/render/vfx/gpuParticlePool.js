@@ -1,0 +1,1085 @@
+// GPU-aged effects pool (Track E, step E1): spawn on the CPU, age on the GPU.
+//
+// The legacy VFX pools integrate every live particle, smoke puff and trail streak on the CPU each
+// frame and re-upload the whole live range. Here every record is written ONCE, at spawn: spawn
+// position, velocity, acceleration + drag, spawn time, life, size and colour/opacity endpoints,
+// axis, stretch and seed. The vertex shader evaluates age = uGpTime - spawnTime and derives the
+// position, size, colour and opacity in closed form; a slot that is not yet drawn or is past its
+// life collapses to a degenerate primitive (vertex cost only, no fragments). Per frame the CPU does
+// nothing for a live record: it advances one uniform and uploads the slots written that frame as
+// one dirty range of one interleaved buffer.
+//
+// Slots are allocated first-fit (the lowest dead slot) and the drawn count trims down from the top
+// as records retire, so a family draws its live peak, never the whole ring: steady emission of N
+// live records keeps the instance count near N (the legacy compaction rule, see vfx.js
+// _integrateParticles: a recycled high slot must not turn into a capacity-wide draw).
+//
+// The look is not re-authored. Each family reuses the legacy material's FRAGMENT shader verbatim
+// (shard streak, instanced trail streak, flipbook smoke) and its base geometry; only the vertex
+// stage is new, and it writes the same varyings the legacy vertex stage wrote from CPU-integrated
+// attributes. Families (one draw each, at most four):
+//   shard  - additive  - hot contact sparks, embers, engine/trail grains, wound smoke, dust grains
+//                        (everything vfx._spawnParticle admits; legacy: particleShards.js)
+//   streak - additive  - attached projectile/engine trail streaks (legacy: engineTrailSurfaces.js)
+//   puff   - flipbook  - SPR_PUFF smoke/dust billows on the authored smoke atlas (legacy:
+//                        flipbookSprites.js 'smoke', straight-alpha NormalBlending as before)
+// The flipbook family reads its sheet from the instanced sprite pool (instancedSpritePool.js
+// flipbookSheetTexture), so both paths sample one resident texture.
+//
+// Clock: uGpTime is the owner's effects clock, advanced by exactly the world-step delta the legacy
+// integrators applied (vfx.update), so hit-stop (dt 0), the dock freeze and the opening hold stop
+// these records with everything else. Times are stored relative to a pool epoch that is re-based
+// when the pool empties (or after EPOCH_REBASE_S), so float32 never jitters in long sessions.
+// Draw rule (legacy integrators): a record draws once an integration step has run after its spawn.
+// When the clock moves that is simply age > 0. A held step (dt 0) also counts as a step, so a record
+// spawned before a held frame's advance() draws frozen at its spawn pose (age 0), exactly as the
+// legacy _integrateParticles(0) / _integrateSprites(0) wrote it; a per-record spawn serial against
+// uGpSerialCut tells those apart from records spawned after that advance. (vfx.update returns on
+// a held world step before any integrator runs, so the owner never advances by 0: a hit-stop spawn
+// stays undrawn until the world moves on both paths. The rule covers direct callers of the pool.)
+//
+// Motion matches the legacy integrator exactly at its reference step (1/60 s):
+//   v <- (v + a h) d,  p <- p + v h,  d = 1 - min(1, drag h)
+// in closed form via the geometric series (dampedAxis below; the shader is the same expression).
+import * as THREE from 'three';
+import { leanEnabled } from '../../runtime/renderPath.js';
+import { createShardStreakCloud } from '../particleShards.js';
+import { createInstancedTrailStreakMaterial, createTrailStreakGeometry } from '../engineTrailSurfaces.js';
+import { createFlipbookGeometry, createFlipbookMaterial } from '../combat/flipbookSprites.js';
+import { spriteOverdrawArea } from '../combat/instancedSpritePool.js';
+import {
+  assertDynamicBufferOwnerWritable,
+  commitDynamicBufferOwner,
+  markDynamicBufferItems,
+  registerDynamicBufferOwner,
+} from '../dynamicBufferRanges.js';
+
+/** Track E default. The E cutover step flips this; SF_RENDER_PATH=lean|legacy forces either way. */
+export const EFFECTS_LEAN_DEFAULT = false;
+
+/** True when the lean effects path (this pool) runs in this realm. */
+export function effectsLeanEnabled() {
+  return leanEnabled(EFFECTS_LEAN_DEFAULT);
+}
+
+/** The legacy integrators' reference step; the closed form is exact at whole multiples of it. */
+export const GPU_PARTICLE_REFERENCE_STEP = 1 / 60;
+/** Same floor as vfx.js SMOKE_NEAR_BODY_MIN_OPACITY (VFX-02 protected-hull smoke cap). */
+export const GPU_SMOKE_NEAR_BODY_MIN_OPACITY = 0.12;
+/** Protected hull discs passed to the puff family per frame (player + bosses + champions). */
+export const GPU_SMOKE_PROTECTED_HULL_CAP = 16;
+export const GPU_PARTICLE_FAMILIES = Object.freeze(['shard', 'streak', 'puff']);
+
+const STRIDE = 28; // 7 x vec4 per record
+const EPOCH_REBASE_S = 900;
+// Residents probed (from a rotating cursor) for the weakest one when a family is saturated.
+const EVICT_PROBE = 16;
+const DEFAULT_PRIORITY = 0;
+// Spawn serials stay exact in float32 below 2^24; they reset every time the clock moves.
+const SERIAL_LIMIT = 16777215;
+const HIDDEN = 26;
+const SERIAL = 27;
+
+// Record layout (floats): 0 pos.xyz spawnTime | 4 vel.xyz life | 8 accel.xyz drag |
+// 12 size0 size1 axis stretch | 16 colour0.rgb opacity0 | 20 colour1.rgb opacity1 |
+// 24 seed aspect hidden serial (hidden: the draw budget skips it this frame; serial: spawn order
+// since the clock last moved, read with uGpSerialCut for the held-frame draw rule)
+const ATTRIBUTE_NAMES = ['aGp0', 'aGp1', 'aGp2', 'aGp3', 'aGp4', 'aGp5', 'aGp6'];
+
+// ---------------------------------------------------------------------------------------------
+// Pure curves. vfx.js imports these, so the CPU path and this mirror share one definition.
+// ---------------------------------------------------------------------------------------------
+
+// Pooled-particle lifecycle: ignition is instant (a hit has no spool-up), radiance holds while the
+// fragment is compact and hot, then material erodes to nothing exactly at the retirement plane.
+// The stable per-element seed staggers hold and cooling rate, so a burst thins out as fragments
+// run out at different moments instead of blinking off together.
+export function particleLifeAlpha(t, seed) {
+  const hold = 0.08 + 0.14 * seed;
+  if (t <= hold) return 1;
+  const u = (t - hold) / (1 - hold);
+  return u >= 1 ? 0 : Math.pow(1 - u, 1.5 + 1.4 * seed);
+}
+
+// Matter rhythm follows what the fragment is: dispersing matter (smoke, dust) billows out fast
+// then settles into its residual volume; a cooling fragment holds its size while hot, then
+// collapses late. Authored size0->size1 direction selects the curve.
+export function particleLifeSize(size0, size1, t) {
+  if (size1 > size0) {
+    const g = 1 - (1 - t) * (1 - t);
+    return size0 + (size1 - size0) * g;
+  }
+  if (size1 < size0) {
+    const s = Math.pow(1 - t, 1.8);
+    return size1 + (size0 - size1) * s;
+  }
+  return size0;
+}
+
+// Smoke/dust billow: fast early dilation, settling tail, per-seed rate so simultaneous puffs never
+// dilate in lockstep.
+export function spritePuffGrowth(t, seed) { return 1 - Math.pow(1 - t, 1.6 + seed); }
+
+function smoothstep01(x) {
+  const t = x < 0 ? 0 : x > 1 ? 1 : x;
+  return t * t * (3 - 2 * t);
+}
+
+/** Trail-streak opacity: hold the authored brightness, then erode the final stretch to nothing. */
+export function trailStreakOpacity(op0, t) {
+  const erode = t < 0.55 ? 1 : 1 - smoothstep01((t - 0.55) / 0.45);
+  return op0 * (1 - t * 0.85) * erode;
+}
+
+/** VFX-02 smoke cap near protected hulls (same maths as vfx._smokeOpacityCapNear). */
+export function smokeOpacityCapNear(hulls, count, x, z, scale) {
+  if (!(count > 0)) return 1;
+  const radius = Math.max(0.5, Number(scale) || 0);
+  let cap = 1;
+  for (let i = 0; i < count; i++) {
+    const hx = hulls[i * 4];
+    const hz = hulls[i * 4 + 1];
+    const bodyRadius = Math.max(2, hulls[i * 4 + 2] || 2);
+    const distance = Math.hypot(hx - x, hz - z);
+    const overlap = distance - (radius * 0.5 + bodyRadius);
+    const t = Math.max(0, Math.min(1, overlap / Math.max(8, bodyRadius * 2.4)));
+    const allowed = GPU_SMOKE_NEAR_BODY_MIN_OPACITY + (1 - GPU_SMOKE_NEAR_BODY_MIN_OPACITY) * t;
+    if (allowed < cap) cap = allowed;
+  }
+  return cap;
+}
+
+/**
+ * Closed form of the legacy damped step on one axis after `age` seconds:
+ *   v <- (v + a h) d ; p <- p + v h ; d = 1 - min(1, drag h), h = GPU_PARTICLE_REFERENCE_STEP.
+ * Exact at whole multiples of h; continuous between them. Writes {p, v} into out.
+ */
+export function dampedAxis(p0, v0, a, drag, age, out) {
+  const h = GPU_PARTICLE_REFERENCE_STEP;
+  const n = age / h;
+  const d = 1 - Math.min(1, Math.max(0, drag) * h);
+  let s; // sum_{j=1..n} d^j
+  let ss; // sum_{k=1..n} S_k
+  let dn;
+  if (d <= 0) {
+    s = 0; ss = 0; dn = n > 0 ? 0 : 1;
+  } else if (1 - d < 1e-5) {
+    s = n; ss = n * (n + 1) * 0.5; dn = 1;
+  } else {
+    dn = Math.pow(d, n);
+    s = d * (1 - dn) / (1 - d);
+    ss = d / (1 - d) * (n - s);
+  }
+  out.v = dn * v0 + a * h * s;
+  out.p = p0 + h * (v0 * s + a * h * ss);
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Shaders. The vertex stage is shared; each family's block writes its legacy varyings.
+// ---------------------------------------------------------------------------------------------
+
+const GP_COMMON = /* glsl */`
+  attribute vec4 aGp0; // spawn position xyz, spawn time
+  attribute vec4 aGp1; // velocity xyz, life
+  attribute vec4 aGp2; // acceleration xyz, drag
+  attribute vec4 aGp3; // size0, size1, axis, stretch
+  attribute vec4 aGp4; // colour0 rgb, opacity0
+  attribute vec4 aGp5; // colour1 rgb, opacity1
+  attribute vec4 aGp6; // seed, aspect, hidden, spawn serial
+  uniform float uGpTime;
+  uniform float uGpStep;
+  uniform float uGpSerialCut; // records with a lower serial saw this frame's (held) step
+  uniform vec2 uGpShift; // origin rebase carried since the records were written
+
+  // Legacy draw rule: drawn once an integration step ran after the spawn. A moving clock means
+  // age > 0; on a held frame an age-0 record spawned before that frame's step draws at rest.
+  bool gpStepped(float age) {
+    return age > 0.0 || (age == 0.0 && aGp6.w < uGpSerialCut);
+  }
+
+  // Legacy step v <- (v + a h) d, p <- p + v h in closed form (gpuParticlePool.dampedAxis).
+  vec3 gpPosition(float age) {
+    float h = uGpStep;
+    float n = age / h;
+    float d = 1.0 - min(1.0, max(0.0, aGp2.w) * h);
+    float s;
+    float ss;
+    if (d <= 0.0) {
+      s = 0.0; ss = 0.0;
+    } else if (1.0 - d < 1e-5) {
+      s = n; ss = n * (n + 1.0) * 0.5;
+    } else {
+      float dn = pow(d, n);
+      s = d * (1.0 - dn) / (1.0 - d);
+      ss = d / (1.0 - d) * (n - s);
+    }
+    vec3 p = aGp0.xyz + h * (aGp1.xyz * s + aGp2.xyz * h * ss);
+    p.xz += uGpShift;
+    return p;
+  }
+`;
+
+const SHARD_VERTEX = /* glsl */`
+  ${GP_COMMON}
+  varying vec2 vShardUv;
+  varying vec3 vShardColor;
+  varying float vShardAlpha;
+  varying float vShardSeed;
+
+  float gpLifeAlpha(float t, float seed) {
+    float hold = 0.08 + 0.14 * seed;
+    if (t <= hold) return 1.0;
+    float u = (t - hold) / (1.0 - hold);
+    return u >= 1.0 ? 0.0 : pow(1.0 - u, 1.5 + 1.4 * seed);
+  }
+  float gpLifeSize(float s0, float s1, float t) {
+    if (s1 > s0) { float g = 1.0 - (1.0 - t) * (1.0 - t); return s0 + (s1 - s0) * g; }
+    if (s1 < s0) { return s1 + (s0 - s1) * pow(1.0 - t, 1.8); }
+    return s0;
+  }
+
+  void main() {
+    float age = uGpTime - aGp0.w;
+    float life = aGp1.w;
+    // The legacy pool drew a particle only after its first integration step (a held dt-0 step
+    // included) and retired it at age >= life; a spawn after this frame's step waits, as before.
+    if (!gpStepped(age) || age >= life) {
+      vShardUv = vec2(0.0); vShardColor = vec3(0.0); vShardAlpha = 0.0; vShardSeed = 0.0;
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
+    }
+    float t = age / life;
+    vec3 pos = gpPosition(age);
+    float size = gpLifeSize(aGp3.x, aGp3.y, t);
+    float alpha = gpLifeAlpha(t, aGp6.x);
+    float trailAxis = aGp3.z;
+    float trailStretch = aGp3.w;
+    vShardUv = uv;
+    vShardColor = mix(aGp4.rgb, aGp5.rgb, t);
+    vShardAlpha = alpha;
+    vShardSeed = fract(trailAxis * 0.75487766 + trailStretch * 0.56984029);
+    vec2 dir = vec2(cos(trailAxis), sin(trailAxis));
+    vec2 perp = vec2(-dir.y, dir.x);
+    float along = (uv.x - 1.0) * trailStretch * (0.3 + 0.7 * alpha);
+    float side = position.y * size;
+    vec2 planar = dir * along + perp * side;
+    vec3 world = pos + vec3(planar.x, position.z * size, planar.y);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(world, 1.0);
+  }
+`;
+
+const STREAK_VERTEX = /* glsl */`
+  ${GP_COMMON}
+  varying vec2 vTrailUv;
+  varying vec3 vTrailColor;
+  varying float vTrailOpacity;
+
+  void main() {
+    float age = uGpTime - aGp0.w;
+    float life = aGp1.w;
+    // Legacy streaks were written (and drawn) the moment they spawned, so age 0 draws.
+    if (age < 0.0 || age >= life) {
+      vTrailUv = vec2(0.0); vTrailColor = vec3(0.0); vTrailOpacity = 0.0;
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
+    }
+    float t = age / life;
+    vec3 pos = gpPosition(age);
+    float erode = t < 0.55 ? 1.0 : 1.0 - smoothstep(0.0, 1.0, (t - 0.55) / 0.45);
+    vTrailUv = uv;
+    vTrailColor = aGp4.rgb;
+    vTrailOpacity = max(0.0, aGp4.w * (1.0 - t * 0.85) * erode);
+    // Same transform the legacy instance matrix carried: scale (width, 1, length), yaw about +Y.
+    float width = max(0.01, aGp3.x * 0.42);
+    float len = max(0.01, aGp3.x * aGp3.w);
+    float yaw = -aGp3.z - 1.5707963267948966;
+    float c = cos(yaw), s = sin(yaw);
+    vec3 local = vec3(position.x * width, position.y, position.z * len);
+    vec3 world = pos + vec3(c * local.x + s * local.z, local.y, -s * local.x + c * local.z);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(world, 1.0);
+  }
+`;
+
+const PUFF_VERTEX = /* glsl */`
+  ${GP_COMMON}
+  uniform float uAdditive;
+  uniform float uGpMaxSmokeScale;
+  uniform float uGpHullCount;
+  uniform vec4 uGpHulls[${GPU_SMOKE_PROTECTED_HULL_CAP}];
+  varying vec2 vUv;
+  varying vec3 vTint;
+  varying float vOpacity;
+  flat varying vec2 vPhase;
+
+  void main() {
+    float age = uGpTime - aGp0.w;
+    float life = aGp1.w;
+    // aGp6.z: the integrated-GPU sprite budget skips this puff's draw this frame (it stays alive).
+    if (aGp6.z > 0.5 || !gpStepped(age) || age >= life) {
+      vUv = vec2(0.0); vTint = vec3(0.0); vOpacity = 0.0; vPhase = vec2(0.0);
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
+    }
+    float t = age / life;
+    float seed = aGp6.x;
+    vec3 pos = gpPosition(age);
+    float scale = aGp3.x + (aGp3.y - aGp3.x) * (1.0 - pow(1.0 - t, 1.6 + seed));
+    // VFX-02: a smoke body may not bury a boss or the player.
+    float radius = max(0.5, scale);
+    float cap = 1.0;
+    for (int i = 0; i < ${GPU_SMOKE_PROTECTED_HULL_CAP}; i++) {
+      if (float(i) >= uGpHullCount) break;
+      vec4 hull = uGpHulls[i];
+      float bodyRadius = max(2.0, hull.z);
+      float overlap = length(hull.xy - pos.xz) - (radius * 0.5 + bodyRadius);
+      float k = clamp(overlap / max(8.0, bodyRadius * 2.4), 0.0, 1.0);
+      cap = min(cap, ${GPU_SMOKE_NEAR_BODY_MIN_OPACITY.toFixed(4)} + (1.0 - ${GPU_SMOKE_NEAR_BODY_MIN_OPACITY.toFixed(4)}) * k);
+    }
+    float drawScale = max(0.01, min(scale * 1.3, uGpMaxSmokeScale));
+    vUv = uv;
+    vTint = aGp4.rgb;
+    vOpacity = max(0.0, (aGp4.w + (aGp5.w - aGp4.w) * t) * cap);
+    vPhase = vec2(clamp(t, 0.0, 1.0), fract(seed));
+    // Camera-facing quad, exactly the legacy flipbook vertex stage.
+    vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+    vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+    float c = cos(aGp3.z), s = sin(aGp3.z);
+    vec2 p0 = position.xy * vec2(drawScale);
+    vec2 q = vec2(c * p0.x - s * p0.y, s * p0.x + c * p0.y);
+    vec3 toCam = normalize(cameraPosition - pos);
+    float backOff = uAdditive < 0.5 ? 5.5 : smoothstep(10.0, 26.0, drawScale) * 3.8;
+    vec3 world = pos - toCam * backOff + right * q.x + up * q.y;
+    gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(world, 1.0);
+  }
+`;
+
+// ---------------------------------------------------------------------------------------------
+// Family construction: legacy fragment + base geometry, new GPU-aged vertex stage.
+// ---------------------------------------------------------------------------------------------
+
+function baseGeometryFrom(source) {
+  const geometry = new THREE.InstancedBufferGeometry();
+  geometry.setAttribute('position', source.getAttribute('position').clone());
+  const uv = source.getAttribute('uv');
+  if (uv) geometry.setAttribute('uv', uv.clone());
+  if (source.index) geometry.setIndex(source.index.clone());
+  return geometry;
+}
+
+function legacyShardSource() {
+  const holder = new THREE.Group();
+  const cloud = createShardStreakCloud(holder, 1);
+  const geometry = baseGeometryFrom(cloud.geometry);
+  const material = cloud.material;
+  cloud.geometry.dispose();
+  return { geometry, legacy: material };
+}
+
+function familySpec(id, smokeSheet) {
+  if (id === 'shard') {
+    const { geometry, legacy } = legacyShardSource();
+    const material = new THREE.ShaderMaterial({
+      name: 'SF_GpuPool_shard',
+      uniforms: {
+        uTrailScroll: { value: 0 },
+        uTrailTime: { value: 0 },
+      },
+      vertexShader: SHARD_VERTEX,
+      fragmentShader: legacy.fragmentShader,
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+      side: THREE.DoubleSide,
+      forceSinglePass: true,
+    });
+    legacy.dispose();
+    return { geometry, material, renderOrder: 10 };
+  }
+  if (id === 'streak') {
+    const legacy = createInstancedTrailStreakMaterial();
+    const geometry = baseGeometryFrom(createTrailStreakGeometry());
+    const material = new THREE.ShaderMaterial({
+      name: 'SF_GpuPool_streak',
+      uniforms: {
+        uTrailScroll: { value: 0 },
+        uTrailTime: { value: 0 },
+      },
+      vertexShader: STREAK_VERTEX,
+      fragmentShader: legacy.fragmentShader,
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      forceSinglePass: true,
+    });
+    legacy.dispose();
+    return { geometry, material, renderOrder: 11 };
+  }
+  if (id === 'puff') {
+    const legacy = createFlipbookMaterial('smoke', smokeSheet);
+    const geometry = baseGeometryFrom(createFlipbookGeometry());
+    const hulls = [];
+    for (let i = 0; i < GPU_SMOKE_PROTECTED_HULL_CAP; i++) hulls.push(new THREE.Vector4());
+    const material = new THREE.ShaderMaterial({
+      name: 'SF_GpuPool_puff',
+      uniforms: {
+        uSheet: { value: legacy.uniforms.uSheet.value },
+        uHdr: { value: legacy.uniforms.uHdr.value },
+        uCooling: { value: legacy.uniforms.uCooling.value },
+        uAdditive: { value: legacy.uniforms.uAdditive.value },
+        uGpMaxSmokeScale: { value: 1e9 },
+        uGpHullCount: { value: 0 },
+        uGpHulls: { value: hulls },
+      },
+      vertexShader: PUFF_VERTEX,
+      fragmentShader: legacy.fragmentShader,
+      transparent: legacy.transparent,
+      depthWrite: legacy.depthWrite,
+      depthTest: legacy.depthTest,
+      blending: legacy.blending,
+      side: legacy.side,
+      toneMapped: legacy.toneMapped,
+    });
+    material.userData.spacefaceTransientTechnique = 'authored-flipbook';
+    legacy.dispose();
+    return { geometry, material, renderOrder: 11 };
+  }
+  throw new RangeError(`unknown GPU particle family ${id}`);
+}
+
+function createFamily(scene, id, capacity, smokeSheet) {
+  const cap = Math.max(1, Math.floor(capacity || 1));
+  const { geometry, material, renderOrder } = familySpec(id, smokeSheet);
+  const buffer = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * STRIDE), STRIDE, 1);
+  buffer.setUsage(THREE.DynamicDrawUsage);
+  for (let k = 0; k < ATTRIBUTE_NAMES.length; k++) {
+    geometry.setAttribute(ATTRIBUTE_NAMES[k], new THREE.InterleavedBufferAttribute(buffer, 4, k * 4));
+  }
+  material.uniforms.uGpTime = { value: 0 };
+  material.uniforms.uGpStep = { value: GPU_PARTICLE_REFERENCE_STEP };
+  material.uniforms.uGpSerialCut = { value: 0 };
+  material.uniforms.uGpShift = { value: new THREE.Vector2() };
+  // Keep empty families out of three's render list (same rule as the sprite buckets).
+  material.visible = false;
+  const mesh = new THREE.InstancedMesh(geometry, material, cap);
+  // The SF_VFX_*_sprite_instances name admits the family to the first-flight program compile
+  // (latePipelineAdmission) exactly like the legacy sprite buckets it stands beside.
+  mesh.name = `SF_VFX_gpu_${id}_sprite_instances`;
+  mesh.count = 0;
+  mesh.frustumCulled = false;
+  mesh.renderOrder = renderOrder;
+  mesh.userData.spacefaceVfxSpriteBatch = false;
+  mesh.userData.spacefaceGpuParticleFamily = id;
+  // Flight-only by construction: the lean draw guard (leanDrawProof, C1) may prove it once after a
+  // clean draw and then draw it plainly.
+  mesh.userData.sfLeanProof = true;
+  if (scene && typeof scene.add === 'function') scene.add(mesh);
+  const owner = registerDynamicBufferOwner(scene, {
+    id: `vfx-gpu-pool-${id}`,
+    mesh,
+    attributes: [{ name: 'records', attribute: buffer }],
+  });
+  return {
+    id,
+    capacity: cap,
+    activeCapacity: cap,
+    mesh,
+    geometry,
+    material,
+    buffer,
+    data: buffer.array,
+    owner,
+    death: new Float64Array(cap), // absolute death time (pool clock); 0 = never used
+    priority: new Float64Array(cap),
+    head: 0, // first-fit scan cursor: every slot below it is live (rewinds when the clock moves)
+    evict: 0, // rotating cursor for the saturated-family eviction probe
+    highWater: 0, // drawn instance count: one past the highest live (or just-written) slot
+    anyHidden: false, // some record carries the draw-budget hidden flag
+    dirtyMin: Infinity,
+    dirtyMax: -1,
+    fullDirty: false,
+    spawned: 0,
+  };
+}
+
+function markDirty(family, slot) {
+  if (slot < family.dirtyMin) family.dirtyMin = slot;
+  if (slot > family.dirtyMax) family.dirtyMax = slot;
+}
+
+function trimHighWater(family, now) {
+  // Retired records at the top stop being drawn: the instance count follows the live peak.
+  const death = family.death;
+  let top = family.highWater;
+  while (top > 0 && death[top - 1] <= now) top--;
+  family.highWater = top;
+}
+
+/**
+ * First fit: the lowest dead slot. Records only retire when the clock moves (advance rewinds
+ * `head` to 0 then), so between two moves the forward scan from `head` is exact, and a slot past
+ * the high-water mark is only ever taken at the mark itself (every slot above it is dead). Live
+ * records stay packed at the bottom and the drawn count tracks how many are alive, not how many
+ * slots the family has. Legacy evicted only when no slot was free; a failed scan parks `head` at
+ * the end, so further spawns in the same frame go straight to eviction without rescanning.
+ */
+function allocate(family, now, priority) {
+  const cap = family.activeCapacity;
+  const death = family.death;
+  for (let slot = family.head; slot < cap; slot++) {
+    if (death[slot] <= now) {
+      family.head = slot + 1;
+      return slot;
+    }
+  }
+  family.head = cap;
+  // Saturated: the weakest probed resident yields only to an equal or stronger spawn (legacy
+  // admission rule); among equals the one nearest its own end goes first.
+  const window = Math.min(EVICT_PROBE, cap);
+  const start = family.evict < cap ? family.evict : 0;
+  let best = -1;
+  let bestPriority = Infinity;
+  let bestDeath = Infinity;
+  for (let probe = 0; probe < window; probe++) {
+    const slot = (start + probe) % cap;
+    const p = family.priority[slot];
+    if (p < bestPriority || (p === bestPriority && death[slot] < bestDeath)) {
+      best = slot;
+      bestPriority = p;
+      bestDeath = death[slot];
+    }
+  }
+  if (best < 0 || bestPriority > priority) return -1;
+  family.evict = (best + 1) % cap;
+  return best;
+}
+
+/**
+ * Create the pool. `scene` may be any Object3D; the dynamic-buffer coordinator is used when the
+ * scene has one, otherwise uploads fall back to attribute update ranges.
+ */
+export function createGpuParticlePool(scene, {
+  shardCapacity = 1,
+  streakCapacity = 1,
+  puffCapacity = 0,
+  smokeSheet = null,
+} = {}) {
+  const families = {
+    shard: createFamily(scene, 'shard', shardCapacity, smokeSheet),
+    streak: createFamily(scene, 'streak', streakCapacity, smokeSheet),
+    puff: puffCapacity > 0 && smokeSheet ? createFamily(scene, 'puff', puffCapacity, smokeSheet) : null,
+  };
+  return new GpuParticlePool(scene, families);
+}
+
+export class GpuParticlePool {
+  constructor(scene, families) {
+    this.scene = scene;
+    this.families = families;
+    this.clock = 0; // owner effects clock, seconds
+    this.epoch = 0; // stored times are clock - epoch
+    this.shiftX = 0;
+    this.shiftZ = 0;
+    this.spawnSerial = 0; // spawns since the clock last moved
+    this.serialCut = 0; // spawns before the last held (dt 0) advance; 0 after a moving one
+    this.clockMoved = false; // the last advance moved the clock
+    this.stats = { spawns: 0, dropped: 0, uploads: 0, uploadFloats: 0, budgetHidden: 0 };
+  }
+
+  familyList() {
+    if (!this._familyList) {
+      const f = this.families;
+      this._familyList = f.puff ? [f.shard, f.streak, f.puff] : [f.shard, f.streak];
+    }
+    return this._familyList;
+  }
+
+  meshes() {
+    return this.familyList().map((family) => family.mesh);
+  }
+
+  /** Advance the effects clock by the step the legacy integrators would have applied. */
+  advance(dt) {
+    if (dt > 0) {
+      this.clock += dt;
+      this.clockMoved = true;
+      // Every record spawned so far is now older than 0; only later spawns sit at age 0.
+      this.spawnSerial = 0;
+      this.serialCut = 0;
+      // Records retire only here, so first fit rescans from the bottom once per move.
+      for (const family of this.familyList()) family.head = 0;
+    } else {
+      // A held step still counts as the step that draws everything spawned before it.
+      this.clockMoved = false;
+      this.serialCut = this.spawnSerial;
+    }
+    return this.clock;
+  }
+
+  _relativeNow() {
+    return this.clock - this.epoch;
+  }
+
+  _write(family, slot, x, y, z, vx, vy, vz, ax, ay, az, drag, life,
+    size0, size1, axis, stretch, r0, g0, b0, op0, r1, g1, b1, op1, seed, aspect) {
+    const o = slot * STRIDE;
+    const d = family.data;
+    // Positions are stored against the shift accumulated so far, so a later rebase moves them.
+    d[o] = x - this.shiftX; d[o + 1] = y; d[o + 2] = z - this.shiftZ; d[o + 3] = this._relativeNow();
+    d[o + 4] = vx; d[o + 5] = vy; d[o + 6] = vz; d[o + 7] = life;
+    d[o + 8] = ax; d[o + 9] = ay; d[o + 10] = az; d[o + 11] = drag;
+    d[o + 12] = size0; d[o + 13] = size1; d[o + 14] = axis; d[o + 15] = stretch;
+    d[o + 16] = r0; d[o + 17] = g0; d[o + 18] = b0; d[o + 19] = op0;
+    d[o + 20] = r1; d[o + 21] = g1; d[o + 22] = b1; d[o + 23] = op1;
+    d[o + 24] = seed; d[o + 25] = aspect; d[o + HIDDEN] = 0; d[o + SERIAL] = this.spawnSerial;
+    if (this.spawnSerial < SERIAL_LIMIT) this.spawnSerial++;
+    family.death[slot] = this.clock + Math.max(0, life);
+    if (slot + 1 > family.highWater) family.highWater = slot + 1;
+    markDirty(family, slot);
+    family.spawned++;
+    this.stats.spawns++;
+  }
+
+  _claim(family, priority) {
+    if (!family) return -1;
+    if (family.owner) assertDynamicBufferOwnerWritable(family.owner);
+    const p = Number.isFinite(priority) ? priority : DEFAULT_PRIORITY;
+    const slot = allocate(family, this.clock, p);
+    if (slot < 0) { this.stats.dropped++; return -1; }
+    family.priority[slot] = p;
+    return slot;
+  }
+
+  /** One shard particle (the legacy _spawnParticle record, frame-local coordinates). */
+  spawnShard(x, y, z, vx, vy, vz, life, size0, size1, r0, g0, b0, r1, g1, b1,
+    drag, trailAxis, trailStretch, seed, priority) {
+    const family = this.families.shard;
+    const slot = this._claim(family, priority);
+    if (slot < 0) return -1;
+    this._write(family, slot, x, y, z, vx, vy, vz, 0, 0, 0, drag, life,
+      size0, size1, trailAxis, trailStretch, r0, g0, b0, 1, r1, g1, b1, 1, seed, 1);
+    return slot;
+  }
+
+  /** One trail streak (legacy _spawnProjectileTrailStreak/_spawnTrailStreak record). */
+  spawnStreak(x, y, z, vx, vz, life, baseSize, stretch, axisAngle, r, g, b, op0, priority) {
+    const family = this.families.streak;
+    const slot = this._claim(family, priority);
+    if (slot < 0) return -1;
+    this._write(family, slot, x, y, z, vx, 0, vz, 0, 0, 0, 0, life,
+      baseSize, baseSize, axisAngle, stretch, r, g, b, op0, r, g, b, op0, 0, 1);
+    return slot;
+  }
+
+  /** One flipbook smoke puff (legacy SPR_PUFF sprite record). */
+  spawnPuff(x, y, z, vx, vz, life, size0, size1, op0, op1, r, g, b, roll, seed, aspect, priority) {
+    const family = this.families.puff;
+    const slot = this._claim(family, priority);
+    if (slot < 0) return -1;
+    this._write(family, slot, x, y, z, vx, 0, vz, 0, 0, 0, 0, life,
+      size0, size1, roll, 0, r, g, b, op0, r, g, b, op1, seed, aspect);
+    return slot;
+  }
+
+  hasPuffFamily() { return !!this.families.puff; }
+
+  _hullMirror() {
+    const family = this.families.puff;
+    const out = this._hullScratch || (this._hullScratch = new Float32Array(GPU_SMOKE_PROTECTED_HULL_CAP * 4));
+    const hulls = family.material.uniforms.uGpHulls.value;
+    for (let i = 0; i < hulls.length; i++) {
+      out[i * 4] = hulls[i].x; out[i * 4 + 1] = hulls[i].y; out[i * 4 + 2] = hulls[i].z; out[i * 4 + 3] = 0;
+    }
+    return out;
+  }
+
+  /** Live records per family (diagnostics; scans up to the high-water mark). */
+  liveCount(id = 'shard') {
+    const family = this.families[id];
+    if (!family) return 0;
+    let live = 0;
+    for (let i = 0; i < family.highWater; i++) if (family.death[i] > this.clock) live++;
+    return live;
+  }
+
+  /** Puff-family per-frame inputs: protected hull discs and the budget smoke-scale ceiling. */
+  setSmokeProtection(hulls, maxSmokeScale = Infinity) {
+    const family = this.families.puff;
+    if (!family) return;
+    const u = family.material.uniforms;
+    let n = 0;
+    if (hulls) {
+      for (let i = 0; i < hulls.length && n < GPU_SMOKE_PROTECTED_HULL_CAP; i++) {
+        const hull = hulls[i];
+        if (!hull || !hull.pos) continue;
+        u.uGpHulls.value[n].set(hull.pos.x || 0, hull.pos.z || 0, Number(hull.radius) || 2, 0);
+        n++;
+      }
+    }
+    u.uGpHullCount.value = n;
+    u.uGpMaxSmokeScale.value = Number.isFinite(maxSmokeScale) ? maxSmokeScale : 1e9;
+  }
+
+  /**
+   * Integrated-GPU sprite budget (VFX_BUDGET) on the puff family. It limits what DRAWS, never what
+   * is alive: the legacy smoke pass kept every puff integrating and only dropped its write, so
+   * missile and wound smoke keep their full life here too. Puffs that draw this frame are visited
+   * far to near (the legacy smoke write order) and charged with the legacy rule: past `cap` drawn,
+   * or from the fifth on once the running area would pass `maxArea`, a puff is hidden this frame.
+   * The hidden flag is one record float, uploaded only when it flips. `budget` null (budget off)
+   * clears every flag. Budget fields: cam {x, y, z, k} (k = 1 / (2 tan(fov/2)), 0 = flat charge),
+   * cap, maxArea, maxSmokeScale, index (puffs already drawn), area (overdraw already charged).
+   * Returns { area, index, hidden }: the running overdraw area and drawn index after the puffs.
+   */
+  applyPuffDrawBudget(budget) {
+    const out = this._budgetOut || (this._budgetOut = { area: 0, index: 0, hidden: 0 });
+    out.area = budget ? budget.area || 0 : 0;
+    out.index = budget ? budget.index || 0 : 0;
+    out.hidden = 0;
+    const family = this.families.puff;
+    if (!family) return out;
+    const d = family.data;
+    const top = family.highWater;
+    if (!budget) {
+      if (family.anyHidden) {
+        for (let i = 0; i < top; i++) {
+          if (d[i * STRIDE + HIDDEN] !== 0) { d[i * STRIDE + HIDDEN] = 0; markDirty(family, i); }
+        }
+        family.anyHidden = false;
+      }
+      return out;
+    }
+    if (!this._budgetOrder || this._budgetOrder.length < family.capacity) {
+      this._budgetOrder = new Int32Array(family.capacity);
+      this._budgetDist = new Float64Array(family.capacity);
+      this._budgetPos = new Float64Array(family.capacity * 3);
+    }
+    const order = this._budgetOrder;
+    const dist = this._budgetDist;
+    const pos = this._budgetPos;
+    const time = Math.fround(this.clock - this.epoch);
+    const cut = this.serialCut;
+    const cam = budget.cam;
+    const camX = cam ? cam.x : 0;
+    const camY = cam ? cam.y : 0;
+    const camZ = cam ? cam.z : 0;
+    let n = 0;
+    for (let i = 0; i < top; i++) {
+      const o = i * STRIDE;
+      const age = time - d[o + 3];
+      // Only puffs the vertex stage would draw this frame are charged (same test as PUFF_VERTEX).
+      if (!(age > 0 || (age === 0 && d[o + SERIAL] < cut)) || age >= d[o + 7]) continue;
+      // Puffs carry no drag or acceleration: the closed form is p0 + v age.
+      const x = d[o] + d[o + 4] * age + this.shiftX;
+      const y = d[o + 1] + d[o + 5] * age;
+      const z = d[o + 2] + d[o + 6] * age + this.shiftZ;
+      pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
+      const dx = x - camX;
+      const dy = y - camY;
+      const dz = z - camZ;
+      const distanceSq = dx * dx + dy * dy + dz * dz;
+      // Insertion by descending distance (legacy smoke order); the set changes slowly per frame.
+      let b = n - 1;
+      while (b >= 0 && dist[b] < distanceSq) {
+        order[b + 1] = order[b];
+        dist[b + 1] = dist[b];
+        b--;
+      }
+      order[b + 1] = i;
+      dist[b + 1] = distanceSq;
+      n++;
+    }
+    const cap = Number.isFinite(budget.cap) ? budget.cap : Infinity;
+    const maxArea = Number.isFinite(budget.maxArea) ? budget.maxArea : Infinity;
+    const maxScale = Number.isFinite(budget.maxSmokeScale) ? budget.maxSmokeScale : Infinity;
+    let area = out.area;
+    let index = out.index;
+    let hidden = 0;
+    for (let k = 0; k < n; k++) {
+      const i = order[k];
+      const o = i * STRIDE;
+      const t = (time - d[o + 3]) / d[o + 7];
+      const scale = d[o + 12] + (d[o + 13] - d[o + 12]) * spritePuffGrowth(t, d[o + 24]);
+      const drawScale = Math.min(maxScale, Math.max(0.01, scale * 1.3));
+      let hide = index >= cap;
+      if (!hide) {
+        const charge = spriteOverdrawArea(cam, pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], drawScale);
+        if (index >= 4 && area + charge > maxArea) hide = true;
+        else { area += charge; index++; }
+      }
+      const flag = hide ? 1 : 0;
+      if (d[o + HIDDEN] !== flag) { d[o + HIDDEN] = flag; markDirty(family, i); }
+      if (hide) { hidden++; family.anyHidden = true; }
+    }
+    this.stats.budgetHidden += hidden;
+    out.area = area;
+    out.index = index;
+    out.hidden = hidden;
+    return out;
+  }
+
+  /** Shared fragment uniforms (trail flow phase). */
+  setTrailUniforms(time, scroll) {
+    for (const id of ['shard', 'streak']) {
+      const u = this.families[id].material.uniforms;
+      u.uTrailTime.value = time;
+      u.uTrailScroll.value = scroll;
+    }
+  }
+
+  /** Origin rebase: carry every live record (legacy pools shifted each live anchor). */
+  reproject(dx, dz) {
+    if (!Number.isFinite(dx) || !Number.isFinite(dz) || (dx === 0 && dz === 0)) return;
+    this.shiftX += dx;
+    this.shiftZ += dz;
+    // Keep the accumulated shift small: fold it into the stored records when it grows.
+    if (Math.abs(this.shiftX) > 4096 || Math.abs(this.shiftZ) > 4096) this._foldShift();
+  }
+
+  _foldShift() {
+    for (const family of this.familyList()) {
+      const d = family.data;
+      for (let i = 0; i < family.highWater; i++) {
+        d[i * STRIDE] += this.shiftX;
+        d[i * STRIDE + 2] += this.shiftZ;
+      }
+      family.fullDirty = family.highWater > 0 || family.fullDirty;
+    }
+    this.shiftX = 0;
+    this.shiftZ = 0;
+  }
+
+  _rebaseEpoch() {
+    const delta = this.clock - this.epoch;
+    const now32 = Math.fround(delta);
+    for (const family of this.familyList()) {
+      const d = family.data;
+      for (let i = 0; i < family.highWater; i++) {
+        // A record stamped with the current time stays at exactly age 0 (the float32 stamp and
+        // the double delta differ in their low bits).
+        const o = i * STRIDE + 3;
+        d[o] = d[o] === now32 ? 0 : d[o] - delta;
+      }
+      family.fullDirty = family.highWater > 0 || family.fullDirty;
+    }
+    this.epoch = this.clock;
+  }
+
+  /** Drop every record now (new world / transient clear), or only the named families. */
+  clear(ids = null) {
+    for (const family of this.familyList()) {
+      if (ids && !ids.includes(family.id)) continue;
+      family.death.fill(0);
+      family.head = 0;
+      family.evict = 0;
+      family.anyHidden = false;
+      family.highWater = 0;
+      family.dirtyMin = Infinity;
+      family.dirtyMax = -1;
+      family.fullDirty = false;
+      // Slots at or above the high-water mark are never drawn, and every slot below it is
+      // rewritten before the mark passes it again, so the stale records need no upload.
+      this._commitFamily(family, this.clock - this.epoch);
+    }
+  }
+
+  /**
+   * Particle-quality migration: new capacity, live records packed to the bottom of it. A
+   * downgrade below the live count is an admission event, as in legacy _syncParticleQuality: the
+   * strongest residents stay and, among equals, the newest; the kept records keep their order.
+   */
+  resize(id, capacity) {
+    const family = this.families[id];
+    if (!family) return false;
+    const cap = Math.max(1, Math.floor(capacity || 1));
+    if (cap === family.capacity) return false;
+    const buffer = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * STRIDE), STRIDE, 1);
+    buffer.setUsage(THREE.DynamicDrawUsage);
+    const now = this.clock;
+    const src = family.data;
+    let live = [];
+    for (let slot = 0; slot < family.highWater; slot++) if (family.death[slot] > now) live.push(slot);
+    if (live.length > cap) {
+      const p = family.priority;
+      live.sort((a, b) => p[b] - p[a]
+        || src[b * STRIDE + 3] - src[a * STRIDE + 3]
+        || src[b * STRIDE + SERIAL] - src[a * STRIDE + SERIAL]);
+      live = live.slice(0, cap).sort((a, b) => a - b);
+    }
+    const keep = live.length;
+    const death = new Float64Array(cap);
+    const priority = new Float64Array(cap);
+    for (let k = 0; k < keep; k++) {
+      const slot = live[k];
+      buffer.array.set(src.subarray(slot * STRIDE, (slot + 1) * STRIDE), k * STRIDE);
+      death[k] = family.death[slot];
+      priority[k] = family.priority[slot];
+    }
+    // A fresh geometry carries the new records; the old one is disposed so its GL buffers (the
+    // old record buffer included) are freed now, as legacy resizeShardStreakCloud does.
+    const oldGeometry = family.geometry;
+    const geometry = baseGeometryFrom(oldGeometry);
+    for (let k = 0; k < ATTRIBUTE_NAMES.length; k++) {
+      geometry.setAttribute(ATTRIBUTE_NAMES[k], new THREE.InterleavedBufferAttribute(buffer, 4, k * 4));
+    }
+    if (family.owner) family.owner.release?.();
+    family.mesh.count = 0;
+    // InstancedMesh.dispose() frees the old instanceMatrix buffer and the mesh's binding states;
+    // the renderer re-registers the mesh on its next draw.
+    family.mesh.dispose();
+    family.mesh.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(cap * 16), 16);
+    family.mesh.geometry = geometry;
+    oldGeometry.dispose();
+    family.geometry = geometry;
+    family.owner = registerDynamicBufferOwner(this.scene, {
+      id: `vfx-gpu-pool-${id}`,
+      mesh: family.mesh,
+      attributes: [{ name: 'records', attribute: buffer }],
+    });
+    family.buffer = buffer;
+    family.data = buffer.array;
+    family.death = death;
+    family.priority = priority;
+    family.activeCapacity = cap;
+    family.capacity = cap;
+    family.head = 0;
+    family.evict = 0;
+    family.highWater = keep;
+    family.fullDirty = keep > 0;
+    family.dirtyMin = Infinity;
+    family.dirtyMax = -1;
+    return true;
+  }
+
+  /**
+   * Once per frame: set the clock uniforms and upload the slots written since the last commit
+   * (one range per family). Retired records at the top of a family stop being drawn, so its
+   * instance count follows the live peak; an all-dead family publishes an empty draw.
+   */
+  commit() {
+    const now = this.clock;
+    let anyLive = false;
+    for (const family of this.familyList()) {
+      trimHighWater(family, now);
+      if (family.highWater > 0) anyLive = true;
+    }
+    if (!anyLive) this.epoch = this.clock;
+    // Never on a held frame: records stamped this instant must stay at exactly age 0.
+    else if (this.clockMoved && this.clock - this.epoch > EPOCH_REBASE_S) this._rebaseEpoch();
+    const rel = this.clock - this.epoch;
+    for (const family of this.familyList()) this._commitFamily(family, rel);
+  }
+
+  /** Publish one family now (legacy trail streaks were drawn the moment they spawned). */
+  commitFamily(id) {
+    const family = this.families[id];
+    if (family) this._commitFamily(family, this.clock - this.epoch);
+  }
+
+  _commitFamily(family, rel) {
+    trimHighWater(family, this.clock);
+    const u = family.material.uniforms;
+    u.uGpTime.value = rel;
+    u.uGpSerialCut.value = this.serialCut;
+    u.uGpShift.value.set(this.shiftX, this.shiftZ);
+    let start = family.dirtyMin;
+    // Records written above the drawn count retired before their first draw: nothing to upload.
+    let end = Math.min(family.dirtyMax, family.highWater - 1);
+    if (family.fullDirty) { start = 0; end = family.highWater - 1; }
+    const count = end >= start ? end - start + 1 : 0;
+    const active = family.highWater;
+    if (family.owner && !family.owner.invalid && !family.owner.disposed) {
+      if (count > 0) markDynamicBufferItems(family.owner, 0, start, count);
+      commitDynamicBufferOwner(family.owner, active);
+    } else {
+      family.mesh.count = active;
+      if (count > 0) {
+        family.buffer.clearUpdateRanges?.();
+        family.buffer.addUpdateRange?.(start * STRIDE, count * STRIDE);
+        family.buffer.needsUpdate = true;
+      }
+    }
+    if (count > 0) {
+      this.stats.uploads++;
+      this.stats.uploadFloats += count * STRIDE;
+    }
+    family.material.visible = active > 0;
+    family.dirtyMin = Infinity;
+    family.dirtyMax = -1;
+    family.fullDirty = false;
+  }
+
+  dispose() {
+    for (const family of this.familyList()) {
+      // Releasing an owner can throw mid-publication; the coordinator then still owns its callback,
+      // and one failed release must not strand the other families' GL resources.
+      try { family.owner?.release?.(); } catch (_) { /* coordinator keeps the stale callback */ }
+      family.owner = null;
+      family.mesh.parent?.remove(family.mesh);
+      family.mesh.dispose();
+      family.geometry.dispose();
+      family.material.dispose();
+    }
+  }
+
+  /**
+   * JS mirror of the vertex stages for one record at the current clock (tests and diagnostics).
+   * Returns null for a slot that draws nothing this frame.
+   */
+  evaluate(id, slot, out = {}) {
+    const family = this.families[id];
+    if (!family || slot < 0 || slot >= family.highWater) return null;
+    // uGpTime is a float32 uniform: mirror its rounding so age 0 compares exactly as on the GPU.
+    const hulls = id === 'puff' ? this._hullMirror() : null;
+    const u = family.material.uniforms;
+    return evaluateGpuRecord(id, family.data, slot, Math.fround(this.clock - this.epoch),
+      this.shiftX, this.shiftZ, out, hulls, hulls ? u.uGpHullCount.value : 0,
+      id === 'puff' ? u.uGpMaxSmokeScale.value : Infinity, this.serialCut);
+  }
+}
+
+const _axis = { p: 0, v: 0 };
+
+/**
+ * Pure mirror of the family vertex stages over one stored record. `serialCut` is uGpSerialCut:
+ * on a held frame, age-0 shard and puff records with a lower spawn serial draw at rest.
+ */
+export function evaluateGpuRecord(id, data, slot, time, shiftX = 0, shiftZ = 0, out = {}, hulls = null, hullCount = 0, maxSmokeScale = Infinity, serialCut = 0) {
+  const o = slot * STRIDE;
+  const age = time - data[o + 3];
+  const life = data[o + 7];
+  if (id === 'puff' && data[o + HIDDEN] > 0.5) return null;
+  const stepped = id === 'streak' ? !(age < 0) : (age > 0 || (age === 0 && data[o + SERIAL] < serialCut));
+  if (!stepped || age >= life) return null;
+  const t = age / life;
+  const drag = data[o + 11];
+  dampedAxis(data[o], data[o + 4], data[o + 8], drag, age, _axis); out.x = _axis.p + shiftX;
+  dampedAxis(data[o + 1], data[o + 5], data[o + 9], drag, age, _axis); out.y = _axis.p;
+  dampedAxis(data[o + 2], data[o + 6], data[o + 10], drag, age, _axis); out.z = _axis.p + shiftZ;
+  out.t = t;
+  out.age = age;
+  if (id === 'shard') {
+    out.size = particleLifeSize(data[o + 12], data[o + 13], t);
+    out.alpha = particleLifeAlpha(t, data[o + 24]);
+    out.r = data[o + 16] + (data[o + 20] - data[o + 16]) * t;
+    out.g = data[o + 17] + (data[o + 21] - data[o + 17]) * t;
+    out.b = data[o + 18] + (data[o + 22] - data[o + 18]) * t;
+  } else if (id === 'streak') {
+    out.size = data[o + 12];
+    out.opacity = Math.max(0, trailStreakOpacity(data[o + 19], t));
+  } else {
+    const seed = data[o + 24];
+    const scale = data[o + 12] + (data[o + 13] - data[o + 12]) * spritePuffGrowth(t, seed);
+    const cap = smokeOpacityCapNear(hulls, hullCount, out.x, out.z, scale);
+    out.size = scale;
+    out.drawScale = Math.max(0.01, Math.min(scale * 1.3, maxSmokeScale));
+    out.opacity = Math.max(0, (data[o + 19] + (data[o + 23] - data[o + 19]) * t) * cap);
+  }
+  return out;
+}
+
+export const GPU_PARTICLE_RECORD_STRIDE = STRIDE;

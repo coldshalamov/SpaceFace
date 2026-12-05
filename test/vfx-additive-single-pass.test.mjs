@@ -35,3 +35,17 @@ assert.equal(system._arcPreview.mesh.material.opacity, 0.22, 'arc preview author
 assert.equal(system._seamMarkers.mesh.material.opacity, 0.9, 'seam marker authored intensity is unchanged');
 
 console.log('vfx-additive-single-pass: PASS');
+
+// Track E lean effects: the GPU-aged additive families (shard sparks, trail streaks) keep the
+// same single-pass additive contract as the legacy pools they replace.
+const { createGpuParticlePool } = await import('../src/render/vfx/gpuParticlePool.js');
+const leanPool = createGpuParticlePool(new THREE.Group(), { shardCapacity: 4, streakCapacity: 4 });
+for (const id of ['shard', 'streak']) {
+  const material = leanPool.families[id].material;
+  assert.equal(material.transparent, true, `lean ${id} stays transparent`);
+  assert.equal(material.side, THREE.DoubleSide, `lean ${id} keeps both faces visible`);
+  assert.equal(material.depthWrite, false, `lean ${id} keeps alpha depth behavior`);
+  assert.equal(material.blending, THREE.AdditiveBlending, `lean ${id} keeps additive light blending`);
+  assert.equal(material.forceSinglePass, true, `lean ${id} avoids the redundant back/front submission`);
+}
+console.log('vfx-additive-single-pass (lean families): PASS');
