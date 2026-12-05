@@ -498,6 +498,49 @@ export function applyFacadePose(readModel, entityId, pose, knownRow = null) {
 }
 
 /**
+ * Lean transport (Track A, A4): fold one render-table row's hot fields into a facade row. Pose
+ * (pos, rot, bank, pitch) is written the way the pose feed writes it (prevPos/prevRot keep the
+ * previous value when it moved). vel and angVel are copied when the row already carries them (or
+ * the value is non-zero), so a body the vitals never described does not grow new fields. hull and
+ * shield arrive as 0..1 fractions of hullMax / shieldMax: the exact absolute values ride the
+ * VITALS records, so a fraction only moves the facade when it disagrees with the row's own
+ * fraction (the table is ahead of the vitals); the next vitals row puts the exact value back.
+ * Returns true when anything changed.
+ */
+export function applyFacadeHotFields(row, x, y, z, rot, bank, pitch, vx, vz, angVel, hullFraction, shieldFraction) {
+  if (!row || !row.pos) return false;
+  let changed = false;
+  if (!row.prevPos) row.prevPos = { x: row.pos.x, y: row.pos.y, z: row.pos.z };
+  if (row.pos.x !== x || row.pos.y !== y || row.pos.z !== z) {
+    row.prevPos.x = row.pos.x; row.prevPos.y = row.pos.y; row.prevPos.z = row.pos.z;
+    row.pos.x = x; row.pos.y = y; row.pos.z = z;
+    changed = true;
+  }
+  if (row.rot !== rot) { row.prevRot = row.rot; row.rot = rot; changed = true; }
+  if (row.bank !== bank) { row.bank = bank; changed = true; }
+  if (row.pitch !== pitch) { row.pitch = pitch; changed = true; }
+  const vel = row.vel;
+  if (vel && typeof vel === 'object') {
+    if (vel.x !== vx) { vel.x = vx; changed = true; }
+    if (vel.z !== vz) { vel.z = vz; changed = true; }
+  }
+  if (row.angVel !== angVel && !(row.angVel === undefined && angVel === 0)) { row.angVel = angVel; changed = true; }
+  const hullMax = row.hullMax;
+  if (hullMax > 0 && Number.isFinite(row.hull) && Number.isFinite(hullFraction)) {
+    const own = row.hull / hullMax;
+    const ownClamped = own < 0 ? 0 : (own > 1 ? 1 : own);
+    if (Math.abs(ownClamped - hullFraction) > 1e-9) { row.hull = hullFraction * hullMax; changed = true; }
+  }
+  const shieldMax = row.shieldMax;
+  if (shieldMax > 0 && Number.isFinite(row.shield) && Number.isFinite(shieldFraction)) {
+    const own = row.shield / shieldMax;
+    const ownClamped = own < 0 ? 0 : (own > 1 ? 1 : own);
+    if (Math.abs(ownClamped - shieldFraction) > 1e-9) { row.shield = shieldFraction * shieldMax; changed = true; }
+  }
+  return changed;
+}
+
+/**
  * Stage-8: apply the vitals diff channel — [entityId, fields] pairs replacing
  * named scalar fields on the facade row (null entity ids / unknown facades skip).
  */

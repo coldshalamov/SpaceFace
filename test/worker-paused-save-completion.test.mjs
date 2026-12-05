@@ -27,9 +27,20 @@ function createSaveWorker(entry, saveModule, workerData) {
     const { save } = await import(${JSON.stringify(saveModule)});
     if (workerData.failWrite) save._writeSlot = () => ({ ok: false, reason: 'quota', bytes: 0 });
     const saveAsync = save.saveAsync;
-    let saveOwner, raced = false;
+    let saveOwner, raced = false, completedOnBus = false;
     save.saveAsync = function (...args) {
       saveOwner = this;
+      const bus = this.bus;
+      if (workerData.raceSecond && bus && typeof bus.emit === 'function' && !bus.__fixtureRaceTap) {
+        // The lean worker carries bus events on its event ring, not on a posted message: note the
+        // completion here and race on that turn's posted durable message.
+        const emit = bus.emit;
+        bus.emit = function (type, ...rest) {
+          if (type === 'save:completed') completedOnBus = true;
+          return emit.call(this, type, ...rest);
+        };
+        bus.__fixtureRaceTap = true;
+      }
       const result = saveAsync.apply(this, args);
       Promise.resolve(result).then(ok => parentPort.postMessage({ kind: 'fixture-save-settled', ok,
         hasBytes: !!globalThis.localStorage?.getItem('sf.save.quick') }));
@@ -38,7 +49,8 @@ function createSaveWorker(entry, saveModule, workerData) {
     globalThis.self = globalThis;
     globalThis.postMessage = (message, transfer) => {
       parentPort.postMessage(message, transfer || []);
-      if (workerData.raceSecond && !raced && message.events?.some(event => event.t === 'save:completed')) {
+      if (workerData.raceSecond && !raced && (message.events?.some(event => event.t === 'save:completed')
+        || (message.kind === 'leanDurable' && completedOnBus))) {
         raced = true;
         // Land a second real write in the publication microtask window, before the
         // first async wake's finally can clear its coalescing flag.
@@ -281,7 +293,9 @@ for (const [failWrite, delayedAck, raceSecond, quotaScenario] of [
         assert.ok(replies.some(row => row.storageOps?.some(op => op.key === 'sf.save.quick')));
         if (raceSecond) assert.equal(JSON.parse(receipts.at(-1).bytes).slot, 'secondary');
       }
-      const last = replies.filter(row => row.kind === 'clockTick').at(-1);
+      // A lean lane (SF_RENDER_PATH=lean) gets no clock replies: its durable messages carry the clock.
+      const clockKind = lane.getDiagnostics().lean?.active === true ? 'leanDurable' : 'clockTick';
+      const last = replies.filter(row => row.kind === clockKind).at(-1);
       assert.equal(last.stateTick, before.result.tick);
       assert.equal(last.simTime, before.result.simTime);
       assert.equal(state.mode, 'paused');
