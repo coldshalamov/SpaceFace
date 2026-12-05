@@ -911,7 +911,6 @@ test('a Swarm bracket that already names the Line press owns that instruction', 
     };
     document.body.dataset = {};
     document.documentElement = { dataset: {} };
-    document.body.dataset.hudSkin = 'orrery';
     document.documentElement.dataset.sfMobileFlight = '0';
     const bracket = {
       style: { display: 'block' }, textContent: 'RMB / F · LATCH', dataset: { targetId: String(rock.id) },

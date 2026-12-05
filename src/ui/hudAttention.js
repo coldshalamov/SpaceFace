@@ -392,10 +392,17 @@ export function tutorialFlightCardLayout(layout) {
   const w = layout.viewport.width;
   const h = layout.viewport.height;
   const currentMaxWidth = Math.min(672, w * 0.86);
-  // Compact screens keep their existing centered 86vw treatment; the desktop inspector
-  // reservation is too small there to justify shrinking the only opening instruction further.
   if (w <= 760 || h <= 620 || !layout.rightDock) {
-    return { centerX: w / 2, maxWidth: currentMaxWidth };
+    // Compact screens: the objective chip column owns the top-left. Centering the card at the
+    // full 86vw put its left edge over the chip's TAP affordance — phone evidence 12-05,
+    // minute 4.5 of the opening at 844x390. Seat the card in the width remaining right of the
+    // chip column instead; on the narrowest panels the card wraps taller rather than covering
+    // the control it teaches about.
+    const chipReserve = Math.min(188, w * 0.45);
+    const margin = 12;
+    const avail = Math.max(120, w - chipReserve - margin - 8);
+    const maxWidth = Math.min(currentMaxWidth, avail);
+    return { centerX: chipReserve + margin + maxWidth / 2, maxWidth };
   }
   const gap = 16;
   const right = layout.rightDock.x - gap;

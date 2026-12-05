@@ -750,7 +750,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
       && document.documentElement?.dataset?.sfMobileFlight !== '1';
     const masslineVisor = document.body?.dataset?.hudSkin === 'orrery'
       && document.documentElement?.dataset?.sfMobileFlight !== '1';
-    const latchCue = (disabledRaider || masslineVisor) && !rawHint.sling
+    const latchCue = (disabledRaider || masslineVisor || isSwarmGlass(state)) && !rawHint.sling
       ? ml2LatchCueElement() : null;
     const duplicateLatch = latchCue && latchCue.style.display !== 'none' && latchCue.dataset.targetId === String(entity.id)
       && (latchCue.textContent === rawHint.text

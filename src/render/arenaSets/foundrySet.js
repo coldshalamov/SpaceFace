@@ -1125,6 +1125,7 @@ function* createFoundrySetSteps(scene, {
   const blankUncolored = [0, 0, 0, 1, 1, 1];
   const walls = own(blocks(root, 'Foundry bank foundations', box, steel,
     Array(BANK_CAPACITY * 9).fill(blank), true, true));
+  let publishBankSightlineCutaway = null;
   const bankLenses = own(blocks(root, 'Foundry bank marker lenses', simpleBox, fixtures.lamp,
     Array(BANK_CAPACITY * 2).fill(blankUncolored), false, false));
   walls.count = bankLenses.count = 0;
@@ -1321,7 +1322,7 @@ function* createFoundrySetSteps(scene, {
     }
   }
 
-  function setBankBlock(batch, index, bank, x, y, z, width, height, depth, hex) {
+  function setBankBlock(batch, index, bank, x, y, z, width, height, depth, hex, rowsOut = null) {
     const { rot, pos } = bank;
     const cos = Math.cos(rot), sin = Math.sin(rot);
     pose.position.set(pos.x - center.x + x * cos + z * sin, y, pos.z - center.z - x * sin + z * cos);
@@ -1330,6 +1331,7 @@ function* createFoundrySetSteps(scene, {
     pose.updateMatrix();
     batch.setMatrixAt(index, pose.matrix);
     if (hex != null) batch.setColorAt(index, color.setHex(hex));
+    if (rowsOut) rowsOut[index] = [pose.position.x, y, pose.position.z, width, height, depth, hex, rot];
   }
 
   return {
@@ -1353,7 +1355,8 @@ function* createFoundrySetSteps(scene, {
       const paintChanged = publishFloorPaintVisibility?.(camera) ?? false;
       const propsChanged = publishStaticSectorVisibility?.(camera) ?? false;
       const cutawayChanged = publishMachinerySightlineCutaway?.(camera, focusWorld) ?? false;
-      return paintChanged || propsChanged || cutawayChanged;
+      const bankCutawayChanged = publishBankSightlineCutaway?.(camera, focusWorld) ?? false;
+      return paintChanged || propsChanged || cutawayChanged || bankCutawayChanged;
     },
     get lightDirectionField() { return lightDirectionField; },
     get lightBakeStats() { return lightBakeStats; },
@@ -1500,24 +1503,28 @@ function* createFoundrySetSteps(scene, {
       }
       if (!hallFound && banks.length === 0) return false;
       bankWave = wave;
+      const wallRows = [];
       let i = 0;
       let j = 0;
       for (const bank of banks.slice(0, BANK_CAPACITY)) {
         const shape = foundryPlateShape(bank);
         const { halfWidth: w, halfDepth: d, halfHeight: h } = shape;
         const height = -FOUNDRY_DECK_Y - h;
-        setBankBlock(walls, i++, bank, 0, FOUNDRY_DECK_Y + height / 2, 0, w * 2, height, d * 2, 0x484d51);
-        setBankBlock(walls, i++, bank, 0, -h - 2, 0, w * 2, 4, d * 2, 0x70573c);
+        setBankBlock(walls, i++, bank, 0, FOUNDRY_DECK_Y + height / 2, 0, w * 2, height, d * 2, 0x484d51, wallRows);
+        setBankBlock(walls, i++, bank, 0, -h - 2, 0, w * 2, 4, d * 2, 0x70573c, wallRows);
         for (let panel = -2; panel <= 2; panel++) {
-          setBankBlock(walls, i++, bank, panel * w * 0.36, FOUNDRY_DECK_Y + height * 0.55, d - 1, w * 0.29, height * 0.6, 2, 0x6a6862);
+          setBankBlock(walls, i++, bank, panel * w * 0.36, FOUNDRY_DECK_Y + height * 0.55, d - 1, w * 0.29, height * 0.6, 2, 0x6a6862, wallRows);
         }
         for (const edge of [-1, 1]) {
-          setBankBlock(walls, i++, bank, edge * w * 0.88, -h - 8, d - 1, w * 0.13, 6, 2, 0xb18a41);
+          setBankBlock(walls, i++, bank, edge * w * 0.88, -h - 8, d - 1, w * 0.13, 6, 2, 0xb18a41, wallRows);
           setBankBlock(bankLenses, j++, bank, edge * w * 0.73, -h - 3, d, 4, 1.6, 1.2);
         }
       }
       walls.count = i;
       bankLenses.count = j;
+      publishBankSightlineCutaway = wallRows.length > 0
+        ? createMachinerySightlineCutaway(walls, wallRows)
+        : null;
       for (const mesh of [walls, bankLenses]) {
         mesh.instanceMatrix.needsUpdate = true;
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
@@ -1570,6 +1577,7 @@ function* createFoundrySetSteps(scene, {
       if (disposed) return;
       disposed = true;
       publishFloorPaintVisibility = null;
+      publishBankSightlineCutaway = null;
       setBackdropSuppressed(owner, false);
       setCameraOccluderFloor(owner, null);
       root.removeFromParent();
