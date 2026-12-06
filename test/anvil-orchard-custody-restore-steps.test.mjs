@@ -5,7 +5,7 @@ import { ready } from './fixtures/anvil-orchard-custody-ready.mjs';
 
 for (const phase of ['stowed', 'drifting']) {
   for (const native of [true, false]) {
-    test(`paced save restore preserves ${phase} Orchard custody through ${native ? 'native adoption' : 'scalar fallback'}`, async () => {
+    test(`paced save restore preserves ${phase} Orchard custody through ${native ? 'body-record restore' : 'scalar fallback'}`, async () => {
       const h = phase === 'drifting' ? await ready() : await setup();
       try {
         if (phase === 'stowed') assert.equal(h.accept(), 4);
@@ -25,9 +25,9 @@ for (const phase of ['stowed', 'drifting']) {
           const prepared = saves._prepareEnvelope(structuredClone(envelope));
           assert.equal(prepared.ok, true);
           assert.equal(await saves._restorePreparedEnvelopeAsync(prepared, 'orchard-paced'), true);
-          assert.ok(stages.includes('native-restore-adopted'));
+          assert.ok(stages.includes('native-rebuild-staged'));
           assert.equal(h.facade._nativeRestorePending, false);
-          assert.equal(h.sim.state.physicsRuntime.nativeRestore.mode, native ? 'native' : 'scalar');
+          assert.equal(h.sim.state.physicsRuntime.nativeRestore.mode, native ? 'body-records' : 'scalar');
           assert.deepEqual(h.sim.state.sites.anvilOrchard, expected);
           const pods = h.sim.state.entityList.filter(e => e.alive !== false && e.data?.worldRecordId === lot);
           assert.equal(pods.length, 1);

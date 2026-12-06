@@ -3,7 +3,7 @@ import {ready} from './fixtures/anvil-orchard-custody-ready.mjs';
 import {captureOrchardRestoreInputs} from '../src/core/anvilOrchardNative.js';
 test('a caller supplied cold facade cannot mint restored readiness without a real restore',async()=>{
  const h=await ready();try{
-  const payload=h.owner.exportWorldSnapshot(),entities=h.sim.state.entityList;assert.ok(payload);
+  const payload=h.owner.exportBodyRecords(),entities=h.sim.state.entityList;assert.ok(payload);
   h.pod.data={...h.pod.data};assert.equal(h.owner.readOrchardPodReady(h.pod,h.sim.state),null);
   const context={},facade={state:h.sim.state,_sg02:h.owner,_sg02Token:0,_nativeRestoreContext:context,_pendingSg02Snapshot:payload,_nativeRestorePending:true,_nativeRestoreDeferred:false};
   const plan=captureOrchardRestoreInputs(context,h.sim.state,entities,facade);

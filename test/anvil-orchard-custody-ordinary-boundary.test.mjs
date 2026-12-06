@@ -38,7 +38,7 @@ for(const supplied of [false,true])test(`actual Orchard cold restore rejects an 
  const h=await ready(),original=h.facade._sg02;
  const foreign=await createSg02DynamicBodyOwner(supplied?{orchardRestoreCapability:Object.freeze({})}:{});
  try{
-  const payload=original.exportWorldSnapshot(),world=foreign.world;assert.ok(payload);
+  const payload=original.exportBodyRecords(),world=foreign.world;assert.ok(payload);
   h.facade._sg02=foreign;h.facade.deserialize(payload,{deferNative:true});h.facade.completeRestore({});
   assert.equal(h.facade._nativeRestorePending,true);assert.equal(foreign.world,world);assert.equal(foreign.records.size,0);
   assert.equal(foreign.readOrchardPodReady(h.pod,h.sim.state),null);
