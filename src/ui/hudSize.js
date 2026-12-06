@@ -22,6 +22,15 @@ const UI_SCALE_MAX = 2;
 // but the chart does not narrow with that frame, so there the window's height sets the cap. Every
 // height step's cap sits at or under the width step that can apply beside it, so the later rule
 // winning is the same as taking the smaller cap.
+// W-2 2026-12-06: below COMPACT_MAX_HEIGHT the desktop flight HUD switches to its compact layout (the
+// handheld-mode answer: verb names drop to icon + key cap, the dial and hull silhouette take their size
+// from the window's height, the chart shrinks to 38 % of it). The window chooses it, never a runtime
+// measurement. A step's `compact` is the level: 1 below 600 px tall, 2 below 420 px tall. visorHudSkin.js
+// emits it as --sf-hud-compact and builds its compact media queries from these two heights; the HUD text
+// floor (HUD_TEXT_FLOOR_PX) holds at every level, so compacting shrinks geometry and drops labels only.
+export const HUD_COMPACT_MAX_HEIGHT = 599;
+export const HUD_COMPACT_TIGHT_MAX_HEIGHT = 419;
+
 export const HUD_SIZE_STEPS = Object.freeze([
   Object.freeze({ floor: 0.75, cap: 1.5 }),
   Object.freeze({ maxWidth: 1879, cap: 1.4 }),
@@ -33,6 +42,8 @@ export const HUD_SIZE_STEPS = Object.freeze([
   Object.freeze({ minAspect: 1.79, maxHeight: 899, cap: 1.15 }),
   Object.freeze({ minAspect: 1.79, maxHeight: 799, cap: 1.1 }),
   Object.freeze({ minAspect: 1.79, maxHeight: 599, cap: 1.08 }),
+  Object.freeze({ maxHeight: HUD_COMPACT_MAX_HEIGHT, compact: 1 }),
+  Object.freeze({ maxHeight: HUD_COMPACT_TIGHT_MAX_HEIGHT, compact: 2 }),
 ]);
 
 // The flight HUD's text sizes, at the default step (size 1, Text scale 1). This is the only place a HUD
@@ -57,6 +68,15 @@ const stepApplies = (step, width, height) => {
   if (step.maxWidth == null && step.maxHeight == null) return true;
   return (step.maxWidth != null && width <= step.maxWidth) || (step.maxHeight != null && height <= step.maxHeight);
 };
+
+/** Pure: 0 for the ordinary desktop HUD, 1 or 2 when this window is short enough for the compact one. */
+export function hudCompactLevel(width, height) {
+  let level = 0;
+  for (const step of HUD_SIZE_STEPS) {
+    if (step.compact != null && stepApplies(step, Number(width) || 0, Number(height) || 0)) level = step.compact;
+  }
+  return level;
+}
 
 /** Pure: the size the flight HUD is drawn at for these settings in a window this big. */
 export function effectiveHudSize(uiScale, hudScale, width, height) {

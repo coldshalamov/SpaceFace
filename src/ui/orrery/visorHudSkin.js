@@ -1,4 +1,4 @@
-import { HUD_SIZE_STEPS, HUD_TEXT_VARS_CSS, effectiveHudSize } from '../hudSize.js';
+import { HUD_SIZE_STEPS, HUD_TEXT_VARS_CSS, HUD_COMPACT_MAX_HEIGHT, effectiveHudSize } from '../hudSize.js';
 
 const S = 'body[data-hud-skin="orrery"]';
 const CARGO_MARK = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 42'%3E%3Cpath d='M18 2 34 10V32L18 40 2 32V10ZM2 10l16 8 16-8M18 18v22M10 6l16 8' fill='none' stroke='%23000' stroke-width='2.1' stroke-linejoin='round'/%3E%3Cpath d='M6 15v15l9 5V20zm15 5v15l9-5V15z' fill='%23000'/%3E%3C/svg%3E";
@@ -39,7 +39,7 @@ export const VISOR_TOKENS = `
 export { HUD_SIZE_STEPS, effectiveHudSize };
 
 const HUD_SIZE_STEP_CSS = HUD_SIZE_STEPS.map((step) => {
-  const decl = `${S} #hud {${step.floor != null ? ` --sf-hud-size-floor:${step.floor};` : ''}${step.cap != null ? ` --sf-hud-size-cap:${step.cap};` : ''} }`;
+  const decl = `${S} #hud {${step.floor != null ? ` --sf-hud-size-floor:${step.floor};` : ''}${step.cap != null ? ` --sf-hud-size-cap:${step.cap};` : ''}${step.compact != null ? ` --sf-hud-compact:${step.compact};` : ''} }`;
   const aspect = step.minAspect != null ? `(min-aspect-ratio:${Math.round(step.minAspect * 100)}/100) and ` : '';
   const query = [step.maxWidth != null ? `${aspect}(max-width:${step.maxWidth}px)` : '', step.maxHeight != null ? `${aspect}(max-height:${step.maxHeight}px)` : '']
     .filter(Boolean).join(', ');
@@ -126,6 +126,14 @@ ${S} #hud .sf-rightdock :is(.sf-flight-chart__plate,.sf-flight-chart,.sf-flight-
 ${S} #hud .sf-rightdock.is-ship-under .sf-flight-chart__plate { opacity:.34; transition-duration:140ms; }
 ${S} #hud .sf-rightdock.is-ship-under :is(.sf-flight-chart,.sf-flight-chart__footer) { opacity:.6; transition-duration:140ms; }
 ${S} #hud .sf-rightdock.is-ship-under:is(:hover,:focus-within) :is(.sf-flight-chart__plate,.sf-flight-chart,.sf-flight-chart__footer) { opacity:1; }
+/* W-2 2026-12-06: compact chart for short windows (hudSize.js compact steps): the disc takes at most 38 % of
+   the window's height and the plate keeps its 1.68 : 1 shape. Bottom-right anchor and margins are unchanged. */
+@media (max-height:${HUD_COMPACT_MAX_HEIGHT}px) {
+  :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-rightdock:has(.sf-radar-wrap--chart) {
+    --visor-chart-width:calc(min(clamp(164px, 14.6vw, 232px), 38vh) * 1.68);
+  }
+  :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-radar-wrap--chart .sf-radar { height:min(clamp(164px, 14.6vw, 232px), 38vh) !important; }
+}
 ${S} #hud .sf-radar-wrap--chart .sf-radar:focus-visible { outline:2px solid var(--visor-ice); outline-offset:3px; }
 ${S} #hud .sf-radar-wrap--chart .sf-radar-objective-key {
   clip-path:inset(50%); height:1px; width:1px; position:absolute; overflow:hidden; margin:0;

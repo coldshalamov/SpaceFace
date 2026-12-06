@@ -1,9 +1,10 @@
 import { shipConditionMarkup, updateShipCondition } from '../views/hullIntegrity.js';
 import { reducedMotion } from './motion.js';
+import { HUD_COMPACT_MAX_HEIGHT, HUD_COMPACT_TIGHT_MAX_HEIGHT } from '../hudSize.js';
 
 const STYLE_ID = 'sf-visor-instruments';
 
-const CSS = `
+export const VISOR_INSTRUMENTS_CSS = `
 .orr-cluster.orr-cluster--visor {
   --orr-cluster-scale:1;
   --visor-dial-scale:.795;
@@ -252,7 +253,7 @@ const CSS = `
   color:var(--visor-copy, #f0f5f8);
 }
 .orr-cluster--visor .orr-cluster__keytag::before { content:none; }
-.orr-cluster.orr-cluster--visor .orr-cluster__key .orr-cluster__keyword { display:block; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.orr-cluster.orr-cluster--visor .orr-cluster__key .orr-cluster__keyword { display:block; min-width:0; white-space:nowrap; }
 .orr-cluster.orr-cluster--visor .orr-cluster__key .orr-cluster__keyshort { display:none; }
 .orr-cluster.orr-cluster--visor .orr-cluster__key .orr-cluster__keytag b {
   order:-1; margin:0 0 2px; min-width:22px; padding:0 4px; border:1px solid rgb(230 239 240 / .62); border-radius:4px;
@@ -393,6 +394,39 @@ const CSS = `
   .orr-visor__integrity .sf-integrity__compact-readouts { padding-inline:4px; }
   .orr-visor__integrity.sf-integrity :is(.sf-integrity__label, .sf-integrity__shield-label, .sf-integrity__hull-value, .sf-integrity__shield-value) { font-size:12px; }
 }
+/* W-2 2026-12-06: the compact flight HUD for short windows (hudSize.js HUD_SIZE_STEPS, compact 1 and 2).
+   The verb's name is hidden here and stays as the socket's accessible name (aria-label) and its tip; the
+   key cap and the icon say the rest. Text keeps the 14 px HUD floor: geometry shrinks, words are dropped.
+   The cluster's height comes from the window (readout height + one 52 px key row), at most 36 % of it,
+   and its backdrop spans only its own content. Nothing here ellipsizes. */
+@media (max-height:${HUD_COMPACT_MAX_HEIGHT}px) {
+  :root:not([data-sf-mobile-flight="1"]) .orr-cluster.orr-cluster--visor {
+    --visor-dial-scale:.43; --visor-readout-height:90px; --visor-type:14px; --visor-value-type:15px;
+    width:min(520px, calc(100vw - 2 * var(--sf-safe-inset-x, 0px) - 64vh - 56px));
+  }
+  :root:not([data-sf-mobile-flight="1"]) .orr-cluster--visor::before { inset:-8px -14px -8px -12px; }
+  :root:not([data-sf-mobile-flight="1"]) .orr-visor__integrity.sf-integrity :is(.sf-integrity__label, .sf-integrity__shield-label, .sf-integrity__hull-value, .sf-integrity__shield-value) { font-size:14px; }
+  :root:not([data-sf-mobile-flight="1"]) .orr-visor__integrity .sf-integrity__compact-readouts { gap:5px; }
+  :root:not([data-sf-mobile-flight="1"]) .orr-cluster--visor .orr-cluster__keys { margin-left:0; padding-bottom:6px; }
+  :root:not([data-sf-mobile-flight="1"]) .orr-cluster.orr-cluster--visor .orr-cluster__key { height:52px; min-width:42px; }
+  :root:not([data-sf-mobile-flight="1"]) .orr-cluster.orr-cluster--visor .orr-cluster__key[data-power="line"] { min-width:70px; }
+  :root:not([data-sf-mobile-flight="1"]) .orr-cluster--visor .orr-cluster__key .orr-cluster__keyword { display:none; }
+  :root:not([data-sf-mobile-flight="1"]) .orr-cluster--visor .orr-cluster__key > svg { top:0; left:calc(50% - 15px); width:30px; height:30px; }
+  :root:not([data-sf-mobile-flight="1"]) .orr-cluster--visor .orr-cluster__key .orr-cluster__icon { top:0; width:30px; height:30px; margin-left:-15px; }
+  :root:not([data-sf-mobile-flight="1"]) .orr-cluster--visor .orr-cluster__cdwipe { top:0; left:calc(50% - 15px); width:30px; height:30px; }
+  :root:not([data-sf-mobile-flight="1"]) .orr-cluster--visor .orr-cluster__cdnum { top:0; left:50%; width:30px; height:30px; margin-left:-15px; font-size:14px; }
+  :root:not([data-sf-mobile-flight="1"]) .orr-cluster--visor .orr-cluster__ring,
+  :root:not([data-sf-mobile-flight="1"]) .orr-cluster--visor .orr-cluster__shine { top:-1px; width:32px; height:32px; margin-left:-16px; }
+  :root:not([data-sf-mobile-flight="1"]) .orr-cluster--visor .orr-cluster__count { left:calc(50% + 8px); font-size:14px; }
+  :root:not([data-sf-mobile-flight="1"]) .orr-cluster.orr-cluster--visor .orr-cluster__key .orr-cluster__keytag { inset:auto 1px 0; font-size:14px; }
+  :root:not([data-sf-mobile-flight="1"]) .orr-cluster.orr-cluster--visor .orr-cluster__key .orr-cluster__keytag b { margin:0; font-size:14px; line-height:1.2; }
+  :root:not([data-sf-mobile-flight="1"]) .orr-visor__more { margin-left:6px; min-height:30px; font-size:14px; }
+  :root:not([data-sf-mobile-flight="1"]) .orr-visor__more b { font-size:14px; }
+}
+@media (max-height:${HUD_COMPACT_TIGHT_MAX_HEIGHT}px) {
+  :root:not([data-sf-mobile-flight="1"]) .orr-cluster.orr-cluster--visor { --visor-dial-scale:.365; --visor-readout-height:76px; }
+  :root:not([data-sf-mobile-flight="1"]) .orr-cluster--visor .orr-cluster__keys { padding-bottom:5px; }
+}
 @media (prefers-contrast: more) {
   .orr-cluster--visor::before {
     inset:-16px -18px -14px -16px; -webkit-mask-image:none; mask-image:none; border-radius:18px;
@@ -431,7 +465,7 @@ export function createVisorReadouts(dial, shipId, heatLabel, heatValue) {
   if (!document.getElementById(STYLE_ID)) {
     const style = document.createElement('style');
     style.id = STYLE_ID;
-    style.textContent = CSS;
+    style.textContent = VISOR_INSTRUMENTS_CSS;
     document.head.appendChild(style);
   }
 
