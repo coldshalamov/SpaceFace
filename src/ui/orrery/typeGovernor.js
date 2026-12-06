@@ -55,6 +55,9 @@ const INTERACTIVE = 'button, a, summary, [role="button"], [role="tab"], [role="m
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const governed = new WeakSet();
 const installed = new WeakSet();
+let hiddenBacklogIntake = null;
+/** Injected by the title dwell runner's owner: take the hidden-root measure backlog into the runner, or return false. */
+export function setHiddenBacklogIntake(fn) { hiddenBacklogIntake = typeof fn === 'function' ? fn : null; }
 const stats = { roots: 0, elements: 0, changed: 0, slices: 0, ms: 0, maxSliceMs: 0,
   steps: 0, enqueued: 0, queueVisible: 0, queueHidden: 0 };
 
@@ -227,8 +230,11 @@ export function installTypeGovernor(doc = globalThis.document) {
       // timed-out rIC still fires on a busy main thread, which put every queued measure back on
       // flight frames — getComputedStyle against a HUD that dirties styles every frame cost ~3ms
       // per element (PERF-REG-01). Where rIC does not exist, a slow timer drip bounds the cost.
-      const later = (cb) => (typeof win.requestIdleCallback === 'function' ? win.requestIdleCallback(cb) : win.setTimeout(cb, 400));
-      idle = later(() => { idle = 0; run(hidden, cfg.idleBudgetMs); pump(); });
+      const legacyLater = (cb) => (typeof win.requestIdleCallback === 'function' ? win.requestIdleCallback(cb) : win.setTimeout(cb, 400));
+      const backlog = () => { idle = 0; run(hidden, cfg.idleBudgetMs); pump(); };
+      // While the title dwell runner runs, this backlog is a lane inside its 4 ms tick; the visible
+      // screen's own measure keeps its post-layout slot above. On hand-over it rides the idle path.
+      idle = (hiddenBacklogIntake && hiddenBacklogIntake(backlog, () => { idle = legacyLater(backlog); })) ? -1 : legacyLater(backlog);
     }
   };
   const visibilityObserver = new win.MutationObserver((records) => {

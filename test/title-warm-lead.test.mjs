@@ -5,6 +5,7 @@
 //
 // The measured failure this guards: with all four warms offered from one screen mount, the stock's
 // first body queued 24 s and the 41-body walk took 39 s — longer than the guarantee the title has.
+import { getTitleDwellRunner, resetTitleDwellRunnerForTests } from '../src/render/titleDwellRunner.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -57,14 +58,20 @@ test('a shorter ship target releases on that target, and a cancelled walk never 
     'a launch cancels the title walk; waiting warms must stop waiting at once');
 });
 
-test('the stock offer marks itself synchronously so same-microtask warms see it', () => {
+// New rule (title dwell runner): the offer is still marked synchronously at the title mount, but the
+// warms themselves start from runner lanes, one start per tick, ordered by door. There is no 600 ms timer.
+test('the stock offer marks itself synchronously at the mount, and the warms are runner lanes', () => {
+  resetTitleDwellRunnerForTests();
   const owner = {
     _titleStockWarmOffered: false,
     _titleSwarmWarm: null,
-    _titleSwarmWarmTimer: null,
     state: { mode: 'menu' },
   };
-  render._scheduleTitleSwarmWarm.call(owner);
+  render._offerTitleWarmLanes.call(owner);
   assert.equal(owner._titleStockWarmOffered, true);
-  if (owner._titleSwarmWarmTimer) clearTimeout(owner._titleSwarmWarmTimer);
+  const runner = getTitleDwellRunner();
+  assert.deepEqual(runner.laneIds().sort(), ['title-adventure-opening', 'title-roster', 'title-stock-reserve']);
+  assert.deepEqual(runner.order(), ['title-stock-reserve', 'title-roster', 'title-adventure-opening'],
+    'the default door is Swarm: the stock reserve first, then the roster, then the Continue door');
+  resetTitleDwellRunnerForTests();
 });

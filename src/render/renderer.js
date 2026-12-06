@@ -54,6 +54,7 @@ import { publishSceneTruthPlayStep } from '../testing/sceneTruthHook.js';
 import * as THREE from 'three';
 import { VENUE_SECTOR_ID as COUNTERWEIGHT_SECTOR_ID } from '../features/counterweightCircuit/definition.js';
 import { retireUiStageForContextLoss, resumeUiStageAfterContextRestore, claimTitleAttractFoundrySet, discardTitleAttractFoundrySet, titleAttractFoundrySetForWarm } from './uiStage.js';
+import { getTitleDwellRunner } from './titleDwellRunner.js';
 import { updatePresentedSceneMatrices } from './presentedSceneMatrices.js';
 import { notePresentationBind, presentationBindIsCurrent } from './presentationBindMemo.js';
 import { spawnBatchNeedsMeshReconcile } from './spawnReconcileGate.js';
@@ -22747,22 +22748,17 @@ export const render = {
     onBus('ui:screenTop', (payload) => {
       try {
         const id = payload && payload.id;
-        if (typeof id === 'string' && (id.indexOf('crucible') === 0 || id === 'mainMenu')) {
+        if (id === 'mainMenu') {
+          // The title mount offers its warms to the title dwell runner: one lane per warm start,
+          // ordered by the door the player is most likely to take (Continue's sector when a save
+          // exists, else Swarm), one start per runner tick. Nothing starts all four in one task.
+          this._offerTitleWarmLanes();
+          return;
+        }
+        if (typeof id === 'string' && id.indexOf('crucible') === 0) {
+          // Opening a Crucible screen is an explicit Swarm door intent, and begins its roster warm.
+          getTitleDwellRunner().focusDoor('swarm', { source: 'setup' });
           queueMicrotask(() => {
-            // LOAD-2: the title mount offers the round-1 stock warm. It is offered BEFORE the
-            // roster/scene warms so its admissions enter the shared decode and compile lanes
-            // first: the launch cannot lift the veil without the stock, and a stock body queued
-            // behind the door's whole roster measured 24 s at the title. Only the main menu
-            // offers it: a door/setup mount happens while a launch is being configured, and a
-            // second reserve reconcile racing the launch's own was a startup hazard.
-            if (id === 'mainMenu') this._scheduleTitleSwarmWarm();
-            // After the stock lead, Adventure's small opening cohort enters the shared lanes
-            // before the Swarm roster catalog: both doors stay warm, but the catalog cannot
-            // flood the lane ahead of the harbour picture.
-            if (id === 'mainMenu') {
-              try { this._beginMenuAdventureOpeningWarm(); }
-              catch (error) { stormWarn('menu-adventure-opening-warm-failed', '[render] menu Adventure opening warm failed', error); }
-            }
             try { this._beginMenuCrucibleRosterWarm(); }
             catch (error) { stormWarn('menu-crucible-roster-warm-failed', '[render] menu crucible roster warm failed', error); }
             this._scheduleTitleFoundryLightingWarm();
@@ -28423,21 +28419,37 @@ export const render = {
    * frame, and the decode/link work sits between draws (R27: the title stays flat). A press
    * before the warm finishes simply stops the slicing; the launch builds the remainder.
    */
-  _scheduleTitleSwarmWarm() {
-    if (!titleSwarmWarmEnabled()) return;
-    if (this._titleSwarmWarm?.pending) return;
-    if (this._titleSwarmWarmTimer) clearTimeout(this._titleSwarmWarmTimer);
-    // Synchronous offer flag: the door's roster/scene warms are armed in this same microtask,
-    // before the 600 ms timer mints the stock walk. They must see that a stock warm is coming.
-    this._titleStockWarmOffered = true;
-    // LOAD-2: the reserve is the launch's own critical path, so it gets the lanes first.
-    // The picture and hall have already begun their async builds by the time the menu screen
-    // mounts; 600 ms keeps the stock's first decode off the title's arrival frames while still
-    // putting it ahead of every other warm offered from the same mount.
-    this._titleSwarmWarmTimer = setTimeout(() => {
-      this._titleSwarmWarmTimer = null;
+  _offerTitleWarmLanes() {
+    const runner = getTitleDwellRunner();
+    // Synchronous offer flag: the other warms' lead wait must see that a stock warm is coming
+    // even though its own lane step runs a tick or more later.
+    if (titleSwarmWarmEnabled() && !this._titleSwarmWarm?.pending) this._titleStockWarmOffered = true;
+    const once = (id, door, priority, run) => {
+      let armed = true;
+      runner.registerLane({
+        id, door, priority, persistent: false,
+        hasWork: () => armed && this.state?.mode === 'menu',
+        step: (_budget, out) => {
+          armed = false;
+          out.done = true;
+          try { run(); } catch (error) { stormWarn('title-warm-lane-failed', `[render] title warm lane ${id} failed`, error); }
+        },
+        abort: () => { armed = false; },
+        reset: () => { armed = false; },
+        handOver: () => [],
+      });
+    };
+    // LOAD-2: the stock reserve is the launch's own critical path, so its lane is ahead of the
+    // roster catalog on the Swarm door; Adventure's small opening cohort is the Continue door's.
+    once('title-stock-reserve', 'swarm', 1, () => {
+      if (!titleSwarmWarmEnabled() || this._titleSwarmWarm?.pending) { this._titleStockWarmOffered = false; return; }
       void this.warmTitleSwarmRound().catch(() => null);
-    }, 600);
+    });
+    once('title-adventure-opening', 'continue', 2, () => this._beginMenuAdventureOpeningWarm());
+    once('title-roster', 'swarm', 3, () => {
+      this._beginMenuCrucibleRosterWarm();
+      this._scheduleTitleFoundryLightingWarm();
+    });
   },
 
   /**
@@ -28574,10 +28586,6 @@ export const render = {
 
   /** Stop the title's slicing. `discard` also frees the prepared stock (a non-Swarm launch). */
   _cancelTitleSwarmWarm({ discard = false, reason = null } = {}) {
-    if (this._titleSwarmWarmTimer) {
-      clearTimeout(this._titleSwarmWarmTimer);
-      this._titleSwarmWarmTimer = null;
-    }
     this._titleStockWarmOffered = false;
     const warm = this._titleSwarmWarm;
     if (warm) warm.cancelled = true;

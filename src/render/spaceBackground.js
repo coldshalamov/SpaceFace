@@ -1278,6 +1278,9 @@ function measureScreenHeightWorld(camera) {
 // as the one-step build did).
 const STAR_PREP_YIELD_EVERY = 256;
 const STAR_PREP_SLICE_MS = 4;
+let starPrepIntake = null;
+/** Injected by the title dwell runner's owner: take a star-prep slice into the runner, or return false. */
+export function setStarPrepIntake(fn) { starPrepIntake = typeof fn === 'function' ? fn : null; }
 const STAR_PREP_MAX_JOBS = 3;
 const starPrepNow = () => ((typeof performance !== 'undefined' && typeof performance.now === 'function')
   ? performance.now() : Date.now());
@@ -2507,6 +2510,7 @@ export class SpaceBackground {
   _scheduleStarPrep() {
     if (this._starPrepScheduled) return;
     const host = globalThis;
+    const self = this;
     const ric = typeof host.requestIdleCallback === 'function' ? host.requestIdleCallback.bind(host) : null;
     const tick = (deadline) => {
       this._starPrepScheduled = false;
@@ -2519,13 +2523,19 @@ export class SpaceBackground {
       if (this.pumpStarPrep(budget)) this._scheduleStarPrep();
     };
     this._starPrepScheduled = true;
-    if (ric) { ric(tick); return; }
-    if (typeof host.setTimeout === 'function') {
-      const timer = host.setTimeout(tick, 16);
-      if (timer && typeof timer.unref === 'function') timer.unref();
-      return;
-    }
-    this._starPrepScheduled = false;
+    const legacy = () => {
+      if (ric) { ric(tick); return; }
+      if (typeof host.setTimeout === 'function') {
+        const timer = host.setTimeout(tick, 16);
+        if (timer && typeof timer.unref === 'function') timer.unref();
+        return;
+      }
+      self._starPrepScheduled = false;
+    };
+    // While the title dwell runner runs it spends this slice inside its own 4 ms tick, not on an
+    // idle callback of its own; on hand-over the slice goes back to the idle path.
+    if (starPrepIntake && starPrepIntake(tick, legacy)) return;
+    legacy();
   }
 
   // The prepared field for this plan, finished now if its slices had not completed; null when

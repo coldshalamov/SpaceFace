@@ -480,7 +480,21 @@ export function readBackgroundTaskLog() {
 }
 if (typeof globalThis !== 'undefined' && !globalThis.__SF_BG_TASKS__) globalThis.__SF_BG_TASKS__ = readBackgroundTaskLog;
 
+// While the title dwell runner is running, background posts are not dispatched on their own clock:
+// the runner's intake takes them into one FIFO lane that spends them inside its 4 ms ticks. The
+// intake is injected (this file never imports the runner); it returns true when it took the
+// callback, false when no dwell is active, and then the post goes out exactly as it always did.
+// `repost` hands a queued callback back to the normal path (hand-over on Play).
+let backgroundIntake = null;
+export function setBackgroundIntake(fn) { backgroundIntake = typeof fn === 'function' ? fn : null; }
+
 export function postTaskAtBackgroundPriority(callback) {
+  if (backgroundIntake && backgroundIntake(callback, () => postTaskAtBackgroundPriorityDirect(callback))) return;
+  postTaskAtBackgroundPriorityDirect(callback);
+}
+
+/** The dispatcher without the dwell intake: the path a post takes outside the title dwell. */
+export function postTaskAtBackgroundPriorityDirect(callback) {
   const site = armSiteLabel();
   const sched = typeof globalThis.scheduler === 'object' && globalThis.scheduler
     ? globalThis.scheduler
@@ -524,6 +538,12 @@ export function postTaskAtBackgroundPriority(callback) {
  * in; it can never nest inside a present.
  */
 export function postTaskAtBackgroundPriorityBounded(callback, boundMs = 48) {
+  // During the dwell the 48 ms timer fallback is not armed: the runner meters the post instead.
+  if (backgroundIntake && backgroundIntake(callback, () => postTaskAtBackgroundPriorityBoundedDirect(callback, boundMs))) return;
+  postTaskAtBackgroundPriorityBoundedDirect(callback, boundMs);
+}
+
+function postTaskAtBackgroundPriorityBoundedDirect(callback, boundMs) {
   let fired = false;
   let fallback;
   const site = armSiteLabel();
@@ -538,7 +558,7 @@ export function postTaskAtBackgroundPriorityBounded(callback, boundMs = 48) {
   };
   fire.sfTaskLabel = site || (callback && (callback.sfTaskLabel || callback.name)) || 'anonymous';
   fallback = setTimeout(fire, Math.max(0, Number(boundMs) || 0));
-  postTaskAtBackgroundPriority(() => { viaTimer = false; try { fire(); } finally { viaTimer = true; } });
+  postTaskAtBackgroundPriorityDirect(() => { viaTimer = false; try { fire(); } finally { viaTimer = true; } });
 }
 
 /**

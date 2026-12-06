@@ -1764,6 +1764,10 @@ function shadowMaterialFor(slotUniform, shared) {
   return material;
 }
 
+let floorMarksIdleIntake = null;
+/** Injected by the title dwell runner's owner: take an idle slice into the runner, or return false. */
+export function setFloorMarksIdleIntake(fn) { floorMarksIdleIntake = typeof fn === 'function' ? fn : null; }
+
 export function createFloorMarksSystem(scene, options = {}) {
   const capacity = options.capacity || FLOOR_MARK_CAPACITY;
   const renderer = options.renderer || null;
@@ -1777,9 +1781,12 @@ export function createFloorMarksSystem(scene, options = {}) {
   if (scene && typeof scene.add === 'function') scene.add(root);
 
   // Idle time between frames; a callback is told how much of it is left (none, on a busy frame).
-  const idle = typeof requestIdleCallback === 'function'
+  const legacyIdle = typeof requestIdleCallback === 'function'
     ? (fn) => requestIdleCallback((deadline) => fn(deadline), { timeout: 120 })
     : (fn) => setTimeout(() => fn(null), 0);
+  // While the title dwell runner runs, the bake slicer is a lane inside its 4 ms tick (the
+  // runner's own deadline object stands in for the idle deadline); otherwise the idle path above.
+  const idle = (fn) => { if (!(floorMarksIdleIntake && floorMarksIdleIntake(fn, () => legacyIdle(fn)))) legacyIdle(fn); };
 
   // ---- Marks: one instanced batch, one draw ----
   const blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1);

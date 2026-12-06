@@ -3,6 +3,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTitleDwellRunner } from '../src/render/titleDwellRunner.js';
+import { createTaskIntakeLane } from '../src/render/titleDwellLanes.js';
+import {
+  postTaskAtBackgroundPriority, postTaskAtBackgroundPriorityBounded, setBackgroundIntake,
+} from '../src/render/compilePresentSlice.js';
 
 function rig({ hidden = false, defaultDoor = () => 'swarm', starveMs, budgetMs } = {}) {
   let clock = 0;
@@ -249,4 +253,82 @@ test('frame-callback cost is reported as max and p95', () => {
   const rep = r.runner.report();
   assert.equal(rep.frameCostMax, 100);
   assert.ok(rep.frameCostP95 >= 94 && rep.frameCostP95 <= 97);
+});
+
+// ---- the shared background dispatcher under the runner (amendment) ----
+
+function intakeRig() {
+  const r = rig();
+  const tasks = createTaskIntakeLane({ runner: r.runner, now: r.now });
+  r.runner.registerLane(tasks.lane);
+  setBackgroundIntake(tasks.intake);
+  return { r, tasks, done: () => setBackgroundIntake(null) };
+}
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+test('dispatcher: with a runner started, a post runs only inside a runner step', async () => {
+  const { r, tasks, done } = intakeRig();
+  try {
+    r.runner.start();
+    const ran = [];
+    postTaskAtBackgroundPriority(() => ran.push('plain'));
+    postTaskAtBackgroundPriorityBounded(() => ran.push('bounded'));
+    await settle();
+    assert.deepEqual(ran, [], 'nothing posts on its own while the dwell runs');
+    assert.equal(tasks.size(), 2);
+    r.frame();
+    assert.deepEqual(ran, ['plain', 'bounded'], 'FIFO, inside the tick');
+  } finally { done(); }
+});
+
+test('dispatcher: with no runner started the post goes out as it always did', async () => {
+  const { r, done } = intakeRig();
+  try {
+    const ran = [];
+    postTaskAtBackgroundPriority(() => ran.push('plain'));
+    postTaskAtBackgroundPriorityBounded(() => ran.push('bounded'), 5);
+    await settle();
+    assert.deepEqual(ran.sort(), ['bounded', 'plain']);
+    void r;
+  } finally { done(); }
+});
+
+test('dispatcher: on abort the queued posts are re-posted, never lost; a hidden page is not taken in', async () => {
+  const { r, tasks, done } = intakeRig();
+  try {
+    r.runner.start();
+    const ran = [];
+    postTaskAtBackgroundPriority(() => ran.push('a'));
+    postTaskAtBackgroundPriorityBounded(() => ran.push('b'), 5);
+    assert.equal(tasks.size(), 2);
+    r.runner.abortAndHandOver();
+    assert.equal(tasks.size(), 0);
+    await settle();
+    assert.deepEqual(ran.sort(), ['a', 'b']);
+    // after the abort a fresh post is no longer taken
+    postTaskAtBackgroundPriority(() => ran.push('c'));
+    await settle();
+    assert.ok(ran.includes('c'));
+    // hidden page: the intake refuses, the post goes out normally
+    r.runner.start();
+    r.state.hidden = true;
+    postTaskAtBackgroundPriority(() => ran.push('d'));
+    await settle();
+    assert.ok(ran.includes('d'));
+  } finally { done(); }
+});
+
+test('task intake: a callback that re-arms itself waits for the next tick; the deadline reports the tick budget', () => {
+  const { r, tasks, done } = intakeRig();
+  try {
+    r.runner.start();
+    let runs = 0; let remaining = null;
+    const again = (deadline) => { runs++; remaining = deadline.timeRemaining(); if (runs < 3) tasks.intake(again, () => {}); };
+    tasks.intake(again, () => {});
+    r.frame();
+    assert.equal(runs, 1);
+    assert.ok(remaining <= 4 && remaining > 0);
+    r.frame();
+    assert.equal(runs, 2);
+  } finally { done(); }
 });
