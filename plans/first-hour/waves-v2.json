@@ -1,8 +1,8 @@
 {
- "generated": "2026-12-06T22:12:24.555Z",
+ "generated": "2026-12-06T22:17:13.820Z",
  "counts": {
-  "jobs": 945,
-  "firstHour": 617,
+  "jobs": 946,
+  "firstHour": 618,
   "pulledIn": 1,
   "ext": 328,
   "externalDepsIgnored": [
@@ -25,7 +25,6 @@
    "W2-MAW-FEED",
    "W1-BOSS-ACTOR",
    "W2-FOCUS-LADDER",
-   "audio-save.save-physics-slice",
    "render-frame.title-dwell-runner",
    "audio-save.build-update-gate",
    "render-frame.startup-ceilings-delete",
@@ -33,7 +32,7 @@
   ]
  },
  "rankCounts": [
-  475,
+  476,
   128,
   0,
   14
@@ -57,6 +56,7 @@
    "wave": 2,
    "ext": false,
    "jobs": [
+    "audio-save.save-physics-slice",
     "engine.boot-chunk-split",
     "engine.adventure-sim-early",
     "render-frame.program-trace-freeze",
@@ -11030,6 +11030,14 @@
    "wave": 222,
    "ext": false
   },
+  "audio-save.save-physics-slice": {
+   "lane": "SAVE",
+   "hours": 4,
+   "priority": "P2",
+   "rank": 0,
+   "wave": 2,
+   "ext": false
+  },
   "engine.boot-chunk-split": {
    "lane": "ASSETS",
    "hours": 4,
@@ -11182,11 +11190,11 @@
   },
   {
    "lane": "SAVE",
-   "jobs": 24,
-   "hours": 64,
+   "jobs": 25,
+   "hours": 68,
    "chain": 233.5,
    "rk": [
-    17,
+    18,
     7,
     0,
     0
@@ -11213,8 +11221,9 @@
   },
   {
    "id": "audio-save.save-physics-slice",
-   "old": "n/a",
-   "two": 0
+   "old": "1*",
+   "new": 2,
+   "two": 2
   },
   {
    "id": "F9-ONE-BRAIN",

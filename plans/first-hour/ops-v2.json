@@ -4420,6 +4420,30 @@
      "landedIn": "66a61bc900d"
     },
     "reason": "lane 2 placement: both motion-lab reds are red at the base a587833f875 too (pre-existing)."
+   },
+   {
+    "op": "edit",
+    "id": "audio-save.save-physics-slice",
+    "fields": {
+     "status": "building"
+    },
+    "reason": "Off landed: behaviour-lock reload replays adv-sector-traffic and adv-econ-mining pass at 331c263d270^ and diverge after it, and it turned 13 Orchard tests red (native-foundation 9, motor 2, fixed-pod-adoption 1, world-observation 1). Lane 1 fixes on lane1/reload-drift; landed again only when the reloaded world equals the uninterrupted one at the reload tick in full live state (not only the fields the records carry)."
+   },
+   {
+    "op": "edit",
+    "id": "F3-READINESS",
+    "fields": {
+     "intentAppend": "CARRIED FROM render-frame.startup-ceilings-delete (its Step 6, dropped there): (a) registerHardAdmissionGate('post-opening-pipelines', ...) around the preparePostOpeningPipelines run the loading path already awaits; (b) shouldDeferPipelineAutoFlush drops the simTime < holdSeconds clause; (c) FIRST_FLIGHT_DEFERRED_HOLD_SECONDS, the firstFlightDeferredReleaseSimTime default and the +20 become one event: the first flight frame after flightVeilHoldsSim goes false calls resumeDeferredPipelineAdmissions({ force: true }) once; armSectorArrivalPublishRelease uses only the 1.5 s arrival hold; (d) delete FIRST_FLIGHT_PIPELINE_HOLD_S. Tests: pipeline-auto-flush-policy, sector-arrival-publish-release. Brief text: plans/first-hour/briefs/render-frame.startup-ceilings-delete.md Step 6."
+    },
+    "reason": "startup-ceilings dropped Step 6 into F3-READINESS; the job record did not carry it."
+   },
+   {
+    "op": "edit",
+    "id": "render-frame.title-dwell-runner",
+    "fields": {
+     "status": "landed"
+    },
+    "reason": "CORRECTION 17:15: no measured gain yet. One boot each: 34.0 s / 150 ms (2b6b8ef0dd1), 27.6 s / 617 ms (9c26a5a5da4), 36.1 s / 167 ms (aa0c8fd1e95, veil now holds until ready). The dwell warm only shows if the title sits before Play; lane 2 asked for the title-dwell time and the veil phase timeline from its existing boots."
    }
   ]
  }

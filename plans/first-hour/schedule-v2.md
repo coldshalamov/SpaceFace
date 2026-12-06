@@ -1,7 +1,7 @@
 # Schedule v2 (reorder.mjs)
 
-945 jobs left (20 landed and dropped: gameplay.del-ai-test-hooks 66a61bc900d, gameplay.del-bench-setters fbb59d9266b, gameplay.del-feel-zombie 324586fe565, uiflight.cut-cargo-hold bdea0a951ad, ui-screens.hide-dev-surfaces dca2cd2c6d4 5d01882aabf d79d856d172 b541ac78a07 df269f195cd 9378be0b1fb, audio-save.save-autosave-constants 196d6ec399b, audio-save.build-electron-fuses 3466f50c2f2, audio-save.build-update-gate ac0729962ad, uiflight.hud-binder 0cc7b88842f, uiflight.in-text-entry 9d38ddd1606, audio-save.save-keys-one d0866d24222, uiflight.layout-slot-table af042d27830 (superseded: the declared slot table was replaced by the hudGeometry cache owner and hudSlots.js deleted), uiflight.layout-hud-geometry e536968bbad f173c4f2834 af042d27830 cb24c2ca231, F3-MANIFEST ea4e5a5a28a 1339233aa72 a8dbebd73f4 fc4bb29886f 1a8186a4191 3ce11646336 a182650e93e c7e926eb423, render-frame.startup-ceilings-delete 6739942fcd3 9b092b469c5 6091d07b764 a85e9a1eed9 7ad44953fa6, render-frame.title-dwell-runner c147d9fb743 69e7ed635ce f0e76d884e8 3322ac838ba, audio-save.save-physics-slice 331c263d270 18716b4835b 266726c17dd 12ec7b9b908 c39776c2c90 025304d879e, meta.law-one-ladder ffe522bde05 (merge of lane 2 PR #1327, bc60494e276), content.boss-iron-maw-clock abdb7927685 (merge of lane 1 PR #1326), engine.dev-flag-build-time aa0c8fd1e95); building now: engine.del-dead-modules, audio-save.save-continue-nowait, uiflight.cut-fortify-legacy-swarm, content.pack-enemy-accessor, render-frame.jump-sector-load, engine.boot-chunk-split, engine.adventure-sim-early; first hour 617 (616 marked + 1 pulled in), EXT 328. Ranks 0/1/2/3: 475/128/0/14. First-hour waves: **285**; EXT waves: 143.
-Rules: one job per lane per wave, one movesSim per wave (108 movesSim jobs, so at least that many waves), files normalised (notes stripped, globs expanded against git ls-files, directory = everything under it). Rank 3 (AUDIO / 'last') is held until every rank 0-2 job is scheduled unless a rank 0-2 job needs it. Ignored external packet deps (landed/building): gameplay.del-bench-setters, W1-HUD-FLOOR, ui-screens.hide-dev-surfaces, gameplay.del-feel-zombie, uiflight.cut-cargo-hold, W1-LAW-ONE-STORY, uiflight.in-text-entry, uiflight.hud-binder, audio-save.save-keys-one, audio-save.build-electron-fuses, uiflight.layout-slot-table, uiflight.layout-hud-geometry, W2-SHORT-HUD, gameplay.del-ai-test-hooks, W1-OPENING-GRACE, F3-MANIFEST, W2-MAW-FEED, W1-BOSS-ACTOR, W2-FOCUS-LADDER, audio-save.save-physics-slice, render-frame.title-dwell-runner, audio-save.build-update-gate, render-frame.startup-ceilings-delete, audio-save.save-autosave-constants.
+946 jobs left (19 landed and dropped: gameplay.del-ai-test-hooks 66a61bc900d, gameplay.del-bench-setters fbb59d9266b, gameplay.del-feel-zombie 324586fe565, uiflight.cut-cargo-hold bdea0a951ad, ui-screens.hide-dev-surfaces dca2cd2c6d4 5d01882aabf d79d856d172 b541ac78a07 df269f195cd 9378be0b1fb, audio-save.save-autosave-constants 196d6ec399b, audio-save.build-electron-fuses 3466f50c2f2, audio-save.build-update-gate ac0729962ad, uiflight.hud-binder 0cc7b88842f, uiflight.in-text-entry 9d38ddd1606, audio-save.save-keys-one d0866d24222, uiflight.layout-slot-table af042d27830 (superseded: the declared slot table was replaced by the hudGeometry cache owner and hudSlots.js deleted), uiflight.layout-hud-geometry e536968bbad f173c4f2834 af042d27830 cb24c2ca231, F3-MANIFEST ea4e5a5a28a 1339233aa72 a8dbebd73f4 fc4bb29886f 1a8186a4191 3ce11646336 a182650e93e c7e926eb423, render-frame.startup-ceilings-delete 6739942fcd3 9b092b469c5 6091d07b764 a85e9a1eed9 7ad44953fa6, render-frame.title-dwell-runner c147d9fb743 69e7ed635ce f0e76d884e8 3322ac838ba, meta.law-one-ladder ffe522bde05 (merge of lane 2 PR #1327, bc60494e276), content.boss-iron-maw-clock abdb7927685 (merge of lane 1 PR #1326), engine.dev-flag-build-time aa0c8fd1e95); building now: engine.del-dead-modules, audio-save.save-continue-nowait, uiflight.cut-fortify-legacy-swarm, content.pack-enemy-accessor, render-frame.jump-sector-load, audio-save.save-physics-slice, engine.boot-chunk-split, engine.adventure-sim-early; first hour 618 (617 marked + 1 pulled in), EXT 328. Ranks 0/1/2/3: 476/128/0/14. First-hour waves: **285**; EXT waves: 143.
+Rules: one job per lane per wave, one movesSim per wave (108 movesSim jobs, so at least that many waves), files normalised (notes stripped, globs expanded against git ls-files, directory = everything under it). Rank 3 (AUDIO / 'last') is held until every rank 0-2 job is scheduled unless a rank 0-2 job needs it. Ignored external packet deps (landed/building): gameplay.del-bench-setters, W1-HUD-FLOOR, ui-screens.hide-dev-surfaces, gameplay.del-feel-zombie, uiflight.cut-cargo-hold, W1-LAW-ONE-STORY, uiflight.in-text-entry, uiflight.hud-binder, audio-save.save-keys-one, audio-save.build-electron-fuses, uiflight.layout-slot-table, uiflight.layout-hud-geometry, W2-SHORT-HUD, gameplay.del-ai-test-hooks, W1-OPENING-GRACE, F3-MANIFEST, W2-MAW-FEED, W1-BOSS-ACTOR, W2-FOCUS-LADDER, render-frame.title-dwell-runner, audio-save.build-update-gate, render-frame.startup-ceilings-delete, audio-save.save-autosave-constants.
 
 ## First 15 waves
 **Wave 1**
@@ -12,6 +12,7 @@ Rules: one job per lane per wave, one movesSim per wave (108 movesSim jobs, so a
 - render-frame.jump-sector-load | RENDER | 4h | P1/r0 | Jump and sector: prefetch during charge, load behind the tunnel
 
 **Wave 2**
+- audio-save.save-physics-slice | SAVE | 4h | P2/r0 | Autosave physics export in slices: worst blocking slice <= 4 ms, no warm-ups
 - engine.boot-chunk-split | ASSETS | 4h | P1/r0 | Boot chunk split: the title chunk imports no game graph, bootRingWorker deleted, the I1 worker allowlist enforced
 - engine.adventure-sim-early | SIM | 5h | P2/r0 | Adventure sim, first slice: yaw spin off the physics version, plants on sector cadence, witness radius cap, adventure bench row
 - render-frame.program-trace-freeze | RENDER | 3.5h | P1/r0 | Program trace test and frozen program inputs
@@ -93,7 +94,7 @@ Rules: one job per lane per wave, one movesSim per wave (108 movesSim jobs, so a
 | render-frame.title-dwell-runner | n/a | undefined | 0 |
 | F3-READINESS | 179 | 14 | 14 |
 | engine.adventure-sim-budget | 267* | 222 | 139 |
-| audio-save.save-physics-slice | n/a | undefined | 0 |
+| audio-save.save-physics-slice | 1* | 2 | 2 |
 | F9-ONE-BRAIN | 218 | 182 | 108 |
 | F8-PHYSICS-CONTACT | 274 | 217 | 137 |
 | engine.phys-batched-pass | 246 | 201 | 124 |
@@ -109,9 +110,9 @@ old = old waves() logic on jobs-merged.json first-hour jobs (* = id absent from 
 | SCREENS | 156 | 654.5 | 269 | 123/33/0/0 |
 | AUDIO | 14 | 39 | 22 | 0/0/0/14 |
 | ASSETS | 36 | 109.5 | 225.5 | 23/13/0/0 |
-| SAVE | 24 | 64 | 233.5 | 17/7/0/0 |
+| SAVE | 25 | 68 | 233.5 | 18/7/0/0 |
 
-Total first-hour work 2137.5h; longest single dependency chain overall 269h. A lane's serial path is its hours column, since a lane runs one writer.
+Total first-hour work 2141.5h; longest single dependency chain overall 269h. A lane's serial path is its hours column, since a lane runs one writer.
 
 ## Pulled in
 1 non-first-hour prerequisites pulled into the first-hour schedule (pulledIn: true): render-frame.del-rigid-batch.
