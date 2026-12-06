@@ -1,7 +1,7 @@
-# DATA-HULLS: put `CX-117-fifteen-hulls-decided.md` into the game's data, exactly
+# DATA-HULLS: put `docs/systems/ships.md` into the game's data, exactly
 
 Seat: DeepSeek (grunt data entry; Codex reviews). Read `design/program/codex/README.md`, `TASTE-RULES.md`, then the sheet
-`design/program/codex/CX-117-fifteen-hulls-decided.md`.
+`docs/systems/ships.md`.
 
 ## Do
 - Implement the sheet's tables **exactly** in the ship data files (`src/data/ships*`).
@@ -11,7 +11,7 @@ Seat: DeepSeek (grunt data entry; Codex reviews). Read `design/program/codex/REA
 - Sim-changing data: run DATA lanes marked YES **one at a time** (never two in parallel), because each may re-record the golden.
 - If `npm run check:sim`'s sha256 moves:
   - for data that is meant to change behaviour, re-record `test/47a.telemetry.save-v27.expected.json` in the same
-    commit, with `data from CX-117-fifteen-hulls-decided.md` in the message;
+    commit, with `data from docs/systems/ships.md` in the message;
   - first run `git log -3 -- test/47a.telemetry.save-v27.expected.json`. If another lane re-recorded since you started,
     stop and report.
 

@@ -93,7 +93,7 @@ brief and sits outside this library on purpose: Codex does not build it.
 | 3 | [CX-024](design/program/codex/CX-024-run-over-and-again.md) | C | # CX-024: Run Over → Again in five seconds, with a summary that makes you want one more |
 | 3 | [CX-028](design/program/codex/CX-028-enemy-roster-roles.md) | B/C | # CX-028: An enemy roster where every kind has a job, a silhouette and a counter |
 | 3 | [CX-030](design/program/codex/CX-030-adventure-first-hour.md) | D | # CX-030: Adventure's first hour plays clean from undock to the second job, with zero dead ends |
-| 3 | [CX-052](design/program/codex/CX-052-powers-force-made-visible.md) | B/H | # CX-052: The five powers at the A-list bar. Force made visible, on surfaces and bodies |
+| 3 | [CX-052](docs/systems/powers.md) | B/H | # CX-052: The five powers at the A-list bar. Force made visible, on surfaces and bodies |
 | 3 | [CX-053](design/program/codex/CX-053-no-placeholder-shapes.md) | H | # CX-053: No placeholder shapes anywhere a player can reach. Every box, slab and pod is a real asset |
 | 3 | [CX-054](design/program/codex/CX-054-the-title-is-a-lit-place.md) | H/I | # CX-054: The title is a lit place. The first ten seconds sell the game |
 | 3 | [CX-055](design/program/codex/CX-055-one-finish-every-screen.md) | I | # CX-055: One finish across every screen: the HUD's polish everywhere, on a phone, with a controller |
@@ -134,7 +134,7 @@ brief and sits outside this library on purpose: Codex does not build it.
 | 4 | [CX-043](design/program/codex/CX-043-the-chart-and-navigation.md) | D/I | # CX-043: The chart and navigation. A map you can read in a second, and travel that never gets you lost |
 | 4 | [CX-045](docs/systems/progression.md) | F | # CX-045: The Pilot Tree. Six styles, capstones that break rules, and the math proves specialising wins |
 | 4 | [CX-046](design/program/codex/CX-046-line-class.md) | F | # CX-046: Line Class. Tonnes moved in either door raise one shared rank that unlocks Line techniques |
-| 4 | [CX-047](design/program/codex/CX-047-hulls-light-and-heavy.md) | F/H | # CX-047: Hulls. Light, medium and heavy ships play differently on the same rope, and each hull has an identity |
+| 4 | [CX-047](docs/systems/ships.md) | F/H | # CX-047: Hulls. Light, medium and heavy ships play differently on the same rope, and each hull has an identity |
 | 4 | [CX-049](design/program/codex/CX-049-salvage-and-wrecks.md) | F/E | # CX-049: Salvage. Every wreck is a physical prize you can tow, crack open and sell |
 | 4 | [CX-050](design/program/codex/CX-050-three-reference-frames.md) | H | # CX-050: Light like the three reference frames: every glow has a source and lands on a surface |
 | 4 | [CX-051](design/program/codex/CX-051-one-effects-language.md) | H | # CX-051: One effects language. Muzzle flashes, thrusters, explosions and sparks are force made visible, the same way everywhere |
@@ -149,14 +149,14 @@ brief and sits outside this library on purpose: Codex does not build it.
 | 4 | [CX-089](docs/systems/swarm.md) | C | # CX-089: Difficulty as composition. Easy, Normal and Hard change who shows up and how they fight, never their hit points |
 | 4 | [CX-091](design/program/codex/CX-091-living-traffic.md) | E | # CX-091: Living traffic. Helios and the lanes are busy with ships doing visible work, calm until you touch them |
 | 4 | [CX-093](docs/systems/combat.md) | B/H | # CX-093: Pickups and canisters glow from their own material, read at a glance, and can be thrown |
-| 4 | [CX-094](design/program/codex/CX-094-the-shipyard.md) | F/I | # CX-094: The shipyard. Your hull on a lit stand, parts fitted in place, choices you can feel before you buy |
+| 4 | [CX-094](docs/systems/ships.md) | F/I | # CX-094: The shipyard. Your hull on a lit stand, parts fitted in place, choices you can feel before you buy |
 | 4 | [CX-097](design/program/codex/CX-097-lanes-are-fun.md) | D | # CX-097: Lanes are fun to fly. Drafting, lane boost, and choosing your line through the field |
 | 4 | [CX-099](design/program/codex/CX-099-jobs-are-physical.md) | D/F | # CX-099: The job board. Every job is a physical verb, eight kinds, so the work itself is fun |
 | 4 | [CX-103](design/program/codex/CX-103-balance-by-bots.md) | F/C | # CX-103: Balance by bots. A weekly sweep of every build, gun, power, hull and round, tuned in data within the rulings |
 | 4 | [CX-105](design/program/codex/CX-105-signature-moments-and-the-incident-report.md) | B/L | # CX-105: Signature moments. The game reliably produces twenty moments people want to share, recognises them, and files an incident report |
 | 4 | [CX-107](design/program/codex/CX-107-the-line-has-a-mastery-ceiling.md) | B/C | # CX-107: The Line has a mastery ceiling. Swing-traversal, five named techniques, and Line Trials with ghosts and medals |
 | 4 | [CX-116](docs/systems/progression.md) | F | # CX-116: The Pilot Tree, decided. Every node of the six styles and Industry (implements CX-045; keep existing node names where they match) |
-| 4 | [CX-117](design/program/codex/CX-117-fifteen-hulls-decided.md) | F | # CX-117: The fifteen hulls, decided. Mass class, handling, mounts and one signature rule each (implements CX-047) |
+| 4 | [CX-117](docs/systems/ships.md) | F | # CX-117: The fifteen hulls, decided. Mass class, handling, mounts and one signature rule each (implements CX-047) |
 | 4 | [CX-118](design/program/codex/CX-118-look-parameters-decided.md) | H | # CX-118: Look parameters, decided. Light, material, sky and post values per scene, so the look never drifts (implements CX-050/051/088) |
 | 4 | [CX-122](design/program/codex/CX-122-economy-numbers-decided.md) | F | # CX-122: Economy numbers, decided. Prices and pays that make CX-037's curve real (credits; tuned only by CX-103 within ±20%) |
 | 4 | [CX-123](docs/systems/swarm.md) | C | # CX-123: Swarm's scrap economy, decided. What kills pay, what the Crate and the Forge cost, and how a run ramps (implements CX-023) |
@@ -193,10 +193,10 @@ brief and sits outside this library on purpose: Codex does not build it.
 | 5 | [CX-108](design/program/codex/CX-108-the-story-spine.md) | J | # CX-108: The story spine. The Reach runs on debt, and the Pit is where debts are paid in spectacle (lead-written; use, don't extend) |
 | 5 | [CX-119](docs/systems/audio.md) | K | # CX-119: Sound direction, decided. Every family's character and every place's music, so no sound is a guess (implements CX-065/066/067) |
 | 5 | [CX-124](design/program/codex/CX-124-towns-and-residents-decided.md) | E/D | # CX-124: Towns and residents, decided. What each of the 18 towns is, its hazard, its landmark, and one resident with a want (implements CX-031/101) |
-| 5 | [CX-125](design/program/codex/CX-125-campaign-missions-decided.md) | J | # CX-125: The campaign's missions, decided. Every mission in Acts I-V: the objective, the verbs, the failure mutation and the radio lines (implements CX-060 with CX-108's canon) |
+| 5 | [CX-125](docs/systems/story.md) | J | # CX-125: The campaign's missions, decided. Every mission in Acts I-V: the objective, the verbs, the failure mutation and the radio lines (implements CX-060 with CX-108's canon) |
 | 5 | [CX-127](design/program/codex/CX-127-asteroid-works-view-decided.md) | F/I | # CX-127: The asteroid works view, decided. How the build puzzle looks and is controlled (implements CX-033's UI) |
 | 5 | [CX-134](design/program/codex/CX-134-faction-palettes-decided.md) | H/J | # CX-134: Faction palettes and markings, decided. Exact colours and one marking each (implements CX-063) |
-| 5 | [CX-142](design/program/codex/CX-142-moments-of-the-adventure-decided.md) | J/I | # CX-142: Adventure's crafted moments, decided. The ticket paid, the raid warning, the wingman's voice, and the endings (implements CX-034/035/108) |
+| 5 | [CX-142](docs/systems/story.md) | J/I | # CX-142: Adventure's crafted moments, decided. The ticket paid, the raid warning, the wingman's voice, and the endings (implements CX-034/035/108) |
 | 5 | [CX-148](design/program/codex/CX-148-codex-and-records-screens-decided.md) | I | # CX-148: The codex, catalogue, achievements and statistics screens, decided (a content contract; the layout stays as today) |
 | 5 | [CX-150](design/program/codex/CX-150-world-progression-decided.md) | E/G | # CX-150: World progression, decided. Region unlocks, ore by region, the front's sectors and standing levels (implements CX-032/038/062/101/125) |
 | 5 | [CX-152](design/program/codex/CX-152-yards-in-the-world-decided.md) | H/F | # CX-152: Yards in the world, decided. How a player's asteroid works and drones look from the cockpit (implements CX-033/034/041 visuals) |
@@ -1030,7 +1030,7 @@ salvage crew with a working reef edge; Razor-Ring first).
   re-verify anything you take from it against HEAD before building. Still live from it: the Foundry
   set defects, the `energised` stamp at every impulse source, the built-no-consumer list above, and
   its §2 unbuilt highlights (many of which are the §33/§34 rows already listed in this map).
-- **Morrow expansion briefs** (MORROW-01…03 in `design/characters/MORROW.md`): retained optional
+- **Morrow expansion briefs** (MORROW-01…03 in `docs/systems/characters.md`): retained optional
   briefs, not claims of implementation.
 - **Alien-ecology actualization tracks** ([`design/alien-ecology-program/15_ACTUALIZATION_TRACKS.md`](design/alien-ecology-program/15_ACTUALIZATION_TRACKS.md)
   and `13_EXTENSION_ROADMAP.md`): contamination as a chart layer, growth aboard (biofilm creep,

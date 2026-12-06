@@ -186,7 +186,7 @@ alongside the graffiti. "The machines kept the count better than we did." Each o
 physical, optional relationship built on the real verbs.
 
 **Existing (implemented; read each file before touching):** Morrow R-07 (rescue,
-`design/characters/MORROW.md`), Vesper SV-3 (the kinetic choir), Bracket BX-9 (the goalkeeper),
+`docs/systems/characters.md`), Vesper SV-3 (the kinetic choir), Bracket BX-9 (the goalkeeper),
 Ruckus RU-7 (open work order, Ceres), Rubric HM-11 (the hull marker, Tethys), Solstice SL-9 (the star
 lantern, Ceres), and **Ravel** (a precursor gravity loom, Pallas). The set pieces include the Blind
 Welder, the Eighth Bell, the Runaway Kiln (Vesta), Pallet Jack (Vesta), Kilnback, Mothlight,

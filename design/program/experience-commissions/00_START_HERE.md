@@ -113,7 +113,7 @@ Open `SpaceFace_Commission_Library.html` locally for search, category filtering,
 | [EC-G04 — The universe answers — audio, music and physical feedback](../../../docs/systems/audio.md) | X4, X3, W3, SWARM |
 | [EC-G05 — Own places, operate routes, change the balance of the galaxy](commissions/shared/EC-G05-own-places-operate-routes-change-the-balance-of-the-galaxy.md) | W1, P3, W3, PQ-177, PQ-155, LW-11, LW-12 |
 | [EC-G06 — The world bears the result — visible consequences, infestation and recovery](commissions/shared/EC-G06-the-world-bears-the-result.md) | W3, W4, LW-09, LW-11, PQ-151 |
-| [EC-G07 — A ship you build and keep — meaningful fittings and physical identity](commissions/shared/EC-G07-a-ship-you-build-and-keep.md) | P1, P2, P3, P4 |
+| [EC-G07 — A ship you build and keep — meaningful fittings and physical identity](../../../docs/systems/ships.md) | P1, P2, P3, P4 |
 | [EC-G08 — Combat worth mastering — shared verbs and enemy character](commissions/shared/EC-G08-combat-worth-mastering.md) | SWARM, PQ-137, PQ-139, PQ-140, PQ-174, PQ-175, PQ-176 |
 | [EC-G09 — One continuing Adventure — campaign, contacts and long-term progression](commissions/shared/EC-G09-one-continuing-adventure.md) | W1, W4, P3, LW-11, LW-12 |
 | [EC-G10 — The first hour is already the game](commissions/shared/EC-G10-the-first-hour-is-already-the-game.md) | W5, W1, X3, X5 |
