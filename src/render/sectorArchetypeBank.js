@@ -5,11 +5,14 @@
 // GPU-resident for the entire stay in that sector, while predicted jump destinations stream
 // only their delta ahead of arrival.
 
+import { levelStackFor } from './contentManifest.js';
 import {
-  collectSectorCastSpecs,
-  diffSectorCastManifest,
-  sectorCastSummary,
-} from '../runtime/sectorCastManifest.js';
+  WHOLE_SHIP_FILE_BY_DEF_ID,
+  WHOLE_SHIP_FILE_BY_HOSTILE_ID,
+  WHOLE_SHIP_FILE_BY_TRAFFIC_ROLE,
+} from '../data/wholeShipVisualIdentity.js';
+import { EVERYDAY_SPACE_KIT_PLACE_FILE_BY_ID } from '../data/everydaySpaceKitDressing.js';
+import { WRECK_AFTERMATH_PLACE_FILE_BY_ID } from '../data/wreckAftermathDressing.js';
 import { resolveDecodeTaskBudgetLimit } from './decodeTaskBudget.js';
 import { pinTextureBankForSector, unpinTextureBankSector } from './textureBank.js';
 import { loadAuthoredPart } from './assetLoader.js';
@@ -77,6 +80,153 @@ export function resolveSectorCastItemLoadSpec(item) {
     return Object.freeze({ url, slot });
   }
   return null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The cast of one sector or Swarm run: the manifest's closed list (rows and their files, read
+// through levelStackFor) plus what the live world holds right now (entities, dressing rows, rocks,
+// far actors). The closed list is the content manifest; only the live scan lives here.
+// ---------------------------------------------------------------------------------------------
+
+const SECTOR_CAST_PRIORITY = Object.freeze({
+  player: 0, station: 1, gate: 1, ship: 2, enemy: 2, rock: 3, wreck: 4, payload: 4, place: 5, dressing: 6,
+});
+
+function normalizePlaceRef(raw) {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  return EVERYDAY_SPACE_KIT_PLACE_FILE_BY_ID?.[trimmed]
+    || WRECK_AFTERMATH_PLACE_FILE_BY_ID?.[trimmed]
+    || WHOLE_SHIP_FILE_BY_DEF_ID?.[trimmed]
+    || WHOLE_SHIP_FILE_BY_HOSTILE_ID?.[trimmed]
+    || WHOLE_SHIP_FILE_BY_TRAFFIC_ROLE?.[trimmed]
+    || trimmed;
+}
+
+function addCastItem(byKey, ref, kind, sourceTag) {
+  const resolved = normalizePlaceRef(ref);
+  if (!resolved) return;
+  // Procedural fauna/machine identifiers have no GLB asset file.
+  if (/^(alien_growth_|machine_)/.test(resolved)) return;
+  const key = resolved.toLowerCase();
+  const priority = SECTOR_CAST_PRIORITY[kind] ?? 6;
+  const existing = byKey.get(key);
+  if (existing) {
+    if (priority < existing.priority) {
+      existing.priority = priority;
+      existing.kind = kind;
+    }
+    if (sourceTag) existing.sources.add(sourceTag);
+    return;
+  }
+  byKey.set(key, { key, ref: resolved, kind, priority, sources: new Set(sourceTag ? [sourceTag] : []) });
+}
+
+function inspectObjectIntoCast(byKey, obj, defaultKind, sourceTag) {
+  if (!obj || typeof obj !== 'object') return;
+  const data = obj.data || {};
+  const kind = obj.isPlayer === true
+    ? 'player'
+    : obj.type === 'station'
+      ? (data.isGate === true ? 'gate' : 'station')
+      : obj.type === 'asteroid' || obj.type === 'boulder' || obj.type === 'rock'
+        ? 'rock'
+        : obj.type === 'ship'
+          ? (obj.team === 1 ? 'enemy' : 'ship')
+          : obj.type === 'wreck'
+            ? 'wreck'
+            : obj.type === 'payload'
+              ? 'payload'
+              : defaultKind;
+  if (data.placeId) addCastItem(byKey, data.placeId, kind, sourceTag);
+  if (data.archetypeGlb) addCastItem(byKey, data.archetypeGlb, kind, sourceTag);
+  if (data.authoredPayloadAssetId) addCastItem(byKey, data.authoredPayloadAssetId, kind, sourceTag);
+  if (data.rockPlaceId) addCastItem(byKey, data.rockPlaceId, 'rock', sourceTag);
+  if (obj.placeId) addCastItem(byKey, obj.placeId, kind, sourceTag);
+  if (data.defId) addCastItem(byKey, WHOLE_SHIP_FILE_BY_DEF_ID?.[data.defId] || data.defId, kind, sourceTag);
+  if (data.hostileId && WHOLE_SHIP_FILE_BY_HOSTILE_ID?.[data.hostileId]) {
+    addCastItem(byKey, WHOLE_SHIP_FILE_BY_HOSTILE_ID[data.hostileId], 'enemy', sourceTag);
+  }
+  if (data.trafficRole && WHOLE_SHIP_FILE_BY_TRAFFIC_ROLE?.[data.trafficRole]) {
+    addCastItem(byKey, WHOLE_SHIP_FILE_BY_TRAFFIC_ROLE[data.trafficRole], 'ship', sourceTag);
+  }
+}
+
+/** The cast kind a manifest row's files load as. */
+function castKindOfRow(row) {
+  switch (row.family) {
+    case 'player-hull': return 'player';
+    case 'enemy-hull': return 'enemy';
+    case 'sector-ambient': return String(row.id).startsWith('enemy:') ? 'enemy' : 'ship';
+    case 'traffic-hull': case 'traffic-role': case 'dock-preview': return 'ship';
+    case 'sector-place':
+      return row.id === 'place_gate_jump_ring' ? 'gate' : String(row.id).startsWith('place_station_') ? 'station' : 'place';
+    default: return 'place';
+  }
+}
+
+/**
+ * The closed visual cast for `sectorId` (an Adventure sector) or a Swarm run (`options.isSurvival`
+ * or `state.run.kind === 'survival'`): every file the manifest rows of that level stack name, plus
+ * the live entities, dressing rows, field rocks and far actors the world holds. The static part is
+ * state-tolerant: a null state still gives the whole closed list.
+ */
+export function collectSectorCastSpecs(state, sectorId = null, options = {}) {
+  const sid = String(sectorId || state?.world?.currentSectorId || state?.world?.activeSector?.id || '');
+  const isSurvival = options.isSurvival === true || state?.run?.kind === 'survival';
+  const byKey = new Map();
+
+  // 1. The manifest's closed list for this level stack.
+  if (options.includeAmbientShips !== false) {
+    const stack = isSurvival
+      ? levelStackFor({ mode: 'swarm', arenaId: options.arenaId || state?.run?.arenaId || null })
+      : levelStackFor({ mode: 'adventure', sectorId: sid || null });
+    for (const level of stack) {
+      for (const row of level.rows) {
+        for (const file of row.files) addCastItem(byKey, file, castKindOfRow(row), row.family);
+      }
+    }
+  }
+
+  // 2. What the live world holds: entities, dressing rows, field rocks, shelved far actors.
+  const entities = Array.isArray(state?.entityList) ? state.entityList : [...(state?.entities?.values?.() || [])];
+  for (const entity of entities) {
+    if (!entity || entity.alive === false) continue;
+    const home = entity.homeSectorId || entity.data?.homeSectorId || entity.data?.sectorId || null;
+    if (entity.isPlayer !== true && sid && home && String(home) !== sid) continue;
+    inspectObjectIntoCast(byKey, entity, 'place', 'entity');
+  }
+  const live = (rows, kind, tag) => {
+    for (const row of rows || []) {
+      if (!row || row.alive === false) continue;
+      const home = row.homeSectorId || row.data?.homeSectorId || null;
+      if (sid && home && String(home) !== sid) continue;
+      inspectObjectIntoCast(byKey, row, kind, tag);
+    }
+  };
+  live(state?.world?.dressing?.rows, 'dressing', 'dressing');
+  live(state?.world?.asteroidField?.rocks, 'rock', 'asteroid-field');
+  live(state?.world?.farActors?.rows, 'ship', 'far-actor');
+
+  const items = [...byKey.values()]
+    .map((entry) => Object.freeze({
+      key: entry.key, ref: entry.ref, kind: entry.kind, priority: entry.priority, sources: Object.freeze([...entry.sources].sort()),
+    }))
+    .sort((a, b) => a.priority - b.priority || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  return Object.freeze({ schema: 'spaceface.sectorCast.v1', sectorId: sid || null, isSurvival, items: Object.freeze(items) });
+}
+
+export function sectorCastSummary(cast) {
+  const byKind = {};
+  for (const item of cast?.items || []) byKind[item.kind] = (byKind[item.kind] || 0) + 1;
+  return Object.freeze({ sectorId: cast?.sectorId || null, total: cast?.items?.length || 0, byKind: Object.freeze(byKind) });
+}
+
+/** Items present in `targetCast` that are not already in `residentKeySet`. */
+export function diffSectorCastManifest(targetCast, residentKeySet) {
+  const resident = residentKeySet instanceof Set ? residentKeySet : new Set(residentKeySet || []);
+  return (targetCast?.items || []).filter((item) => !resident.has(item.key));
 }
 
 function defaultConcurrency() {

@@ -6,10 +6,11 @@ import { world } from '../src/systems/world.js';
 import { SECTORS } from '../src/data/sectors.js';
 import {
   collectSectorCastSpecs,
+  createSectorArchetypeBank,
   diffSectorCastManifest,
+  resolveSectorCastItemLoadSpec,
   sectorCastSummary,
-} from '../src/runtime/sectorCastManifest.js';
-import { createSectorArchetypeBank, resolveSectorCastItemLoadSpec } from '../src/render/sectorArchetypeBank.js';
+} from '../src/render/sectorArchetypeBank.js';
 import { createAssetResidencyRegistry } from '../src/render/assetResidency.js';
 
 test('collectSectorCastSpecs resolves complete closed cast across all 25 Adventure sectors', () => {
@@ -114,4 +115,11 @@ test('sectorArchetypeBank preloads in parallel, pins active sector against soft 
     resolvedSpecs.every((spec) => spec.url.startsWith('assets/ships/release/parts/') && spec.url.endsWith('.glb')),
     'every resolved sector cast spec must point to a release GLB path',
   );
+});
+
+test('the Swarm cast is no longer empty: it lists the hulls the manifest names, and every cast file resolves', () => {
+  const swarm = collectSectorCastSpecs(null, null, { isSurvival: true });
+  assert.equal(swarm.isSurvival, true);
+  assert.ok(swarm.items.length >= 30, `Swarm cast has ${swarm.items.length} items`);
+  assert.ok(swarm.items.every((item) => resolveSectorCastItemLoadSpec(item)), 'every Swarm cast item resolves to a package');
 });

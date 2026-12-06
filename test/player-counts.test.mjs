@@ -50,7 +50,7 @@ const ALLOWED_ARMS = new Set([
   'true|false', // aria-pressed on a zoom-scale control, not a count
   'low|normal', // market demand label (level is a small int, but not a noun plural)
   'full|online', // hullIntegrity shield fraction (0..1 float — must stay === 1, never round)
-  'enemy|ship', // sectorCastManifest team-ID kind label, not a noun count
+  'enemy|ship', // sector cast team-ID kind label, not a noun count
 ]);
 
 test('counted()/pluralWord() are the one chooser and behave', () => {
