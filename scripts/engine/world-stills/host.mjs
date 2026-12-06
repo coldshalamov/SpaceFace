@@ -15,6 +15,8 @@ import * as THREE from 'three';
 import { render } from '/src/render/renderer.js';
 import { describeAuthoredUpgradeQueue, authoredCriticalVisualReadiness } from '/src/render/partsLibrary.js';
 import { resetWorldFrame } from '/src/render/worldFrame.js';
+import { liveSwarmIronMaw, readIronMawMouth } from '/src/combat/capitalBossGeometry.js';
+import { IRON_MAW } from '/src/data/encounters/capital-boss/iron-maw.js';
 
 const DT = 1 / 60;
 const PENDING_STATES = new Set(['loading', 'queued', 'compiling-pipelines', 'pending', 'requested', 'decoding', 'staging', 'awaiting-authored-admission', 'authored-prepared']);
@@ -28,6 +30,25 @@ async function sha16(text) {
 const registryFacade = (rt) => ({ get: (n) => rt.getSystem(n), ctx: { state: rt.state, bus: rt.bus, helpers: rt.getHelpers() } });
 
 let S = null; // the live replay
+
+/** --follow=boss (look-dev only): after the gameplay camera has posed for the player, slide it over so the live
+ *  capital boss's mouth point is the frame centre. Same height and pitch; the gameplay camera is not touched. */
+function followShift() {
+  if (!window.__wsFlags || window.__wsFlags.follow !== 'boss') return;
+  const st = S.rt.state, r = st.render, pl = st.entities.get(st.playerId);
+  const fights = st.capitalBossEncounters && st.capitalBossEncounters.fights;
+  if (!r || !r.camera || !pl || !fights) return;
+  for (const id in fights) {
+    const rec = fights[id], boss = rec && !rec.terminal && st.entities.get(rec.bossId);
+    if (!boss || boss.alive === false) continue;
+    const ahead = IRON_MAW.swarmMouth.centerAhead;
+    r.camera.position.x += boss.pos.x + Math.cos(boss.rot || 0) * ahead - pl.pos.x;
+    r.camera.position.z += boss.pos.z + Math.sin(boss.rot || 0) * ahead - pl.pos.z;
+    r.camera.updateMatrixWorld(true);
+    return;
+  }
+}
+const drawFollowed = () => { followShift(); render.drawPreparedFrame(); };
 
 export const api = {
   /** Boot `spec` (a behaviour-lock manifest entry) with the renderer attached before the run is built. */
@@ -133,7 +154,15 @@ export const api = {
     if (pl) for (const e of st.entityList) if (e.alive !== false && e.type === 'station') { const d = Math.hypot(e.pos.x - pl.pos.x, e.pos.z - pl.pos.z); if (!near || d < near.d) near = { d: Math.round(d), id: e.data?.stationId || e.id }; }
     let te = null; try { te = createTimeEffects(st).snapshot().requests; } catch (_) { /* none */ }
     let near600 = 0, near1500 = 0; if (pl) for (const e of st.entityList) if (e.alive !== false && e.id !== pl.id && (e.type === 'ship' || e.type === 'drone')) { const d = Math.hypot(e.pos.x - pl.pos.x, e.pos.z - pl.pos.z); if (d < 600) near600++; if (d < 1500) near1500++; }
-    return { near600, near1500, timeRequests: te, playerAlive: pl ? pl.alive !== false : null, plPose: pl ? [pl.pos.x, pl.pos.z, pl.rot ?? pl.heading ?? pl.yaw, pl.vel?.x, pl.vel?.z].map((v) => (typeof v === 'number' ? +v.toFixed(5) : v)) : null, hull: pl?.hull, timeScale: st.timeScale, ctxLost: render._contextLost === true, tick: st.tick, mode: st.mode, docked: !!st.ui?.docked, nearStation: near, sector: st.world?.currentSectorId ?? null, arena: st.run?.arenaId ?? null,
+    // The Iron Maw's jaw: 'open' while the mouth is live, 'closed' while the fight lives with a shut jaw, else null.
+    let mawJaw = null, bossDist = null;
+    if (liveSwarmIronMaw(st)) {
+      const mouth = readIronMawMouth(st, {});
+      mawJaw = mouth ? 'open' : 'closed';
+      const bossRec = liveSwarmIronMaw(st), boss = st.entities.get(bossRec.bossId);
+      if (pl && boss) bossDist = Math.round(Math.hypot(boss.pos.x - pl.pos.x, boss.pos.z - pl.pos.z));
+    }
+    return { mawJaw, bossDist, near600, near1500, timeRequests: te, playerAlive: pl ? pl.alive !== false : null, plPose: pl ? [pl.pos.x, pl.pos.z, pl.rot ?? pl.heading ?? pl.yaw, pl.vel?.x, pl.vel?.z].map((v) => (typeof v === 'number' ? +v.toFixed(5) : v)) : null, hull: pl?.hull, timeScale: st.timeScale, ctxLost: render._contextLost === true, tick: st.tick, mode: st.mode, docked: !!st.ui?.docked, nearStation: near, sector: st.world?.currentSectorId ?? null, arena: st.run?.arenaId ?? null,
       wave: st.run?.wave ?? null, phase: st.run?.phase ?? null, families: fam };
   },
 
@@ -175,12 +204,12 @@ export const api = {
       return { viewPending, text: [objects, viewPending, meshes, tris, authored, q.pending, q.inFlight, q.compiling, i.programs?.length, i.memory.geometries, i.memory.textures].join(','),
         owed: (q.pending | 0) + (q.inFlight | 0) + (q.compiling | 0), meshes, tris, authored, objects };
     };
-    const frame = () => { if (clock.on) clock.t += 1000 / 60; if (window.__verbose && frames < 3) console.log('[frame] start'); render.prepareFrame(1, DT); if (window.__verbose && frames < 3) console.log('[frame] prepared'); render.drawPreparedFrame(); if (window.__verbose && frames < 3) console.log('[frame] drawn'); };
+    const frame = () => { if (clock.on) clock.t += 1000 / 60; if (window.__verbose && frames < 3) console.log('[frame] start'); render.prepareFrame(1, DT); if (window.__verbose && frames < 3) console.log('[frame] prepared'); drawFollowed(); if (window.__verbose && frames < 3) console.log('[frame] drawn'); };
     // The hall's scenery admits asynchronously (set.ready); photographing before it lands gives a half-built room.
     const owed = [render._foundrySet?.ready, render._arenaStageSet?.ready].filter((p) => p && typeof p.then === 'function');
     for (let k = 0; k < 6 && !owed.length; k++) { // the set is made by the first frames: pump until it exists or the run has none
       if (!(r.scene && S.rt.state.run?.arenaId)) break;
-      clock.on = false; render.prepareFrame(1, DT); render.drawPreparedFrame();
+      clock.on = false; render.prepareFrame(1, DT); drawFollowed();
       await new Promise((res) => setTimeout(res, 20));
       owed.push(...[render._foundrySet?.ready, render._arenaStageSet?.ready].filter((p) => p && typeof p.then === 'function'));
     }
@@ -215,7 +244,7 @@ export const api = {
     // Re-seat it on the player and run 4 s of stepped frames so every run photographs the same settled framing.
     try { cam?.snapToPlayer?.(); } catch (_) { /* camera snaps on its own */ }
     resetWorldFrame();
-    for (let k = 0; k < 240; k++) { clock.t += 1000 / 60; render.prepareFrame(1, DT); if (k % 20 === 19) render.drawPreparedFrame(); }
+    for (let k = 0; k < 240; k++) { clock.t += 1000 / 60; render.prepareFrame(1, DT); if (k % 20 === 19) drawFollowed(); }
     for (let k = 0; k < fixedFrames; k++) frame();
     S.final = { text: last, meshes: s.meshes, tris: s.tris, authored: s.authored };
     return { settled, hall: owed.length ? hallDone : null, frames, ms: Math.round(clock.real() - t0), scene: S.final };
@@ -240,18 +269,18 @@ export const api = {
       info.autoReset = false; info.reset();
       clock.t += 1000 / 60;
       render.prepareFrame(1, DT);
-      render.drawPreparedFrame();
+      drawFollowed();
       submittedFrame = (r.worldSubmittedFrames | 0) > before;
     }
     // A fixed count of extra frames, so presentation motion is always the same number of steps from the same pose.
     let png = r.renderer.domElement.toDataURL('image/png');
     for (let k = 0; k < 3; k++) {
       render._shadowMapDirty = true; // the depth map must come from the finished scene, not whatever it last cached while loading
-      for (let f = 0; f < 10; f++) { clock.t += 1000 / 60; render.prepareFrame(1, DT); render.drawPreparedFrame(); }
+      for (let f = 0; f < 10; f++) { clock.t += 1000 / 60; render.prepareFrame(1, DT); drawFollowed(); }
     }
     // One last frame with fresh counters so the draw list describes a single frame.
     render._shadowMapDirty = true;
-    info.reset(); clock.t += 1000 / 60; render.prepareFrame(1, DT); render.drawPreparedFrame();
+    info.reset(); clock.t += 1000 / 60; render.prepareFrame(1, DT); drawFollowed();
     png = r.renderer.domElement.toDataURL('image/png');
     info.autoReset = wasAuto;
     const lights = [];
