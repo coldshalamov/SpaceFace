@@ -99,18 +99,11 @@ export const GUARD_INTERCEPT_LEASH_WU = 1000;
 export const GUARD_INTERCEPT_RANGE_WU = 180;
 
 // ── FB-090 owner-local quiet latch ─────────────────────────────────────────────
-// Bench A/B: production default ON. The per-tick loop only does work for fleet rows carrying a
+//: production default ON. The per-tick loop only does work for fleet rows carrying a
 // live _liveId — spawn arrives via the sector:enter subscription, orders via ui:fleetOrder /
 // wingOrder:accepted, and ledger membership changes show up as fleet-array identity/length.
 // With zero live rows the loop can only `continue`, so the latch skips the ordered-fleet
 // rebuild and the per-row entity lookups until a wake event or a fleet change lands.
-let WINGMEN_QUIET_LATCH = true;
-export function setWingmenQuietLatchForBench(enabled) {
-  WINGMEN_QUIET_LATCH = enabled !== false;
-}
-export function getWingmenQuietLatchForBench() {
-  return WINGMEN_QUIET_LATCH !== false;
-}
 
 /** Membership rescan while latched (0.5 s @ 60 Hz). */
 const WINGMEN_QUIET_RESCAN_TICKS = 30;
@@ -208,21 +201,19 @@ export const wingmen = {
     const tick = state.tick | 0;
     let liveRows = 0;
     for (const fs of fleet) { if (fs._liveId) liveRows++; }
-    if (WINGMEN_QUIET_LATCH !== false) {
-      const quiet = this._wingmenQuiet;
-      if (quiet
-          && liveRows === 0
-          && quiet.fleet === fleet
-          && quiet.size === fleet.length
-          && ((tick - (quiet.armedTick | 0)) < WINGMEN_QUIET_RESCAN_TICKS)) {
-        publishWingmenQuiet(state, true);
-        return;
-      }
-      this._wingmenQuiet = (liveRows === 0)
-        ? { fleet, size: fleet.length, armedTick: tick }
-        : null;
-      publishWingmenQuiet(state, !!this._wingmenQuiet);
+    const quiet = this._wingmenQuiet;
+    if (quiet
+        && liveRows === 0
+        && quiet.fleet === fleet
+        && quiet.size === fleet.length
+        && ((tick - (quiet.armedTick | 0)) < WINGMEN_QUIET_RESCAN_TICKS)) {
+      publishWingmenQuiet(state, true);
+      return;
     }
+    this._wingmenQuiet = (liveRows === 0)
+      ? { fleet, size: fleet.length, armedTick: tick }
+      : null;
+    publishWingmenQuiet(state, !!this._wingmenQuiet);
 
     // Sync live wingman hull% back to the fleet ledger, and detect deaths. We track the live entity
     // id on the fleet entry (fs._liveId) at spawn time; here we read it back.

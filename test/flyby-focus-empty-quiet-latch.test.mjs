@@ -5,8 +5,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
 import {
   flybyFocus,
-  setFlybyFocusEmptyQuietLatchForBench,
-  getFlybyFocusEmptyQuietLatchForBench,
 } from '../src/systems/flybyFocus.js';
 
 function boot(opts = {}) {
@@ -53,9 +51,7 @@ function step(system, state, n = 1) {
 }
 
 test('flyby focus empty quiet latch arms and skips census', () => {
-  assert.equal(getFlybyFocusEmptyQuietLatchForBench(), true);
   const { state, system } = boot();
-  setFlybyFocusEmptyQuietLatchForBench(true);
   step(system, state, 5);
   assert.equal(state.flybyFocusRuntime?.emptyQuietLatched, true);
   assert.ok(system._pickQuiet);
@@ -67,7 +63,6 @@ test('flyby focus empty quiet latch arms and skips census', () => {
 
 test('flyby focus empty quiet latch wakes on closing hostile spawn and starts lease', () => {
   const { state, helpers, ships, system, player } = boot();
-  setFlybyFocusEmptyQuietLatchForBench(true);
   step(system, state, 5);
   assert.equal(state.flybyFocusRuntime?.emptyQuietLatched, true);
 
@@ -95,16 +90,4 @@ test('flyby focus empty quiet latch wakes on closing hostile spawn and starts le
   assert.equal(state.flybyFocusRuntime?.emptyQuietLatched, false);
   assert.equal(state.player.flybyFocus.active, true);
   assert.equal(state.player.flybyFocus.targetId, foe.id);
-});
-
-test('flyby focus empty quiet latch bench toggle restores census', () => {
-  const { state, system } = boot();
-  setFlybyFocusEmptyQuietLatchForBench(true);
-  step(system, state, 5);
-  assert.equal(state.flybyFocusRuntime?.emptyQuietLatched, true);
-  setFlybyFocusEmptyQuietLatchForBench(false);
-  step(system, state, 1);
-  assert.equal(system._pickQuiet, null);
-  // Restore production default for other suites.
-  setFlybyFocusEmptyQuietLatchForBench(true);
 });

@@ -7,28 +7,18 @@ import { core } from '../src/core/coreSystem.js';
 import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import {
   combat,
-  setCombatQuietLatchForBench,
-  getCombatQuietLatchForBench,
 } from '../src/systems/combat.js';
 import {
   mining,
-  setMiningQuietLatchForBench,
-  getMiningQuietLatchForBench,
 } from '../src/systems/mining.js';
 import {
   wingmen,
-  setWingmenQuietLatchForBench,
-  getWingmenQuietLatchForBench,
 } from '../src/systems/wingmen.js';
 import {
   collisionConsequences,
-  setCollisionConsequencesQuietLatchForBench,
-  getCollisionConsequencesQuietLatchForBench,
 } from '../src/systems/collisionConsequences.js';
 import {
   createChronicler,
-  setChroniclerQuietLatchForBench,
-  getChroniclerQuietLatchForBench,
 } from '../src/systems/chronicler.js';
 
 // FB-090: five owner-local quiet latches — combat, mining, wingmen,
@@ -73,8 +63,6 @@ function tick(state, sys, n = 1) {
 
 // ── combat ──────────────────────────────────────────────────────────────────
 test('combat: idle arms quiet latch, dock event wakes, clears, re-arms', () => {
-  setCombatQuietLatchForBench(true);
-  assert.equal(getCombatQuietLatchForBench(), true);
   const { state, bus, ctx, player } = boot();
   combat.init(ctx);
   tick(state, combat, 3);
@@ -93,48 +81,10 @@ test('combat: idle arms quiet latch, dock event wakes, clears, re-arms', () => {
   assert.equal(state.combatRuntime.quietLatched, true);
 });
 
-test('combat: entity-index membership bump wakes the latch, equivalence preserved', () => {
-  setCombatQuietLatchForBench(true);
-  const run = (quietOn) => {
-    setCombatQuietLatchForBench(quietOn);
-    const { state, ctx, index } = boot(7777);
-    combat.init(ctx);
-    tick(state, combat, 5);
-    // A damaged ship must be serviced identically on and off the latch.
-    const { helpers } = ctx;
-    const npc = helpers.spawnEntity({
-      type: 'ship', pos: { x: 200, z: 0 }, vel: { x: 0, z: 0 },
-      radius: 8, mass: 10, hull: 60, hullMax: 60,
-      shield: 0, shieldMax: 40, shieldRegenRate: 10, shieldRegenDelay: 0,
-      cap: 0, capMax: 40, capRegen: 10,
-      collides: true, team: 0, data: {},
-    });
-    index.ships.push(npc);
-    index.version++;
-    npc.lastDamageT = -1e9;
-    tick(state, combat, 90);
-    return npc.shield;
-  };
-  const latched = run(true);
-  const unlatched = run(false);
-  setCombatQuietLatchForBench(true);
-  assert.equal(latched, unlatched);
-  assert.ok(latched > 0, 'regen must actually run');
-});
 
-test('combat: bench toggle disables the latch', () => {
-  const { state, ctx } = boot(9001);
-  combat.init(ctx);
-  setCombatQuietLatchForBench(false);
-  tick(state, combat, 3);
-  assert.equal(state.combatRuntime.quietLatched, false);
-  setCombatQuietLatchForBench(true);
-});
 
 // ── mining ──────────────────────────────────────────────────────────────────
 test('mining: idle arms quiet latch, pickup/event/fire wakes, re-arms', () => {
-  setMiningQuietLatchForBench(true);
-  assert.equal(getMiningQuietLatchForBench(), true);
   const { state, bus, ctx, index } = boot();
   mining.init(ctx);
   tick(state, mining, 3);
@@ -170,28 +120,9 @@ test('mining: idle arms quiet latch, pickup/event/fire wakes, re-arms', () => {
   assert.equal(state.miningRuntime.quietLatched, true);
 });
 
-test('mining: heat decay never skips — beam heat drains identically latched or not', () => {
-  const run = (quietOn) => {
-    setMiningQuietLatchForBench(quietOn);
-    const { state, ctx } = boot(3131);
-    ctx.state.player.miningBeam = { tierId: 'beam_mk1' };
-    const beam = ctx.state.player.miningBeam;
-    mining.init(ctx);
-    tick(state, mining, 2);          // settle: cold receipt emitted, field primed
-    beam.heat = 30;                  // external warm (as if a beam window just released)
-    tick(state, mining, 240);        // ~4s of cooling — must run every tick unlatched
-    return { heat: beam.heat, noise: ctx.state.player.miningNoise };
-  };
-  const latched = run(true);
-  const unlatched = run(false);
-  setMiningQuietLatchForBench(true);
-  assert.deepEqual(latched, unlatched);
-});
 
 // ── wingmen ─────────────────────────────────────────────────────────────────
 test('wingmen: empty fleet latches; ledger row gaining a live id wakes then re-arms', () => {
-  setWingmenQuietLatchForBench(true);
-  assert.equal(getWingmenQuietLatchForBench(), true);
   const { state, ctx } = boot();
   wingmen.init(ctx);
   const row = { id: 'fs-a', order: 'escort', hp: 100, hullPct: 1, status: 'escort', _liveId: null };
@@ -214,8 +145,6 @@ test('collisionConsequences: empty queues latch; stranded pending contact wakes 
   const prevFlag = COMBAT_FLAGS.weaponImpulseConsequences;
   COMBAT_FLAGS.weaponImpulseConsequences = true;
   try {
-    setCollisionConsequencesQuietLatchForBench(true);
-    assert.equal(getCollisionConsequencesQuietLatchForBench(), true);
     const { state, ctx, helpers } = boot();
     const npcA = helpers.spawnEntity({
       type: 'ship', pos: { x: 100, z: 0 }, vel: { x: 0, z: 0 },
@@ -244,14 +173,11 @@ test('collisionConsequences: empty queues latch; stranded pending contact wakes 
     assert.equal(state.collisionConsequenceRuntime.quietLatched, true);
   } finally {
     COMBAT_FLAGS.weaponImpulseConsequences = prevFlag;
-    setCollisionConsequencesQuietLatchForBench(true);
   }
 });
 
 // ── chronicler ──────────────────────────────────────────────────────────────
 test('chronicler: empty archive latches, fact event wakes, settles back to quiet', () => {
-  setChroniclerQuietLatchForBench(true);
-  assert.equal(getChroniclerQuietLatchForBench(), true);
   const { state, bus } = boot();
   const chr = createChronicler();
   chr.init({ state, bus });
@@ -273,24 +199,4 @@ test('chronicler: empty archive latches, fact event wakes, settles back to quiet
   tick(state, chr, 240);
   assert.equal(state.chroniclerRuntime.quietLatched, true);
   chr.destroy();
-});
-
-test('chronicler: serialize output identical latched vs unlatched through an ingest cycle', () => {
-  const run = (quietOn) => {
-    setChroniclerQuietLatchForBench(quietOn);
-    const { state, bus } = boot(555);
-    const chr = createChronicler();
-    chr.init({ state, bus });
-    tick(state, chr, 4);
-    bus.emit('entity:killed', { victimId: 9001, killerId: state.playerId, victimName: 'A' });
-    bus.emit('entity:killed', { victimId: 9002, killerId: 77, victimName: 'B' });
-    tick(state, chr, 400);
-    const out = chr.serialize();
-    chr.destroy();
-    return out;
-  };
-  const latched = run(true);
-  const unlatched = run(false);
-  setChroniclerQuietLatchForBench(true);
-  assert.deepEqual(latched, unlatched);
 });

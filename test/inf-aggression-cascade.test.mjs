@@ -55,7 +55,7 @@ function fixture(wave = 15) {
   const engine = createBroodEngine({ getState: () => state, bus, fieldList: () => [] });
   engine.prepareWave(state.run, state.run.wave);
   engine.spawnWave(state);
-  return { state, bus, player, engine, bodies: engine._bodies };
+  return { state, bus, player, engine, bodies: engine.census().body };
 }
 
 /** The body's family id — liveFamilyId is indexed by family slot, the body's by family[i]. */
@@ -275,7 +275,7 @@ test('the arena forwards a relay entity\'s ordinary hit receipt to the engine se
     assert.ok(engine.census().alive > 0, 'the wave fielded its brood');
 
     // Stage the Queen over a living body so the reach has someone inside it.
-    const pack = engine._bodies;
+    const pack = engine.census().body;
     let any = -1;
     for (let i = 0; i < pack.alive.length; i++) {
       if (pack.alive[i] === 1) { any = i; break; }

@@ -43,7 +43,7 @@ function fixture() {
   const engine = createBroodEngine({ getState: () => state, bus, fieldList: () => [] });
   engine.prepareWave(state.run, state.run.wave);
   engine.spawnWave(state);
-  return { state, bus, player, engine, bodies: engine._bodies };
+  return { state, bus, player, engine, bodies: engine.census().body };
 }
 
 // Stage one linked pair on an empty patch of the room, far from every gate clump, so the

@@ -10,10 +10,6 @@ const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 // Skip the frame alloc + near-body walk while quiet; threat discovery and
 // j.pressure keep master's every-tick cadence. Bench can disable to restore
 // always-record history.
-let _quietHistorySkipEnabled = true;
-export function setStuntFlightHistoryQuietSkipForBench(enabled) {
-  _quietHistorySkipEnabled = enabled !== false;
-}
 
 function interceptSecondsScalar(dx, dz, rvx, rvz, radius) {
   const c = dx * dx + dz * dz - radius * radius;
@@ -187,7 +183,7 @@ export class StuntFlightObserver {
     // Needle-gap needs ~30 prior frames of an open episode; starting history when the
     // first track opens is within the 0.2–1.2 s stunt window. Re-check tracks.size —
     // the threat walk above may have just opened one.
-    if(_quietHistorySkipEnabled&&quietNoAmmo&&this.tracks.size===0){
+    if(quietNoAmmo&&this.tracks.size===0){
       return results;
     }
     const frame={tick,pos:pt(player.pos),vel:pt(player.vel),bodies:[]};

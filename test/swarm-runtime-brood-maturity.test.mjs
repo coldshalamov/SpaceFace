@@ -31,7 +31,7 @@ function boot(wave = 1) {
   };
   return { state, player, bus, events, damage, fields, engine, step };
 }
-const first = h => h.engine._bodies.alive.findIndex(v => v === 1);
+const first = h => h.engine.view.alive.findIndex(v => v === 1);
 function rockAt(h, x, z, { radius = 18, speed = 150, credited = false } = {}) {
   const e = { id: h.state.nextEntityId++, alive: true, type: 'asteroid', collides: true,
     pos: { x, z }, vel: { x: speed, z: 0 }, radius, mass: 1000, data: {} };
@@ -41,7 +41,7 @@ function rockAt(h, x, z, { radius = 18, speed = 150, credited = false } = {}) {
   return e;
 }
 function isolateFamily(h, familyId, count) {
-  const bodies = h.engine._bodies;
+  const bodies = h.engine.census().body;
   const family = SWARM_BROOD_FAMILIES.findIndex(f => f.id === familyId);
   let n = 0;
   for (let i = 0; i < bodies.alive.length; i++) {
@@ -58,7 +58,7 @@ function isolateFamily(h, familyId, count) {
 for (const wave of [3, 13, 31]) {
   test(`wave ${wave}: arrivals get grace, tells are spaced, and in-flight attacks share the cap`, () => {
     const h = boot(wave); h.engine.spawnWave(h.state); isolateFamily(h, 'spitter', 48);
-    const b = h.engine._bodies; let previous = new Uint8Array(b.phase); let last = -Infinity; let starts = 0;
+    const b = h.engine.census().body; let previous = new Uint8Array(b.phase); let last = -Infinity; let starts = 0;
     for (let t = 0; t < 900; t++) {
       h.step();
       let committed = h.engine.view.lobCount;
@@ -82,7 +82,7 @@ test('a large leecher stack cannot reverse the pilot or bypass the three-stack a
   for (const speed of [2, 40, 160]) {
     const h = boot(31); h.engine.spawnWave(h.state); isolateFamily(h, 'leecher', 80);
     h.player.vel = { x: speed * 0.6, z: speed * 0.8 };
-    const b = h.engine._bodies;
+    const b = h.engine.census().body;
     for (let i = 0; i < b.alive.length; i++) if (b.alive[i]) b.phase[i] = BROOD_PHASE_LATCHED;
     const before = { ...h.player.vel }; h.step();
     const impulses = consumePhysicsCommand(h.player)?.impulses || [];
@@ -95,7 +95,7 @@ test('a large leecher stack cannot reverse the pilot or bypass the three-stack a
 });
 test('ambient plows still kill physically but never announce, chain, or pay a player wipe', () => {
   const h = boot(); const chain = Object.create(swarmChain); chain.init({ state: h.state, bus: h.bus });
-  h.engine.spawnWave(h.state); const i = first(h), b = h.engine._bodies;
+  h.engine.spawnWave(h.state); const i = first(h), b = h.engine.census().body;
   rockAt(h, b.px[i], b.pz[i]); const before = h.engine.census().alive; h.step();
   assert.ok(h.engine.census().alive < before, 'physical collision remains lethal');
   const losses = h.events.filter(e => e.event === 'swarm:broodKills').map(e => e.payload);
@@ -105,14 +105,14 @@ test('ambient plows still kill physically but never announce, chain, or pay a pl
 });
 test('the same plow earns a real chain and currency when impulse provenance names the pilot', () => {
   const h = boot(); const chain = Object.create(swarmChain); chain.init({ state: h.state, bus: h.bus });
-  h.engine.spawnWave(h.state); const i = first(h), b = h.engine._bodies;
+  h.engine.spawnWave(h.state); const i = first(h), b = h.engine.census().body;
   rockAt(h, b.px[i], b.pz[i], { credited: true }); h.step();
   assert.ok(h.events.some(e => e.event === 'swarm:broodKills' && e.payload.count > 0));
   assert.ok(h.events.some(e => e.event === 'run:awardRequested' && e.payload.reason === 'brood'));
   assert.ok(h.events.some(e => e.event === 'swarm:chain')); chain.destroy();
 });
 test('a player field transfers causal credit into a later terrain slam', () => {
-  const h = boot(); h.engine.spawnWave(h.state); const i = first(h), b = h.engine._bodies;
+  const h = boot(); h.engine.spawnWave(h.state); const i = first(h), b = h.engine.census().body;
   h.fields.push(normalizeField({ id: 'player-well', kind: 'well', ownerId: h.player.id,
     center: { x: b.px[i] + 20, z: b.pz[i] }, radius: 100, strength: 200, durationS: Infinity }));
   h.step(); h.fields.length = 0;
@@ -164,14 +164,14 @@ test('late blast receipts cannot mutate or reward a paused armory wave', () => {
 
 test('an enemy spitter acid splash and pool no longer kill its own flock or mint rewards (SWARM-TRUTH-1)', () => {
   const h = boot(3); h.engine.spawnWave(h.state); isolateFamily(h, 'spitter', 2);
-  const b = h.engine._bodies;
+  const b = h.engine.census().body;
   const ids = Array.from(b.alive).flatMap((live, i) => live ? [i] : []);
   const victim = ids[1];
   b.family[victim] = SWARM_BROOD_FAMILIES.findIndex(f => f.id === 'mite');
   b.px[victim] = 1500; b.pz[victim] = 1500;
   for (let t = 0; t < 360 && h.engine.view.lobCount === 0; t++) h.step();
   assert.ok(h.engine.view.lobCount > 0, 'real spitter launched its projectile');
-  const lob = h.engine._lobs, slot = lob.alive.findIndex(v => v === 1);
+  const lob = h.engine.census().lobLanes, slot = lob.alive.findIndex(v => v === 1);
   const tx = lob.tx[slot], tz = lob.tz[slot];
   h.events.length = 0;
   for (let t = 0; t < 180; t++) {

@@ -69,7 +69,7 @@ test('both obstructed corridors fall back without moving terrain or spending the
   const engine = createBroodEngine({ getState: () => h.state, bus: { emit() {} } });
   engine.prepareWave(h.state.run, 7); engine.spawnWave(h.state);
   assert.equal(engine.view.aliveCount + engine.view.pendingCount, swarmBroodPopulation(7));
-  assert.notEqual(engine._bodies.liveFamilyId[engine._bodies.family[0]], 'charger');
+  assert.notEqual(engine.census().body.liveFamilyId[engine.view.family[0]], 'charger');
   assert.deepEqual(h.state.entityList.map(e => ({ pos: { ...e.pos }, vel: { ...e.vel } })), before);
 });
 
@@ -194,7 +194,7 @@ function coverFixture(t, { count = 64, native = false } = {}) {
     s.run.wave = wave; engine.prepareWave(s.run, wave); engine.spawnWave(s); noteSwarmPilotAction(s);
   };
   const tick = () => { if (native) sim.step(DT); else { s.tick++; s.simTime += DT; } engine.step(s); };
-  const b = engine._bodies;
+  const b = engine.census().body;
   const contact = (body = cover, { moving = false, slot = 0 } = {}) => {
     for (let i = 0; i < b.alive.length; i++) if (b.alive[i]) {
       b.px[i] = -4000 - i * 40; b.pz[i] = -4000; b.vx[i] = b.vz[i] = 0;
@@ -223,7 +223,7 @@ test('selected unhandled overflow cover spends a real charge without granting pl
 test('selected cover remains physical after attack sequencing expires', t => {
   const h = coverFixture(t); h.start();
   for (let i = 0; i < 490; i++) h.tick();
-  assert.equal(h.engine._bank(), null);
+  assert.equal(h.engine.census().bank, null);
   const slot = Array.from(h.b.alive).findIndex(Boolean); assert.ok(slot >= 0);
   assert.equal(h.contact(h.cover, { slot }), 0);
 });
@@ -244,7 +244,7 @@ for (const [name, change] of [
 
 for (const reason of ['wave_planned', 'wave_cleared', 'new_game', 'run_ended']) test(`${reason} retires the selected-cover lifetime`, t => {
   const h = coverFixture(t); h.start(); h.engine.clear(reason); h.cover.pos.x = 800;
-  h.start(); assert.equal(h.engine._bank(), null); assert.equal(h.contact(), 1);
+  h.start(); assert.equal(h.engine.census().bank, null); assert.equal(h.contact(), 1);
 });
 
 test('same-seed retry can select a fresh original but cannot inherit the prior reserve', t => {
@@ -309,7 +309,7 @@ async function native(t) {
   const lane = planSwarmBank(state, state.run, 7, PLAN); assert.ok(lane);
   const engine = sim.registry.get('swarmArena')._brood;
   engine.prepareWave(state.run, 7); engine.spawnWave(state);
-  const b = engine._bodies;
+  const b = engine.census().body;
   assert.equal(b.liveFamilyId[b.family[0]], 'charger');
   // Keep the real finite roster, placing unrelated bodies outside this isolated native beat.
   for (let i = 3; i < b.alive.length; i++) if (b.alive[i]) { b.px[i] = 4000 + i * 50; b.pz[i] = 4000; }

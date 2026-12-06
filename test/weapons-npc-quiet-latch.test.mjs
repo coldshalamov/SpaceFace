@@ -2,8 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   weapons,
-  setWeaponsNpcQuietLatchForBench,
-  getWeaponsNpcQuietLatchForBench,
 } from '../src/systems/weapons.js';
 
 function makeState(opts = {}) {
@@ -104,16 +102,8 @@ function step(host, state) {
   return state.weaponRuntime;
 }
 
-test('bench toggle defaults ON and is readable', () => {
-  setWeaponsNpcQuietLatchForBench(true);
-  assert.equal(getWeaponsNpcQuietLatchForBench(), true);
-  setWeaponsNpcQuietLatchForBench(false);
-  assert.equal(getWeaponsNpcQuietLatchForBench(), false);
-  setWeaponsNpcQuietLatchForBench(true);
-});
 
 test('quiet latch engages when NPCs sleep with empty projectile/mine lanes', () => {
-  setWeaponsNpcQuietLatchForBench(true);
   const state = makeState();
   const host = makeHost(state);
   const rt = step(host, state);
@@ -124,7 +114,6 @@ test('quiet latch engages when NPCs sleep with empty projectile/mine lanes', () 
 });
 
 test('membership bump re-arms latch with new armedTick', () => {
-  setWeaponsNpcQuietLatchForBench(true);
   const state = makeState();
   const host = makeHost(state);
   step(host, state);
@@ -138,7 +127,6 @@ test('membership bump re-arms latch with new armedTick', () => {
 });
 
 test('tactical AI wake clears quiet latch', () => {
-  setWeaponsNpcQuietLatchForBench(true);
   const state = makeState();
   const host = makeHost(state);
   step(host, state);
@@ -149,7 +137,6 @@ test('tactical AI wake clears quiet latch', () => {
 });
 
 test('live projectile on typed lane refuses latch', () => {
-  setWeaponsNpcQuietLatchForBench(true);
   const proj = {
     id: 900,
     type: 'projectile',
@@ -164,17 +151,8 @@ test('live projectile on typed lane refuses latch', () => {
   assert.equal(state.weaponRuntime.quietLatched, false);
 });
 
-test('bench OFF never latches', () => {
-  setWeaponsNpcQuietLatchForBench(false);
-  const state = makeState();
-  const host = makeHost(state);
-  step(host, state);
-  assert.equal(state.weaponRuntime.quietLatched, false);
-  setWeaponsNpcQuietLatchForBench(true);
-});
 
 test('player fire while latched still services without clearing latch', () => {
-  setWeaponsNpcQuietLatchForBench(true);
   const state = makeState();
   const host = makeHost(state);
   step(host, state);

@@ -66,8 +66,8 @@ function stepSeconds(h, seconds) {
 function isolate(engine, familyId) {
   const idx = SWARM_BROOD_FAMILIES.findIndex((f) => f.id === familyId);
   let keep = -1;
-  for (let i = 0; i < SWARM_BROOD_MAX; i++) if (engine._bodies.alive[i] && engine._bodies.family[i] === idx) { keep = i; break; }
-  for (let k = 0; k < SWARM_BROOD_MAX; k++) if (engine._bodies.alive[k] && k !== keep) engine._killDirectForTest(k, 'terrain');
+  for (let i = 0; i < SWARM_BROOD_MAX; i++) if (engine.view.alive[i] && engine.view.family[i] === idx) { keep = i; break; }
+  for (let k = 0; k < SWARM_BROOD_MAX; k++) if (engine.view.alive[k] && k !== keep) engine._killDirectForTest(k, 'terrain');
   return keep;
 }
 
@@ -88,13 +88,13 @@ test('spitter: the marker closes onto the real splash radius, and the rim is whe
       const h = boot({ playerRadius });
       const i = isolate(h.engine, 'spitter');
       assert.ok(i >= 0);
-      h.engine._bodies.px[i] = 120; h.engine._bodies.pz[i] = 0;
+      h.engine.view.px[i] = 120; h.engine.view.pz[i] = 0;
       h.state.simTime += DT;
       h.engine.step(h.state);
-      assert.equal(h.engine._bodies.phase[i], BROOD_PHASE_WINDUP);
+      assert.equal(h.engine.view.phase[i], BROOD_PHASE_WINDUP);
       assert.equal(spitterFootprintRadius(h.engine.view), rim, `drawn radius == query radius (pilot radius ${playerRadius})`);
-      h.player.pos.x = h.engine._bodies.teleX[i] + offset;
-      h.player.pos.z = h.engine._bodies.teleZ[i];
+      h.player.pos.x = h.engine.view.teleX[i] + offset;
+      h.player.pos.z = h.engine.view.teleZ[i];
       stepSeconds(h, BROOD_SPITTER_WINDUP_S + 2.2);
       const splash = h.damage.filter((r) => r.origin && r.origin.id === 'brood_acid');
       assert.equal(splash.length > 0, hurt, `${offset > rim ? 'outside' : 'inside'} the drawn rim (radius ${playerRadius}): ${splash.length} hits`);
@@ -108,7 +108,7 @@ test('the pool is drawn at its full hit radius for its whole life', () => {
   assert.equal(poolFootprintRadius(view), circleHitRadius(BROOD_SPITTER_POOL_RADIUS, h.player.radius));
   // the view carries the engine's own victim radius once it has cached the pilot
   const i = isolate(h.engine, 'spitter');
-  h.engine._bodies.px[i] = 120; h.engine._bodies.pz[i] = 0;
+  h.engine.view.px[i] = 120; h.engine.view.pz[i] = 0;
   stepSeconds(h, 0.1);
   assert.equal(view.victimRadius, h.player.radius);
 });
@@ -119,21 +119,21 @@ test('charger: the lane is as wide as the pass that hurts, and exactly that far'
     const h = boot({ wave: 7 });
     const i = isolate(h.engine, 'charger');
     assert.ok(i >= 0);
-    h.engine._bodies.px[i] = 250; h.engine._bodies.pz[i] = 0;
+    h.engine.view.px[i] = 250; h.engine.view.pz[i] = 0;
     h.state.simTime += DT;
     h.engine.step(h.state);
-    assert.equal(h.engine._bodies.phase[i], BROOD_PHASE_WINDUP);
+    assert.equal(h.engine.view.phase[i], BROOD_PHASE_WINDUP);
     const carrierRadius = SWARM_BROOD_FAMILIES.find((f) => f.id === 'charger').radius;
     const lane = chargerLane(h.engine.view, carrierRadius);
     assert.equal(lane.halfWidth, corridorHalfWidth(carrierRadius, h.player.radius));
     // stand the pilot on the lane's side rim, a third of the way down the committed bearing
-    const bearing = h.engine._bodies.teleDir[i];
+    const bearing = h.engine.view.teleDir[i];
     const along = lane.reach * 0.33;
     const nx = -Math.sin(bearing); const nz = Math.cos(bearing);
-    h.player.pos.x = h.engine._bodies.px[i] + Math.cos(bearing) * along + nx * (lane.halfWidth + lateralDelta);
-    h.player.pos.z = h.engine._bodies.pz[i] + Math.sin(bearing) * along + nz * (lane.halfWidth + lateralDelta);
+    h.player.pos.x = h.engine.view.px[i] + Math.cos(bearing) * along + nx * (lane.halfWidth + lateralDelta);
+    h.player.pos.z = h.engine.view.pz[i] + Math.sin(bearing) * along + nz * (lane.halfWidth + lateralDelta);
     stepSeconds(h, BROOD_CHARGER_WINDUP_S + 0.05);
-    assert.equal(h.engine._bodies.phase[i], BROOD_PHASE_DASH, 'the pass committed');
+    assert.equal(h.engine.view.phase[i], BROOD_PHASE_DASH, 'the pass committed');
     stepSeconds(h, 0.9);
     const slams = h.damage.filter((r) => r.origin && r.origin.id === 'brood_charger');
     rows.push([lateralDelta, slams.length]);
@@ -164,7 +164,7 @@ test('live charger telegraph and shield link join their true endpoints on either
     const h = boot({ wave: 7 });
     const i = isolate(h.engine, 'charger');
     assert.ok(i >= 0);
-    h.engine._bodies.px[i] = 120; h.engine._bodies.pz[i] = z;
+    h.engine.view.px[i] = 120; h.engine.view.pz[i] = z;
     h.state.simTime += DT; h.engine.step(h.state);
     assert.equal(h.engine.view.phase[i], BROOD_PHASE_WINDUP);
     const view = h.engine.view;

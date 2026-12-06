@@ -108,20 +108,20 @@ function step(h, ticks) {
 }
 
 function slotOf(engine, familyId) {
-  const idx = engine._bodies.liveFamilyId.indexOf(familyId);
+  const idx = engine.census().body.liveFamilyId.indexOf(familyId);
   if (idx < 0) return -1;
   for (let i = 0; i < SWARM_BROOD_MAX; i++) {
-    if (engine._bodies.alive[i] && engine._bodies.family[i] === idx) return i;
+    if (engine.view.alive[i] && engine.view.family[i] === idx) return i;
   }
   return -1;
 }
 
 function countFamily(engine, familyId) {
-  const idx = engine._bodies.liveFamilyId.indexOf(familyId);
+  const idx = engine.census().body.liveFamilyId.indexOf(familyId);
   if (idx < 0) return 0;
   let n = 0;
   for (let i = 0; i < SWARM_BROOD_MAX; i++) {
-    if (engine._bodies.alive[i] && engine._bodies.family[i] === idx) n += 1;
+    if (engine.view.alive[i] && engine.view.family[i] === idx) n += 1;
   }
   return n;
 }
@@ -135,11 +135,11 @@ function telegraphs(h, familyId) {
 function budget(engine) {
   return engine.census().alive
     + engine.view.pendingCount
-    + engine._hive().sacBudget
-    + engine._splitter().reserve
-    + engine._mother().reserve
-    + engine._machine().reserve
-    + engine._reserve().left;
+    + engine.census().hive.sacBudget
+    + engine.census().splitter.reserve
+    + engine.census().mother.reserve
+    + engine.census().machine.reserve
+    + engine.census().reserve.left;
 }
 
 /**
@@ -148,12 +148,12 @@ function budget(engine) {
  * ones), 'terrain' answers the massOnly shells the blast pings off.
  */
 function isolate(h, keep) {
-  h.engine._bodies.px[keep] = 5000;
-  h.engine._bodies.pz[keep] = 0;
+  h.engine.view.px[keep] = 5000;
+  h.engine.view.pz[keep] = 0;
   for (let k = 0; k < SWARM_BROOD_MAX; k++) {
-    if (!h.engine._bodies.alive[k] || k === keep) continue;
+    if (!h.engine.view.alive[k] || k === keep) continue;
     h.engine._killDirectForTest(k, 'explosive');
-    if (h.engine._bodies.alive[k]) h.engine._killDirectForTest(k, 'terrain');
+    if (h.engine.view.alive[k]) h.engine._killDirectForTest(k, 'terrain');
   }
 }
 
@@ -277,8 +277,8 @@ test('mirebulb: the hazard brake bites a moving hull, then the prime fuse detona
   h.player.vel.x = 40;
   h.player.vel.z = 0;
   for (let t = 0; t < 20; t++) {
-    h.engine._bodies.px[i] = 70; // 70 < slowRadius 80, > primeRange 56
-    h.engine._bodies.pz[i] = 0;
+    h.engine.view.px[i] = 70; // 70 < slowRadius 80, > primeRange 56
+    h.engine.view.pz[i] = 0;
     h.state.simTime += DT;
     h.state.tick = (h.state.tick || 0) + 1;
     h.engine.step(h.state);
@@ -293,15 +293,15 @@ test('mirebulb: the hazard brake bites a moving hull, then the prime fuse detona
   // shoving the pack through its authored burst.
   const grips = telegraphs(h, 'mirebulb').length;
   for (let t = 0; t < 3; t++) {
-    h.engine._bodies.px[i] = 40;
-    h.engine._bodies.pz[i] = 0;
+    h.engine.view.px[i] = 40;
+    h.engine.view.pz[i] = 0;
     h.state.simTime += DT;
     h.state.tick = (h.state.tick || 0) + 1;
     h.engine.step(h.state);
   }
   assert.ok(telegraphs(h, 'mirebulb').length > grips, 'the armed fuse never spoke');
   step(h, Math.ceil(fam.primeS / DT) + 30);
-  assert.equal(h.engine._bodies.alive[i], 0, 'the fuse never detonated the mirebulb');
+  assert.equal(h.engine.view.alive[i], 0, 'the fuse never detonated the mirebulb');
   const bursts = h.emitted.filter((e) => e.event === 'swarm:broodBurst'
     && e.payload.familyId === 'mirebulb');
   assert.ok(bursts.length >= 1, 'the authored death burst never fired');
@@ -327,24 +327,24 @@ test('clutchstone: massOnly armor — a collision is the only hatch, paying thre
   // clutchstone) paid two held mites each out of the same mite share.
   const splitsAlive = countFamily(h.engine, 'splitter') + countFamily(h.engine, 'clutchstone');
   assert.ok(splitsAlive > 1, 'wave 67 fields both splits families');
-  assert.equal(h.engine._splitter().reserve, splitsAlive * 2,
+  assert.equal(h.engine.census().splitter.reserve, splitsAlive * 2,
     'the splits reserve does not cover every splits family by flag');
 
   isolate(h, i);
   // Guns and blasts ping off the egg — massOnly admits only collision or terrain.
   h.engine._killDirectForTest(i, 'direct');
-  assert.equal(h.engine._bodies.alive[i], 1, 'a gun cracked the egg');
+  assert.equal(h.engine.view.alive[i], 1, 'a gun cracked the egg');
   h.engine._killDirectForTest(i, 'explosive');
-  assert.equal(h.engine._bodies.alive[i], 1, 'a blast cracked the egg');
+  assert.equal(h.engine.view.alive[i], 1, 'a blast cracked the egg');
   const mitesBefore = countFamily(h.engine, 'mite');
-  const heldBefore = h.engine._splitter().reserve;
+  const heldBefore = h.engine.census().splitter.reserve;
   const owedBefore = budget(h.engine);
   h.engine._killDirectForTest(i, 'collision');
-  assert.equal(h.engine._bodies.alive[i], 0, 'mass did not hatch the egg');
+  assert.equal(h.engine.view.alive[i], 0, 'mass did not hatch the egg');
   assert.equal(countFamily(h.engine, 'clutchstone'), 0);
   assert.equal(countFamily(h.engine, 'mite'), mitesBefore + 3,
     'the hatch did not pay its three mites');
-  assert.equal(h.engine._splitter().reserve, heldBefore - 2,
+  assert.equal(h.engine.census().splitter.reserve, heldBefore - 2,
     'the hatch did not draw the held share');
   assert.equal(budget(h.engine), owedBefore,
     'the hatch grew the wave — the egg and its children spend the same budget');
@@ -365,20 +365,20 @@ test('poxsac: births funded by flag — only an explosive cause stops her tide',
   // of the mite share — never above the authored total.
   const mothersAlive = countFamily(h.engine, 'brood_mother') + countFamily(h.engine, 'poxsac');
   assert.ok(mothersAlive >= 2, 'wave 75 fields both mothers');
-  assert.ok(h.engine._mother().reserve >= fam.birthBudget,
+  assert.ok(h.engine.census().mother.reserve >= fam.birthBudget,
     'her tide was never held back from the mite share');
   // Her own share honors her authored tide: she never walks with more than birthBudget.
-  assert.ok(h.engine._bodies.birthLeft[i] <= fam.birthBudget,
+  assert.ok(h.engine.census().body.birthLeft[i] <= fam.birthBudget,
     'she walks with more than her authored tide');
 
   isolate(h, i);
   // Guns, rams and walls all ping off — blastOnly admits only 'explosive'.
   for (const cause of ['direct', 'collision', 'terrain']) {
     h.engine._killDirectForTest(i, cause);
-    assert.equal(h.engine._bodies.alive[i], 1, `${cause} popped the sac — blastOnly broken`);
+    assert.equal(h.engine.view.alive[i], 1, `${cause} popped the sac — blastOnly broken`);
   }
   h.engine._killDirectForTest(i, 'explosive');
-  assert.equal(h.engine._bodies.alive[i], 0, 'a blast did not pop the sac');
+  assert.equal(h.engine.view.alive[i], 0, 'a blast did not pop the sac');
 });
 
 test('poxsac births mites on her own cadence, speaking her authored line once', () => {
@@ -389,14 +389,14 @@ test('poxsac births mites on her own cadence, speaking her authored line once', 
   assert.ok(i >= 0, 'wave 75 fields the pox sac');
   const fam = swarmBroodLateFamily('poxsac');
   isolate(h, i);
-  const left0 = h.engine._bodies.birthLeft[i];
+  const left0 = h.engine.census().body.birthLeft[i];
   assert.ok(left0 > 0, 'she was assigned no tide');
-  const heldBefore = h.engine._mother().reserve;
+  const heldBefore = h.engine.census().mother.reserve;
   step(h, Math.ceil((fam.birthEveryS + 0.4) / DT));
-  assert.ok(h.engine._bodies.birthLeft[i] < left0, 'she never birthed a mite');
-  const spent = heldBefore - h.engine._mother().reserve;
+  assert.ok(h.engine.census().body.birthLeft[i] < left0, 'she never birthed a mite');
+  const spent = heldBefore - h.engine.census().mother.reserve;
   assert.ok(spent >= 1, 'the tide did not spend the held share');
-  assert.ok(h.engine._bodies.birthTold[i] === 1, 'her first birth stayed silent');
+  assert.ok(h.engine.census().body.birthTold[i] === 1, 'her first birth stayed silent');
   const tells = telegraphs(h, 'poxsac');
   assert.ok(tells.length >= 1, 'her first birth never spoke');
   assert.equal(tells[0].payload.line, fam.telegraph.line,

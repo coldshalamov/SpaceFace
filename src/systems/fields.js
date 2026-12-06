@@ -171,14 +171,6 @@ function hasOwnEnumKey(obj) {
   return false;
 }
 
-/** Bench A/B: production default ON. Quiet latch skips idle discover+_publish. */
-let FIELDS_IDLE_QUIET_LATCH = true;
-export function setFieldsIdleQuietLatchForBench(enabled) {
-  FIELDS_IDLE_QUIET_LATCH = enabled !== false;
-}
-export function getFieldsIdleQuietLatchForBench() {
-  return FIELDS_IDLE_QUIET_LATCH !== false;
-}
 
 /** Membership / scavenger-discover rescan while latched (0.5 s @ 60 Hz). */
 const FIELDS_IDLE_QUIET_RESCAN_TICKS = 30;
@@ -1037,68 +1029,54 @@ export const fields = {
     // npc-plan-cadence, deepen with an idle quiet latch: skip the discover walk and the
     // quiet-path producers for up to 0.5 s while membership is stable; wake on entity-index
     // bump, rescan, or leaving idle (input/skim already ran above and clear idle when the
-    // player deploys). Unlatched idle still runs every quiet-path producer each tick.
-    // A queued Combo keeps the tick live: the well that set it up may already have expired, and
+    // player deploys). A queued Combo keeps the tick live: the well that set it up may already have expired, and
     // the queue drains only after the force pass (agy2 delta review).
     let idle = fieldsIdleSnapshot(rt, this._kernel, state) && !(this._comboQueue && this._comboQueue.length > 0);
     if (idle) {
-      if (FIELDS_IDLE_QUIET_LATCH !== false) {
-        const membership = fieldsMembershipVersion(state);
-        const tick = state.tick | 0;
-        const quiet = this._fieldsIdleQuiet;
-        if (quiet
-          && membership !== null
-          && quiet.membership === membership
-          && ((tick - (quiet.armedTick | 0)) < FIELDS_IDLE_QUIET_RESCAN_TICKS)
-          && (!this._wellBodies || this._wellBodies.size === 0)) {
-          state.fieldsRuntime = state.fieldsRuntime || {};
-          state.fieldsRuntime.quietLatched = true;
-          // Kernel is empty, but a tar cloud or a mine on the rim still needs its read.
-          this._publishFamilyRead(state, rt, dt);
-          return;
-        }
-        // Refuse latch while any awake scavenger/sweeper/salvor/anchor role exists — those
-        // still need the cadenced discover walk so loose-mass cones can arm (PQ-147.01).
-        // Also refuse if entity index is absent (membership is null) so fallback stays truthful.
-        const refuseLatch = membership == null || anyNpcFieldRoleInterest(state);
-        if (refuseLatch) this._fieldsIdleQuiet = null;
-        // Producers must stay live while unlatched-idle: a mass-seed ring or a newly
-        // orbit-capable host has to bootstrap out of an empty kernel, the cadenced
-        // NPC discover lets a scavenger spin up, and deferred well bookkeeping
-        // still needs its flush so external unregisters retire cleanly.
-        this._syncSeedLockField(state, rt);
-        this._syncNpcFields(state, rt);
-        // First-ever scan fires immediately so a fitted host doesn't wait out the
-        // cadence; later rescans ride the NPC plan period.
-        if (this._orbitScanned !== true || ((state.tick | 0) % NPC_FIELD_PLAN_PERIOD_TICKS) === 0) this._syncOrbit(state);
-        // Hitch bookkeeping must still run: its prev/inside swap is what ages out
-        // ring-membership memory, and a same-tick latch on a just-registered seed
-        // ring matches the non-idle order.
-        this._syncHitches(state, rt);
-        this._flushEndedWells(state);
-        idle = fieldsIdleSnapshot(rt, this._kernel, state);
-        if (idle) {
-          if (!refuseLatch) this._fieldsIdleQuiet = { membership, armedTick: tick };
-          this._publish(state, rt, 0, 0, 0);
-          state.fieldsRuntime = state.fieldsRuntime || {};
-          state.fieldsRuntime.quietLatched = !refuseLatch;
-          return;
-        }
-        // A producer armed something (seed ring / NPC cone / hitch) — fall through
-        // to the live force path with the latch disarmed.
-        this._fieldsIdleQuiet = null;
-      } else {
-        // Bench A/B: unlatched idle keeps every quiet-path producer live (see above).
-        this._syncSeedLockField(state, rt);
-        this._syncNpcFields(state, rt);
-        if (this._orbitScanned !== true || ((state.tick | 0) % NPC_FIELD_PLAN_PERIOD_TICKS) === 0) this._syncOrbit(state);
-        this._syncHitches(state, rt);
-        this._flushEndedWells(state);
-        this._publish(state, rt, 0, 0, 0);
+      const membership = fieldsMembershipVersion(state);
+      const tick = state.tick | 0;
+      const quiet = this._fieldsIdleQuiet;
+      if (quiet
+        && membership !== null
+        && quiet.membership === membership
+        && ((tick - (quiet.armedTick | 0)) < FIELDS_IDLE_QUIET_RESCAN_TICKS)
+        && (!this._wellBodies || this._wellBodies.size === 0)) {
         state.fieldsRuntime = state.fieldsRuntime || {};
-        state.fieldsRuntime.quietLatched = false;
+        state.fieldsRuntime.quietLatched = true;
+        // Kernel is empty, but a tar cloud or a mine on the rim still needs its read.
+        this._publishFamilyRead(state, rt, dt);
         return;
       }
+      // Refuse latch while any awake scavenger/sweeper/salvor/anchor role exists — those
+      // still need the cadenced discover walk so loose-mass cones can arm (PQ-147.01).
+      // Also refuse if entity index is absent (membership is null) so fallback stays truthful.
+      const refuseLatch = membership == null || anyNpcFieldRoleInterest(state);
+      if (refuseLatch) this._fieldsIdleQuiet = null;
+      // Producers must stay live while unlatched-idle: a mass-seed ring or a newly
+      // orbit-capable host has to bootstrap out of an empty kernel, the cadenced
+      // NPC discover lets a scavenger spin up, and deferred well bookkeeping
+      // still needs its flush so external unregisters retire cleanly.
+      this._syncSeedLockField(state, rt);
+      this._syncNpcFields(state, rt);
+      // First-ever scan fires immediately so a fitted host doesn't wait out the
+      // cadence; later rescans ride the NPC plan period.
+      if (this._orbitScanned !== true || ((state.tick | 0) % NPC_FIELD_PLAN_PERIOD_TICKS) === 0) this._syncOrbit(state);
+      // Hitch bookkeeping must still run: its prev/inside swap is what ages out
+      // ring-membership memory, and a same-tick latch on a just-registered seed
+      // ring matches the non-idle order.
+      this._syncHitches(state, rt);
+      this._flushEndedWells(state);
+      idle = fieldsIdleSnapshot(rt, this._kernel, state);
+      if (idle) {
+        if (!refuseLatch) this._fieldsIdleQuiet = { membership, armedTick: tick };
+        this._publish(state, rt, 0, 0, 0);
+        state.fieldsRuntime = state.fieldsRuntime || {};
+        state.fieldsRuntime.quietLatched = !refuseLatch;
+        return;
+      }
+      // A producer armed something (seed ring / NPC cone / hitch) — fall through
+      // to the live force path with the latch disarmed.
+      this._fieldsIdleQuiet = null;
     } else if (this._fieldsIdleQuiet) {
       this._fieldsIdleQuiet = null;
     }

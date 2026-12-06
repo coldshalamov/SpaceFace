@@ -72,7 +72,7 @@ describe('overkill fracture wire', () => {
       registry: { get: () => null },
     });
     try {
-      consequences.__noteLethalBlowForTest({
+      h.bus.emit('combat:damage', {
         targetId: 42,
         origin: { kind: 'weapon', weaponId: 'wpn_test' },
         before: { hull: 20, hullMax: 100 },
@@ -81,7 +81,7 @@ describe('overkill fracture wire', () => {
       const blow = consumeLethalBlow(42, h.state.tick);
       assert.ok(blow, 'overkill blow is remembered for the kill tick');
       assert.equal(blow.originKind, 'weapon');
-      consequences.__noteLethalBlowForTest({
+      h.bus.emit('combat:damage', {
         targetId: 43,
         origin: { kind: 'collision', id: 'terrain' },
         before: { hull: 20, hullMax: 100 },

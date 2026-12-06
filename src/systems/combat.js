@@ -58,20 +58,13 @@ const KILL_PRESENTATION_SURFACES = new Set(Object.values(KillSurface));
 const BEAM_QUERY_RADIUS_PAD = 256;
 
 // ── FB-090 owner-local quiet latch ──────────────────────────────────────────────
-// Bench A/B: production default ON. The per-tick ship walk only writes shield/cap regen and
+// The per-tick ship walk only writes shield/cap regen and
 // invuln expiry, and only for ships already below max or flagged invuln — damage arrives via
 // onHit/onWhipImpact (DIRTY.COMBAT marks) and spawn/despawn bumps the entity-index version, so
 // a scan that found nothing regenerating cannot find work until one of those signals fires.
 // A 0.5 s rescan covers foreign writers that drain cap/shield without marking dirty
 // (countermeasures, unique loot). Beams are checked live: a non-empty list means weapons fired
 // this tick and _applyBeamDamage must run.
-let COMBAT_QUIET_LATCH = true;
-export function setCombatQuietLatchForBench(enabled) {
-  COMBAT_QUIET_LATCH = enabled !== false;
-}
-export function getCombatQuietLatchForBench() {
-  return COMBAT_QUIET_LATCH !== false;
-}
 
 /** Membership rescan while latched (0.5 s @ 60 Hz). */
 const COMBAT_QUIET_RESCAN_TICKS = 30;
@@ -1453,8 +1446,7 @@ export const combat = {
     // damage is in flight, so the walk + beam sweep can only no-op this tick. The kernel still
     // runs — it owns attachment telemetry and keeps its own independent quiet path.
     const quiet = this._combatQuiet;
-    if (COMBAT_QUIET_LATCH !== false
-        && quiet
+    if (quiet
         && membership != null
         && quiet.membership === membership
         && !combatDirty
@@ -1515,8 +1507,7 @@ export const combat = {
     // Arm only when the just-run scan proved every live ship is fully serviced. A dirty mark or
     // live beam this tick keeps the walk live; a missing entity index refuses the latch so the
     // entityList fallback stays live for harnesses without the typed index.
-    if (COMBAT_QUIET_LATCH !== false
-        && membership != null
+    if (membership != null
         && !needsService
         && !combatDirty
         && beamsIdle) {

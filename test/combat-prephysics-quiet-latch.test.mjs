@@ -7,8 +7,6 @@ import { core } from '../src/core/coreSystem.js';
 import { actions } from '../src/systems/actions.js';
 import {
   getCombatKernel,
-  setCombatPrePhysicsQuietLatchForBench,
-  getCombatPrePhysicsQuietLatchForBench,
 } from '../src/combat/kernel.js';
 
 function boot(n = 24) {
@@ -61,8 +59,6 @@ function step(act, state) {
 }
 
 test('quiet latch engages on idle combat roster', () => {
-  setCombatPrePhysicsQuietLatchForBench(true);
-  assert.equal(getCombatPrePhysicsQuietLatchForBench(), true);
   const { state, act } = boot();
   const rt = step(act, state);
   assert.equal(rt.quietLatched, true);
@@ -71,7 +67,6 @@ test('quiet latch engages on idle combat roster', () => {
 });
 
 test('membership bump wakes quiet latch then re-arms', () => {
-  setCombatPrePhysicsQuietLatchForBench(true);
   const { state, act } = boot();
   step(act, state);
   assert.equal(state.combatRuntime.quietLatched, true);
@@ -82,7 +77,6 @@ test('membership bump wakes quiet latch then re-arms', () => {
 });
 
 test('combat action request wakes quiet latch', () => {
-  setCombatPrePhysicsQuietLatchForBench(true);
   const { state, act, helpers, player } = boot();
   step(act, state);
   assert.equal(state.combatRuntime.quietLatched, true);
@@ -98,7 +92,6 @@ test('combat action request wakes quiet latch', () => {
 });
 
 test('routeDamage wakes quiet latch', () => {
-  setCombatPrePhysicsQuietLatchForBench(true);
   const { state, act, helpers, ships } = boot();
   step(act, state);
   assert.equal(state.combatRuntime.quietLatched, true);
@@ -112,7 +105,6 @@ test('routeDamage wakes quiet latch', () => {
 });
 
 test('rescan catch-all wakes on an un-woken mutation', () => {
-  setCombatPrePhysicsQuietLatchForBench(true);
   const { state, act, ships } = boot();
   step(act, state);
   assert.equal(state.combatRuntime.quietLatched, true);
@@ -129,12 +121,4 @@ test('rescan catch-all wakes on an un-woken mutation', () => {
   step(act, state);
   assert.equal(state.combatRuntime.quietLatched, false);
   assert.ok(rt.heat < 9, `rescan walk cooled heat, got ${rt.heat}`);
-});
-
-test('bench toggle disables latch', () => {
-  setCombatPrePhysicsQuietLatchForBench(false);
-  const { state, act } = boot(8);
-  step(act, state);
-  assert.equal(state.combatRuntime?.quietLatched, false);
-  setCombatPrePhysicsQuietLatchForBench(true);
 });

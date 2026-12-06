@@ -7,9 +7,6 @@ import { core } from '../src/core/coreSystem.js';
 import { actions } from '../src/systems/actions.js';
 import {
   getCombatKernel,
-  setCombatPrePhysicsQuietLatchForBench,
-  setCombatPostPhysicsQuietSkipForBench,
-  getCombatPostPhysicsQuietSkipForBench,
 } from '../src/combat/kernel.js';
 
 function boot(n = 24) {
@@ -63,9 +60,6 @@ function step(act, kernel, state) {
 }
 
 test('postPhysics quiet skip engages when prePhysics latch armed', () => {
-  setCombatPrePhysicsQuietLatchForBench(true);
-  setCombatPostPhysicsQuietSkipForBench(true);
-  assert.equal(getCombatPostPhysicsQuietSkipForBench(), true);
   const { state, act, kernel } = boot();
   const rt = step(act, kernel, state);
   assert.equal(rt.quietLatched, true);
@@ -76,8 +70,6 @@ test('postPhysics quiet skip engages when prePhysics latch armed', () => {
 });
 
 test('membership bump wakes prePhysics latch then postPhysics skip re-arms', () => {
-  setCombatPrePhysicsQuietLatchForBench(true);
-  setCombatPostPhysicsQuietSkipForBench(true);
   const { state, act, kernel } = boot();
   step(act, kernel, state);
   assert.equal(state.combatRuntime.postPhysicsQuietSkipped, true);
@@ -89,8 +81,6 @@ test('membership bump wakes prePhysics latch then postPhysics skip re-arms', () 
 });
 
 test('routeDamage clears postPhysics quiet skip', () => {
-  setCombatPrePhysicsQuietLatchForBench(true);
-  setCombatPostPhysicsQuietSkipForBench(true);
   const { state, act, kernel, helpers, ships } = boot();
   step(act, kernel, state);
   assert.equal(state.combatRuntime.postPhysicsQuietSkipped, true);
@@ -114,19 +104,8 @@ test('routeDamage clears postPhysics quiet skip', () => {
   assert.ok(state.combat.entities[String(target.id)]);
 });
 
-test('bench toggle disables postPhysics quiet skip', () => {
-  setCombatPrePhysicsQuietLatchForBench(true);
-  setCombatPostPhysicsQuietSkipForBench(false);
-  const { state, act, kernel } = boot(8);
-  step(act, kernel, state);
-  assert.equal(state.combatRuntime?.quietLatched, true);
-  assert.equal(state.combatRuntime?.postPhysicsQuietSkipped, false);
-  setCombatPostPhysicsQuietSkipForBench(true);
-});
 
 test('dirtyWakeOk: heat then cool re-arms postPhysics skip', () => {
-  setCombatPrePhysicsQuietLatchForBench(true);
-  setCombatPostPhysicsQuietSkipForBench(true);
   const { state, act, kernel, helpers, ships } = boot();
   step(act, kernel, state);
   assert.equal(state.combatRuntime.postPhysicsQuietSkipped, true);

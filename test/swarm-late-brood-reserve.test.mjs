@@ -79,7 +79,7 @@ function familyIndex(id) {
 function countFamily(engine, famIdx) {
   let n = 0;
   for (let i = 0; i < SWARM_BROOD_MAX; i++) {
-    if (engine._bodies.alive[i] && engine._bodies.family[i] === famIdx) n += 1;
+    if (engine.view.alive[i] && engine.view.family[i] === famIdx) n += 1;
   }
   return n;
 }
@@ -88,10 +88,10 @@ function countFamily(engine, famIdx) {
 function budget(engine) {
   return engine.census().alive
     + engine.view.pendingCount
-    + engine._hive().sacBudget
-    + engine._splitter().reserve
-    + engine._mother().reserve
-    + engine._reserve().left;
+    + engine.census().hive.sacBudget
+    + engine.census().splitter.reserve
+    + engine.census().mother.reserve
+    + engine.census().reserve.left;
 }
 
 // (a) The band law: below the gate, on champion waves, and in the Hive the picker is
@@ -130,8 +130,8 @@ test('the picker gates on band, champion and eligibility law', () => {
 test('pre-band wave in a plain arena keeps no reserve and drops nothing mid-wave', () => {
   const h = boot(24);
   h.engine.prepareWave(h.state.run, 24);
-  assert.equal(h.engine._reserve().family, null);
-  assert.equal(h.engine._reserve().left, 0);
+  assert.equal(h.engine.census().reserve.family, null);
+  assert.equal(h.engine.census().reserve.left, 0);
   h.engine.spawnWave(h.state);
   assert.equal(budget(h.engine), swarmBroodPopulation(24), 'the whole plan is accounted for');
   step(h, Math.ceil((SWARM_BROOD_RESERVE_DELAY_S + 5) * 60));
@@ -148,8 +148,8 @@ test('a wave-29 room drops one bounded late group mid-wave, inside the plan', ()
   h2.engine.prepareWave(h2.state.run, 29);
 
   // Deterministic pick across two engines on the same (seed, wave) stream.
-  const res = h.engine._reserve();
-  assert.deepEqual(h2.engine._reserve(), res, 'the reserve pick is not deterministic');
+  const res = h.engine.census().reserve;
+  assert.deepEqual(h2.engine.census().reserve, res, 'the reserve pick is not deterministic');
   const fam = swarmBroodLateFamily(res.family);
   assert.ok(fam && fam.fromWave <= 29 && !fam.births && !fam.splits,
     `reserve family ${res.family} breaks the eligibility law`);
@@ -159,19 +159,19 @@ test('a wave-29 room drops one bounded late group mid-wave, inside the plan', ()
 
   const spawned = h.engine.spawnWave(h.state);
   assert.ok(spawned > 0);
-  assert.ok(Number.isFinite(h.engine._reserve().releaseAt), 'the drop clock never armed');
+  assert.ok(Number.isFinite(h.engine.census().reserve.releaseAt), 'the drop clock never armed');
   // (c) The reserve spent from the wave budget: alive + still-held = the population law.
   assert.equal(budget(h.engine), swarmBroodPopulation(29),
     'immediate + held bodies moved off the authored population');
 
   // Before the clock: nothing drops early.
   step(h, Math.floor((SWARM_BROOD_RESERVE_DELAY_S - 5) * 60));
-  assert.equal(h.engine._reserve().left, res.left, 'the reserve dropped ahead of its beat');
+  assert.equal(h.engine.census().reserve.left, res.left, 'the reserve dropped ahead of its beat');
   assert.equal(h.emitted.filter((e) => e.event === 'swarm:broodReserve').length, 0);
 
   // Past the clock: exactly one group lands, all of it, speaking the family's line.
   step(h, Math.ceil(10 * 60));
-  assert.equal(h.engine._reserve().left, 0, 'the reserve never landed');
+  assert.equal(h.engine.census().reserve.left, 0, 'the reserve never landed');
   const drops = h.emitted.filter((e) => e.event === 'swarm:broodReserve');
   assert.ok(drops.length >= 1, 'no reserve drop receipt');
   assert.equal(drops.reduce((s, e) => s + e.payload.count, 0), res.left,
@@ -197,16 +197,16 @@ test('a wave-29 room drops one bounded late group mid-wave, inside the plan', ()
 test('the Hive keeps its sac reserve and fields no late drop', () => {
   const h = boot(29, HIVE_ARENA_ID);
   h.engine.prepareWave(h.state.run, 29);
-  assert.ok(h.engine._hive().sacBudget > 0, 'the Hive lost its sac reserve');
-  assert.equal(h.engine._reserve().left, 0, 'the Hive grew a second reserve lane');
-  assert.equal(h.engine._reserve().family, null);
+  assert.ok(h.engine.census().hive.sacBudget > 0, 'the Hive lost its sac reserve');
+  assert.equal(h.engine.census().reserve.left, 0, 'the Hive grew a second reserve lane');
+  assert.equal(h.engine.census().reserve.family, null);
   const spawned = h.engine.spawnWave(h.state);
   assert.equal(budget(h.engine), swarmBroodPopulation(29));
   step(h, Math.ceil((SWARM_BROOD_RESERVE_DELAY_S + 5) * 60));
   assert.equal(h.emitted.filter((e) => e.event === 'swarm:broodReserve').length, 0,
     'a Hive wave dropped a late reserve');
   // The sac budget is only spent by the arena's sac pulses — the engine never bleeds it.
-  assert.ok(h.engine._hive().sacBudget > 0);
+  assert.ok(h.engine.census().hive.sacBudget > 0);
   void spawned;
 });
 
@@ -214,13 +214,13 @@ test('the Hive keeps its sac reserve and fields no late drop', () => {
 test('the dropped group lands on the gate ring inside the population cap', () => {
   const h = boot(29);
   h.engine.prepareWave(h.state.run, 29);
-  const res = h.engine._reserve();
+  const res = h.engine.census().reserve;
   assert.ok(res.left > 0, 'wave 29 holds a reserve');
   h.engine.spawnWave(h.state);
   // Serials minted so far belong to the open cohort; anything above them is the drop's.
   let maxSerial = 0;
   for (let i = 0; i < SWARM_BROOD_MAX; i++) {
-    if (h.engine._bodies.alive[i]) maxSerial = Math.max(maxSerial, h.engine._bodies.serial[i]);
+    if (h.engine.view.alive[i]) maxSerial = Math.max(maxSerial, h.engine.census().body.serial[i]);
   }
   let dropped = false;
   const ticks = Math.ceil((SWARM_BROOD_RESERVE_DELAY_S + 5) * 60);
@@ -234,12 +234,12 @@ test('the dropped group lands on the gate ring inside the population cap', () =>
   for (let i = 0; i < SWARM_BROOD_MAX; i++) {
     // Serials above the open cohort's mark are mid-wave births: the mother drops mites
     // on her own cadence — the reserve group is exactly the late-family subset.
-    if (!h.engine._bodies.alive[i] || h.engine._bodies.serial[i] <= maxSerial
-      || h.engine._bodies.family[i] !== famIdx) continue;
+    if (!h.engine.view.alive[i] || h.engine.census().body.serial[i] <= maxSerial
+      || h.engine.view.family[i] !== famIdx) continue;
     landed += 1;
     const d = Math.hypot(
-      h.engine._bodies.px[i] - h.player.pos.x,
-      h.engine._bodies.pz[i] - h.player.pos.z,
+      h.engine.view.px[i] - h.player.pos.x,
+      h.engine.view.pz[i] - h.player.pos.z,
     );
     assert.ok(d > 60 && d < 240, `reserve body landed ${d.toFixed(1)}wu off the player — off the gate ring`);
   }

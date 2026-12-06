@@ -58,14 +58,14 @@ function boot(wave) {
 function countFamily(engine, familyIndex) {
   let n = 0;
   for (let i = 0; i < SWARM_BROOD_MAX; i++) {
-    if (engine._bodies.alive[i] && engine._bodies.family[i] === familyIndex) n += 1;
+    if (engine.view.alive[i] && engine.view.family[i] === familyIndex) n += 1;
   }
   return n;
 }
 
 function firstFamily(engine, familyIndex) {
   for (let i = 0; i < SWARM_BROOD_MAX; i++) {
-    if (engine._bodies.alive[i] && engine._bodies.family[i] === familyIndex) return i;
+    if (engine.view.alive[i] && engine.view.family[i] === familyIndex) return i;
   }
   return -1;
 }
@@ -73,9 +73,9 @@ function firstFamily(engine, familyIndex) {
 function budget(engine) {
   return engine.census().alive
     + engine.view.pendingCount
-    + engine._hive().sacBudget
-    + engine._splitter().reserve
-    + engine._mother().reserve;
+    + engine.census().hive.sacBudget
+    + engine.census().splitter.reserve
+    + engine.census().mother.reserve;
 }
 
 function step(engine, state, ticks) {
@@ -110,17 +110,17 @@ test('the brood mother walks a mite tide and stops it when she dies, seed 4242',
     + SWARM_BROOD_LATE_FAMILIES.findIndex((row) => row.id === 'brood_mother');
   const miteIndex = SWARM_BROOD_FAMILIES.findIndex((row) => row.id === 'mite');
   assert.equal(countFamily(h.engine, motherIndex), 1);
-  assert.equal(h.engine._mother().reserve, mother.birthBudget);
+  assert.equal(h.engine.census().mother.reserve, mother.birthBudget);
   assert.equal(budget(h.engine), swarmBroodPopulation(23));
   assert.ok(h.engine.census().alive <= SWARM_BROOD_MAX);
 
   const slot = firstFamily(h.engine, motherIndex);
-  const bornAt = { x: h.engine._bodies.px[slot], z: h.engine._bodies.pz[slot] };
+  const bornAt = { x: h.engine.view.px[slot], z: h.engine.view.pz[slot] };
   const mitesAtOpen = countFamily(h.engine, miteIndex);
   step(h.engine, h.state, 40);
   const walked = Math.hypot(
-    h.engine._bodies.px[slot] - bornAt.x,
-    h.engine._bodies.pz[slot] - bornAt.z,
+    h.engine.view.px[slot] - bornAt.x,
+    h.engine.view.pz[slot] - bornAt.z,
   );
   assert.ok(walked > 1, 'the mother walks the room');
   assert.equal(countFamily(h.engine, miteIndex), mitesAtOpen, 'the tide waits out its cadence');
@@ -141,14 +141,14 @@ test('the brood mother walks a mite tide and stops it when she dies, seed 4242',
   assert.equal(telegraphs[0].payload.bark, mother.telegraph.bark);
   assert.equal(telegraphs[0].payload.line, mother.telegraph.line);
   assert.equal(telegraphs[0].payload.cue, mother.telegraph.cue);
-  assert.equal(h.engine._mother().reserve, mother.birthBudget - 1);
+  assert.equal(h.engine.census().mother.reserve, mother.birthBudget - 1);
   assert.equal(budget(h.engine), swarmBroodPopulation(23));
-  assert.equal(h.engine._bodies.alive[slot], 1);
+  assert.equal(h.engine.view.alive[slot], 1);
 
   const mitesAtKill = countFamily(h.engine, miteIndex);
   h.engine._killDirectForTest(slot, 'direct');
-  assert.equal(h.engine._bodies.alive[slot], 0);
-  assert.equal(h.engine._mother().reserve, 0, 'her unspent tide is dropped');
+  assert.equal(h.engine.view.alive[slot], 0);
+  assert.equal(h.engine.census().mother.reserve, 0, 'her unspent tide is dropped');
   step(h.engine, h.state, Math.ceil(mother.birthEveryS / DT) * 3);
   assert.equal(countFamily(h.engine, miteIndex), mitesAtKill, 'a dead mother births nothing more');
   assert.ok(h.engine.census().alive <= SWARM_BROOD_MAX);
