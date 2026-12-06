@@ -7,7 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  FOUNDRY_FLOOR_TOP_Y, FOUNDRY_HALL_DOORS, FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z, FOUNDRY_HALL_START, FOUNDRY_PARTITION_X, FOUNDRY_TUNNEL_DEPTH, FOUNDRY_WALL_HALF_DEPTH, foundryHallContains, foundryHallEnclosed, planFoundryHall, rankFoundryDoors, foundryHallRoute, foundryHallOnPartition, FOUNDRY_PARTITION_GAPS, FOUNDRY_FREIGHT_LANE_Z,
+  FOUNDRY_FLOOR_TOP_Y, FOUNDRY_HALL_DOORS, FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z, FOUNDRY_HALL_START, FOUNDRY_PARTITION_X, FOUNDRY_TUNNEL_DEPTH, FOUNDRY_WALL_HALF_DEPTH, foundryHallContains, foundryHallEnclosed, planFoundryHall, rankFoundryDoors, foundryHallRoute, foundryHallOnPartition, FOUNDRY_PARTITION_GAPS, FOUNDRY_FREIGHT_LANE_Z, FOUNDRY_FREIGHT_STRIP_HALF, FOUNDRY_PORTAL_HALF_WIDTH,
   FOUNDRY_GATE_FACE_X, foundryGatehouseBay,
 } from '../src/data/foundryHall.js';
 import { GATE_BEARINGS } from '../src/data/swarmArenaLayout.js';
@@ -71,7 +71,7 @@ test('the level is authored, five times the first hall, closed at every bearing,
     }
   }
   // Blast doors around the perimeter and in the partitions' machine bays, never in the camera-side
-  // south wall (the freight line runs along it), each on a wall face and opening into the room.
+  // south wall, each on a wall face and opening into the room.
   assert.ok(hall.doors.every((door) => door.side !== 'south'), 'no door opens onto the freight line');
   for (const door of hall.doors) {
     const lx = door.pos.x - at.x;
@@ -390,4 +390,24 @@ test('round five: the boss comes through the gatehouse, seats a few hundred WU o
   step(Math.ceil((FOUNDRY_CAPITAL_RESEAT_S + 20) * 60));
   const after = Math.hypot(b.pos.x - hold.x, b.pos.z - hold.z);
   assert.ok(after < before - 400, `the boss follows a far pilot along open floor (${Math.round(before)} -> ${Math.round(after)} WU)`);
+});
+
+test('the freight line stays within one short flight of the opening fight', () => {
+  assert.ok(Math.abs(FOUNDRY_FREIGHT_LANE_Z - FOUNDRY_HALL_START.z) <= 600, 'the freight line stays within one short flight of the opening fight');
+});
+
+test('no side-wall door overlaps the freight line portal band', () => {
+  const lo = FOUNDRY_FREIGHT_LANE_Z - FOUNDRY_PORTAL_HALF_WIDTH - 24;
+  const hi = FOUNDRY_FREIGHT_LANE_Z + FOUNDRY_PORTAL_HALF_WIDTH + 24;
+  for (const door of FOUNDRY_HALL_DOORS) {
+    if (door.side !== 'west' && door.side !== 'east') continue;
+    assert.ok(door.along + 56 < lo || door.along - 56 > hi, `${door.id} (${door.along - 56}..${door.along + 56}) stays clear of the portal band ${lo}..${hi}`);
+  }
+});
+
+test('the optic fuse berth stays clear of the freight strip', () => {
+  const berthZ = 498;
+  const berthR = 230;
+  const gap = Math.abs(berthZ - FOUNDRY_FREIGHT_LANE_Z) - berthR - FOUNDRY_FREIGHT_STRIP_HALF;
+  assert.ok(gap >= 36, `the berth disc clears the crush strip by at least 36 WU (${gap})`);
 });

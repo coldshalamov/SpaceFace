@@ -13,7 +13,7 @@
 //
 // Frame: hall-local x and z. The chase camera sits on the -z ("north") side, tilted ~60 degrees
 // and never yaws, so +z ("south") is screen UP (the far side) and +x is screen LEFT. The north wall
-// is the near, camera-side wall; the south wall, with the freight line, is the far wall. The interior is the rectangle |x| <= HALF_X, |z| <= HALF_Z.
+// is the near, camera-side wall; the south wall is the far wall. The freight line crosses the main floor a short flight up-screen of the start. The interior is the rectangle |x| <= HALF_X, |z| <= HALF_Z.
 
 import { foundryPlateShape } from './foundryPlate.js';
 import { FOUNDRY_PRESS_TIMING } from './foundryMachineCycle.js';
@@ -40,8 +40,8 @@ const JOINT_OVERLAP = 2;
 export const FOUNDRY_WALL_TOP_Y = Object.freeze({ north: 14, east: 44, west: 44, south: 52, partition: 44 });
 /** Where the pilot stands at run start, hall-local: on the main floor, south of the furnace hearth. */
 export const FOUNDRY_HALL_START = Object.freeze({ x: 0, z: 260 });
-/** The freight line runs west to east near the south wall, through tunnels in both side walls. */
-export const FOUNDRY_FREIGHT_LANE_Z = 1680;
+/** The freight line runs west to east a short flight up-screen of the pilot's start (z 800), through tunnels in both side walls. */
+export const FOUNDRY_FREIGHT_LANE_Z = 800;
 /** Half width of the lane strip nothing is parked on (containers are 18 WU in radius). */
 export const FOUNDRY_FREIGHT_STRIP_HALF = 36;
 export const FOUNDRY_PORTAL_HALF_WIDTH = 44;
@@ -65,7 +65,7 @@ const PX = FOUNDRY_PARTITION_X;
 export const FOUNDRY_PARTITION_GAPS = Object.freeze([
   Object.freeze({ c: -1300, h: 190 }),
   Object.freeze({ c: 0, h: 230 }),
-  Object.freeze({ c: 1180, h: 190 }),
+  Object.freeze({ c: 1420, h: 190 }),
   Object.freeze({ c: FOUNDRY_FREIGHT_LANE_Z, h: 90 }),
 ]);
 
@@ -85,9 +85,9 @@ export const FOUNDRY_HALL_DOORS = Object.freeze([
   Object.freeze({ id: 'door_n_e2', side: 'north', along: 2050 }),
   // Side walls: north and south bay of each wing.
   Object.freeze({ id: 'door_w_n', side: 'west', along: -760 }),
-  Object.freeze({ id: 'door_w_s', side: 'west', along: 760 }),
+  Object.freeze({ id: 'door_w_s', side: 'west', along: 560 }),
   Object.freeze({ id: 'door_e_n', side: 'east', along: -760 }),
-  Object.freeze({ id: 'door_e_s', side: 'east', along: 760 }),
+  Object.freeze({ id: 'door_e_s', side: 'east', along: 560 }),
   // Partition machine bays, both faces.
   Object.freeze({ id: 'door_pw_n_main', side: 'partition_w', face: 1, along: -660 }),
   Object.freeze({ id: 'door_pw_n_wing', side: 'partition_w', face: -1, along: -660 }),
@@ -411,7 +411,7 @@ const BAY_STAMPS = Object.freeze({
 // a trailing ' for a quarter turn) or '.' for open floor: the start pocket and hearth, the axis to
 // the Forge, the killing floor north of the hearth, and the wing floors at the partition gaps.
 const BAY_COLUMNS = Object.freeze([-2225, -1525, -750, 0, 750, 1525, 2225]);
-const BAY_ROWS = Object.freeze([-1560, -1060, -560, -60, 440, 940, 1360]);
+const BAY_ROWS = Object.freeze([-1560, -1060, -560, -60, 440, 1190, 1650]);
 const BAY_GRID = Object.freeze([
   "R' F  P  .  F  G' R'",
   "P  G  G  R' C  F  . ",

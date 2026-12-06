@@ -20,7 +20,7 @@
 // Bearings follow GATE_BEARINGS in waveMaterialization.js: +z is south (rear), +x/−z is NE.
 // The fight ring is SWARM_DEBRIS_FIGHT_RADIUS ≈ 400; ~310 puts a pad on the wall line, inside
 // it but out of the through-lane. Crate spots stay mid-room, ≥80 WU clear of the freight lane's
-// centreline so a passing string never sweeps a label.
+// centreline (hall z 800, a short flight up-screen of the start) so a passing string never sweeps a label.
 
 import { LAGRANGE_FLOOR_PLAN } from './lagrangeLevel.js';
 import { CRYO_FLOOR_PLAN } from './cryoLevel.js';
