@@ -38,10 +38,11 @@ import {
 import { loadCrucibleMeta, recordKey } from './survivalRecords.js';
 import { isOnboardingTeaching } from '../core/onboardingReadModel.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
+import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 
 export const ACHIEVEMENTS_FMT = 'spaceface-achievements';
 export const ACHIEVEMENTS_SCHEMA_VERSION = 1;
-export const ACHIEVEMENTS_STORAGE_KEY = 'sf.save.achievements';
+export const ACHIEVEMENTS_STORAGE_KEY = STORAGE_KEYS.achievementsKey;
 export const ACHIEVEMENT_UNLOCKED_EVENT = 'achievement:unlocked';
 export const ACHIEVEMENT_NOTICE_ID = 'achievement:notice';
 

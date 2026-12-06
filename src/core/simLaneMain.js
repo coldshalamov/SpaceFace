@@ -22,6 +22,7 @@
 import { COMBAT_DRAW_PACKET_SCHEMA } from '../runtime/combatDrawPacket.js';
 import { createCommittedCombatFrameReceiver, createCommittedCombatFrameView } from '../runtime/committedCombatFrame.js';
 import { takeModelTruthCensusBytes } from '../data/modelTruth.js';
+import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 import {
   COMMITTED_IMPACT_CUE_EVENTS,
   combatCueRidesLeadClock,
@@ -261,9 +262,9 @@ function applyLaneSaveStorageOps(ops, relayFallback = null, failedWrites = null,
         if (!storage) throw new Error('main storage unavailable');
         // Do not publish a new slot index over an older primary after a quota failure.
         // The worker's commit check will see the unchanged index and retry or fail closed.
-        if (op.key === 'sf.save.index' && failedWrites
-            && [...failedWrites].some(([key, reason]) => key.startsWith('sf.save.')
-              && key !== 'sf.save.index' && reason === 'QuotaExceededError')) {
+        if (op.key === STORAGE_KEYS.indexKey && failedWrites
+            && [...failedWrites].some(([key, reason]) => key.startsWith(STORAGE_KEYS.savePrefix)
+              && key !== STORAGE_KEYS.indexKey && reason === 'QuotaExceededError')) {
           retainFailedWrite(op.key, op.value);
           continue;
         }

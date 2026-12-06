@@ -5,8 +5,9 @@
 import { DEFAULT_VIDEO_FRAME_CAP, qualityModeForVideo } from '../render/adaptiveQuality.js';
 import { normalizeWorldResolution } from '../render/worldResolution.js';
 import { normalizeVideoBrightness } from '../render/brightness.js';
+import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 
-export const PROFILE_SETTINGS_KEY = 'sf.settings.profile.v1';
+export const PROFILE_SETTINGS_KEY = STORAGE_KEYS.profileKey;
 export const MASSLINE_BINDING_PROFILE_SPACE = 'space-v1';
 export const MASSLINE_BINDING_PROFILE_LEGACY = 'legacy-f-v1';
 export const ONE_SET_OF_KEYS_VERSION = 1;

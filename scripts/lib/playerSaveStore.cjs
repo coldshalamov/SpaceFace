@@ -15,13 +15,20 @@ const PLAYER_STORE_ROUTE = '/__spaceface_player_store';
 const PLAYER_STORE_ORIGIN_ROUTE = '/__spaceface_player_store/origin';
 const PLAYER_STORE_REL = 'player-saves';
 const APP_FOLDER = 'SpaceFace';
-const ALLOWED_KEY = /^(sf\.save\.[A-Za-z0-9._-]+|sf\.recovery\.[A-Za-z0-9._-]+|sf\.settings\.profile\.v1)$/;
+const KEYS = require('../../src/save/storageKeys.json');
+const SAVE_PREFIX = KEYS.savePrefix;
+const RECOVERY_PREFIX = KEYS.recoveryPrefix;
+const SETTINGS_PREFIX = KEYS.settingsPrefix;
+const SAVE_TOMBSTONE_PREFIX = SAVE_PREFIX + KEYS.tombstoneInfix;
+const escapeRe = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const slotRe = `[${KEYS.slotChars}]+`;
+const ALLOWED_KEY = new RegExp(`^(${escapeRe(SAVE_PREFIX)}${slotRe}|${escapeRe(RECOVERY_PREFIX)}${slotRe}|${escapeRe(KEYS.profileKey)})$`);
 const MAX_BODY_BYTES = 12 * 1024 * 1024;
 const MAX_KEYS = 64;
 const MAX_VALUE_CHARS = 6 * 1024 * 1024;
-const INDEX_KEY = 'sf.save.index';
-const SAVE_KEY = /^sf\.(save|recovery)\.(?!deleted\.).+$/;
-const TOMBSTONE_KEY = /^sf\.(save|recovery)\.deleted\.(.+)$/;
+const INDEX_KEY = KEYS.indexKey;
+const SAVE_KEY = new RegExp(`^(?:${escapeRe(SAVE_PREFIX)}|${escapeRe(RECOVERY_PREFIX)})(?!${escapeRe(KEYS.tombstoneInfix)}).+$`);
+const TOMBSTONE_KEY = new RegExp(`^(${escapeRe(SAVE_PREFIX)}|${escapeRe(RECOVERY_PREFIX)})${escapeRe(KEYS.tombstoneInfix)}(.+)$`);
 const ENVELOPE_STAMP = /^\s*\{\s*"fmt"\s*:\s*"spaceface-save(?:-gz)?"[^{}]*?"savedAt"\s*:\s*"([^"]+)"/;
 const LOCK_WAIT_MS = 1500;
 const LOCAL_STORAGE_DUMP_SOURCE = [
@@ -31,7 +38,7 @@ const LOCAL_STORAGE_DUMP_SOURCE = [
   '    for (let i = 0; i < localStorage.length; i++) {',
   '      const key = localStorage.key(i);',
   '      if (!key) continue;',
-  '      if (key.startsWith("sf.save.") || key.startsWith("sf.recovery.") || key.startsWith("sf.settings.")) {',
+  `      if (${[SAVE_PREFIX, RECOVERY_PREFIX, SETTINGS_PREFIX].map((prefix) => `key.startsWith(${JSON.stringify(prefix)})`).join(' || ')}) {`,
   '        keys[key] = localStorage.getItem(key);',
   '      }',
   '    }',
@@ -109,8 +116,8 @@ function readPlayerStoreKeysSync(dir) {
 function playerStoreHasSaves(dir) {
   const keys = readPlayerStoreKeysSync(dir);
   for (const key of Object.keys(keys)) {
-    if (key === 'sf.save.index' || key.startsWith('sf.settings.')) continue;
-    if (key.startsWith('sf.save.') || key.startsWith('sf.recovery.')) return true;
+    if (key === INDEX_KEY || key.startsWith(SETTINGS_PREFIX)) continue;
+    if (key.startsWith(SAVE_PREFIX) || key.startsWith(RECOVERY_PREFIX)) return true;
   }
   return false;
 }
@@ -218,11 +225,11 @@ function preflightLivePatch(root, patch, expectedPrimary) {
       if (!deletedAt) continue;
       const previous = Date.parse(parseRecord(readStoreValue(root, key))?.deletedAt) || 0;
       if (deletedAt < previous) conflicts.push(key);
-      const target = `sf.${tombstone[1]}.${tombstone[2]}`;
+      const target = tombstone[1] + tombstone[2];
       if (Object.hasOwn(patch, target) && patch[target] === null && deletedAt < generationForKey(target)) {
         // A quota deletion can accompany a newer primary. Preserve the already
         // newer recovery copy without blocking that primary or filing a false delete.
-        const primary = `sf.save.${tombstone[2]}`;
+        const primary = SAVE_PREFIX + tombstone[2];
         if (target !== primary && saveTime(patch[primary]) > generationForKey(primary)) {
           delete patch[target];
           delete patch[key];
@@ -234,19 +241,19 @@ function preflightLivePatch(root, patch, expectedPrimary) {
     const expected = Object.hasOwn(expectedPrimary, key) ? expectedPrimary[key] : undefined;
     const incomingTime = saveTime(value);
     if (!incomingTime && expected === undefined) continue;
-    if (key.startsWith('sf.save.')) {
-      const deletedAt = Date.parse(parseRecord(readStoreValue(root, `sf.save.deleted.${key.slice('sf.save.'.length)}`))?.deletedAt) || 0;
+    if (key.startsWith(SAVE_PREFIX)) {
+      const deletedAt = Date.parse(parseRecord(readStoreValue(root, SAVE_TOMBSTONE_PREFIX + key.slice(SAVE_PREFIX.length)))?.deletedAt) || 0;
       if (deletedAt > 0 && deletedAt >= incomingTime) { conflicts.push(key); continue; }
     }
     const current = readStoreValue(root, key);
     if (expected !== undefined) {
       const digest = current === null ? null : createHash('sha256').update(current).digest('hex');
-      if (current === value || expected === digest) repairs.add(key.slice('sf.save.'.length));
+      if (current === value || expected === digest) repairs.add(key.slice(SAVE_PREFIX.length));
       else conflicts.push(key);
     } else if (incomingTime < saveTime(current)) {
       // A forward primary can rotate a local backup older than the drawer's
       // backup. Keep the stronger recovery copy while admitting that primary.
-      const primary = key.replace(/^sf\.recovery\./, 'sf.save.');
+      const primary = key.startsWith(RECOVERY_PREFIX) ? SAVE_PREFIX + key.slice(RECOVERY_PREFIX.length) : key;
       if (key !== primary && saveTime(patch[primary]) > generationForKey(primary)) delete patch[key];
       else conflicts.push(key);
     }
@@ -258,7 +265,7 @@ function preflightLivePatch(root, patch, expectedPrimary) {
   if (!incoming || !current) return;
   let changed = false;
   for (const [slot, card] of Object.entries(current)) {
-    const key = `sf.save.${slot}`;
+    const key = SAVE_PREFIX + slot;
     if (repairs.has(slot) || (Object.hasOwn(patch, key) && patch[key] == null)) continue;
     const priorTime = Date.parse(card?.savedAt) || 0;
     const nextTime = Object.hasOwn(incoming, slot) ? Date.parse(incoming[slot]?.savedAt) || 0 : 0;
@@ -402,7 +409,7 @@ async function handlePlayerStoreRequest(req, res, dir) {
     const expectedPrimary = payload.expectedPrimary === undefined ? {} : payload.expectedPrimary;
     if (!expectedPrimary || typeof expectedPrimary !== 'object' || Array.isArray(expectedPrimary)
       || Object.entries(expectedPrimary).some(([key, digest]) => key === INDEX_KEY
-        || !key.startsWith('sf.save.') || !SAVE_KEY.test(key) || !isAllowedPlayerStoreKey(key)
+        || !key.startsWith(SAVE_PREFIX) || !SAVE_KEY.test(key) || !isAllowedPlayerStoreKey(key)
         || !Object.hasOwn(patch, key) || typeof patch[key] !== 'string'
         || (digest !== null && (typeof digest !== 'string' || !/^[\da-f]{64}$/.test(digest))))) {
       sendJson(res, 400, { ok: false, error: 'bad_expected_primary' });

@@ -1,7 +1,9 @@
 // Browser/Electron client for the loopback player save store.
 // Absent, 404, or failed fetches must never break localStorage-only tests or a store-less server.
+import STORAGE_KEYS from './storageKeys.json' with { type: 'json' };
+
 export const SHARED_PLAYER_STORE_PATH = '/__spaceface_player_store';
-export const SHARED_PLAYER_STORE_INDEX_KEY = 'sf.save.index';
+export const SHARED_PLAYER_STORE_INDEX_KEY = STORAGE_KEYS.indexKey;
 
 // Chromium caps a keepalive request body at 64 KiB of UTF-8 — measured in encoded BYTES, not
 // string length — and fails anything larger without sending it. A real save envelope measures
@@ -25,7 +27,9 @@ export const SHARED_STORE_TIMEOUT_MS = 10000;
 // bounded either way, and far longer than any real queue drain.
 const SHARED_STORE_PUT_TIMEOUT_MS = 150000;
 
-const KEY_RE = /^(sf\.save\.[A-Za-z0-9._-]+|sf\.recovery\.[A-Za-z0-9._-]+|sf\.settings\.profile\.v1)$/;
+const escapeRe = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const SLOT_RE = `[${STORAGE_KEYS.slotChars}]+`;
+const KEY_RE = new RegExp(`^(${escapeRe(STORAGE_KEYS.savePrefix)}${SLOT_RE}|${escapeRe(STORAGE_KEYS.recoveryPrefix)}${SLOT_RE}|${escapeRe(STORAGE_KEYS.profileKey)})$`);
 
 // Deletion tombstones. Slot deletes and quota evictions remove keys locally and mirror a null
 // patch to the store — but absence is not a durable signal: a stale copy still held by the other
@@ -37,10 +41,10 @@ const KEY_RE = /^(sf\.save\.[A-Za-z0-9._-]+|sf\.recovery\.[A-Za-z0-9._-]+|sf\.se
 // live `sf.save.2` primary, so `sf.save.deleted.*` covers only the primary key and the matching
 // `sf.recovery.deleted.*` covers only the recovery copy. A save written after the delete has a
 // newer savedAt and wins over the tombstone, so re-using the slot stays clean.
-const SAVE_PREFIX = 'sf.save.';
-const RECOVERY_PREFIX = 'sf.recovery.';
-const SAVE_TOMBSTONE_PREFIX = SAVE_PREFIX + 'deleted.';
-const RECOVERY_TOMBSTONE_PREFIX = RECOVERY_PREFIX + 'deleted.';
+const SAVE_PREFIX = STORAGE_KEYS.savePrefix;
+const RECOVERY_PREFIX = STORAGE_KEYS.recoveryPrefix;
+const SAVE_TOMBSTONE_PREFIX = SAVE_PREFIX + STORAGE_KEYS.tombstoneInfix;
+const RECOVERY_TOMBSTONE_PREFIX = RECOVERY_PREFIX + STORAGE_KEYS.tombstoneInfix;
 
 // A 404/405 identifies a server without a writable player-store route. Scope that fact to
 // its origin and relay it with save:store-synced: worker boot probes and main-thread achievement

@@ -30,6 +30,7 @@ import {
   sharedPlayerStoreAvailable,
 } from '../save/sharedPlayerStore.js';
 import { hash32, wrapAngle } from '../core/rng.js';
+import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 import { evaluateUnlocks } from './survivalUnlocks.js';
 import { isAuthoredCourseVictory } from '../data/survivalCourse.js';
 import { CRUCIBLE_WEEKLY_ROTATION } from '../data/survivalMutators.js';
@@ -75,7 +76,7 @@ import { swarmThreatBountyMult, swarmThreatMutatorIds } from '../data/swarmThrea
 
 export const CRUCIBLE_META_FMT = 'spaceface-crucible-meta';
 export const CRUCIBLE_META_SCHEMA_VERSION = 1;
-export const CRUCIBLE_META_STORAGE_KEY = 'sf.save.crucible_meta';
+export const CRUCIBLE_META_STORAGE_KEY = STORAGE_KEYS.crucibleMetaKey;
 export const CRUCIBLE_HISTORY_LIMIT = 40;
 export const CABINET_ENTRY_LIMIT = 40;
 export const CRUCIBLE_DAILY_LABEL = 'spaceface-crucible-daily-v1';

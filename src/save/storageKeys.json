@@ -1,0 +1,12 @@
+{
+  "savePrefix": "sf.save.",
+  "recoveryPrefix": "sf.recovery.",
+  "settingsPrefix": "sf.settings.",
+  "indexKey": "sf.save.index",
+  "olderAutosaveKey": "sf.recovery.index",
+  "tombstoneInfix": "deleted.",
+  "profileKey": "sf.settings.profile.v1",
+  "achievementsKey": "sf.save.achievements",
+  "crucibleMetaKey": "sf.save.crucible_meta",
+  "slotChars": "A-Za-z0-9._-"
+}

@@ -148,14 +148,15 @@ import {
   sharedPlayerStoreCapability,
   isSharedPlayerStoreKey,
 } from './sharedPlayerStore.js';
+import STORAGE_KEYS from './storageKeys.json' with { type: 'json' };
 import { shipbreakingYardSavePlanEntry, serializeShipbreakingYardSteps,
   restoreShipbreakingYardSteps, afterContinueShipbreakingYard } from '../features/shipbreakingYard/save.js';
 import { captureIndustrialDisasters, restoreIndustrialDisasters } from '../features/industrialDisasters/saveAdapter.js';
 import { rigWorkshopSavePlanEntry, captureRigWorkshopSaveSlot,
   restoreRigWorkshopSaveSlot } from '../features/rigWorkshop/integration.js';
 
-const LS_PREFIX = 'sf.save.';
-const INDEX_KEY = LS_PREFIX + 'index';
+const LS_PREFIX = STORAGE_KEYS.savePrefix;
+const INDEX_KEY = STORAGE_KEYS.indexKey;
 
 // The sf.* keyspace snapshot staged onto worker-side storage for a forwarded
 // save/load — the sim realm resolves slots and recovery against real bytes.
@@ -172,12 +173,12 @@ function _collectSharedStoreFallback(owner = null) {
 
 // Previous-generation saves live outside LS_PREFIX so legacy/index recovery scans never mistake
 // them for player-visible slots. A valid primary is copied here before it is overwritten.
-const RECOVERY_PREFIX = 'sf.recovery.';
+const RECOVERY_PREFIX = STORAGE_KEYS.recoveryPrefix;
 const FMT = 'spaceface-save';
 const AUTOSAVE_SLOT = 'auto';
 const AUTOSAVE_RECOVERY_KEY = RECOVERY_PREFIX + AUTOSAVE_SLOT;
 // A reserved slot suffix keeps older builds from treating this generation as a separate slot.
-const OLDER_AUTOSAVE_KEY = RECOVERY_PREFIX + 'index';
+const OLDER_AUTOSAVE_KEY = STORAGE_KEYS.olderAutosaveKey;
 // Import limits are deliberately generous relative to current saves (which are normally well
 // below 1 MiB) while bounding parser, migration, and restore work before any recursive operation.
 // The byte ceiling matches the loopback store's request ceiling, and the entity ceiling leaves

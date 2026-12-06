@@ -1,12 +1,13 @@
 /** Pure identity and ordering rules for save-slot keys and index cards. */
+import STORAGE_KEYS from './storageKeys.json' with { type: 'json' };
 export function isUnsafePlainKey(key) {
   return key === '__proto__' || key === 'constructor' || key === 'prototype';
 }
 
 export function isSaveSlotId(slot, {
-  savePrefix = 'sf.save.',
-  achievementsStorageKey = 'sf.save.achievements',
-  crucibleMetaStorageKey = 'sf.save.crucible_meta',
+  savePrefix = STORAGE_KEYS.savePrefix,
+  achievementsStorageKey = STORAGE_KEYS.achievementsKey,
+  crucibleMetaStorageKey = STORAGE_KEYS.crucibleMetaKey,
 } = {}) {
   return typeof slot === 'string' && slot.length > 0 && slot !== 'index'
     && !isUnsafePlainKey(slot)

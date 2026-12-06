@@ -53,6 +53,7 @@ test('packaged Electron includes only production shell entry points', () => {
     'scripts/lib/processScheduling.cjs',
     'scripts/lib/userContentStore.cjs',
     'scripts/lib/staticCachePolicy.cjs',
+    'src/save/storageKeys.json',
     'package.json',
     'NOTICE',
   ]);
