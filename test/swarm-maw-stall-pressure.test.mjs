@@ -213,7 +213,7 @@ test('save: the stall clock survives a save/restore round trip', () => {
 // ---- W2-MAW-CREDIT: the Maw only loses hull to what the player did ----
 import { readIronMawMouth } from '../src/combat/capitalBossGeometry.js';
 import { stampAssistChain } from '../src/combat/impulseKernel.js';
-import { mawCollisionDamageAllowed } from '../src/systems/collisionConsequences.js';
+import { collisionConsequences, mawCollisionDamageAllowed } from '../src/systems/collisionConsequences.js';
 
 function rockInOpenMouth(h, speed) {
   const mouth = readIronMawMouth(h.state);
@@ -291,6 +291,19 @@ test('credit: room-caused collision damage is refused on the Maw, player-caused 
   stampAssistChain(drift, { rootActorId: h.state.playerId, rootVerb: 'tether_throw', startedAt: h.state.simTime, startedTick: h.state.tick, hops: 0 });
   assert.equal(mawCollisionDamageAllowed(h.state, h.boss, drift, roomHit), true,
     'the same hull remains damage-worthy when the player put it there');
+
+  const roomDrift = h.ctx.helpers.spawnEntity({ type: 'wreck', team: 1, mass: 40, radius: 10, pos: { x: 8, z: 0 }, data: {} });
+  const routed = [];
+  const kernel = { routeDamage(request) { routed.push(request); return { hullDamage: request.packet?.channels?.kinetic || 0 }; } };
+  collisionConsequences.init({ state: h.state, bus: h.bus, helpers: h.helpers, registry: { get: () => ({ kernel }) } });
+  const impact = { aId: roomDrift.id, bId: h.boss.id, pos: { x: 0, z: 0 }, normal: { x: 1, z: 0 }, preSolveClosingSpeed: 150 };
+  const roomCause = { actorId: roomDrift.id, tag: 'direct_contact', appliedTick: h.state.tick };
+  collisionConsequences._resolveTarget(h.boss, roomDrift, impact, 5000, h.state.tick, roomCause, false);
+  assert.equal(routed.length, 0, 'the room-caused slam never reaches the combat kernel');
+  stampAssistChain(roomDrift, { rootActorId: h.state.playerId, rootVerb: 'tether_throw', startedAt: h.state.simTime, startedTick: h.state.tick, hops: 0 });
+  collisionConsequences._resolveTarget(h.boss, roomDrift, impact, 5000, h.state.tick, roomCause, false);
+  assert.equal(routed.length, 1, 'the same slam routes when the player put the hull there');
+  collisionConsequences.destroy();
 });
 
 test('clock: hull damage by a player-owned actor resets the pressure clock', () => {
