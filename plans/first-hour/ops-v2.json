@@ -4444,6 +4444,51 @@
      "status": "landed"
     },
     "reason": "CORRECTION 17:15: no measured gain yet. One boot each: 34.0 s / 150 ms (2b6b8ef0dd1), 27.6 s / 617 ms (9c26a5a5da4), 36.1 s / 167 ms (aa0c8fd1e95, veil now holds until ready). The dwell warm only shows if the title sits before Play; lane 2 asked for the title-dwell time and the veil phase timeline from its existing boots."
+   },
+   {
+    "op": "edit",
+    "id": "engine.del-dead-modules",
+    "fields": {
+     "status": "landed",
+     "landedIn": "e3c2317ba4c"
+    },
+    "reason": "17:30 lane 2 PR #1330 plumbing-merged; gate 13/13, check:sim exact, zero leftover references."
+   },
+   {
+    "op": "edit",
+    "id": "engine.adventure-sim-early",
+    "fields": {
+     "status": "landed",
+     "landedIn": "13d7830c34b,1cae9a790e9,938afa5967f,d9f6db389ac,ba044ca63d2",
+     "intentAppend": "LANDED 17:19 (Claude builder). Ceres adventure bench: syncStatic 4 calls per 3600 ticks (met); plants mean 0.29-0.34 ms (0.20 missed); titles p95 1.9-5.4 ms on a noisy host (0.50 missed). The witness sweep is now ~1.0-1.3 ms p50, of which ~0.7 ms is the line-of-sight rays themselves; cutting the ray budget below every open stunt breaks witnessing (seed-mt-02 ore-shotgun title, pq146 six-sample). The titles row is carried to engine.grid-route-world; the plants mean to engine.adventure-sim-budget."
+    },
+    "reason": "Five commits landed; two of the four rows need the shared grid and the later chain."
+   },
+   {
+    "op": "edit",
+    "id": "engine.grid-route-world",
+    "fields": {
+     "intentAppend": "LEAD 17:40 (carried from engine.adventure-sim-early): src/combat/lineOfSight.js stops walking its own occluder plan per ray; each witness or sight ray asks the shared grid for the bodies in the cells its segment crosses (cc_grid_query_segment with the occluder layer mask, canonical ascending-id order) and tests only those. Every open stunt is still served each pass. Judged on the Ceres adventure bench (node scripts/bench-sim-fight.mjs --scene=adventure --profile): titles p95 <= 0.50 ms; check:sim exact (same rays, same answers)."
+    },
+    "reason": "The witness sweep cost left after adventure-sim-early is the per-ray occluder walk; a segment query over the shared grid is what removes it."
+   },
+   {
+    "op": "edit",
+    "id": "engine.adventure-sim-budget",
+    "fields": {
+     "intentAppend": "CARRIED 17:40 from engine.adventure-sim-early: plants mean is 0.29-0.34 ms against 0.20 after the 6 Hz hashed cadence; judge it again here once dormancy (F-FACTIONS-DORMANCY) and the schedule (F0-SCHEDULE) land."
+    },
+    "reason": "Plants row carried to the closing gate."
+   },
+   {
+    "op": "edit",
+    "id": "content.pack-enemy-accessor",
+    "fields": {
+     "status": "landed",
+     "landedIn": "453a3d72c08,7a60ddf7e98,cffe1bdd807,929bcf5ed3d,06a4e20fba4",
+     "intentAppend": "LANDED 17:45: the owners export the indexes (ENEMY_BY_ID in enemies.js, FACTION_BY_ID in factions/index.js, COMMODITY_BY_ID in commodities.js, STATION_BY_ID and STATION_SECTOR_BY_ID in sectors.js) instead of a new rowIndex.js; 133 private rebuilds gone; each faction kit colour and palette is the FACTION_PALETTES row (12 of 14 kit copies had drifted on hull; nothing read them). Replays exact at every step."
+    },
+    "reason": "zcode landed steps A-D; its run died at step E and the lead finished step E."
    }
   ]
  }
