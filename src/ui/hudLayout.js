@@ -2,6 +2,7 @@
 // stored under settings so a normal game save carries it, without touching simulation ownership.
 
 import { laneWriteSetting } from '../core/simLaneCommands.js';
+import { HUD_SCALE_MIN, HUD_SCALE_MAX } from './hudSize.js';
 
 const LAYOUT_KEY = 'hudLayout';
 const EDGE_GUTTER = 12;
@@ -130,8 +131,8 @@ export function createHudDragController({ state, bus, element, key, documentRef,
 // ride the same settings:changed apply path as --ui-scale. hudLayout owns turning them into
 // the two CSS variables #hud consumes — scale composes with --ui-scale, opacity is the HUD's
 // own multiplier so it never fights the pause-dim or blowout animations on other surfaces.
-export const HUD_SCALE_MIN = 0.75;
-export const HUD_SCALE_MAX = 1.5;
+// The HUD scale limits live with the size steps (hudSize.js), so the arrows and the chart clamp the same way.
+export { HUD_SCALE_MIN, HUD_SCALE_MAX };
 export const HUD_OPACITY_MIN = 0.3;
 export const HUD_OPACITY_MAX = 1;
 

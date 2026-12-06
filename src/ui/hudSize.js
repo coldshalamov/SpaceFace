@@ -1,0 +1,70 @@
+// The size the desktop flight HUD is drawn at: UI scale x HUD scale, held to what the window has room
+// for. One pure module with no imports, so every reader agrees on the same number:
+//   - visorHudSkin.js builds the flight CSS (the per-window floor and cap media steps) from HUD_SIZE_STEPS;
+//   - settingsPreview.js sizes the settings miniature with effectiveHudSize;
+//   - threatHalo.js grows the off-screen arrows' keep-clear zones with flightHudSize, and radar.js draws
+//     the chart at the matching sharpness. Both run every frame and on the simulation side's telemetry
+//     import, which is why this lives apart from the stylesheet module.
+
+export const HUD_SCALE_MIN = 0.75;
+export const HUD_SCALE_MAX = 1.5;
+// accessibility.js applyUiScaleFromSettings clamps the saved UI scale to the same range.
+const UI_SCALE_MIN = 0.75;
+const UI_SCALE_MAX = 2;
+
+// The size is held between a floor and a cap that depend on the window. The cap keeps the bottom-left
+// instruments clear of the bottom-right chart. The floor stops the HUD shrinking past legible where the
+// small-window fit has already made it smaller. Steps apply in order, and a later step's floor or cap
+// overrides an earlier one's, the same way their media queries cascade.
+// The caps were measured: each is the largest size that keeps 48 px between the two at every window
+// size in its step. The instruments stop widening at 760 px (from 1617 px wide), so only wide windows
+// have room past 1.3. A window wider than 16:9 (most browser windows) keeps the HUD to a 16:9 frame,
+// but the chart does not narrow with that frame, so there the window's height sets the cap. Every
+// height step's cap sits at or under the width step that can apply beside it, so the later rule
+// winning is the same as taking the smaller cap.
+export const HUD_SIZE_STEPS = Object.freeze([
+  Object.freeze({ floor: 0.75, cap: 1.5 }),
+  Object.freeze({ maxWidth: 1879, cap: 1.4 }),
+  Object.freeze({ maxWidth: 1739, cap: 1.3 }),
+  Object.freeze({ maxWidth: 1279, maxHeight: 719, floor: 0.9, cap: 1.2 }),
+  Object.freeze({ maxWidth: 1099, maxHeight: 659, floor: 1, cap: 1.12 }),
+  Object.freeze({ minAspect: 1.79, maxHeight: 1059, cap: 1.4 }),
+  Object.freeze({ minAspect: 1.79, maxHeight: 989, cap: 1.28 }),
+  Object.freeze({ minAspect: 1.79, maxHeight: 899, cap: 1.15 }),
+  Object.freeze({ minAspect: 1.79, maxHeight: 799, cap: 1.1 }),
+  Object.freeze({ minAspect: 1.79, maxHeight: 599, cap: 1.08 }),
+]);
+
+const stepApplies = (step, width, height) => {
+  if (step.minAspect != null && !(height > 0 && width / height >= step.minAspect)) return false;
+  if (step.maxWidth == null && step.maxHeight == null) return true;
+  return (step.maxWidth != null && width <= step.maxWidth) || (step.maxHeight != null && height <= step.maxHeight);
+};
+
+/** Pure: the size the flight HUD is drawn at for these settings in a window this big. */
+export function effectiveHudSize(uiScale, hudScale, width, height) {
+  let floor = 1;
+  let cap = 1;
+  for (const step of HUD_SIZE_STEPS) {
+    if (!stepApplies(step, Number(width) || 0, Number(height) || 0)) continue;
+    if (step.floor != null) floor = step.floor;
+    if (step.cap != null) cap = step.cap;
+  }
+  const ui = Number(uiScale) > 0 ? Number(uiScale) : 1;
+  const hud = Number(hudScale) > 0 ? Number(hudScale) : 1;
+  return Math.min(cap, Math.max(floor, ui * hud));
+}
+
+/**
+ * Pure and allocation-free: the size the live flight HUD is drawn at from the saved settings, clamped the
+ * way accessibility.js and hudLayout.js apply them. Phone flight keeps its own geometry
+ * (mobileFlightLayouts.js), so it is always 1 there.
+ */
+export function flightHudSize(settings, width, height, mobileFlight = false) {
+  if (mobileFlight || !settings) return 1;
+  const rawUi = Number(settings.uiScale);
+  const ui = Number.isFinite(rawUi) ? Math.min(UI_SCALE_MAX, Math.max(UI_SCALE_MIN, rawUi)) : 1;
+  const rawHud = Number(settings.video && settings.video.hudScale);
+  const hud = Number.isFinite(rawHud) ? Math.min(HUD_SCALE_MAX, Math.max(HUD_SCALE_MIN, rawHud)) : 1;
+  return effectiveHudSize(ui, hud, width, height);
+}
