@@ -6,6 +6,7 @@
 // the voice for a faction; callers that already know their register pass it directly.
 
 import { hash32 } from '../core/rng.js';
+import { counted } from '../core/numberFormat.js';
 import { SECTORS } from './sectors.js';
 import { FACTION_META } from './factions/index.js';
 
@@ -169,10 +170,10 @@ const LINES = {
     ],
   },
   tumble_rake: {
-    neutral: [(c) => `Raked ${c.n} ${Number(c.n) === 1 ? 'hull' : 'hulls'} with a tumbling wreck at ${c.place}.`],
+    neutral: [(c) => `Raked ${counted(c.n, 'hull')} with a tumbling wreck at ${c.place}.`],
     grievance: [],
     praise: [
-      (c) => `${c.n} ${Number(c.n) === 1 ? 'hull' : 'hulls'} off one tumbling wreck at ${c.place}. Pilots here still argue about the angle.`,
+      (c) => `${counted(c.n, 'hull')} off one tumbling wreck at ${c.place}. Pilots here still argue about the angle.`,
     ],
   },
   kill_thrown: {
