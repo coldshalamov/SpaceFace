@@ -2221,6 +2221,7 @@ export const input = {
       // pointed at; target acquisition reads this to keep stick aim on nearest-hostile picks.
       // Minted only here so headless/mouse input objects keep their shape.
       inp.aimFromStick = true;
+      if (inp.aimFromIdleStick) delete inp.aimFromIdleStick;
       // Right-stick / right-touch aim is independent of the ship nose, like the mouse.
       // FB-004: pad aim rides the shared response curve + aim sensitivity (touch keeps its own
       // scale); the raw gp.axes stay untouched either way.
@@ -2270,6 +2271,11 @@ export const input = {
       this._aimAssistPrevAngle = null;
       if (inp.aimFromStick) delete inp.aimFromStick;
       if (inp.aimAssistTargetId != null) delete inp.aimAssistTargetId;
+      // A pad or touch pilot whose aim stick is idle has no cursor to point with, so their guns keep
+      // leading the selected hostile (combat/autoTargetMode reads this flag). Minted only when true
+      // so mouse-only and headless input objects keep their shape.
+      if (!kbmRecent && ((gp && gp.isConnected()) || touchActive)) inp.aimFromIdleStick = true;
+      else if (inp.aimFromIdleStick) delete inp.aimFromIdleStick;
       // Mouse aim is INDEPENDENT of the nose: weapons gimbal toward the cursor (Phase 2).
       // FB-004: the raw _ndc stays the device truth; sensitivity and Y inversion apply to the
       // derived aim channel only (amplified or flipped NDC still raycasts — the aim just points

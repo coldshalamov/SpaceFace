@@ -35,6 +35,16 @@ test('W-1 2026-12-06: a combat target is selected, but the guns follow the curso
   assert.deepEqual(state.input.aimWorld, { x: 35, z: -20 }, 'manual Massline cursor stays physical');
 });
 
+test('W-1 2026-12-06: a pad or touch pilot with the aim stick idle keeps the gun lead with G off', () => {
+  const { state, near, bus } = scene();
+  targetNearestHostileToPlayer(state, bus, { quiet: true });
+  state.input.aimFromIdleStick = true;
+  tickAutoTarget(state, 1 / 60, bus, createAutoTargetRuntime());
+  assert.equal(state.input.autoFire, false);
+  assert.equal(state.input.autoAim?.targetId, near.id, 'no cursor to point with: the guns lead the target');
+  assert(state.input.aimAngle > 0, 'guns lead the moving target');
+});
+
 test('in G mode the combat target leads the guns', () => {
   const { state, near, bus } = scene();
   targetNearestHostileToPlayer(state, bus, { quiet: true });

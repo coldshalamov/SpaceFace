@@ -17,7 +17,8 @@
 //                 may be a different hull than the selection. This is the case that must be labelled.
 //   'assist'      no line; G's auto mode is on, assist is on (not disabled, strength > 0) and a live,
 //                 observed hostile is selected: tickAutoTarget corrects aim onto it. effective ==
-//                 selection. With G off a selection is information only (W-1, 2026-12-06).
+//                 selection. With G off a mouse pilot's selection is information only (W-1,
+//                 2026-12-06); a pad/touch pilot with the aim stick idle keeps the assist.
 //   'selection'   a live, observed hostile is selected but NOTHING corrects aim (assist off or the
 //                 free-aim kill-switch). The selection is an information focus: it must never
 //                 silently enable aim correction or firing. effective = null, the cursor decides.
@@ -155,7 +156,7 @@ export function projectTargetTruth(state, out = createTargetTruth()) {
     out.leadTargetId = tether.id;
   } else if (gun) {
     out.leadTargetId = gun.id;
-    if (assistOn && inp && inp.autoFire === true && inp.aimFromStick !== true) {
+    if (assistOn && inp && (inp.autoFire === true || inp.aimFromIdleStick === true) && inp.aimFromStick !== true) {
       out.effectiveGunTargetId = gun.id;
       out.reason = TARGET_REASON.ASSIST;
       out.manualAimAuthoritative = false;

@@ -187,8 +187,10 @@ export function tickAutoTarget(state, dt, bus, runtime = createAutoTargetRuntime
   // Mouse aim is the cursor's truth (W-1, 2026-12-06). The nearest-hostile refresh below keeps a target
   // selected for the HUD and its lead pip, but only G's auto mode turns the guns onto it; with G off the
   // shot goes where the cursor points, so a pilot can shoot the rock beside a Wasp. A hostile on the
-  // Line is the one exception: the rope is the firing solution. Pad and touch keep their stick assist.
-  if (target && !inp.aimFromStick && (inp.autoFire || target === tetheredGunTarget(state))) {
+  // Line is the other: the rope is the firing solution. A pad or touch pilot with the aim stick idle
+  // has no cursor, so their guns keep leading the target; a deflected stick has its own cone assist.
+  if (target && !inp.aimFromStick
+    && (inp.autoFire || inp.aimFromIdleStick === true || target === tetheredGunTarget(state))) {
     const lead = computeLockedLeadPoint(state) || target.pos;
     const scale = targetAssistScale(state);
     assisted = applyAimAssist({

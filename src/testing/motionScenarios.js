@@ -232,7 +232,7 @@ export async function runM4Hulls({ seed = MOTION_LAB_SEED, sharedEnvelope = fals
   }
 }
 
-export async function runM6({ seed = MOTION_LAB_SEED } = {}) {
+export async function runM6({ seed = MOTION_LAB_SEED, ticks: runTicks = 720 } = {}) {
   const host = await bootMotionLab({ seed, kind: 'ai' });
   try {
     const target = spawnPlayer(host, 'ship_kestrel', { x: 220, z: 0 }, 0);
@@ -256,7 +256,7 @@ export async function runM6({ seed = MOTION_LAB_SEED } = {}) {
     let reformDoneTick = null;
     let lastPhase = null;
     const denseById = new Map(ids.map((id) => [id, []]));
-    const ticks = 720;
+    const ticks = runTicks;
     for (let i = 0; i < ticks; i++) {
       writePlayerInput(host.state, { moveZ: 0.28, turnIntent: 0.12 });
       host.runtime.step(MOTION_LAB_DT);
