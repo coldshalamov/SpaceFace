@@ -1,7 +1,7 @@
 // Player-owned placement for movable flight HUD surfaces. This is presentation state only: it is
 // stored under settings so a normal game save carries it, without touching simulation ownership.
 
-import { laneWriteSetting } from '../core/simLaneCommands.js';
+import { laneWriteSetting } from '../core/simLaneSharedCommands.js';
 import { HUD_SCALE_MIN, HUD_SCALE_MAX } from './hudSize.js';
 
 const LAYOUT_KEY = 'hudLayout';

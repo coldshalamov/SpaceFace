@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { createGameState } from '../src/core/gameState.js';
-import * as quality from '../src/render/adaptiveQuality.js';
+import * as quality from '../src/core/videoSettingsDefaults.js';
 import { render } from '../src/render/renderer.js';
 
 const { applyQualityPreset, autoPresentationCapFor, qualityModeForVideo, AUTO_PRESENT_LOW_CAP } = quality;

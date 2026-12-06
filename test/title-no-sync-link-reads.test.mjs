@@ -19,7 +19,7 @@ function region(src, from, to) {
 }
 
 test('the runner and lane files read no link status, shader parameter or pixels', () => {
-  for (const file of ['src/render/titleDwellRunner.js', 'src/render/titleDwellLanes.js']) {
+  for (const file of ['src/core/titleDwellRunner.js', 'src/render/titleDwellLanes.js']) {
     const src = read(file);
     for (const word of FORBIDDEN) assert.equal(src.includes(word), false, `${file} contains ${word}`);
   }

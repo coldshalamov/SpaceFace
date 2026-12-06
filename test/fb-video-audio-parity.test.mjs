@@ -93,7 +93,7 @@ test('every new key round-trips through the profile snapshot unchanged', () => {
 
 
 test('brightness is a clamped multiplier over authored exposure, with a legacy-profile neutral migration', async () => {
-  const { exposedWithVideoBrightness, normalizeVideoBrightness } = await import('../src/render/brightness.js');
+  const { exposedWithVideoBrightness, normalizeVideoBrightness } = await import('../src/core/videoSettingsDefaults.js');
   assert.equal(normalizeVideoBrightness(undefined), 1);
   assert.equal(normalizeVideoBrightness(0.1), 0.6);
   assert.equal(normalizeVideoBrightness(9), 1.6);

@@ -11,7 +11,7 @@ import {
   detectGpu,
   dynResFloorForTier,
   shouldSuggestIntegratedPreset,
-} from '../src/render/adaptiveQuality.js';
+} from '../src/core/videoSettingsDefaults.js';
 
 const RENDERER_PARAM = 0x9246;
 const VENDOR_PARAM = 0x9245;

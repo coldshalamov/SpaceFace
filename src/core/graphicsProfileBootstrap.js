@@ -2,9 +2,9 @@
 // renderer/VFX systems. This boundary is deliberately read-only: boot must never rewrite the raw
 // localStorage profile merely because it consumed it.
 
-import { DEFAULT_VIDEO_FRAME_CAP, qualityModeForVideo } from '../render/adaptiveQuality.js';
-import { normalizeWorldResolution } from '../render/worldResolution.js';
-import { normalizeVideoBrightness } from '../render/brightness.js';
+import {
+  DEFAULT_VIDEO_FRAME_CAP, normalizeVideoBrightness, normalizeWorldResolution, qualityModeForVideo,
+} from './videoSettingsDefaults.js';
 import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 
 export const PROFILE_SETTINGS_KEY = STORAGE_KEYS.profileKey;

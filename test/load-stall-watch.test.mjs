@@ -3,8 +3,12 @@ import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
 import { reportBootWork } from '../src/core/bootWork.js';
-import { LOAD_STALL_MS, createLoadStallWatch } from '../src/render/pipelineReadiness.js';
-import { createLoadingPresenter } from '../src/ui/loadingPresenter.js';
+import * as pipelineReadiness from '../src/render/pipelineReadiness.js';
+import { createLoadingPresenter, installLoadingReadiness } from '../src/ui/loadingPresenter.js';
+
+const { LOAD_STALL_MS, createLoadStallWatch } = pipelineReadiness;
+// The title chunk imports no render code, so the game runtime hands the presenter its readiness module.
+installLoadingReadiness(pipelineReadiness);
 
 // A fake clock whose scheduler runs due timers in order: the watch sees only fake time.
 function fakeTime() {

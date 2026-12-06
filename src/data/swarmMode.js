@@ -41,7 +41,8 @@ import { hunterTrickById } from './hunterTricks.js';
 import { arenaBossIdentityFor } from './arenaBossIdentities.js';
 import { swarmCastFor, swarmCastIdsFor, swarmRoundBudget } from './swarmCourseCast.js';
 
-export const SWARM_RULESET = 'swarm';
+import { SWARM_RULESET } from './swarmRuleset.js';
+export { SWARM_RULESET };
 export const SWARM_SCHEMA_VERSION = 2;
 
 /** Legacy timed-plan compatibility. Current Swarm plans complete their finite cohort instead. */

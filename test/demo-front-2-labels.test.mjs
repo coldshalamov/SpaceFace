@@ -2,10 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import {
-  playerFacingContractTitle,
-  playerFacingObjectiveSummary,
-} from '../src/ui/sim/missionRecap.js';
+import { playerFacingContractTitle } from '../src/ui/sim/missionRecap.js';
+import { playerFacingObjectiveSummary } from '../src/ui/objectiveSummary.js';
 import { pauseStatusLines } from '../src/ui/screens/pause.js';
 import { slotObjectiveSummary } from '../src/ui/screens/saveLoad.js';
 

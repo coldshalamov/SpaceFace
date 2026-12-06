@@ -1,4 +1,5 @@
-import { clamp, canFly, isPhoneLayout, stickRadius } from './model.js';
+import { clamp, canFly, stickRadius } from './model.js';
+import { isPhoneLayout } from '../../ui/phoneLayout.js';
 import { seatNote } from './noteSeat.js';
 import { CAMERA_ZOOM_MAX, DEFAULT_ZOOM, resolvePhoneDefaultZoom, resolvePinchZoomTarget } from '../../render/tabletopPolicy.js';
 import { ALL_POWERS, POWER_PAGES, icon } from './catalog.js';

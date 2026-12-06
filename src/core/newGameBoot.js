@@ -16,7 +16,7 @@ import { createTimeEffects } from './timeEffects.js';
 import { resetFreshRunSystems } from './runReset.js';
 import { makeShipEntitySpec } from '../systems/ships.js';
 import { NEW_GAME, resolveNewGameStarter } from '../data/newGameDefaults.js';
-import { SWARM_RULESET } from '../data/swarmMode.js';
+import { SWARM_RULESET } from '../data/swarmRuleset.js';
 import { applyRacingLoadout } from '../data/racingLoadouts.js';
 import { configureRacingCorridorSession, isRacingCorridorSession } from '../world/racingCorridor.js';
 import { defaultShipAppearance } from './shipAppearance.js';

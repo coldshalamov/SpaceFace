@@ -8,8 +8,7 @@ import { CURRENT_VERSION } from '../data/saveVersion.js';
 import { AI_CONTRACT_VERSION } from '../ai/contracts.js';
 import { AUDIO_DEFAULT_MUTE_VERSION, AUTO_FRAME_CAP_VERSION, GAME_MOTION_DEFAULT_VERSION, SHADOWS_DEFAULT_VERSION, STUNT_MOMENTS_DEFAULT_VERSION } from './graphicsProfileBootstrap.js';
 import { createRunState } from './runState.js';
-import { DEFAULT_VIDEO_FRAME_CAP } from '../render/adaptiveQuality.js';
-import { DEFAULT_WORLD_RESOLUTION } from '../render/worldResolution.js';
+import { DEFAULT_VIDEO_FRAME_CAP, DEFAULT_WORLD_RESOLUTION } from './videoSettingsDefaults.js';
 
 // Heavy-fight pace ships on and has an explicit player opt-out in Accessibility.
 export const ADAPTIVE_PACE_DEFAULT = true;

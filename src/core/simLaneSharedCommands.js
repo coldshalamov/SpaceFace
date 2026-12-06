@@ -80,6 +80,15 @@ export function applyLaneSetting(state, key, value) {
   }
   return false;
 }
+// state.mode: the title and the screen manager write it, so it lives in this zero-graph leaf.
+// The worker applies the write (applyLaneMode in simLaneCommands.js emits mode:changed there).
+export function laneSetMode(state, bus, mode) {
+  if (simCommandSink) { simCommandSink({ kind: 'mode', mode }); return true; }
+  // Direct path stays the bare write — the caller's lane emitted nothing before.
+  if (!state) return false;
+  state.mode = mode;
+  return true;
+}
 export function laneWriteSetting(state, key, value) {
   if (simCommandSink) { simCommandSink({ kind: 'settings', key, value }); return true; }
   return applyLaneSetting(state, key, value);

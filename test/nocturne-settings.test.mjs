@@ -4,7 +4,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { createSimulation } from '../src/core/sim.js';
 import { PROFILE_SETTINGS_KEY } from '../src/core/graphicsProfileBootstrap.js';
 import { save } from '../src/save/saveSystem.js';
-import { applyQualityPreset, matchingQualityPreset } from '../src/render/adaptiveQuality.js';
+import { applyQualityPreset, matchingQualityPreset } from '../src/core/videoSettingsDefaults.js';
 import { resolveNocturneQuality } from '../src/render/nocturne/runtime.js';
 
 const KEYS = ['nocturne', 'nocturneShadows', 'nocturneAtmosphere', 'nocturneQuality'];

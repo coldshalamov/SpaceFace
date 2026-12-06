@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { mergeProfileSettings } from '../src/core/graphicsProfileBootstrap.js';
-import { matchingQualityPreset, applyQualityPreset } from '../src/render/adaptiveQuality.js';
+import { matchingQualityPreset, applyQualityPreset } from '../src/core/videoSettingsDefaults.js';
 import {
   settingsScreen, SETTINGS_RESET_PAGES, SETTINGS_RESET_COPY, settingsPageResetPlan,
 } from '../src/ui/screens/settings.js';

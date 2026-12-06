@@ -15,11 +15,11 @@ import { el, words, settle, stamp, reducedMotion, cue, bindFocusLadder } from '.
 import { isSaveSlotId, selectLatestOccupiedSlot } from '../../save/saveSlotIdentity.js';
 import { isTitleSaveReadFailure, saveErrorText } from '../saveFeedback.js';
 import { injectOrreryScreens } from '../orrery/screenLayouts.js';
-import { isPhoneLayout } from '../../systems/mobile/model.js';
+import { isPhoneLayout } from '../phoneLayout.js';
 import { injectTitleDoorsLayouts } from '../orrery/titleDoorsLayouts.js';
-import { playerFacingObjectiveSummary } from '../sim/missionRecap.js';
+import { playerFacingObjectiveSummary } from '../objectiveSummary.js';
 import { shouldOfferFirstLight, applyFirstLightPreset } from '../accessibility.js';
-import { laneWriteSetting } from '../../core/simLaneCommands.js';
+import { laneWriteSetting } from '../../core/simLaneSharedCommands.js';
 import { SF_DEV, devSurfacesOpen } from '../../core/devMode.js';
 import { confirm, dismissConfirm, isConfirmOpen } from '../confirm.js';
 import {

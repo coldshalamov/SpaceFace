@@ -29,7 +29,7 @@ import {
   resolveFrameCap,
   stepFrameCapDebt,
   videoMatchesQualityTier,
-} from '../src/render/adaptiveQuality.js';
+} from '../src/core/videoSettingsDefaults.js';
 
 const SEED = 16500;
 const DISPLAY_HZ = 60;

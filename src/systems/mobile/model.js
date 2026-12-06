@@ -225,14 +225,6 @@ export function canFly(state, documentLike) {
     && !documentLike?.body?.classList?.contains('ui-modal-open')
     && !documentLike?.body?.classList?.contains('ui-live-screen');
 }
-/**
- * A phone-shaped screen: the touch deck is on and the short side is under tablet width. Screens that have a
- * desktop-scale composition (the title's dial) ask this to choose their phone composition instead.
- */
-export function isPhoneLayout(documentLike = globalThis.document, win = globalThis.window) {
-  const on = documentLike?.documentElement?.dataset?.sfMobile === '1';
-  return on && Math.min(win?.innerWidth || 0, win?.innerHeight || 0) <= 600;
-}
 export function shouldEnable(config, width, height, coarse, touchPoints) {
   if (config?.enabled != null) return config.enabled === true;
   return coarse && touchPoints > 0 && Math.min(width, height) >= 280;

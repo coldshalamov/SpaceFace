@@ -12,7 +12,7 @@ import { startLoop } from './core/loop.js';
 import { createPresentationJournal } from './core/presentationJournal.js';
 import { entityIsJournaled } from './world/presentationSources.js';
 import { configureRacingCorridorSession } from './world/racingCorridor.js';
-import { SWARM_RULESET } from './data/swarmMode.js';
+import { SWARM_RULESET } from './data/swarmRuleset.js';
 import { createPresentationRuntimeCloser } from './core/presentationRunner.js';
 import { canonicalStringify } from './core/simSnapshot.js';
 import { installLiveClipDirector } from './ui/clipCaptureRuntime.js';
@@ -44,7 +44,7 @@ import {
 import { applyAccessibility } from './ui/accessibility.js';
 import { onUiFrame } from './ui/uiFrameClock.js';
 import { canvasDrainAllowed, canvasTextureStorePending, drainStep as drainCanvasTextureStep, setCanvasTextureQueuedListener } from './render/canvasTextureStore.js';
-import { getTitleDwellRunner, setTitleHandOverSink } from './render/titleDwellRunner.js';
+import { getTitleDwellRunner, setTitleHandOverSink } from './core/titleDwellRunner.js';
 import { registerHardAdmissionGate } from './render/pipelineReadiness.js';
 import { createCanvasDrainLane, createParkedJobLane, createTaskIntakeLane } from './render/titleDwellLanes.js';
 import { setBackgroundIntake } from './render/compilePresentSlice.js';

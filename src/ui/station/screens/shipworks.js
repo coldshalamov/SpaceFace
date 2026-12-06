@@ -1,7 +1,7 @@
 import { shipworksFrameHtml } from '../../views/stationFrames.js';
 import { injectOrreryShipworks, powerDialSvg } from '../../orrery/shipworksLayouts.js';
 import { injectOrreryStationShipworks } from '../../orrery/station-shipworksLayouts.js';
-import { isPhoneLayout } from '../../../systems/mobile/model.js';
+import { isPhoneLayout } from '../../phoneLayout.js';
 import { createHullSchematic } from '../../orrery/hullSchematic.js';
 import { createBlackFlagRegistry } from '../../blackFlagRegistry.js';
 import { rollTo } from '../../orrery/text.js';

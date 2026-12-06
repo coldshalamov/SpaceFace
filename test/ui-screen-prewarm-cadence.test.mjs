@@ -1,5 +1,5 @@
 import { pumpUiFrame, uiFrameClockBusy, resetUiFrameClockForTests } from '../src/ui/uiFrameClock.js';
-import { resetTitleDwellRunnerForTests } from '../src/render/titleDwellRunner.js';
+import { resetTitleDwellRunnerForTests } from '../src/core/titleDwellRunner.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';

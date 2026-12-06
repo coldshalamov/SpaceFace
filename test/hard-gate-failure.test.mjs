@@ -7,7 +7,10 @@ import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
 import * as readiness from '../src/render/pipelineReadiness.js';
-import { createRevealAdmission, createLoadingPresenter } from '../src/ui/loadingPresenter.js';
+import { createRevealAdmission, createLoadingPresenter, installLoadingReadiness } from '../src/ui/loadingPresenter.js';
+
+// The title chunk imports no render code, so the game runtime hands the presenter its readiness module.
+installLoadingReadiness(readiness);
 
 const {
   registerHardAdmissionGate, pendingHardAdmissionGates, takeHardAdmissionGateFailure, clearHardAdmissionGatesForTests,

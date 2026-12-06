@@ -17,7 +17,7 @@ import { svg } from '../orrery/svg.js';
 import { createSpring, reducedMotion } from '../orrery/motion.js';
 import { createCounter, decrypt } from '../orrery/text.js';
 import { dressLampKey } from '../orrery/lampKey.js';
-import { laneSetMode } from '../../core/simLaneCommands.js';
+import { laneSetMode } from '../../core/simLaneSharedCommands.js';
 import { focusFirstControl, trapOverlayTab } from '../overlayFocusTrap.js';
 import { getFlightFootage, createFootageViewer } from './flightFootage.js';
 import { createTheaterSession } from './theaterSession.js';

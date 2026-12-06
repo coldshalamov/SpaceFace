@@ -1,6 +1,6 @@
 // src/data/swarmControls.js — the Swarm arcade set (design/program/finish/swarm/PLANS.md S5).
 // Pure. Outside a live Swarm run every rule admits, so Adventure is untouched.
-import { SWARM_RULESET } from './swarmMode.js';
+import { SWARM_RULESET } from './swarmRuleset.js';
 
 /** A live Swarm run — same condition the UI glass uses, in the data layer so systems can read it. */
 export function isSwarmControls(state) {

@@ -19,7 +19,7 @@ import { describeComponent } from '../systems/interactionDescriptors.js';
 
 export {
   applyLaneSetting, installSimCommandSink, laneCameraFramePayload, laneCommandSink,
-  laneTimeEffectsSnapshot, laneWriteSetting, LANE_SETTINGS_WRITERS, uninstallSimCommandSink,
+  laneSetMode, laneTimeEffectsSnapshot, laneWriteSetting, LANE_SETTINGS_WRITERS, uninstallSimCommandSink,
 } from './simLaneSharedCommands.js';
 
 let _tokenSeq = 0;
@@ -171,13 +171,6 @@ export function applyLaneMode(state, bus, mode) {
   if (!state || typeof mode !== 'string' || mode.length === 0) return false;
   state.mode = mode;
   if (bus && typeof bus.emit === 'function') bus.emit('mode:changed', { mode });
-  return true;
-}
-export function laneSetMode(state, bus, mode) {
-  if (_sink) { _sink({ kind: 'mode', mode }); return true; }
-  // Direct path stays the bare write — the caller's lane emitted nothing before.
-  if (!state) return false;
-  state.mode = mode;
   return true;
 }
 

@@ -111,7 +111,7 @@ const PAGE_BENCH = `(() => {
   // live fields back to full: dynResScale 1, hitch level 0, adaptive controller off.
   bench.pin = async (preset) => {
     if (preset === 'auto') { bench.repin(); return 'auto: shipped preset left as booted'; }
-    const ad = await import('/src/render/adaptiveQuality.js');
+    const ad = await import('/src/core/videoSettingsDefaults.js');
     const applied = ad.applyQualityPreset(s.settings, preset);
     const video = s.settings.video;
     video.dynamicResolution = false;
@@ -304,7 +304,7 @@ async function waitFor(page, label, fn, ms = 240_000, arg) {
 async function installBench(page) {
   await waitFor(page, 'SF_fleetLook + SF', () => !!(window.SF && window.SF.registry && window.SF.timeEffects && window.SF_fleetLookReady), 300_000);
   await page.evaluate(PAGE_BENCH);
-  await page.evaluate(async () => { try { const m = await import('/src/render/adaptiveQuality.js'); window.__lookPresetMatch = m.matchingQualityPreset; } catch (e) {} try { const l = await import('/src/render/look.js'); window.__lookFields = l.LOOK_FIELDS; } catch (e) {} });
+  await page.evaluate(async () => { try { const m = await import('/src/core/videoSettingsDefaults.js'); window.__lookPresetMatch = m.matchingQualityPreset; } catch (e) {} try { const l = await import('/src/render/look.js'); window.__lookFields = l.LOOK_FIELDS; } catch (e) {} });
 }
 async function pinAndReport(page, frame) {
   const pin = await page.evaluate(() => window.__lookBench.repin());

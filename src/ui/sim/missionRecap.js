@@ -4,6 +4,7 @@
 // missionLog.js re-exports objectiveText/continueRecap for its existing screen importers.
 
 import { SECTORS } from '../../data/sectors.js';
+import { INTERNAL_47A_TITLE } from '../objectiveSummary.js';
 import { worksObjectiveLine } from '../../data/worksContractWords.js';
 import { commodityDisplayName } from '../commodityNames.js';
 import { starterRamSentence } from '../../data/starterJobs.js';
@@ -114,8 +115,6 @@ export function contract47aReadout(m) {
   return { objective, where };
 }
 
-const INTERNAL_47A_TITLE = /Contract 47-A:\s*Mass Variance Sample/i;
-
 function isContract47AFiling(m) {
   if (!m || typeof m !== 'object') return false;
   if (m.storyTag === CONTRACT_47A_B0_TAG) return true;
@@ -131,19 +130,6 @@ export function playerFacingContractTitle(m) {
       : 'Recover the 47-A sample';
   }
   return (m && (m.title || m.name)) || prettyType(m && m.type) || 'Contract';
-}
-
-/** Rewrite a saved summary line that still carries the filing title.
- *  New cards already store Recover/Deliver from playerFacingContractTitle; this is only
- *  the fallback for old cards. Pass the live mission (or true) when the sample is aboard
- *  so Load can say Deliver. */
-export function playerFacingObjectiveSummary(text, mission = null) {
-  const src = String(text || '');
-  if (!src) return '';
-  if (!INTERNAL_47A_TITLE.test(src)) return src;
-  const recovered = mission === true
-    || (mission && typeof mission === 'object' && mission.params && mission.params.sampleRecovered === true);
-  return src.replace(INTERNAL_47A_TITLE, recovered ? 'Deliver the 47-A sample' : 'Recover the 47-A sample');
 }
 
 /** Build a human-readable objective description from the mission instance. */

@@ -1,5 +1,5 @@
 // ScreenManager (ARCHITECTURE §5.1) — owns the modal screen stack.
-import { laneSetMode } from '../core/simLaneCommands.js';
+import { laneSetMode } from '../core/simLaneSharedCommands.js';
 //
 //   state.ui.screenStack: string[]   (top = active modal; empty = pure flight HUD)
 //

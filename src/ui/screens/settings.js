@@ -10,7 +10,7 @@ export { bindCommittedRange } from '../views/settingsControls.js';
 // UI reads state.settings for display; the write to state.settings is the UI/settings
 // module's own owned subtree (§3.3 owner: ui/settings), so writing it here is in-scope.
 
-import { laneWriteSetting } from '../../core/simLaneCommands.js';
+import { laneWriteSetting } from '../../core/simLaneSharedCommands.js';
 import { injectDeckplate } from '../deckplate/index.js';
 import { DEFAULTS as INPUT_DEFAULTS, formatBindingCode, resolveActionCodes } from '../../data/inputBindingLabels.js';
 import {
@@ -24,7 +24,7 @@ import { listUserMods, userContentDirLabel } from '../../data/userContent.js';
 import { MASSLINE_BINDING_PROFILE_SPACE } from '../../core/graphicsProfileBootstrap.js';
 import { POWER_LEGACY_ACTIONS } from '../../systems/powerVerbs.js';
 import { DEFAULT_BLOOM_STRENGTH } from '../../render/bloom.js';
-import { normalizeWorldResolution } from '../../render/worldResolution.js';
+import { normalizeWorldResolution } from '../../core/videoSettingsDefaults.js';
 import { ADAPTIVE_PACE_ACCESSIBILITY_KEY, ADAPTIVE_PACE_DEFAULT, createGameState } from '../../core/gameState.js';
 import {
   CANONICAL_QUALITY_PRESET_IDS,
@@ -35,7 +35,7 @@ import {
   frameCapLabel,
   matchingQualityPreset,
   normalizeFrameCap,
-} from '../../render/adaptiveQuality.js';
+} from '../../core/videoSettingsDefaults.js';
 import { BINDINGS } from '../bindings.js';
 import { setGamepadCaptureHandler } from '../bindings.js';
 import { confirm } from '../confirm.js';

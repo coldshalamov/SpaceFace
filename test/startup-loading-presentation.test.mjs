@@ -8,7 +8,11 @@ import { installGameStartRecovery } from '../src/core/gameStartRecovery.js';
 import { createRunTransitionGuard } from '../src/core/runTransitionGuard.js';
 import { installWorkerContinueTransition } from '../src/runtime/workerContinueTransition.js';
 import { save } from '../src/save/saveSystem.js';
-import { createLoadingPresenter } from '../src/ui/loadingPresenter.js';
+import { createLoadingPresenter, installLoadingReadiness } from '../src/ui/loadingPresenter.js';
+import * as pipelineReadinessModule from '../src/render/pipelineReadiness.js';
+
+// The title chunk imports no render code, so the game runtime hands the presenter its readiness module.
+installLoadingReadiness(pipelineReadinessModule);
 import { PREROLL_SMOOTH_FRAMES } from '../src/ui/veilPreroll.js';
 
 test('loading presenter replaces a frozen route with stage progress and releases it at flight', () => {

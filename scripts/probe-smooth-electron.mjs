@@ -287,7 +287,7 @@ try {
   await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus, null, { timeout: 240000 });
   await page.evaluate(async ({ settingsText, reference, preset, resolution }) => {
     if (reference) {
-      const { applyQualityPreset } = await import('/src/render/adaptiveQuality.js');
+      const { applyQualityPreset } = await import('/src/core/videoSettingsDefaults.js');
       const settings = { video: { ...window.SF.state.settings.video }, gameplay: { gameSpeed: 1 } };
       applyQualityPreset(settings, preset);
       Object.assign(settings.video, { resolution, frameCap: 60, vsync: true });

@@ -1,7 +1,7 @@
 // Lane bodies for the title dwell runner: each step respects the budget rule, nothing pages itself.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTitleDwellRunner } from '../src/render/titleDwellRunner.js';
+import { createTitleDwellRunner } from '../src/core/titleDwellRunner.js';
 import {
   createCanvasDrainLane, createScreenPrewarmLane, createParkedJobLane,
   createYieldGateLane, paintWarmAllowed, TITLE_PAINT_WARM_SCREENS,

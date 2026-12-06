@@ -31,7 +31,7 @@ import { createHash } from 'node:crypto';
 import { appendFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createGameState } from '../src/core/gameState.js';
-import { applyQualityPreset } from '../src/render/adaptiveQuality.js';
+import { applyQualityPreset } from '../src/core/videoSettingsDefaults.js';
 import { startBenchServer } from './lib/benchServer.mjs';
 import { requireGameLock } from './lib/gameLockOwnership.mjs';
 import { loadPlaywright } from './lib/load-playwright.mjs';

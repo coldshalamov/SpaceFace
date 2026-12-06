@@ -13,7 +13,7 @@ import {
 } from '../src/render/pipelineReadiness.js';
 import {
   createTitleDwellRunner, setTitleHandOverSink,
-} from '../src/render/titleDwellRunner.js';
+} from '../src/core/titleDwellRunner.js';
 
 function gate(cap) {
   let clock = 0;

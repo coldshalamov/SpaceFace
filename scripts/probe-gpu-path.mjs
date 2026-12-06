@@ -17,7 +17,7 @@ const OUT = argv.out || '.devshots/perf/gpu-path.json';
 const HEADED = !!(argv.headed || argv.headful || argv.headless === 'false');
 const STRICT = argv.strict !== 'false' && argv.strict !== false;
 
-// Keep aligned with src/render/adaptiveQuality.js SOFTWARE_RE.
+// Keep aligned with src/core/videoSettingsDefaults.js SOFTWARE_RE.
 const SOFTWARE_RE = /swiftshader|llvmpipe|software|basic render|microsoft basic|softpipe|mesa offscreen|apple software/i;
 
 const FAILURE_MESSAGE = 'SpaceFace is using software WebGL. This is not an art-quality problem. Enable browser hardware acceleration or use the desktop launcher with a hardware GPU context.';

@@ -11,7 +11,7 @@
 
 import { CREDITS } from '../data/credits.js';
 import { CURRENT_VERSION as SAVE_VERSION } from '../data/saveVersion.js';
-import { detectGpu } from '../render/adaptiveQuality.js';
+import { detectGpu } from '../core/videoSettingsDefaults.js';
 import { recentRuntimeErrors, sanitizeErrorText } from '../core/errorBoundary.js';
 import { startupJournalSnapshot } from '../core/startupJournal.js';
 import { leftoverVersionLabel, loadLeftoverVersionPayload } from './releaseIdentity.js';

@@ -11,7 +11,7 @@ import {
   notePacedFrameSpend,
   pacedFrameSpend,
   PACED_FRAME_BUDGET_MS,
-} from '../render/decodeTaskBudget.js';
+} from './pacedSlice.js';
 
 export const SECTOR_ENTER_LISTENER_BUDGET = 32;
 export const SECTOR_ENTER_DRAIN_BUDGET = 4;

@@ -114,7 +114,7 @@ test('sources are pure: the same context gives the same rows twice', async () =>
 
 test('need sets: four presets as data, every real quality preset maps explicitly, none drops a family', async () => {
   const m = await import('../src/render/contentManifest.js');
-  const { QUALITY_PRESETS } = await import('../src/render/adaptiveQuality.js');
+  const { QUALITY_PRESETS } = await import('../src/core/videoSettingsDefaults.js');
   assert.deepEqual(Object.keys(m.PRESET_NEED_SETS).sort(), ['high', 'low', 'medium', 'phone']);
   for (const preset of QUALITY_PRESETS) {
     const id = m.needSetIdForPreset(preset.id);

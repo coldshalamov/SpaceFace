@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { render } from '../src/render/renderer.js';
-import { worldPixelRatio } from '../src/render/worldResolution.js';
+import { worldPixelRatio } from '../src/core/videoSettingsDefaults.js';
 
 test('the selected short edge preserves viewport aspect and never upscales a smaller display', () => {
   for (const [width, height, dpr, resolution, expectedWidth, expectedHeight] of [

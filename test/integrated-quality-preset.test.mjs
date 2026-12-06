@@ -19,7 +19,7 @@ import {
   normalizeFrameCap,
   qualityTierForPreset,
   shouldSuggestIntegratedPreset,
-} from '../src/render/adaptiveQuality.js';
+} from '../src/core/videoSettingsDefaults.js';
 import { resolveEffectiveSectorPost as resolvePost } from '../src/render/bloom.js';
 
 const SEED = 8694;
@@ -182,7 +182,7 @@ test('settings screen lists Integrated GPU and 45 fps', () => {
   // ORRERY-owned and skipped; 45 fps stays legal via normalizeFrameCap and the preset.)
   assert.match(source, /QUALITY_PRESETS/);
   assert.match(source, /applyQualityPreset/);
-  const adaptive = readFileSync(new URL('../src/render/adaptiveQuality.js', import.meta.url), 'utf8');
+  const adaptive = readFileSync(new URL('../src/core/videoSettingsDefaults.js', import.meta.url), 'utf8');
   assert.match(adaptive, /Integrated GPU/);
   assert.match(adaptive, /id: 'integrated'/);
   assert.ok(ADAPTIVE_QUALITY_TIERS.integrated);

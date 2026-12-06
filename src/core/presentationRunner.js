@@ -15,7 +15,7 @@ import {
 } from './simulationRunner.js';
 import { mustRescheduleAfterFrame } from './frameLiveness.js';
 import { collectJournalPresentationEntities, collectJournalPresentationEntitiesChunked } from '../world/presentationSources.js';
-import { autoPresentationCapFor, normalizeFrameCap, resolveFrameCap } from '../render/adaptiveQuality.js';
+import { autoPresentationCapFor, normalizeFrameCap, resolveFrameCap } from './videoSettingsDefaults.js';
 import { shouldFreezeFlightSubmit, shouldSkipFlightDraw, shouldSkipFullTickSystems } from './presentationFreeze.js';
 import { createCommittedCombatPictureHost } from '../runtime/committedCombatFrame.js';
 import { PRESENTATION_LISTENER_DRAIN_BUDGET, SECTOR_ENTER_DRAIN_BUDGET, SECTOR_ENTER_LISTENER_BUDGET } from './eventBus.js';
@@ -24,7 +24,7 @@ import { noteFrameRatePresent } from './frameRateLog.js';
 import { setFocusPausePlate, worldHoldPlateVisible } from '../render/focusPausePlate.js';
 import { createTimeEffects, readTimeEffectsRequests } from './timeEffects.js';
 import { getGamepadCaptureHandler } from '../ui/bindings.js';
-import { getTitleDwellRunner } from '../render/titleDwellRunner.js';
+import { getTitleDwellRunner } from './titleDwellRunner.js';
 
 // Consecutive failing frames before the loop calls the picture dead. 30 is half a second at 60 Hz:
 // long enough that a single hitch, a context blip or one bad entity cannot trip it, short enough

@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import {
   autoWebQualityPresetForGpu,
   isWebRuntimeHost,
-} from '../src/render/adaptiveQuality.js';
+} from '../src/core/videoSettingsDefaults.js';
 
 const ROOT = new URL('../', import.meta.url);
 const HTML = readFileSync(new URL('index.html', ROOT), 'utf8');

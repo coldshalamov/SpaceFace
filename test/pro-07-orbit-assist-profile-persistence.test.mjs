@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { ORBIT_ASSIST_STRENGTH } from '../src/core/flight/orbitAssist.js';
-import { qualityModeForVideo } from '../src/render/adaptiveQuality.js';
+import { qualityModeForVideo } from '../src/core/videoSettingsDefaults.js';
 import { bootstrapProfileSettingsBeforeRegistry, PROFILE_SETTINGS_KEY } from '../src/core/graphicsProfileBootstrap.js';
 import { save } from '../src/save/saveSystem.js';
 

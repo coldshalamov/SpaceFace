@@ -10,7 +10,7 @@ import {
   QUALITY_PRESETS,
   applyQualityPreset,
   qualityTierForPreset,
-} from '../src/render/adaptiveQuality.js';
+} from '../src/core/videoSettingsDefaults.js';
 
 test('iGPU 60 keeps the authored picture and names what it substitutes', () => {
   const preset = QUALITY_PRESETS.find((row) => row.id === 'igpu60');

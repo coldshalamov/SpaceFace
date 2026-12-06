@@ -189,7 +189,7 @@ import { restoredDefeatIntent } from './sim/restoredDefeatIntent.js';
 import { openingQuiet } from '../onboarding/openingQuiet.js';
 import { createFieldBuildMode } from './fieldBuild/fieldBuildMode.js';
 import { requestUiFrame } from './uiFrameClock.js';
-import { getTitleDwellRunner } from '../render/titleDwellRunner.js';
+import { getTitleDwellRunner } from '../core/titleDwellRunner.js';
 import { createScreenPrewarmLane } from '../render/titleDwellLanes.js';
 
 // id-of-export → { load, export }. Order matters only for nicer console logs.

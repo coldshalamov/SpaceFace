@@ -3,17 +3,9 @@ import { getSharedLoadingDriver } from './loadingProgressDriver.js';
 import { observeBootWork, createBootWorkAccumulator } from '../core/bootWork.js';
 import { dataState } from './uiPrimitives.js';
 import { NEW_GAME } from '../data/newGameDefaults.js';
-import { SWARM_RULESET } from '../data/swarmMode.js';
+import { SWARM_RULESET } from '../data/swarmRuleset.js';
 import { COMBAT_LAB_ARENAS } from '../data/combatLabSetups.js';
 import { createVeilPreroll } from './veilPreroll.js';
-import {
-  createLoadForegroundGauge,
-  createLoadStallWatch,
-  hardAdmissionGateNames,
-  loadContextRecovering,
-  renderWorkProgressMark,
-  takeHardAdmissionGateFailure,
-} from '../render/pipelineReadiness.js';
 import { SWARM_ARENA_ART } from './swarmArenaArt.js';
 import {
   FLIGHT_CARD_FOOTER,
@@ -297,6 +289,11 @@ export function plainWorkDetail(receipt, work) {
   }
   return words;
 }
+
+// The render graph's readiness module, handed over by the game runtime once it is loaded (the title
+// chunk imports no render code, so the presenter cannot import it statically). Presenters read it lazily.
+let installedReadiness = null;
+export function installLoadingReadiness(mod) { installedReadiness = mod || null; }
 
 export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600, stall = {} } = {}) {
   if (!document || !bus || typeof bus.on !== 'function') return NOOP;
@@ -781,25 +778,55 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   let stallProgressSeq = 0;
   let stallStageSignature = '';
   const unsubscribeStallWork = observeBootWork(() => { stallProgressSeq += 1; });
-  const foregroundGauge = createLoadForegroundGauge();
+  // The readiness module (the render graph's gate registry, gauge and stall detector) is NOT a static
+  // import: the title chunk imports no render code. It is absent at the title and loaded before any
+  // load can stall (the stall watch asks for it on start; hard gates only exist once the renderer,
+  // which imports it, has run, so a null here means "no gates", never "unknown").
+  let readiness = null;
+  let readinessLoad = null;
+  const takeInstalledReadiness = () => { if (!readiness && installedReadiness) readiness = installedReadiness; return readiness; };
+  const loadReadiness = () => {
+    if (takeInstalledReadiness()) return Promise.resolve(readiness);
+    readinessLoad = readinessLoad || import('../render/pipelineReadiness.js').then((mod) => { readiness = mod; return mod; });
+    return readinessLoad;
+  };
   const stallProgressMark = () => {
     const render = state?.render;
     let pending = null;
     try { pending = typeof render?.pendingPipelineAdmissions === 'function' ? render.pendingPipelineAdmissions() : null; } catch (_) { pending = null; }
     let gates = '';
-    try { gates = hardAdmissionGateNames(render?.admissionRunGeneration).join(','); } catch (_) { gates = ''; }
-    return `${stallProgressSeq}|${stallStageSignature}|${render ? renderWorkProgressMark(render) : 0}|${pending}|${gates}|${state?.mode}`;
+    try { gates = readiness.hardAdmissionGateNames(render?.admissionRunGeneration).join(','); } catch (_) { gates = ''; }
+    return `${stallProgressSeq}|${stallStageSignature}|${render ? readiness.renderWorkProgressMark(render) : 0}|${pending}|${gates}|${state?.mode}`;
   };
-  const stallCanCount = () => visible() && !disposed && !startupFailure && !openingArmoryReview?.mounted
-    && foregroundGauge.foreground() && !loadContextRecovering(state);
-  const stallWatch = createLoadStallWatch({
-    now,
-    ...stall,
-    canCount: stallCanCount,
-    progress: stallProgressMark,
-    onStall: () => raiseLoadFailure('LOADING_STALLED', activeStage?.id || 'startup',
-      'Loading made no progress and could not finish.'),
-  });
+  let foregroundGauge = null;
+  let realStallWatch = null;
+  let stallWanted = false;
+  const buildStallWatch = (mod) => {
+    if (realStallWatch || disposed) return;
+    foregroundGauge = mod.createLoadForegroundGauge();
+    const stallCanCount = () => visible() && !disposed && !startupFailure && !openingArmoryReview?.mounted
+      && foregroundGauge.foreground() && !mod.loadContextRecovering(state);
+    realStallWatch = mod.createLoadStallWatch({
+      now,
+      ...stall,
+      canCount: stallCanCount,
+      progress: stallProgressMark,
+      onStall: () => raiseLoadFailure('LOADING_STALLED', activeStage?.id || 'startup',
+        'Loading made no progress and could not finish.'),
+    });
+  };
+  const stallWatch = {
+    start() {
+      stallWanted = true;
+      if (realStallWatch) { realStallWatch.start(); return; }
+      if (takeInstalledReadiness()) { buildStallWatch(readiness); realStallWatch?.start(); return; }
+      loadReadiness().then((mod) => {
+        buildStallWatch(mod);
+        if (stallWanted && realStallWatch) realStallWatch.start();
+      }).catch(() => { /* no readiness module: no stall detector, the load itself reports */ });
+    },
+    stop() { stallWanted = false; realStallWatch?.stop(); },
+  };
   // The one door to the existing "Startup could not finish" screen from inside the presenter: the
   // Continue launch's own `fail` path when it owns the launch, `game:startFailed` otherwise. Never both.
   function raiseLoadFailure(code, stage, message) {
@@ -1123,7 +1150,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       if (disposed) return;
       // A fatal hard gate (the Foundry hall) that failed ends the launch loud: the veil never lifts
       // on work that did not finish. Checked before the lift test, every poll.
-      const gateFailure = takeHardAdmissionGateFailure(render?.admissionRunGeneration);
+      const gateFailure = takeInstalledReadiness() ? readiness.takeHardAdmissionGateFailure(render?.admissionRunGeneration) : null;
       if (gateFailure) {
         cancelRevealWait();
         const reason = gateFailure.error && gateFailure.error.message ? gateFailure.error.message : String(gateFailure.error || 'unknown');
@@ -1422,7 +1449,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     releaseHoldNow();
     if (disposed) return;
     for (const unsub of unsubs) if (typeof unsub === 'function') unsub();
-    unsubscribePaint(); unsubscribeWork(); unsubscribeStallWork(); stallWatch.stop(); foregroundGauge.dispose(); cancelRevealWait(); clearWork();
+    unsubscribePaint(); unsubscribeWork(); unsubscribeStallWork(); stallWatch.stop(); foregroundGauge?.dispose(); cancelRevealWait(); clearWork();
     if (hideTimer !== null) clearTimeout(hideTimer);
     hideTimer = null; detachPointer(); removeFailurePane(); (terminalArt || NO_ART).destroy();
     try { if (flightCard && flightCard.parentNode) flightCard.parentNode.removeChild(flightCard); } catch (_) { /* overlay owns the card */ }

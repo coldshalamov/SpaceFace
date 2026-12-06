@@ -30,7 +30,7 @@ import { createYardCarousel } from '../orrery/yardCarousel.js';
 import { injectOrreryScreens } from '../orrery/screenLayouts.js';
 import { injectNewGameLayouts } from '../orrery/newGameLayouts.js';
 import { injectNewGameScreenSheet } from '../orrery/new-gameLayouts.js';
-import { isPhoneLayout } from '../../systems/mobile/model.js';
+import { isPhoneLayout } from '../phoneLayout.js';
 import { hullPosterUrl } from '../hullPosters.js';
 import { armCallbackAfterPresent } from '../../render/compilePresentSlice.js';
 import { isMobileRenderContext } from '../../render/renderCapabilityProfile.js';

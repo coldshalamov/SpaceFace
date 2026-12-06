@@ -14,6 +14,7 @@
 //      mirror AND any parallel short-status toast that matches VOICE_OWNED_ALERT_TEXTS, so the
 //      voice is not duplicated bottom-right or via a second live region.
 //
+import { SEV_RANK } from './stageSeverity.js';
 import { BINDINGS, promptLabel } from './bindings.js';
 import { stationName } from './sectorLawPresenter.js';
 import { SECTORS } from '../data/sectors.js';
@@ -32,8 +33,7 @@ import {
 // The dock prompt is special: `dock:range {stationId,inRange}` shows/clears a persistent
 // binding-sourced dock alert (no ttl). The dock key handling lives in input.js.
 
-// Exported for stage.js (G16-01): the shared severity ranking orders a slot's queue.
-export const SEV_RANK = { danger: 3, dock: 2.5, warn: 2, info: 1 };
+// The shared severity ranking lives in stageSeverity.js (stage.js orders its slot queues by it too).
 export const FOUNDRY_APPROACH_ALERT = 'foundry-plate-approach';
 export const FOUNDRY_RETURN_ALERT = 'foundry-return';
 

@@ -7,7 +7,7 @@ import { loadPlaywright } from './lib/load-playwright.mjs';
 import { consumePageConditionValue, installCspSafePlaywrightPolling } from './lib/playwrightCspPolling.mjs';
 import { bootToMenu, waitBootOverlayGone, waitUntilFlight } from './player-truth/routes.mjs';
 import { createGameState } from '../src/core/gameState.js';
-import { applyQualityPreset } from '../src/render/adaptiveQuality.js';
+import { applyQualityPreset } from '../src/core/videoSettingsDefaults.js';
 
 requireGameLock('node scripts/fleet/game-lock.mjs run -- node scripts/check-live-combat-picture-source.mjs');
 const transport = process.argv.includes('--transfer') ? 'transfer' : 'shared';

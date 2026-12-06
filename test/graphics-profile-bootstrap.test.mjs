@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { createGameState } from '../src/core/gameState.js';
-import { applyQualityPreset, qualityModeForVideo } from '../src/render/adaptiveQuality.js';
+import { applyQualityPreset, qualityModeForVideo } from '../src/core/videoSettingsDefaults.js';
 import {
   AUDIO_DEFAULT_MUTE_VERSION,
   PROFILE_SETTINGS_KEY,

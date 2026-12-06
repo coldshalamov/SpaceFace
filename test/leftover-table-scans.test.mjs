@@ -16,7 +16,7 @@ import {
   DEFAULT_QUALITY_PRESET,
   QUALITY_PRESETS,
   qualityTierForPreset,
-} from '../src/render/adaptiveQuality.js';
+} from '../src/core/videoSettingsDefaults.js';
 import { createBus } from '../src/core/eventBus.js';
 import { packCombatTable, queryCombatTableEntities, COMBAT_TABLE_FLAGS } from '../src/core/combatTable.js';
 import { readFileSync } from 'node:fs';

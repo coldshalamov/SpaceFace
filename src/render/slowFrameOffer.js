@@ -25,7 +25,7 @@
 import {
   applyQualityPreset,
   videoMatchesQualityTier,
-} from './adaptiveQuality.js';
+} from '../core/videoSettingsDefaults.js';
 import { laneWriteSetting } from '../core/simLaneCommands.js';
 import { presentReceipt } from '../core/receiptPresenter.js';
 

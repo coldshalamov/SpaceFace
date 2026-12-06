@@ -5,7 +5,7 @@
 //
 // The measured failure this guards: with all four warms offered from one screen mount, the stock's
 // first body queued 24 s and the 41-body walk took 39 s — longer than the guarantee the title has.
-import { getTitleDwellRunner, resetTitleDwellRunnerForTests } from '../src/render/titleDwellRunner.js';
+import { getTitleDwellRunner, resetTitleDwellRunnerForTests } from '../src/core/titleDwellRunner.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 

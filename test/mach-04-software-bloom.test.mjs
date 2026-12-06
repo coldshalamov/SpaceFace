@@ -11,7 +11,7 @@ import {
   dynResFloorForTier,
   shouldSuggestIntegratedPreset,
   softwareRendererEmergencyProfile,
-} from '../src/render/adaptiveQuality.js';
+} from '../src/core/videoSettingsDefaults.js';
 
 const SEED = 4242;
 

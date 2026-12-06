@@ -55,7 +55,8 @@ import { suspicionLineText, wantedAlertText, wantedKindText } from './wantedReas
 import { formatCount } from './numberFormat.js';
 import { COMMODITIES } from '../data/commodities.js';
 import { FIRST_TRADE_CONTRACT_SOURCE } from '../data/economyContractTemplates.js';
-import { laneInputWrite, laneWriteSetting } from '../core/simLaneCommands.js';
+import { laneInputWrite } from '../core/simLaneCommands.js';
+import { laneWriteSetting } from '../core/simLaneSharedCommands.js';
 import { SECTORS } from '../data/sectors.js';
 import { STORY_BEATS } from '../data/missions.js';
 import { CONTRACT_47A_B0_TAG } from '../systems/missionShared.js';

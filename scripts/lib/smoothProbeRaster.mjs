@@ -1,4 +1,4 @@
-import { normalizeWorldResolution, worldPixelRatio } from '../../src/render/worldResolution.js';
+import { normalizeWorldResolution, worldPixelRatio } from '../../src/core/videoSettingsDefaults.js';
 
 export function smoothProbeRaster(resolution) {
   const selected = normalizeWorldResolution(resolution);

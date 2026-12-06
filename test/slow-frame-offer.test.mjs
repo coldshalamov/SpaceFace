@@ -10,7 +10,7 @@ import { test } from 'node:test';
 
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
-import { matchingQualityPreset } from '../src/render/adaptiveQuality.js';
+import { matchingQualityPreset } from '../src/core/videoSettingsDefaults.js';
 import { admitReceipt } from '../src/ui/hudAttention.js';
 import {
   SLOW_OFFER_ACTION_ID,

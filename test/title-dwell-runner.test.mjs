@@ -2,7 +2,7 @@
 // abort-and-hand-over on Play, idle when nothing is queued.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTitleDwellRunner } from '../src/render/titleDwellRunner.js';
+import { createTitleDwellRunner } from '../src/core/titleDwellRunner.js';
 import { createTaskIntakeLane } from '../src/render/titleDwellLanes.js';
 import {
   postTaskAtBackgroundPriority, postTaskAtBackgroundPriorityBounded, setBackgroundIntake,

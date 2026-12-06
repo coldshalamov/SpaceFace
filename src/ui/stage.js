@@ -19,7 +19,7 @@
 // the deckplate glass face, not a new visual design), and enters through the kit motion seam:
 // settle() for ordinary motion, cut() when the player asked for reduced motion.
 
-import { SEV_RANK } from './alerts.js';
+import { SEV_RANK } from './stageSeverity.js';
 import { cut, reducedMotion, settle } from './kit/motion.js';
 
 // Each slot names the container element that hosts it in index.html, the parent that container
