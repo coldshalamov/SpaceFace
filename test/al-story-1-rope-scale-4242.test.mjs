@@ -24,10 +24,12 @@ import { story } from '../src/systems/story.js';
 import { normalizeMassScaleState, physicalMassT } from '../src/systems/cargoCustody.js';
 import { resolveMasslineInstrumentColumns } from '../src/ui/masslineCadenceReadout.js';
 import { readClusterModel, mountOrreryCluster } from '../src/ui/orrery/hudAdapter.js';
+import { weightReadoutText } from '../src/ui/orrery/flightCluster.js';
 import { lineBodyMassT, lineWeightWord } from '../src/ui/lineRelation.js';
 import { objectInfoLine } from '../src/ui/targetPanel.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { fakeDom, findAll } from './helpers/fake-dom.mjs';
+import { enableHtmlMarkup } from './helpers/fake-dom-markup.mjs';
 
 const SEED = 4242;
 const DT = 1 / 60;
@@ -364,7 +366,8 @@ test('the mounted Cluster answers the line with one weight word — the Line spe
   target.vel.z = 0;
 
   const previous = globalThis.document;
-  const doc = fakeDom();
+  // The visor readouts build their compact row with innerHTML and query it back (SHORT-HUD b69b778f1ae).
+  const doc = enableHtmlMarkup(fakeDom());
   const create = doc.createElement;
   doc.createElement = (tag) => {
     const node = create(tag);
@@ -403,7 +406,8 @@ test('the mounted Cluster answers the line with one weight word — the Line spe
     mounted.update(t.state, t.player, true);
     const word = expectedWord();
     assert.equal(readClusterModel(t.state, t.player, { ordnance: {} }).tether.mass, 40);
-    assert.equal(weightText(), word, 'the earned mass becomes Light or Heavy, never tonnes');
+    // The visor cluster prints the word on its own plate as "Line · Heavy" (0e8881bfb85); the word itself is the rule.
+    assert.equal(weightText(), weightReadoutText(word, true), 'the earned mass becomes Line · Light or Heavy on the visor plate, never tonnes');
     assert.equal(payloadEl().style.visibility, word ? 'visible' : 'hidden');
     assert.doesNotMatch(payloadEl().textContent, /STRAIN|BODY|ON THE LINE|\d+\s*T/i);
   } finally {
