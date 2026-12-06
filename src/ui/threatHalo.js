@@ -17,6 +17,7 @@ import {
   getForcePaletteHex,
 } from '../data/palettes.js';
 import { pluralWord } from './numberFormat.js';
+import { flightHudSize } from './hudSize.js';
 import { formatDistance } from './units.js';
 import { ENEMY_TYPES, enemyKindWord } from '../data/enemies.js';
 
@@ -449,6 +450,105 @@ export function detonatorFuseThreat(entity, cue, distSq) {
 
 function clamp(value, min, max) {
   return value < min ? min : (value > max ? max : value);
+}
+
+// Live ORRERY furniture anchors, mirrored from the owners' own constants so the layout pass stays
+// DOM-free (RC-08). The Cluster's anchor and scale steps are orrery/hudAdapter.js HOST_CSS (left:18,
+// 8 under 1400px; bottom:24; the --orr-cluster-scale .85/.7/.6 at >1700/>1300/else viewport width)
+// multiplied by the small-window --sf-hud-edge-fit (.85/.75/.62) that scales the whole host from its
+// bottom-left corner (hudStyles.js :744-806). The dock is --sf-dock-w (256, 220/204 at the small
+// breakpoints) at right/bottom:--sf-hud-edge (clamp 16px..2.4vh..32px).
+const CLUSTER_PAD_PX = 26;   // dial bloom above, crescent-key hang below, keytag glow right
+const DOCK_PAD_PX = 20;
+const DOCK_PAD_TOP_PX = 40;  // the radar bezel + the key row under it; cards higher are transient text
+const CONTEXT_W_PX = 330;    // .sf-leftcontext — comms tape + tracker cards, ~272-330 wide
+const CONTEXT_H_PX = 190;    // the corner band it always paints; deeper entries are transient
+const BAND_HUD_W_PX = 240;   // .sf-band-hud — the band chip (min 176px button) + bezel margin
+const BAND_HUD_H_PX = 100;   // one control row tall; reserving more starves the right edge
+
+/**
+ * Pure: fill `rects` [0..5] and `clear` with the off-screen arrows' keep-clear zones for a window this
+ * big and a flight HUD drawn at `hudSize` (hudSize.js flightHudSize: UI scale x HUD scale, held to the
+ * window). Each corner group grows from its own corner (visorHudSkin.js HUD_SIZE_CSS), so only its
+ * content grows here; the edge offsets do not. The top-right chip row and the voice strip keep their
+ * size. Exported so a browser check can hold each zone against the live HUD's own rects.
+ */
+export function layoutThreatHaloZones(width, height, hudSize, rects, clear) {
+  const s = Number(hudSize) > 0 ? Number(hudSize) : 1;
+  clear.x = width * 0.24;
+  clear.y = height * 0.12;
+  clear.width = width * 0.52;
+  clear.height = height * 0.56;
+
+  // Every constant below is the owning stylesheet's own geometry, mirrored — never measured
+  // per frame. Under ORRERY the bottom-centre band the old power-rail/drive/massline rects
+  // reserved is furniture-FREE at the marker band (receipts anchor at h-155, the travel tape
+  // at h-86 — neither reaches h-24): the rail itself moved into the bottom-left Cluster, so a
+  // stale centre rect only wedged markers against the real furniture.
+  const edge = Math.min(32, Math.max(16, height * 0.024));            // --sf-hud-edge
+  const edgeFit = (width <= 959 || height <= 599) ? 0.62
+    : (width <= 1099 || height <= 659) ? 0.75
+    : (width <= 1279 || height <= 719) ? 0.85 : 1;                    // --sf-hud-edge-fit
+  const safeInsetX = Math.max(0, (width - height * 16 / 9) / 2);      // ultrawide safe frame
+
+  // [0] The bottom-left visor power bar & vitals cluster: keep off-screen attacker chevrons
+  // cleanly clear of both the six-tile + Q·More bar width and its full height above bottom edge.
+  // It grows from its bottom-left corner.
+  const safeFrameW = Math.max(320, width - 2 * safeInsetX);
+  const visorWidth = width <= 760
+    ? Math.max(280, width - 36)
+    : (width <= 1200 ? Math.min(width * 0.54, safeFrameW * 0.56) : Math.min(width * 0.49, safeFrameW * 0.54, 792));
+  const visorLeft = clamp(width * 0.01435, 12, 24) + safeInsetX;
+  const visorBottom = clamp(height * 0.0436, 24, 43);
+  const visorHeight = width <= 1200 ? 182 : 244;
+  const cluster = rects[0];
+  cluster.x = 0;
+  cluster.width = visorLeft + visorWidth * s + CLUSTER_PAD_PX;
+  cluster.y = Math.max(0, height - visorBottom - visorHeight * s - CLUSTER_PAD_PX);
+  cluster.height = height - cluster.y;
+
+  // [1] .sf-rightdock — bottom-right visor radar chart & footer, grown from its bottom-right corner.
+  const chartW = Math.min(clamp(width * 0.2763, 216, 462), safeFrameW * 0.30);
+  const chartH = clamp(width * 0.1238, 112, 207) + 64;
+  const dockW = Math.max(chartW, (width <= 760 || height <= 620) ? 204 : ((width <= 900 || height <= 650) ? 220 : 256));
+  const right = rects[1];
+  right.width = Math.max(edge + dockW * edgeFit * s, clamp(width * 0.012, 12, 20) + chartW * s) + DOCK_PAD_PX;
+  right.height = Math.min(Math.max((dockW + DOCK_PAD_TOP_PX) * edgeFit * s + edge, chartH * s + clamp(height * 0.0362, 16, 34) + 16), height * 0.5);
+  right.x = width - safeInsetX - right.width;
+  right.y = height - right.height;
+
+  // [2] The one-voice floor rides top-centre — unchanged.
+  const voice = rects[2];
+  voice.width = Math.min(440, Math.max(120, width - 24));
+  voice.height = 26;
+  voice.x = (width - voice.width) * 0.5;
+  voice.y = 18;
+
+  // [3] .sf-leftcontext — the comms tape plus mission/objective column pinned top-left, grown from
+  // its top-left corner. The column's full reach is content-driven; the reservation covers the corner
+  // band it always paints and leaves the left edge open below it so a marker still has somewhere to go.
+  // The flight skin draws this column at full size in small windows (measured 2026-12-05: transform
+  // none and 306 px wide at 960, 1100, 1200 and 1280), so the small-window fit does not shrink it;
+  // mirroring the fit here left its right ~110 px open to arrows in every window under 1280 wide.
+  const leftCol = rects[3];
+  leftCol.x = 0;
+  leftCol.y = 0;
+  leftCol.width = safeInsetX + edge + CONTEXT_W_PX * s;
+  leftCol.height = edge + CONTEXT_H_PX * s;
+
+  // [4] .sf-band-hud — the band chip, top-right at the same edge. One control row; over-
+  // reserving here wedges the right edge's marker band against the dock reservation below. The row
+  // keeps its size when the HUD is sized (visorHudSkin.js), so this zone does too.
+  const band = rects[4];
+  band.width = safeInsetX + edge + BAND_HUD_W_PX * edgeFit;
+  band.height = edge + BAND_HUD_H_PX * edgeFit;
+  band.x = width - band.width;
+  band.y = 0;
+
+  // [5] Deliberately empty: nothing the live HUD paints reaches the bottom-centre marker
+  // band, and a phantom rect there wedges markers between itself and the Cluster or dock.
+  const free = rects[5];
+  free.x = 0; free.y = 0; free.width = 0; free.height = 0;
 }
 
 function rectsOverlap(ax, ay, aw, ah, rect) {
@@ -914,24 +1014,6 @@ export function createThreatHalo(root, busOrOpts) {
   const OBJECTIVE_RECT_W = 104;
   const OBJECTIVE_RECT_H = 60;
 
-  // Live ORRERY furniture anchors, mirrored from the owners' own constants so the layout pass
-  // stays DOM-free (RC-08). The Cluster's canvas is flightCluster.js W/H; its anchor and scale
-  // steps are orrery/hudAdapter.js HOST_CSS (left:18, 8 under 1400px; bottom:24; the
-  // --orr-cluster-scale .85/.7/.6 at >1700/>1300/else viewport width) multiplied by the
-  // small-window --sf-hud-edge-fit (.85/.75/.62) that scales the whole host from its bottom-left
-  // corner (hudStyles.js :744-806). The dock is --sf-dock-w (256, 220/204 at the small
-  // breakpoints) at right/bottom:--sf-hud-edge (clamp 16px..2.4vh..32px).
-  const CLUSTER_CANVAS_W = 760;
-  const CLUSTER_CANVAS_H = 540;
-  const CLUSTER_BOTTOM_PX = 24;
-  const CLUSTER_PAD_PX = 26;   // dial bloom above, crescent-key hang below, keytag glow right
-  const DOCK_PAD_PX = 20;
-  const DOCK_PAD_TOP_PX = 40;  // the radar bezel + the key row under it; cards higher are transient text
-  const CONTEXT_W_PX = 330;    // .sf-leftcontext — comms tape + tracker cards, ~272-330 wide
-  const CONTEXT_H_PX = 190;    // the corner band it always paints; deeper entries are transient
-  const BAND_HUD_W_PX = 240;   // .sf-band-hud — the band chip (min 176px button) + bezel margin
-  const BAND_HUD_H_PX = 100;   // one control row tall; reserving more starves the right edge
-
   function updateObjectiveReservation(state, worldToScreen, width, height) {
     const rect = reservedRects[6];
     const waypoint = state && state.nav && state.nav.waypoint;
@@ -1238,80 +1320,15 @@ export function createThreatHalo(root, busOrOpts) {
     }, { committedPresentation: true });
   }
 
-  function refreshLayout(width, height) {
-    if (width === viewportW && height === viewportH) return;
+  // The zones are rebuilt only when the window or the HUD's drawn size changes (a settings change
+  // moves the size without resizing the window).
+  let layoutHudSize = 1;
+  function refreshLayout(width, height, hudSize) {
+    if (width === viewportW && height === viewportH && hudSize === layoutHudSize) return;
     viewportW = width;
     viewportH = height;
-
-    clearRect.x = width * 0.24;
-    clearRect.y = height * 0.12;
-    clearRect.width = width * 0.52;
-    clearRect.height = height * 0.56;
-
-    // Every constant below is the owning stylesheet's own geometry, mirrored — never measured
-    // per frame. Under ORRERY the bottom-centre band the old power-rail/drive/massline rects
-    // reserved is furniture-FREE at the marker band (receipts anchor at h-155, the travel tape
-    // at h-86 — neither reaches h-24): the rail itself moved into the bottom-left Cluster, so a
-    // stale centre rect only wedged markers against the real furniture.
-    const edge = Math.min(32, Math.max(16, height * 0.024));            // --sf-hud-edge
-    const edgeFit = (width <= 959 || height <= 599) ? 0.62
-      : (width <= 1099 || height <= 659) ? 0.75
-      : (width <= 1279 || height <= 719) ? 0.85 : 1;                    // --sf-hud-edge-fit
-    const safeInsetX = Math.max(0, (width - height * 16 / 9) / 2);      // ultrawide safe frame
-
-    // [0] The bottom-left visor power bar & vitals cluster: keep off-screen attacker chevrons
-    // cleanly clear of both the six-tile + Q·More bar width and its full height above bottom edge.
-    const safeFrameW = Math.max(320, width - 2 * safeInsetX);
-    const visorWidth = width <= 760
-      ? Math.max(280, width - 36)
-      : (width <= 1200 ? Math.min(width * 0.54, safeFrameW * 0.56) : Math.min(width * 0.49, safeFrameW * 0.54, 792));
-    const visorLeft = clamp(width * 0.01435, 12, 24) + safeInsetX;
-    const visorBottom = clamp(height * 0.0436, 24, 43);
-    const visorHeight = width <= 1200 ? 182 : 244;
-    const cluster = reservedRects[0];
-    cluster.x = 0;
-    cluster.width = visorLeft + visorWidth + CLUSTER_PAD_PX;
-    cluster.y = Math.max(0, height - visorBottom - visorHeight - CLUSTER_PAD_PX);
-    cluster.height = height - cluster.y;
-
-    // [1] .sf-rightdock — bottom-right visor radar chart & footer. Keep chevrons clear of it.
-    const chartW = Math.min(clamp(width * 0.2763, 216, 462), safeFrameW * 0.30);
-    const chartH = clamp(width * 0.1238, 112, 207) + 64;
-    const dockW = Math.max(chartW, (width <= 760 || height <= 620) ? 204 : ((width <= 900 || height <= 650) ? 220 : 256));
-    const right = reservedRects[1];
-    right.width = Math.max(edge + dockW * edgeFit, clamp(width * 0.012, 12, 20) + chartW) + DOCK_PAD_PX;
-    right.height = Math.min(Math.max((dockW + DOCK_PAD_TOP_PX) * edgeFit + edge, chartH + clamp(height * 0.0362, 16, 34) + 16), height * 0.5);
-    right.x = width - safeInsetX - right.width;
-    right.y = height - right.height;
-
-    // [2] The one-voice floor rides top-centre — unchanged.
-    const voice = reservedRects[2];
-    voice.width = Math.min(440, Math.max(120, width - 24));
-    voice.height = 26;
-    voice.x = (width - voice.width) * 0.5;
-    voice.y = 18;
-
-    // [3] .sf-leftcontext — the comms tape plus mission/objective column pinned top-left. The
-    // column's full reach is content-driven; the reservation covers the corner band it always
-    // paints and leaves the left edge open below it so a marker still has somewhere to go.
-    const leftCol = reservedRects[3];
-    leftCol.x = 0;
-    leftCol.y = 0;
-    leftCol.width = safeInsetX + edge + CONTEXT_W_PX * edgeFit;
-    leftCol.height = edge + CONTEXT_H_PX * edgeFit;
-
-    // [4] .sf-band-hud — the band chip, top-right at the same edge. One control row; over-
-    // reserving here wedges the right edge's marker band against the dock reservation below.
-    const band = reservedRects[4];
-    band.width = safeInsetX + edge + BAND_HUD_W_PX * edgeFit;
-    band.height = edge + BAND_HUD_H_PX * edgeFit;
-    band.x = width - band.width;
-    band.y = 0;
-
-    // [5] Deliberately empty: nothing the live HUD paints reaches the bottom-centre marker
-    // band, and a phantom rect there wedges markers between itself and the Cluster or dock.
-    const free = reservedRects[5];
-    free.x = 0; free.y = 0; free.width = 0; free.height = 0;
+    layoutHudSize = hudSize;
+    layoutThreatHaloZones(width, height, hudSize, reservedRects, clearRect);
   }
 
   function resetOccupancy() {
@@ -2224,7 +2241,11 @@ export function createThreatHalo(root, busOrOpts) {
       const height = (typeof window !== 'undefined' && Number.isFinite(window.innerHeight))
         ? window.innerHeight
         : 720;
-      refreshLayout(width, height);
+      // The HUD's drawn size from the saved settings (pure, no layout read); phone flight keeps its own
+      // geometry, so the size is 1 there.
+      const mobileFlight = typeof document !== 'undefined' && !!document.documentElement
+        && document.documentElement.getAttribute('data-sf-mobile-flight') === '1';
+      refreshLayout(width, height, flightHudSize(state && state.settings, width, height, mobileFlight));
       updateObjectiveReservation(state, worldToScreen, width, height);
       updateTeachReservation();
       resetOccupancy();

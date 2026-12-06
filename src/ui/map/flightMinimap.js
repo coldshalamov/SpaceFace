@@ -584,7 +584,10 @@ export function resolveContactCaption(rows, { hoverRow = null, targetId = null }
  * and an oversized world-anchored scrolling room cache); contacts draw at 20 Hz with zero
  * layout reads and zero per-frame DOM writes.
  */
-export function createFlightMinimap(doc, dpr, requestDraw) {
+export function createFlightMinimap(doc, baseDpr, requestDraw) {
+  // The pixel ratio every layer, sprite and cache is drawn at: the screen's, times the HUD's drawn size
+  // (setDisplayScale below).
+  let dpr = baseDpr;
   const canvas = doc.createElement('canvas');
   canvas.className = 'sf-flight-chart';
   canvas.setAttribute('role', 'img');
@@ -608,8 +611,8 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
   const occupiedRects = [];
   const hitFlashes = [];
   const hoverTargets = [];
-  const drawHalo = createHaloCache(doc, dpr);
-  const drawCountGlyph = createCountGlyphCache(doc, dpr);
+  let drawHalo = createHaloCache(doc, dpr);
+  let drawCountGlyph = createCountGlyphCache(doc, dpr);
 
   let staticKey = '';
   let roomBaseKey = '';
@@ -914,6 +917,25 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
     roomAnchorX = NaN;
     roomAnchorZ = NaN;
     roomScale = NaN;
+  };
+
+  // A sized HUD enlarges the chart with the CSS scale property, which does not resize the canvas, so at
+  // 1.5 a 1x bitmap was stretched and soft. radar.js passes the HUD's drawn size (hudSize.js
+  // flightHudSize) before each paint; the backing stores, sprites and caches follow it, held to the same
+  // 2.5 pixel-ratio ceiling as the screen's own. Only a change rebuilds anything.
+  const PIXEL_RATIO_CEIL = Math.max(2.5, Number(baseDpr) || 1);
+  let displayScale = 1;
+  const setDisplayScale = (size) => {
+    const next = Number(size) > 0 ? Number(size) : 1;
+    if (next === displayScale) return;
+    displayScale = next;
+    const ratio = Math.min(PIXEL_RATIO_CEIL, (Number(baseDpr) || 1) * next);
+    if (Math.abs(ratio - dpr) < 1e-3) return;
+    dpr = ratio;
+    drawHalo = createHaloCache(doc, dpr);
+    drawCountGlyph = createCountGlyphCache(doc, dpr);
+    textSprites.clear();
+    syncLayerSizes();
   };
 
   const setSize = (w, h) => {
@@ -2257,6 +2279,7 @@ export function createFlightMinimap(doc, dpr, requestDraw) {
     canvas,
     plate: wellCanvas,
     paint,
+    setDisplayScale,
     recordHit,
     resetSector,
     findCourse,

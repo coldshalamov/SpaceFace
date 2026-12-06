@@ -58,6 +58,7 @@ import { BINDINGS } from './bindings.js';
 import { svg as orrSvg, circularText } from './orrery/svg.js';
 import { orbitRing, ring as orrRing, hand as orrHand } from './orrery/instruments.js';
 import { injectOrrery } from './orrery/tokens.js';
+import { flightHudSize } from './hudSize.js';
 import GLYPHS from '../../assets/ui/kit/assets/radar/radar-glyph-paths.json' with { type: 'json' };
 
 export const MOBILE_RADAR_METRICS = Object.freeze({ size: 96, center: 48, radius: 44 });
@@ -2507,6 +2508,9 @@ export function createRadar(ctx) {
         }
       }
 
+      // The chart draws as sharp as the HUD is drawn large (pure settings read; rebuilds only on a change).
+      minimap.setDisplayScale(flightHudSize(state.settings, window.innerWidth, window.innerHeight,
+        document.documentElement?.getAttribute?.('data-sf-mobile-flight') === '1'));
       const { namedPort, market, wreck, visibleHostiles, edgeBearing, target } = minimap.paint({
         player,
         range,
