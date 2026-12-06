@@ -26,7 +26,7 @@ test('seed 4242 the fine card reports truthful decay or hold cause for wanted he
   const offer = { amount: 400, stationId: 'station_helios', status: 'open' };
 
   const dockedDetail = fineWarrantDetail(offer, state(heat, { ui: { docked: true } }));
-  assert.ok(dockedDetail.includes('paused while docked'), dockedDetail);
+  assert.ok(dockedDetail.includes('hunters wait outside'), dockedDetail);
   assert.match(dockedDetail, /Wire the 400 cr/);
 
   const escapingDetail = fineWarrantDetail(offer, state(heat, {
@@ -42,11 +42,11 @@ test('seed 4242 the fine card reports truthful decay or hold cause for wanted he
 
   const clean = fineWarrantDetail(offer, state(0));
   assert.equal(clean.includes('clears in'), false);
-  assert.equal(clean.includes('leave search zone'), false);
+  assert.equal(clean.includes('leave the search zone'), false);
   assert.match(clean, /Wire the 400 cr/);
   const below = fineWarrantDetail(offer, state(0.14));
   assert.equal(below.includes('clears in'), false);
-  assert.equal(below.includes('leave search zone'), false);
+  assert.equal(below.includes('leave the search zone'), false);
   const src = readFileSync(new URL('../src/ui/impoundPayPrompt.js', import.meta.url), 'utf8');
   assert.match(src, /detail:\s*fineWarrantDetail\(offer,\s*state\)/);
   assert.match(src, /wantedClearClause\(/);

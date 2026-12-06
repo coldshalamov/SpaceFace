@@ -50,7 +50,7 @@ test('seed 4242 wanted alert follows real level drops and evidence expiry withou
     assert.equal(heatLevelFor(state.player.heat), 2);
     assert.equal(
       wantedAlertText(state.player.heat, ' · CARGO THEFT', false, state),
-      'WANTED · CARGO THEFT · leave search zone',
+      'WANTED · CARGO THEFT · leave the search zone',
     );
 
     const zone = state.player.heatZone;

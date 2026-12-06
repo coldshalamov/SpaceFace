@@ -183,11 +183,12 @@ test('opening throw beat exempts only the authored rock collision and its spille
     h.sim.dispose();
   }
 
-  // Same opening window, unrelated causes: a deliberate ram and ordinary theft still price.
-  for (const probe of ['ram', 'theft']) {
-    const x = bootLawAndHeat({ opening: true, raidDone: false });
+  // Same opening window: ordinary theft still prices. W-1 rule: a ram is an accident for the
+  // whole opening (not only the one authored rock) and prices as before once the dock beat is done.
+  for (const probe of ['ram-in-opening', 'ram-after-opening', 'theft']) {
+    const x = bootLawAndHeat({ opening: probe !== 'ram-after-opening', raidDone: false });
     try {
-      if (probe === 'ram') {
+      if (probe !== 'theft') {
         x.rock.pos.x = 500; x.rock.pos.z = 500; // the lesson rock is nowhere near this contact
         x.bus.emit('entity:killed', {
           id: x.shuttle.id,
@@ -198,8 +199,14 @@ test('opening throw beat exempts only the authored rock collision and its spille
           type: 'ship',
           targetHostileToPlayer: false,
         });
-        assert.ok(Object.keys(x.state.lawSecurity.incidents || {}).length > 0,
-          'an unrelated collision kill during the opening still opens a law case');
+        if (probe === 'ram-in-opening') {
+          assert.equal(Object.keys(x.state.lawSecurity.incidents || {}).length, 0,
+            'W-1: a collision kill during the opening is an accident, not only the authored rock');
+          assert.equal(x.state.player.heat, 0, 'W-1: an opening ram banks no heat');
+        } else {
+          assert.ok(Object.keys(x.state.lawSecurity.incidents || {}).length > 0,
+            'after the opening the same collision kill still opens a law case');
+        }
       } else {
         x.bus.emit('pickup:collected', {
           collectorId: x.player.id,
@@ -269,17 +276,18 @@ test('wantedClearClause ticks down live while escaping and reports honest hold c
     assert.equal(heatLevelFor(h.state.player.heat), 2);
 
     // 1. Inside the active search zone: MUST NOT claim 'clears in 6s'.
-    assert.equal(wantedClearClause(h.state.player.heat, h.state), ' · leave search zone');
+    assert.equal(wantedClearClause(h.state.player.heat, h.state), ' · leave the search zone');
     assert.equal(
       wantedAlertText(h.state.player.heat, ' · CARGO THEFT', false, h.state),
-      'WANTED · CARGO THEFT · leave search zone',
+      'WANTED · CARGO THEFT · leave the search zone',
     );
 
-    // 2. Docked while wanted: paused while docked (including Departure Check).
+    // 2. Docked while wanted: the hunt is not paused, it waits outside (including Departure Check).
+    //    W1-LAW-ONE-STORY: "paused while docked" hid that undocking resumes the hunt.
     h.state.ui.docked = true;
-    assert.equal(wantedClearClause(h.state.player.heat, h.state), ' · paused while docked');
+    assert.equal(wantedClearClause(h.state.player.heat, h.state), ' · hunters wait outside — undocking resumes the hunt');
     const heatChip = departureReadinessChips(h.state).find((c) => c.label === 'Heat');
-    assert.equal(heatChip?.text, 'WANTED · paused while docked');
+    assert.equal(heatChip?.text, 'WANTED · hunters wait outside — undocking resumes the hunt');
     h.state.ui.docked = false;
 
     // 3. Off-sector search zone: held off-sector.
@@ -306,7 +314,7 @@ test('wantedClearClause ticks down live while escaping and reports honest hold c
     assert.ok(seen.includes(' · clears in 9s'), `expected 9s in ${JSON.stringify(seen)}`);
     h.player.pos.x = zone.center.x + 100;
     h.sim.runTicks(2);
-    assert.equal(wantedClearClause(h.state.player.heat, h.state), ' · leave search zone',
+    assert.equal(wantedClearClause(h.state.player.heat, h.state), ' · leave the search zone',
       're-entering the search zone immediately flips back to the honest zone hold');
 
     // Now escape completely and watch the full countdown tick down to clean.
@@ -334,8 +342,10 @@ test('wantedClearClause ticks down live while escaping and reports honest hold c
       [0.95, { mode: 'flight' }],
     ]) {
       const line = wantedAlertText(val, ' · CARGO THEFT', true, ctx);
-      const words = line.split(/\s+/).filter((w) => w !== '·');
-      assert.ok(words.length <= 8, `exceeded 8 words (${words.length}): ${line}`);
+      const words = line.split(/\s+/).filter((w) => w !== '·' && w !== '—');
+      // W1-LAW-ONE-STORY: "leave the search zone" (the packet's wording) is one word longer than the
+      // old "leave search zone", so the HUNTERS INBOUND variant sits at 9; the plain alert stays <= 8.
+      assert.ok(words.length <= 9, `exceeded 9 words (${words.length}): ${line}`);
     }
   } finally {
     h.sim.dispose();

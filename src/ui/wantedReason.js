@@ -21,6 +21,17 @@ export const WANTED_KIND_LABELS = Object.freeze({
   reckless_kill: 'RECKLESS KILL',
 });
 
+// What the player did, in a verb, for the incident kinds where the victim is a named hull.
+const WANTED_KIND_VERBS = Object.freeze({
+  reckless_kill: 'rammed',
+  unlawful_kill: 'killed',
+  lawful_kill: 'killed',
+});
+
+// Docked, the hunt is not paused: the hunters wait at the ring and the undock resumes it.
+export const WANTED_DOCKED_CLAUSE = ' · hunters wait outside — undocking resumes the hunt';
+export const WANTED_LEAVE_ZONE_CLAUSE = ' · leave the search zone';
+
 // Station ids the record carries are handles, not copy — the alert prints the place's name.
 const STATION_NAME_BY_ID = new Map();
 for (const sector of SECTORS) {
@@ -107,7 +118,7 @@ export function wantedClearClause(value, context = null) {
     || (player && player.flags && player.flags.docked === true)
     || (entity && entity.flags && entity.flags.docked === true)
   );
-  if (docked) return ' · paused while docked';
+  if (docked) return WANTED_DOCKED_CLAUSE;
 
   const mode = typeof context.mode === 'string' ? context.mode : null;
   if (mode !== 'flight') return ' · paused';
@@ -130,11 +141,11 @@ export function wantedClearClause(value, context = null) {
   const hasCurrentPosition = !!(pos && rawZone.center && radius > 0
     && Number.isFinite(Number(pos.x)) && Number.isFinite(Number(pos.z))
     && Number.isFinite(Number(rawZone.center.x)) && Number.isFinite(Number(rawZone.center.z)));
-  if (!hasCurrentPosition) return ' · leave search zone';
+  if (!hasCurrentPosition) return WANTED_LEAVE_ZONE_CLAUSE;
   const dx = Number(pos.x) - Number(rawZone.center.x);
   const dz = Number(pos.z) - Number(rawZone.center.z);
   const outside = dx * dx + dz * dz > radius * radius;
-  if (!outside) return ' · leave search zone';
+  if (!outside) return WANTED_LEAVE_ZONE_CLAUSE;
 
   // A countdown is live evidence, not a saved fact: current flight, current zone, current
   // outside-position geometry, and the zone owner's own outside-decay clock.
@@ -143,8 +154,11 @@ export function wantedClearClause(value, context = null) {
   return ` · clears in ${Math.max(1, Math.ceil(remainingS))}s`;
 }
 
-/** The flight alert's short why: the convicting incident's kind alone (' · CARGO THEFT'), or ''.
- *  The full trace (party, witnesses, jurisdiction) belongs to the screens that have room for it. */
+/** The flight alert's short why, as what you did and to whom: ' · rammed Inspection Cutter'
+ *  (a reckless kill is only ever a collision kill), ' · killed <name>' for a gun kill, and the
+ *  kind word alone (' · CARGO THEFT') for theft or when the record carries no readable name —
+ *  never an invented party. The full trace (witnesses, jurisdiction) belongs to the screens that
+ *  have room for it. Returns '' without a convicting receipt. */
 export function wantedKindText(packet, player) {
   let inc = null;
   if (packet && typeof packet === 'object' && Object.prototype.hasOwnProperty.call(packet, 'incident')) {
@@ -154,13 +168,18 @@ export function wantedKindText(packet, player) {
   }
   if (!inc || typeof inc !== 'object' || !inc.incidentReceiptId) return '';
   const kind = WANTED_KIND_LABELS[inc.kind];
+  const verb = WANTED_KIND_VERBS[inc.kind];
+  const name = typeof inc.affectedLabel === 'string' ? inc.affectedLabel.trim() : '';
+  if (verb && name) return ` · ${verb} ${name}`;
   return kind ? ' · ' + kind : '';
 }
 
 /** The flight HUD's WANTED line: a voice, so eight words at most (R18) — what, why, how long/hold. */
 export function wantedAlertText(value, reason, refresh, context = null) {
-  const why = reason || '';
   const clear = wantedClearClause(value, context);
+  // Docked there is nothing to flee yet: the one useful sentence is that undocking resumes the hunt.
+  if (clear === WANTED_DOCKED_CLAUSE) return 'WANTED' + clear;
+  const why = reason || '';
   if (refresh) return 'WANTED · HUNTERS INBOUND' + why + clear;
   return 'WANTED' + why + clear;
 }

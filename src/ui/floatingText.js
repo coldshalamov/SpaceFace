@@ -12,6 +12,7 @@ import { SECTORS } from '../data/sectors.js';
 import { successfulPickupAmount } from '../core/pickupAcceptance.js';
 import { damageLayer, admitLayerVoice } from '../audio/hitVoice.js';
 import { shouldHideOwnRepDelta } from '../story/endings/publicIdentity.js';
+import { lawStandingFoldFor } from './lawStandingFold.js';
 import { floatLedger, floatPriority, seatOutOfRects } from './floatingTextRules.js';
 import { createAvoidRects, createSelectorRects, afterLayout } from './hudAvoidRects.js';
 import { loadingShellVisible } from '../localization/idleWarmPolicy.js';
@@ -944,6 +945,8 @@ export function createFloatingText(ctx) {
   // ---- faction rep changes ------------------------------------------------------------------
   on('faction:repChanged', (p) => {
     if (!p || !p.delta) return;
+    // Standing a charged collision just moved reads on the law card's receipt, not as its own toast.
+    if (lawStandingFoldFor(bus).take(state.simTime, p)) return;
     const kind = p.delta > 0 ? 'good' : 'danger';
     bus.emit('toast', { text: factionRepToastText(state, p), kind, ttl: 3.5 });
   });

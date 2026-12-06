@@ -14,6 +14,7 @@ import { targetDisplayName } from './targetPanel.js';
 import { counted } from './numberFormat.js';
 import { isSwarmGlass } from './swarmGlass.js';
 import { requestUiFrame, cancelUiFrame } from './uiFrameClock.js';
+import { lawStandingFoldFor, STANDING_FOLD_WINDOW_S } from './lawStandingFold.js';
 
 
 const STYLE_ID = 'sf-sector-law-style';
@@ -146,6 +147,8 @@ export function authorityAggressorText(target) {
   return /AGGRESSOR|INCIDENT SUBJECT/.test(value) ? value : `AGGRESSOR ${value}`;
 }
 
+// Gun and station incidents only. A collision is told by the collision classifier
+// (collisionResponsibilityLine) and never reaches this table, so a ram is never "an attack".
 function causeText(cause) {
   switch (String(cause || '')) {
     case 'player_assault': return 'Patrol assault inside protected jurisdiction';
@@ -216,7 +219,23 @@ export function collisionResponsibilityReceipt(payload) {
     statusText: charged ? 'CHARGE FILED' : payload.outcome === 'lawful' ? 'CLEARED' : 'NO CHARGE FILED' };
 }
 
-export function authorityIncidentReadout(payload, state, simTime = state && state.simTime || 0) {
+/**
+ * The incident's cause line. A distress raised by a collision kill is told by the collision
+ * classifier line — `collisionLine`, the receipt of the same victim the presenter joined it to, or
+ * the payload's own collision cause/impactLink — and only gun incidents fall to `causeText`.
+ */
+export function incidentCauseLine(payload, collisionLine = null) {
+  return collisionLine || collisionResponsibilityLine(payload) || causeText(payload && payload.cause);
+}
+
+/** Does this distress belong to the collision kill the law just adjudicated (same victim, same moment)? */
+export function incidentJoinsCollision(payload, story) {
+  if (!payload || !story || !sameEntityId(payload.victimId, story.victimId)) return false;
+  const at = payload.startedAt == null ? story.at : Number(payload.startedAt);
+  return Number.isFinite(at) && Math.abs(at - story.at) <= STANDING_FOLD_WINDOW_S;
+}
+
+export function authorityIncidentReadout(payload, state, simTime = state && state.simTime || 0, collisionLine = null) {
   if (!payload || !payload.id) return null;
   // A player may only be presented as an enforcement target when the incident's canonical cause
   // proves player aggression. Never turn a neutral-player payload into an invented police pursuit.
@@ -229,6 +248,7 @@ export function authorityIncidentReadout(payload, state, simTime = state && stat
   const status = String(payload.status || 'distress');
   const eta = payload.dispatchAt == null ? null : Math.max(0, Number(payload.dispatchAt) - Number(simTime || 0));
   const units = Array.isArray(payload.responderIds) ? payload.responderIds.length : 0;
+  const causeLine = incidentCauseLine(payload, collisionLine);
   if (status === 'resolved') {
     const disengaged = payload.outcome === 'disengaged';
     return Object.freeze({
@@ -244,7 +264,7 @@ export function authorityIncidentReadout(payload, state, simTime = state && stat
       mode: 'incident', danger: true,
       flag: 'INTERCEPT ACTIVE', authority, station, target,
       headline: `${counted(units, 'PATROL UNIT', 'PATROL UNITS')} INTERCEPTING`,
-      detail: causeText(payload.cause), statusText: 'WEAPONS AUTHORIZED', eta: null,
+      detail: causeLine, statusText: 'WEAPONS AUTHORIZED', eta: null,
     });
   }
   if (status === 'monitoring') {
@@ -252,14 +272,14 @@ export function authorityIncidentReadout(payload, state, simTime = state && stat
       mode: 'incident', danger: true,
       flag: 'DISTRESS ACTIVE', authority, station, target,
       headline: 'NO PATROL IN RANGE',
-      detail: `${causeText(payload.cause)} · distress remains active.`, statusText: 'NO ETA', eta: null,
+      detail: `${causeLine} · distress remains active.`, statusText: 'NO ETA', eta: null,
     });
   }
   return Object.freeze({
     mode: 'incident', danger: true,
     flag: 'DISTRESS LOGGED', authority, station, target,
     headline: 'PATROL DISPATCH PENDING',
-    detail: `${causeText(payload.cause)}${firstLawOptionLine(payload, state)}`, statusText: eta == null ? 'ETA —' : `ETA ${eta.toFixed(1)} S`, eta,
+    detail: `${causeLine}${firstLawOptionLine(payload, state)}`, statusText: eta == null ? 'ETA —' : `ETA ${eta.toFixed(1)} S`, eta,
   });
 }
 
@@ -285,11 +305,15 @@ export function createSectorLawPresenter(ctx) {
     <div class="sf-law__head"><span data-k="flag">SECTOR LAW</span><span data-k="status">—</span></div>
     <div class="sf-law__headline" data-k="headline">—</div>
     <div class="sf-law__meta" data-k="meta">—</div>
-    <div class="sf-law__detail" data-k="detail">—</div>`;
+    <div class="sf-law__detail" data-k="detail">—</div>
+    <div class="sf-law__standing" data-k="standing" hidden></div>`;
   const tacticalRail = document.querySelector('.sf-rightdock');
   if (tacticalRail) tacticalRail.prepend(root);
   else document.getElementById('ui-root').appendChild(root);
-  const els = Object.fromEntries(['flag', 'status', 'headline', 'meta', 'detail'].map((key) => [key, root.querySelector(`[data-k=${key}]`)]));
+  const els = Object.fromEntries(['flag', 'status', 'headline', 'meta', 'detail', 'standing'].map((key) => [key, root.querySelector(`[data-k=${key}]`)]));
+  const standingFold = lawStandingFoldFor(bus);
+  // The collision kill the law last adjudicated: its cause line, and the card(s) that tell it.
+  let story = null;
   let active = null;
   let lastEtaText = '';
   let destroyed = false;
@@ -344,6 +368,19 @@ export function createSectorLawPresenter(ctx) {
     if (el.textContent !== next) el.textContent = next;
   }
 
+  // The standing line of the one incident this card tells ("Standing: +6 Pitborn, +6 Vael"); other
+  // cards (entry line, badge, a later unrelated incident) never carry it.
+  function paintStanding() {
+    if (!els.standing) return;
+    const line = active && active.storyLinked ? standingFold.line(state) : '';
+    text(els.standing, line);
+    els.standing.hidden = !line || active.mode === 'line' || active.mode === 'badge';
+    if (line && !els.standing.hidden) {
+      const base = root.getAttribute('aria-label') || '';
+      if (!base.includes(line)) root.setAttribute('aria-label', `${base} ${line}.`.trim());
+    }
+  }
+
   function hide() {
     root.hidden = true;
     syncFlightPlacement();
@@ -368,6 +405,7 @@ export function createSectorLawPresenter(ctx) {
     if (els.meta) els.meta.hidden = true;
     if (els.detail) els.detail.hidden = true;
     if (els.status) els.status.hidden = true;
+    if (els.standing) { text(els.standing, ''); els.standing.hidden = true; }
     if (els.headline) els.headline.hidden = view.mode !== 'line';
     if (els.flag) els.flag.hidden = view.mode !== 'badge';
     root.setAttribute('aria-label', view.mode === 'line' ? view.line : (view.badge || profile.level));
@@ -400,9 +438,12 @@ export function createSectorLawPresenter(ctx) {
     // During the calm opening rail, unrelated NPC-on-NPC skirmishes stay off the flight HUD so
     // an ambient Hornet/pirate brawl cannot hijack the opening with patrol intercept banners.
     if (openingQuiet(state) && !incidentInvolvesPlayer(payload, state)) return false;
-    const view = authorityIncidentReadout(payload, state, state.simTime);
+    const joined = incidentJoinsCollision(payload, story);
+    const collisionLine = joined ? story.line : null;
+    const view = authorityIncidentReadout(payload, state, state.simTime, collisionLine);
     if (!view) return false;
-    active = { mode: view.mode, incident: { ...payload }, hideAt: view.mode === 'receipt' ? Number(state.simTime || 0) + RECEIPT_TTL_S : Infinity };
+    active = { mode: view.mode, incident: { ...payload }, collisionLine, storyLinked: joined,
+      hideAt: view.mode === 'receipt' ? Number(state.simTime || 0) + RECEIPT_TTL_S : Infinity };
     root.className = view.danger ? 'sf-law--incident sf-law--danger' : 'sf-law--receipt';
     for (const el of Object.values(els)) if (el) el.hidden = false;
     text(els.flag, view.flag);
@@ -413,16 +454,17 @@ export function createSectorLawPresenter(ctx) {
     text(els.detail, view.detail);
     root.setAttribute('aria-label', `${view.flag}. ${view.headline}. Authority ${view.authority}. ${aggressor}. ${view.detail}. ${view.statusText}.`);
     lastEtaText = view.statusText;
+    paintStanding();
     root.hidden = false;
     syncFlightPlacement();
     return true;
   }
 
-  function showDirectReceipt(receipt) {
+  function showDirectReceipt(receipt, storyLinked = false) {
     if (drillUiOpen() || isSwarmGlass(state)) return false;
     const receiptText = directLawReceiptText(receipt);
     if (!receiptText) return false;
-    active = { mode: 'receipt', hideAt: Number(state.simTime || 0) + RECEIPT_TTL_S };
+    active = { mode: 'receipt', storyLinked, hideAt: Number(state.simTime || 0) + RECEIPT_TTL_S };
     root.className = receipt.outcome === 'retaliation_authorized' || receipt.danger ? 'sf-law--receipt sf-law--danger' : 'sf-law--receipt';
     for (const el of Object.values(els)) if (el) el.hidden = false;
     text(els.flag, 'AUTHORITY RECEIPT');
@@ -436,6 +478,7 @@ export function createSectorLawPresenter(ctx) {
       : receipt.cause === 'ship_collision' ? 'Cause: hull on hull.'
       : 'Incident closed.');
     root.setAttribute('aria-label', `${receiptText}. ${els.detail.textContent}`);
+    paintStanding();
     root.hidden = false;
     syncFlightPlacement();
     return true;
@@ -457,7 +500,7 @@ export function createSectorLawPresenter(ctx) {
     }
     if (active.mode !== 'badge' && active.hideAt <= now) { hide(); return; }
     if (active.mode === 'incident' && active.incident && active.incident.status === 'distress') {
-      const view = authorityIncidentReadout(active.incident, state, now);
+      const view = authorityIncidentReadout(active.incident, state, now, active.collisionLine);
       if (view && view.statusText !== lastEtaText) {
         lastEtaText = view.statusText;
         text(els.status, view.statusText);
@@ -492,15 +535,24 @@ export function createSectorLawPresenter(ctx) {
   subscribe('law:incidentReceipt', showDirectReceipt);
   subscribe('law:killedAdjudicated', (payload) => {
     const receipt = collisionResponsibilityReceipt(payload);
-    return receipt ? showDirectReceipt(receipt) : false;
+    if (!receipt) return false;
+    const now = Number(state.simTime || 0);
+    story = { victimId: payload.victimEntityId, line: receipt.text, at: now };
+    const shown = showDirectReceipt(receipt, true);
+    // A filed charge owns the standing it moves in the next second: that reads on this card.
+    if (shown && receipt.danger) standingFold.open(now);
+    return shown;
   });
+  const unsubscribeFold = standingFold.subscribe(() => { if (!destroyed) paintStanding(); });
+  unsubscribers.push(unsubscribeFold);
   subscribe('drill:start', hide);
   subscribe('drill:end', hide);
   subscribe('pirateParley:demand', () => { if (active && active.mode === 'entry') hide(); });
   subscribe('signal:scanResults', () => { if (active && active.mode === 'entry') hide(); });
   subscribe('recovery:started', () => { if (active && active.mode === 'entry') hide(); });
-  subscribe('game:new', hide);
-  subscribe('game:load', hide);
+  const forgetStory = () => { story = null; standingFold.reset(); hide(); };
+  subscribe('game:new', forgetStory);
+  subscribe('game:load', forgetStory);
 
   return { el: root, tick, hide, destroy, showSector, renderIncident, showDirectReceipt,
     // tick() early-returns on the same condition — hide() clears `active` together with
@@ -530,16 +582,20 @@ function injectStyle() {
   #sf-sector-law.sf-law--badge { width:max-content; max-width:100%; padding:4px 10px; }
   #sf-sector-law.sf-law--badge .sf-law__headline,
   #sf-sector-law.sf-law--badge .sf-law__meta,
-  #sf-sector-law.sf-law--badge .sf-law__detail { display:none; }
+  #sf-sector-law.sf-law--badge .sf-law__detail,
+  #sf-sector-law.sf-law--badge .sf-law__standing { display:none; }
   #sf-sector-law.sf-law--line .sf-law__head,
   #sf-sector-law.sf-law--line .sf-law__meta,
-  #sf-sector-law.sf-law--line .sf-law__detail { display:none; }
+  #sf-sector-law.sf-law--line .sf-law__detail,
+  #sf-sector-law.sf-law--line .sf-law__standing { display:none; }
   .sf-law__head { display:flex; justify-content:space-between; gap:12px;
     font:700 12px var(--hud-display,"IBM Plex Sans",sans-serif); letter-spacing:.06em;
     color:var(--accent,#4f8fdd); }
   .sf-law__headline { margin-top:5px; font:700 14px/1.2 var(--hud-display,"IBM Plex Sans",sans-serif); letter-spacing:.035em; }
   .sf-law__meta { margin-top:3px; font:500 12px/1.35 var(--hud-data,"IBM Plex Mono",monospace); letter-spacing:.05em; color:#718298; }
   .sf-law__detail { margin-top:5px; font-size:12px; line-height:1.4; color:#aebdce; }
+  .sf-law__standing { margin-top:4px; font:500 12px/1.35 var(--hud-data,"IBM Plex Mono",monospace); letter-spacing:.04em; color:#aebdce; }
+  .sf-law__standing[hidden] { display:none; }
   /* Level colour is the semantic set, by meaning: lawful/high reads as the Concord accent,
      medium/low as goal amber, lawless/incident as foe red. The plate edge carries the same tint. */
   #sf-sector-law.sf-law--medium, #sf-sector-law.sf-law--low { border-color:rgba(217,160,84,.4); border-top-color:var(--sf-goal,#d9a054); }
