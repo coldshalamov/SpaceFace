@@ -5,6 +5,7 @@
 // save state directly: control crosses physicsAuthority, damage crosses the combat kernel, and
 // transient episode/control state stays outside the entity graph.
 import { onSlamImpact } from '../combat/lineHeadBehaviors.js';
+import { liveSwarmIronMaw } from '../combat/capitalBossGeometry.js';
 import { currentChainWreckWitness } from '../combat/killCausality.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
@@ -57,6 +58,17 @@ import {
 import { OVERKILL_ORIGIN_KINDS } from '../data/hullFractureSeams.js';
 
 export const COLLISION_CONSEQUENCE_PAIR_COOLDOWN_TICKS = 12;
+
+// The Swarm Iron Maw's pressure clock is meaningful only while its hull is a player-owned
+// resource. Ordinary collision law lets an uncaused or room-caused slam take a hull share;
+// for the Maw that reads as the boss grinding itself down while the pilot waits. Player-rooted
+// collision credit still pays in full through the normal provenance/assist-chain path.
+export function mawCollisionDamageAllowed(state, target, other, receipt) {
+  const fight = liveSwarmIronMaw(state);
+  if (!fight || !target || target.id !== fight.bossId) return true;
+  if (isPlayerOwnedActor(state, receipt?.provenance?.actorId)) return true;
+  return readPlayerAssistChain(other, state, { observeOnly: true }) != null;
+}
 
 // ── FB-090 owner-local quiet latch ─────────────────────────────────────────────
 // Bench A/B: production default ON. Every piece of per-tick work here lives in two
@@ -653,8 +665,9 @@ export const collisionConsequences = {
     // debris damage decaying over its authored window; a settled/expired fragment is
     // salvage and deals none. Ordinary bodies read scale 1 (no behavior change).
     const scaledImpact = scaledImpactForHotDebris(receipt, other, state);
-    const damageResult = scaledImpact > 0
-      ? this._routeImpactDamage(target, other, receipt, scaledImpact, chainContact)
+    const damage = mawCollisionDamageAllowed(state, target, other, receipt) ? scaledImpact : 0;
+    const damageResult = damage > 0
+      ? this._routeImpactDamage(target, other, receipt, damage, chainContact)
       : null;
     // OVH-01c1 juggernaut_last_stand — below 15 % hull, collision damage the player dealt
     // repairs their hull by the same amount, never above 30 % of max from this source. The

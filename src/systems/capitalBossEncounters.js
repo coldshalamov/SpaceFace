@@ -12,7 +12,7 @@ import { createCapitalBossFight,restoreCapitalBossFight,rebindCapitalBossFight,
   bindCapitalBossWing,stepCapitalBossFight,validFightId } from '../combat/capitalBossScore.js';
 import { capitalOrderKey } from '../ai/capitalBossOrders.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
-import { readPlayerAssistChain } from '../combat/impulseKernel.js';
+import { isPlayerOwnedActor, readPlayerAssistChain } from '../combat/impulseKernel.js';
 import { SUBSYSTEM_DEFS } from '../data/combatDefs.js';
 import { swarmGateFor, swarmLevel, SWARM_BREATH_TICKS, SWARM_RULESET } from '../data/swarmMode.js';
 import { SWARM_SPAWN_RETRY_TICKS } from './swarmSafety.js';
@@ -607,7 +607,7 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
       // collision origin never does, which is the whole "it cannot copy a rock" rule.
       // Iron Maw pressure clock: only hull the player took off the Maw counts.
       listen('combat:damage',p=>{
-        if(!p||p.targetId==null||!(p.hullDamage>0)||p.attackerId==null||p.attackerId!==ctx.state.playerId) return;
+        if(!p||p.targetId==null||!(p.hullDamage>0)||!isPlayerOwnedActor(ctx.state,p.attackerId)) return;
         const r=liveSwarmIronMaw(ctx.state);
         if(r&&r.bossId===p.targetId) r.mawPlayerHullHit=true;
       });

@@ -213,6 +213,7 @@ test('save: the stall clock survives a save/restore round trip', () => {
 // ---- W2-MAW-CREDIT: the Maw only loses hull to what the player did ----
 import { readIronMawMouth } from '../src/combat/capitalBossGeometry.js';
 import { stampAssistChain } from '../src/combat/impulseKernel.js';
+import { mawCollisionDamageAllowed } from '../src/systems/collisionConsequences.js';
 
 function rockInOpenMouth(h, speed) {
   const mouth = readIronMawMouth(h.state);
@@ -278,6 +279,29 @@ test('credit: one player hit at 9.5 s then 90 s idle: acts arrive at hit + 1800 
   }
   assert.ok(Math.abs(act2 - 1800) <= 1, `act II at hit + 1800 (got ${act2})`);
   assert.ok(Math.abs(act3 - 4500) <= 1, `act III at hit + 4500 (got ${act3})`);
+});
+
+test('credit: room-caused collision damage is refused on the Maw, player-caused collision damage is not', () => {
+  const h = openMawOnWave(SPEC_WAVE);
+  stepSys(h, 5);
+  const drift = h.ctx.helpers.spawnEntity({ type: 'wreck', team: 1, mass: 40, radius: 10, pos: { x: 5, z: 0 }, data: {} });
+  const roomHit = { provenance: { actorId: drift.id, tag: 'direct_contact' } };
+  assert.equal(mawCollisionDamageAllowed(h.state, h.boss, drift, roomHit), false,
+    'the room grinding a loose hull into the Maw never takes boss hull');
+  stampAssistChain(drift, { rootActorId: h.state.playerId, rootVerb: 'tether_throw', startedAt: h.state.simTime, startedTick: h.state.tick, hops: 0 });
+  assert.equal(mawCollisionDamageAllowed(h.state, h.boss, drift, roomHit), true,
+    'the same hull remains damage-worthy when the player put it there');
+});
+
+test('clock: hull damage by a player-owned actor resets the pressure clock', () => {
+  const h = openMawOnWave(SPEC_WAVE);
+  stepSys(h, 60);
+  assert.ok(h.fight.mawStallTicks > 0);
+  const owned = h.ctx.helpers.spawnEntity({ type: 'drone', team: 0, ownerId: h.state.playerId, pos: { x: 0, z: 0 }, data: {} });
+  h.boss.hull -= 1;
+  h.bus.emit('combat:damage', { targetId: h.boss.id, attackerId: owned.id, hullDamage: 1, hullHit: true, origin: { kind: 'weapon' } });
+  stepSys(h, 1);
+  assert.equal(h.fight.mawStallTicks, 0);
 });
 
 test('credit: a player hit at tick T makes act II wait until T + 1800', () => {
