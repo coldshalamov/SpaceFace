@@ -72,7 +72,7 @@ test('cold replacement in publication cancels the old tail and leaves the succes
   assert.notEqual(f.owner.world,oldWorld);assert.ok(f.owner.readOrchardFramePose(f.frame));
   // f4c5860f7808 carries the rebuilt owner's clock forward (tick-space contact stamps must not
   // read as future); the successor still serves a fresh pose and a usable snapshot.
-  f.owner.step(1/60,2);assert.equal(f.owner.tick,2);assert.ok(f.owner.exportWorldSnapshot());
+  f.owner.step(1/60,2);assert.equal(f.owner.tick,2);assert.ok(f.owner.exportBodyRecords());
  }finally{f.close();}
 });
 
@@ -159,12 +159,12 @@ test('unsupported setter override refuses before the wrapper or either jaw moves
  }finally{f.close();}
 });
 
-test('same-entity native canonicalization preserves pending intent and per-tick credit',async()=>{
+test('a same-entity body-record rebuild preserves pending intent and per-tick credit',async()=>{
  const f=await fixture();try {
   assert.equal(f.owner.requestOrchardMotion(f.frame,1,30,0),true);
   f.owner.step(1/60,1);f.owner.publishCompletedOrchardContacts(f.owner.completedOrchardTail(),()=>f.owner.drainContactImpacts());
   assert.equal(f.frame.data.orchardCollars.progress[1],1);
-  const snapshot=f.owner.exportWorldSnapshot();assert.ok(snapshot);assert.equal(f.owner.canonicalizeWorldSnapshot(snapshot),true);
+  const records=JSON.parse(JSON.stringify(f.owner.exportBodyRecords()));assert.ok(records);f.owner.rebuildWorldFromEntities([...f.owner.records.values()].map(r=>r.entity),{bodyRecords:records,bodyRecordsTick:f.sim.state.tick,entityIdRemap:new Map([...f.owner.records.keys()].map(k=>[String(k),k]))});
   assert.equal(f.owner.readOrchardFramePose(f.frame).completedNativeTick,null);
   f.owner.step(1/60,1);f.owner.publishCompletedOrchardContacts(f.owner.completedOrchardTail(),()=>f.owner.drainContactImpacts());
   assert.equal(f.frame.data.orchardCollars.progress[1],1);
@@ -227,13 +227,13 @@ test('a late unsupported setter blocks rollback, quarantines and recovers only t
   map.get=function(key){const result=get.call(this,key);if(!installed && Math.abs(collider.translationWrtParent().x)>1e-5){installed=true;collider.setRotationWrtParent=()=>{calls++;throw Error('unsupported');};}return result;};
   f.owner.publishCompletedOrchardContacts(f.owner.completedOrchardTail(),()=>f.owner.drainContactImpacts());
   assert.equal(installed,true);assert.equal(calls,0);assert.equal(f.frame.data.orchardCollars.progress[1],0);
-  assert.equal(f.owner.orchardAuthorityAvailable(),false);assert.equal(f.owner.exportWorldSnapshot(),null);
+  assert.equal(f.owner.orchardAuthorityAvailable(),false);assert.equal(f.owner.exportBodyRecords(),null);
   f.owner.step(1/60,2);assert.equal(f.owner.tick,tick);assert.equal(f.owner.accumulator,debt);
   delete map.get;delete collider.setRotationWrtParent;
   assert.equal(f.owner.recoverOrchardFrame(),true);
   assert.equal(f.owner.world,world);assert.notEqual(f.owner.records.get(f.frame.id),rec);assert.equal(f.owner.records.get(peer.id),other);
   assert.deepEqual(other.body.linvel(),velocity);assert.equal(f.owner.tick,tick);assert.equal(f.owner.accumulator,debt);
-  assert.equal(f.owner.readOrchardFramePose(f.frame).completedNativeTick,null);assert.ok(f.owner.exportWorldSnapshot());
+  assert.equal(f.owner.readOrchardFramePose(f.frame).completedNativeTick,null);assert.ok(f.owner.exportBodyRecords());
   f.owner.step(1/60,2);f.owner.publishCompletedOrchardContacts(f.owner.completedOrchardTail(),()=>f.owner.drainContactImpacts());
   assert.equal(f.frame.data.orchardCollars.progress[1],1);
  }finally{f.close();}

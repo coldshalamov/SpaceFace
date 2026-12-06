@@ -58,9 +58,9 @@ for (const phase of ['empty', 'stowed', 'drifting']) {
 }
 
 for (const replacement of ['ledger', 'source-data']) {
-  test(`loading Continue refuses ${replacement} replacement before native adoption`, async () => {
+  test(`loading Continue refuses ${replacement} replacement before the body-record rebuild`, async () => {
     const h = await ready();
-    const prototype = Object.getPrototypeOf(h.owner), adopt = prototype._adoptRecord;
+    const prototype = Object.getPrototypeOf(h.owner), adopt = prototype._syncRecord;
     let changed = false, completion;
     try {
       const state = h.sim.state, saves = h.sim.registry.get('save');
@@ -70,7 +70,7 @@ for (const replacement of ['ledger', 'source-data']) {
         completion = h.facade.prepareBackend(state);
         return completion;
       };
-      prototype._adoptRecord = function (entity, ...args) {
+      prototype._syncRecord = function (entity, ...args) {
         const result = adopt.call(this, entity, ...args);
         if (!changed && entity !== h.frame && entity.data?.orchardKind === 'frame') {
           changed = true;
@@ -85,7 +85,7 @@ for (const replacement of ['ledger', 'source-data']) {
       assert.equal(state.mode, 'loading');
       assert.equal(h.facade._nativeRestorePending, true);
       assert.equal(await h.facade.prepareBackend(state), false);
-    } finally { prototype._adoptRecord = adopt; h.close(); }
+    } finally { prototype._syncRecord = adopt; h.close(); }
   });
 }
 

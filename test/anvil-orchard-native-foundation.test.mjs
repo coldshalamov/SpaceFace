@@ -33,18 +33,20 @@ test('actual normal owner constructs the full authored compound and exact saved 
   owner.dispose(); sim.dispose();
 });
 
-test('native snapshot cold adoption preserves source pose and rejects a mismatched saved pose', async () => {
+test('body-record rebuild preserves the source pose, and a refused rebuild leaves the live owner untouched', async () => {
   const sim = createSimulation(), frame = spawn(sim, [0, 14, 0]);
   const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false }); owner.syncFromEntities([frame]);
   owner.step(); owner.drainContactImpacts();
-  const snapshot = owner.exportWorldSnapshot(); assert.ok(snapshot);
-  assert.equal(owner.adoptWorldSnapshot(snapshot, [frame]), true);
+  const records = JSON.parse(JSON.stringify(owner.exportBodyRecords())); assert.ok(records);
+  assert.equal(records.schema, 5);
+  owner.rebuildWorldFromEntities([frame], { bodyRecords: records, bodyRecordsTick: 0, entityIdRemap: new Map([[String(frame.id), frame.id]]) });
   assert.deepEqual(owner.readOrchardFramePose(frame)?.progress, [0, 14, 0]);
   const world = owner.world, record = owner.records.get(frame.id);
-  frame.data.orchardCollars.progress[1] = 15;
-  assert.equal(owner.adoptWorldSnapshot(snapshot, [frame]), false);
+  // New rule: records never override live collar state. A tampered source refuses the rebuild whole.
+  const progress = frame.data.orchardCollars.progress;
+  Object.defineProperty(progress, '1', { get: () => 14, enumerable: true, configurable: true });
+  assert.throws(() => owner.rebuildWorldFromEntities([frame], { bodyRecords: records, bodyRecordsTick: 0 }));
   assert.equal(owner.world, world); assert.equal(owner.records.get(frame.id), record);
-  frame.data.orchardCollars.progress[1] = 14; assert.ok(owner.readOrchardFramePose(frame));
   owner.dispose(); sim.dispose();
 });
 
@@ -97,7 +99,7 @@ test('retiring an externally removed body refuses reads and ordinary owner clean
 test('source claims cannot be erased from an existing frame lease', async () => {
   const sim = createSimulation(), frame = spawn(sim), owner = await createSg02DynamicBodyOwner();
   owner.syncFromEntities([frame]); delete frame.data.orchardCollars; delete frame.physicsBody.collisionProxyManifest;
-  assert.equal(owner.readOrchardFramePose(frame), null); assert.equal(owner.exportWorldSnapshot(), null);
+  assert.equal(owner.readOrchardFramePose(frame), null); assert.equal(owner.exportBodyRecords(), null);
   owner.dispose(); sim.dispose();
 });
 
@@ -109,7 +111,7 @@ test('failed cold mirror publication preserves the prior owner and normalization
   assert.equal(owner.world, world); assert.equal(owner.records.get(frame.id), rec); assert.equal(frame.physicsBody, spec);
   assert.ok(owner.readOrchardFramePose(frame));
   Object.defineProperty(frame, 'physicsSleeping', { configurable: true, value: false, writable: true });
-  owner.syncFromEntities([frame]); assert.equal(frame.physicsBody, spec); assert.ok(owner.exportWorldSnapshot());
+  owner.syncFromEntities([frame]); assert.equal(frame.physicsBody, spec); assert.ok(owner.exportBodyRecords());
   owner.dispose(); sim.dispose();
 });
 
@@ -135,7 +137,7 @@ test('actual Save/Continue inside candidate native allocation supersedes the old
   finally { prototype.createCollider = create; }
   assert.equal(fired, true); assert.notEqual(owner.world, oldWorld);
   assert.deepEqual(owner.readOrchardFramePose(restored)?.progress, [0, 14, 0]);
-  facade._syncSg02DynamicAuthorityEntities(sim.state); assert.ok(owner.exportWorldSnapshot());
+  facade._syncSg02DynamicAuthorityEntities(sim.state); assert.ok(owner.exportBodyRecords());
   sim.dispose();
 });
 
@@ -157,11 +159,11 @@ test('copied state or a fixed→kinematic body cannot retain a source pose lease
   const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false }); owner.syncFromEntities([frame]);
   const state = frame.data.orchardCollars;
   frame.data.orchardCollars = structuredClone(state);
-  assert.equal(owner.readOrchardFramePose(frame), null); assert.equal(owner.exportWorldSnapshot(), null);
+  assert.equal(owner.readOrchardFramePose(frame), null); assert.equal(owner.exportBodyRecords(), null);
   frame.data.orchardCollars = state;
   const record = owner.records.get(frame.id);
   record.body.setBodyType(owner.RAPIER.RigidBodyType.KinematicPositionBased, false);
-  assert.equal(owner.readOrchardFramePose(frame), null); assert.equal(owner.exportWorldSnapshot(), null);
+  assert.equal(owner.readOrchardFramePose(frame), null); assert.equal(owner.exportBodyRecords(), null);
   owner.dispose(); sim.dispose();
 });
 
@@ -185,7 +187,7 @@ test('scalar cold reconstruction keeps the exact pose lease through the first no
   owner.dispose(); sim.dispose();
 });
 
-test('noninteger global root survives normal rebases and exact native snapshot adoption', async () => {
+test('noninteger global root survives normal rebases and a body-record rebuild', async () => {
   const sim = createSimulation(), frame = spawn(sim, [0, 14, 30]);
   frame.pos.x = 13200.321; frame.pos.z = 8300.789;
   const owner = await createSg02DynamicBodyOwner(); owner.syncFromEntities([frame]);
@@ -193,8 +195,9 @@ test('noninteger global root survives normal rebases and exact native snapshot a
     owner.setFrameOrigin({ x, z }, seq);
     assert.deepEqual(owner.readOrchardFramePose(frame)?.progress, [0, 14, 30]);
     assert.equal(orchardFrameRootMatches(owner, owner.records.get(frame.id).body, frame), true);
-    const snapshot = owner.exportWorldSnapshot(); assert.ok(snapshot);
-    assert.equal(owner.adoptWorldSnapshot(snapshot, [frame]), true);
+    const records = JSON.parse(JSON.stringify(owner.exportBodyRecords())); assert.ok(records);
+    owner.rebuildWorldFromEntities([frame], { bodyRecords: records, bodyRecordsTick: 0, entityIdRemap: new Map([[String(frame.id), frame.id]]) });
+    assert.deepEqual(owner.readOrchardFramePose(frame)?.progress, [0, 14, 30]);
   }
   owner.dispose(); sim.dispose();
 });
@@ -214,7 +217,7 @@ for (const lookup of ['getRigidBody', 'getCollider']) test(`${lookup} callback r
   try { assert.equal(owner.readOrchardFramePose(frame), null); }
   finally { prototype[lookup] = original; bodyPrototype.translation = translation; }
   assert.equal(fired, true); assert.equal(lateReads, 0); assert.notEqual(owner.world, oldWorld);
-  assert.deepEqual(owner.readOrchardFramePose(frame)?.progress, [0, 14, 0]); assert.ok(owner.exportWorldSnapshot());
+  assert.deepEqual(owner.readOrchardFramePose(frame)?.progress, [0, 14, 0]); assert.ok(owner.exportBodyRecords());
   owner.step(); owner.dispose(); sim.dispose();
 });
 
@@ -224,7 +227,7 @@ test('own membership wrappers refuse without calling the wrapper; material and c
   assert.equal(owner.readOrchardFramePose(frame), null); assert.equal(calls, 0); delete owner.world.getRigidBody;
   const collider = owner.records.get(frame.id).collider;
   collider.setContactSkin(0.01); assert.equal(owner.readOrchardFramePose(frame), null); collider.setContactSkin(0);
-  collider.setCollisionGroups(0); assert.equal(owner.exportWorldSnapshot(), null); collider.setCollisionGroups(0x0004000f);
+  collider.setCollisionGroups(0); assert.equal(owner.readOrchardFramePose(frame), null); collider.setCollisionGroups(0x0004000f);
   const spec = frame.physicsBody; frame.physicsBody = structuredClone(spec);
   assert.equal(owner.readOrchardFramePose(frame), null); frame.physicsBody = spec; assert.ok(owner.readOrchardFramePose(frame));
   owner.dispose(); sim.dispose();

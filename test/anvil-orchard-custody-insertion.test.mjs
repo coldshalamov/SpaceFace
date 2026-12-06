@@ -11,9 +11,9 @@ async function setup(progress=[0,0,0]){
 test('actual normal-owner fixed pod remains private until staged native and core publication',async()=>{
  const h=await setup();try{const stage=h.stage(),entity=stage.entity,oldData=h.frame.data,rec=h.owner.records.get(h.frame.id),world=h.owner.world;
   const prepared=h.owner.prepareOrchardPodInsertion(h.frame,entity,1);assert.ok(prepared);
-  assert.equal(h.owner.orchardAuthorityAvailable(),false);assert.equal(h.owner.exportWorldSnapshot(),null);assert.equal(h.owner.records.has(entity.id),false);assert.equal(h.sim.state.entities.has(entity.id),false);assert.equal(h.owner.world.bodies.len(),2);
+  assert.equal(h.owner.orchardAuthorityAvailable(),false);assert.equal(h.owner.exportBodyRecords(),null);assert.equal(h.owner.records.has(entity.id),false);assert.equal(h.sim.state.entities.has(entity.id),false);assert.equal(h.owner.world.bodies.len(),2);
   assert.equal(stage.commit(prepared),true);assert.equal(prepared.committed,true);assert.equal(stage.current(),true);assert.equal(h.owner.world,world);assert.equal(h.owner.records.get(h.frame.id),rec);assert.notEqual(h.frame.data,oldData);assert.deepEqual(h.frame.data.orchardCollars.cycles,[0,1,0]);assert.deepEqual(h.frame.data.orchardCollars.progress,[0,0,0]);
-  assert.equal(h.owner.records.get(entity.id).body.isFixed(),true);assert.equal(h.sim.state.entities.get(entity.id),entity);assert.equal(h.owner.orchardAuthorityAvailable(),true);assert.ok(h.owner.readOrchardFramePose(h.frame));assert.ok(h.owner.exportWorldSnapshot());
+  assert.equal(h.owner.records.get(entity.id).body.isFixed(),true);assert.equal(h.sim.state.entities.get(entity.id),entity);assert.equal(h.owner.orchardAuthorityAvailable(),true);assert.ok(h.owner.readOrchardFramePose(h.frame));assert.ok(h.owner.exportBodyRecords());
  }finally{h.close();}
 });
 test('refused core commit aborts only the unclaimed private native pod',async()=>{
@@ -52,7 +52,7 @@ for(const seam of ['data','native','slot'])test(`changed ${seam} between inserti
 });
 test('cold owner replacement during private allocation stops the old insertion without touching the successor',async()=>{
  const h=await setup();try{const world=h.owner.world,stage=h.stage();let changed=false;h.owner._syncCeresWorkfleetRecord=function(){changed=true;delete h.owner._syncCeresWorkfleetRecord;h.owner.rebuildWorldFromEntities([h.frame],{orchardColdRestore:true});};
-  assert.equal(h.owner.prepareOrchardPodInsertion(h.frame,stage.entity,1),null);assert.equal(changed,true);assert.notEqual(h.owner.world,world);assert.equal(h.owner.world.bodies.len(),1);assert.ok(h.owner.readOrchardFramePose(h.frame));assert.ok(h.owner.exportWorldSnapshot());assert.equal(h.sim.state.entities.has(stage.entity.id),false);stage.abort();
+  assert.equal(h.owner.prepareOrchardPodInsertion(h.frame,stage.entity,1),null);assert.equal(changed,true);assert.notEqual(h.owner.world,world);assert.equal(h.owner.world.bodies.len(),1);assert.ok(h.owner.readOrchardFramePose(h.frame));assert.ok(h.owner.exportBodyRecords());assert.equal(h.sim.state.entities.has(stage.entity.id),false);stage.abort();
  }finally{delete h.owner._syncCeresWorkfleetRecord;h.close();}
 });
 test('real Save JSON Continue after staged publication preserves one finite debit, fixed pod and cold frame cycle',async()=>{

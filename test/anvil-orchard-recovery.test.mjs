@@ -96,7 +96,7 @@ test('cold owner replacement during staged construction keeps the successor usab
  owner._syncCeresWorkfleetRecord=function(){replaced=true;delete owner._syncCeresWorkfleetRecord;owner.rebuildWorldFromEntities([f.frame,f.peer],{orchardColdRestore:true});};
  try {
   assert.equal(owner.recoverOrchardFrame(),false);assert.equal(replaced,true);assert.notEqual(owner.world,oldWorld);
-  assert.ok(owner.readOrchardFramePose(f.frame));assert.ok(owner.exportWorldSnapshot());
+  assert.ok(owner.readOrchardFramePose(f.frame));assert.ok(owner.exportBodyRecords());
   owner.step(1/60,2);owner.publishCompletedOrchardContacts(owner.completedOrchardTail(),()=>owner.drainContactImpacts());
   assert.equal(f.frame.data.orchardCollars.progress[1],1);
  }finally{delete owner._syncCeresWorkfleetRecord;f.close();}

@@ -135,9 +135,9 @@ for (const phase of ['empty', 'stowed', 'drifting']) {
 }
 
 for (const replacement of ['ledger', 'source-data']) {
-  test(`away-sector cold Continue refuses ${replacement} replacement during native adoption`, async () => {
+  test(`away-sector cold Continue refuses ${replacement} replacement during the body-record rebuild`, async () => {
     const h = await ready();
-    const prototype = Object.getPrototypeOf(h.owner), adopt = prototype._adoptRecord;
+    const prototype = Object.getPrototypeOf(h.owner), adopt = prototype._syncRecord;
     let changed = false;
     try {
       const state = h.sim.state;
@@ -146,7 +146,7 @@ for (const replacement of ['ledger', 'source-data']) {
       const envelope = JSON.parse(JSON.stringify(saves.serialize('orchard-away-tampered')));
       assert.ok(envelope.data.physics);
       delete envelope.checksum;
-      prototype._adoptRecord = function (entity, ...args) {
+      prototype._syncRecord = function (entity, ...args) {
         const result = adopt.call(this, entity, ...args);
         if (!changed && entity !== h.frame && entity.data?.orchardKind === 'frame') {
           changed = true;
@@ -156,7 +156,7 @@ for (const replacement of ['ledger', 'source-data']) {
         return result;
       };
       saves.loadEnvelope(envelope);
-      prototype._adoptRecord = adopt;
+      prototype._syncRecord = adopt;
       assert.equal(changed, true);
       assert.equal(h.facade._nativeRestorePending, true);
       assert.equal(h.facade._finishNativeRestore(), false);
@@ -167,7 +167,7 @@ for (const replacement of ['ledger', 'source-data']) {
       assert.equal(h.machine.requestOrchardRelease(frame, 1), false);
       assert.equal(h.facade.readOrchardPodReady(pod), null,
         'returning to Anvil cannot authorize replaced cold inputs');
-    } finally { prototype._adoptRecord = adopt; h.close(); }
+    } finally { prototype._syncRecord = adopt; h.close(); }
   });
 }
 

@@ -65,9 +65,9 @@ test('a real frame lease installs observation for every authored part and teardo
   assert.deepEqual(moved.colliders[rigIndex].local,{x:.125,y:0,z:-.25});
   rec.colliders[rigIndex].setTranslationWrtParent(orchardPartPose(rigIndex,[0,14,30]).translation);
   owner.step();owner.drainContactImpacts();
-  const snapshot=owner.exportWorldSnapshot();assert.ok(snapshot);
-  assert.equal(owner.adoptWorldSnapshot(snapshot,[frame]),true);
-  assert.notEqual(R.Collider.prototype.setTranslationWrtParent,nativeColliderSet,'re-adoption keeps the lease installed');
+  const records=JSON.parse(JSON.stringify(owner.exportBodyRecords()));assert.ok(records);
+  owner.rebuildWorldFromEntities([frame],{bodyRecords:records,bodyRecordsTick:0,entityIdRemap:new Map([[String(frame.id),frame.id]])});
+  assert.notEqual(R.Collider.prototype.setTranslationWrtParent,nativeColliderSet,'a body-record rebuild keeps the lease installed');
   const restoredLane=createOrchardNativeLane(R,owner.world,orchardRapierBaseline(R));
   assert.equal(prepareOrchardNativeObservation(owner,restoredLane).scan().bodies.length,1);
   assert.ok(owner.readOrchardFramePose(frame));

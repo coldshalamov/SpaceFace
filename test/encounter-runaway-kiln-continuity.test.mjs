@@ -295,7 +295,7 @@ test('real attachment and Save owners release the transient Kiln line rather tha
  assert.equal(state.player.tether.attachmentId,null);
  assert.equal(Object.values(state.combat.attachments.byId).filter(a=>a.state==='active').length,0);
  assert.equal(sim.registry.get('tetherGameplay')._active,null);
- assert.equal(state.physicsRuntime.nativeRestore.exact,false,'transient reconstruction is not an exact whole-world native checkpoint');
+ assert.equal(state.physicsRuntime.nativeRestore.mode,'body-records','the save carries body records; the transient line is rebuilt by combat, not by physics');
  assert.equal(bodies(state).length,1);
  assert.equal(await p.prepareBackend(state),true);assert.equal(p._sg02.attachments.size,0);
  assert.equal([...p._sg02.records.values()].filter(r=>r.entity?.data?.storyPropKind==='runaway_kiln').length,1);
