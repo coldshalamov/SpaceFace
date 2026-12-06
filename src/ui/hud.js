@@ -8599,7 +8599,7 @@ export function createHud(ctx, alerts) {
       ['flight-control', '.sf-command-deck, .sf-prail, .sf-dock-prompt, .sf-tell.is-on, #sf-prompt-deck, #sf-tutorial-flight-card'],
       ['caption', '.sf-caption.show'],
     ];
-    const canCacheSnap = receiptPlacementMode === 'shared' && typeof receiptGeometryRects === 'object' && receiptGeometryRects
+    const canCacheSnap = typeof receiptGeometryRects === 'object' && receiptGeometryRects
       && typeof performance !== 'undefined';
     let cachedSnap = canCacheSnap && refreshFlightTextObstacleSnapshot._rootCache
       && refreshFlightTextObstacleSnapshot._rootCache.root === root
@@ -8716,7 +8716,7 @@ export function createHud(ctx, alerts) {
     // The touch HUD is a body sibling, not a child of #hud. Reserve its actual rendered
     // instruments rather than the desktop vitals rectangle that mobile flight replaces.
     if (receiptGeometryRects?.resp) return receiptGeometryRects.resp;
-    const canCacheResp = receiptPlacementMode === 'shared' && typeof receiptGeometryRects === 'object' && receiptGeometryRects
+    const canCacheResp = typeof receiptGeometryRects === 'object' && receiptGeometryRects
       && typeof performance !== 'undefined';
     const respNowMs = canCacheResp ? (typeof performance.now === 'function' ? performance.now() : Date.now()) : 0;
     if (canCacheResp && responsiveOverlayObstacles._cache && responsiveOverlayObstacles._cache.root === root
@@ -8845,7 +8845,6 @@ export function createHud(ctx, alerts) {
   }
   // Diagnostic comparison is local to this HUD. Geometry never survives a flush. Out-of-flow
   // overlay writes invalidate their own tree, retaining unrelated settled obstacle measurements.
-  let receiptPlacementMode = 'shared';
   let receiptGeometryRects = null;
   function queryReceiptGeometry(scope, selector) {
     if (!receiptGeometryRects) return keptGeometryQuery(scope, selector);
@@ -9076,28 +9075,9 @@ export function createHud(ctx, alerts) {
         return keptQueryList(scope, selector);
     }
   }
-  function setReceiptPlacementMode(mode) {
-    if (mode !== 'shared' && mode !== 'original') throw new RangeError('Unknown receipt placement mode: ' + mode);
-    receiptPlacementMode = mode;
-    receiptGeometryRects?.clear();
-    if (receiptGeometryRects) receiptGeometryRects.bm = null;
-    externalCaptionsStale = true;
-    flightTextObstaclesStale = true;
-    alertLanePlacementStale = true;
-    if (typeof setReceiptPlacementMode === 'function') {
-      freeOverlayBands._staticCache = null;
-      freeOverlayBands._swarmCache = null;
-      freeOverlayBands._dynCache = null;
-      freeOverlayBands._liveCache = null;
-      if (typeof refreshFlightTextObstacleSnapshot === 'function') refreshFlightTextObstacleSnapshot._rootCache = null;
-      if (typeof responsiveOverlayObstacles === 'function') responsiveOverlayObstacles._cache = null;
-    }
-    invalidateReceiptLane();
-    return mode;
-  }
   function readReceiptRect(el, freshRect = null) {
     if (!el) return null;
-    if (receiptPlacementMode === 'original' || !receiptGeometryRects) return el.getBoundingClientRect?.();
+    if (!receiptGeometryRects) return el.getBoundingClientRect?.();
     if (!receiptGeometryRects.has(el)) {
       receiptGeometryRects.set(el, freshRect ?? el.getBoundingClientRect?.());
       receiptGeometryRects.measured = true;
@@ -9105,22 +9085,20 @@ export function createHud(ctx, alerts) {
     return receiptGeometryRects.get(el);
   }
   function setReceiptStyle(el, prop, value) {
-    if (receiptPlacementMode === 'shared') {
-      // Keep the old lane writer coherent when the diagnostic switches back to original.
-      if (el._sfStyle) el._sfStyle[prop] = value;
-      if (el.style[prop] === value) return;
-      if (prop !== 'pointerEvents' && prop !== 'opacity' && receiptGeometryRects) {
-        // Only these absolute/fixed overlay roots are independent of sibling layout. Their
-        // descendants (receipt/alert cards) and ancestors must still be measured after writes.
-        const isolated = el === caption || el === toastsLaneEl || el === alertsEl
-          || (externalFlightCaptions.has(el)
-            && (el.style.position === 'absolute' || el.style.position === 'fixed'));
-        receiptGeometryRects.bm = null;
-        if (!isolated) receiptGeometryRects.clear();
-        else for (const cached of receiptGeometryRects.keys()) {
-          if (cached === el || el.contains?.(cached) || cached.contains?.(el)) {
-            receiptGeometryRects.delete(cached);
-          }
+    // Keep the shared style cache of setStyle coherent with this writer.
+    if (el._sfStyle) el._sfStyle[prop] = value;
+    if (el.style[prop] === value) return;
+    if (prop !== 'pointerEvents' && prop !== 'opacity' && receiptGeometryRects) {
+      // Only these absolute/fixed overlay roots are independent of sibling layout. Their
+      // descendants (receipt/alert cards) and ancestors must still be measured after writes.
+      const isolated = el === caption || el === toastsLaneEl || el === alertsEl
+        || (externalFlightCaptions.has(el)
+          && (el.style.position === 'absolute' || el.style.position === 'fixed'));
+      receiptGeometryRects.bm = null;
+      if (!isolated) receiptGeometryRects.clear();
+      else for (const cached of receiptGeometryRects.keys()) {
+        if (cached === el || el.contains?.(cached) || cached.contains?.(el)) {
+          receiptGeometryRects.delete(cached);
         }
       }
     }
@@ -9129,7 +9107,7 @@ export function createHud(ctx, alerts) {
   function freeOverlayBands(slot, h, layout, excludedElement = null, includeLiveCaptionsAndToasts = false, ignoreFlightGhost = false) {
     // Inside one flush the selector walks and the band solve are pure functions of the DOM and the
     // measured rects. Both memos live on the flush's rect Map; any geometry-changing write drops them.
-    const flushCache = receiptPlacementMode === 'shared' && !(excludedElement instanceof Set)
+    const flushCache = !(excludedElement instanceof Set)
       ? receiptGeometryRects : null;
     const memoKey = flushCache ? [slot.x, slot.width, h, includeLiveCaptionsAndToasts, ignoreFlightGhost,
       yieldedFlightVisuals.size, externalFlightCaptions.size] : null;
@@ -9146,7 +9124,7 @@ export function createHud(ctx, alerts) {
     const radarYielded = [...yieldedFlightVisuals.keys()].some(el => el.matches?.('.sf-radar-wrap'));
     const isExcluded = (el) => excludedElement instanceof Set ? excludedElement.has(el) : el === excludedElement;
     const swarmVisible = !!(document.body?.classList?.contains('sf-run-flight') || document.body?.classList?.contains('sf-swarm-flight') || document.body?.classList?.contains('sf-swarm-hud'));
-    const canCacheBands = receiptPlacementMode === 'shared' && typeof receiptGeometryRects === 'object' && receiptGeometryRects
+    const canCacheBands = typeof receiptGeometryRects === 'object' && receiptGeometryRects
       && typeof performance !== 'undefined';
     const cacheNowMs = canCacheBands ? (typeof performance.now === 'function' ? performance.now() : Date.now()) : 0;
     let swarmCallouts;
@@ -9301,7 +9279,7 @@ export function createHud(ctx, alerts) {
   }
   function restoreAlertLanePlacement(lane) {
     if (!lane || !alertLanePlacementActive) return;
-    const write = receiptPlacementMode === 'shared' ? setReceiptStyle : setStyle;
+    const write = setReceiptStyle;
     for (const key of ALERT_LANE_STYLE_KEYS) write(lane, key, alertLaneOriginalStyle?.[key] || '');
     alertLanePlacementActive = false;
     alertLaneOriginalStyle = null;
@@ -9371,7 +9349,7 @@ export function createHud(ctx, alerts) {
     }
     alertLanePlacementActive = true;
     if (!slot || !(slot.width > 0)) { restoreAlertLanePlacement(lane); return; }
-    const write = receiptPlacementMode === 'shared' ? setReceiptStyle : setStyle;
+    const write = setReceiptStyle;
     if (!seatedAtSlot) {
       for (const [key, value] of Object.entries({ position: 'fixed', left: `${Math.round(slot.x)}px`,
         right: 'auto', top: '0px', bottom: 'auto', width: `${Math.round(slot.width)}px`, maxHeight: 'none',
@@ -9446,7 +9424,7 @@ export function createHud(ctx, alerts) {
       for (const candidate of slots) {
         // Wrapping changes height: measure only after applying this lane's actual width. A caption
         // already measured at this width in this flush keeps that height: no width write, no read.
-        const memo = receiptPlacementMode === 'shared' && receiptGeometryRects
+        const memo = receiptGeometryRects
           ? (receiptGeometryRects.ch || (receiptGeometryRects.ch = new Map())) : null;
         const memoKey = Math.round(candidate.width);
         let height = memo?.get(el)?.get(memoKey);
@@ -9518,7 +9496,7 @@ export function createHud(ctx, alerts) {
       }
       el.style.opacity = externalCaptionOpacity.get(el) || '';
       placeCaptionInSafeSlot(el, layout, placement.slot, null, placement.band,
-        receiptPlacementMode === 'shared' && el.style.maxWidth === `${Math.round(placement.slot.width)}px`
+        el.style.maxWidth === `${Math.round(placement.slot.width)}px`
           ? placement.height ?? null : null);
     }
   }
@@ -9562,32 +9540,20 @@ export function createHud(ctx, alerts) {
     if (!caption || caption.hidden || !caption.classList.contains('show')) return;
     const slot = overlaySafeSlot(layout, w, h);
     let captionSlot = slot.captionSlot || slot;
-    const captionMaxWidth = `${Math.round(captionSlot.width)}px`;
-    if (receiptPlacementMode === 'shared') {
-      prepareReceiptCaptionSize(captionSlot);
-    }
+    prepareReceiptCaptionSize(captionSlot);
     let captionBands = slot.captionSlot ? freeOverlayBands(captionSlot, h, layout) : freeOverlayBands(slot, h, layout);
-    if (receiptPlacementMode === 'original' && (caption.style.overflowY !== 'visible' || caption.style.maxWidth !== captionMaxWidth
-      || caption.style.width !== 'fit-content')) {
-      setReceiptStyle(caption, 'width', 'fit-content');
-      setReceiptStyle(caption, 'maxWidth', captionMaxWidth);
-      setReceiptStyle(caption, 'maxHeight', 'none');
-      setReceiptStyle(caption, 'overflowY', 'visible');
-    }
     let captionScrollHeight = caption.scrollHeight;
     let captionHeight = Math.max(48, captionScrollHeight || caption.getBoundingClientRect?.().height || 0);
     let captionBand = captionBands.find((band) => band.bottom - band.top >= captionHeight + 8);
     if (slot.captionSlot && !captionBand) {
       captionSlot = slot;
-      if (receiptPlacementMode === 'shared') prepareReceiptCaptionSize(captionSlot);
+      prepareReceiptCaptionSize(captionSlot);
       captionBands = freeOverlayBands(slot, h, layout);
-      if (receiptPlacementMode === 'original') setReceiptStyle(caption, 'maxWidth', `${Math.round(captionSlot.width)}px`);
       captionScrollHeight = caption.scrollHeight;
       captionHeight = Math.max(48, captionScrollHeight || caption.getBoundingClientRect?.().height || 0);
       captionBand = captionBands.find((band) => band.bottom - band.top >= captionHeight + 8);
     }
-    placeCaptionInSafeSlot(caption, layout, captionSlot, null, captionBand || captionBands[0],
-      receiptPlacementMode === 'shared' ? captionScrollHeight : null);
+    placeCaptionInSafeSlot(caption, layout, captionSlot, null, captionBand || captionBands[0], captionScrollHeight);
   }
   // Work that reads the page's geometry (receipt and caption placement, the text-obstacle
   // snapshot) used to run inside the frame callback, straight after the frame's HUD writes, so
@@ -9652,11 +9618,6 @@ export function createHud(ctx, alerts) {
   function flushReceiptLane() {
     if (!receiptLanePlacementDirty) return;
     receiptLanePlacementDirty = false;
-    if (receiptPlacementMode !== 'shared') {
-      receiptGeometryRects = null;
-      placeReceiptLane();
-      return;
-    }
     // Content/layout invalidations measure from scratch; the busy-lane safety tick may re-place
     // against the last measured geometry. A content-only flush keeps the measured map for the
     // next content change. The band memo is per-flush either way.
@@ -9681,7 +9642,7 @@ export function createHud(ctx, alerts) {
     finally { if (!keep) receiptGeometryRects = null; }
   }
   function prepareReceiptLaneSize(laneRoot, laneWidth) {
-    const write = receiptPlacementMode === 'shared' ? setReceiptStyle : setStyle;
+    const write = setReceiptStyle;
     write(laneRoot, 'width', `${Math.round(laneWidth)}px`);
     // A scrolling lane narrows its cards. Measure natural content only after removing that
     // scrollbar; a settled non-scrolling lane needs no max-height reset.
@@ -9696,7 +9657,7 @@ export function createHud(ctx, alerts) {
     setReceiptStyle(target, 'maxWidth', `${Math.round(captionSlot.width)}px`);
     // Visible overflow has no scrollbar and scrollHeight still reports the full text. Keep a
     // settled cap rather than toggling it none -> px on every flush; reset a scrolling caption.
-    if (receiptPlacementMode === 'original' || target.style.overflowY !== 'visible') {
+    if (target.style.overflowY !== 'visible') {
       setReceiptStyle(target, 'maxHeight', 'none');
     }
     setReceiptStyle(target, 'overflowY', 'visible');
@@ -9820,8 +9781,7 @@ export function createHud(ctx, alerts) {
       refreshFlightTextObstacleSnapshot(receiptCards);
       return;
     }
-    const sharedGeometry = receiptPlacementMode === 'shared';
-    if (!activeReceipt && sharedGeometry) {
+    if (!activeReceipt) {
       // The ordinary caption owner computes these same bands. Do not measure and discard
       // both receipt/caption slots before calling it when no receipt is present.
       placeOrdinaryCaptionInSafeBands(layout, w, h);
@@ -9833,12 +9793,10 @@ export function createHud(ctx, alerts) {
     let captionSlot = slot.captionSlot || slot;
     const laneWidth = Math.min(lane.width, slot.width);
     const laneLeft = slot.x + (slot.width - laneWidth) / 2;
-    if (sharedGeometry) {
-      // Set both wrapping constraints BEFORE the first geometry read. The old sequence
-      // flushed obstacles, wrote lane width, flushed cards, then wrote/flushed the caption.
-      prepareReceiptLaneSize(laneRoot, laneWidth);
-      if (captionVisible) prepareReceiptCaptionSize(captionSlot);
-    }
+    // Set both wrapping constraints BEFORE the first geometry read. The old sequence
+    // flushed obstacles, wrote lane width, flushed cards, then wrote/flushed the caption.
+    prepareReceiptLaneSize(laneRoot, laneWidth);
+    if (captionVisible) prepareReceiptCaptionSize(captionSlot);
     const bands = freeOverlayBands(slot, h, layout);
     let captionBands = slot.captionSlot ? freeOverlayBands(captionSlot, h, layout) : bands;
     if (!activeReceipt) {
@@ -9847,7 +9805,6 @@ export function createHud(ctx, alerts) {
       refreshFlightTextObstacleSnapshot(receiptCards);
       return;
     }
-    if (!sharedGeometry) prepareReceiptLaneSize(laneRoot, laneWidth);
     const receiptGap = (() => {
       if (typeof getComputedStyle !== 'function') return 0;
       if (receiptGeometryRects && receiptGeometryRects.gap != null) return receiptGeometryRects.gap;
@@ -9858,14 +9815,13 @@ export function createHud(ctx, alerts) {
     const receiptHeight = Math.max(lane.height,
       receiptCards.reduce((sum, card) => sum + (readReceiptRect(card)?.height || 0), 0)
         + Math.max(0, receiptCards.length - 1) * receiptGap);
-    if (captionVisible && !sharedGeometry) prepareReceiptCaptionSize(captionSlot);
     let captionScrollHeight = 0;
     if (captionVisible) {
       const sig = `${caption.textContent}|${caption.style?.width}|${caption.style?.maxWidth}|${caption.style?.left}|${caption.style?.overflowY}|${w}x${h}`;
-      const hit = sharedGeometry && receiptGeometryRects?.measured === true
+      const hit = receiptGeometryRects?.measured === true
         && caption._sfScrollH && caption._sfScrollH.sig === sig;
       captionScrollHeight = hit ? caption._sfScrollH.h : caption.scrollHeight;
-      if (sharedGeometry && !hit) caption._sfScrollH = { sig, h: captionScrollHeight };
+      if (!hit) caption._sfScrollH = { sig, h: captionScrollHeight };
     }
     let captionHeight = captionVisible ? Math.max(48, captionScrollHeight || caption.getBoundingClientRect?.().height || 0) : 0;
     const gap = captionVisible ? 12 : 0;
@@ -9876,13 +9832,12 @@ export function createHud(ctx, alerts) {
       captionSlot = slot;
       captionBands = bands;
       slot.captionSlot = null;
-      if (sharedGeometry) prepareReceiptCaptionSize(captionSlot);
-      else setReceiptStyle(caption, 'maxWidth', `${Math.round(captionSlot.width)}px`);
+      prepareReceiptCaptionSize(captionSlot);
       const sig = `${caption.textContent}|${caption.style?.width}|${caption.style?.maxWidth}|${caption.style?.left}|${caption.style?.overflowY}|${w}x${h}`;
-      const hit = sharedGeometry && receiptGeometryRects?.measured === true
+      const hit = receiptGeometryRects?.measured === true
         && caption._sfScrollH && caption._sfScrollH.sig === sig;
       captionScrollHeight = hit ? caption._sfScrollH.h : caption.scrollHeight;
-      if (sharedGeometry && !hit) caption._sfScrollH = { sig, h: captionScrollHeight };
+      if (!hit) caption._sfScrollH = { sig, h: captionScrollHeight };
       captionHeight = Math.max(48, captionScrollHeight || caption.getBoundingClientRect?.().height || 0);
     }
     const splitBand = captionVisible ? ((slot.captionSlot ? captionBands : bands).find((band) => band.bottom - band.top >= captionHeight + 8)
@@ -9900,7 +9855,7 @@ export function createHud(ctx, alerts) {
     let receiptMaxHeight = receiptBand ? sharedBand.bottom - sharedBand.top
       : Math.min(receiptHeight, Math.max(48, Math.floor((sharedBand.bottom - sharedBand.top) * (captionVisible ? 0.54 : 1))));
     if (captionVisible && !receiptBand) receiptMaxHeight = Math.min(receiptMaxHeight, Math.max(48, sharedBand.bottom - sharedBand.top - captionHeight - gap));
-    const write = sharedGeometry ? setReceiptStyle : setStyle;
+    const write = setReceiptStyle;
     write(laneRoot, 'maxHeight', `${Math.round(receiptMaxHeight)}px`);
     write(laneRoot, 'overflowY', receiptHeight > receiptMaxHeight ? 'auto' : 'visible');
     write(laneRoot, 'pointerEvents', receiptHeight > receiptMaxHeight ? 'auto' : 'none');
@@ -9913,7 +9868,7 @@ export function createHud(ctx, alerts) {
     if (captionVisible) {
       if (!receiptBand) captionBand.top = laneTop + receiptMaxHeight + gap;
       placeCaptionInSafeSlot(caption, layout, captionSlot, receiptBand ? null : laneRoot, captionBand,
-        sharedGeometry ? captionScrollHeight : null);
+        captionScrollHeight);
     }
     placeExternalFlightCaptions(layout, w, h);
     refreshFlightTextObstacleSnapshot(receiptCards);
@@ -9978,7 +9933,7 @@ export function createHud(ctx, alerts) {
 
   function placeFlightBox(el, rect, tracked = false) {
     if (!el || !rect || !el.style) return;
-    const write = receiptPlacementMode === 'shared' ? setReceiptStyle : setStyle;
+    const write = setReceiptStyle;
     write(el, 'position', 'fixed');
     write(el, 'left', tracked ? '0' : `${Math.round(rect.x)}px`);
     write(el, 'top', tracked ? '0' : `${Math.round(rect.y)}px`);
@@ -10164,7 +10119,7 @@ export function createHud(ctx, alerts) {
   refreshLeftContextClasses();
 
   return {
-    frame, frameTasks: hudTasks, flushReceiptLane, flushReceiptLaneAfterLayout, setReceiptPlacementMode, tickHidden, forceRefresh, setVisible, refreshObjectives, arrive,
+    frame, frameTasks: hudTasks, flushReceiptLane, flushReceiptLaneAfterLayout, tickHidden, forceRefresh, setVisible, refreshObjectives, arrive,
     registerExternalFlightCaption, refreshExternalFlightCaption, releaseExternalFlightCaption,
     getFlightTextObstacles,
     getFloorPadLabelRects: floatingText.getFloorPadLabelRects,

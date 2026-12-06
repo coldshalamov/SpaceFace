@@ -68,7 +68,7 @@ collectReceiptHelpers(parse(HUD_SRC, { sourceType: 'module' }));
 assert.equal(receiptHelperOwners.length, receiptHelperNames.size);
 function runInNewContext(code, context) {
   return runOwnerInNewContext(`${HUD_ELEMENT_QUERY_STAND_INS}
-    var receiptPlacementMode = 'shared'; var receiptGeometryRects = null;
+    var receiptGeometryRects = null;
     var keptQueryScopes = new Map();
     ${receiptHelperOwners.join('\n')};\n${code}`, context);
 }

@@ -8,7 +8,7 @@ import { HUD_ELEMENT_QUERY_STAND_INS } from './helpers/hudElementQueryStandIns.m
 // Execute the production nested allocator/flush owners with a small DOM geometry boundary.
 // This checks ordering and placement; it does not simulate browser layout cost or pixels.
 const source = readFileSync(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
-const names = new Set(['readReceiptRect', 'setReceiptStyle', 'setReceiptPlacementMode',
+const names = new Set(['readReceiptRect', 'setReceiptStyle',
   'queryReceiptGeometry',
   'prepareReceiptLaneSize', 'prepareReceiptCaptionSize',
   'freeOverlayBands', 'placeCaptionInSafeSlot', 'placeOrdinaryCaptionInSafeBands',
@@ -47,7 +47,7 @@ function visit(node) {
 }
 visit(parse(source, { sourceType: 'module' }));
 
-function fixture({ mode = 'shared', cards = 1, captionHeight = 56, captionSlot = true,
+function fixture({ cards = 1, captionHeight = 56, captionSlot = true,
   externalOwner = false, alertOwner = false } = {}) {
   const events = [], reads = new Map();
   let dirty = false, flushes = 0;
@@ -135,7 +135,6 @@ function fixture({ mode = 'shared', cards = 1, captionHeight = 56, captionSlot =
       'invalidateAndPlaceHudOverlays', 'placeAlertLaneInSafeBands'].includes(name)).map(([, code]) => code).join('\n') : '';
   const alertCode = alertOwner ? extraOwners.get('placeAlertLaneInSafeBands') : '';
   const api = runInNewContext(`${HUD_ELEMENT_QUERY_STAND_INS}
-    let receiptPlacementMode = ${JSON.stringify(mode)};
     let receiptGeometryRects = new Map();
     let keptQueryScopes = new Map();
     let receiptGeometryReusable = false;
@@ -152,7 +151,7 @@ function fixture({ mode = 'shared', cards = 1, captionHeight = 56, captionSlot =
     const ALERT_LANE_STYLE_KEYS = ['position', 'left', 'top', 'width', 'maxHeight', 'overflowY'];
     ${owners.join('\n')}; ${extraCode}; ${alertCode}; ({ freeOverlayBands, flushReceiptLane, placeReceiptLane, readReceiptRect,
       contentInvalidate: () => { receiptGeometryKeep = true; receiptGeometryReusable = receiptGeometryRects !== null; receiptLanePlacementDirty = true; },
-      placeCaptionInSafeSlot, ${owners.some(s => s.startsWith('function setReceiptPlacementMode')) ? 'setReceiptPlacementMode,' : ''}
+      placeCaptionInSafeSlot,
       ${owners.some(s => s.startsWith('function setReceiptStyle')) ? 'setReceiptStyle,' : ''}
       ${externalOwner ? 'registerExternalFlightCaption, refreshExternalFlightCaption, releaseExternalFlightCaption,' : ''}
       cacheActive: () => receiptGeometryRects !== null })`, context);
@@ -165,8 +164,8 @@ function fixture({ mode = 'shared', cards = 1, captionHeight = 56, captionSlot =
 }
 
 test('Swarm receipt placement reuses fresh alert reads until the alert lane moves', () => {
-  function place(mode) {
-    const fx = fixture({ mode, cards: 0, captionHeight: 0, alertOwner: true });
+  function place() {
+    const fx = fixture({ cards: 0, captionHeight: 0, alertOwner: true });
     const lane = fx.element('alerts', { left: 800, top: 102, width: 170, height: 64 });
     const measuredTops = [];
     const alerts = [0, 1].map(i => {
@@ -192,12 +191,8 @@ test('Swarm receipt placement reuses fresh alert reads until the alert lane move
     fx.flushReceiptLane();
     return { measuredTops, receiptTop, laneStyle: { ...lane.style } };
   }
-  const original = place('original');
-  const shared = place('shared');
+  const shared = place();
   assert.deepEqual(shared.receiptTop, { '--sf-swarm-receipt-top': '174px' });
-  assert.deepEqual(shared.receiptTop, original.receiptTop);
-  assert.deepEqual(shared.laneStyle, original.laneStyle);
-  assert.deepEqual(original.measuredTops, [102, 134, 102, 134, 0, 32]);
   assert.deepEqual(shared.measuredTops, [102, 134, 0, 32],
     'each shared alert skips one pre-write read and is remeasured after the lane moves');
 });
@@ -236,19 +231,13 @@ test('settled obstacles are read once across alternate bands and duplicate respo
 });
 
 test('flush batches wrapping constraints before measurement and reuses caption height', () => {
-  const original = fixture({ mode: 'original' });
   const shared = fixture();
-  original.flushReceiptLane();
   shared.flushReceiptLane();
-  assert.deepEqual({ ...shared.laneRoot.style }, { ...original.laneRoot.style });
-  assert.deepEqual({ ...shared.caption.style }, { ...original.caption.style });
   const firstRead = shared.events.findIndex(event => event.startsWith('read:'));
   assert.ok(shared.events.indexOf('write:lane:width') < firstRead);
   assert.ok(shared.events.indexOf('write:caption:maxWidth') < firstRead);
   assert.equal(shared.reads.get('caption:scroll'), 1);
-  assert.equal(original.reads.get('caption:scroll'), 2);
   assert.equal(shared.flushes, 1, 'the small geometry boundary needs one read after the batch');
-  assert.equal(original.flushes, 3, 'original alternates size/position writes and reads');
   assert.equal(shared.cacheActive(), false, 'no element geometry survives flush return');
 });
 
@@ -340,32 +329,27 @@ test('the next flush measures current mission/control geometry with no TTL or st
   assert.deepEqual([...fx.reads], reads, 'a clean flush does no allocation or measurement');
 });
 
-test('caption-only, receipts-only and overflowing shared bands retain original placement and access', () => {
+test('caption-only, receipts-only and overflowing bands keep their placement and access', () => {
   for (const options of [
     { cards: 0 }, { captionHeight: 0 }, { cards: 0, captionHeight: 0 },
     { cards: 2, captionHeight: 600, captionSlot: false },
   ]) {
-    const original = fixture({ ...options, mode: 'original' });
     const shared = fixture(options);
     const focused = {};
-    for (const fx of [original, shared]) {
+    for (const fx of [shared]) {
       fx.context.document.activeElement = focused;
       fx.laneRoot.focus = fx.caption.focus = () => assert.fail('placement must not move focus');
       fx.flushReceiptLane();
       assert.equal(fx.context.document.activeElement, focused);
       assert.equal(fx.externalPlacements, 1, 'external captions retain their original placement turn');
     }
-    assert.deepEqual({ ...shared.laneRoot.style }, { ...original.laneRoot.style }, JSON.stringify(options));
-    assert.deepEqual({ ...shared.caption.style }, { ...original.caption.style }, JSON.stringify(options));
     if (options.captionHeight === 600) {
       assert.equal(shared.caption.style.overflowY, 'auto');
       assert.equal(shared.caption.style.pointerEvents, 'auto', 'overflow remains reachable');
     }
     if (options.cards === 0 && options.captionHeight !== 0) {
       assert.equal(shared.reads.get('mission:rect'), 1, 'no discarded receipt-band walk before caption-only placement');
-      assert.equal(original.reads.get('mission:rect'), 3);
       assert.equal(shared.flushes, 1, 'caption-only wrapping is also prepared before obstacles');
-      assert.equal(original.flushes, 2);
     }
   }
 });
@@ -395,13 +379,11 @@ test('exclusions and yielded parents still filter current blockers before band a
   assert.deepEqual(JSON.parse(JSON.stringify(bands)), [{ top: 8, bottom: 712 }]);
 });
 
-test('mode switching invalidates placement without changing receipt content and errors release cache', () => {
+test('a flush places the same receipts every time and a failed flush releases its cache', () => {
   const fx = fixture();
   const cards = fx.receiptCards.slice();
-  assert.throws(() => fx.setReceiptPlacementMode('typo'), /placement mode/i);
-  for (const mode of ['original', 'shared', 'original', 'shared']) {
-    assert.equal(fx.setReceiptPlacementMode(mode), mode);
-    assert.equal(fx.context.receiptLanePlacementDirty, true);
+  for (let n = 0; n < 2; n++) {
+    fx.context.receiptLanePlacementDirty = true;
     fx.flushReceiptLane();
     assert.deepEqual(fx.receiptCards, cards);
     assert.equal(fx.cacheActive(), false);
@@ -426,34 +408,23 @@ test('out-of-flow placement retains siblings but evicts moved descendants and an
   for (const name of ['lane', 'card0', 'hud']) assert.equal(fx.reads.get(`${name}:rect`), 2);
 });
 
-test('real external caption search and final publisher share settled obstacles through wrapping writes', t => {
-  const metrics = [];
-  for (const mode of ['original', 'shared']) {
-    const fx = fixture({ mode, externalOwner: true, captionSlot: false });
-    for (let i = 0; i < 3; i++) {
-      const notice = fx.element(`external${i}`, { left: 0, top: 0, width: 120, height: 48 });
-      fx.registerExternalFlightCaption(notice);
-    }
-    assert.equal(fx.reads.size, 0, 'registration defers geometry to the pre-paint flush');
-    fx.flushReceiptLane();
-    fx.resetMeasurements();
-    for (const notice of fx.context.externalFlightCaptions) fx.refreshExternalFlightCaption(notice);
-    fx.flushReceiptLane();
-    assert.equal(fx.published.filter(entry => entry.owner === 'flight-caption').length, 3);
-    for (const entry of fx.published.filter(entry => entry.owner === 'flight-caption')) {
-      assert.ok(entry.rect.top >= 8 && entry.rect.bottom <= 712);
-    }
-    metrics.push({ mode, missionReads: fx.reads.get('mission:rect'), touchReads: fx.reads.get('touch:rect'),
-      fixtureReadAfterWriteBoundaries: fx.flushes });
-    if (mode === 'shared') {
-      assert.equal(fx.reads.get('mission:rect'), 1, 'caption width/position writes cannot dirty a sibling mission');
-      assert.equal(fx.reads.get('touch:rect'), 1, 'controls are not reread by each caption and the publisher');
-    }
+test('real external caption search and final publisher share settled obstacles through wrapping writes', () => {
+  const fx = fixture({ externalOwner: true, captionSlot: false });
+  for (let i = 0; i < 3; i++) {
+    const notice = fx.element(`external${i}`, { left: 0, top: 0, width: 120, height: 48 });
+    fx.registerExternalFlightCaption(notice);
   }
-  assert.ok(metrics[0].missionReads > metrics[1].missionReads);
-  assert.ok(metrics[0].touchReads > metrics[1].touchReads);
-  assert.ok(metrics[0].fixtureReadAfterWriteBoundaries > metrics[1].fixtureReadAfterWriteBoundaries);
-  t.diagnostic(JSON.stringify(metrics));
+  assert.equal(fx.reads.size, 0, 'registration defers geometry to the pre-paint flush');
+  fx.flushReceiptLane();
+  fx.resetMeasurements();
+  for (const notice of fx.context.externalFlightCaptions) fx.refreshExternalFlightCaption(notice);
+  fx.flushReceiptLane();
+  assert.equal(fx.published.filter(entry => entry.owner === 'flight-caption').length, 3);
+  for (const entry of fx.published.filter(entry => entry.owner === 'flight-caption')) {
+    assert.ok(entry.rect.top >= 8 && entry.rect.bottom <= 712);
+  }
+  assert.equal(fx.reads.get('mission:rect'), 1, 'caption width/position writes cannot dirty a sibling mission');
+  assert.equal(fx.reads.get('touch:rect'), 1, 'controls are not reread by each caption and the publisher');
 });
 
 test('a settled external caption keeps its cap and avoids repeated size-write layout boundaries', () => {
