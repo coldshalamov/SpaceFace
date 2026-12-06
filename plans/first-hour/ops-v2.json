@@ -4232,6 +4232,32 @@
      "status": "todo"
     },
     "reason": "lead gate of hide-dev-surfaces 2026-12-06: the runtime check holds (shipped value !1) but the dev chunks and gated code still ship"
+   },
+   {
+    "op": "add",
+    "id": "content.pack-derived-tables",
+    "job": {
+     "id": "content.pack-derived-tables",
+     "title": "One home for the derived data tables: commodity value, faction short names and personality, enemy kind words",
+     "stage": 2,
+     "firstHour": true,
+     "lane": "ASSETS",
+     "hours": 3,
+     "movesSim": false,
+     "files": [
+      "src/data/sectors.js",
+      "src/data/factions/index.js",
+      "src/data/enemies.js",
+      "src/data/commodities.js"
+     ],
+     "intent": "Design call made (lead 2026-12-06, split from content.pack-enemy-accessor Q3). Every projection map built privately from a data table ([c.id, c.name], FACTION_SHORT, FACTION_PERSONALITY, ENEMY_KIND_WORD, COMMODITY_VALUE and any like them listed in section 7 of plans/first-hour/briefs/content.pack-enemy-accessor.md) becomes one exported derived table beside the accessor that owns its rows, built once at module load; every private copy is deleted and its readers moved. Deterministic iteration order (row order). check:sim exact.",
+     "dependsOn": [
+      "content.pack-enemy-accessor"
+     ],
+     "priority": "P2",
+     "status": "todo"
+    },
+    "reason": "pack-enemy-accessor brief Q3: projection maps are their own job"
    }
   ]
  }

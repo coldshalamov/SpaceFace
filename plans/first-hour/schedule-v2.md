@@ -1,6 +1,6 @@
 # Schedule v2 (reorder.mjs)
 
-953 jobs left (11 landed and dropped: gameplay.del-feel-zombie 324586fe565, uiflight.cut-cargo-hold bdea0a951ad, ui-screens.hide-dev-surfaces dca2cd2c6d4 5d01882aabf d79d856d172 b541ac78a07 df269f195cd 9378be0b1fb, audio-save.build-electron-fuses 3466f50c2f2, audio-save.build-update-gate ac0729962ad, uiflight.layout-slot-table af042d27830 (superseded: the declared slot table was replaced by the hudGeometry cache owner and hudSlots.js deleted), uiflight.layout-hud-geometry e536968bbad f173c4f2834 af042d27830 cb24c2ca231, F3-MANIFEST ea4e5a5a28a 1339233aa72 a8dbebd73f4 fc4bb29886f 1a8186a4191 3ce11646336 a182650e93e c7e926eb423, audio-save.save-physics-slice 331c263d270 18716b4835b 266726c17dd 12ec7b9b908 c39776c2c90 025304d879e, meta.law-one-ladder ffe522bde05 (merge of lane 2 PR #1327, bc60494e276), content.boss-iron-maw-clock abdb7927685 (merge of lane 1 PR #1326)); building now: gameplay.del-ai-test-hooks, gameplay.del-bench-setters, audio-save.save-autosave-constants, render-frame.startup-ceilings-delete, render-frame.title-dwell-runner, engine.adventure-sim-early; first hour 625 (624 marked + 1 pulled in), EXT 328. Ranks 0/1/2/3: 483/128/0/14. First-hour waves: **287**; EXT waves: 143.
+954 jobs left (11 landed and dropped: gameplay.del-feel-zombie 324586fe565, uiflight.cut-cargo-hold bdea0a951ad, ui-screens.hide-dev-surfaces dca2cd2c6d4 5d01882aabf d79d856d172 b541ac78a07 df269f195cd 9378be0b1fb, audio-save.build-electron-fuses 3466f50c2f2, audio-save.build-update-gate ac0729962ad, uiflight.layout-slot-table af042d27830 (superseded: the declared slot table was replaced by the hudGeometry cache owner and hudSlots.js deleted), uiflight.layout-hud-geometry e536968bbad f173c4f2834 af042d27830 cb24c2ca231, F3-MANIFEST ea4e5a5a28a 1339233aa72 a8dbebd73f4 fc4bb29886f 1a8186a4191 3ce11646336 a182650e93e c7e926eb423, audio-save.save-physics-slice 331c263d270 18716b4835b 266726c17dd 12ec7b9b908 c39776c2c90 025304d879e, meta.law-one-ladder ffe522bde05 (merge of lane 2 PR #1327, bc60494e276), content.boss-iron-maw-clock abdb7927685 (merge of lane 1 PR #1326)); building now: gameplay.del-ai-test-hooks, gameplay.del-bench-setters, audio-save.save-autosave-constants, render-frame.startup-ceilings-delete, render-frame.title-dwell-runner, engine.adventure-sim-early; first hour 626 (625 marked + 1 pulled in), EXT 328. Ranks 0/1/2/3: 484/128/0/14. First-hour waves: **287**; EXT waves: 143.
 Rules: one job per lane per wave, one movesSim per wave (108 movesSim jobs, so at least that many waves), files normalised (notes stripped, globs expanded against git ls-files, directory = everything under it). Rank 3 (AUDIO / 'last') is held until every rank 0-2 job is scheduled unless a rank 0-2 job needs it. Ignored external packet deps (landed/building): W1-HUD-FLOOR, ui-screens.hide-dev-surfaces, gameplay.del-feel-zombie, uiflight.cut-cargo-hold, W1-LAW-ONE-STORY, audio-save.build-electron-fuses, uiflight.layout-slot-table, uiflight.layout-hud-geometry, W2-SHORT-HUD, W1-OPENING-GRACE, F3-MANIFEST, W2-MAW-FEED, W1-BOSS-ACTOR, W2-FOCUS-LADDER, audio-save.save-physics-slice, audio-save.build-update-gate.
 
 ## First 15 waves
@@ -27,32 +27,33 @@ Rules: one job per lane per wave, one movesSim per wave (108 movesSim jobs, so a
 
 **Wave 4**
 - render-frame.load-session | RENDER | 3.5h | P1/r0 | LoadSession replaces the 45-field reset
+- content.pack-enemy-accessor | ASSETS | 3h | -/r0 | One ENEMY_BY_ID, FACTION_META and station/commodity index
 - ui-screens.focus-walker | SCREENS | 4h | -/r0 | Scripted focus walker in ui-bench --walk
 - engine.del-dead-modules | SIM | 2.5h | -/r0 | Delete the zero-importer engine modules with their tests and check scripts
-- content.pack-enemy-accessor | ASSETS | 3h | -/r0 | One ENEMY_BY_ID, FACTION_META and station/commodity index
 
 **Wave 5**
 - render-frame.asset-loader-one-retain | RENDER | 4h | P1/r0 | assetLoader: one retain path with roles as an enum
+- content.pack-derived-tables | ASSETS | 3h | P2/r0 | One home for the derived data tables: commodity value, faction short names and personality, enemy kind words
 - ui-screens.style-tokens-lint | SCREENS | 4h | -/r0 | One token root (Deckplate --dp-*), layer order and a style lint; no visual change
 - engine.del-probe-scaffolding | SIM | 3h | -/r0 | Delete probe injectors, stall harness and reference-tape compare from the shipping sim host
-- content.purge-frontier-dead | ASSETS | 2h | -/r0 | Delete the dead gate descriptors and duplicated vocabulary in the frontier regions
 
 **Wave 6**
 - render-frame.jump-sector-load | RENDER | 4h | P1/r0 | Jump and sector: prefetch during charge, load behind the tunnel
 - ui-screens.kit-helpers-one | SCREENS | 3h | -/r0 | One copy each of getManager, escapeHtml, prettyId and canvasRoles
 - gameplay.del-dead-combat | SIM | 3h | -/r0 | Delete verified-dead combat, AI and input code
-- render-frame.cook-lods | ASSETS | 4h | -/r0 | Cook LOD1/LOD2 for crowd bodies and rocks, flat archetype table, texture budgets
+- content.purge-frontier-dead | ASSETS | 2h | -/r0 | Delete the dead gate descriptors and duplicated vocabulary in the frontier regions
 
 **Wave 7**
 - render-frame.render-interface-writers | RENDER | 4h | P1/r0 | Typed state.render interface; outside writers become events
 - ui-screens.settings-first-hour-fixes | SCREENS | 6h | -/r0 | Settings first-hour fixes and the Master ornament deleted
 - engine.clock-fixedstep | SIM | 3h | -/r0 | Extract the pure FixedStepClock from the worker, pinned to its current arithmetic
-- ui-screens.title-recompose-art | ASSETS | 4h | -/r0 | Recompose the title plate and brighten the Adventure postcard
+- render-frame.cook-lods | ASSETS | 4h | -/r0 | Cook LOD1/LOD2 for crowd bodies and rocks, flat archetype table, texture budgets
 
 **Wave 8**
 - render-frame.residency-plan-core | RENDER | 4h | P1/r0 | Residency Plan and gate in residencyManager.js (the one owner)
 - ui-screens.del-dead-maps | SCREENS | 7h | -/r0 | Delete starmap, localmap and the dead chart branches
 - engine.check-sim-production-host | SIM | 3h | -/r0 | check:sim, behaviour-lock and the bench drive the production sim host on production flags
+- ui-screens.title-recompose-art | ASSETS | 4h | -/r0 | Recompose the title plate and brighten the Adventure postcard
 
 **Wave 9**
 - render-frame.program-cache | RENDER | 4h | P1/r0 | ProgramCache: compile the whole table in load via compileAsync
@@ -111,9 +112,9 @@ old = old waves() logic on jobs-merged.json first-hour jobs (* = id absent from 
 | SCREENS | 158 | 662.5 | 274 | 125/33/0/0 |
 | SAVE | 26 | 68 | 237.5 | 19/7/0/0 |
 | AUDIO | 14 | 39 | 22 | 0/0/0/14 |
-| ASSETS | 36 | 108.5 | 225.5 | 23/13/0/0 |
+| ASSETS | 37 | 111.5 | 225.5 | 24/13/0/0 |
 
-Total first-hour work 2163.5h; longest single dependency chain overall 274h. A lane's serial path is its hours column, since a lane runs one writer.
+Total first-hour work 2166.5h; longest single dependency chain overall 274h. A lane's serial path is its hours column, since a lane runs one writer.
 
 ## Pulled in
 1 non-first-hour prerequisites pulled into the first-hour schedule (pulledIn: true): render-frame.del-rigid-batch.

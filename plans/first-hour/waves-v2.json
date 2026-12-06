@@ -1,8 +1,8 @@
 {
- "generated": "2026-12-06T21:28:33.425Z",
+ "generated": "2026-12-06T21:33:26.363Z",
  "counts": {
-  "jobs": 953,
-  "firstHour": 625,
+  "jobs": 954,
+  "firstHour": 626,
   "pulledIn": 1,
   "ext": 328,
   "externalDepsIgnored": [
@@ -25,7 +25,7 @@
   ]
  },
  "rankCounts": [
-  483,
+  484,
   128,
   0,
   14
@@ -72,9 +72,9 @@
    "ext": false,
    "jobs": [
     "render-frame.load-session",
+    "content.pack-enemy-accessor",
     "ui-screens.focus-walker",
-    "engine.del-dead-modules",
-    "content.pack-enemy-accessor"
+    "engine.del-dead-modules"
    ]
   },
   {
@@ -82,9 +82,9 @@
    "ext": false,
    "jobs": [
     "render-frame.asset-loader-one-retain",
+    "content.pack-derived-tables",
     "ui-screens.style-tokens-lint",
-    "engine.del-probe-scaffolding",
-    "content.purge-frontier-dead"
+    "engine.del-probe-scaffolding"
    ]
   },
   {
@@ -94,7 +94,7 @@
     "render-frame.jump-sector-load",
     "ui-screens.kit-helpers-one",
     "gameplay.del-dead-combat",
-    "render-frame.cook-lods"
+    "content.purge-frontier-dead"
    ]
   },
   {
@@ -104,7 +104,7 @@
     "render-frame.render-interface-writers",
     "ui-screens.settings-first-hour-fixes",
     "engine.clock-fixedstep",
-    "ui-screens.title-recompose-art"
+    "render-frame.cook-lods"
    ]
   },
   {
@@ -113,7 +113,8 @@
    "jobs": [
     "render-frame.residency-plan-core",
     "ui-screens.del-dead-maps",
-    "engine.check-sim-production-host"
+    "engine.check-sim-production-host",
+    "ui-screens.title-recompose-art"
    ]
   },
   {
@@ -3742,7 +3743,7 @@
    "hours": 4,
    "priority": null,
    "rank": 0,
-   "wave": 7,
+   "wave": 8,
    "ext": false
   },
   "ui-screens.settings-first-hour-fixes": {
@@ -4879,7 +4880,7 @@
    "hours": 2,
    "priority": null,
    "rank": 0,
-   "wave": 5,
+   "wave": 6,
    "ext": false
   },
   "engine.schedule-cadence-one": {
@@ -4919,7 +4920,7 @@
    "hours": 4,
    "priority": null,
    "rank": 0,
-   "wave": 6,
+   "wave": 7,
    "ext": false
   },
   "ui-screens.again-fresh-seed": {
@@ -11193,6 +11194,14 @@
    "rank": 0,
    "wave": 3,
    "ext": false
+  },
+  "content.pack-derived-tables": {
+   "lane": "ASSETS",
+   "hours": 3,
+   "priority": "P2",
+   "rank": 0,
+   "wave": 5,
+   "ext": false
   }
  },
  "laneStats": [
@@ -11258,11 +11267,11 @@
   },
   {
    "lane": "ASSETS",
-   "jobs": 36,
-   "hours": 108.5,
+   "jobs": 37,
+   "hours": 111.5,
    "chain": 225.5,
    "rk": [
-    23,
+    24,
     13,
     0,
     0
