@@ -270,3 +270,10 @@ export function negotiateBottomLaneSeat(claims, id, now = Infinity) {
   if (!mine) return { visible: false };
   return { visible: true, bottom: seats[0].base + seats.indexOf(mine) * LANE_SLOT_STEP };
 }
+
+// The slot table (pure geometry for the flight HUD) lives in hudSlots.js; it is re-exported here so the
+// HUD's layout owner stays one import.
+export {
+  computeHudSlots, hudViewportClass, reticleClearRadius, rectsIntersect,
+  HUD_VIEWPORT_CLASSES, HUD_MODES, HUD_MARGIN_MAX_PERCENT, RETICLE_CLEAR_RADIUS_PX, COLLAPSE_ORDER, NEVER_COLLAPSED,
+} from './hudSlots.js';
