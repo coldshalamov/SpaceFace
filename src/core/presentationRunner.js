@@ -24,6 +24,7 @@ import { noteFrameRatePresent } from './frameRateLog.js';
 import { setFocusPausePlate, worldHoldPlateVisible } from '../render/focusPausePlate.js';
 import { createTimeEffects, readTimeEffectsRequests } from './timeEffects.js';
 import { getGamepadCaptureHandler } from '../ui/bindings.js';
+import { getTitleDwellRunner } from '../render/titleDwellRunner.js';
 
 // Consecutive failing frames before the loop calls the picture dead. 30 is half a second at 60 Hz:
 // long enough that a single hitch, a context blip or one bad entity cannot trip it, short enough
@@ -1860,6 +1861,8 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         if (perf && typeof perf.recordFrameCallback === 'function') {
           perf.recordFrameCallback(measureNow() - callbackStart);
         }
+        // Presentation-side: the title dwell runner's report() keeps the frame-callback cost it sees.
+        getTitleDwellRunner().noteFrameCost(measureNow() - callbackStart);
         // Main-thread time of a callback that presented: the Auto cadence governor's input
         // (cap-skipped callbacks are short and would hide the real frame cost).
         if (completedPresentation && state && state.render) {
