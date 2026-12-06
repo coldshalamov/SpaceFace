@@ -25,6 +25,7 @@ import { isHostileToPlayer, isWreckLike, SCANNER_CONTACT_RANGE } from '../system
 import { targetDisplayName } from './targetPanel.js';
 import { postTaskAtBackgroundPriorityBounded } from '../core/backgroundPost.js';
 import { dedupError } from '../core/warnDedup.js';
+import { SF_DEV } from '../core/devMode.js';
 import {
   presentationAllowsPlayerFacingAction,
   presentationAllowsTargetLock,
@@ -234,11 +235,18 @@ const SCREEN_MODULES = [
   { path: './screens/manifest.js', load: () => import('./screens/manifest.js'), name: 'manifestScreen' },
   { path: './screens/codex.js', load: () => import('./screens/codex.js'), name: 'codexScreen' },
   { path: './screens/missionLog.js', load: () => import('./screens/missionLog.js'), name: 'missionLogScreen' },
-  // Wave B11 — Physics lab / Sandbox toy on front door.
-  { path: './screens/sandbox.js', load: () => import('./screens/sandbox.js'), name: 'sandboxScreen' },
+  // The circuit result board, pushed by racingHud after a race (a player path); its title and
+  // phone-pause entries are dev-only, but the module must stay registered for that push.
   { path: './screens/raceBoard.js', load: () => import('./screens/raceBoard.js'), name: 'raceBoardScreen' },
-  { path: './screens/physicsVenues.js', load: () => import('./screens/physicsVenues.js'), name: 'physicsVenuesScreen' },
 ];
+
+// The dev-only surfaces (the Combat Lab harness and its physics-challenge board) register in a dev
+// build only: a player boot never fetches, registers or prewarms them. Literal dynamic imports so
+// esbuild can rewrite them to bundled chunks (see the comment above SCREEN_MODULES).
+if (SF_DEV) SCREEN_MODULES.push(
+  { path: './screens/sandbox.js', load: () => import('./screens/sandbox.js'), name: 'sandboxScreen' },
+  { path: './screens/physicsVenues.js', load: () => import('./screens/physicsVenues.js'), name: 'physicsVenuesScreen' },
+);
 
 // The station hub is requested only after a committed dock or Continue-docked restore. Keep its
 // literal dynamic import for bundled output, but outside the automatic registration waves so its
@@ -891,11 +899,15 @@ export const ui = {
 
     // DEV: arm the sandbox game:started hook (no-op unless a sandbox launch is pending). Resolved via
     // a thunk because ctx continues to be enriched after init(); the hook reads ctx at fire time.
-    if ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)) {
+    // The same hook is also installed for the Swarm Practice room (crucibleLabControls), so the
+    // import stays in the player bundle; only this extra dev arm is gated.
+    if (SF_DEV) {
       installSandboxGameStartedHook(this.bus, () => this.ctx);
     }
+    // The physics-venue hooks serve the Combat Lab's challenge board: dev surfaces only. A player
+    // boot installs nothing (the Practice room needs no hook of this kind).
     this._physicsVenueHooks?.();
-    this._physicsVenueHooks = installPhysicsVenueHooks(this.bus, () => this.ctx);
+    this._physicsVenueHooks = SF_DEV ? installPhysicsVenueHooks(this.bus, () => this.ctx) : null;
     this.physicalJobsPrompt?.dispose();
     this.physicalJobsPrompt = createPhysicalJobsPrompt(this.ctx);
     this.blackFlagPrompt?.dispose();
@@ -1036,7 +1048,9 @@ export const ui = {
         state: this.state,
         screens: this.screenManager,
       });
-      this.physicsVenueHud = mountPhysicsVenueHud({ root: uiRootEl, bus: this.bus, state: this.state, screens: this.screenManager });
+      // The venue HUD plate ("Challenges") exists only inside a Combat Lab session — a dev surface —
+      // so a player boot mounts nothing here (same pattern as agentFeedback below).
+      this.physicsVenueHud = SF_DEV ? mountPhysicsVenueHud({ root: uiRootEl, bus: this.bus, state: this.state, screens: this.screenManager }) : null;
       this.spectrumOverlay = mountSpectrumOverlay({ root: uiRootEl, state: this.state, helpers: this.helpers, screens: this.screenManager });
       this.agentFeedback = (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) ? mountAgentFeedback({ ...ctx, screens: this.screenManager }) : null;
     } catch (e) { console.warn('[ui] racing tape mount failed', e); }
