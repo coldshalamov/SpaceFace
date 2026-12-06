@@ -286,6 +286,28 @@ ${FLIGHT}:not([data-sf-mobile-wheel="1"]) body:not(.ui-modal-open) #hud > .sf-ra
     width:calc(100vw - 390px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px))!important;
     top:calc(10px + var(--sf-safe-top,0px))!important;
   }
+  /* Danger and warning lines join the same central column under the receipts: centred at the
+     top they printed behind the vitals strip — phone evidence 12-05, the PEEL warning drawn
+     through HULL/SHLD/NRG at 844x390 minute 4.5 of the opening. */
+  ${FLIGHT} #alerts .sf-alert--floor:not(.sf-alert--info) {
+    position:fixed!important; right:auto!important;
+    left:calc(252px + var(--sf-safe-left,0px))!important;
+    width:calc(100vw - 390px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px))!important;
+    top:calc(46px + var(--sf-safe-top,0px))!important; bottom:auto!important;
+    transform:none!important; white-space:normal;
+  }
+  /* The opening instruction mounts through the Stage's banner frame in production, so the
+     card's own injected seat never applies and the frame stayed centred over the objective
+     chip's TAP affordance — phone evidence 12-05, minutes 1.8-3.0 at 844x390. Seat the frame
+     in the same column, under the warning line. */
+  ${FLIGHT} .sf-stage__item[data-stage-item="sf-tutorial-flight-card"] {
+    position:fixed!important; right:auto!important;
+    left:calc(252px + var(--sf-safe-left,0px))!important;
+    width:calc(100vw - 390px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px))!important;
+    max-width:none!important; box-sizing:border-box;
+    top:calc(82px + var(--sf-safe-top,0px))!important; bottom:auto!important;
+    transform:none!important;
+  }
   ${FLIGHT} #sf-ml2 .ml2-preview,
   ${FLIGHT}[data-sf-mobile-lefty="1"] #sf-ml2 .ml2-preview {
     left:calc(252px + var(--sf-safe-left,0px))!important; right:auto!important;
