@@ -690,6 +690,8 @@ import {
   createSlicedYield,
   formatOpeningCookLedger,
   observePipelineAdmission,
+  registerHardAdmissionGate,
+  pendingHardAdmissionGates,
   recordOpeningCookStep,
   createProgressDeadline,
   renderWorkProgressMark,
@@ -15409,6 +15411,7 @@ export const render = {
       }
     };
     installHiddenLinkWindow();
+    state.render.pendingHardAdmissions = () => pendingHardAdmissionGates();
     state.render.pendingPipelineAdmissions = () => {
       installHiddenLinkWindow();
       return pipelineAdmissions.pendingCount + veilSettlePending();
@@ -28483,6 +28486,34 @@ export const render = {
    * the opening picture's own bodies have left the lane. It is the same work in a better order:
    * nothing is deferred past the veil, and Again (no opening wait) starts stock immediately.
    */
+  /**
+   * Compile the Foundry hall against the flight rig on both output targets (the screen target and a
+   * linear scratch target), behind the loading veil, chunk by chunk. Registered as a hard admission
+   * gate by `_syncFoundrySet`: the reveal cannot lift past the Swarm drain cap while it runs. It is
+   * independent of `_buildRunFlightReserve`'s own deadline, so the reserve never cuts it.
+   */
+  async _admitFoundryHallForFlight(set) {
+    const { state, renderer } = this;
+    if (!set || !set.root || !renderer || typeof compileScenePipelinesForRenderTarget !== 'function' || !this.cam?.obj) return null;
+    const started = performance.now();
+    let scratch = null;
+    let chunks = 0;
+    try {
+      await Promise.resolve(set.ready).catch(() => null);
+      scratch = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, stencilBuffer: false });
+      for (const chunk of (set.root.children || []).slice()) {
+        if (this._foundrySet !== set || this._contextLost === true || !set.root.parent) break;
+        try { await compileScenePipelinesForRenderTarget(renderer, null, chunk, this.cam.obj, this.scene); } catch (_) { /* best-effort */ }
+        try { await compileScenePipelinesForRenderTarget(renderer, scratch, chunk, this.cam.obj, this.scene); } catch (_) { /* best-effort */ }
+        chunks += 1;
+      }
+    } finally {
+      try { scratch?.dispose?.(); } catch (_) { /* scratch target is best-effort */ }
+      if (state.render) state.render.foundryHallAdmission = { chunks, ms: Math.round(performance.now() - started) };
+    }
+    return null;
+  },
+
   async _buildRunFlightReserve(isStale, flushLane, { waitForOpening = false } = {}) {
     const { state } = this;
     const run = state.run;
@@ -34986,6 +35017,9 @@ export const render = {
         shadows: this.state.settings?.video?.shadows !== false,
       });
       this._foundrySet = set;
+      // R27: the hall's programs for the flight rig must be linked before the veil lifts. The title
+      // no longer warms them, so the launch's own compile is a named hard gate the reveal waits on.
+      registerHardAdmissionGate('foundry-hall', this._admitFoundryHallForFlight?.(set));
       const pos = this.state.entities.get(this.state.playerId)?.pos;
       const anchor = this._foundryHallAnchor;
       if (anchor) set.anchorHall(anchor);

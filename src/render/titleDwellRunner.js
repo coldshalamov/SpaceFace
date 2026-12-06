@@ -208,6 +208,8 @@ export function createTitleDwellRunner({
     stats.handedOver += items.length;
     stats.handOverReason = reason;
     handedItems = items;
+    // Unfinished work goes to the loading veil: the owner registers each item as a hard gate.
+    if (items.length && handOverSink) { try { handOverSink(items); } catch { /* the sink never blocks Play */ } }
     return items;
   }
 
@@ -310,6 +312,13 @@ export function createTitleDwellRunner({
 }
 
 let singleton = null;
+let handOverSink = null;
+
+/**
+ * Where unfinished dwell work goes on Play. Items are `{ id, finish() -> Promise }`; the sink
+ * (main.js) registers each as a named hard admission gate the loading veil waits on (R27).
+ */
+export function setTitleHandOverSink(fn) { handOverSink = typeof fn === 'function' ? fn : null; }
 
 /**
  * The one runner. Created on first use with the UI frame clock, the glTF paced-spend ledger and the

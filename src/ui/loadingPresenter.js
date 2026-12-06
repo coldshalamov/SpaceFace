@@ -134,6 +134,9 @@ export function createRevealAdmission({
   baseline = null,
   census = () => null,
   readPending = () => null,
+  // Named hard gates (the Foundry hall's flight-rig compile, the title dwell's hand-over): while any
+  // is open the drain cap does not apply and the reveal waits; only the 20 s first-draw ceiling bounds it.
+  readHardPending = () => 0,
   settleTerm = () => null,
   onResident = () => {},
 } = {}) {
@@ -157,6 +160,9 @@ export function createRevealAdmission({
       // The drain has its own short cap past the first draw: smooth-from-the-first-second must
       // not cost a long load. Whatever is still pending then links after the lift.
       if (firstSeenAt === null) firstSeenAt = t;
+      let hard = 0;
+      try { hard = Number(readHardPending()) || 0; } catch (_) { hard = 0; }
+      if (hard > 0) { quietSince = null; return false; }
       if (t - firstSeenAt >= drainCapMs) return true;
       const total = readPending();
       if (total === null) return true;
@@ -1035,6 +1041,11 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       now: clockNow,
       baseline: veilProgramBaseline,
       census: () => programCensus(state?.render?.renderer),
+      readHardPending: () => {
+        const hardFn = render && render.pendingHardAdmissions;
+        if (typeof hardFn !== 'function') return 0;
+        try { return Number(hardFn()) || 0; } catch (_) { return 0; }
+      },
       readPending: () => {
         const pendingFn = render && render.pendingPipelineAdmissions;
         if (typeof pendingFn !== 'function') return null;

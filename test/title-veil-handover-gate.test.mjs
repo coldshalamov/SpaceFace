@@ -1,0 +1,95 @@
+// R27: nothing a run can show is compiled at first sight. The Foundry hall's flight-rig compile and
+// anything the title dwell hands over on Play are NAMED HARD GATES: the loading veil's own reveal gate
+// (createRevealAdmission, the function the presenter builds) waits for them past the Swarm 500 ms and
+// general 3000 ms drain caps. Only the presenter's 20 s first-draw ceiling bounds them.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import {
+  createRevealAdmission, SWARM_ADMISSION_DRAIN_CAP_MS, ADMISSION_DRAIN_CAP_MS, FIRST_DRAW_REVEAL_CAP_MS,
+} from '../src/ui/loadingPresenter.js';
+import {
+  registerHardAdmissionGate, pendingHardAdmissionGates, hardAdmissionGateNames, clearHardAdmissionGatesForTests,
+} from '../src/render/pipelineReadiness.js';
+import {
+  createTitleDwellRunner, setTitleHandOverSink,
+} from '../src/render/titleDwellRunner.js';
+
+function gate(cap) {
+  let clock = 0;
+  const admission = createRevealAdmission({
+    drainCapMs: cap,
+    now: () => clock,
+    readPending: () => 0,
+    readHardPending: () => pendingHardAdmissionGates(),
+  });
+  return { admission, at: (ms) => { clock = ms; } };
+}
+
+test('with the 500 ms Swarm cap in force the reveal waits for the hall compile, then lifts', async () => {
+  clearHardAdmissionGatesForTests();
+  const g = gate(SWARM_ADMISSION_DRAIN_CAP_MS);
+  let finish;
+  registerHardAdmissionGate('foundry-hall', new Promise((resolve) => { finish = resolve; }));
+  assert.deepEqual(hardAdmissionGateNames(), ['foundry-hall']);
+  g.at(0); assert.equal(g.admission.settled(), false);
+  g.at(600); assert.equal(g.admission.settled(), false, 'past the 500 ms Swarm cap, still waiting');
+  g.at(5000); assert.equal(g.admission.settled(), false, 'past the 3000 ms general cap too');
+  finish();
+  await Promise.resolve(); await Promise.resolve();
+  assert.equal(pendingHardAdmissionGates(), 0);
+  g.at(5100); assert.equal(g.admission.settled(), true, 'gate closed and the caps long past: the reveal lifts');
+});
+
+test('a rejected gate also releases (the reveal never hangs on a failed compile)', async () => {
+  clearHardAdmissionGatesForTests();
+  registerHardAdmissionGate('x', Promise.reject(new Error('compile failed')).catch((e) => { throw e; }).catch(() => {}));
+  await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+  assert.equal(pendingHardAdmissionGates(), 0);
+});
+
+test('without a hard gate the drain caps behave as before', () => {
+  clearHardAdmissionGatesForTests();
+  const g = gate(SWARM_ADMISSION_DRAIN_CAP_MS);
+  g.at(0); g.admission.settled();
+  g.at(500); assert.equal(g.admission.settled(), true);
+  assert.equal(ADMISSION_DRAIN_CAP_MS, 3000);
+  assert.ok(FIRST_DRAW_REVEAL_CAP_MS >= 20000, 'the first-draw ceiling is the only cap on a gate');
+});
+
+test('items the runner hands over on Play become hard gates through the sink', async () => {
+  clearHardAdmissionGatesForTests();
+  let clock = 0;
+  const runner = createTitleDwellRunner({ now: () => clock, requestFrame: () => {}, isHidden: () => false });
+  let finished = false; let release;
+  runner.registerLane({
+    id: 'unfinished', step() {}, hasWork: () => true,
+    handOver: () => [{ id: 'roster', finish: () => new Promise((resolve) => { release = () => { finished = true; resolve(); }; }) }],
+  });
+  setTitleHandOverSink((items) => {
+    for (const item of items) registerHardAdmissionGate(`title:${item.id}`, Promise.resolve().then(() => item.finish()));
+  });
+  try {
+    runner.start();
+    runner.abortAndHandOver();
+    await Promise.resolve(); await Promise.resolve();
+    assert.deepEqual(hardAdmissionGateNames(), ['title:roster']);
+    const g = gate(SWARM_ADMISSION_DRAIN_CAP_MS);
+    g.at(0); g.admission.settled();
+    g.at(2000); assert.equal(g.admission.settled(), false, 'the 500 ms Swarm cap does not cut a handed-over item');
+    release();
+    await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+    assert.equal(finished, true);
+    assert.equal(pendingHardAdmissionGates(), 0);
+  } finally { setTitleHandOverSink(null); clearHardAdmissionGatesForTests(); }
+});
+
+test('the real presenter and renderer are wired to the gate', () => {
+  const presenter = readFileSync(new URL('../src/ui/loadingPresenter.js', import.meta.url), 'utf8');
+  assert.match(presenter, /readHardPending: \(\) => \{[\s\S]*?pendingHardAdmissions/);
+  const renderer = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
+  assert.match(renderer, /registerHardAdmissionGate\('foundry-hall', this\._admitFoundryHallForFlight\?\.\(set\)\)/);
+  assert.match(renderer, /state\.render\.pendingHardAdmissions = \(\) => pendingHardAdmissionGates\(\)/);
+  // the hall build never compiles unawaited on the launch path: the gate owns its compile
+  assert.doesNotMatch(renderer, /claimTitleAttractFoundrySet/);
+});

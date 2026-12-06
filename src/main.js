@@ -44,7 +44,8 @@ import {
 import { applyAccessibility } from './ui/accessibility.js';
 import { onUiFrame } from './ui/uiFrameClock.js';
 import { canvasDrainAllowed, canvasTextureStorePending, drainStep as drainCanvasTextureStep, setCanvasTextureQueuedListener } from './render/canvasTextureStore.js';
-import { getTitleDwellRunner } from './render/titleDwellRunner.js';
+import { getTitleDwellRunner, setTitleHandOverSink } from './render/titleDwellRunner.js';
+import { registerHardAdmissionGate } from './render/pipelineReadiness.js';
 import { createCanvasDrainLane, createParkedJobLane, createTaskIntakeLane } from './render/titleDwellLanes.js';
 import { setBackgroundIntake } from './render/compilePresentSlice.js';
 import { setStarPrepIntake } from './render/spaceBackground.js';
@@ -561,6 +562,13 @@ async function boot() {
     // texture per tick, and only where a player cannot feel it (canvasDrainAllowed: title after
     // it is interactive, a station/docked screen, or pause; never loading, never flight).
     const dwellRunner = getTitleDwellRunner();
+    // Whatever the title had not finished when Play was pressed finishes behind the veil: each
+    // handed-over item becomes a hard gate the reveal waits on, exempt from the drain caps.
+    setTitleHandOverSink((items) => {
+      for (const item of items) {
+        if (item && typeof item.finish === 'function') registerHardAdmissionGate(`title:${item.id || 'item'}`, Promise.resolve().then(() => item.finish()));
+      }
+    });
     state.render.titleDwellReport = () => dwellRunner.report();
     dwellRunner.registerLane(createCanvasDrainLane({
       pending: canvasTextureStorePending,

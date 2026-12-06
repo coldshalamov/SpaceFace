@@ -1634,6 +1634,36 @@ export function createPipelineAdmissionTracker(compileBatch, options = {}) {
   };
 }
 
+// HARD ADMISSION GATES (R27): work a launch must finish before the loading veil lifts, named so the
+// reveal can wait for it past the ordinary drain caps (the Swarm 500 ms and general 3000 ms caps
+// bound only the soft pending admissions above). The Foundry hall's compile against the flight rig,
+// and anything the title dwell runner hands over on Play, register here. Only the presenter's 20 s
+// first-draw ceiling bounds a gate; a gate that never settles is released after GATE_SAFETY_MS so a
+// stuck promise cannot hold a later launch.
+const GATE_SAFETY_MS = 25000;
+const hardGates = new Map();
+let nextGateId = 1;
+
+export function registerHardAdmissionGate(name, promise) {
+  const id = nextGateId++;
+  let timer = null;
+  const release = () => {
+    if (timer) { clearTimeout(timer); timer = null; }
+    hardGates.delete(id);
+  };
+  hardGates.set(id, { name: String(name || 'gate'), at: Date.now() });
+  timer = setTimeout(release, GATE_SAFETY_MS);
+  if (timer && typeof timer.unref === 'function') timer.unref();
+  Promise.resolve(promise).then(release, release);
+  return promise;
+}
+
+/** How many named hard gates are still open. */
+export function pendingHardAdmissionGates() { return hardGates.size; }
+export function hardAdmissionGateNames() { return Array.from(hardGates.values(), (g) => g.name); }
+/** Test seam. */
+export function clearHardAdmissionGatesForTests() { hardGates.clear(); }
+
 export function observePipelineAdmission(promise, onRejected = null) {
   Promise.resolve(promise).then(undefined, (error) => {
     if (error && error.name === 'AbortError') return;
