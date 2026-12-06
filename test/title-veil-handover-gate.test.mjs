@@ -41,7 +41,7 @@ test('with the 500 ms Swarm cap in force the reveal waits for the hall compile, 
   g.at(5100); assert.equal(g.admission.settled(), true, 'gate closed and the caps long past: the reveal lifts');
 });
 
-test('a rejected gate also releases (the reveal never hangs on a failed compile)', async () => {
+test('a rejected best-effort (title) gate releases; only a fatal gate fails the launch (see hard-gate-failure.test.mjs)', async () => {
   clearHardAdmissionGatesForTests();
   registerHardAdmissionGate('x', Promise.reject(new Error('compile failed')).catch((e) => { throw e; }).catch(() => {}));
   await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
@@ -88,8 +88,8 @@ test('the real presenter and renderer are wired to the gate', () => {
   const presenter = readFileSync(new URL('../src/ui/loadingPresenter.js', import.meta.url), 'utf8');
   assert.match(presenter, /readHardPending: \(\) => \{[\s\S]*?pendingHardAdmissions/);
   const renderer = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  assert.match(renderer, /registerHardAdmissionGate\('foundry-hall', this\._admitFoundryHallForFlight\?\.\(set\)\)/);
-  assert.match(renderer, /state\.render\.pendingHardAdmissions = \(\) => pendingHardAdmissionGates\(\)/);
+  assert.match(renderer, /registerHardAdmissionGate\('foundry-hall', this\._admitFoundryHallForFlight\(set\), \{[\s\S]*?fatal: true/);
+  assert.match(renderer, /state\.render\.pendingHardAdmissions = \(\) => pendingHardAdmissionGates\(state\.render\.admissionRunGeneration\)/);
   // the hall build never compiles unawaited on the launch path: the gate owns its compile
   assert.doesNotMatch(renderer, /claimTitleAttractFoundrySet/);
 });

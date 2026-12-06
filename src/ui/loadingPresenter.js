@@ -12,6 +12,7 @@ import {
   hardAdmissionGateNames,
   loadContextRecovering,
   renderWorkProgressMark,
+  takeHardAdmissionGateFailure,
 } from '../render/pipelineReadiness.js';
 import { SWARM_ARENA_ART } from './swarmArenaArt.js';
 import {
@@ -789,7 +790,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     let pending = null;
     try { pending = typeof render?.pendingPipelineAdmissions === 'function' ? render.pendingPipelineAdmissions() : null; } catch (_) { pending = null; }
     let gates = '';
-    try { gates = hardAdmissionGateNames().join(','); } catch (_) { gates = ''; }
+    try { gates = hardAdmissionGateNames(render?.admissionRunGeneration).join(','); } catch (_) { gates = ''; }
     return `${stallProgressSeq}|${stallStageSignature}|${render ? renderWorkProgressMark(render) : 0}|${pending}|${gates}|${state?.mode}`;
   };
   const stallCanCount = () => visible() && !disposed && !startupFailure && !openingArmoryReview?.mounted
@@ -799,16 +800,17 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     ...stall,
     canCount: stallCanCount,
     progress: stallProgressMark,
-    onStall: () => {
-      if (disposed || startupFailure) return;
-      const continueAdmission = currentContinueAdmission();
-      if (continueAdmission && typeof continueAdmission.fail === 'function') { continueAdmission.fail(); return; }
-      bus.emit('game:startFailed', {
-        code: 'LOADING_STALLED', stage: activeStage?.id || 'startup',
-        error: 'Loading made no progress and could not finish.',
-      });
-    },
+    onStall: () => raiseLoadFailure('LOADING_STALLED', activeStage?.id || 'startup',
+      'Loading made no progress and could not finish.'),
   });
+  // The one door to the existing "Startup could not finish" screen from inside the presenter: the
+  // Continue launch's own `fail` path when it owns the launch, `game:startFailed` otherwise. Never both.
+  function raiseLoadFailure(code, stage, message) {
+    if (disposed || startupFailure) return;
+    const continueAdmission = currentContinueAdmission();
+    if (continueAdmission && typeof continueAdmission.fail === 'function') { continueAdmission.fail(); return; }
+    bus.emit('game:startFailed', { code, stage, error: message });
+  }
 
   function show(stage = DEFAULT_STAGE, source = 'progress') {
     // A new load must never inherit a held sim from the previous reveal's fade.
@@ -1151,6 +1153,15 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       const tPoll = clockNow();
       if (source === 'timer') revealPollTimer = null; else if (source === 'raf') revealRaf = null;
       if (disposed) return;
+      // A fatal hard gate (the Foundry hall) that failed ends the launch loud: the veil never lifts
+      // on work that did not finish. Checked before the lift test, every poll.
+      const gateFailure = takeHardAdmissionGateFailure(render?.admissionRunGeneration);
+      if (gateFailure) {
+        cancelRevealWait();
+        const reason = gateFailure.error && gateFailure.error.message ? gateFailure.error.message : String(gateFailure.error || 'unknown');
+        raiseLoadFailure('GATE_FAILED', gateFailure.name, reason);
+        return;
+      }
       const armoryPresented = (state?.mode === 'flight' || state?.mode === 'paused') && openingArmoryPresented();
       const paintAdvanced = windowFrameNow() > windowBaseline;
       // On the exact Adventure opening, `firstPlayableFrameAt` is itself the renderer's receipt that

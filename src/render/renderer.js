@@ -15412,7 +15412,7 @@ export const render = {
       }
     };
     installHiddenLinkWindow();
-    state.render.pendingHardAdmissions = () => pendingHardAdmissionGates();
+    state.render.pendingHardAdmissions = () => pendingHardAdmissionGates(state.render.admissionRunGeneration);
     state.render.pendingPipelineAdmissions = () => {
       installHiddenLinkWindow();
       return pipelineAdmissions.pendingCount + veilSettlePending();
@@ -28498,7 +28498,11 @@ export const render = {
    */
   async _admitFoundryHallForFlight(set) {
     const { state, renderer } = this;
-    if (!set || !set.root || !renderer || typeof compileScenePipelinesForRenderTarget !== 'function' || !this.cam?.obj) return null;
+    if (!set || !set.root) return null;
+    // No renderer or compile function is a launch that cannot admit its hall: reject, never report "done".
+    if (!renderer || typeof compileScenePipelinesForRenderTarget !== 'function' || !this.cam?.obj) {
+      throw new Error('The Foundry hall could not be compiled: the renderer is unavailable.');
+    }
     const started = performance.now();
     let scratch = null;
     let chunks = 0;
@@ -28506,9 +28510,12 @@ export const render = {
       await Promise.resolve(set.ready).catch(() => null);
       scratch = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, stencilBuffer: false });
       for (const chunk of (set.root.children || []).slice()) {
-        if (this._foundrySet !== set || this._contextLost === true || !set.root.parent) break;
-        try { await compileScenePipelinesForRenderTarget(renderer, null, chunk, this.cam.obj, this.scene); } catch (_) { /* best-effort */ }
-        try { await compileScenePipelinesForRenderTarget(renderer, scratch, chunk, this.cam.obj, this.scene); } catch (_) { /* best-effort */ }
+        // A lost context is a real failure of this admission; a superseded or removed set is not.
+        if (this._contextLost === true) throw new Error('The graphics context was lost while the Foundry hall was compiling.');
+        if (this._foundrySet !== set || !set.root.parent) break;
+        // A chunk whose program the driver refuses stays best-effort (the link reporter records it).
+        try { await compileScenePipelinesForRenderTarget(renderer, null, chunk, this.cam.obj, this.scene); } catch (_) { /* driver result, recorded by the link reporter */ }
+        try { await compileScenePipelinesForRenderTarget(renderer, scratch, chunk, this.cam.obj, this.scene); } catch (_) { /* driver result, recorded by the link reporter */ }
         chunks += 1;
       }
     } finally {
@@ -35018,7 +35025,10 @@ export const render = {
       this._foundrySet = set;
       // R27: the hall's programs for the flight rig must be linked before the veil lifts. The title
       // no longer warms them, so the launch's own compile is a named hard gate the reveal waits on.
-      registerHardAdmissionGate('foundry-hall', this._admitFoundryHallForFlight?.(set));
+      // Fatal: a hall that cannot be admitted fails this launch (GATE_FAILED) instead of lifting the veil on it.
+      registerHardAdmissionGate('foundry-hall', this._admitFoundryHallForFlight(set), {
+        generation: this.state?.render?.admissionRunGeneration, fatal: true,
+      });
       const pos = this.state.entities.get(this.state.playerId)?.pos;
       const anchor = this._foundryHallAnchor;
       if (anchor) set.anchorHall(anchor);

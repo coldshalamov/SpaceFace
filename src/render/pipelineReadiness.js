@@ -1727,33 +1727,78 @@ export function createPipelineAdmissionTracker(compileBatch, options = {}) {
 
 // HARD ADMISSION GATES (R27): work a launch must finish before the loading veil lifts, named so the
 // reveal can wait for it past the ordinary drain caps (the Swarm 500 ms and general 3000 ms caps
-// bound only the soft pending admissions above). The Foundry hall's compile against the flight rig,
-// and anything the title dwell runner hands over on Play, register here. Only the presenter's 20 s
-// first-draw ceiling bounds a gate; a gate that never settles is released after GATE_SAFETY_MS so a
-// stuck promise cannot hold a later launch.
-const GATE_SAFETY_MS = 25000;
+// bound only the soft pending admissions). The Foundry hall's compile against the flight rig, and
+// anything the title dwell runner hands over on Play, register here. A gate has NO timer: it opens
+// when its promise settles. A fatal gate that rejects fails the launch (the presenter raises
+// GATE_FAILED); a best-effort gate (the title's warm work) that rejects releases and is only
+// recorded. A gate that never settles is the stall watch's business, never a silent release.
+// Gates registered with a run generation only count for that generation, so an abandoned launch's
+// leftover gate cannot hold a later one.
 const hardGates = new Map();
 let nextGateId = 1;
+let hardGateFailure = null;
+const hardGateBestEffortFailures = [];
 
-export function registerHardAdmissionGate(name, promise) {
+const gateCounts = (gate, generation) => generation === undefined || gate.generation === undefined
+  || gate.generation === generation;
+
+export function registerHardAdmissionGate(name, promise, options = {}) {
   const id = nextGateId++;
-  let timer = null;
-  const release = () => {
-    if (timer) { clearTimeout(timer); timer = null; }
-    hardGates.delete(id);
+  const gate = {
+    name: String(name || 'gate'), at: Date.now(),
+    generation: options.generation, fatal: options.fatal === true,
   };
-  hardGates.set(id, { name: String(name || 'gate'), at: Date.now() });
-  timer = setTimeout(release, GATE_SAFETY_MS);
-  if (timer && typeof timer.unref === 'function') timer.unref();
-  Promise.resolve(promise).then(release, release);
+  if (gate.generation !== undefined) {
+    // A newer launch supersedes every older generation's gates.
+    for (const [key, other] of hardGates) {
+      if (other.generation !== undefined && other.generation !== gate.generation) hardGates.delete(key);
+    }
+  }
+  hardGates.set(id, gate);
+  Promise.resolve(promise).then(
+    () => { hardGates.delete(id); },
+    (error) => {
+      hardGates.delete(id);
+      const failure = { name: gate.name, error, fatal: gate.fatal, generation: gate.generation };
+      if (gate.fatal) hardGateFailure = hardGateFailure || failure;
+      else {
+        hardGateBestEffortFailures.push(failure);
+        if (hardGateBestEffortFailures.length > 16) hardGateBestEffortFailures.shift();
+        dedupWarn(`hard-gate:${gate.name}`, '[startup] best-effort hand-over item failed', gate.name, error);
+      }
+    },
+  );
   return promise;
 }
 
-/** How many named hard gates are still open. */
-export function pendingHardAdmissionGates() { return hardGates.size; }
-export function hardAdmissionGateNames() { return Array.from(hardGates.values(), (g) => g.name); }
+/** How many named hard gates are still open (for one run generation when given). */
+export function pendingHardAdmissionGates(generation) {
+  let count = 0;
+  for (const gate of hardGates.values()) if (gateCounts(gate, generation)) count += 1;
+  return count;
+}
+export function hardAdmissionGateNames(generation) {
+  const names = [];
+  for (const gate of hardGates.values()) if (gateCounts(gate, generation)) names.push(gate.name);
+  return names;
+}
+/** The fatal gate failure for this run generation, once, then cleared (null when none). */
+export function takeHardAdmissionGateFailure(generation) {
+  const failure = hardGateFailure;
+  if (!failure) return null;
+  if (generation !== undefined && failure.generation !== undefined && failure.generation !== generation) {
+    hardGateFailure = null; // an abandoned launch's failure is not this launch's
+    return null;
+  }
+  hardGateFailure = null;
+  return failure;
+}
 /** Test seam. */
-export function clearHardAdmissionGatesForTests() { hardGates.clear(); }
+export function clearHardAdmissionGatesForTests() {
+  hardGates.clear();
+  hardGateFailure = null;
+  hardGateBestEffortFailures.length = 0;
+}
 
 export function observePipelineAdmission(promise, onRejected = null) {
   Promise.resolve(promise).then(undefined, (error) => {
