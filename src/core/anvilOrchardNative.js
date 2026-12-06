@@ -318,19 +318,6 @@ export function orchardFrameSnapshotReady(owner, record) {
   return !!readOrchardFramePose(owner, record.entity, {fresh:true});
 }
 
-
-export function retainAdoptedOrchardFrame(owner, record) {
-  if (!claimsOrchardFrame(record.entity)) return;
-  const p = capture(record.entity);
-  if (!geometryMatches(owner, record, p)) throw new Error('invalid_orchard_adopted_geometry');
-  leases.set(record, { ...p, owner, world: owner.world, body: record.body,
-    recordSpec:record.spec, colliders: [...record.colliders], bindingRevision: nextRevision++, provenance: 'cold-adopted',
-    spines:record.coincidentSpines,spineMembers:[...record.coincidentSpines],lastTicks:[null,null,null],intents:[null,null,null] });
-  const ctx=ownerContexts.get(owner),lease=leases.get(record);
-  lease.watch=observeOrchardNativeObjects(ctx?.lane,[record.body,...record.colliders]);
-  ctx?.sources.add(record);ctx?.gate?.enable();
-}
-
 // One input boundary for the existing successful restore context, shared by native
 // adoption and scalar fallback. A retry cannot turn a replaced input into new authority.
 const coldInputContexts=new WeakMap(),coldInputPlans=new WeakMap();
