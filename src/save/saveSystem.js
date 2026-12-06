@@ -112,6 +112,7 @@ import {
   migrateDefaultMutedAudioProfile,
   migrateGameMotionDefault,
   migrateOneSetOfKeysProfile,
+  migrateCaptureDefaultProfile,
   readProfileSettings,
 } from '../core/graphicsProfileBootstrap.js';
 import {
@@ -1843,7 +1844,7 @@ export const save = {
 
   _loadProfileSettings() {
     const profile = migrateGameMotionDefault(migrateDefaultMutedAudioProfile(
-      migrateOneSetOfKeysProfile(this._readProfileSettings()),
+      migrateCaptureDefaultProfile(migrateOneSetOfKeysProfile(this._readProfileSettings())),
     ));
     if (!profile) return false;
     this.state.settings = sanitizeRestoredSettings(mergeProfileSettings(this.state.settings, profile));
@@ -8709,7 +8710,7 @@ export const save = {
     if (!d) return;
     // Deep-merge so new nested defaults absent from an old save survive (forward-compat).
     const saveSettings = migrateGameMotionDefault(migrateDefaultMutedAudioProfile(
-      migrateOneSetOfKeysProfile(clonePlain(d)),
+      migrateCaptureDefaultProfile(migrateOneSetOfKeysProfile(clonePlain(d))),
     ));
     let restored = sanitizeRestoredSettings(mergeProfileSettings(this.state.settings, saveSettings));
     // FB-114: the pad override map is an atomic player choice for the same reason —
@@ -8722,7 +8723,7 @@ export const save = {
       restored.controls.gamepad.bindings = clonePlain(saveSettings.controls.gamepad.bindings);
     }
     const profile = migrateGameMotionDefault(migrateDefaultMutedAudioProfile(
-      migrateOneSetOfKeysProfile(this._readProfileSettings()),
+      migrateCaptureDefaultProfile(migrateOneSetOfKeysProfile(this._readProfileSettings())),
     ));
     if (profile) {
       restored = sanitizeRestoredSettings(mergeProfileSettings(restored, profile));
@@ -10697,6 +10698,9 @@ function sanitizeRestoredSettings(settings) {
   // OVH-06a / R10: damage numbers default OFF. An old save that never stored the key (or stored
   // junk) gets the shipped default; an explicit true/false is the pilot's own choice.
   if (typeof s.gameplay.damageNumbers !== 'boolean') s.gameplay.damageNumbers = false;
+  // Capture is opt-in everywhere; junk restores to the shipped off, never to on.
+  if (!s.capture || typeof s.capture !== 'object' || Array.isArray(s.capture)) s.capture = {};
+  s.capture.recordFlightClips = s.capture.recordFlightClips === true;
   s.gameplay.pauseOnFocusLoss = s.gameplay.pauseOnFocusLoss !== false;
   // Profile-scoped Settings that used to reset on every launch. Defaults live in gameState.js; the
   // camera keys are absent from them on purpose (their readers fall back), so an invalid value
@@ -10744,6 +10748,7 @@ function sanitizeRestoredSettings(settings) {
   // G18-02: one-time move onto the unified defaults — strips only migration-written seats, so a
   // profile with nothing of its own reads the new table while a real remap survives untouched.
   migrateOneSetOfKeysProfile(s);
+  migrateCaptureDefaultProfile(s);
   if (!s.controls.gamepad || typeof s.controls.gamepad !== 'object' || Array.isArray(s.controls.gamepad)) {
     s.controls.gamepad = { enabled: true, deadzone: 0.12, invertY: false };
   }

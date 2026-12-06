@@ -136,7 +136,7 @@ function nav(ctx, method, arg) {
   ctx.bus.emit('ui:' + method, { id: arg });
 }
 
-const TABS = ['Audio', 'Video', 'Gameplay', 'Access', 'Controls'];
+const TABS = ['Audio', 'Video', 'Gameplay', 'Capture', 'Access', 'Controls'];
 export { TABS as SETTINGS_TABS };
 
 /**
@@ -591,6 +591,7 @@ const RESET_PAGES = Object.freeze({
   Audio: Object.freeze({ sections: ['audio'] }),
   Video: Object.freeze({ sections: ['video'], preset: true }),
   Gameplay: Object.freeze({ sections: ['gameplay'], extras: [['controls', 'flightMode']] }),
+  Capture: Object.freeze({ sections: ['capture'] }),
   Access: Object.freeze({ sections: ['accessibility'], extras: [[null, 'uiScale']] }),
 });
 export const SETTINGS_RESET_PAGES = Object.freeze(Object.keys(RESET_PAGES));
@@ -599,6 +600,7 @@ export const SETTINGS_RESET_COPY = Object.freeze({
   Audio: 'Every volume and mute switch on this page returns to how the game shipped.',
   Video: 'Returns to 720p, Balanced effects and a 60 fps cap. Manage motion effects under Access.',
   Gameplay: 'Assists, cameras, autosave and hints return to how the game shipped. Difficulty returns to Standard unless you are on Ironman. Key bindings are not touched.',
+  Capture: 'Flight clip recording returns to off, how the game shipped.',
   Access: 'Contrast, text size, captions and the rest return to how the game shipped. Your motion choice and your language stay as you set them.',
 });
 
@@ -1233,6 +1235,58 @@ export const settingsScreen = {
             }).catch(() => {});
           });
         }
+      }
+    } else if (refs.active === 'Capture') {
+      const capState = s.capture || {};
+      // The encode capability check runs once per screen open — never during play — because the
+      // answer decides whether the toggle exists at all. The row names the reason when the
+      // machine cannot encode efficiently; a recorder without a power-efficient encoder is the
+      // one that used to kill weak machines.
+      if (!refs.captureEncode) {
+        refs.captureEncode = { state: 'checking' };
+        const mounted = refs;
+        (async () => {
+          const outcome = { state: 'unavailable', reason: 'this browser cannot report what its video encoder costs' };
+          try {
+            if (typeof navigator !== 'undefined' && navigator.mediaCapabilities
+              && typeof navigator.mediaCapabilities.encodingInfo === 'function') {
+              const probes = [
+                { type: 'record', video: { contentType: 'video/webm;codecs=vp8', width: 1280, height: 720, bitrate: 4000000, framerate: 30 } },
+                { type: 'record', video: { contentType: 'video/mp4;codecs=avc1.42E01E', width: 1280, height: 720, bitrate: 4000000, framerate: 30 } },
+              ];
+              let answered = false;
+              let efficient = false;
+              let supported = false;
+              for (const probe of probes) {
+                try {
+                  const info = await navigator.mediaCapabilities.encodingInfo(probe);
+                  answered = true;
+                  if (info && info.supported) {
+                    supported = true;
+                    if (info.powerEfficient) efficient = true;
+                  }
+                } catch { /* one codec rejected — try the next */ }
+              }
+              if (efficient) { outcome.state = 'offered'; outcome.reason = null; }
+              else if (!answered) { outcome.state = 'unavailable'; outcome.reason = 'this browser cannot report what its video encoder costs'; }
+              else if (!supported) { outcome.state = 'unavailable'; outcome.reason = 'no video encoder on this machine can record flight clips'; }
+              else { outcome.state = 'unavailable'; outcome.reason = 'encoding flight clips is not power-efficient on this machine'; }
+            }
+          } catch { /* keep the default unavailable outcome */ }
+          if (refs !== mounted) return;
+          refs.captureEncode = outcome;
+          if (refs.active === 'Capture') this._render(ctx);
+        })();
+      }
+      const encode = refs.captureEncode;
+      if (encode.state === 'offered') {
+        rowToggle('Record flight clips', () => capState.recordFlightClips === true,
+          (v) => this._set(ctx, 'capture', 'recordFlightClips', v));
+        build.note('Off is how the game ships: while recording is off there is no capture cost in flight at all, and the logbook keeps its stills from the flight tape. Turning this on starts recording with your next flight; turning it off stops the recorder and lets its stream go.');
+      } else if (encode.state === 'checking') {
+        build.note('Checking what video encoding costs on this machine…');
+      } else {
+        build.note(`Flight clip recording stays off here: ${encode.reason}.`);
       }
     } else if (refs.active === 'Access') {
       const ac = s.accessibility || (s.accessibility = { colorblindMode: 'none', highContrast: false, flashReduce: false, dyslexiaFont: false,

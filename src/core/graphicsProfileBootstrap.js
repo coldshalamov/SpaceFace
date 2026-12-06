@@ -42,6 +42,15 @@ export function readProfileSettings(storage = globalThis.localStorage) {
  * Space/F in that order even for pilots who never edited a key. A lone row with that shape
  * is the old stock override. Keep maps with additional overrides and every other key choice.
  */
+// The capture section default: recording flight clips is opt-in everywhere, including
+// profiles written before the section existed.
+export function migrateCaptureDefaultProfile(settings) {
+  if (!isPlainObject(settings)) return settings;
+  if (!isPlainObject(settings.capture)) settings.capture = {};
+  if (typeof settings.capture.recordFlightClips !== 'boolean') settings.capture.recordFlightClips = false;
+  return settings;
+}
+
 export function migrateOneSetOfKeysProfile(settings) {
   if (!isPlainObject(settings)) return settings;
   if (!isPlainObject(settings.controls)) settings.controls = {};
@@ -207,8 +216,8 @@ export function mergeProfileSettings(baseSettings, profileSettings) {
 export function bootstrapProfileSettingsBeforeRegistry(state, storage = globalThis.localStorage) {
   if (!state || !isPlainObject(state.settings)) return false;
   const stored = readProfileSettings(storage);
-  const profile = migrateOneSetOfKeysProfile(
-    migrateDefaultShadowsProfile(migrateGameMotionDefault(migrateDefaultMutedAudioProfile(stored))),
+  const profile = migrateCaptureDefaultProfile(migrateOneSetOfKeysProfile(
+    migrateDefaultShadowsProfile(migrateGameMotionDefault(migrateDefaultMutedAudioProfile(stored)))),
   );
   if (!profile) return false;
   state.settings = mergeProfileSettings(state.settings, profile);
