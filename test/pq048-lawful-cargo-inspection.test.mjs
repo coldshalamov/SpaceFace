@@ -44,6 +44,8 @@ function boot({
   state.player.credits = 5000;
   state.player.heat = 0;
   state.player.cargo.items = { ...cargoItems };
+  // createSimulation seeds cargo.slots as an empty list; without this the slot list stays the truth and wipes the fixture items.
+  delete state.player.cargo.slots;
   state.player.cargo.usedVolume = 0;
   state.player.cargo.usedMass = 0;
   state.player.cargo.capVolume = 80;

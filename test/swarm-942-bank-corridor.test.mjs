@@ -17,7 +17,7 @@ import { createRunState } from '../src/core/runState.js';
 import { createSimulation } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
 import { resolvePhysicsBodySpec, markPhysicsBodyNativeFailure } from '../src/core/physicsAuthority.js';
-import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
+import { recordImpulseProvenance, ASSIST_CHAIN_WINDOW_S, ASSIST_CHAIN_TUMBLE_BONUS_S } from '../src/combat/impulseKernel.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { combat } from '../src/systems/combat.js';
 import { swarmArena } from '../src/systems/swarmArena.js';
@@ -259,12 +259,13 @@ for (const owner of ['missing', 'player', 'other', 'expired']) test(`selected mo
   const h = coverFixture(t); h.s.tick = 1000; h.s.simTime = 1000 * DT; h.start();
   if (owner !== 'missing') recordImpulseProvenance(h.cover, {
     actorId: owner === 'other' ? 999999 : h.player.id,
-    appliedTick: owner === 'expired' ? h.s.tick - 181 : h.s.tick, tag: 'collision', magnitude: 100,
+    appliedTick: owner === 'expired' ? h.s.tick - (Math.round((ASSIST_CHAIN_WINDOW_S + ASSIST_CHAIN_TUMBLE_BONUS_S) * 60) + 1) : h.s.tick, tag: 'collision', magnitude: 100,
   });
   assert.equal(h.contact(h.cover, { moving: true }), 0);
   assert.equal(h.events.length, 1); assert.equal(h.events[0].cause, 'collision');
   assert.equal(h.events[0].count, owner === 'player' ? 1 : 0);
-  assert.equal(h.events[0].environmentalCount, owner === 'player' ? 0 : 1);
+  assert.equal(h.events[0].environmentalCount, owner === 'player' ? 0 : 1,
+    'a record older than both the 180-tick provenance window and the 4 s + 2 s assist chain (SWARM-TRUTH-1) is environmental; Swarm credit follows the assist-chain window, not the 3 s provenance window');
 });
 
 test('already ordinary selected cover remains one physical kill, not duplicate credit', t => {
