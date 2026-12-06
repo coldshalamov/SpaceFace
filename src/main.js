@@ -698,6 +698,8 @@ async function boot() {
           incremental: true,
           preparePipelines,
           yieldToMain,
+          // The plume noise bake and the effects salvo fill the runner's 4 ms tick (3 ms of work, then park).
+          dwellSliceMs: 3,
           retainWarmupOnEarlyExit: true,
         }).then((result) => {
           bootMark('title-pipeline-warm-done',

@@ -15,3 +15,15 @@ test('sliced salvo has identical children, names, types and order, and yields be
   assert.ok(sync.children.length > 10);
   assert.equal(yields, VFX_SALVO_SECTION_LABELS.length - 1);
 });
+
+test('a measured slice fills the tick: sections yield only after sliceMs of work, same group', async () => {
+  const sync = createVfxPrecompileSalvo();
+  let clock = 0; let yields = 0;
+  // Each section costs 1 ms of the fake clock; the slice is 3 ms, so a yield lands every third section.
+  const sliced = await buildVfxPrecompileSalvoSliced({}, async () => { yields++; }, {
+    sliceMs: 3,
+    now: () => clock++,
+  });
+  assert.deepEqual(shape(sliced), shape(sync));
+  assert.ok(yields >= 1 && yields < VFX_SALVO_SECTION_LABELS.length - 1, `sliced yields ${yields}`);
+});

@@ -482,7 +482,7 @@ async function precompileNow(
       await Promise.all([
         GAS_VOLUME_PAYLOAD_READY,
         DENSITY_VOLUME_PAYLOAD_READY,
-        ensurePlumeNoiseVolume({ yieldToMain }),
+        ensurePlumeNoiseVolume(options.dwellSliceMs > 0 ? { yieldToMain, sliceMs: options.dwellSliceMs } : { yieldToMain }),
       ]);
       const commonRockWarmup = addCommonRockPipelineWarmup(canopyPipelineWarmup, vf);
       if (yieldBetweenGroups) await yieldBetweenGroups();
@@ -491,7 +491,7 @@ async function precompileNow(
       addOpticCellPipelineWarmup(canopyPipelineWarmup, vf);
       if (yieldBetweenGroups) await yieldBetweenGroups();
       const vfxWarmup = incremental
-        ? await buildVfxPrecompileSalvoSliced({}, yieldToMain)
+        ? await buildVfxPrecompileSalvoSliced({}, yieldToMain, options.dwellSliceMs > 0 ? { sliceMs: options.dwellSliceMs } : {})
         : createVfxPrecompileSalvo();
       globalWarmup.add(vfxWarmup);
       retainVfxPipelineWarmups(vfxWarmup, canopyPipelineWarmup);

@@ -18343,11 +18343,19 @@ export function createVfxPrecompileSalvo(opts = {}) {
   return group;
 }
 
-export async function buildVfxPrecompileSalvoSliced(opts, yieldToMain) {
+// `slice.sliceMs` > 0 (the title dwell lane) yields only once that much measured time has been
+// spent since the last yield, so a tick's budget is filled with sections instead of one per tick.
+export async function buildVfxPrecompileSalvoSliced(opts, yieldToMain, slice = {}) {
   const { group, ctx } = beginVfxPrecompileSalvo(opts || {});
+  const sliceMs = Number(slice?.sliceMs) > 0 ? Number(slice.sliceMs) : 0;
+  const clock = typeof slice?.now === 'function' ? slice.now : () => performance.now();
+  let sliceStart = sliceMs > 0 ? clock() : 0;
   for (let i = 0; i < VFX_SALVO_SECTIONS.length; i++) {
     VFX_SALVO_SECTIONS[i].build(group, ctx);
-    if (typeof yieldToMain === 'function' && i < VFX_SALVO_SECTIONS.length - 1) await yieldToMain();
+    if (typeof yieldToMain !== 'function' || i >= VFX_SALVO_SECTIONS.length - 1) continue;
+    if (sliceMs > 0 && clock() - sliceStart < sliceMs) continue;
+    await yieldToMain();
+    if (sliceMs > 0) sliceStart = clock();
   }
   return group;
 }
