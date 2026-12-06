@@ -63,80 +63,63 @@ test('live batches reuse contact bases without changing accepted contact order',
     { x: 55, z: 12 });
 });
 
-test('maneuver contact indexing preserves decisions while reducing repeated contact visits', () => {
-  const directive = {
-    squadId: 'fixture',
-    formation: {
-      slot: { x: 0, z: 0 },
-      velocity: { x: 0, z: 0 },
-      bound: 170,
-      breakFormation: true,
-    },
+// One contact path: the planner always indexes. A build happens once per perception revision;
+// a same-revision re-plan reuses the retained index. Builds are counted by wrapping
+// _contactIndexFor and reproducing its cache-hit condition (same array, tick, self, revision).
+function countIndexBuilds(planner) {
+  const counter = { calls: 0, builds: 0 };
+  const orig = planner._contactIndexFor.bind(planner);
+  planner._contactIndexFor = (perception, targetId) => {
+    counter.calls++;
+    const cached = perception && typeof perception === 'object'
+      ? planner.contactIndexes.get(perception)
+      : null;
+    const hit = cached
+      && cached.contacts === perception.contacts
+      && cached.tick === perception.tick
+      && cached.self === perception.self
+      && cached.revision === perception.revision;
+    if (!hit) counter.builds++;
+    return orig(perception, targetId);
   };
+  return counter;
+}
+
+test('the contact index builds once per perception revision and reuses within it', () => {
+  const directive = makeDirective();
   const cases = [
-    {
-      kind: ManeuverKind.INTERCEPT,
-      targetId: 2,
-      reason: 'indexed_intercept',
-    },
-    {
-      kind: ManeuverKind.ESCAPE_TETHER,
-      targetId: null,
-      reason: 'indexed_escape',
-    },
-    {
-      kind: ManeuverKind.RETREAT,
-      targetId: null,
-      reason: 'indexed_retreat',
-    },
+    { kind: ManeuverKind.INTERCEPT, targetId: 2, reason: 'indexed_intercept' },
+    { kind: ManeuverKind.ESCAPE_TETHER, targetId: null, reason: 'indexed_escape' },
+    { kind: ManeuverKind.RETREAT, targetId: null, reason: 'indexed_retreat' },
   ];
 
   for (const [caseIndex, maneuver] of cases.entries()) {
     const perception = makePerception();
-    const indexed = new ManeuverPlanner({
-      seed: 47,
-      config: { freezeResults: false, includeTrajectory: false, workCounters: true },
-    });
-    const legacy = new ManeuverPlanner({
-      seed: 47,
-      config: { freezeResults: false, includeTrajectory: false, contactIndex: false, workCounters: true },
-    });
+    const planner = new ManeuverPlanner({ seed: 47, config: {} });
+    const counter = countIndexBuilds(planner);
+    const plans = [];
     for (let tick = 0; tick < 6; tick++) {
       const behavior = { maneuver: { ...maneuver, formationSlot: directive.formation.slot } };
-      const expected = legacy.plan({ tick, entityId: `pilot-${caseIndex}`, perception, behavior, directive });
-      const actual = indexed.plan({ tick, entityId: `pilot-${caseIndex}`, perception, behavior, directive });
-      assert.deepEqual(actual, expected, `${maneuver.kind} must remain behavior-equivalent at tick ${tick}`);
+      plans.push(planner.plan({ tick, entityId: `pilot-${caseIndex}`, perception, behavior, directive }));
     }
+    assert.equal(counter.builds, 1, `${maneuver.kind} builds once for an unchanging snapshot`);
 
-    // Production live snapshots mutate their retained object when a member's sensor batch
-    // refreshes. A changed tick/self identity and revision must invalidate the retained index
-    // exactly once.
+    // A changed tick/self identity and revision invalidates the retained index exactly once.
     perception.tick = 6;
     perception.self = { ...perception.self, pos: { x: 4, z: 0 } };
     perception.revision = 2;
-    const refreshedBehavior = { maneuver: { ...maneuver, formationSlot: directive.formation.slot } };
-    const refreshedExpected = legacy.plan({ tick: 6, entityId: `pilot-${caseIndex}`, perception, behavior: refreshedBehavior, directive });
-    const refreshedActual = indexed.plan({ tick: 6, entityId: `pilot-${caseIndex}`, perception, behavior: refreshedBehavior, directive });
-    assert.deepEqual(refreshedActual, refreshedExpected, `${maneuver.kind} must remain equivalent after refresh`);
-
-    const indexedWork = indexed.getWorkCounters();
-    const legacyWork = legacy.getWorkCounters();
-    assert.equal(indexedWork.contactIndexBuilds, 2, `${maneuver.kind} rebuilds only when the snapshot refreshes`);
-    assert.ok(indexedWork.indexedContactVisits < legacyWork.legacyContactVisits,
-      `${maneuver.kind} visits fewer contacts (${indexedWork.indexedContactVisits} < ${legacyWork.legacyContactVisits})`);
+    const behavior = { maneuver: { ...maneuver, formationSlot: directive.formation.slot } };
+    planner.plan({ tick: 6, entityId: `pilot-${caseIndex}`, perception, behavior, directive });
+    assert.equal(counter.builds, 2, `${maneuver.kind} rebuilds only when the snapshot refreshes`);
+    assert.ok(plans.every((plan) => plan && Array.isArray(plan.trajectory) && plan.trajectory.length === 0),
+      `${maneuver.kind} emits the one-shape request (empty trajectory)`);
   }
 });
 
-test('fresh snapshots rebuild safely across six sensor ticks', () => {
+test('fresh snapshots rebuild once per distinct sensor snapshot', () => {
   const directive = makeDirective();
-  const indexed = new ManeuverPlanner({
-    seed: 47,
-    config: { freezeResults: false, includeTrajectory: false, workCounters: true },
-  });
-  const legacy = new ManeuverPlanner({
-    seed: 47,
-    config: { freezeResults: false, includeTrajectory: false, contactIndex: false, workCounters: true },
-  });
+  const planner = new ManeuverPlanner({ seed: 47, config: {} });
+  const counter = countIndexBuilds(planner);
   const behavior = {
     maneuver: {
       kind: ManeuverKind.INTERCEPT,
@@ -147,19 +130,12 @@ test('fresh snapshots rebuild safely across six sensor ticks', () => {
   };
 
   for (let tick = 0; tick < 6; tick++) {
-    // This is the frozen PerceptionMemory shape: each observe publishes a new object and
-    // contact array, while revision makes the live-snapshot contract explicit as well.
+    // The frozen PerceptionMemory shape: each observe publishes a new object and contact array,
+    // while revision makes the live-snapshot contract explicit as well.
     const perception = makePerception(tick, tick + 1);
-    const expected = legacy.plan({ tick, entityId: 'fresh-pilot', perception, behavior, directive });
-    const actual = indexed.plan({ tick, entityId: 'fresh-pilot', perception, behavior, directive });
-    assert.deepEqual(actual, expected, `fresh snapshot must remain equivalent at tick ${tick}`);
+    planner.plan({ tick, entityId: 'fresh-pilot', perception, behavior, directive });
   }
-
-  const indexedWork = indexed.getWorkCounters();
-  const legacyWork = legacy.getWorkCounters();
-  assert.equal(indexedWork.contactIndexBuilds, 6, 'each distinct sensor snapshot is indexed once');
-  assert.ok(indexedWork.indexedContactVisits < legacyWork.legacyContactVisits,
-    `fresh snapshots still avoid repeated lane visits (${indexedWork.indexedContactVisits} < ${legacyWork.legacyContactVisits})`);
+  assert.equal(counter.builds, 6, 'each distinct sensor snapshot is indexed once');
 });
 
 test('snapshot revision invalidates a retained index after same-array replacement and reclassification', () => {
@@ -173,23 +149,14 @@ test('snapshot revision invalidates a retained index after same-array replacemen
       reason: 'in_place_reclassification',
     },
   };
-  const indexed = new ManeuverPlanner({
-    seed: 47,
-    config: { freezeResults: false, includeTrajectory: false, workCounters: true },
-  });
-  const legacy = new ManeuverPlanner({
-    seed: 47,
-    config: { freezeResults: false, includeTrajectory: false, contactIndex: false, workCounters: true },
-  });
+  const planner = new ManeuverPlanner({ seed: 47, config: {} });
+  const counter = countIndexBuilds(planner);
 
-  const beforeExpected = legacy.plan({ tick: 0, entityId: 'replacement-pilot', perception, behavior, directive });
-  const beforeActual = indexed.plan({ tick: 0, entityId: 'replacement-pilot', perception, behavior, directive });
-  assert.deepEqual(beforeActual, beforeExpected, 'initial indexed decision matches the legacy decision');
+  const before = planner.plan({ tick: 0, entityId: 'replacement-pilot', perception, behavior, directive });
 
-  // Keep the same perception and contacts array, but replace the entry in place. This changes
-  // both category membership and position; a contacts-array identity sentinel alone is stale.
-  // contacts[0] is the maneuver's own intercept target — a contact-seeking intent deliberately
-  // ignores its objective in the obstacle lane — so the reclassified contact is a bystander.
+  // Same perception and contacts array, entry replaced in place: category membership and
+  // position both change; a contacts-array identity sentinel alone is stale. contacts[1] is a
+  // bystander (the maneuver's own intercept target is ignored in the obstacle lane).
   perception.contacts[1] = {
     ...perception.contacts[1],
     kind: ContactKind.WAYPOINT,
@@ -198,13 +165,10 @@ test('snapshot revision invalidates a retained index after same-array replacemen
   };
   perception.revision = 2;
 
-  const afterExpected = legacy.plan({ tick: 1, entityId: 'replacement-pilot', perception, behavior, directive });
-  const afterActual = indexed.plan({ tick: 1, entityId: 'replacement-pilot', perception, behavior, directive });
-  assert.deepEqual(afterActual, afterExpected,
-    'revision invalidation must reclassify the in-place contact before collision/obstacle lanes');
-  assert.notDeepEqual(afterActual.forceLocal, beforeActual.forceLocal,
+  const after = planner.plan({ tick: 1, entityId: 'replacement-pilot', perception, behavior, directive });
+  assert.notDeepEqual(after.forceLocal, before.forceLocal,
     'the changed category and position must affect the resulting avoidance request');
-  assert.equal(indexed.getWorkCounters().contactIndexBuilds, 2,
+  assert.equal(counter.builds, 2,
     'same-array mutation causes one explicit revision rebuild, not per-lane rescans');
 });
 
@@ -212,16 +176,16 @@ test('retargeting a retained contact index still picks the first matching contac
   const perception = makePerception();
   perception.contacts.push({ ...perception.contacts[1], kind: ContactKind.WAYPOINT, pos: { x: -170, z: 50 } });
   const directive = makeDirective();
-  const config = { freezeResults: false, includeTrajectory: false, workCounters: true };
-  const indexed = new ManeuverPlanner({ seed: 47, config });
-  const legacy = new ManeuverPlanner({ seed: 47, config: { ...config, contactIndex: false } });
+  const planner = new ManeuverPlanner({ seed: 47, config: {} });
+  const counter = countIndexBuilds(planner);
+  const twin = new ManeuverPlanner({ seed: 47, config: {} });
 
   for (const [tick, targetId] of [2, 3, 3, null, 999, 2].entries()) {
     const behavior = { maneuver: { kind: ManeuverKind.INTERCEPT, targetId } };
     const input = { tick, entityId: 'retarget-pilot', perception, behavior, directive };
-    assert.deepEqual(indexed.plan(input), legacy.plan(input), `same-snapshot retarget at tick ${tick}`);
+    assert.deepEqual(planner.plan(input), twin.plan(input), `same-snapshot retarget stays deterministic at tick ${tick}`);
   }
-  assert.equal(indexed.getWorkCounters().contactIndexBuilds, 1);
+  assert.equal(counter.builds, 1, 'retargeting reuses the one snapshot index');
 });
 
 test('live perception snapshots advance their revision for every accepted sensor batch', () => {

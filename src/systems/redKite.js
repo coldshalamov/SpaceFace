@@ -51,7 +51,7 @@ export const redKite = {
     this._courier = null; this._courierLife = null; this._marks = new Map(); this._run = null;
     this._phase = 'await'; this._revision = 0; this._restoring = false; this._lastFlavor = -90;
     this._lastTick = -1; this._nextSafety = 0; this._nextPayment = 0; this._handoff = null;
-    this._planner = new ManeuverPlanner({ seed: ctx.state.meta.seed, config: { squadFrames: false, includeTrajectory: false,
+    this._planner = new ManeuverPlanner({ seed: ctx.state.meta.seed, config: { squadFrames: false,
       interceptSpeed: 72, approachSpeed: 62, reflexes: false } });
     owners.set(this.state, this); this._subs = [];
     const on = (event, fn) => this._subs.push(this.bus.on(event, fn));

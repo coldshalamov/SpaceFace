@@ -451,7 +451,6 @@ test('NXI-050 a blocked retreat picks a different heading inside the deadlock ho
     seed: SEED,
     config: {
       squadFrames: false,
-      includeTrajectory: false,
       inputSlewPerTick: 1,
       emergencyInputSlewPerTick: 1,
       torqueSlewPerTick: 1,
@@ -510,7 +509,6 @@ test('NXI-050 a blocked retreat picks a different heading inside the deadlock ho
     seed: SEED,
     config: {
       squadFrames: false,
-      includeTrajectory: false,
       inputSlewPerTick: 1,
       emergencyInputSlewPerTick: 1,
       torqueSlewPerTick: 1,

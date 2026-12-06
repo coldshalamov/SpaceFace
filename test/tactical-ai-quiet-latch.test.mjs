@@ -6,8 +6,6 @@ import { createGameState } from '../src/core/gameState.js';
 import { core } from '../src/core/coreSystem.js';
 import {
   createTacticalAISystem,
-  setTacticalAiQuietLatchForBench,
-  getTacticalAiQuietLatchForBench,
 } from '../src/systems/tacticalAI.js';
 import { ensureActivityClassified } from '../src/world/activityRuntime.js';
 import { SIM_TIER } from '../src/world/activityClassification.js';
@@ -76,12 +74,7 @@ function boot(nNpc = 0) {
 
 
 
-test('bench toggle defaults ON', () => {
-  assert.equal(getTacticalAiQuietLatchForBench(), true);
-});
-
 test('player-only quiet flight latches tacticalAI', () => {
-  setTacticalAiQuietLatchForBench(true);
   const { state, tactical } = boot(0);
   for (let i = 0; i < 5; i++) {
     state.tick = (state.tick | 0) + 1;
@@ -90,11 +83,9 @@ test('player-only quiet flight latches tacticalAI', () => {
     tactical.update(1 / 60, state);
   }
   assert.equal(!!(state.tacticalAiRuntime && state.tacticalAiRuntime.quietLatched), true);
-  setTacticalAiQuietLatchForBench(true);
 });
 
 test('dormant NPCs latch; a due scheduled wake unlatches', () => {
-  setTacticalAiQuietLatchForBench(true);
   const { state, tactical, npcs } = boot(2);
   for (let i = 0; i < 5; i++) {
     state.tick = (state.tick | 0) + 1;
@@ -112,11 +103,9 @@ test('dormant NPCs latch; a due scheduled wake unlatches', () => {
   state.simTime = (state.simTime || 0) + 1 / 60;
   tactical.update(1 / 60, state);
   assert.equal(!!(state.tacticalAiRuntime && state.tacticalAiRuntime.quietLatched), false);
-  setTacticalAiQuietLatchForBench(true);
 });
 
 test('membership spawn wakes quiet latch', () => {
-  setTacticalAiQuietLatchForBench(true);
   const { state, tactical, helpers } = boot(0);
   for (let i = 0; i < 4; i++) {
     state.tick = (state.tick | 0) + 1;
@@ -136,17 +125,21 @@ test('membership spawn wakes quiet latch', () => {
   state.simTime = (state.simTime || 0) + 1 / 60;
   tactical.update(1 / 60, state);
   assert.equal(!!(state.tacticalAiRuntime && state.tacticalAiRuntime.quietLatched), false);
-  setTacticalAiQuietLatchForBench(true);
 });
 
-test('bench toggle OFF refuses latch', () => {
-  setTacticalAiQuietLatchForBench(false);
-  const { state, tactical } = boot(0);
+test('an NPC that needs AI think keeps the stack running', () => {
+  const { state, tactical, helpers } = boot(0);
+  // A live hostile inside the near bubble: no activity classification yet, so
+  // entityNeedsAiThink fails open and the latch must stay off every tick.
+  helpers.spawnEntity({
+    type: 'ship', pos: { x: 40, z: 0 }, vel: { x: 0, z: 0 }, radius: 8, mass: 10,
+    hull: 80, hullMax: 80, collides: true, team: 2,
+    data: { ai: true, intent: {} },
+  });
   for (let i = 0; i < 5; i++) {
     state.tick = (state.tick | 0) + 1;
     state.simTime = (state.simTime || 0) + 1 / 60;
     tactical.update(1 / 60, state);
   }
   assert.equal(!!(state.tacticalAiRuntime && state.tacticalAiRuntime.quietLatched), false);
-  setTacticalAiQuietLatchForBench(true);
 });

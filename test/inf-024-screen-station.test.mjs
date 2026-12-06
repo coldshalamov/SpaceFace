@@ -35,7 +35,7 @@ test('INF-024: a near threat keeps the legacy blend, and degenerate inputs hold 
 });
 
 test('INF-024: a screening ship flies the leashed station, not the chase', () => {
-  const planner = new ManeuverPlanner({ seed: 24, freezeResults: false });
+  const planner = new ManeuverPlanner({ seed: 24 });
   const perception = {
     self: {
       id: 2, team: 1, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0,

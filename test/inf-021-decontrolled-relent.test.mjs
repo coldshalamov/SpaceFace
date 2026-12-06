@@ -43,7 +43,7 @@ test('INF-021: tumble status reads off combat state, any other hull reads clean'
 });
 
 test('INF-021: a tumbling attacker cuts its drive, then re-engages clean', () => {
-  const planner = new ManeuverPlanner({ seed: 7, freezeResults: false });
+  const planner = new ManeuverPlanner({ seed: 7 });
   const directive = makeDirective({ x: 0, z: 0 });
   const behavior = baseSelection();
   const target = makeTarget({ x: 600, z: 0 });
