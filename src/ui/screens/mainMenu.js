@@ -546,19 +546,9 @@ function titleTabLadder(r) {
 export const mainMenuScreen = {
   id: 'mainMenu',
 
-  // TITLE-ATTRACT-1: the title stands on the real Foundry fight from the moment the
-  // screen is requested. Simulation stays frozen — the scene replays the cabinet's
-  // quantized production tape — and the authored plate remains the assemble/no-WebGL
-  // fallback. Reduced motion keeps the still title: a frozen fight behind the menu is
-  // not worth trading away the calmer screen the player asked for.
-  stage(ctx) {
-    const video = ctx && ctx.state && ctx.state.settings && ctx.state.settings.video;
-    const calm = !!(video && video.motionReduce) || reducedMotion();
-    return {
-      scene: calm || this._attractLive === false ? 'title-field' : 'title-attract',
-      hullDefId: NEW_GAME.shipId,
-    };
-  },
+  // The title's picture is the authored plate ("Field at dusk"): no 3D stage is requested for it,
+  // so nothing builds or draws a scene under the menu. The Foundry and everything a run will show
+  // is prepared by the title dwell runner (src/render/titleDwellRunner.js) or behind the veil.
 
   mount(rootEl, ctx) {
     injectDeckplate();   // the title can mount before the HUD that otherwise injects the system
@@ -567,7 +557,9 @@ export const mainMenuScreen = {
     // class on the root would put `#screens .of-title.k-screen` back in the cascade against it.
     rootEl.classList.add('screen');
     rootEl.dataset.screen = 'mainMenu';
-    rootEl.dataset.kReady = '0';
+    // No stage owns this screen's picture any more: the plate is the final image from the first frame.
+    rootEl.dataset.kStage = 'plate';
+    rootEl.dataset.kReady = '1';
 
     const { backdrop, title, stage, status } = createTitleFrame(rootEl);
     // The eyebrow's standing line (the localized contract line). The gloss writer below restores
@@ -892,18 +884,11 @@ export const mainMenuScreen = {
   },
 
   _pick(ctx, action) {
-    // Any menu action ends the live title: the flag drops now and the stack change the
-    // action triggers (push / load / quit) makes uiStage release the fight for real.
+    // Any menu action ends the title's idle drift.
     this._attractLive = false;
     clearTitleContinueLoadFailureState(refs);
-    // Keep flag and stage in lockstep even on actions that do not move the stack
-    // (e.g. continue with no save) — arming uses the same manager nudge.
-    const mgr = getManager(ctx);
-    if (mgr && typeof mgr.syncVisibility === 'function') {
-      try { mgr.syncVisibility(); } catch (e) { console.warn('[mainMenu] attract stage drop failed to request', e); }
-    }
-    // Play ends the dwell: Continue starts the load now (the runner stops and hands what it did not
-    // finish to the veil); the other doors open their setup screen, which only re-aims the dwell.
+    // Continue's Play abort rides game:load (main.js); the other doors open their setup screen, which
+    // only re-aims the dwell.
     if (action !== 'continue') {
       const setupDoor = titleDoorForAction(action);
       if (setupDoor && ctx.bus && typeof ctx.bus.emit === 'function') ctx.bus.emit('ui:titleDoorIntent', { door: setupDoor, source: 'setup' });
@@ -923,7 +908,6 @@ export const mainMenuScreen = {
         // underneath the veil; the veil lifts when the sector is live.
         const loc = (latest.meta && (latest.meta.sectorName || latest.meta.sectorSummary)) || 'Helios Belt';
         this._showContinueFade(ctx, String(loc));
-        ctx.bus.emit('ui:titlePlay', { door: 'continue' });
         ctx.bus.emit('game:load', { slot: latest.slot });
         return;
       }
@@ -1289,10 +1273,8 @@ export const mainMenuScreen = {
     refs = null;
   },
 
-  // TITLE-ATTRACT-1 / CX-131: the still is the title's picture. The live scene still
-  // assembles underneath (so the hall is warmed and the run can claim it), but the plate
-  // stays at full opacity until CX-131 step 3 earns the live picture back. data-attract="1"
-  // arms the 36 s plate drift; only "live" fades the plate.
+  // The still is the title's picture, at full opacity, with no 3D stage under it.
+  // data-attract="1" arms the 36 s plate drift.
   _startIdleAttract({ ctx, state, rootEl } = {}) {
     this._stopIdleAttract();
     if (!rootEl || !rootEl.dataset) return;
@@ -1307,12 +1289,6 @@ export const mainMenuScreen = {
     }
     rootEl.dataset.attract = '1';
     this._attractLive = true;
-    // The first stage request already names title-attract; this nudge covers the return
-    // path where the same screen object comes back after a menu action cleared the flag.
-    const mgr = getManager(ctx);
-    if (mgr && typeof mgr.syncVisibility === 'function') {
-      try { mgr.syncVisibility(); } catch (e) { console.warn('[mainMenu] attract stage request failed', e); }
-    }
   },
   _stopIdleAttract() {
     const root = this._attractRoot;

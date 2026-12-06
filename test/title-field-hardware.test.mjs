@@ -22,14 +22,12 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const frames = readFileSync(join(ROOT, 'src/ui/views/menuFrames.js'), 'utf8');
 const menu = readFileSync(join(ROOT, 'src/ui/screens/mainMenu.js'), 'utf8');
 
-test('title stands on the uiStage, not a word list on black', () => {
-  // stage is a spec FUNCTION of ctx (screenManager resolves it per stack sync): the
-  // live Foundry attract is the default picture; the authored still is its assembly
-  // plate and the reduced-motion/no-WebGL fallback.
-  const spec = mainMenuScreen.stage({});
-  assert.equal(spec.scene, 'title-attract');
-  assert.equal(spec.hullDefId, NEW_GAME.shipId);
-  // The lit scene's own backdrop contract, and the plate that holds the frame while it assembles.
+test('the title stands on the authored plate; no 3D stage is requested for it', () => {
+  // New rule (title dwell runner): the picture is the authored plate, so mainMenu declares no stage
+  // and marks itself ready from its first frame. The Foundry is prepared by the runner or behind
+  // the veil, never built under the menu.
+  assert.equal(mainMenuScreen.stage, undefined);
+  assert.match(menu, /dataset\.kStage = 'plate'/);
   assert.match(frames, /k-world k-world--plate/);
 });
 

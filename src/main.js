@@ -704,7 +704,8 @@ async function boot() {
     });
     // Door intent from the title (focus, debounced hover, Setup) re-aims what is prepared first.
     bus.on('ui:titleDoorIntent', ({ door, source } = {}) => dwellRunner.focusDoor(door, { source }));
-    bus.on('ui:titlePlay', () => { dwellRunner.abortAndHandOver(); });
+    // Continue (and a load from the Load screen) starts a run: the dwell stops, unfinished work goes to the veil.
+    bus.on('game:load', () => { dwellRunner.abortAndHandOver(); });
     // A run that failed to start leaves the player on the title: the dwell begins again.
     bus.on('game:startFailed', () => {
       dwellRunner.reset();

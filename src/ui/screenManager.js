@@ -416,7 +416,7 @@ export function createScreenManager(ctx) {
 
   // ------------------------------------------------------------------------------- the UI stage
   //
-  // A screen declares the lit world it stands on with `stage` on its def — `{ scene: 'title-field' }`
+  // A screen declares the lit world it stands on with `stage` on its def — `{ scene: 'berth' }`
   // or a function of ctx for a screen whose world depends on the run. The manager is the only writer
   // of `state.ui.stageRequest`, because the manager is the only thing that knows which screen is on
   // top: screens under the top are display:none, so their world is not the one to draw.

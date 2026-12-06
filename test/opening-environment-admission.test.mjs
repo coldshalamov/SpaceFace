@@ -141,7 +141,7 @@ test('an armed environment drain survives a real startup deferral and context lo
   assert.equal(bake.mock.callCount(), 1);
 });
 
-test('title field keeps its own rig and replay stages demand world lighting before their first draw', { timeout: 5000 }, async (t) => {
+test('replay stages demand world lighting before their first draw', { timeout: 5000 }, async (t) => {
   const tape = JSON.parse(readFileSync(new URL('../src/sim/titleAttractTapeData.json', import.meta.url), 'utf8'));
   t.mock.method(globalThis, 'fetch', async () => ({ ok: true, json: async () => tape }));
   setUiStagePartLoaderForTest(async () => null);
@@ -161,17 +161,9 @@ test('title field keeps its own rig and replay stages demand world lighting befo
     getClearColor(out) { return out.copy(clear); }, getClearAlpha() { return 1; },
     setClearColor(value) { clear.set(value); },
   };
-  const state = { mode: 'menu', ui: { stageRequest: { scene: 'title-field' } }, render: {} };
+  const state = { mode: 'menu', ui: { stageRequest: null }, render: {} };
   const _bakeEnv = t.mock.fn(() => { state.render.envMap = new THREE.Texture(); });
   const present = () => presentUiStage({ render: { renderer, _bakeEnv }, state });
-
-  assert.equal(present(), true);
-  assert.equal(_bakeEnv.mock.callCount(), 0);
-  const titleScene = await firstDraw.promise;
-  assert.equal(titleScene.environment, null);
-  const light = titleScene.children.find((node) => node.isDirectionalLight && node.castShadow);
-  assert.equal(light.color.getHex(), 0xffb473);
-  assert.equal(light.intensity, 3.2);
 
   const cinema = { hidden: false };
   const documentDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'document');
@@ -180,7 +172,7 @@ test('title field keeps its own rig and replay stages demand world lighting befo
     getElementById: (id) => id === 'cinematic-splash' ? cinema : null,
   } });
   try {
-    state.ui.stageRequest = { scene: 'title-attract' };
+    state.ui.stageRequest = { scene: 'replay-theater' };
     assert.equal(present(), false, 'the title film retains the picture over an early attract request');
     assert.equal(_bakeEnv.mock.callCount(), 0);
   } finally {
@@ -188,7 +180,7 @@ test('title field keeps its own rig and replay stages demand world lighting befo
     else delete globalThis.document;
   }
 
-  for (const [index, scene] of ['title-attract', 'replay-theater'].entries()) {
+  for (const [index, scene] of ['replay-theater'].entries()) {
     state.render.envMap = null;
     state.ui.stageRequest = { scene };
     assert.equal(present(), true);
@@ -202,13 +194,13 @@ test('title field keeps its own rig and replay stages demand world lighting befo
   assert.equal(retireUiStageForContextLoss(renderer), 1);
   state.render.envMap = null;
   assert.equal(present(), false);
-  assert.equal(_bakeEnv.mock.callCount(), 2);
+  assert.equal(_bakeEnv.mock.callCount(), 1);
   const restored = new THREE.Texture();
   state.render.envMap = restored;
   assert.equal(resumeUiStageAfterContextRestore(renderer), true);
   assert.equal(present(), true);
   assert.strictEqual(renderer.lastScene.environment, restored);
-  assert.equal(_bakeEnv.mock.callCount(), 2, 'the restored world map satisfies the rebuilt stage');
+  assert.equal(_bakeEnv.mock.callCount(), 1, 'the restored world map satisfies the rebuilt stage');
   releaseUiStage('test-end');
   await Promise.resolve();
 });

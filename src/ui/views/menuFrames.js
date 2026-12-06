@@ -24,7 +24,7 @@ import { localizeText } from '../../localization/sourceText.js';
 /**
  * The title's authored backdrop plate: the approved "Field at dusk" shot
  * (design/frontend/direction/approved/DECISIONS.md, 2026-09-10). Holds the frame while
- * `title-field` assembles on the main renderer, and is the whole picture if the stage cannot run.
+ * the title's picture: no stage is requested for the title, so the plate is the whole picture.
  */
 export const TITLE_PLATE_SRC = new URL('../../../assets/ui/backdrops/backdrop-title.jpg', import.meta.url).href;
 

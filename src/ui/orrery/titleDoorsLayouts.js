@@ -68,8 +68,8 @@ ${ROW_LI} { order:2; flex:0 0 auto !important; }
 /* ── THE PICTURE ───────────────────────────────────────────────────────────────────────────── */
 /* The authored "Field at dusk" still is the title picture (CX-131 holds it; the mainMenu marker
    is data-attract="1", which only arms the slow plate drift). Nothing sets data-attract="live"
-   any more, so this rule always holds the plate at full opacity, even over a residual
-   title-field stage. uiStage skips per-frame draws while this plate covers title-field. */
+   any more, so this rule always holds the plate at full opacity. The title requests no stage:
+   mainMenu marks itself data-k-stage="plate" and the plate is the whole picture. */
 ${T}[data-k-stage]:not([data-attract="live"]) .k-world--plate { opacity:1 !important; }
 
 /* the mark is flat at rest, as on the first-run prompt: the band of light that crossed it every eleven

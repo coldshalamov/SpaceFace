@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { SWARM_CABINET_ATTRACT_TAPE } from '../src/ui/swarmCabinetAttractTape.js';
 import { cabinetFramePairAt } from '../src/ui/swarmCabinet.js';
 import { foundryHallAnchorForStart } from '../src/data/foundryHall.js';
-import { buildTitleAttractStage } from '../src/render/titleAttractStage.js';
+import { existsSync } from 'node:fs';
 import { mainMenuScreen } from '../src/ui/screens/mainMenu.js';
 
 const tape = SWARM_CABINET_ATTRACT_TAPE;
@@ -67,102 +67,29 @@ test('cabinet tape playback interpolates the quantized frames without mutating t
   assert.equal(JSON.stringify(tape.frames[1]), before);
 });
 
-function primitiveRecord() {
-  return {
-    primitives: [{
-      geometry: new THREE.BoxGeometry(10, 2, 4),
-      material: new THREE.MeshBasicMaterial(),
-      matrix: new THREE.Matrix4(),
-      name: 'stub-hull',
-    }],
-  };
-}
-
-test('the live stage builds the Foundry, moves the taped cast, and can hand the hall to Swarm', async () => {
-  const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera();
-  const record = primitiveRecord();
-  const stage = await buildTitleAttractStage({ scene, camera, renderer: null, state: { render: {} } }, {
-    loadPart: async () => record,
-  });
-  assert.equal(stage.ready, true);
-  const world = stage.roots[0];
-  const foundryRoot = world.children.find((child) => child.name === 'Foundry industrial deck');
-  assert.ok(foundryRoot, 'the real Foundry render set is seated in the stage');
-  assert.ok(world.getObjectByName('UiStageTitleAttractBrood'), 'Brood are instanced into the fight');
-  assert.ok(stage.tape.rounds.length >= 15, 'projectile fire is encoded into the replay');
-  const clocked = { clock: 1, camera };
-  stage.update(clocked, 1 / 60);
-  const firstCamera = camera.position.clone();
-  stage.update({ clock: 2, camera }, 1 / 60);
-  assert.ok(camera.position.distanceTo(firstCamera) >= 0, 'camera update remains valid');
-  const handed = stage.releaseFoundrySet();
-  assert.ok(handed, 'the prebuilt Foundry set can be adopted by the Swarm renderer');
-  assert.equal(foundryRoot.parent, null, 'adoption detaches the hall before the title stage dies');
-  assert.equal(stage.releaseFoundrySet(), null, 'the handoff is single-owner');
-  stage.dispose({ disposeGpu: false });
-  handed.dispose();
-});
-
-function fakeCtx() {
-  const calls = { syncVisibility: 0 };
-  return {
-    ctx: {
-      screenManager: { hasScreen: () => true, pushScreen() {}, syncVisibility: () => { calls.syncVisibility += 1; } },
-      bus: { emit() {}, on() { return () => {}; } },
-      registry: { get: () => null },
-      state: { settings: { video: {} } },
-    },
-    calls,
-  };
-}
-
-test('the title arms the live attract immediately and input does not cover it again', (t) => {
+// New rule (title dwell runner): the title's picture is the authored plate. The live Foundry stage
+// and its title-attract / title-field scenes are gone; the cabinet tape above still feeds the
+// Swarm cabinet and the kill-cam.
+test('the title requests no stage and the idle drift only arms the plate', (t) => {
   const oldWindow = globalThis.window;
   const oldDocument = globalThis.document;
-  t.mock.timers.enable({ apis: ['setTimeout'], now: 0 });
   globalThis.window = { addEventListener() {}, removeEventListener() {} };
   globalThis.document = { addEventListener() {}, removeEventListener() {} };
   try {
-    const { ctx, calls } = fakeCtx();
+    assert.equal(mainMenuScreen.stage, undefined);
     const rootEl = { dataset: {} };
-    mainMenuScreen._attractLive = false;
+    const ctx = { state: { settings: { video: {} } }, bus: { emit() {}, on() { return () => {}; } } };
     mainMenuScreen._startIdleAttract({ ctx, state: ctx.state, rootEl });
     assert.equal(rootEl.dataset.attract, '1');
-    assert.equal(mainMenuScreen._attractLive, true);
-    assert.equal(mainMenuScreen.stage({}).scene, 'title-attract');
-    assert.ok(calls.syncVisibility > 0);
-    mainMenuScreen._attractReset?.();
-    assert.equal(rootEl.dataset.attract, '1', 'menu input must not release the held still');
     mainMenuScreen._stopIdleAttract();
-    assert.equal(mainMenuScreen._attractLive, false);
+    const reduced = { dataset: {} };
+    const calm = { state: { settings: { video: { motionReduce: true } } }, bus: ctx.bus };
+    mainMenuScreen._startIdleAttract({ ctx: calm, state: calm.state, rootEl: reduced });
+    assert.equal(reduced.dataset.attract, undefined, 'reduced motion keeps the still');
+    mainMenuScreen._stopIdleAttract();
   } finally {
-    t.mock.timers.reset();
     globalThis.window = oldWindow;
     globalThis.document = oldDocument;
   }
-});
-
-test('reduced motion keeps the authored still and never requests the live attract', (t) => {
-  const oldWindow = globalThis.window;
-  const oldDocument = globalThis.document;
-  t.mock.timers.enable({ apis: ['setTimeout'], now: 0 });
-  globalThis.window = { addEventListener() {}, removeEventListener() {} };
-  globalThis.document = { addEventListener() {}, removeEventListener() {} };
-  try {
-    const { ctx } = fakeCtx();
-    ctx.state.settings.video.motionReduce = true;
-    const rootEl = { dataset: {} };
-    mainMenuScreen._attractLive = false;
-    mainMenuScreen._startIdleAttract({ ctx, state: ctx.state, rootEl });
-    t.mock.timers.tick(60_000);
-    assert.equal(rootEl.dataset.attract, undefined);
-    assert.equal(mainMenuScreen._attractLive, false);
-    assert.equal(mainMenuScreen.stage({}).scene, 'title-field');
-    mainMenuScreen._stopIdleAttract();
-  } finally {
-    t.mock.timers.reset();
-    globalThis.window = oldWindow;
-    globalThis.document = oldDocument;
-  }
+  assert.equal(existsSync(new URL('../src/render/titleAttractStage.js', import.meta.url)), false);
 });

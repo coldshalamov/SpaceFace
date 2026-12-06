@@ -53,7 +53,7 @@ import { publishSceneTruthPlayStep } from '../testing/sceneTruthHook.js';
 // calls each animation frame. Sim never touches this; it's all in renderFrame (ARCHITECTURE §1,§2.4).
 import * as THREE from 'three';
 import { VENUE_SECTOR_ID as COUNTERWEIGHT_SECTOR_ID } from '../features/counterweightCircuit/definition.js';
-import { retireUiStageForContextLoss, resumeUiStageAfterContextRestore, claimTitleAttractFoundrySet, discardTitleAttractFoundrySet, titleAttractFoundrySetForWarm } from './uiStage.js';
+import { retireUiStageForContextLoss, resumeUiStageAfterContextRestore } from './uiStage.js';
 import { getTitleDwellRunner } from './titleDwellRunner.js';
 import { updatePresentedSceneMatrices } from './presentedSceneMatrices.js';
 import { notePresentationBind, presentationBindIsCurrent } from './presentationBindMemo.js';
@@ -22761,7 +22761,6 @@ export const render = {
           queueMicrotask(() => {
             try { this._beginMenuCrucibleRosterWarm(); }
             catch (error) { stormWarn('menu-crucible-roster-warm-failed', '[render] menu crucible roster warm failed', error); }
-            this._scheduleTitleFoundryLightingWarm();
           });
           return;
         }
@@ -22781,9 +22780,9 @@ export const render = {
     });
     // A failed/abandoned transition never reaches the cook — drop the staged warm root now
     // rather than leaving it mounted hidden until the next New Game supersedes it.
-    onBus('game:startFailed', () => { discardTitleAttractFoundrySet(); this._discardEarlyCrucibleWarm(); this._cancelTitleSwarmWarm({ discard: true, reason: 'start-failed' }); });
+    onBus('game:startFailed', () => { getTitleDwellRunner().reset(); this._discardEarlyCrucibleWarm(); this._cancelTitleSwarmWarm({ discard: true, reason: 'start-failed' }); });
     onBus('save:restoring', () => {
-      discardTitleAttractFoundrySet();
+      getTitleDwellRunner().abortAndHandOver();
       this._cancelTitleSwarmWarm({ discard: true, reason: 'save-restoring' });
       this._posePackEpoch = (this._posePackEpoch | 0) + 1;
       clearWreckRetirementBridges(this);
@@ -26589,7 +26588,6 @@ export const render = {
   _beginEarlyCrucibleRosterWarm() {
     const { scene, state } = this;
     if (!scene || !state) return;
-    if (!survivalRunHoldsArena(state) || state.run?.arenaId !== FOUNDRY_ARENA_ID) discardTitleAttractFoundrySet();
     // LOAD-2: New Game and Continue never inherit the title's Swarm stock. A Swarm launch
     // keeps it (the cook reconciles it against the run's own round).
     if (!survivalRunHoldsArena(state) || state.run?.ruleset !== SWARM_RULESET) {
@@ -26619,7 +26617,6 @@ export const render = {
         // A door-staged crucible warm belongs to no launch the player took. Adventure instead
         // claims its own title-staged opening warm; the cook finishes it through the same
         // bounded census as a warm begun inside the loading window.
-        discardTitleAttractFoundrySet();
         this._discardEarlyCrucibleWarm();
         const openingWarm = this._menuAdventureOpeningWarm;
         this._menuAdventureOpeningWarm = null;
@@ -26643,7 +26640,6 @@ export const render = {
         // than adopting unverifiable coverage.
         this._discardEarlyCrucibleWarm();
       } else {
-        if (state.run?.arenaId !== 'helios_core') discardTitleAttractFoundrySet();
         this._earlyCrucibleWarmMenu = false;
         this._topUpEarlyCrucibleWarmPlayerSpec(staged);
         return;
@@ -28267,134 +28263,6 @@ export const render = {
   },
 
   /**
-   * TITLE-ATTRACT-1's promise was that the Foundry level is "built and compiled while the
-   * player sits on the title". The hall is built in the title's own stage scene and lit by the
-   * stage rig, so its programs are keyed for that scene, not the flight scene the launch moves
-   * it into: the cook's rock-pool and post-opening sweeps then relaunch the same materials under
-   * the flight light rig (measured 4-6 s drain). Compile the live hall against the flight rig
-   * and both output targets here, while the title still owns the screen. Ownership never moves;
-   * the launch's own claim still takes the hall.
-   */
-  _scheduleTitleFoundryLightingWarm() {
-    if (!titleSwarmWarmEnabled()) return;
-    if (this._titleFoundryWarm?.pending) return;
-    if (this._titleFoundryWarmTimer) clearTimeout(this._titleFoundryWarmTimer);
-    let attempts = 0;
-    const attempt = () => {
-      this._titleFoundryWarmTimer = null;
-      if (!titleSwarmWarmEnabled() || this.state?.mode !== 'menu' || this._contextLost === true) return;
-      const set = titleAttractFoundrySetForWarm();
-      if (!set || !set.root) {
-        if (++attempts < 24) this._titleFoundryWarmTimer = setTimeout(attempt, 500);
-        return;
-      }
-      void this.warmTitleFoundryForFlight(set).catch(() => null);
-    };
-    // The title attract builds its hall asynchronously (decode + sliced assembly).
-    this._titleFoundryWarmTimer = setTimeout(attempt, 1500);
-  },
-
-  async warmTitleFoundryForFlight(set) {
-    const { state, renderer } = this;
-    if (!set || !set.root || !renderer || !state || state.mode !== 'menu') return null;
-    if (this._titleFoundryWarm?.pending) return null;
-    await Promise.resolve(set.ready).catch(() => null);
-    // LOAD-2: the stock reserve outranks the hall. Starting the hall's GPU-link burst beside
-    // the stock's first body put that body 24 s deep in the queue (title stock warm: 39 s).
-    await this._waitTitleStockLead(2500);
-    if (state.mode !== 'menu' || this._contextLost === true || !titleSwarmWarmEnabled()) return null;
-    if (typeof compileScenePipelinesForRenderTarget !== 'function' || !this.cam?.obj) return null;
-    const started = performance.now();
-    const warm = { pending: true, chunks: 0 };
-    this._titleFoundryWarm = warm;
-    bootMark('title-foundry-warm-start');
-    const chunks = (set.root.children || []).slice();
-    // Biggest halls first: a 20 s dwell may not reach the tail, and the floor/deck/machine
-    // chunks carry most of the pool programs the cook would otherwise link.
-    const chunkWeight = (node) => {
-      let n = 0;
-      node.traverse(() => { n += 1; });
-      return n;
-    };
-    chunks.sort((a, b) => chunkWeight(b) - chunkWeight(a));
-    // Compile per material-owning unit, not per hall chunk: one chunk is hundreds of programs
-    // and its compile blocks the title's presented frames. Same split the global title warm
-    // uses; one unit per presented frame keeps the title flat.
-    const units = [];
-    // The unit is the per-frame budget, not just a material bucket: one chunk can own four
-    // materials across hundreds of meshes, and its single `compile()` issue still blocks the
-    // presented frame. Recurse by node count too, so no unit can spend a long task on the title.
-    const UNIT_NODE_LIMIT = 48;
-    const pushUnits = (node) => {
-      if (!node) return;
-      let materials = 0;
-      let nodes = 0;
-      node.traverse((object) => { nodes += 1; if (object.material) materials += 1; });
-      if (!materials) return;
-      if (node.material || (materials <= 4 && nodes <= UNIT_NODE_LIMIT)) {
-        units.push({ node, materials, nodes });
-        return;
-      }
-      for (const child of node.children) pushUnits(child);
-    };
-    for (const chunk of chunks) pushUnits(chunk);
-    units.sort((a, b) => b.materials - a.materials);
-    let scratch = null;
-    let compiledUnits = 0;
-    const unitTimings = [];
-    let worstUnitMs = 0;
-    let worstUnit = null;
-    try {
-      scratch = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, stencilBuffer: false });
-      for (const unit of units) {
-        if (!set.root.parent || state.mode !== 'menu' || this._contextLost === true
-            || !titleSwarmWarmEnabled()) break;
-        await waitForBootInputIdle({ isActive: () => state.mode === 'menu' });
-        if (!set.root.parent || state.mode !== 'menu') break;
-        const unitStarted = performance.now();
-        let issueMs = 0;
-        try {
-          const issueStarted = performance.now();
-          // Raw target compile, exactly the shape this warm has always used. The admission lane
-          // is the launch's own (opening cohort, pending set) and a title-time join there can
-          // leave launch-time work attributed to the title; the hall only needs its programs.
-          await compileScenePipelinesForRenderTarget(renderer, null, unit.node, this.cam.obj, this.scene);
-          issueMs = Math.round(performance.now() - issueStarted);
-        } catch (_) { /* best-effort */ }
-        if (state.mode !== 'menu') break;
-        // Separate presented frames: the screen-target issue and the linear-target issue are
-        // each a synchronous program burst, and stacking both in one task was the title's
-        // longest warm frame.
-        await nextPresentedFrame();
-        if (state.mode !== 'menu' || !set.root.parent) break;
-        try {
-          await compileScenePipelinesForRenderTarget(renderer, scratch, unit.node, this.cam.obj, this.scene);
-        } catch (_) { /* best-effort */ }
-        compiledUnits += 1;
-        const unitMs = Math.round(performance.now() - unitStarted);
-        if (unitMs > worstUnitMs) { worstUnitMs = unitMs; worstUnit = `${unit.node.name || unit.node.type}/${unit.materials}m`; }
-        if (unitTimings.length < 80) {
-          unitTimings.push({ node: unit.node.name || unit.node.type, materials: unit.materials, nodes: unit.nodes, issueMs, ms: unitMs });
-        }
-        await nextPresentedFrame();
-      }
-      return { ...warm, units: units.length, compiledUnits };
-    } finally {
-      try { scratch?.dispose?.(); } catch (_) { /* scratch target is best-effort */ }
-      warm.pending = false;
-      const ms = Math.round(performance.now() - started);
-      bootMark('title-foundry-warm-done', `${compiledUnits}/${units.length} units ${ms}ms`);
-      if (state.render) {
-        state.render.titleFoundryWarm = {
-          chunks: chunks.length, units: units.length, compiledUnits, ms, pending: false,
-          worstUnitMs, worstUnit, unitTimings,
-        };
-        if (ms > 0) bootMark('title-foundry-warm-worst', `${worstUnitMs}ms ${worstUnit || '-'}`);
-      }
-    }
-  },
-
-  /**
    * The stock rows one round's launch will reconcile against: the carried lives, the wave's
    * ship families and the geology families. The launch reserve and the title-dwell warm both
    * plan through here, so "what the title warmed" and "what the launch asks for" cannot drift.
@@ -28448,7 +28316,6 @@ export const render = {
     once('title-adventure-opening', 'continue', 2, () => this._beginMenuAdventureOpeningWarm());
     once('title-roster', 'swarm', 3, () => {
       this._beginMenuCrucibleRosterWarm();
-      this._scheduleTitleFoundryLightingWarm();
     });
   },
 
@@ -35102,7 +34969,6 @@ export const render = {
     const arenaStageChanged = this._syncArenaStageSet?.(event, run) === true;
     const active = isFoundrySetEntry(event, run?.arenaId, run?.kind);
     if (!active) this._foundryArenaToyInstall = null;
-    if (!active && run?.kind === 'survival') discardTitleAttractFoundrySet();
     const previous = this._foundrySet;
     if (active ? previous?.root?.parent === this.scene : !previous) return arenaStageChanged;
     if (previous) {
@@ -35111,16 +34977,14 @@ export const render = {
       this._keyLightOffset = null;
     }
     if (active) {
-      let set = claimTitleAttractFoundrySet();
-      if (set) this.scene.add(set.root);
-      else {
-        set = createFoundrySet(this.scene, {
-          renderer: this.renderer,
-          nocturne: this._nocturne,
-          gpu: this.state?.render?.gpu || null,
-          shadows: this.state.settings?.video?.shadows !== false,
-        });
-      }
+      // The title builds no Foundry any more (its picture is the authored plate), so the hall is
+      // always built here, behind the loading veil.
+      const set = createFoundrySet(this.scene, {
+        renderer: this.renderer,
+        nocturne: this._nocturne,
+        gpu: this.state?.render?.gpu || null,
+        shadows: this.state.settings?.video?.shadows !== false,
+      });
       this._foundrySet = set;
       const pos = this.state.entities.get(this.state.playerId)?.pos;
       const anchor = this._foundryHallAnchor;

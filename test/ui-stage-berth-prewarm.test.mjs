@@ -133,70 +133,6 @@ test('prewarm disposal removes only old-context listeners from stage and shadow 
   assert.equal(uiStageReport().prewarm, null);
 });
 
-test('a title that finishes preparing under New Game defers its warm draw until Back', async (t) => {
-  reset(); t.after(reset);
-  const log = [];
-  setUiStagePartLoaderForTest(stubPartLoader(log));
-  const renderer = stubRenderer(log);
-  let finishCompile;
-  const compiling = new Promise(resolve => { finishCompile = resolve; });
-  renderer.compileAsync = async scene => {
-    log.push({ op: 'compile', scene: scene.name || 'scene' });
-    await compiling;
-  };
-  const state = flightState(log);
-  state.mode = 'menu';
-  state.ui.stageRequest = { scene: 'title-field', hullDefId: 'ship_kestrel' };
-  const render = { renderer };
-  presentUiStage({ render, state });
-  await settle(() => ops(log, 'compile').length === 1, 'title compile to start');
-
-  // The player opens New Game while the title's async preparation is still linking.
-  state.ui.stageRequest = null;
-  state.ui.screenStack = ['mainMenu', 'newGame'];
-  const drawsBefore = ops(log, 'render').length;
-  finishCompile();
-  await settle(() => uiStageReport().phase === 'live', 'covered title preparation');
-  assert.equal(ops(log, 'render').length, drawsBefore,
-    'a covered title must not submit its potentially blocking first-use draw');
-  assert.equal(uiStageReport().marks.warmup, 0);
-
-  state.ui.screenStack = ['mainMenu'];
-  state.ui.stageRequest = { scene: 'title-field', hullDefId: 'ship_kestrel' };
-  presentUiStage({ render, state });
-  assert.equal(ops(log, 'compile').length, 1, 'Back reuses the prepared authored stage');
-  assert.equal(ops(log, 'render').length, drawsBefore + 1, 'Back warms once; the covering plate skips later presents');
-  assert.equal(uiStageReport().prepared.warm, true);
-  presentUiStage({ render, state });
-  assert.equal(ops(log, 'render').length, drawsBefore + 1, 'covered title-field does not draw every frame');
-});
-
-test('nothing steps the title-field plate aside — not even a stale screen id', async (t) => {
-  // The motion ask that once shared the title scene and kept the plate off retired with its
-  // screen (DEAD-PATHS-1). The plate logic no longer reads the screen stack at all: the
-  // authored still is always the picture over title-field, so it never draws after its warm
-  // frame — even if a stale 'motionAsk' id (a screen that cannot register) reaches the stack.
-  reset(); t.after(reset);
-  const log = [];
-  setUiStagePartLoaderForTest(stubPartLoader(log));
-  const renderer = stubRenderer(log);
-  const state = flightState(log);
-  state.mode = 'menu';
-  state.ui.dockInRange = false;
-  state.ui.screenStack = ['motionAsk'];
-  state.ui.stageRequest = { scene: 'title-field', hullDefId: 'ship_kestrel' };
-  const render = { renderer };
-  presentUiStage({ render, state });
-  await settle(() => uiStageReport().hullDrawn === true, 'covered title-field hull');
-  presentUiStage({ render, state });
-  const afterWarm = ops(log, 'render').length;
-  assert.equal(afterWarm, 1, 'the warm frame is the only draw a covered title-field ever submits');
-  presentUiStage({ render, state });
-  assert.equal(ops(log, 'render').length, afterWarm, 'a covered title-field does not draw every frame');
-  presentUiStage({ render, state });
-  assert.equal(ops(log, 'render').length, afterWarm, 'the plate still covers behind a stale screen id');
-});
-
 test('releasing a stage during prop admission does not start its hull load afterward', async (t) => {
   t.after(reset);
   const calls = [];
@@ -481,59 +417,6 @@ test('loss of a replaced renderer does not suspend or retire the replacement ren
     'only the active replacement owner advances to its hull load');
   assert.ok(uiStageReport().prewarm, 'replacement stage survives completion of old async work');
   resumeUiStageAfterContextRestore(oldRenderer);
-});
-
-test('late live-stage completion releases its CPU owners without old-context dispose events', async (t) => {
-  t.after(reset);
-  // The game's asset fetch resolves a local file URL under Node's test runner.
-  const tape = await readFile(new URL('../src/sim/titleAttractTapeData.json', import.meta.url), 'utf8');
-  t.mock.method(globalThis, 'fetch', async () => new Response(tape));
-  let lost = false;
-  const pending = [];
-  const poolDisposals = [];
-  const gpuDisposeEvents = [];
-  const originalPoolDispose = EnergyBoltPool.prototype.dispose;
-  const originalGeometryDispose = THREE.BufferGeometry.prototype.dispose;
-  const originalMaterialDispose = THREE.Material.prototype.dispose;
-  t.mock.method(EnergyBoltPool.prototype, 'dispose', function (options) {
-    poolDisposals.push(options);
-    return originalPoolDispose.call(this, options);
-  });
-  t.mock.method(THREE.BufferGeometry.prototype, 'dispose', function (...args) {
-    if (lost) gpuDisposeEvents.push(new Error('geometry dispose').stack);
-    return originalGeometryDispose.apply(this, args);
-  });
-  t.mock.method(THREE.Material.prototype, 'dispose', function (...args) {
-    if (lost) gpuDisposeEvents.push(new Error('material dispose').stack);
-    return originalMaterialDispose.apply(this, args);
-  });
-  setUiStagePartLoaderForTest(async () => {
-    if (lost) return null;
-    return new Promise(resolve => pending.push(resolve));
-  });
-  const log = [];
-  const renderer = stubRenderer(log);
-  const state = flightState(log);
-  state.mode = 'menu';
-  state.ui.stageRequest = { scene: 'title-attract' };
-
-  assert.equal(presentUiStage({ render: { renderer }, state }), true);
-  await settle(() => pending.length > 0, 'the live title hull decode to begin');
-  lost = true;
-  assert.equal(retireUiStageForContextLoss(renderer), 1);
-  resumeUiStageAfterContextRestore(renderer);
-  // The replay admits its unique hull/place files in bounded batches. Resolving only the
-  // first batch would strand the build forever; drain each batch as it is posted so the
-  // late-completion path itself is what reaches the CPU disposer.
-  for (let round = 0; round < 12 && poolDisposals.length === 0; round++) {
-    for (const resolve of pending.splice(0)) resolve(null);
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  }
-
-  await settle(() => poolDisposals.length === 1, 'late title content CPU disposal');
-  assert.equal(poolDisposals[0]?.disposeGpu, false,
-    'late live owners still run their disposer with GPU teardown disabled');
-  assert.equal(gpuDisposeEvents.length, 0, `no old-context resource dispatches dispose after restore boundary: ${gpuDisposeEvents.slice(0, 2).join('\n---\n')}`);
 });
 
 test('the first station frame presents the prepared berth without a second draw during active flight', async (t) => {

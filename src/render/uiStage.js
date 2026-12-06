@@ -45,7 +45,6 @@ import { dedupWarn } from '../core/warnDedup.js';
 import { isReleaseAssetMode } from './releaseMode.js';
 import { compileScenePipelinesSafely } from './compilePipelinesSafely.js';
 import { yieldToBrowser } from './startupGpuResidency.js';
-import { buildTitleAttractStage } from './titleAttractStage.js';
 import { buildKillcamStage } from './killcamStage.js';
 import { takeKillcamTape } from '../sim/killcamTape.js';
 
@@ -72,57 +71,11 @@ const _stageUp = new THREE.Vector3(0, 1, 0);
  * choosing whether `at[1]` means the prop's centre (`'centre'`) or the bottom of its box
  * (`'floor'`) or the top (`'top'`). A set re-authored at a different scale therefore still composes.
  *
- * P16 replaces `title-field` / `berth` / `arena-foundry` with its own rendered sets; the ids and
+ * P16 replaces `berth` / `arena-foundry` with its own rendered sets; the ids and
  * this contract are what it swaps into. `held-world` is the frozen flight picture and draws
  * nothing — the last flight frame is already on the canvas and is the correct image for pause.
  */
 const SCENES = Object.freeze({
-  // The approved title shot: "Field at dusk" (approved/DECISIONS.md 2026-09-10, frame-title-v2).
-  // A working hull seated on rock under a low sun, a mast and a worklight on the far claim, cargo
-  // staged on the saddle between them, and the sky going cold above the warm band.
-  'title-field': {
-    // FRONTEND_PROGRAM 2026-09-19: the dusk moved from a brown haze to deep cold space. The whole
-    // frame read one warm-brown value (the owner's "strange wood look"); now the WARM key light is
-    // reserved for the subject — hull, rock face, cargo — and the sky, fog and bounce are cold,
-    // so the lit machine pops against the void instead of dissolving into it.
-    sky: {
-      zenith: 0x080b14, horizon: 0x2c2733, ground: 0x0c0e15,
-      horizonSoftness: 0.13, stars: 0.95, starSeed: 2947,
-    },
-    fog: { color: 0x131722, density: 0.0011 },
-    lights: {
-      // The low sun sits off the camera's LEFT SHOULDER, not behind the hull. Putting it behind
-      // turned the whole composition into a silhouette: the hull is the subject, and the frame
-      // this scene is built from shows its flank and deck catching a warm raking light.
-      key: { color: 0xffb473, intensity: 3.2, dir: [-0.74, 0.22, 0.62], shadow: true },
-      // The cold sky opposite it, which is what makes a dusk read as dusk.
-      rim: { color: 0x9fb6e6, intensity: 1.15, dir: [0.66, 0.4, -0.62] },
-      hemi: { sky: 0x2a3150, ground: 0x17130f, intensity: 0.5 },
-      ambient: { color: 0x1c2131, intensity: 0.3 },
-      // The claim's own lamps: the mast head and the worklight the frame shows burning.
-      practicals: [
-        { color: 0xbfd8ff, intensity: 22, at: [-27, 10, -14], distance: 70 },
-        { color: 0xffb877, intensity: 34, at: [33, 2, -24], distance: 90 },
-      ],
-    },
-    // shiftX: the hull stood at frame centre, half behind the title's Adventure door (seen on the
-    // real boot, 2026-11-23); the lens shift seats it in the free right half, clear of the doors.
-    camera: { at: [-20, 10, 76], target: [6, 2.5, -8], fov: 30, shiftX: 0.2 },
-    drift: { yaw: 0.044, pitch: 0.012, period: 46 },
-    // Seated, not hovering: the hull's centre sits a shade BELOW the rock cap so the gear and the
-    // keel meet the stone and the key light lays a real contact shadow across it.
-    hull: { fit: 26, at: [7, 1.1, -6], yaw: -0.5, roll: -0.05 },
-    props: [
-      { id: 'place_asteroid_rock_a', fit: 40, at: [7, -1.4, -7], sit: 'top', yaw: 0.7, casts: true },
-      { id: 'place_asteroid_rock_b', fit: 24, at: [-35, -12, -38], sit: 'top', yaw: 2.1 },
-      { id: 'place_sensor_mast', fit: 19, at: [-34, -12, -38], sit: 'floor', yaw: -0.3 },
-      { id: 'place_worklight_tower', fit: 26, at: [35, -13, -32], sit: 'floor', yaw: -1.15 },
-      { id: 'place_cargo_pod_standard', fit: 5.5, at: [-18, -15, -30], sit: 'centre', yaw: 0.15 },
-      { id: 'place_cargo_pod_standard', fit: 5.5, at: [-12.5, -16, -28], sit: 'centre', yaw: 0.1 },
-      { id: 'place_container_rack', fit: 7.5, at: [-24, -14, -33], sit: 'centre', yaw: 0.2 },
-    ],
-  },
-
   // The berth: the player's own hull in the dock interior, seen from the bay while docked.
   // The Concourse frames the ship broadside between the header and the work doors.
   berth: {
@@ -180,31 +133,6 @@ const SCENES = Object.freeze({
       { id: 'place_drill_platform', fit: 30, at: [-34, -9, -52], sit: 'floor', yaw: 0.9 },
     ],
     floor: { color: 0x2a0c04, roughness: 0.92, size: 900, y: -9.4 },
-  },
-
-  // TITLE-ATTRACT-1: the quantized production cabinet tape plays inside Madame Kiln's
-  // real Foundry hall. The hall is enclosed and self-lit; the stage contributes only a
-  // faint fill so hulls keep separating where the practicals fall away. Load or tape
-  // failure still fails closed to the authored plate.
-  'title-attract': {
-    live: 'titleAttract',
-    sky: {
-      zenith: 0x030405, horizon: 0x080706, ground: 0x020202,
-      horizonSoftness: 0.5, stars: 0, starSeed: 2947,
-    },
-    fog: { color: 0x090706, density: 0.00035 },
-    lights: {
-      key: { color: 0xffd2a0, intensity: 0.55, dir: [-0.35, 0.82, 0.42], shadow: false },
-      rim: { color: 0x88aaff, intensity: 0.32, dir: [0.72, 0.3, -0.6] },
-      hemi: { sky: 0x3a2a1e, ground: 0x090806, intensity: 0.34 },
-      ambient: { color: 0x15100c, intensity: 0.34 },
-      practicals: [],
-    },
-    // The live module owns the camera (a slow orbit around the fight centroid); these
-    // values are only the first-frame seed before its update runs.
-    camera: { at: [0, 120, 170], target: [0, 0, 0], fov: 42 },
-    drift: { yaw: 0.02, pitch: 0.006, period: 70 },
-    props: [],
   },
 
   // THE INSTANT KILL-CAM (DEMO_READINESS_2026-09-20 §4, "The toy (swarm)"): the recorded
@@ -304,7 +232,6 @@ let idleFrames = 0;
  */
 let prewarm = null;
 let prewarmIdleFrames = 0;
-let pendingTitleFoundrySet = null;
 const contextLostRenderers = new WeakSet();
 let logbookCapture = null;
 
@@ -499,7 +426,7 @@ export function presentUiStage({ render, state, frameDt = 0 } = {}) {
   if (!stage) {
     try {
       const usesWorldEnvironment = sceneId === 'replay-theater'
-        || SCENES[sceneId]?.live === 'killcam' || SCENES[sceneId]?.live === 'titleAttract';
+        || SCENES[sceneId]?.live === 'killcam';
       let environment = usesWorldEnvironment ? state.render?.envMap || state.render?.scene?.environment : null;
       if (usesWorldEnvironment && !environment) {
         if (!startupPictureRetired()) return false;
@@ -537,7 +464,7 @@ export function presentUiStage({ render, state, frameDt = 0 } = {}) {
   // Replay keeps the flight scene's authored reflection light. Bare metal cannot
   // answer a sun/rim rig without that shared environment; the stage never owns it.
   const environment = state.render?.envMap || state.render?.scene?.environment;
-  if ((stage.spec.live === 'killcam' || stage.spec.live === 'titleAttract') && environment && stage.scene.environment !== environment) stage.scene.environment = environment;
+  if (stage.spec.live === 'killcam' && environment && stage.scene.environment !== environment) stage.scene.environment = environment;
   if (request.control && stage.live?.ready && !request.control.renderAt) {
     const captureOwner = stage;
     captureOwner.capture = (width, height) => captureUiStageFrame(captureOwner, renderer, state, width, height);
@@ -551,24 +478,6 @@ export function presentUiStage({ render, state, frameDt = 0 } = {}) {
 
   try {
     if (stage.warmupPending === true && stage.id !== BERTH_SCENE) warmupStage(stage, renderer);
-    // title-field sits under the authored still on the title (titleDoorsLayouts keeps that
-    // plate opaque). Warm-up still compiles and draws once; later frames are GPU spent on a
-    // picture nobody sees. Nothing steps this plate aside: boot lands on the menu and no
-    // screen shares the scene (the old motion-ask aside retired with its screen). The lab
-    // replay is title-attract, not this skip.
-    if (stage.id === 'title-field') {
-      if (!stage.hullDrawn) publishStatus(request, stage.liveFailed ? 'unavailable' : 'loading');
-      else publishStatus(request, canvasIsVisible(renderer, stage) ? 'live' : 'plate');
-      return true;
-    }
-    // CX-131 step 2: the title's authored still is held at full opacity, so the replay under it
-    // must not be redrawn at display rate. The hall has assembled and the warm-up frame above has
-    // already compiled its programs; skip the stage draw until the still is released or the stage
-    // is torn down. The picture is the plate, and the status says so honestly.
-    if (stage.id === 'title-attract' && stage.hullDrawn) {
-      publishStatus(request, 'plate');
-      return true;
-    }
     drawStage(stage, renderer, state, dt);
   } catch (error) {
     dedupWarn('uiStage.stage-draw', '[uiStage] stage draw failed', error);
@@ -586,48 +495,6 @@ export function presentUiStage({ render, state, frameDt = 0 } = {}) {
   return true;
 }
 
-function stashTitleFoundryForLaunch(dying, reason) {
-  if (reason !== 'loading-started' || !dying || dying.id !== 'title-attract' || !dying.live) return;
-  if (typeof dying.live.releaseFoundrySet !== 'function') return;
-  try {
-    const set = dying.live.releaseFoundrySet();
-    if (!set) return;
-    if (pendingTitleFoundrySet && pendingTitleFoundrySet !== set) {
-      try { pendingTitleFoundrySet.dispose(); } catch (_) { /* best-effort */ }
-    }
-    pendingTitleFoundrySet = set;
-  } catch (_) { /* the launch builds its hall normally if the handoff fails */ }
-}
-
-/** A Swarm launch adopts the exact Foundry hall the title attract compiled, even though
- * the frozen-title stage is correctly retired at the first loading frame. */
-export function claimTitleAttractFoundrySet() {
-  if (pendingTitleFoundrySet) {
-    const set = pendingTitleFoundrySet;
-    pendingTitleFoundrySet = null;
-    return set;
-  }
-  if (!stage || stage.id !== 'title-attract' || !stage.live || typeof stage.live.releaseFoundrySet !== 'function') return null;
-  try { return stage.live.releaseFoundrySet(); } catch (_) { return null; }
-}
-
-/** The live title attract's Foundry set, for the menu's flight-lighting warm. Read-only:
- * ownership stays with the stage and the launch's claim still owns the handoff. */
-export function titleAttractFoundrySetForWarm() {
-  if (!stage || stage.id !== 'title-attract' || !stage.live
-      || typeof stage.live.foundrySetForWarm !== 'function') return null;
-  try { return stage.live.foundrySetForWarm(); } catch (_) { return null; }
-}
-
-/** Adventure/Continue owns no Foundry launch: the title's warm hall must not become a leak. */
-export function discardTitleAttractFoundrySet() {
-  const set = pendingTitleFoundrySet;
-  pendingTitleFoundrySet = null;
-  if (set) {
-    try { set.dispose(); } catch (_) { /* teardown is best-effort */ }
-  }
-}
-
 /** Drop the stage's scene graph. Geometry and materials belong to the asset cache, not to us. */
 export function releaseUiStage(reason = 'release') {
   if (logbookCapture && ['flight-resumed', 'loading-started', 'photo-entered'].includes(reason)) {
@@ -638,7 +505,6 @@ export function releaseUiStage(reason = 'release') {
   stage = null;
   resident = false;
   idleFrames = 0;
-  stashTitleFoundryForLaunch(dying, reason);
   disposeBuilt(dying, reason);
   if (dying.request) publishStatus(dying.request, 'idle');
   lastStatus = 'idle';
@@ -1010,39 +876,9 @@ async function loadSceneContent(built, renderer, request) {
   built.phase = 'loading-props';
 
   // Live scenes own no authored props or seated hull — their content module builds the
-  // world (for the title, the deterministic Crucible replay). The same discipline holds:
-  // admit the whole set into the graph invisible, compile, then reveal in one frame.
-  if (spec.live === 'titleAttract') {
-    let live = null;
-    try {
-      live = await buildTitleAttractStage(built, {
-        loadPart: (file, slot, partOptions) => loadPart(file, renderer, slot, built, partOptions),
-      });
-    } catch (error) {
-      lastError = error && error.message ? error.message : String(error);
-      console.warn('[uiStage] live title content failed; the plate stays', error);
-      live = null;
-    }
-    // Released while the live content was still building: the stage's traverse never sees
-    // roots that were never admitted, so the live owner must dispose its own pools here.
-    if (built.disposed) { disposeLateLive(built, live); return; }
-    built.phase = 'preparing';
-    const admitted = live && Array.isArray(live.roots) ? live.roots.filter(Boolean) : [];
-    await prepareForFirstDraw(admitted, renderer, built);
-    if (built.disposed) { disposeLateLive(built, live); return; }
-    for (const group of admitted) group.visible = true;
-    built.live = live;
-    built.marks.prepared = stageNow() - built.marks.start;
-    built.hullDrawn = !!(live && live.ready === true);
-    built.liveFailed = !built.hullDrawn;
-    built.phase = built.hullDrawn ? 'live' : 'no-hull';
-    if (!built.hullDrawn) {
-      console.warn('[uiStage] live title has nothing to show; the stage stays on its plate');
-    }
-    return;
-  }
-
-  // The instant kill-cam: same admit-whole-then-reveal discipline as the title attract.
+  // world (the kill-cam replay). The same discipline holds: admit the whole set into the graph
+  // invisible, compile, then reveal in one frame.
+  // The instant kill-cam: same admit-whole-then-reveal discipline.
   // No tape or a failed build is not an error — the results plate is the designed
   // fallback, and the screen reports ready the moment the plate is the picture.
   if (spec.live === 'killcam') {
