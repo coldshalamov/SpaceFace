@@ -4515,6 +4515,14 @@
      "intentAppend": "CARRIED 18:00 from jump-sector-load: the sector arrival still has its own 8 s flight-stock wait; it becomes the one readiness event (veil lifts when the arrival load and first draw are done), with no timer."
     },
     "reason": "The arrival timer is a readiness concern."
+   },
+   {
+    "op": "edit",
+    "id": "content.sites-last-venues",
+    "fields": {
+     "intentAppend": "LEAD 18:05 (found by the docs/systems/adventure-set-pieces.md check): THREE expeditions are unreachable, not one. encounterDirector filters by gates.sectorIds while each owner's own site check wants Vesta: GLASSWAKE (8104) gated sector_pallas_drift vs STORM_CHASE_SITE and its wrong_sector guard; BLACKBOX RUNS (8102) gated sector_io_reach vs BLACKBOX_RUNS_SITE; Kinetic Catalysts (8105) gated sector_ceres_belt vs TRIAL_CONFIG. Rule: the authored site is the truth; each gate and each PRO_FIVE_SIGNPOSTS row (bar tip and Chart) points at the site's sector. Add one test that, for every encounter with an owner site, the gate sector equals the site sector, so a gate can never again disagree with its site."
+    },
+    "reason": "Docs check found two more expeditions with the same gate bug, and the signposts send pilots to the wrong sector."
    }
   ]
  }
